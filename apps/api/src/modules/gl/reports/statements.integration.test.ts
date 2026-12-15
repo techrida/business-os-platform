@@ -1,0 +1,485 @@
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import type { ReportLayoutKind } from '@bos/contracts';
+import {
+  adviserSignoffs,
+  documents,
+  glAccounts,
+  journalLines,
+  journals,
+  postingEvents,
+  projects,
+  scoped,
+} from '@bos/db';
+import { Dec, moneyToString, parseMoney } from '@bos/money-rules';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { AuditService } from '../../../platform/audit/audit.service';
+import { systemActor, withTx } from '../../../platform/db/tx';
+import { ExampleConfigRegistry } from '../engine/example-config.registry';
+import { createLoaderHarness, type LoaderHarness, type World } from '../loaders/test/harness';
+import { ReportLayoutsService, reportLayoutsExampleSource } from './report-layouts.service';
+import { StatementsService } from './statements.service';
+import { TrialBalanceService } from './trial-balance.service';
+
+type FixtureLine = {
+  code: string;
+  debit: string;
+  credit: string;
+  projectId?: string;
+};
+
+type StatementFixture = {
+  world: World;
+  statements: StatementsService;
+  layouts: ReportLayoutsService;
+  examples: ExampleConfigRegistry;
+  accountIds: ReadonlyMap<string, string>;
+  poster: { unpostedCount: () => Promise<number> };
+};
+
+let harness: LoaderHarness;
+let current: World;
+
+const principal = {
+  get grants() {
+    return new Map();
+  },
+};
+const caller = {
+  current: () => ({ scope: current.scope, actor: current.user, principal }),
+};
+const auditEvents: { action: string; entityType: string; entityId: string; meta?: unknown }[] = [];
+const audit = {
+  record: (_tx: unknown, entry: (typeof auditEvents)[number]) => {
+    auditEvents.push(entry);
+    return Promise.resolve(undefined);
+  },
+} as unknown as AuditService;
+
+beforeAll(async () => {
+  harness = await createLoaderHarness(drizzle);
+});
+
+afterAll(async () => {
+  await harness?.stop();
+});
+
+describe('statement figures', () => {
+  it("profit and loss sums the period's lines of the current generation", async () => {
+    const fixture = await setup(['profit_and_loss']);
+    await journal(fixture.world, '2026-06-18', [
+      { code: '1000', debit: '800.00', credit: '0.00' },
+      { code: '4000', debit: '0.00', credit: '800.00' },
+    ]);
+    await journal(fixture.world, '2026-07-12', [
+      { code: '1000', debit: '1000.00', credit: '0.00' },
+      { code: '4000', debit: '0.00', credit: '1000.00' },
+    ]);
+    await journal(fixture.world, '2026-07-20', [
+      { code: '5000', debit: '400.00', credit: '0.00' },
+      { code: '1000', debit: '0.00', credit: '400.00' },
+    ]);
+    await journal(
+      fixture.world,
+      '2026-07-22',
+      [
+        { code: '1000', debit: '900.00', credit: '0.00' },
+        { code: '4000', debit: '0.00', credit: '900.00' },
+      ],
+      2,
+    );
+
+    const dto = await fixture.statements.profitAndLoss({
+      from: '2026-07-01',
+      to: '2026-07-31',
+    });
+
+    expect(dto.lines.map((line) => line.amountNpr)).toEqual(['1000.00', '400.00', '600.00']);
+  });
+
+  it('missing layout answers 409', async () => {
+    const fixture = await setup([]);
+    await expect(
+      fixture.statements.profitAndLoss({ from: '2026-07-01', to: '2026-07-31' }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'report_layout_missing' },
+    });
+  });
+
+  it('comparison fills compareNpr', async () => {
+    const fixture = await setup(['profit_and_loss']);
+    await journal(fixture.world, '2026-06-18', [
+      { code: '1000', debit: '800.00', credit: '0.00' },
+      { code: '4000', debit: '0.00', credit: '800.00' },
+    ]);
+    await journal(fixture.world, '2026-06-22', [
+      { code: '5000', debit: '300.00', credit: '0.00' },
+      { code: '1000', debit: '0.00', credit: '300.00' },
+    ]);
+    await journal(fixture.world, '2026-07-12', [
+      { code: '1000', debit: '1000.00', credit: '0.00' },
+      { code: '4000', debit: '0.00', credit: '1000.00' },
+    ]);
+    await journal(fixture.world, '2026-07-20', [
+      { code: '5000', debit: '400.00', credit: '0.00' },
+      { code: '1000', debit: '0.00', credit: '400.00' },
+    ]);
+
+    const dto = await fixture.statements.profitAndLoss({
+      from: '2026-07-01',
+      to: '2026-07-31',
+      compareFrom: '2026-06-01',
+      compareTo: '2026-06-30',
+    });
+
+    expect(dto.lines.map((line) => [line.amountNpr, line.compareNpr])).toEqual([
+      ['1000.00', '800.00'],
+      ['400.00', '300.00'],
+      ['600.00', '500.00'],
+    ]);
+    expect(dto.lines[0]?.accounts[0]).toMatchObject({
+      id: fixture.accountIds.get('4000'),
+      amountNpr: '1000.00',
+      compareNpr: '800.00',
+    });
+  });
+
+  it("project filter keeps only that project's lines", async () => {
+    const fixture = await setup(['profit_and_loss']);
+    const projectId = await createProject(fixture.world);
+    await journal(fixture.world, '2026-07-12', [
+      { code: '1000', debit: '200.00', credit: '0.00', projectId },
+      { code: '4000', debit: '0.00', credit: '200.00', projectId },
+    ]);
+    await journal(fixture.world, '2026-07-14', [
+      { code: '1000', debit: '100.00', credit: '0.00' },
+      { code: '4000', debit: '0.00', credit: '100.00' },
+    ]);
+
+    const dto = await fixture.statements.profitAndLoss({
+      from: '2026-07-01',
+      to: '2026-07-31',
+      projectId,
+    });
+
+    expect(dto.lines[0]?.amountNpr).toBe('200.00');
+  });
+
+  it('assets equal liabilities plus equity on any date', async () => {
+    const fixture = await setup(['balance_sheet']);
+    await seedThreeMonths(fixture.world);
+
+    for (const asOf of ['2026-06-30', '2026-07-15', '2026-07-31', '2026-08-31']) {
+      const dto = await fixture.statements.balanceSheet({ asOf });
+      expect(dto.lines[0]?.amountNpr, asOf).toBe(dto.lines[4]?.amountNpr);
+    }
+  });
+
+  it('profit equals the movement in equity', async () => {
+    const fixture = await setup(['profit_and_loss', 'balance_sheet']);
+    await seedThreeMonths(fixture.world);
+    const monthProfit = await fixture.statements.profitAndLoss({
+      from: '2026-07-01',
+      to: '2026-07-31',
+    });
+    const june = await fixture.statements.balanceSheet({ asOf: '2026-06-30' });
+    const july = await fixture.statements.balanceSheet({ asOf: '2026-07-31' });
+    const juneEquityAndUnclosedProfit = parseMoney(june.lines[2]!.amountNpr).plus(
+      parseMoney(june.lines[3]!.amountNpr),
+    );
+    const julyEquityAndUnclosedProfit = parseMoney(july.lines[2]!.amountNpr).plus(
+      parseMoney(july.lines[3]!.amountNpr),
+    );
+
+    expect(moneyToString(julyEquityAndUnclosedProfit.minus(juneEquityAndUnclosedProfit))).toBe(
+      monthProfit.lines[2]?.amountNpr,
+    );
+  });
+
+  it('balance sheet reconciles to the trial balance', async () => {
+    const fixture = await setup(['balance_sheet']);
+    await seedThreeMonths(fixture.world);
+    const statement = await fixture.statements.balanceSheet({ asOf: '2026-07-31' });
+    const trialBalance = new TrialBalanceService(
+      harness.db,
+      caller as never,
+      audit,
+      fixture.poster as never,
+      fixture.examples,
+    );
+    const trial = await trialBalance.trialBalance({ asOf: '2026-07-31' });
+    const postable = await withTx(harness.db, fixture.world.scope, fixture.world.user, (tx) =>
+      tx
+        .select({ id: glAccounts.id })
+        .from(glAccounts)
+        .where(scoped(fixture.world.scope).where(glAccounts)),
+    );
+    const postableIds = new Set(postable.map((row) => row.id));
+    const assets = trial.rows
+      .filter((row) => row.type === 'asset' && postableIds.has(row.account.id))
+      .reduce((sum, row) => sum.plus(parseMoney(row.closingNpr)), new Dec(0));
+    const liabilities = trial.rows
+      .filter((row) => row.type === 'liability' && postableIds.has(row.account.id))
+      .reduce((sum, row) => sum.minus(parseMoney(row.closingNpr)), new Dec(0));
+
+    expect(statement.lines[0]?.amountNpr).toBe(moneyToString(assets));
+    expect(statement.lines[1]?.amountNpr).toBe(moneyToString(liabilities));
+  });
+
+  it('banners: trial state, unposted events, reviewed', async () => {
+    const fixture = await setup(['profit_and_loss']);
+    const before = await fixture.statements.profitAndLoss({
+      from: '2026-07-01',
+      to: '2026-07-31',
+    });
+    expect(before.booksState).toBe('trial');
+    expect(before.unpostedEvents).toBe(0);
+    expect(before.isExample).toBe(true);
+    expect(before.reviewed).toBe(false);
+
+    const signoffId = await createStatementsSignoff(fixture.world, before.layoutId);
+    await withTx(harness.db, fixture.world.scope, systemActor('f26-statements-test'), (tx) =>
+      reportLayoutsExampleSource.markReviewed(
+        tx,
+        fixture.world.scope,
+        [before.layoutId],
+        signoffId,
+      ),
+    );
+    const after = await fixture.statements.profitAndLoss({
+      from: '2026-07-01',
+      to: '2026-07-31',
+    });
+    expect(after.reviewed).toBe(true);
+  });
+});
+
+async function setup(kinds: readonly ReportLayoutKind[]): Promise<StatementFixture> {
+  const world = await harness.newWorld();
+  await harness.seedBooks(world, { state: 'trial', generation: 1 });
+  current = world;
+  const accountIds = await seedChart(world);
+  const examples = new ExampleConfigRegistry();
+  examples.register(reportLayoutsExampleSource);
+  const poster = { unpostedCount: () => Promise.resolve(0) };
+  const layouts = new ReportLayoutsService(harness.db, caller as never, audit);
+  for (const kind of kinds) {
+    const layout = await layouts.create({ kind, name: `F26 ${kind}` }, randomUUID());
+    await layouts.activate(layout.id, { expectedVersion: layout.version }, randomUUID());
+  }
+  return {
+    world,
+    statements: new StatementsService(
+      harness.db,
+      caller as never,
+      audit,
+      poster as never,
+      examples,
+    ),
+    layouts,
+    examples,
+    accountIds,
+    poster,
+  };
+}
+
+async function seedChart(world: World): Promise<ReadonlyMap<string, string>> {
+  const chart = [
+    { code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', cashFlowTag: 'cash' },
+    {
+      code: '1500',
+      name: 'Equipment',
+      type: 'asset',
+      normalSide: 'debit',
+      cashFlowTag: 'investing',
+    },
+    { code: '2000', name: 'Payables', type: 'liability', normalSide: 'credit', cashFlowTag: null },
+    {
+      code: '3000',
+      name: 'Capital',
+      type: 'equity',
+      normalSide: 'credit',
+      cashFlowTag: 'financing',
+    },
+    { code: '4000', name: 'Sales', type: 'income', normalSide: 'credit', cashFlowTag: 'operating' },
+    { code: '5000', name: 'Rent', type: 'expense', normalSide: 'debit', cashFlowTag: 'operating' },
+  ] as const;
+  return withTx(harness.db, world.scope, world.user, async (tx) => {
+    const rows = await tx
+      .insert(glAccounts)
+      .values(chart.map((row) => ({ ...world.scope, ...row, effectiveFrom: '2000-01-01' })))
+      .returning({ id: glAccounts.id, code: glAccounts.code });
+    return new Map(rows.map(({ id, code }) => [code, id]));
+  });
+}
+
+async function journal(
+  world: World,
+  accountingDate: string,
+  lines: readonly FixtureLine[],
+  generation = 1,
+): Promise<void> {
+  await withTx(harness.db, world.scope, world.user, async (tx) => {
+    const accounts = await tx
+      .select({ id: glAccounts.id, code: glAccounts.code })
+      .from(glAccounts)
+      .where(scoped(world.scope).where(glAccounts));
+    const accountByCode = new Map(accounts.map(({ id, code }) => [code, id]));
+    const sourceId = randomUUID();
+    const [event] = await tx
+      .insert(postingEvents)
+      .values({
+        ...world.scope,
+        sourceType: 'statement_fixture',
+        sourceId,
+        event: 'statement_fixture',
+        createdBy: world.user.id,
+        schemaVersion: 2,
+        accountingDate,
+      })
+      .returning({ id: postingEvents.id });
+    if (!event) throw new Error('statement fixture event was not created');
+    const total = moneyToString(
+      lines.reduce((sum, line) => sum.plus(parseMoney(line.debit)), new Dec(0)),
+    );
+    const [header] = await tx
+      .insert(journals)
+      .values({
+        ...world.scope,
+        generation,
+        postingEventId: event.id,
+        revision: 1,
+        accountingDate,
+        documentDate: accountingDate,
+        journalType: 'system',
+        sourceType: 'statement_fixture',
+        sourceId,
+        totalNpr: total,
+        postedBy: world.user.id,
+      })
+      .returning({ id: journals.id });
+    if (!header) throw new Error('statement fixture journal was not created');
+    await tx.insert(journalLines).values(
+      lines.map((line, index) => {
+        const glAccountId = accountByCode.get(line.code);
+        if (!glAccountId) throw new Error(`statement fixture account ${line.code} is missing`);
+        return {
+          ...world.scope,
+          journalId: header.id,
+          lineNo: index + 1,
+          glAccountId,
+          debitNpr: line.debit,
+          creditNpr: line.credit,
+          currency: 'NPR',
+          amount: line.debit === '0.00' ? line.credit : line.debit,
+          fxRate: '1.000000',
+          accountingDate,
+          generation,
+          ...(line.projectId === undefined ? {} : { projectId: line.projectId }),
+        };
+      }),
+    );
+  });
+}
+
+async function createProject(world: World): Promise<string> {
+  const [row] = await withTx(harness.db, world.scope, world.user, (tx) =>
+    tx
+      .insert(projects)
+      .values({
+        ...world.scope,
+        code: `F26-${randomUUID().slice(0, 8)}`,
+        name: 'Statement filter project',
+        origin: 'manual',
+        type: 'service',
+        manualReason: 'Statement filter fixture',
+        projectManagerUserId: world.user.id,
+        createdBy: world.user.id,
+      })
+      .returning({ id: projects.id }),
+  );
+  if (!row) throw new Error('statement fixture project was not created');
+  return row.id;
+}
+
+async function seedThreeMonths(world: World): Promise<void> {
+  const entries: readonly [string, FixtureLine[]][] = [
+    [
+      '2026-06-02',
+      [
+        { code: '1000', debit: '800.00', credit: '0.00' },
+        { code: '4000', debit: '0.00', credit: '800.00' },
+      ],
+    ],
+    [
+      '2026-06-20',
+      [
+        { code: '5000', debit: '300.00', credit: '0.00' },
+        { code: '1000', debit: '0.00', credit: '300.00' },
+      ],
+    ],
+    [
+      '2026-07-05',
+      [
+        { code: '1000', debit: '1000.00', credit: '0.00' },
+        { code: '4000', debit: '0.00', credit: '1000.00' },
+      ],
+    ],
+    [
+      '2026-07-20',
+      [
+        { code: '5000', debit: '400.00', credit: '0.00' },
+        { code: '1000', debit: '0.00', credit: '400.00' },
+      ],
+    ],
+    [
+      '2026-08-02',
+      [
+        { code: '1000', debit: '500.00', credit: '0.00' },
+        { code: '4000', debit: '0.00', credit: '500.00' },
+      ],
+    ],
+    [
+      '2026-08-20',
+      [
+        { code: '5000', debit: '100.00', credit: '0.00' },
+        { code: '1000', debit: '0.00', credit: '100.00' },
+      ],
+    ],
+  ];
+  for (const [date, lines] of entries) await journal(world, date, lines);
+}
+
+async function createStatementsSignoff(world: World, layoutId: string): Promise<string> {
+  return withTx(harness.db, world.scope, systemActor('f26-statements-test'), async (tx) => {
+    const [document] = await tx
+      .insert(documents)
+      .values({
+        ...world.scope,
+        ownerType: 'adviser_signoff',
+        ownerId: world.scope.organizationId,
+        createdBy: world.user.id,
+      })
+      .returning({ id: documents.id });
+    if (!document) throw new Error('statements sign-off document was not created');
+    const [signoff] = await tx
+      .insert(adviserSignoffs)
+      .values({
+        ...world.scope,
+        area: 'statements',
+        adviserName: 'F26 test adviser',
+        signedOn: '2026-12-01',
+        documentId: document.id,
+        covers: [{ table: 'report_layouts', ids: [layoutId] }],
+        recordedBy: world.user.id,
+      })
+      .returning({ id: adviserSignoffs.id });
+    if (!signoff) throw new Error('statements sign-off was not created');
+    return signoff.id;
+  });
+}
