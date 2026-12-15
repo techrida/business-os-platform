@@ -32,6 +32,7 @@ import { StockLedgerService } from '../../stock/stock-ledger.service';
 import type { StockDocumentRef, StockInLine, StockPlace } from '../../stock/stock-ledger.types';
 import type { StockPostingPort } from '../../ports/stock-posting.port';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
+import { createProjectsFixture } from '../../../projects/test/projects.fixture';
 
 interface PostingRecorder extends StockPostingPort {
   events: PostingEventV2[];
@@ -59,6 +60,7 @@ export interface StockIssuesTestKit {
   quarantine: StockPlace;
   otherEntity: StockPlace;
   activeProjectId: string;
+  completedProjectId: string;
   draftProjectId: string;
   otherEntityProjectId: string;
   createItem(input?: {
@@ -185,8 +187,10 @@ export async function createStockIssuesTestKit(): Promise<StockIssuesTestKit> {
     }
     return projectId;
   };
-  const activeProjectId = await createProject(scopeA, 'planned');
-  const draftProjectId = await createProject(scopeA, 'draft');
+  const projects = await createProjectsFixture({ db, ownerPool }, tenant);
+  const activeProjectId = (await projects.seedProject('active')).projectId;
+  const completedProjectId = (await projects.seedProject('completed')).projectId;
+  const draftProjectId = (await projects.seedProject('draft')).projectId;
   const otherEntityProjectId = await createProject(scopeB, 'planned');
 
   const current: { scope: TxScope; grants: Principal['grants'] } = {
@@ -331,6 +335,7 @@ export async function createStockIssuesTestKit(): Promise<StockIssuesTestKit> {
     quarantine,
     otherEntity,
     activeProjectId,
+    completedProjectId,
     draftProjectId,
     otherEntityProjectId,
     createItem,

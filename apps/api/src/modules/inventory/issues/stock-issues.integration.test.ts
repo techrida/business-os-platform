@@ -45,6 +45,14 @@ describe('stock issue draft integration', () => {
     expect(
       await failure(
         h.service.create(
+          h.issueBody({ purpose: 'project', projectId: h.completedProjectId, lines: [line] }),
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, message: 'Stock can be issued only to an open project.' });
+    expect(
+      await failure(
+        h.service.create(
           h.issueBody({ purpose: 'project', projectId: h.draftProjectId, lines: [line] }),
           randomUUID(),
         ),
@@ -106,6 +114,7 @@ describe('stock issue draft integration', () => {
 
     const projects = await h.service.projects({});
     expect(projects.some((project) => project.id === h.activeProjectId)).toBe(true);
+    expect(projects.some((project) => project.id === h.completedProjectId)).toBe(false);
     expect(projects.some((project) => project.id === h.draftProjectId)).toBe(false);
     expect(projects.some((project) => project.id === h.otherEntityProjectId)).toBe(false);
   });
