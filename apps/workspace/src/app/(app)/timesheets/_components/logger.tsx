@@ -11,6 +11,7 @@ import { Field, Select, Textarea } from '@/components/ui/field';
 import { DecimalInput } from '@/components/ui/number-input';
 import { Panel } from '@/components/ui/panel';
 import { toast } from '@/components/ui/toast';
+import { clearDraft, loadDraft, localDraftKey, saveDraft } from '@/lib/local-draft';
 import { saveEntryAction, workItemsAction, projectOptionsAction } from '../actions';
 import { UNIT_LABELS, type EntryRow, type ProjectOption } from '../types';
 import styles from './timesheets.module.css';
@@ -22,7 +23,7 @@ export function Logger({
   edit,
   onSaved,
   onCancel,
-  draftOwner: _draftOwner,
+  draftOwner,
 }: {
   today: string;
   workdayHours: string;
@@ -48,6 +49,10 @@ export function Logger({
   const [quantity, setQuantity] = useState(edit?.unit === 'hours' ? edit.quantity : '');
   const [billable, setBillable] = useState(edit?.billable ?? true);
   const [description, setDescription] = useState(edit?.description ?? '');
+  const draftKey =
+    draftOwner && edit === null
+      ? localDraftKey('timesheet.description', draftOwner, 'new')
+      : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const key = useRef<{ body: string; key: string } | null>(null);
@@ -56,6 +61,11 @@ export function Logger({
   const hours = /^\d{1,3}(\.\d{1,2})?$/.test(effectiveQuantity)
     ? entryHours(unit, effectiveQuantity, workdayHours)
     : '—';
+  useEffect(() => {
+    if (draftKey === null) return;
+    const kept = loadDraft(draftKey);
+    if (kept !== null) setDescription(kept);
+  }, [draftKey]);
   useEffect(() => {
     if (!projectId) return;
     let current = true;
@@ -143,6 +153,7 @@ export function Logger({
         setError(result.error);
         return;
       }
+      if (draftKey) clearDraft(draftKey);
       toast.success(edit ? 'Entry updated' : 'Draft saved');
       onSaved();
     } catch {
@@ -254,7 +265,10 @@ export function Logger({
               <Textarea
                 {...control}
                 value={description}
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={(event) => {
+                  setDescription(event.target.value);
+                  if (draftKey) saveDraft(draftKey, event.target.value);
+                }}
                 required
                 maxLength={2000}
                 placeholder="Describe the work completed"
