@@ -3,7 +3,13 @@ import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MetricsService } from '../obs/metrics.service';
-import { HEARTBEAT_JOB, INVARIANTS_NIGHTLY_JOB } from './queue.constants';
+import {
+  HEARTBEAT_JOB,
+  INVARIANTS_NIGHTLY_CRON,
+  INVARIANTS_NIGHTLY_JOB,
+  INVARIANTS_NIGHTLY_TZ,
+} from './queue.constants';
+import { InvariantsScheduler } from './invariants.runner';
 import { redisOptionsFromUrl } from './redis-options';
 import { HeartbeatScheduler, SystemProcessor } from './system.processor';
 import { workerHealth } from './worker-health';
@@ -49,6 +55,19 @@ describe('SystemProcessor', () => {
     expect(Reflect.getMetadata('bullmq:worker_metadata', SystemProcessor)).toMatchObject({
       concurrency: 2,
     });
+  });
+
+  it('schedules the invariants job daily at 20:45 UTC', async () => {
+    const upsertJobScheduler = vi.fn().mockResolvedValue(undefined);
+    const scheduler = new InvariantsScheduler({ upsertJobScheduler } as never);
+
+    await scheduler.onApplicationBootstrap();
+
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      INVARIANTS_NIGHTLY_JOB,
+      { pattern: INVARIANTS_NIGHTLY_CRON, tz: INVARIANTS_NIGHTLY_TZ },
+      expect.objectContaining({ name: INVARIANTS_NIGHTLY_JOB }),
+    );
   });
 
   it('rejects an unknown job instead of dropping it', async () => {
