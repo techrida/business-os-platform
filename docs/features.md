@@ -115,6 +115,18 @@ Thirteen built-in roles are seeded by default and can be adjusted in **Settings 
 - Submit `settlement` or `advance` **Payment requests** (`draft`, `pending_approval`, `approved`, `rejected`, `cancelled`) through the approval engine. Payment requests authorize payouts, while actual bank disbursement occurs outside Business OS.
 - Export approved vendor bills and vendor credit notes from the **Purchase VAT register** with Bikram Sambat dates and Nepali fiscal years.
 
+## Projects and delivery
+
+- Projects support `service`, `hardware`, `software`, and `mixed` types, with `draft`, `planned`, `active`, `on_hold`, `awaiting_customer`, `uat`, `completed`, and `cancelled` statuses.
+- Handovers from confirmed sales orders use `draft`, `submitted`, `returned`, or `accepted` status.
+- Project budgets use `draft`, `pending_approval`, `approved`, `rejected`, or `superseded` status and the `project_budget` approval workflow.
+- Milestones use `planned`, `in_progress`, `delivered`, `accepted`, or `cancelled` status; customers can sign off through the portal.
+- Change requests use `submitted`, `assessing`, `pending_internal_approval`, `pending_customer_approval`, `approved`, `applied`, `rejected`, or `withdrawn` status.
+- UAT sessions use `draft`, `sent_to_customer`, `accepted`, `accepted_with_observations`, or `rejected` status; observations use `open`, `fixed`, `waived`, or `closed` status. Waivers of open critical observations use the `uat_waiver` workflow, with Management and the Founder above NPR 1,000,000 of project value.
+- Timesheets use `draft`, `submitted`, `line_manager_approved`, `approved`, `returned`, or `rejected` status.
+- The work board supports kanban, list, spreadsheet, calendar, and gantt layouts, cycles, and saved views.
+- The closure checklist covers accepted deliverables, UAT sign-off, completed billing, support handover, and profitability review.
+
 ## Platform capabilities
 
 ### Access settings and departments
