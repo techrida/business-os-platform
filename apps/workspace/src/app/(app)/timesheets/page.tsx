@@ -168,6 +168,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
               to={to}
               status={status ?? ''}
               offset={offset}
+              draftOwner={session.sub}
             />
           );
         })()
