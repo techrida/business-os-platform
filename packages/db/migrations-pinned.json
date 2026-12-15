@@ -204,6 +204,7 @@
   "0590_fixed_assets.sql": "cd4ebb42ac0d5f6d864167c10b18f77dbb8b71b1f61fbc3c70f1d1700029069a",
   "0600_manual_journals.sql": "4324ef535c00575de3cdeada82ca2cf705754e271e5f15926012ec7f105d7408",
   "0601_gl_manual_journal_workflow.sql": "98fbd8295dbab40403876c03eb3b3ab0349ce8e0a028289d31b6a81cb3eed740",
+  "0605_employee_payouts.sql": "3d8c43c8a757b5e979ae30a2befcf627b7af1c373703b2e62ac98a8b85351247",
   "0620_fx_rate_revisions.sql": "8069d45358265109ed77e5768fabf824b2ed67e3bce5bbae79716b880ba739c9",
   "0621_fx_revaluation.sql": "8e64993cc66f542f568c1460fb7521dcfccf26448e767dffcd4f47910487bf5e",
   "0622_fx_workflows.sql": "3b31943a4ec590c259f6324a546466eea7a2b2394ae53b78424c8f2d0c1c1a9f",
