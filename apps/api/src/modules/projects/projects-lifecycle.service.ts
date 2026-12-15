@@ -1504,6 +1504,7 @@ export class ProjectsLifecycleService {
       status: row.status,
       origin: row.origin,
       type: row.type,
+      businessCategory: row.businessCategory,
       customerPartyId: row.customerPartyId,
       customerContactId: row.customerContactId,
       salesOrderId: row.salesOrderId,
