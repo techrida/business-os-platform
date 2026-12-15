@@ -15,6 +15,7 @@ const actions = vi.hoisted(() => ({
   grantPortalAction: vi.fn(),
   lifecycleAction: vi.fn(),
   proposeBankAction: vi.fn(),
+  withdrawBankAction: vi.fn(),
 }));
 
 vi.mock('../actions', () => actions);

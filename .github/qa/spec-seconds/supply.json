@@ -8,6 +8,7 @@
   "e2e/p7/supply/po-terms-amend-twice.spec.ts": 90,
   "e2e/p7/supply/pr-files.spec.ts": 120,
   "e2e/p7/supply/pr-item-lines.spec.ts": 120,
+  "e2e/p7/supply/procurement-history.spec.ts": 60,
   "e2e/p7/supply/receipt-to-stock.spec.ts": 90,
   "e2e/p7/supply/reorder-alert.spec.ts": 180,
   "e2e/p7/supply/rfq-compare-lines.spec.ts": 45,
@@ -17,5 +18,6 @@
   "e2e/p7/supply/stock-issue-project.spec.ts": 60,
   "e2e/p7/supply/stock-list.spec.ts": 45,
   "e2e/p7/supply/stock-transfer.spec.ts": 60,
+  "e2e/p7/supply/vendor-kyb-expiry.spec.ts": 45,
   "e2e/p7/supply/warehouses.spec.ts": 60
 }

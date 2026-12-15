@@ -8,12 +8,18 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 import { AuditModule } from '../../../platform/audit/audit.module';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { SettingsModule } from '../../../platform/settings/settings.module';
+import { CommentsModule } from '../../comments/comments.module';
+import { CommentsService } from '../../comments/comments.service';
+import { SearchModule } from '../../search/search.module';
+import { SearchService } from '../../search/search.service';
 import { ApprovalsModule } from '../../approvals/approvals.module';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { VendorNoticesModule } from '../vendor-notices.module';
 import { VendorNoticesService } from '../vendor-notices.service';
 import { PoAmendmentSubject } from './po-amendment.subject';
 import { PoVendorChangeSubject } from './po-vendor-change.subject';
+import { PurchaseOrderCommentSubject } from './purchase-order.comment-subject';
+import { purchaseOrderSearchProvider } from './purchase-order.search-provider';
 import { PurchaseOrdersCaller } from './purchase-orders.caller';
 import { PurchaseOrdersController } from './purchase-orders.controller';
 import { PurchaseOrdersService } from './purchase-orders.service';
@@ -29,6 +35,8 @@ import {
     PurchaseOrderRenderNudgeModule,
     SettingsModule,
     VendorNoticesModule,
+    CommentsModule,
+    SearchModule,
   ],
   controllers: [PurchaseOrdersController],
   providers: [PurchaseOrdersService, PurchaseOrdersCaller],
@@ -40,6 +48,8 @@ export class PurchaseOrdersModule implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly renderNudge: PurchaseOrderRenderNudge,
     private readonly vendorNotices: VendorNoticesService,
+    private readonly comments: CommentsService,
+    private readonly search: SearchService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
@@ -54,5 +64,7 @@ export class PurchaseOrdersModule implements OnModuleInit {
       ),
     );
     this.approvals.registerSubject(new PoVendorChangeSubject(this.audit, this.approvals));
+    this.comments.registerSubject(new PurchaseOrderCommentSubject());
+    this.search.registerProvider(purchaseOrderSearchProvider);
   }
 }
