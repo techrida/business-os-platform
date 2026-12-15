@@ -213,3 +213,45 @@ test('FILES_REPO other than 1 or 2 is refused before docker runs', () => {
   assert.match(r.stderr, /FILES_REPO must be 1 or 2/);
   assert.equal(r.calls.length, 0, 'no docker call is made');
 });
+
+test('restore-drill --repo 2 restores from repo2, checks the files copy and reports both', () => {
+  const r = run(path.join(bundle, 'backup', 'restore-drill.sh'), ['--repo', '2'], {
+    BOS_ENV_FILE: envPath,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout.trim().split('\n').at(-1), /^\{"result":"pass","rto_seconds":\d+,"repo":2,"files":"checked"\}$/);
+
+  const restore = r.calls.find((args) => args.includes('restore-drill') && args.includes('-c'));
+  assert.ok(restore, 'the restored database is checked in the restore-drill service');
+  assert.ok(restore.includes('DRILL_REPO=2'), 'repo 2 is passed to the container');
+  assert.ok(restore.at(-1).includes('--repo="$DRILL_REPO"'), 'the inner pgBackRest command selects repo 2');
+  assert.ok(
+    r.calls.some((args) => args.at(-1) === 'RESTIC_REPOSITORY=/repo2' && args.some((arg) => arg.includes('restic restore latest'))),
+    'the files check restores from repo2',
+  );
+});
+
+test('restore-drill without --repo prints today\'s result line', () => {
+  const r = run(path.join(bundle, 'backup', 'restore-drill.sh'), [], { BOS_ENV_FILE: envPath });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout.trim().split('\n').at(-1), /^\{"result":"pass","rto_seconds":\d+\}$/);
+
+  const restore = r.calls.find((args) => args.includes('restore-drill') && args.includes('-c'));
+  assert.ok(restore, 'the restored database is checked in the restore-drill service');
+  assert.ok(restore.includes('DRILL_REPO=1'), 'repo 1 remains the default');
+  assert.equal(
+    r.calls.some((args) => args.at(-1) === 'RESTIC_REPOSITORY=/repo2' && args.some((arg) => arg.includes('restic restore'))),
+    false,
+    'the default drill does not restore files from repo2',
+  );
+});
+
+test('--repo 3 is refused before anything runs', () => {
+  const r = run(path.join(bundle, 'backup', 'restore-drill.sh'), ['--repo', '3'], {
+    BOS_ENV_FILE: envPath,
+  });
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /--repo must be 1 or 2/);
+  assert.doesNotMatch(r.stdout, /\{"result"/);
+  assert.equal(r.calls.length, 0, 'no docker call is made');
+});
