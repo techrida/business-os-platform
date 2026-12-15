@@ -10,6 +10,7 @@ import {
   type AccessGrantRow,
   type AccessLevel,
   type AccessLevelRule,
+  type AccessPeopleResponse,
   type AccessPreviewRequest,
   type AccessPreviewResponse,
   type AccessSaveRequest,
@@ -339,6 +340,10 @@ export class AccessSettingsService {
       loaded.partyByUserId.get(user.id) ?? null,
       liveState,
     );
+  }
+
+  async listPeople(_scope: TxScope): Promise<AccessPeopleResponse> {
+    throw new Error('not implemented');
   }
 
   /**

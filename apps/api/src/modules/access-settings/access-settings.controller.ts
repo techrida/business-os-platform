@@ -2,11 +2,13 @@
 //   GET  /v1/admin/access         (@Can('admin.roles.read'))
 //   POST /v1/admin/access/preview (@Can('admin.roles.read'))
 //   POST /v1/admin/access         (@Can('admin.roles.write'))
+//   GET  /v1/admin/access/people  (@Can('admin.roles.read'))
 //   GET  /v1/admin/access/check   (@Can('admin.roles.read'))
 import {
   AccessPreviewRequestSchema,
   AccessSaveRequestSchema,
   CheckPersonQuerySchema,
+  type AccessPeopleResponse,
   type AccessCatalogueResponse,
   type AccessPreviewResponse,
   type CheckPersonReport,
@@ -58,6 +60,13 @@ export class AccessSettingsController {
     const req = parseOrBadRequest(AccessSaveRequestSchema, body, 'access change request');
     const { scope, actor } = requestTx();
     return this.service.save(scope, actor, req);
+  }
+
+  @Get('people')
+  @Can('admin.roles.read')
+  async listPeople(): Promise<AccessPeopleResponse> {
+    const { scope } = requestTx();
+    return this.service.listPeople(scope);
   }
 
   @Get('check')
