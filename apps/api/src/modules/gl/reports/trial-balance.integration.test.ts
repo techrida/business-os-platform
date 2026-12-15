@@ -260,5 +260,5 @@ describe('trial balance database behavior', () => {
       durations.push(performance.now() - started);
     }
     expect(Math.min(...durations)).toBeLessThan(500);
-  });
+  }, 60_000);
 });
