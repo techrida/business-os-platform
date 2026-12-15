@@ -11,14 +11,14 @@ minimumReleaseAge: 1440
 
 # Install scripts are blocked unless allowed here. true = may run its install script,
 # false = reviewed and denied. The denied entries are optional native add-ons with a pure-JS
-# fallback (msgpackr-extract via bullmq, ssh2 and cpu-features via testcontainers).
+# fallback (msgpackr-extract via bullmq, ssh2 and cpu-features via testcontainers); protobufjs (via dockerode and @grpc/proto-loader) needs no install step.
 allowBuilds:
   '@swc/core': true
   esbuild: true
   msgpackr-extract: false
   ssh2: false
   cpu-features: false
-  protobufjs: set this to true or false
+  protobufjs: false
 
 # The first install was not run when this file was written, so the full dependency graph was
 # not scanned for other install scripts. With false, an unlisted script is skipped and
