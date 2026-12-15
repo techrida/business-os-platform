@@ -17,6 +17,7 @@ export const BANK_IMPORT_DATE_FORMATS = [
   'DD-MMM-YYYY',
 ] as const;
 export const BankImportDateFormatSchema = z.enum(BANK_IMPORT_DATE_FORMATS);
+export type BankImportDateFormat = z.infer<typeof BankImportDateFormatSchema>;
 export const BANK_STATEMENT_STATUSES = ['previewed', 'imported', 'discarded', 'expired'] as const;
 export const BankStatementStatusSchema = z.enum(BANK_STATEMENT_STATUSES);
 export const BANK_STATEMENT_LINE_MATCH_STATES = ['unmatched', 'matched', 'excluded'] as const;
