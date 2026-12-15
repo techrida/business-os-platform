@@ -1641,6 +1641,19 @@ describe('A close the system makes signs the person out of every workspace and p
     await mirror.syncUser('z1');
   });
 
+  it('a sync that closes a person signs them out after the tenant lease is released', async () => {
+    const held: boolean[] = [];
+    signOuts.signOutEverywhere = () => {
+      held.push(store.founderLeases.has(TENANT));
+      return Promise.resolve();
+    };
+    zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
+
+    await mirror.syncUser('z1');
+
+    expect(held).toEqual([false]);
+  });
+
   it('a sync that copies a deactivate made in the ZITADEL console signs the person out', async () => {
     zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
 
@@ -1648,6 +1661,21 @@ describe('A close the system makes signs the person out of every workspace and p
 
     expect(store.users[0]?.status).toBe('inactive');
     expect(signOuts.signedOut).toEqual(['z1']);
+  });
+
+  it('a reconcile pass that deactivates a missing person signs them out after the lease', async () => {
+    zitadel.users.set('z1', zUser('z1', { status: 'inactive' }));
+    zitadel.hiddenFromList.add('z1');
+    zitadel.users.set('live', zUser('live'));
+    const held: boolean[] = [];
+    signOuts.signOutEverywhere = () => {
+      held.push(store.founderLeases.has(TENANT));
+      return Promise.resolve();
+    };
+
+    await mirror.reconcile();
+
+    expect(held).toEqual([false]);
   });
 
   it('a sync that copies a console lock (an admin lock) signs the person out', async () => {

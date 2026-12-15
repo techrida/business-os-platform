@@ -39,14 +39,18 @@ import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SignedLinks, type LinkStore } from '../../platform/documents/signed-link';
 import { NotifyService } from '../../platform/notify/notify.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 import type { StorageAdapter } from '../../platform/documents/storage.adapter';
+import { PayoutReadService, type BillPayoutView } from '../payouts/payout-read.service';
 import type { VendorPortalCaller } from '../portal/vendor-portal.caller';
 import { PoAcknowledgementService } from '../procurement/orders/acknowledgement/po-acknowledgement.service';
 import type { PurchaseOrdersCaller } from '../procurement/orders/purchase-orders.caller';
 import { insertVersion } from '../procurement/orders/purchase-order.writes';
 import { quotationLineAmounts } from '../procurement/sourcing/sourcing.rules';
 import { PO_VERSION_OWNER_TYPE, VendorPortalService } from './portal-vendor.service';
+import type { VendorPortalStore } from './portal-vendor.store';
 import { DrizzleVendorPortalStore } from './portal-vendor.store';
+import type { BillSource } from './portal-vendor.views';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -349,6 +353,8 @@ beforeAll(async () => {
     documents,
     () => NOW,
     acks,
+    new PayoutReadService(db),
+    new SettingsService(db),
   );
 });
 
@@ -619,5 +625,169 @@ describe('vendor purchase order acknowledgement state (unit S07)', () => {
     expect((await service.getPurchaseOrder(po.id)).acknowledgement.state).toBe('acknowledged');
     const item = (await service.listPurchaseOrders()).find((i) => i.id === po.id);
     expect(item?.acknowledgementState).toBe('acknowledged');
+  });
+});
+
+describe('vendor bill payment status switch (unit S09)', () => {
+  function source(status: BillSource['status'], id = randomUUID()): BillSource {
+    return {
+      id,
+      kind: 'bill',
+      number: `BILL-${id.slice(0, 8)}`,
+      vendorInvoiceNo: 'S09-INV-1',
+      invoiceDate: '2026-11-01',
+      currency: 'NPR',
+      payableTotal: '100.00',
+      tdsTotal: '0.00',
+      status,
+    };
+  }
+
+  function makeService(
+    bills: BillSource[],
+    enabled: boolean,
+    payoutRows: ReadonlyMap<string, BillPayoutView[]> = new Map(),
+  ) {
+    const byId = new Map(bills.map((item) => [item.id, item]));
+    let activePayoutReads = 0;
+    let maxActivePayoutReads = 0;
+    const listForBill = vi.fn(async (_scope: TxScope, id: string) => {
+      activePayoutReads += 1;
+      maxActivePayoutReads = Math.max(maxActivePayoutReads, activePayoutReads);
+      await Promise.resolve();
+      activePayoutReads -= 1;
+      return payoutRows.get(id) ?? [];
+    });
+    const settingsGet = vi.fn(() => Promise.resolve(enabled));
+    const store = {
+      vendorStatus: vi.fn(() => Promise.resolve('approved' as const)),
+      listBills: vi.fn(() => Promise.resolve(bills)),
+      loadBill: vi.fn((_p: Principal, id: string) => Promise.resolve(byId.get(id))),
+    } as unknown as VendorPortalStore;
+    const paymentRead = { listForBill } as unknown as PayoutReadService;
+    const settings = { get: settingsGet } as unknown as SettingsService;
+    const paymentService = new VendorPortalService(
+      caller,
+      store,
+      {} as never,
+      () => NOW,
+      acks,
+      paymentRead,
+      settings,
+    );
+    return {
+      paymentService,
+      listForBill,
+      settingsGet,
+      store,
+      maxActivePayoutReads: () => maxActivePayoutReads,
+    };
+  }
+
+  it('I1 reads the switch once and hides payment data when it is off', async () => {
+    const item = source('partially_paid');
+    const { paymentService, listForBill, settingsGet } = makeService([item], false);
+    asVendor(randomUUID());
+
+    const [view] = await paymentService.listBills();
+
+    expect(view).toMatchObject({
+      id: item.id,
+      status: 'approved_for_payment',
+      paidAmount: '0.00',
+      lastPaidOn: null,
+      paymentStatusShown: false,
+      payments: [],
+    });
+    expect(settingsGet).toHaveBeenCalledTimes(1);
+    expect(listForBill).not.toHaveBeenCalled();
+  });
+
+  it('I2 reads payouts sequentially only for partly-paid and paid bills when the switch is on', async () => {
+    const partial = source('partially_paid');
+    const paid = source('paid');
+    const approved = source('approved');
+    const payouts: BillPayoutView[] = [
+      {
+        payoutId: randomUUID(),
+        number: 'PAY-1',
+        paidOn: '2026-11-08',
+        currency: 'NPR',
+        amount: '25.00',
+        bankReference: 'S09-REF',
+        taxWithheld: '0.00',
+      },
+    ];
+    const { paymentService, listForBill, settingsGet, maxActivePayoutReads } = makeService(
+      [partial, paid, approved],
+      true,
+      new Map([
+        [partial.id, payouts],
+        [paid.id, payouts],
+      ]),
+    );
+    asVendor(randomUUID());
+
+    const views = await paymentService.listBills();
+
+    expect(views.map((view) => [view.id, view.status])).toEqual([
+      [partial.id, 'partly_paid'],
+      [paid.id, 'paid'],
+      [approved.id, 'approved_for_payment'],
+    ]);
+    expect(settingsGet).toHaveBeenCalledTimes(1);
+    expect(listForBill.mock.calls.map((call) => call[1])).toEqual([partial.id, paid.id]);
+    expect(maxActivePayoutReads()).toBe(1);
+    expect(views[0]).toMatchObject({ paidAmount: '25.00', lastPaidOn: '2026-11-08' });
+  });
+
+  it('I3 loads an owned bill before reading its setting and payout details in the caller scope', async () => {
+    const item = source('partially_paid');
+    const payouts: BillPayoutView[] = [
+      {
+        payoutId: randomUUID(),
+        number: 'PAY-1',
+        paidOn: '2026-11-08',
+        currency: 'NPR',
+        amount: '25.00',
+        bankReference: 'S09-REF',
+        taxWithheld: '0.00',
+      },
+    ];
+    const { paymentService, listForBill, settingsGet, store } = makeService(
+      [item],
+      true,
+      new Map([[item.id, payouts]]),
+    );
+    asVendor(randomUUID());
+
+    await expect(paymentService.getBill(item.id)).resolves.toMatchObject({
+      status: 'partly_paid',
+      paidAmount: '25.00',
+      paymentStatusShown: true,
+    });
+
+    expect(store.loadBill).toHaveBeenCalledTimes(1);
+    expect(settingsGet).toHaveBeenCalledTimes(1);
+    expect(listForBill).toHaveBeenCalledWith(
+      { tenantId: scopeA.tenantId, organizationId: scopeA.organizationId },
+      item.id,
+    );
+  });
+
+  it('I4 gives hidden, foreign and unknown bills the same 404 without reading settings or payouts', async () => {
+    const hidden = source('voided');
+    const { paymentService, listForBill, settingsGet } = makeService([hidden], true);
+    asVendor(randomUUID());
+
+    const hiddenError = await errorOf(paymentService.getBill(hidden.id));
+    const foreignError = await errorOf(paymentService.getBill(randomUUID()));
+    const unknownError = await errorOf(paymentService.getBill(randomUUID()));
+
+    expect(hiddenError.status).toBe(404);
+    expect(foreignError).toEqual(hiddenError);
+    expect(unknownError).toEqual(hiddenError);
+    expect(settingsGet).not.toHaveBeenCalled();
+    expect(listForBill).not.toHaveBeenCalled();
   });
 });

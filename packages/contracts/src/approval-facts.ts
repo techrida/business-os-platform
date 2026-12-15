@@ -242,6 +242,18 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     { key: 'days', label: 'Days of leave', kind: 'number' },
     { key: 'paid', label: 'Paid leave', kind: 'boolean' },
   ],
+  fx_rate_correction: [
+    {
+      key: 'currency',
+      label: 'Currency',
+      kind: 'choice',
+      options: [
+        { value: 'INR', label: 'INR' },
+        { value: 'USD', label: 'USD' },
+      ],
+    },
+  ],
+  fx_revaluation: [{ key: 'amountNpr', label: 'Gains and losses together (NPR)', kind: 'money' }],
   gl_manual_journal: [
     AMOUNT_NPR,
     {

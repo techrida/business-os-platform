@@ -185,10 +185,19 @@ describe('BillList and BillView', () => {
       }),
       sampleBill({ id: '5c9a0b7e-6f1d-4b8a-8d52-1f0e9a7c4b22', status: 'rejected' }),
       sampleBill({ id: '6c9a0b7e-6f1d-4b8a-8d52-1f0e9a7c4b22', status: 'received' }),
+      sampleBill({ id: '7c9a0b7e-6f1d-4b8a-8d52-1f0e9a7c4b22', status: 'partly_paid' }),
+      sampleBill({ id: '8c9a0b7e-6f1d-4b8a-8d52-1f0e9a7c4b22', status: 'paid' }),
     ];
     const html = renderToStaticMarkup(<BillList items={items} />);
     const t = text(html);
-    for (const label of ['Approved for payment', 'Being checked', 'Rejected', 'Received']) {
+    for (const label of [
+      'Approved for payment',
+      'Being checked',
+      'Rejected',
+      'Received',
+      'Partly paid',
+      'Paid',
+    ]) {
       expect(t).toContain(label);
     }
     expect(html).toContain('href="/vendor/bills/3c9a0b7e-6f1d-4b8a-8d52-1f0e9a7c4b22"');
@@ -201,17 +210,53 @@ describe('BillList and BillView', () => {
     expect(text(html)).toContain('No bills yet');
   });
 
-  it('shows the payable total, the TDS amount and each payment as the server sent them', () => {
-    const html = renderToStaticMarkup(<BillView view={sampleBill()} />);
+  it('V1 shows enabled payment status and details as the server sent them', () => {
+    const html = renderToStaticMarkup(
+      <BillView
+        view={sampleBill({
+          status: 'paid',
+          paidAmount: '1115000.00',
+          lastPaidOn: '2026-11-09',
+          paymentStatusShown: true,
+        })}
+      />,
+    );
     const t = text(html);
     expect(t).toContain('BILL-2082-0031');
     expect(t).toContain('NPR 11,80,000.00');
     expect(t).toContain('NPR 65,000.00');
+    expect(t).toContain('Tax withheld');
+    expect(t).not.toContain('TDS withheld');
+    expect(t).toContain('Paid amount');
+    expect(t).toContain('NPR 11,15,000.00');
+    expect(t).toContain('Last paid on');
+    expect(t).toContain('09 Nov 2026');
     expect(t).toContain('FT26311XYZ');
     expect(t).toContain('NPR 5,00,000.00');
-    expect(t).toContain('09 Nov 2026');
+    expect(t).toContain('Reference');
+    expect(t).not.toContain('Bank reference');
     // The balance is never worked out in the browser: no "balance" or "outstanding" figure.
     expect(t).not.toMatch(/balance|outstanding|remaining/i);
+  });
+
+  it('V2 hides paid amounts, dates and the payments section when the switch is off', () => {
+    const html = renderToStaticMarkup(
+      <BillView
+        view={sampleBill({
+          paidAmount: '0.00',
+          lastPaidOn: null,
+          paymentStatusShown: false,
+          payments: [],
+        })}
+      />,
+    );
+    const t = text(html);
+    expect(t).toContain('Approved for payment');
+    expect(t).toContain('Tax withheld');
+    expect(t).not.toContain('Paid amount');
+    expect(t).not.toContain('Last paid on');
+    expect(t).not.toContain('Payments');
+    expect(t).not.toContain('FT26311XYZ');
   });
 
   it('says no payment has been made yet when there are none', () => {

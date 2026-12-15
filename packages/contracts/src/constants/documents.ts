@@ -19,6 +19,6 @@ export const MAX_UPLOAD_BYTES = 26_214_400;
  * How long a screen waits on a generated PDF that is "being prepared" before it stops checking by itself (round 4,
  * R4c2: TR-Q4). Every render sweeper (quotation, invoice, purchase order) either stores the PDF or gives up within this
  * time, so a screen that polls this long sees the outcome; the API's retry policy (render-retry.ts) is tested against
- * it. 15 minutes.
+ * it, with at least 5 minutes to spare (documents#11). 20 minutes.
  */
-export const PDF_PREPARE_WITHIN_MS = 15 * 60_000;
+export const PDF_PREPARE_WITHIN_MS = 20 * 60_000;

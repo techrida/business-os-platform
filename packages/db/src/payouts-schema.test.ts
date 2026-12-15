@@ -26,7 +26,11 @@ const SQL_0560 = readFileSync(
   new URL('../migrations/0560_payout_batches.sql', import.meta.url),
   'utf8',
 ).replaceAll('\r\n', '\n');
-const SQL_TEXT = `${SQL_0525}\n${SQL_0560}`;
+const SQL_0586 = readFileSync(
+  new URL('../migrations/0586_deposit_and_cash_links.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_TEXT = `${SQL_0525}\n${SQL_0560}\n${SQL_0586}`;
 const PAYOUT_ADVANCE_SQL_TEXT = readFileSync(
   new URL('../migrations/0555_payout_advance_lines.sql', import.meta.url),
   'utf8',
@@ -50,8 +54,8 @@ const empty = (): Shape => ({
   names: { foreignKey: [], unique: [], check: [], index: [] },
 });
 
-/** Constraints that live in SQL only: none in 0525. */
-const SQL_ONLY: string[] = [];
+/** Constraints that live in SQL only: cash account and cheque FKs from 0586. */
+const SQL_ONLY: string[] = ['payouts_from_cash_account_fk', 'payouts_cheque_fk'];
 
 /** `"a", "b"` -> `a,b`. */
 const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
@@ -103,6 +107,13 @@ function parseSql(text: string): Map<string, Shape> {
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" [^;]+;/g)) {
     if (!((m[1] ?? '') in DRIZZLE)) continue;
     shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" DROP CONSTRAINT "(\w+)";/g)) {
+    if (!((m[1] ?? '') in DRIZZLE)) continue;
+    for (const names of Object.values(shapeOf(m[1] ?? '').names)) {
+      const index = names.findIndex((entry) => entry.startsWith(`${m[2]} `) || entry === m[2]);
+      if (index >= 0) names.splice(index, 1);
+    }
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
     if (SQL_ONLY.includes(m[2] ?? '')) continue;
@@ -179,7 +190,7 @@ describe('0525_payouts and src/schema/payouts.ts', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
 
-  it('S1 payouts matches 0525 and 0560', () => {
+  it('S1 payouts matches 0525, 0560, and the 0586 links', () => {
     same('payouts');
   });
 

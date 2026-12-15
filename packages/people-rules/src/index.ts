@@ -3,3 +3,5 @@
 export * from './calendar/types.js';
 export * from './calendar/working-days.js';
 export * from './leave/accrual.js';
+export * from './attendance/types.js';
+export * from './attendance/calc.js';
