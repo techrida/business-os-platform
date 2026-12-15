@@ -26,6 +26,7 @@ import {
   DEV_VENDOR_PARTY_CODE,
   type DevPersona,
   type SeedScope,
+  setSeedActor,
   seedKernelRows,
 } from './db-seed.js';
 
@@ -677,6 +678,88 @@ describe('reseed keeps Founder grants', () => {
 
       // And the run after that is a no-op.
       expect(await seed(scope)).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe('reseed preserves removed default grants', () => {
+  it(
+    'keeps a default grant removed after the Founder removed it',
+    async () => {
+      const scope = await devTenant();
+      await seed(scope);
+
+      await asFounder(scope, async (client) => {
+        await client.query(
+          `DELETE FROM app.role_permissions
+           WHERE tenant_id = $1 AND role_key = 'sales' AND permission = 'crm.lead.read'`,
+          [scope.tenantId],
+        );
+      });
+
+      const changed = await seed(scope);
+
+      const result = await owner.query<{ role_key: string; permission: string }>(
+        `SELECT role_key, permission FROM app.role_permissions
+         WHERE tenant_id = $1 AND role_key = 'sales' AND permission = 'crm.lead.read'`,
+        [scope.tenantId],
+      );
+      expect(result.rows).toEqual([]);
+      expect(changed).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    'still adds a default grant the tenant never had',
+    async () => {
+      const scope = await devTenant();
+      await seed(scope);
+
+      await asFounder(scope, async (client) => {
+        await client.query(
+          `DELETE FROM app.role_permissions
+           WHERE tenant_id = $1 AND role_key = 'sales' AND permission = 'crm.lead.read'`,
+          [scope.tenantId],
+        );
+      });
+
+      const financePermission = Object.keys(DEFAULT_ROLE_PERMISSIONS.finance)[0];
+      if (financePermission === undefined) throw new Error('Expected a finance default');
+
+      const client = await owner.connect();
+      try {
+        await client.query('BEGIN');
+        await setSeedActor(client, scope);
+        await client.query(
+          `DELETE FROM app.role_permissions
+           WHERE tenant_id = $1 AND role_key = 'finance' AND permission = $2`,
+          [scope.tenantId, financePermission],
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      expect(await seed(scope)).toBeGreaterThan(0);
+
+      const financeGrant = await owner.query<{ seeded: boolean }>(
+        `SELECT seeded FROM app.role_permissions
+         WHERE tenant_id = $1 AND role_key = 'finance' AND permission = $2`,
+        [scope.tenantId, financePermission],
+      );
+      expect(financeGrant.rows).toEqual([{ seeded: true }]);
+
+      const founderRemovedGrant = await owner.query(
+        `SELECT 1 FROM app.role_permissions
+         WHERE tenant_id = $1 AND role_key = 'sales' AND permission = 'crm.lead.read'`,
+        [scope.tenantId],
+      );
+      expect(founderRemovedGrant.rows).toEqual([]);
     },
     TEST_TIMEOUT,
   );
