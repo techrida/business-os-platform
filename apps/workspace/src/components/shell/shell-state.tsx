@@ -2,12 +2,11 @@
 
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 
@@ -27,16 +26,6 @@ const SIDEBAR_ID = 'app-sidebar';
 const MENU_BUTTON_ID = 'shell-menu-button';
 const DRAWER_CLOSE_ID = 'shell-drawer-close';
 
-interface ShellState {
-  collapsed: boolean;
-  drawerOpen: boolean;
-  navQuery: string;
-  setNavQuery: (query: string) => void;
-  toggleCollapsed: () => void;
-  openDrawer: () => void;
-  closeDrawer: () => void;
-}
-
 /** What the shell shows. */
 export interface ShellView {
   collapsed: boolean;
@@ -52,45 +41,106 @@ export interface ShellControls {
   closeDrawer: () => void;
 }
 
-const ShellContext = createContext<ShellState | null>(null);
+type ShellState = ShellView & ShellControls;
 
-export function useShell(): ShellState {
+const INITIAL_VIEW: ShellView = { collapsed: false, drawerOpen: false, navQuery: '' };
+
+interface ViewStore {
+  get: () => ShellView;
+  subscribe: (listener: () => void) => () => void;
+  update: (next: (current: ShellView) => ShellView) => void;
+}
+
+interface ShellSource {
+  store: ViewStore;
+  controls: ShellControls;
+}
+
+function viewStore(): ViewStore {
+  let current = INITIAL_VIEW;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    update(next) {
+      const value = next(current);
+      if (
+        value.collapsed === current.collapsed &&
+        value.drawerOpen === current.drawerOpen &&
+        value.navQuery === current.navQuery
+      )
+        return;
+      current = value;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+const ShellContext = createContext<ShellSource | null>(null);
+
+function useSource(): ShellSource {
   const value = useContext(ShellContext);
   if (!value) throw new Error('Shell controls must be rendered inside <ShellFrame>.');
   return value;
 }
 
+export function useShell(): ShellState {
+  const { store, controls } = useSource();
+  const view = useSyncExternalStore(store.subscribe, store.get, () => INITIAL_VIEW);
+  return { ...view, ...controls };
+}
+
 /** The shell's actions. Reading them never makes a component draw again. */
 export function useShellControls(): ShellControls {
-  throw new Error('not implemented');
+  return useSource().controls;
 }
 
 /** One value of what the shell shows; the component draws again only when that value changes. */
 export function useShellView<K extends keyof ShellView>(key: K): ShellView[K] {
-  void key;
-  throw new Error('not implemented');
+  const { store } = useSource();
+  return useSyncExternalStore(store.subscribe, () => store.get()[key], () => INITIAL_VIEW[key]);
 }
 
 export function ShellFrame({ children }: { children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [navQuery, setNavQuery] = useState('');
+  const [source] = useState<ShellSource>(() => {
+    const store = viewStore();
+    return {
+      store,
+      controls: {
+        setNavQuery: (navQuery) => store.update((s) => ({ ...s, navQuery })),
+        toggleCollapsed: () => store.update((s) => ({ ...s, collapsed: !s.collapsed })),
+        openDrawer: () => store.update((s) => ({ ...s, drawerOpen: true })),
+        closeDrawer: () => store.update((s) => ({ ...s, drawerOpen: false })),
+      },
+    };
+  });
+  const collapsed = useSyncExternalStore(
+    source.store.subscribe,
+    () => source.store.get().collapsed,
+    () => false,
+  );
+  const drawerOpen = useSyncExternalStore(
+    source.store.subscribe,
+    () => source.store.get().drawerOpen,
+    () => false,
+  );
   const wasOpen = useRef(false);
-
-  const toggleCollapsed = useCallback(() => setCollapsed((value) => !value), []);
-  const openDrawer = useCallback(() => setDrawerOpen(true), []);
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   // While the drawer is open: Escape closes it, and growing the window past the drawer
   // breakpoint closes it (the drawer does not exist at that width).
   useEffect(() => {
     if (!drawerOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDrawerOpen(false);
+      if (event.key === 'Escape') source.controls.closeDrawer();
     };
     const wide = window.matchMedia('(min-width: 768px)');
     const onChange = (event: MediaQueryListEvent) => {
-      if (event.matches) setDrawerOpen(false);
+      if (event.matches) source.controls.closeDrawer();
     };
     document.addEventListener('keydown', onKey);
     wide.addEventListener('change', onChange);
@@ -98,7 +148,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
       document.removeEventListener('keydown', onKey);
       wide.removeEventListener('change', onChange);
     };
-  }, [drawerOpen]);
+  }, [drawerOpen, source]);
 
   // Focus moves into the drawer when it opens and back to the menu button when it closes.
   useEffect(() => {
@@ -110,21 +160,8 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     wasOpen.current = drawerOpen;
   }, [drawerOpen]);
 
-  const value = useMemo(
-    () => ({
-      collapsed,
-      drawerOpen,
-      navQuery,
-      setNavQuery,
-      toggleCollapsed,
-      openDrawer,
-      closeDrawer,
-    }),
-    [collapsed, drawerOpen, navQuery, toggleCollapsed, openDrawer, closeDrawer],
-  );
-
   return (
-    <ShellContext.Provider value={value}>
+    <ShellContext.Provider value={source}>
       <div
         className={styles.frame}
         data-shell-collapsed={collapsed ? 'true' : 'false'}
@@ -137,7 +174,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
           className={styles.scrim}
           tabIndex={-1}
           aria-hidden="true"
-          onClick={closeDrawer}
+          onClick={source.controls.closeDrawer}
         />
       </div>
     </ShellContext.Provider>
@@ -146,7 +183,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
 
 /** The column to the right of the sidebar. It is inert while the drawer is open (focus trap). */
 export function ShellMain({ children }: { children: ReactNode }) {
-  const { drawerOpen } = useShell();
+  const drawerOpen = useShellView('drawerOpen');
   return (
     <div className={styles.column} inert={drawerOpen}>
       <BreadcrumbProvider>{children}</BreadcrumbProvider>
@@ -156,7 +193,8 @@ export function ShellMain({ children }: { children: ReactNode }) {
 
 /** Wide screens: collapse the sidebar to the 108px rail, or expand it again. */
 export function CollapseToggle() {
-  const { collapsed, toggleCollapsed } = useShell();
+  const collapsed = useShellView('collapsed');
+  const { toggleCollapsed } = useShellControls();
   return (
     <button
       type="button"
@@ -178,7 +216,8 @@ export function CollapseToggle() {
  * `data-pressed` and `aria-expanded`.
  */
 export function MenuButton() {
-  const { drawerOpen, openDrawer } = useShell();
+  const drawerOpen = useShellView('drawerOpen');
+  const { openDrawer } = useShellControls();
   const [pressed, setPressed] = useState(false);
   const release = () => setPressed(false);
   return (
@@ -223,7 +262,7 @@ export function MenuButton() {
 
 /** Phones: the close button inside the drawer. */
 export function DrawerCloseButton() {
-  const { closeDrawer } = useShell();
+  const { closeDrawer } = useShellControls();
   return (
     <button
       type="button"
