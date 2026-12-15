@@ -1,5 +1,6 @@
 // Run: node --test tools/release/rehearse.test.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -106,5 +107,17 @@ test('every step name is set in its script', () => {
   for (const [name, steps] of Object.entries(stepNames)) {
     const script = readScript(name);
     for (const step of steps) assert.ok(script.includes(`STEP=${step}`), `${name} sets ${step}`);
+  }
+});
+
+test('a usage error exits 2 with one fail line', () => {
+  for (const name of scriptNames) {
+    for (const args of [[], ['--bogus']]) {
+      const result = spawnSync('bash', [path.join(releaseDir, name), ...args], {
+        encoding: 'utf8',
+      });
+      assert.equal(result.status, 2, `${name} ${args.join(' ')} exits 2`);
+      assert.equal(result.stdout.trim(), '{"result":"fail","step":"usage"}');
+    }
   }
 });
