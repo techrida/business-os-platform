@@ -760,7 +760,15 @@ export class ProjectsLifecycleService {
           .orderBy(desc(projects.updatedAt), desc(projects.id))
           .limit(filter.limit)
           .offset(filter.offset);
-        return { items: await Promise.all(rows.map((row) => this.dto(tx, scope, row))), total };
+        const projectIds = rows.map((row) => row.id);
+        const teams = await this.teamsOf(tx, scope, projectIds);
+        const closures = await this.closuresOf(tx, scope, projectIds);
+        return {
+          items: rows.map((row) =>
+            this.toDto(row, teams.get(row.id) ?? [], closures.get(row.id) ?? []),
+          ),
+          total,
+        };
       },
       READ_ONLY,
     );
@@ -1427,6 +1435,39 @@ export class ProjectsLifecycleService {
     }));
   }
 
+  /** A page's teams in one scoped read; every requested project receives a map entry. */
+  private async teamsOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectIds: readonly string[],
+  ): Promise<Map<string, ProjectTeamMember[]>> {
+    const teams = new Map<string, ProjectTeamMember[]>();
+    for (const id of projectIds) teams.set(id, []);
+    if (projectIds.length === 0) return teams;
+    const rows = await tx
+      .select()
+      .from(projectTeamMembers)
+      .where(
+        scoped(scope).where(
+          projectTeamMembers,
+          inArray(projectTeamMembers.projectId, [...projectIds]),
+        ),
+      )
+      .orderBy(
+        asc(projectTeamMembers.projectId),
+        asc(projectTeamMembers.joinedOn),
+        asc(projectTeamMembers.createdAt),
+      );
+    for (const row of rows) {
+      teams.get(row.projectId)?.push({
+        userId: row.userId,
+        projectRole: row.projectRole,
+        joinedOn: row.joinedOn,
+      });
+    }
+    return teams;
+  }
+
   /**
    * updatePlan's team: `team` is the whole team. The PM stays on it, every member is an active staff member, and a
    * member still assigned to a work item is not removed (pm_work_item_assignees_team_member_fk would refuse it).
@@ -1514,25 +1555,56 @@ export class ProjectsLifecycleService {
     scope: TxScope,
     projectId: string,
   ): Promise<ClosureChecklistEntry[]> {
-    const t = projectClosureChecklists;
+    return (await this.closuresOf(tx, scope, [projectId])).get(projectId) ?? [];
+  }
+
+  /** A page's closure checklists in one scoped read; item order matches the published contract. */
+  private async closuresOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectIds: readonly string[],
+  ): Promise<Map<string, ClosureChecklistEntry[]>> {
+    const closures = new Map<string, ClosureChecklistEntry[]>();
+    for (const id of projectIds) closures.set(id, []);
+    if (projectIds.length === 0) return closures;
     const rows = await tx
       .select()
-      .from(t)
-      .where(scoped(scope).where(t, eq(t.projectId, projectId)));
+      .from(projectClosureChecklists)
+      .where(
+        scoped(scope).where(
+          projectClosureChecklists,
+          inArray(projectClosureChecklists.projectId, [...projectIds]),
+        ),
+      );
     const order = (item: string) => CLOSURE_CHECKLIST_ITEMS.findIndex((i) => i === item);
-    return rows
-      .sort((a, b) => order(a.item) - order(b.item))
-      .map((r) => ({
-        item: r.item,
-        state: r.state,
-        waiverApprovalRequestId: r.waiverApprovalRequestId,
-        note: r.note,
-        completedAt: r.completedAt?.toISOString() ?? null,
-        completedByUserId: r.completedBy,
-      }));
+    for (const row of rows.sort(
+      (a, b) => a.projectId.localeCompare(b.projectId) || order(a.item) - order(b.item),
+    )) {
+      closures.get(row.projectId)?.push({
+        item: row.item,
+        state: row.state,
+        waiverApprovalRequestId: row.waiverApprovalRequestId,
+        note: row.note,
+        completedAt: row.completedAt?.toISOString() ?? null,
+        completedByUserId: row.completedBy,
+      });
+    }
+    return closures;
   }
 
   private async dto(tx: DbTransaction, scope: TxScope, row: ProjectRow): Promise<ProjectDto> {
+    return this.toDto(
+      row,
+      await this.teamOf(tx, scope, row.id),
+      await this.closure(tx, scope, row.id),
+    );
+  }
+
+  private toDto(
+    row: ProjectRow,
+    team: ProjectTeamMember[],
+    closure: ClosureChecklistEntry[],
+  ): ProjectDto {
     return {
       id: row.id,
       code: row.code,
@@ -1558,8 +1630,8 @@ export class ProjectsLifecycleService {
       planVersion: row.planVersion,
       cancelledAt: row.cancelledAt?.toISOString() ?? null,
       cancelReason: row.cancelReason,
-      team: await this.teamOf(tx, scope, row.id),
-      closure: await this.closure(tx, scope, row.id),
+      team,
+      closure,
       version: row.version,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

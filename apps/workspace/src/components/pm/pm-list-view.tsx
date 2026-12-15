@@ -293,11 +293,6 @@ function listGroups(
 
 interface ListProps extends GroupedViewProps {
   groupBy?: PmFilterState['groupBy'];
-  onMoveItem?: (
-    item: PmWorkItemDto,
-    targetStateId: string,
-    sortOrder: number,
-  ) => Promise<void> | void;
   onUpdateState?: (item: PmWorkItemDto, stateId: string) => Promise<void> | void;
 }
 

@@ -89,11 +89,13 @@ type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
 interface Shape {
   columns: string[];
+  columnTypes: string[];
   names: Record<Kind, string[]>;
 }
 
 const empty = (): Shape => ({
   columns: [],
+  columnTypes: [],
   names: { foreignKey: [], unique: [], check: [], index: [] },
 });
 
@@ -144,14 +146,22 @@ function parseSql(text: string): Map<string, Shape> {
         shape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
         continue;
       }
-      const column = /^\s*"(\w+)" /.exec(line);
-      if (column) shape.columns.push(column[1] ?? '');
+      const column =
+        /^\s*"(\w+)" (.+?)(?: GENERATED ALWAYS AS \(.*\) STORED)?(?: PRIMARY KEY)?(?: DEFAULT .+?)?( NOT NULL)?,?$/.exec(
+          line,
+        );
+      if (column) {
+        shape.columns.push(column[1] ?? '');
+        shape.columnTypes.push(
+          `${column[1] ?? ''} ${column[2] ?? ''}${column[3] !== undefined || line.includes('PRIMARY KEY') ? ' not null' : ''}`,
+        );
+      }
     }
   }
   // One-line ALTERs, in file order: 0226 drops and re-adds checks of 0224 and adds columns; 0227 adds columns and
   // checks to two tables (only those lines reach this parser).
   for (const m of text.matchAll(
-    /ALTER TABLE "app"\."(\w+)" (?:ADD CONSTRAINT "(\w+)" (.*)|DROP CONSTRAINT "(\w+)"|ADD COLUMN "(\w+)" .*);/g,
+    /ALTER TABLE "app"\."(\w+)" (?:ADD CONSTRAINT "(\w+)" (.*)|DROP CONSTRAINT "(\w+)"|ADD COLUMN "(\w+)" (.*));/g,
   )) {
     const shape = shapeOf(m[1] ?? '');
     if (m[4] !== undefined) {
@@ -164,6 +174,11 @@ function parseSql(text: string): Map<string, Shape> {
     }
     if (m[5] !== undefined) {
       shape.columns.push(m[5]);
+      const column = /^(.+?)(?: DEFAULT .+?)?( NOT NULL)?$/.exec(m[6] ?? '');
+      if (!column) throw new Error(`unparsed column ${m[5]} in ${m[6] ?? ''}`);
+      shape.columnTypes.push(
+        `${m[5]} ${column[1] ?? ''}${column[2] !== undefined ? ' not null' : ''}`,
+      );
       continue;
     }
     if (SQL_ONLY_FOREIGN_KEYS.includes(m[2] ?? '')) continue;
@@ -182,6 +197,9 @@ function drizzleShape(table: PgTable): Shape {
   const config = getTableConfig(table);
   return {
     columns: config.columns.map((c) => c.name),
+    columnTypes: config.columns.map(
+      (c) => `${c.name} ${c.getSQLType()}${c.notNull ? ' not null' : ''}`,
+    ),
     names: {
       foreignKey: config.foreignKeys.map((fk) => {
         const ref = fk.reference();
@@ -206,6 +224,9 @@ function drizzleShape(table: PgTable): Shape {
 
 const sorted = (shape: Shape): Shape => ({
   columns: [...shape.columns].sort(),
+  columnTypes: [...shape.columnTypes]
+    .map((type) => type.toLowerCase().replace(/\s+/g, ' ').replace(/,\s*/g, ', '))
+    .sort(),
   names: {
     foreignKey: [...shape.names.foreignKey].sort(),
     unique: [...shape.names.unique].sort(),

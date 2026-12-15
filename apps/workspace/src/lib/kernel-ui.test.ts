@@ -341,6 +341,13 @@ describe('auditEventLabel', () => {
     expect(auditEventLabel(' Test_Memos.Update ')).toBe('Memo updated');
   });
 
+  it('labels UAT waiver decisions in plain words', async () => {
+    const { auditEventLabel } = await import('./kernel-ui');
+    expect(auditEventLabel('uat_waiver.approved')).toBe('UAT waiver approved');
+    expect(auditEventLabel('uat_waiver.rejected')).toBe('UAT waiver rejected');
+    expect(auditEventLabel('uat_waiver.returned')).toBe('UAT waiver returned for changes');
+  });
+
   it('falls back to a humanised form for an unknown name, never an empty label', async () => {
     const { auditEventLabel } = await import('./kernel-ui');
     expect(auditEventLabel('approval_steps.skip')).toBe('Approval steps skip');
