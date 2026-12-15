@@ -1473,6 +1473,20 @@
       "breakpoints": true
     },
     {
+      "idx": 625,
+      "version": "7",
+      "when": 1783000001625,
+      "tag": "0625_asset_depreciation",
+      "breakpoints": true
+    },
+    {
+      "idx": 626,
+      "version": "7",
+      "when": 1783000001626,
+      "tag": "0626_asset_workflows",
+      "breakpoints": true
+    },
+    {
       "idx": 630,
       "version": "7",
       "when": 1783000001630,

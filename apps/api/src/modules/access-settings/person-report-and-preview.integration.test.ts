@@ -14,7 +14,6 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
-import { AuthzService } from '../../platform/authz/authz.service';
 import { RoleCache } from '../../platform/authz/role-cache';
 import type { Db } from '../../platform/db/db.module';
 import { type Actor, type TxScope, systemActor, withTx } from '../../platform/db/tx';
@@ -79,9 +78,8 @@ async function createEnv(): Promise<Env> {
   });
 
   const roleCache = new RoleCache(db, clock);
-  const authz = new AuthzService(db, roleCache);
   const audit = new AuditService(db);
-  const service = new AccessSettingsService(db, authz, audit);
+  const service = new AccessSettingsService(db, roleCache, audit);
 
   return {
     scope,
