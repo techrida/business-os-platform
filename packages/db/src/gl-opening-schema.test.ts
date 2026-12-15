@@ -104,6 +104,22 @@ async function newScope(): Promise<Scope> {
   return { ...entity, userId };
 }
 
+async function insertJournal(
+  scope: Scope,
+  options: { id?: string; status?: string; reversesManualJournalId?: string | null } = {},
+): Promise<string> {
+  const id = options.id ?? randomUUID();
+  await inTx(owner, scope, async (client) => {
+    await client.query(
+      `INSERT INTO app.manual_journals
+         (id, tenant_id, organization_id, kind, accounting_date, memo, status, prepared_by, reverses_manual_journal_id)
+       VALUES ($1, $2, $3, 'opening', DATE '2026-07-16', 'Opening balances', $4, $5, $6)`,
+      [id, scope.tenantId, scope.organizationId, options.status ?? 'draft', scope.userId, options.reversesManualJournalId ?? null],
+    );
+  });
+  return id;
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
@@ -175,6 +191,21 @@ describe('0640 opening item imports and the opening-journal index', () => {
         ),
       ),
     ).rejects.toMatchObject({ code: '23514', constraint: 'opening_item_imports_counts_check' });
+  });
+
+  it('a second live opening journal is refused', async () => {
+    const scope = await newScope();
+    const first = await insertJournal(scope);
+    await expect(insertJournal(scope)).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'manual_journals_tenant_org_opening_unique',
+    });
+
+    await inTx(owner, scope, (client) =>
+      client.query(`UPDATE app.manual_journals SET status = 'discarded' WHERE id = $1`, [first]),
+    );
+    const replacement = await insertJournal(scope);
+    await expect(insertJournal(scope, { reversesManualJournalId: replacement })).resolves.toBeDefined();
   });
 
 });
