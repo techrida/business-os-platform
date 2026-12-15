@@ -35,6 +35,7 @@ let storage: DiskStorageAdapter;
 let tenants: TenantRunner;
 let audit: AuditService;
 let runner: InvariantsRunner;
+let numberingTenant: TxScope | undefined;
 
 const alerts = {
   raise: vi.fn(async (_scope: TxScope, _alert: AlertInput) => ({ sent: true })),
@@ -164,6 +165,24 @@ describe('InvariantsRunner', () => {
     });
     expect(anchors[0]?.message).toMatch(
       /^Audit anchor \d{4}-\d{2}-\d{2}: chain \d{4}-\d{2}, entry 1, hash [0-9a-f]{64}\.$/,
+    );
+  });
+
+  it('finds a hole in the tax invoice series', async () => {
+    const { scope } = await newTenant();
+    numberingTenant = scope;
+    await addSeries(scope, 'INV', 3);
+    await addSeries(scope, 'CR', 5);
+
+    await runner.run(new Date());
+
+    expect(callsFor(scope.tenantId)).toContainEqual(
+      expect.objectContaining({
+        rule: 'invariants.failed',
+        dedupeKey: `invariants.failed:numbering.gap:${new Date().toISOString().slice(0, 10)}`,
+        message:
+          'Numbering check failed: 1 number series do not match their documents. First: INV 2083/84: 2 numbers issued, 0 documents carry one.',
+      }),
     );
   });
 });
