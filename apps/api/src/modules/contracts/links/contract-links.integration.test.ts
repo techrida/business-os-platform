@@ -175,7 +175,13 @@ beforeAll(async () => {
   );
   documents.registerOwner(new ContractVersionOwnerPolicy(db));
   links = new ContractLinksService(audit);
-  lifecycle = new ProjectsLifecycleService(db, audit, new NumberingService(), {} as never);
+  lifecycle = new ProjectsLifecycleService(
+    db,
+    audit,
+    new NumberingService(),
+    {} as never,
+    notify as never,
+  );
   fixedPriceTemplateId = await createContractTemplate('fixed_price');
   ndaTemplateId = await createContractTemplate('nda');
 });
