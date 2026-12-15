@@ -101,9 +101,9 @@ describe('the default posting rules', () => {
     }
   });
 
-  it('R6 the template is the defaults followed by the other lanes rules', () => {
+  it("R6 the template is the defaults followed by the other lanes' rules", () => {
     expect(postingRuleTemplate()).toEqual([...DEFAULT_POSTING_RULES, ...OTHER_LANE_POSTING_RULES]);
-    expect(OTHER_LANE_POSTING_RULES).toEqual([]);
+    expect(OTHER_LANE_POSTING_RULES).toHaveLength(50);
   });
 
   it('R7 ships 126 rules and none for a reversal event', () => {
