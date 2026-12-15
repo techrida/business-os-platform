@@ -787,13 +787,37 @@ export class UsersService extends UserDirectory {
       throw ambiguous ?? (error instanceof Error ? error : new Error('open-invite lookup failed'));
     }
     if (!open) throw conflict;
+    // Marked before the person is read: from here neither a sync (user-mirror.ts apply) nor a first sign-in
+    // (UserDirectory.resolve) can open them, so a person read as invited below stays invited until this invite
+    // commits. A person opened just before this line is seen below, before any grant changes.
+    await this.store.markInvitePending(open.id);
     const row = await this.store.findByZitadelId(this.db, open.id);
-    if (row && row.status !== 'invited') throw conflict;
+    if (row && row.status !== 'invited') {
+      await this.forgetInviteMarker(scope, actor, open.id);
+      throw conflict;
+    }
 
     // The same steps as a first invite, in the same order. Each one is safe to repeat: setGrants replaces the whole
     // set, and sendInviteCode resends the invite link.
     await this.finishInviteSteps(scope, actor, org, b, open.id, false);
     return { zitadelUserId: open.id, created: false };
+  }
+
+  /** Clears the invite-pending marker of a person this invite turned out not to own (they accepted an earlier invite). */
+  private async forgetInviteMarker(scope: TxScope, actor: Actor, zitadelUserId: string): Promise<void> {
+    try {
+      await withTx(
+        this.db,
+        scope,
+        actor,
+        (tx) => this.store.clearInvitePending(tx, zitadelUserId),
+        AFTER_ACCESS_LOCK,
+      );
+    } catch {
+      identityLogger.warn(
+        'users.invite: could not clear the invite marker of a person who accepted an earlier invite; an admin resolves them',
+      );
+    }
   }
 
   /**
