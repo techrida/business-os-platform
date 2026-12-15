@@ -273,20 +273,20 @@ afterAll(async () => {
 
 describe('payroll configuration on a migrated database', () => {
   async function component(scope: Scope, code = 'BASIC'): Promise<{ id: string; userId: string }> {
-    const tenant = { idpOrgId: '' };
-    void tenant;
     const { userId } = await createStaffUser(app, {
       ...scope,
       idpOrgId: await idpOrgOf(scope.tenantId),
     });
     const { rows } = await inTx(app, scope, (c) =>
-      c.query(
+      c.query<{ id: string }>(
         `INSERT INTO app.payroll_components (tenant_id, organization_id, code, name, kind, calc)
          VALUES ($1, $2, $3, 'Basic salary', 'earning', 'fixed') RETURNING id`,
         [scope.tenantId, scope.organizationId, code],
       ),
     );
-    return { id: rows[0].id as string, userId };
+    const row = rows[0];
+    if (row === undefined) throw new Error('no payroll component row');
+    return { id: row.id, userId };
   }
 
   async function idpOrgOf(tenantId: string): Promise<string> {
@@ -347,6 +347,7 @@ describe('payroll configuration on a migrated database', () => {
       tenantId: scope.tenantId,
       organizationId: await insertEntity(scope.tenantId),
     };
-    await expect(component(other, 'BASIC')).resolves.toMatchObject({ id: expect.any(String) });
+    const inserted = await component(other, 'BASIC');
+    expect(inserted.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
