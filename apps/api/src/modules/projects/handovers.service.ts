@@ -19,6 +19,7 @@ import {
   DecideHandoverBodySchema,
   HANDOVER_CHECKLIST_ITEMS,
   HandoverChecklistEntrySchema,
+  PROJECT_TYPE_BY_SUPPLY,
   SaveHandoverBodySchema,
   handoverNeedsEscalation,
   missingHandoverItems,
@@ -62,7 +63,7 @@ export const HANDOVERS_CLOCK = Symbol('HANDOVERS_CLOCK');
 export const HANDOVER_ACCEPT_COMMAND = 'project.handover.accept';
 /** The idempotency command of the return. */
 export const HANDOVER_RETURN_COMMAND = 'project.handover.return';
-/** The project type a handover project starts with; the handover carries none, the PM may change it later. */
+/** The type of a handover project whose sales order has no supply type (orders made before 0231). */
 export const HANDOVER_PROJECT_TYPE = 'service';
 
 const AUDIT_ENTITY = 'project_handovers';
@@ -578,7 +579,10 @@ export class HandoversService {
     const label = order.number ?? 'sales order';
     const project = await this.lifecycle.createProjectRows(tx, scope, actor, {
       name: customerName === null ? `Project for ${label}` : `${customerName} - ${label}`,
-      type: HANDOVER_PROJECT_TYPE,
+      type:
+        order.supplyType === null
+          ? HANDOVER_PROJECT_TYPE
+          : PROJECT_TYPE_BY_SUPPLY[order.supplyType],
       origin: 'handover',
       customerPartyId,
       salesOrderId: row.salesOrderId,

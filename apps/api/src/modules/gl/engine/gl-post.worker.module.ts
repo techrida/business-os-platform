@@ -7,9 +7,10 @@ import { Module } from '@nestjs/common';
 import { GlEngineModule } from './gl-engine.module';
 import { GL_POST_QUEUE } from './gl-post.constants';
 import { GlPostScheduler, GlPostSweeper } from './gl-post.sweeper';
+import { GlLoadersModule } from '../loaders/gl-loaders.module';
 
 @Module({
-  imports: [GlEngineModule, BullModule.registerQueue({ name: GL_POST_QUEUE })],
+  imports: [GlEngineModule, BullModule.registerQueue({ name: GL_POST_QUEUE }), GlLoadersModule],
   providers: [GlPostSweeper, GlPostScheduler],
 })
 export class GlPostWorkerModule {}

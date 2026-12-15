@@ -43,6 +43,7 @@ import {
   invoices,
   invoiceTaxSummary,
   salesOrders,
+  salesOrderLines,
   salesOrderTaxSummary,
   scoped,
 } from '@bos/db';
@@ -76,6 +77,7 @@ import {
   toInvoiceListItem,
 } from './invoice-mapping';
 import { priceInvoice, priceSlice, type PricedInvoice } from './invoice-pricing';
+import { itemizeScheduleInvoice } from './schedule-itemize';
 import {
   assertStaff,
   badRequest,
@@ -788,10 +790,7 @@ export class InvoiceDraftingService {
         periods,
       ),
     );
-    const derived = {
-      ...priced,
-      lines: priced.lines.map((line) => ({ ...line, ...lumpLine(order.supplyType) })),
-    };
+    const derived = await this.scheduleInvoiceLines(tx, scope, order, soSummary, priced);
     const invoiceId = await this.insertInvoice(tx, scope, actor, derived, {
       supplyType: order.supplyType,
       kind: 'tax_invoice',
@@ -821,6 +820,84 @@ export class InvoiceDraftingService {
       .returning({ id: billingScheduleLines.id });
     if (taken.length === 0) throw scheduleLineTaken();
     return this.loadDetail(tx, scope, invoiceId);
+  }
+
+  /** The lines of a schedule invoice: itemized from the order lines (P7 C32), or today's lump lines when the order
+   * already has a lump invoice or its lines cannot be itemized exactly. Tax summary and money columns stay priceSlice's. */
+  private async scheduleInvoiceLines(
+    tx: DbTransaction,
+    scope: TxScope,
+    order: { id: string; supplyType: 'goods' | 'service' | 'mixed' | null },
+    soSummary: readonly { taxCodeId: string; base: string }[],
+    priced: PricedInvoice,
+  ): Promise<PricedInvoice> {
+    const lump: PricedInvoice = {
+      ...priced,
+      lines: priced.lines.map((line) => ({ ...line, ...lumpLine(order.supplyType) })),
+    };
+    const orderLines = await tx
+      .select({
+        id: salesOrderLines.id,
+        lineNo: salesOrderLines.lineNo,
+        catalogItemId: salesOrderLines.catalogItemId,
+        description: salesOrderLines.description,
+        supplyKind: salesOrderLines.supplyKind,
+        hsCode: salesOrderLines.hsCode,
+        hsDescription: salesOrderLines.hsDescription,
+        uom: salesOrderLines.uom,
+        quantity: salesOrderLines.quantity,
+        unitPrice: salesOrderLines.unitPrice,
+        taxCodeId: salesOrderLines.taxCodeId,
+        taxable: salesOrderLines.taxable,
+      })
+      .from(salesOrderLines)
+      .where(scoped(scope).where(salesOrderLines, eq(salesOrderLines.salesOrderId, order.id)))
+      .orderBy(asc(salesOrderLines.lineNo));
+
+    // Default withTx serializes schedule drafts, manual tax invoices and billing-dates writes on the tenant audit-chain
+    // lock. Linked invoice inserts also take KEY SHARE through invoices_sales_order_fk, which conflicts with this order's
+    // FOR UPDATE lock. Keep the null-link fallback for old lump invoices and linked manual invoices.
+    const alreadyInvoiced = await tx
+      .select({
+        salesOrderLineId: invoiceLines.salesOrderLineId,
+        taxable: sql<string>`sum(${invoiceLines.taxable})`,
+      })
+      .from(invoiceLines)
+      .innerJoin(
+        invoices,
+        and(
+          eq(invoices.tenantId, invoiceLines.tenantId),
+          eq(invoices.organizationId, invoiceLines.organizationId),
+          eq(invoices.id, invoiceLines.invoiceId),
+        ),
+      )
+      .where(
+        and(
+          eq(invoices.tenantId, scope.tenantId),
+          eq(invoices.organizationId, scope.organizationId),
+          eq(invoices.salesOrderId, order.id),
+          eq(invoices.kind, 'tax_invoice'),
+          ne(invoices.status, 'discarded'),
+        ),
+      )
+      .groupBy(invoiceLines.salesOrderLineId);
+
+    if (alreadyInvoiced.some((row) => row.salesOrderLineId === null)) return lump;
+
+    const result = itemizeScheduleInvoice({
+      orderLines,
+      orderBaseByTaxCode: Object.fromEntries(
+        soSummary.map((summary) => [summary.taxCodeId, summary.base]),
+      ),
+      sliceTaxableByTaxCode: Object.fromEntries(
+        priced.lines.map((line) => [line.taxCodeId, line.taxable]),
+      ),
+      alreadyInvoicedByOrderLine: Object.fromEntries(
+        alreadyInvoiced.map((row) => [row.salesOrderLineId as string, row.taxable]),
+      ),
+    });
+    if (result.kind === 'lump') return lump;
+    return { ...priced, lines: result.lines };
   }
 
   private async discardInTx(
