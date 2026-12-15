@@ -17,7 +17,6 @@ export const ReportLayoutLineKindSchema = z.enum(REPORT_LAYOUT_LINE_KINDS);
 export type ReportLayoutLineKind = z.infer<typeof ReportLayoutLineKindSchema>;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
-const exp = z.literal('1').optional();
 
 export const StatementQuerySchema = z.strictObject({
   from: z.iso.date(),
@@ -27,16 +26,18 @@ export const StatementQuerySchema = z.strictObject({
   projectId: z.guid().optional(),
   costCenterId: z.guid().optional(),
   departmentId: z.guid().optional(),
-  export: exp,
 });
 export type StatementQuery = z.infer<typeof StatementQuerySchema>;
+export const GlStatementExportBodySchema = StatementQuerySchema;
+export type GlStatementExportBody = z.infer<typeof GlStatementExportBodySchema>;
 
 export const BalanceSheetQuerySchema = z.strictObject({
   asOf: z.iso.date(),
   compareAsOf: z.iso.date().optional(),
-  export: exp,
 });
 export type BalanceSheetQuery = z.infer<typeof BalanceSheetQuerySchema>;
+export const BalanceSheetExportBodySchema = BalanceSheetQuerySchema;
+export type BalanceSheetExportBody = z.infer<typeof BalanceSheetExportBodySchema>;
 
 export const StatementAccountDtoSchema = z.object({
   id: z.guid(),

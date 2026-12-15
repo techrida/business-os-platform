@@ -1,8 +1,10 @@
 import 'server-only';
 
 import {
+  BalanceSheetExportBodySchema,
   BalanceSheetQuerySchema,
   CreateReportLayoutBodySchema,
+  GlStatementExportBodySchema,
   GlStatementQuerySchema,
   ReportLayoutDetailDtoSchema,
   ReportLayoutDtoSchema,
@@ -11,6 +13,7 @@ import {
   StatementDtoSchema,
   VersionBodySchema,
   type BalanceSheetQuery,
+  type BalanceSheetExportBody,
   type CreateReportLayoutBody,
   type ReportLayoutDetailDto,
   type ReportLayoutDto,
@@ -18,6 +21,7 @@ import {
   type SaveReportLayoutBody,
   type StatementDto,
   type GlStatementQuery,
+  type GlStatementExportBody,
   type VersionBody,
 } from '@bos/contracts';
 
@@ -40,6 +44,33 @@ export function getBalanceSheet(session: Session, query: BalanceSheetQuery): Pro
     listQuery(`${ROOT}/reports/balance-sheet`, BalanceSheetQuerySchema.parse(query)),
     StatementDtoSchema,
   );
+}
+
+export function exportProfitAndLoss(
+  session: Session,
+  body: GlStatementExportBody,
+): Promise<StatementDto> {
+  return call(
+    session,
+    `${ROOT}/reports/profit-and-loss/export`,
+    StatementDtoSchema,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(GlStatementExportBodySchema.parse(body)),
+    },
+  );
+}
+
+export function exportBalanceSheet(
+  session: Session,
+  body: BalanceSheetExportBody,
+): Promise<StatementDto> {
+  return call(session, `${ROOT}/reports/balance-sheet/export`, StatementDtoSchema, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(BalanceSheetExportBodySchema.parse(body)),
+  });
 }
 
 export function listReportLayouts(

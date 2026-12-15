@@ -375,23 +375,42 @@ describe('statement scope, export and wiring', () => {
     expect(dto.unmappedCodes).toEqual(['6000']);
   });
 
-  it('export writes gl.report.exported', async () => {
-    const fixture = await setup(['profit_and_loss']);
+  it('report GETs do not write export audit events', async () => {
+    const fixture = await setup(['profit_and_loss', 'balance_sheet']);
     auditEvents.length = 0;
-    const dto = await fixture.statements.profitAndLoss({
+    await fixture.statements.profitAndLoss({
       from: '2026-07-01',
       to: '2026-07-31',
-      export: '1',
     });
+    await fixture.statements.balanceSheet({ asOf: '2026-07-31' });
 
-    expect(
-      auditEvents.filter(
-        (entry) =>
-          entry.action === 'gl.report.exported' &&
-          entry.entityType === 'report_layouts' &&
-          entry.entityId === dto.layoutId,
-      ),
-    ).toHaveLength(1);
+    expect(auditEvents).toEqual([]);
+  });
+
+  it('P&L and balance-sheet exports write gl.report.exported', async () => {
+    const fixture = await setup(['profit_and_loss', 'balance_sheet']);
+    auditEvents.length = 0;
+
+    const profitAndLoss = await fixture.statements.exportProfitAndLoss({
+      from: '2026-07-01',
+      to: '2026-07-31',
+    });
+    const balanceSheet = await fixture.statements.exportBalanceSheet({ asOf: '2026-07-31' });
+
+    expect(auditEvents).toEqual([
+      {
+        action: 'gl.report.exported',
+        entityType: 'report_layouts',
+        entityId: profitAndLoss.layoutId,
+        meta: { kind: 'profit_and_loss', from: '2026-07-01', to: '2026-07-31' },
+      },
+      {
+        action: 'gl.report.exported',
+        entityType: 'report_layouts',
+        entityId: balanceSheet.layoutId,
+        meta: { kind: 'balance_sheet', asOf: '2026-07-31' },
+      },
+    ]);
   });
 
   it('drillFrom is the fiscal year start for the balance sheet', async () => {
@@ -500,6 +519,8 @@ describe('statement scope, export and wiring', () => {
     const routes = [
       ['profitAndLoss', 'gl.report.read'],
       ['balanceSheet', 'gl.report.read'],
+      ['exportProfitAndLoss', 'gl.report.read'],
+      ['exportBalanceSheet', 'gl.report.read'],
       ['listLayouts', 'gl.report.read'],
       ['getLayout', 'gl.report.read'],
       ['createLayout', 'settings.finance.write'],

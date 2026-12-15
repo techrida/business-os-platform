@@ -1,5 +1,7 @@
 import type {
+  BalanceSheetExportBody,
   BalanceSheetQuery,
+  GlStatementExportBody,
   GlStatementQuery,
   ReportLayoutKind,
   StatementDto,
@@ -103,12 +105,15 @@ export class StatementsService {
         }),
       READ_ONLY,
     );
-    if (query.export === '1') {
-      await this.recordExport('profit_and_loss', dto.layoutId, {
-        from: query.from,
-        to: query.to,
-      });
-    }
+    return dto;
+  }
+
+  async exportProfitAndLoss(query: GlStatementExportBody): Promise<StatementDto> {
+    const dto = await this.profitAndLoss(query);
+    await this.recordExport('profit_and_loss', dto.layoutId, {
+      from: query.from,
+      to: query.to,
+    });
     return dto;
   }
 
@@ -127,9 +132,12 @@ export class StatementsService {
         }),
       READ_ONLY,
     );
-    if (query.export === '1') {
-      await this.recordExport('balance_sheet', dto.layoutId, { asOf: query.asOf });
-    }
+    return dto;
+  }
+
+  async exportBalanceSheet(query: BalanceSheetExportBody): Promise<StatementDto> {
+    const dto = await this.balanceSheet(query);
+    await this.recordExport('balance_sheet', dto.layoutId, { asOf: query.asOf });
     return dto;
   }
 

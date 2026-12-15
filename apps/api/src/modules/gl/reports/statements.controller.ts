@@ -1,6 +1,8 @@
 import {
+  BalanceSheetExportBodySchema,
   BalanceSheetQuerySchema,
   CreateReportLayoutBodySchema,
+  GlStatementExportBodySchema,
   GlStatementQuerySchema,
   ReportLayoutListQuerySchema,
   SaveReportLayoutBodySchema,
@@ -46,6 +48,20 @@ export class StatementsController {
   @Can('gl.report.read')
   balanceSheet(@Query() raw: unknown): Promise<StatementDto> {
     return this.statements.balanceSheet(parseOr400(BalanceSheetQuerySchema, raw));
+  }
+
+  @Post('reports/profit-and-loss/export')
+  @HttpCode(HttpStatus.OK)
+  @Can('gl.report.read')
+  exportProfitAndLoss(@Body() raw: unknown): Promise<StatementDto> {
+    return this.statements.exportProfitAndLoss(parseOr400(GlStatementExportBodySchema, raw));
+  }
+
+  @Post('reports/balance-sheet/export')
+  @HttpCode(HttpStatus.OK)
+  @Can('gl.report.read')
+  exportBalanceSheet(@Body() raw: unknown): Promise<StatementDto> {
+    return this.statements.exportBalanceSheet(parseOr400(BalanceSheetExportBodySchema, raw));
   }
 
   @Get('report-layouts')

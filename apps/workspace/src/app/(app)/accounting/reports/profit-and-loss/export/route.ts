@@ -1,10 +1,10 @@
-import { StatementQuerySchema } from '@bos/contracts';
+import { GlStatementExportBodySchema } from '@bos/contracts';
 import { kathmanduDateString } from '@bos/locale';
 
 import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
 import { listFiscalYears } from '@/lib/api-gl-periods';
-import { getProfitAndLoss } from '@/lib/api-gl-reports';
+import { exportProfitAndLoss } from '@/lib/api-gl-reports';
 
 import { statementCsv, resolvePeriod } from '../../_lib/statement-links';
 import { csvDocument } from '@/lib/csv';
@@ -24,18 +24,17 @@ export async function GET(req: Request): Promise<Response> {
   const compareValue = params.get('compare');
   const comparison = compareValue ? resolvePeriod(compareValue, years, today) : null;
   const rawProjectId = params.get('projectId') || undefined;
-  const parsed = StatementQuerySchema.safeParse({
+  const parsed = GlStatementExportBodySchema.safeParse({
     from: period.from,
     to: period.to,
     ...(comparison ? { compareFrom: comparison.from, compareTo: comparison.to } : {}),
     ...(rawProjectId ? { projectId: rawProjectId } : {}),
-    export: '1',
   });
   if (!parsed.success)
     return jsonResponse({ error: { message: 'Choose a valid statement period.' } }, 400);
 
   try {
-    const dto = await getProfitAndLoss(session, parsed.data);
+    const dto = await exportProfitAndLoss(session, parsed.data);
     return new Response(csvDocument(statementCsv(dto, 'Profit and loss')), {
       headers: {
         'content-type': 'text/csv; charset=utf-8',

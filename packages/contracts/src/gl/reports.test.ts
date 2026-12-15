@@ -6,10 +6,12 @@ import {
   REPORT_LAYOUT_STATUSES as DB_REPORT_LAYOUT_STATUSES,
 } from '../../../db/src/schema/gl-reports.js';
 import {
+  GlStatementExportBodySchema,
   GlStatementQuerySchema,
   StatementQuerySchema as CustomerStatementQuerySchema,
 } from '../index.js';
 import {
+  BalanceSheetExportBodySchema,
   BalanceSheetQuerySchema,
   CreateReportLayoutBodySchema,
   REPORT_LAYOUT_KINDS,
@@ -30,15 +32,26 @@ describe('statement and report layout contracts', () => {
   });
 
   it('parses statement queries and layout bodies strictly', () => {
-    expect(
-      StatementQuerySchema.safeParse({ from: '2025-07-17', to: '2025-08-16', export: '1' }).success,
-    ).toBe(true);
-    expect(
-      StatementQuerySchema.safeParse({ from: '2025-07-17', to: '2025-08-16', extra: true }).success,
-    ).toBe(false);
-    expect(BalanceSheetQuerySchema.safeParse({ asOf: '2025-08-16', export: '1' }).success).toBe(
-      true,
+    const statement = { from: '2025-07-17', to: '2025-08-16' };
+    const balanceSheet = { asOf: '2025-08-16' };
+
+    expect(StatementQuerySchema.safeParse(statement).success).toBe(true);
+    expect(StatementQuerySchema.safeParse({ ...statement, export: '1' }).success).toBe(false);
+    expect(GlStatementExportBodySchema.safeParse(statement).success).toBe(true);
+    expect(GlStatementExportBodySchema.safeParse({ ...statement, extra: true }).success).toBe(
+      false,
     );
+    expect(
+      StatementQuerySchema.safeParse({ ...statement, extra: true }).success,
+    ).toBe(false);
+    expect(BalanceSheetQuerySchema.safeParse(balanceSheet).success).toBe(true);
+    expect(BalanceSheetQuerySchema.safeParse({ ...balanceSheet, export: '1' }).success).toBe(
+      false,
+    );
+    expect(BalanceSheetExportBodySchema.safeParse(balanceSheet).success).toBe(true);
+    expect(
+      BalanceSheetExportBodySchema.safeParse({ ...balanceSheet, extra: true }).success,
+    ).toBe(false);
     expect(
       CreateReportLayoutBodySchema.safeParse({ kind: 'profit_and_loss', name: 'P&L', extra: true })
         .success,
