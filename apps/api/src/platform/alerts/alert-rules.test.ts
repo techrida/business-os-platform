@@ -21,7 +21,7 @@ function snapshot(over: Partial<OpsSnapshot> = {}): OpsSnapshot {
     backlogSince: {},
     backupLastSuccessSeconds: { database: null, files: null },
     restoreDrillLast: null,
-    outbox: { pending: 0, sending: 0, sent: 0, dead: 0 },
+    outbox: { pending: 0, sending: 0, sent: 0, dead: 0, cancelled: 0 },
     oldestPendingSeconds: null,
     recentDead: [],
     databaseSizeBytes: 0,
@@ -115,6 +115,17 @@ describe('evaluateRules', () => {
     expect(list[0]?.message).toContain('approval.requested');
     expect(list[1]?.message).toContain('invite.sent');
     for (const o of list) expect(o.message).not.toContain('@');
+  });
+
+  it('cancelled outbox rows do not trigger dead or oldest rules', () => {
+    const list = rules(
+      snapshot({
+        outbox: { pending: 0, sending: 0, sent: 0, dead: 0, cancelled: 4 },
+      }),
+    );
+
+    expect(list).not.toContain('outbox.dead');
+    expect(list).not.toContain('outbox.oldest');
   });
 
   it.each([
