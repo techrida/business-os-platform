@@ -25,6 +25,8 @@ import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
 import { getPermissionCheck } from '@/lib/live-permissions';
+import { getPurchaseRequestActivity } from '@/lib/api-record-activity';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 
 import { ApprovalActions } from '@/components/ui/approval/approval-actions';
 import { ApprovalTimeline } from '@/components/ui/approval/approval-timeline';
@@ -42,6 +44,7 @@ import {
   REQUEST_TYPE_LABEL,
 } from '../_lib/model';
 import styles from '../requests.module.css';
+import { RecordActivityPanel } from '../../record-activity-panel';
 
 export const metadata: Metadata = { title: 'Purchase request · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -274,7 +277,7 @@ export default async function PurchaseRequestPage({
     );
   }
 
-  const [approvalLoad, allowed, files, projectName] = await Promise.all([
+  const [approvalLoad, allowed, files, projectName, activityRows] = await Promise.all([
     pr.approvalRequestId !== null
       ? loadApproval(session, pr.approvalRequestId)
       : Promise.resolve(null),
@@ -285,7 +288,9 @@ export default async function PurchaseRequestPage({
           .then((p) => `${p.code} · ${p.name}`)
           .catch(() => null)
       : Promise.resolve(null),
+    Promise.allSettled([getPurchaseRequestActivity(session, id)]),
   ]);
+  const [activity] = activityRows;
   const canCreate = allowed('procurement.pr.create');
   const canSourcing = allowed('procurement.sourcing');
   const status = PR_STATUS_LABEL[pr.status];
@@ -474,6 +479,8 @@ export default async function PurchaseRequestPage({
           ]}
         />
       </Panel>
+      <RecordActivityPanel title="History" result={activity} what="history" retry={self} />
+      <RecordComments subjectType="purchase_request" subjectId={pr.id} />
     </Page>
   );
 }
