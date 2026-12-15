@@ -23,13 +23,13 @@ const money = (name: string) => numeric(name, { precision: 18, scale: 2 });
 
 interface BankColumnMapShape {
   txnDate: number;
-  valueDate?: number;
+  valueDate?: number | undefined;
   description: number;
-  reference?: number;
-  debit?: number;
-  credit?: number;
-  amount?: number;
-  balance?: number;
+  reference?: number | undefined;
+  debit?: number | undefined;
+  credit?: number | undefined;
+  amount?: number | undefined;
+  balance?: number | undefined;
 }
 
 export const BANK_IMPORT_AMOUNT_STYLES = ['two_columns', 'signed'] as const;
