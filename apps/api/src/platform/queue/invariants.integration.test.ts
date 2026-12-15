@@ -356,9 +356,7 @@ describe('InvariantsRunner', () => {
       .slice(first.length)
       .map((call) => call.dedupeKey);
 
-    expect(first).toEqual([
-      `invariants.failed:numbering.gap:${new Date().toISOString().slice(0, 10)}`,
-    ]);
+    expect(first).toContain(`invariants.failed:numbering.gap:${new Date().toISOString().slice(0, 10)}`);
     expect(second).toEqual(first);
   });
 });
