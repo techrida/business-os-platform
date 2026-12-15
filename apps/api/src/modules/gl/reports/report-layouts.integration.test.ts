@@ -123,10 +123,18 @@ describe('report layout save and activation', () => {
       },
       {
         lineNo: 4,
+        label: 'Existing system equity',
+        parentLineNo: null,
+        kind: 'accounts',
+        selector: { codes: ['R-opening_balance_equity', 'R-retained_earnings'] },
+        sign: -1,
+      },
+      {
+        lineNo: 5,
         label: 'Total liabilities and equity',
         parentLineNo: null,
         kind: 'subtotal',
-        selector: { lines: [2, 3] },
+        selector: { lines: [2, 3, 4] },
         sign: 1,
       },
     ];
@@ -163,7 +171,7 @@ describe('report layout save and activation', () => {
         label: 'Fixed assets',
         parentLineNo: null,
         kind: 'accounts',
-        selector: { types: ['asset'] },
+        selector: { codes: ['1000', '1500'] },
         sign: 1,
       },
       {
