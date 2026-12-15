@@ -22,6 +22,7 @@ export function Logger({
   edit,
   onSaved,
   onCancel,
+  draftOwner: _draftOwner,
 }: {
   today: string;
   workdayHours: string;
@@ -29,6 +30,8 @@ export function Logger({
   edit: EntryRow | null;
   onSaved: () => void;
   onCancel: () => void;
+  /** Keep a new entry's unsent description on this device for this person. */
+  draftOwner?: string | undefined;
 }) {
   const [projectId, setProjectId] = useState(edit?.projectId ?? '');
   const [projectQuery, setProjectQuery] = useState('');

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadDraft, localDraftKey, saveDraft } from '@/lib/local-draft';
 import { choose, click, mountForm, submit, typeKeys } from '@/test/form-interactions';
 import type { ApprovalRow, EntryRow } from '../types';
 
@@ -71,6 +72,19 @@ const controls = {
 const button = (name: string) =>
   Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === name) ??
   null;
+async function setDescription(value: string) {
+  const textarea = mounted.container.querySelector<HTMLTextAreaElement>('textarea');
+  if (!textarea) throw new Error('Description textarea was not rendered');
+
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      textarea,
+      value,
+    );
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    return Promise.resolve();
+  });
+}
 
 describe('Workday conversion', () => {
   it('previews half, full days and fractional hours using the configured workday', async () => {
@@ -176,6 +190,7 @@ describe('Entry controls', () => {
     ).not.toBeNull();
   });
 });
+
 describe('Cost permission', () => {
   it('omits all cost and billable amount columns when not granted', async () => {
     mounted = await mountForm(<EntriesTable {...controls} canCost={false} rows={[entry]} />);
@@ -353,5 +368,129 @@ describe('Logger draft preservation', () => {
     expect((document.getElementById(currentQuantity.htmlFor) as HTMLInputElement).value).toBe(
       '3.25',
     );
+  });
+});
+describe('unsent description on this device', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("typing a new entry's description keeps it", async () => {
+    mounted = await mountForm(
+      <Logger
+        today="2026-12-01"
+        workdayHours="7.5"
+        projects={[]}
+        edit={null}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+        draftOwner="staff"
+      />,
+    );
+    await setDescription('Design review');
+
+    expect(
+      loadDraft(localDraftKey('timesheet.description', 'staff', 'new')),
+    ).toBe('Design review');
+  });
+
+  it('kept description comes back', async () => {
+    saveDraft(localDraftKey('timesheet.description', 'staff', 'new'), 'Kept work');
+
+    mounted = await mountForm(
+      <Logger
+        today="2026-12-01"
+        workdayHours="7.5"
+        projects={[]}
+        edit={null}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+        draftOwner="staff"
+      />,
+    );
+    await act(() => Promise.resolve());
+
+    expect(mounted.container.querySelector('textarea')?.value).toBe('Kept work');
+  });
+
+  it('a saved entry removes the kept description; an error keeps it', async () => {
+    const key = localDraftKey('timesheet.description', 'staff', 'new');
+    const projectId = '11111111-1111-4111-8111-111111111111';
+    actions.projectOptionsAction.mockResolvedValue({
+      items: [{ id: projectId, label: 'PRJ-01 — Alpha' }],
+    });
+    actions.saveEntryAction.mockResolvedValue({ ok: true });
+    mounted = await mountForm(
+      <Logger
+        today="2026-12-01"
+        workdayHours="7.5"
+        projects={[]}
+        edit={null}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+        draftOwner="staff"
+      />,
+    );
+    await typeKeys(mounted.container.querySelector('input[role="combobox"]'), 'Alpha');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    await click(
+      Array.from(document.querySelectorAll('[role="option"]')).find((option) =>
+        option.textContent?.includes('PRJ-01'),
+      ) ?? null,
+    );
+    await choose(mounted.container, 'unit', 'Half day');
+    saveDraft(key, 'Earlier text');
+    await setDescription('Design review');
+    expect(loadDraft(key)).toBe('Design review');
+    await submit(mounted.container);
+    await act(() => Promise.resolve());
+
+    expect(loadDraft(key)).toBeNull();
+    await mounted.unmount();
+    window.localStorage.clear();
+
+    actions.saveEntryAction.mockResolvedValue({ error: 'Could not save' });
+    mounted = await mountForm(
+      <Logger
+        today="2026-12-01"
+        workdayHours="7.5"
+        projects={[]}
+        edit={null}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+        draftOwner="staff"
+      />,
+    );
+    await typeKeys(mounted.container.querySelector('input[role="combobox"]'), 'Alpha');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    await click(
+      Array.from(document.querySelectorAll('[role="option"]')).find((option) =>
+        option.textContent?.includes('PRJ-01'),
+      ) ?? null,
+    );
+    await choose(mounted.container, 'unit', 'Half day');
+    await setDescription('Design review');
+    await submit(mounted.container);
+    await act(() => Promise.resolve());
+
+    expect(loadDraft(key)).toBe('Design review');
+  });
+
+  it('editing an existing entry keeps nothing', async () => {
+    const key = localDraftKey('timesheet.description', 'staff', 'new');
+    saveDraft(key, 'Kept work');
+    mounted = await mountForm(
+      <Logger
+        today="2026-12-01"
+        workdayHours="7.5"
+        projects={[]}
+        edit={entry}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+        draftOwner="staff"
+      />,
+    );
+    await setDescription('Edited work');
+
+    expect(mounted.container.querySelector('textarea')?.value).toBe('Edited work');
+    expect(loadDraft(key)).toBe('Kept work');
   });
 });
