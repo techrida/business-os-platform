@@ -382,16 +382,211 @@ export class BankStatementsService {
     });
   }
 
-  import(
-    _id: string,
-    _body: ImportBankStatementBody,
-    _key: string,
-  ): Promise<BankStatementDetailDto> {
-    throw new Error('not implemented');
+  import(id: string, body: ImportBankStatementBody, key: string): Promise<BankStatementDetailDto> {
+    const { scope, actor } = this.caller.current();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        {
+          command: 'bank.statement.import',
+          key,
+          body: { id, body, organizationId: scope.organizationId },
+        },
+        async () => {
+          const row = await this.lockStatement(tx, scope, id);
+          if (row === undefined) {
+            throw new NotFoundException({ code: 'not_found', message: 'Statement not found' });
+          }
+          await this.account(tx, scope, row.bankAccountId);
+          if (row.version !== body.expectedVersion) {
+            throw new ConflictException({
+              code: 'conflict',
+              message: 'This statement changed since you opened it',
+            });
+          }
+          if (row.status === 'expired') {
+            throw new BankStatementError(
+              'STATEMENT_EXPIRED',
+              'This preview has expired; upload the statement again',
+            );
+          }
+          if (row.status !== 'previewed') {
+            throw new ConflictException({
+              code: 'invalid_transition',
+              message: `A ${row.status} statement cannot be imported`,
+            });
+          }
+
+          const versions = await this.documents.listForOwner(
+            scope,
+            BANK_STATEMENT_OWNER_TYPE,
+            row.bankAccountId,
+            tx,
+          );
+          const newest = versions
+            .filter(
+              (version) => version.documentId === row.documentId && version.status !== 'rejected',
+            )
+            .sort((a, b) => b.version - a.version)[0];
+          if (
+            newest === undefined ||
+            newest.status === 'infected' ||
+            newest.status === 'scan_failed'
+          ) {
+            throw new BankStatementError(
+              'STATEMENT_FILE_INVALID',
+              'The file failed the virus check. Upload a clean copy.',
+            );
+          }
+          if (newest.status !== 'clean') {
+            throw new BankStatementError(
+              'STATEMENT_FILE_INVALID',
+              'The file is still being checked for viruses. Try again in a minute.',
+            );
+          }
+
+          const rows = row.rows as BankStatementPreviewRow[];
+          const errorCount = rows.filter((previewRow) => previewRow.status === 'error').length;
+          if (errorCount > 0) {
+            throw new BankStatementError(
+              'STATEMENT_HAS_ERRORS',
+              'Fix the rows with errors before you import',
+              { errorCount },
+            );
+          }
+          const opening = body.openingBalance ?? row.openingBalance;
+          const closing = body.closingBalance ?? row.closingBalance;
+          const problem = balanceProblem(rows, opening, closing);
+          if (problem !== null) {
+            throw new BankStatementError(
+              'STATEMENT_BALANCE_MISMATCH',
+              'The statement balances do not add up',
+              { ...problem },
+            );
+          }
+
+          const newRows = rows.filter((previewRow) => previewRow.status === 'new');
+          const known = await this.knownHashes(
+            tx,
+            scope,
+            row.bankAccountId,
+            newRows.map((previewRow) => previewRow.dedupeHash),
+          );
+          const toInsert = newRows.filter((previewRow) => !known.has(previewRow.dedupeHash));
+          let inserted = 0;
+          if (toInsert.length > 0) {
+            const written = await tx
+              .insert(bankStatementLines)
+              .values(
+                toInsert.map((previewRow) => ({
+                  ...scope,
+                  statementId: row.id,
+                  bankAccountId: row.bankAccountId,
+                  lineNo: previewRow.line,
+                  txnDate: previewRow.txnDate!,
+                  valueDate: previewRow.valueDate,
+                  description: previewRow.description,
+                  reference: previewRow.reference,
+                  debit: previewRow.debit,
+                  credit: previewRow.credit,
+                  balance: previewRow.balance,
+                  dedupeHash: previewRow.dedupeHash,
+                })),
+              )
+              .onConflictDoNothing({
+                target: [
+                  bankStatementLines.tenantId,
+                  bankStatementLines.organizationId,
+                  bankStatementLines.bankAccountId,
+                  bankStatementLines.dedupeHash,
+                ],
+              })
+              .returning({ id: bankStatementLines.id });
+            inserted = written.length;
+          }
+
+          const now = new Date();
+          const duplicateCount = rows.length - inserted;
+          const [updated] = await tx
+            .update(bankStatements)
+            .set({
+              status: 'imported',
+              importedBy: actor.id,
+              importedAt: now,
+              openingBalance: opening,
+              closingBalance: closing,
+              duplicateCount,
+              rows: [],
+              version: sql`${bankStatements.version} + 1`,
+              updatedAt: now,
+            })
+            .where(scoped(scope).where(bankStatements, eq(bankStatements.id, row.id)))
+            .returning();
+          if (updated === undefined) throw new Error('statement update returned no row');
+          await this.audit.record(tx, {
+            action: 'bank.statement.imported',
+            entityType: BANK_STATEMENT_AUDIT_ENTITY,
+            entityId: row.id,
+            after: { status: 'imported', inserted, duplicateCount },
+          });
+          return { status: 200, response: await this.detail(tx, scope, updated) };
+        },
+      );
+      return done.response;
+    });
   }
 
-  discard(_id: string, _body: VersionBody, _key: string): Promise<BankStatementDetailDto> {
-    throw new Error('not implemented');
+  discard(id: string, body: VersionBody, key: string): Promise<BankStatementDetailDto> {
+    const { scope, actor } = this.caller.current();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        {
+          command: 'bank.statement.discard',
+          key,
+          body: { id, body, organizationId: scope.organizationId },
+        },
+        async () => {
+          const row = await this.lockStatement(tx, scope, id);
+          if (row === undefined) {
+            throw new NotFoundException({ code: 'not_found', message: 'Statement not found' });
+          }
+          await this.account(tx, scope, row.bankAccountId);
+          if (row.version !== body.expectedVersion) {
+            throw new ConflictException({
+              code: 'conflict',
+              message: 'This statement changed since you opened it',
+            });
+          }
+          if (row.status !== 'previewed') {
+            throw new ConflictException({
+              code: 'invalid_transition',
+              message: `A ${row.status} statement cannot be discarded`,
+            });
+          }
+          const now = new Date();
+          const [updated] = await tx
+            .update(bankStatements)
+            .set({
+              status: 'discarded',
+              rows: [],
+              version: sql`${bankStatements.version} + 1`,
+              updatedAt: now,
+            })
+            .where(scoped(scope).where(bankStatements, eq(bankStatements.id, row.id)))
+            .returning();
+          if (updated === undefined) throw new Error('statement update returned no row');
+          await this.audit.record(tx, {
+            action: 'bank.statement.discarded',
+            entityType: BANK_STATEMENT_AUDIT_ENTITY,
+            entityId: row.id,
+            after: { status: 'discarded' },
+          });
+          return { status: 200, response: await this.detail(tx, scope, updated) };
+        },
+      );
+      return done.response;
+    });
   }
 
   private async statementRow(
@@ -404,6 +599,19 @@ export class BankStatementsService {
       .from(bankStatements)
       .where(scoped(scope).where(bankStatements, eq(bankStatements.id, id)))
       .limit(1);
+    return row;
+  }
+
+  private async lockStatement(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+  ): Promise<StatementRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(bankStatements)
+      .where(scoped(scope).where(bankStatements, eq(bankStatements.id, id)))
+      .for('update');
     return row;
   }
 
