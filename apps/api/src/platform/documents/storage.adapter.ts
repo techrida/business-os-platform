@@ -10,6 +10,8 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+import { Logger } from '@nestjs/common';
+
 export const STORAGE_ADAPTER = Symbol('STORAGE_ADAPTER');
 
 /** How much of the file's start is kept for the type check (CSV rule: no NUL byte in the first 64 KB). */
@@ -94,6 +96,8 @@ function inside(area: string, key: string): string {
 }
 
 export class DiskStorageAdapter implements StorageAdapter {
+  private readonly logger = new Logger(DiskStorageAdapter.name);
+
   constructor(private readonly root: string) {}
 
   quarantinePath(key: string): string {
@@ -192,22 +196,51 @@ export class DiskStorageAdapter implements StorageAdapter {
   async removeStagedBefore(before: Date): Promise<number> {
     const root = join(this.root, 'staging');
     let removed = 0;
-    for (const tenant of await namesIn(root)) {
-      for (const version of await namesIn(join(root, tenant))) {
+    const tenants = await namesIn(root);
+    for (const tenant of tenants) {
+      let versions: string[];
+      try {
+        versions = await namesIn(join(root, tenant));
+      } catch (error) {
+        this.skipped(tenant, error);
+        continue;
+      }
+      for (const version of versions) {
         const dir = join(root, tenant, version);
-        for (const name of await namesIn(dir)) {
-          const at = await mtimeOf(join(dir, name));
-          if (at !== null && at < before) {
-            await rm(join(dir, name), { force: true });
-            removed += 1;
+        let names: string[];
+        try {
+          names = await namesIn(dir);
+        } catch (error) {
+          this.skipped(`${tenant}/${version}`, error);
+          continue;
+        }
+        for (const name of names) {
+          try {
+            const path = join(dir, name);
+            const at = await mtimeOf(path);
+            if (at !== null && at < before) {
+              await rm(path, { force: true });
+              removed += 1;
+            }
+          } catch (error) {
+            this.skipped(`${tenant}/${version}/${name}`, error);
           }
         }
         // Only an empty folder goes, and only one left alone as long as its files would be.
-        const at = await mtimeOf(dir);
-        if (at !== null && at < before) await rmdir(dir).catch(ignoreNotEmpty);
+        try {
+          const at = await mtimeOf(dir);
+          if (at !== null && at < before) await rmdir(dir).catch(ignoreNotEmpty);
+        } catch (error) {
+          this.skipped(`${tenant}/${version}`, error);
+        }
       }
     }
     return removed;
+  }
+
+  /** One staging entry the sweep could not handle: logged and left, so the rest is still cleaned. */
+  private skipped(entry: string, error: unknown): void {
+    this.logger.warn(`staging cleanup skipped ${entry}: ${errorCode(error)}`);
   }
 
   async promote(key: string): Promise<void> {
@@ -273,6 +306,11 @@ function isNotFound(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT'
   );
+}
+
+function errorCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : String(error);
 }
 
 async function exists(path: string): Promise<boolean> {
