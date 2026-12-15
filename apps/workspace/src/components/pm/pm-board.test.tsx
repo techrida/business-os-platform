@@ -589,9 +589,20 @@ it.each([
     fetchMock.mockResolvedValueOnce(
       Response.json({ ...data.workItems[0], stateId: reviewId, sortOrder: 196605, version: 9 }),
     );
-    fetchMock.mockResolvedValueOnce(Response.json(data.workItems));
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        data.workItems.map((workItem, index) =>
+          index === 0
+            ? { ...workItem, stateId: reviewId, sortOrder: 196605, version: 9 }
+            : workItem,
+        ),
+      ),
+    );
     await drop();
     checkPost('move', { expectedVersion: 7, stateId: reviewId, position: 'end' });
+    expect(button('Write outline').closest('section')?.getAttribute('aria-label')).toBe('Review');
+    const cards = document.querySelectorAll('section[aria-label="Review"] article');
+    expect(cards[cards.length - 1]?.textContent).toContain('Write outline');
   },
 );
 
