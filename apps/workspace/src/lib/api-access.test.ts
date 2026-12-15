@@ -312,28 +312,32 @@ describe('api-access endpoints', () => {
     expect(lastCall().url.searchParams.get('status')).toBe('active');
   });
 
-  it('lists people sorted by name and falls back to empty list on 403', async () => {
+  it('lists people from the access route, sorted by name, and falls back to empty list on 403', async () => {
     fetchMock.mockResolvedValueOnce(
       json({
         items: [
           {
             id: USER_B,
-            idpOrgId: ORG_ID,
+            name: 'Zara Thapa',
             email: 'z@example.com',
-            displayName: 'Zara Thapa',
             status: 'active',
             roles: ['sales'],
+            departmentName: 'Sales',
+            idpOrgId: ORG_ID,
+            displayName: 'Zara Thapa',
             department: { id: DEPT_A, name: 'Sales' },
             createdAt: '2026-11-01T00:00:00.000Z',
             lastActiveAt: null,
           },
           {
             id: USER_A,
-            idpOrgId: ORG_ID,
+            name: 'Asha Rai',
             email: 'a@example.com',
-            displayName: 'Asha Rai',
             status: 'active',
             roles: ['founder'],
+            departmentName: null,
+            idpOrgId: ORG_ID,
+            displayName: 'Asha Rai',
             department: null,
             createdAt: '2026-11-01T00:00:00.000Z',
             lastActiveAt: null,
@@ -345,6 +349,8 @@ describe('api-access endpoints', () => {
     );
     const people = await listAccessPeople(session);
     expect(people.map((p) => p.name)).toEqual(['Asha Rai', 'Zara Thapa']);
+    expect(lastCall().method).toBe('GET');
+    expect(lastCall().url.pathname).toBe('/v1/admin/access/people');
 
     fetchMock.mockResolvedValueOnce(
       json({ error: { code: 'forbidden', message: 'Forbidden' } }, 403),

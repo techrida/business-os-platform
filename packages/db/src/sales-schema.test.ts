@@ -36,6 +36,14 @@ const PRECISION_SQL = readFileSync(
   'utf8',
 );
 
+const P5_SALES_SQL = readFileSync(
+  new URL('../migrations/0224_p5_projects_core.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."sales_orders" ADD CONSTRAINT'))
+  .join('\n');
+
 /** 0880 (P7 C22) adds billing_mode to sales_orders and the trigger 'time' to billing_schedule_lines. */
 const BILLING_MODE_SQL = readFileSync(
   new URL('../migrations/0880_sales_billing_mode.sql', import.meta.url),
@@ -211,6 +219,7 @@ function checkList(constraint: string, column: string): string[] {
 describe('sales migrations and src/schema/sales.ts', () => {
   const parsed = parseSql(`${SQL_TEXT}
 ${PRECISION_SQL}
+${P5_SALES_SQL}
 ${BILLING_MODE_SQL}
 ${CATALOG_SQL}
 ${DELIVERY_SQL}

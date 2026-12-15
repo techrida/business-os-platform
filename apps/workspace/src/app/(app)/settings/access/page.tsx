@@ -101,17 +101,21 @@ export default async function AccessByAreaPage({
   return (
     <>
       {canEdit ? null : <Alert tone="info">Only a Founder can change access.</Alert>}
+      {/* Spec 4: the history link needs the live audit.read grant; OQ-79: it shows even before the first change. */}
       {catalogue.lastChanged ? (
         <p className={styles.lastChanged}>
           Last changed {formatInstant(catalogue.lastChanged.at)}
           {catalogue.lastChanged.byName ? ` by ${catalogue.lastChanged.byName}` : ''}
-          {/* Spec 4: the history link is hidden without the live audit.read grant. */}
           {can('audit.read') ? (
             <>
               {' · '}
               <Link href={HISTORY_HREF}>View history</Link>
             </>
           ) : null}
+        </p>
+      ) : can('audit.read') ? (
+        <p className={styles.lastChanged}>
+          <Link href={HISTORY_HREF}>View history</Link>
         </p>
       ) : null}
       <AreaCards

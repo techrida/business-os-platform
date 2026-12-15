@@ -7,6 +7,7 @@ import 'server-only';
 import {
   type AccessCatalogueResponse,
   AccessCatalogueResponseSchema,
+  AccessPeopleResponseSchema,
   type AccessPreviewRequest,
   type AccessPreviewResponse,
   AccessPreviewResponseSchema,
@@ -17,7 +18,6 @@ import {
   AccessWarningSchema,
   type AdminDepartmentList,
   AdminDepartmentListSchema,
-  AdminUsersPageSchema,
   type CheckPersonReport,
   CheckPersonReportSchema,
   type RoleKey,
@@ -144,44 +144,25 @@ export function listActiveDepartmentsForAccess(session: Session): Promise<AdminD
 }
 
 /**
- * Staff list for the Check a person picker and the in-dialog preview picker. Returns an empty list
- * when the viewer holds `admin.roles.read` without `admin.users.read` (403), so direct
- * `?person=<id>` links still work without breaking the page.
+ * Staff list for the Check a person picker and the in-dialog preview picker, from
+ * `GET /v1/admin/access/people` (`admin.roles.read`). Returns an empty list on 403 so direct
+ * `?person=<id>` links still work.
  */
 export async function listAccessPeople(session: Session): Promise<AccessPersonOption[]> {
-  const items: AccessPersonOption[] = [];
-  let after: string | null = null;
-  const seen = new Set<string>();
   try {
-    do {
-      const params = new URLSearchParams({ limit: '200' });
-      if (after) params.set('after', after);
-      const page = await requestParsed(
-        session,
-        'GET',
-        `/v1/admin/users?${params.toString()}`,
-        AdminUsersPageSchema,
-      );
-      for (const user of page.items) {
-        items.push({
-          id: user.id,
-          name: user.displayName?.trim() || user.email?.trim() || 'Unnamed person',
-          email: user.email,
-          status: user.status,
-          roles: user.roles,
-          departmentName: user.department?.name ?? null,
-        });
-      }
-      after = page.nextAfter;
-      if (after && seen.has(after)) break;
-      if (after) seen.add(after);
-    } while (after);
+    const page = await requestParsed(
+      session,
+      'GET',
+      '/v1/admin/access/people',
+      AccessPeopleResponseSchema,
+    );
+    const items = page.items.map((person) => ({ ...person, roles: [...person.roles] }));
+    items.sort((a, b) => a.name.localeCompare(b.name));
+    return items;
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) return [];
     throw error;
   }
-  items.sort((a, b) => a.name.localeCompare(b.name));
-  return items;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 // Tenant-scoped access revision helper (migration 0084_access_revisions).
 // Exported for both the Access Settings endpoints (B2) and the Departments endpoints (B1) so every
 // access policy or department-membership/head write bumps the same revision atomically inside its tx.
+import { authzVersions } from '@bos/db';
 import { sql } from 'drizzle-orm';
 
 import type { Db, DbTransaction } from '../../platform/db/db.module';
@@ -104,4 +105,18 @@ export async function bumpAccessRevision(
     RETURNING revision::text AS revision
   `);
   return result.rows[0]?.revision ?? '1';
+}
+
+/**
+ * Moves the tenant's authz version inside the access save's own transaction, so the new grants and
+ * the new version become visible together. Safe because RoleCache reads the version before the rows.
+ */
+export async function bumpAuthzVersionInTx(tx: DbTransaction, tenantId: string): Promise<void> {
+  await tx
+    .insert(authzVersions)
+    .values({ tenantId, version: 1 })
+    .onConflictDoUpdate({
+      target: [authzVersions.tenantId],
+      set: { version: sql`${authzVersions.version} + 1`, updatedAt: sql`now()` },
+    });
 }
