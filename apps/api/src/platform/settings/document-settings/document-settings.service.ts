@@ -178,8 +178,8 @@ export class DocumentSettingsService {
 
   /**
    * A sample quotation in the chosen layout and colour, drawn by the real renderer with this entity's profile and
-   * number system, so a thumbnail matches the PDF. Nothing is stored. The logo is resolved like the issuer does
-   * (uploaded document, else the legacy data URL), except that a failure only drops the logo from the preview.
+   * number system, so a thumbnail matches the PDF. Nothing is stored. Images are resolved like the issuer does,
+   * except that a failure only drops that image from the preview.
    */
   async previewDocument(rawBody: unknown): Promise<{ html: string }> {
     this.authz.assert('admin.settings.write');
@@ -193,10 +193,11 @@ export class DocumentSettingsService {
     // Chosen for the previewed layout and colour, not the saved ones, as a real render would be.
     const style = { layout: body.layout, primaryColour: body.primaryColour };
     const logo = await this.previewLogo(scope, profile, logoBackgroundHex(style));
+    const signature = await this.previewSignature(scope, profile);
     const html = renderQuotationHtml(sampleQuotationView(), {
       snapshot: {
         style: { layout: body.layout, primaryColour: body.primaryColour },
-        profile: snapshotProfileFrom(profile, logo),
+        profile: snapshotProfileFrom(profile, logo, signature),
         // A logo of the uploaded document was chosen for this layout's colour: no plate behind it.
         ...(logo !== null && logo !== (profile.legacyLogoDataUrl ?? null)
           ? { logoForBackground: logoBackgroundHex(style) }
@@ -235,6 +236,23 @@ export class DocumentSettingsService {
       const kind = error instanceof Error ? error.name : 'error';
       this.logger.warn(
         `document preview drawn without the logo: document=${logoDocumentId} kind=${kind}`,
+      );
+      return null;
+    }
+  }
+
+  /** The signature the preview draws; a signature not readable yet only leaves it out here. */
+  private async previewSignature(scope: TxScope, profile: CompanyProfile): Promise<string | null> {
+    const { signatureDocumentId } = profile;
+    // The stored JSON is read as saved: a profile saved before signatureDocumentId existed has no such field.
+    if (typeof signatureDocumentId !== 'string') return null;
+    try {
+      return (await this.logos.signatureForScope(scope)(signatureDocumentId)) ?? null;
+    } catch (error) {
+      // Fixed words only, like the resolver's own log lines.
+      const kind = error instanceof Error ? error.name : 'error';
+      this.logger.warn(
+        `document preview drawn without the signature: document=${signatureDocumentId} kind=${kind}`,
       );
       return null;
     }
