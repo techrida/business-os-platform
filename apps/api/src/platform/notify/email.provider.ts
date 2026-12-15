@@ -102,6 +102,7 @@ export class SmtpEmailProvider implements EmailProvider {
         subject: m.subject,
         text: m.text,
         ...(m.html === undefined ? {} : { html: m.html }),
+        ...(m.messageId === undefined ? {} : { messageId: `<${m.messageId}>` }),
       });
       return { providerMessageId: String(info.messageId) };
     } catch (err) {
@@ -111,15 +112,20 @@ export class SmtpEmailProvider implements EmailProvider {
 }
 
 /** The domain part of MAIL_FROM (`Business OS <no-reply@example.com>` gives `example.com`); `localhost` when unset or unreadable. */
-export function mailDomainOf(_mailFrom: string | undefined): string {
-  throw new Error('not implemented');
+export function mailDomainOf(mailFrom: string | undefined): string {
+  if (mailFrom === undefined) return 'localhost';
+
+  const at = mailFrom.lastIndexOf('@');
+  if (at < 0) return 'localhost';
+
+  const domain = mailFrom
+    .slice(at + 1)
+    .split(/[>\s]/, 1)[0]!
+    .toLowerCase();
+  return /^[a-z0-9.-]+$/.test(domain) ? domain : 'localhost';
 }
 
 /** The Message-ID (without angle brackets) of one outbox row for its current resend cycle. */
-export function outboxMessageId(
-  _rowId: string,
-  _resendCount: number,
-  _domain: string,
-): string {
-  throw new Error('not implemented');
+export function outboxMessageId(rowId: string, resendCount: number, domain: string): string {
+  return `${rowId}.${resendCount}@${domain}`;
 }
