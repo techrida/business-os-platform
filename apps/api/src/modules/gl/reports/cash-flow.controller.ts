@@ -1,8 +1,8 @@
 import {
   CashFlowExportBodySchema,
+  GlStatementQuerySchema,
   ProjectProfitabilityExportBodySchema,
   ProjectProfitabilityQuerySchema,
-  StatementQuerySchema,
   type ProjectProfitabilityDto,
   type StatementDto,
 } from '@bos/contracts';
@@ -23,7 +23,7 @@ export class CashFlowController {
   @Get('reports/cash-flow')
   @Can('gl.report.read')
   cashFlow(@Query() raw: unknown): Promise<StatementDto> {
-    return this.cashFlowService.cashFlow(parseOr400(StatementQuerySchema, raw));
+    return this.cashFlowService.cashFlow(parseOr400(GlStatementQuerySchema, raw));
   }
 
   @Post('reports/cash-flow/export')

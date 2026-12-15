@@ -2,7 +2,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { PERMISSIONS } from '@bos/contracts';
+import { PERMISSIONS, type GlStatementQuery } from '@bos/contracts';
 import { glAccounts, journalLines, journals, postingEvents, scoped } from '@bos/db';
 import { Dec, moneyToString, parseMoney } from '@bos/money-rules';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -94,25 +94,28 @@ describe('cash flow figures', () => {
       { code: '1000', debit: '0.00', credit: '2000.00' },
     ]);
 
-    const dto = await fixture.service.cashFlow({
+    const query = {
       from: '2026-07-01',
       to: '2026-07-31',
       compareFrom: '2026-08-01',
       compareTo: '2026-08-31',
-    });
+    } satisfies GlStatementQuery;
+    const dto = await fixture.service.cashFlow(query);
 
     expect(dto.lines.find((line) => line.lineNo === 7)?.compareNpr).toBe('-2000.00');
   });
 
   it('refuses dimension filters and reports a missing layout', async () => {
     const fixture = await setup();
-    await expect(
-      fixture.service.cashFlow({
-        from: '2026-07-01',
-        to: '2026-07-31',
-        projectId: randomUUID(),
-      }),
-    ).rejects.toMatchObject({ status: 400, response: { code: 'bad_request' } });
+    const dimensionQuery = {
+      from: '2026-07-01',
+      to: '2026-07-31',
+      projectId: randomUUID(),
+    } satisfies GlStatementQuery;
+    await expect(fixture.service.cashFlow(dimensionQuery)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'bad_request' },
+    });
 
     const withoutLayout = await setup(false);
     await expect(

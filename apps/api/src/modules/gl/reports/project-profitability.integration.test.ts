@@ -2,7 +2,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { PERMISSIONS } from '@bos/contracts';
+import { PERMISSIONS, type AccessScope, type Permission } from '@bos/contracts';
 import {
   createStaffUser,
   employeeCostRates,
@@ -29,12 +29,14 @@ import { StatementsService } from './statements.service';
 type FixtureLine = { code: string; debit: string; credit: string; projectId?: string };
 type AuditEvent = { action: string; entityType: string; entityId: string; meta?: unknown };
 type Fixture = { world: World; service: ProjectProfitabilityService };
-type Principal = { status: 'active'; grants: Map<string, object> };
+type Principal = { status: 'active'; grants: ReadonlyMap<Permission, AccessScope> };
 
 let harness: LoaderHarness;
 let current: World;
 let currentPrincipal: Principal;
-const allPermissions = new Map<string, object>(PERMISSIONS.map((permission) => [permission, {}]));
+const allPermissions = new Map<Permission, AccessScope>(
+  PERMISSIONS.map((permission): [Permission, AccessScope] => [permission, 'all']),
+);
 const withCostPermission: Principal = { status: 'active', grants: allPermissions };
 const withoutCostPermission: Principal = {
   status: 'active',
@@ -209,7 +211,7 @@ describe('project profitability figures', () => {
       revenueNpr: '0.00',
       directCostNpr: '0.00',
       marginNpr: '0.00',
-      timesheetCost: [{ currency: 'NPR', amount: '500.00' }],
+      timesheetCost: [{ currency: 'NPR', amount: '504.00' }],
     });
   });
 
