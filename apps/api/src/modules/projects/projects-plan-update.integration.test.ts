@@ -74,6 +74,22 @@ async function planAudits(
   return rows;
 }
 
+async function businessAudits(
+  projectId: string,
+): Promise<{ action: string; before: Record<string, unknown>; after: Record<string, unknown> }[]> {
+  const { rows } = await ownerPool.query<{
+    action: string;
+    before: Record<string, unknown>;
+    after: Record<string, unknown>;
+  }>(
+    `SELECT action, before, after FROM audit.audit_events
+      WHERE entity_id = $1 AND action IN ('project.type_changed', 'project.category_changed')
+      ORDER BY occurred_at, id`,
+    [projectId],
+  );
+  return rows;
+}
+
 /** The project's team rows as stored, user ids sorted. */
 async function teamRows(projectId: string): Promise<string[]> {
   const { rows } = await ownerPool.query<{ user_id: string }>(
@@ -100,6 +116,41 @@ async function assignWork(projectId: string, userId: string): Promise<void> {
 }
 
 describe('ProjectsLifecycleService.updatePlan', () => {
+  it('changes the type and category of a Draft and a Planned project, audited', async () => {
+    for (const status of ['draft', 'planned'] as const) {
+      const { projectId } = await f.seedProject(status);
+      const before = await f.readProject(projectId);
+      if (status === 'planned') {
+        await f.lifecycle.updatePlan(projectId, {
+          expectedVersion: before.version,
+          businessCategory: 'erp',
+        });
+      }
+      const beforeChange = await f.readProject(projectId);
+      const businessCategory = status === 'draft' ? 'website' : null;
+      const updated = await f.lifecycle.updatePlan(projectId, {
+        expectedVersion: beforeChange.version,
+        type: 'hardware',
+        businessCategory,
+      });
+      expect(updated).toMatchObject({ type: 'hardware', businessCategory });
+
+      const events = await businessAudits(projectId);
+      const typeEvent = events.find((event) => event.action === 'project.type_changed');
+      const categoryEvent = events
+        .filter((event) => event.action === 'project.category_changed')
+        .at(-1);
+      expect(typeEvent).toMatchObject({
+        before: { type: beforeChange.type },
+        after: { type: 'hardware' },
+      });
+      expect(categoryEvent).toMatchObject({
+        before: { businessCategory: status === 'draft' ? null : 'erp' },
+        after: { businessCategory },
+      });
+    }
+  });
+
   it('sets the dates on a draft, keeps them through markPlanned and activate, and audits the change', async () => {
     const { projectId } = await f.seedProject('draft');
     const planned = await f.lifecycle.updatePlan(projectId, {
