@@ -804,7 +804,11 @@ export class UsersService extends UserDirectory {
   }
 
   /** Clears the invite-pending marker of a person this invite turned out not to own (they accepted an earlier invite). */
-  private async forgetInviteMarker(scope: TxScope, actor: Actor, zitadelUserId: string): Promise<void> {
+  private async forgetInviteMarker(
+    scope: TxScope,
+    actor: Actor,
+    zitadelUserId: string,
+  ): Promise<void> {
     try {
       await withTx(
         this.db,
