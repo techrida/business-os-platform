@@ -671,15 +671,16 @@ export class SqlUsersStore extends UsersStore {
     return row?.id ?? null;
   }
 
+  // updated_at is the row version (findById): a hide or show must count as a change to a concurrent writer.
   async hideUser(tx: DbTransaction, userId: string, reason: UserHiddenReason): Promise<void> {
     await tx.execute(
-      sql`UPDATE app.users SET hidden_reason = ${reason} WHERE id = ${userId} AND hidden_reason IS NULL`,
+      sql`UPDATE app.users SET hidden_reason = ${reason}, updated_at = now() WHERE id = ${userId} AND hidden_reason IS NULL`,
     );
   }
 
   async showPerson(tx: DbTransaction, userId: string): Promise<void> {
     await tx.execute(
-      sql`UPDATE app.users SET hidden_reason = NULL WHERE id = ${userId} AND hidden_reason = 'service_account'`,
+      sql`UPDATE app.users SET hidden_reason = NULL, updated_at = now() WHERE id = ${userId} AND hidden_reason = 'service_account'`,
     );
   }
 
