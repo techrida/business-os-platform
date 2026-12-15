@@ -75,14 +75,15 @@ async function mount(props: Partial<Props> = {}) {
         initial={initial}
         fields={fields}
         template={null}
+        canConfirmWording={false}
         {...props}
       />
     </>,
   );
   return mounted.container;
 }
-async function mountEdit(template: DocumentTemplateDto) {
-  return mount({ mode: 'edit', initial: fromDto(template), template });
+async function mountEdit(template: DocumentTemplateDto, canConfirmWording = false) {
+  return mount({ mode: 'edit', initial: fromDto(template), template, canConfirmWording });
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -177,6 +178,32 @@ it('leaving with unsaved changes asks first', async () => {
   expect(dialogNamed('Leave without saving?')).toBeNull();
 });
 
+it('shows draft wording and asks for confirmation before allowing a contract template to be signed', async () => {
+  const template = dto({
+    documentType: 'contract',
+    contractType: 'fixed_price',
+    status: 'published',
+    wordingConfirmedAt: null,
+  });
+  await mountEdit(template, false);
+  expect(document.body.textContent).toContain('Draft wording');
+  expect(buttonNamed('Confirm wording')).toBeNull();
+  await mounted?.unmount();
+  mounted = null;
+
+  await mountEdit(template, true);
+  await click(buttonNamed('Confirm wording'));
+  const dialog = dialogNamed('Confirm the wording of this template?');
+  expect(dialog).not.toBeNull();
+  actions.templateStepAction.mockResolvedValue({
+    ok: true,
+    template: { ...template, wordingConfirmedAt: '2026-12-14T00:00:00.000Z', version: 2 },
+  });
+  await click(buttonNamed('Confirm wording', dialog!));
+  expect(actions.templateStepAction).toHaveBeenCalledWith(template.id, 1, 'confirm-wording');
+  expect(document.body.textContent).toContain('Wording confirmed.');
+});
+
 it('quotation blocks follow the fixed rules', async () => {
   await mount({ initial: { ...initial, blocks: initial.blocks.filter((b) => b.key !== 'intro') } });
   for (const [key, note] of [
@@ -266,6 +293,7 @@ it('Reload after a stale save shows the newer version from the server', async ()
             initial={fromDto(t)}
             fields={fields}
             template={t}
+            canConfirmWording={false}
           />,
         ),
       ),

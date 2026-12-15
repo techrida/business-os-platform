@@ -94,7 +94,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/batches',
     order: 70,
     permission: ['payables.payout.record', 'payables.payout.confirm'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.tax.tds',
@@ -148,7 +148,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/journals',
     order: 10,
     permission: 'gl.journal.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.accounts',
@@ -166,7 +166,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/trial-balance',
     order: 30,
     permission: 'gl.report.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.manual-journals',
@@ -290,7 +290,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layers',
     description: 'Which accounts each kind of document posts to.',
     permission: ['gl.rules.write', 'gl.account.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'report-layouts',

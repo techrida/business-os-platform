@@ -18,11 +18,19 @@ import {
   payouts,
 } from './schema/payouts.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0525_payouts.sql', import.meta.url), 'utf8');
+const SQL_0525 = readFileSync(
+  new URL('../migrations/0525_payouts.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_0560 = readFileSync(
+  new URL('../migrations/0560_payout_batches.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_TEXT = `${SQL_0525}\n${SQL_0560}`;
 const PAYOUT_ADVANCE_SQL_TEXT = readFileSync(
   new URL('../migrations/0555_payout_advance_lines.sql', import.meta.url),
   'utf8',
-);
+).replaceAll('\r\n', '\n');
 
 const DRIZZLE: Record<string, PgTable> = {
   payouts,
@@ -79,6 +87,7 @@ function parseSql(text: string): Map<string, Shape> {
     return shape;
   };
   for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
+    if (!((block[1] ?? '') in DRIZZLE)) continue;
     const shape = shapeOf(block[1] ?? '');
     for (const line of (block[2] ?? '').split('\n')) {
       const constraint = /^\s*CONSTRAINT "(\w+)" (.*)$/.exec(line);
@@ -91,6 +100,10 @@ function parseSql(text: string): Map<string, Shape> {
       if (column) shape.columns.push(column[1] ?? '');
     }
   }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" [^;]+;/g)) {
+    if (!((m[1] ?? '') in DRIZZLE)) continue;
+    shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
+  }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
     if (SQL_ONLY.includes(m[2] ?? '')) continue;
     // 0525 also adds a unique key to payment_request_lines; payables-schema.test.ts compares that table.
@@ -101,6 +114,7 @@ function parseSql(text: string): Map<string, Shape> {
   for (const m of text.matchAll(
     /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
   )) {
+    if (!((m[2] ?? '') in DRIZZLE)) continue;
     shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
   }
   return tables;
@@ -165,7 +179,7 @@ describe('0525_payouts and src/schema/payouts.ts', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
 
-  it('S1 payouts matches 0525', () => {
+  it('S1 payouts matches 0525 and 0560', () => {
     same('payouts');
   });
 
@@ -184,7 +198,7 @@ describe('0525_payouts and src/schema/payouts.ts', () => {
   });
 
   it('audits every table it creates', () => {
-    const attached = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'\);/g)].map(
+    const attached = [...SQL_0525.matchAll(/SELECT audit\.attach\('app\.(\w+)'\);/g)].map(
       (m) => m[1],
     );
     expect(attached.sort()).toEqual(Object.keys(DRIZZLE).sort());

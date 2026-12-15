@@ -278,13 +278,27 @@ export async function createBillAction(_prev: ActionState, form: FormData): Prom
   if (rows === null) return { key, error: INCOMPLETE, reload: true };
   const lines = parseBillLines(rows);
   const purchaseOrderId = text(form, 'purchaseOrderId').trim();
+  const kind = text(form, 'kind') === 'vendor_credit_note' ? 'vendor_credit_note' : 'bill';
+  const currency = text(form, 'currency').trim() || 'NPR';
+  const creditsBillId = text(form, 'creditsBillId').trim();
+  const fxRate = text(form, 'fxRate').trim();
+  const fxSource = text(form, 'fxSource').trim();
+  const fxDate = text(form, 'fxDate').trim();
   const parsed = CreateVendorBillBodySchema.safeParse({
     vendorPartyId: text(form, 'vendorPartyId').trim(),
     vendorInvoiceNo: text(form, 'vendorInvoiceNo'),
     invoiceDate: text(form, 'invoiceDate').trim(),
     documentId: text(form, 'documentId').trim(),
-    kind: 'bill',
-    currency: 'NPR',
+    kind,
+    currency,
+    ...(creditsBillId ? { creditsBillId } : {}),
+    ...(kind === 'bill' && currency !== 'NPR'
+      ? {
+          ...(fxRate ? { fxRate } : {}),
+          ...(fxSource ? { fxSource } : {}),
+          ...(fxDate ? { fxDate } : {}),
+        }
+      : {}),
     ...(purchaseOrderId === '' ? {} : { purchaseOrderId }),
     lines: lines.ok ? lines.lines : [],
   });
@@ -302,8 +316,24 @@ export async function createBillAction(_prev: ActionState, form: FormData): Prom
               ? 'Enter an invoice number of 1 to 64 characters.'
               : field === 'vendorPartyId'
                 ? 'Choose a vendor.'
-                : 'Check this field and try again.';
+                : field === 'creditsBillId'
+                  ? 'Choose the bill this credit note credits.'
+                  : field === 'fxRate'
+                    ? 'Enter the exchange rate (NPR per unit).'
+                    : field === 'fxSource'
+                      ? 'Enter where the rate comes from.'
+                      : field === 'fxDate'
+                        ? 'Choose the date of the rate.'
+                        : 'Check this field and try again.';
     }
+  if (kind === 'bill' && currency !== 'NPR') {
+    if (fxRate === '' && errors['fxRate'] === undefined)
+      errors['fxRate'] = 'Enter the exchange rate (NPR per unit).';
+    if (fxSource === '' && errors['fxSource'] === undefined)
+      errors['fxSource'] = 'Enter where the rate comes from.';
+    if (fxDate === '' && errors['fxDate'] === undefined)
+      errors['fxDate'] = 'Choose the date of the rate.';
+  }
   if (!parsed.success || Object.keys(errors).length > 0) return { key, errors };
   let bill: VendorBill;
   try {

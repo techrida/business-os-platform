@@ -37,12 +37,18 @@ import {
   notFound,
   remainingQuantity,
 } from './delivery-order.rules';
+import { deliveryNoteStatus } from './render/delivery-note-state';
 
 export async function loadDeliveryOrderView(
   tx: DbTransaction,
   scope: TxScope,
   id: string,
-  opts: { showCost: boolean; mayPrepare: boolean },
+  opts: {
+    showCost: boolean;
+    mayPrepare: boolean;
+    mayDispatch?: boolean;
+    mayAcknowledge?: boolean;
+  },
 ): Promise<DeliveryOrderView> {
   const [head] = await tx
     .select({
@@ -238,6 +244,8 @@ export async function loadDeliveryOrderView(
       : base;
   });
 
+  const noteStatus = await deliveryNoteStatus(tx, scope, id, head.status);
+
   return {
     id: head.id,
     number: head.number,
@@ -263,8 +271,8 @@ export async function loadDeliveryOrderView(
     cancelledAt: head.cancelledAt?.toISOString() ?? null,
     cancelReason: head.cancelReason,
     version: head.version,
-    note: { status: 'none' as const },
-    can: deliveryCan(head.status, opts.mayPrepare),
+    note: { status: noteStatus },
+    can: deliveryCan(head.status, opts.mayPrepare, opts.mayDispatch, opts.mayAcknowledge),
     lines,
   };
 }

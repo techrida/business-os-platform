@@ -550,6 +550,8 @@ describe('module', () => {
       tenantA: { ...scope, idpOrgId: 'unused' },
       tenantB: foreign,
       userA: user,
+      portalA: { userId: '', partyId: '', idpOrgId: '' },
+      portalB: { userId: '', partyId: '', idpOrgId: '' },
     };
     const builder = crossTenantBuilders[0]!;
     const first = await builder.build(context),

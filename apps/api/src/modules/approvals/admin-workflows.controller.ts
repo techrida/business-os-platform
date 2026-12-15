@@ -6,6 +6,7 @@ import {
   APPROVAL_FACTS,
   PublishWorkflowVersionBodySchema,
   type ApprovalFactsResponse,
+  type WorkflowReadiness,
 } from '@bos/contracts';
 import {
   Body,
@@ -102,6 +103,13 @@ export class AdminWorkflowsController {
   @Can('approvals.definitions.write')
   people(@Query() query: unknown) {
     return this.admin.listAssignmentPeople(parseOr400(PeopleQuery, query));
+  }
+
+  /** Steps of the workflows in use that would stop a request today (X-C36). */
+  @Get('readiness')
+  @Can('approvals.definitions.read')
+  readiness(): Promise<WorkflowReadiness> {
+    return this.admin.readiness();
   }
 
   /** The facts each document type sends at submit, for the rule builder. Static: the same for every tenant. */

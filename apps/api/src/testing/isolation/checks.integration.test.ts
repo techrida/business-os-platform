@@ -47,7 +47,15 @@ beforeAll(async () => {
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   a = await createTenantWithEntity(ownerPool);
   b = await createTenantWithEntity(ownerPool);
-  ctx = { ownerPool, tenantA: a, tenantB: b, userA: '' };
+  const unusedPortal = { userId: '', partyId: '', idpOrgId: '' };
+  ctx = {
+    ownerPool,
+    tenantA: a,
+    tenantB: b,
+    userA: '',
+    portalA: unusedPortal,
+    portalB: unusedPortal,
+  };
 });
 
 afterAll(async () => {

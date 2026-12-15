@@ -41,6 +41,7 @@ import { can } from '../../../../platform/authz/can';
 import { DB, type Db } from '../../../../platform/db/db.module';
 import { READ_ONLY, withTx } from '../../../../platform/db/tx';
 import { sourceNumbers } from '../source-numbers';
+import { onOrderQuantities } from './on-order';
 import { StockReadCaller } from './stock-read.caller';
 
 const quantityText = (value: string | number): string => new Dec(value).toFixed(4);
@@ -413,6 +414,7 @@ export class StockReadService {
           available: freeOf(s.onHand, s.reserved),
           onOrder: quantityText(0),
         }));
+        const onOrder = (await onOrderQuantities(tx, scope, [itemId])).get(itemId) ?? '0.0000';
         const total = (key: 'onHand' | 'reserved' | 'available' | 'onOrder') =>
           rows.reduce((sum, r) => sum.plus(r[key]), new Dec(0)).toFixed(4);
         return {
@@ -422,7 +424,7 @@ export class StockReadService {
             onHand: total('onHand'),
             reserved: total('reserved'),
             available: total('available'),
-            onOrder: total('onOrder'),
+            onOrder,
           },
         };
       },

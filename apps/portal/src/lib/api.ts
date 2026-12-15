@@ -184,7 +184,11 @@ async function authedFetch(
 }
 
 /** Calls the API as the session's user. Errors never include the token. */
-export function apiFetch(session: Session, path: string, init?: RequestInit): Promise<Response> {
+export function apiFetch(
+  session: Pick<Session, 'accessToken'>,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
   return authedFetch(session.accessToken, path, init);
 }
 

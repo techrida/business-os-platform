@@ -26,6 +26,9 @@ import {
 import { LeaveRequestsService } from './requests/leave-requests.service';
 import { LeaveRequestSubject } from './requests/leave-request.subject';
 import { LeaveRequestOwnerPolicy } from './requests/leave-request-document.policy';
+import { LeaveTeamCalendarController } from './team-calendar/team-calendar.controller';
+import { LeaveConflictsService } from './team-calendar/leave-conflicts';
+import { LeaveTeamCalendarService } from './team-calendar/team-calendar.service';
 
 @Module({
   imports: [
@@ -44,8 +47,15 @@ import { LeaveRequestOwnerPolicy } from './requests/leave-request-document.polic
     LeaveBalancesController,
     LeaveRequestsController,
     LeaveOverviewController,
+    LeaveTeamCalendarController,
   ],
-  providers: [LeaveRequestsService, LeaveRequestSubject, LeaveRequestOwnerPolicy],
+  providers: [
+    LeaveRequestsService,
+    LeaveRequestSubject,
+    LeaveRequestOwnerPolicy,
+    LeaveConflictsService,
+    LeaveTeamCalendarService,
+  ],
   exports: [LeaveCoreModule],
 })
 export class LeaveModule implements OnModuleInit {
