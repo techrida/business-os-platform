@@ -227,4 +227,67 @@ describe('InvariantsRunner', () => {
       }),
     );
   });
+
+  it('finds a clean file missing from the store, and skips a removed document', async () => {
+    const { scope } = await newTenant();
+    const keptDocumentId = randomUUID();
+    const removedDocumentId = randomUUID();
+    const keptVersionId = randomUUID();
+    const removedVersionId = randomUUID();
+
+    await withTx(db, scope, systemActor('test'), async (tx) => {
+      await tx.insert(documents).values([
+        {
+          id: keptDocumentId,
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          ownerType: 'open_memo',
+          ownerId: randomUUID(),
+        },
+        {
+          id: removedDocumentId,
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          ownerType: 'open_memo',
+          ownerId: randomUUID(),
+          removedAt: new Date(),
+        },
+      ]);
+      await tx.insert(documentVersions).values([
+        {
+          id: keptVersionId,
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          documentId: keptDocumentId,
+          version: 1,
+          filename: 'a.pdf',
+          declaredMime: 'application/pdf',
+          sizeBytes: 1,
+          storageKey: `${scope.tenantId}/${keptVersionId}`,
+          status: 'clean',
+        },
+        {
+          id: removedVersionId,
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          documentId: removedDocumentId,
+          version: 1,
+          filename: 'a.pdf',
+          declaredMime: 'application/pdf',
+          sizeBytes: 1,
+          storageKey: `${scope.tenantId}/${removedVersionId}`,
+          status: 'clean',
+        },
+      ]);
+    });
+
+    await runner.run(new Date());
+
+    const missing = callsFor(scope.tenantId).find(
+      (call) => call.dedupeKey === `invariants.failed:files.missing:${new Date().toISOString().slice(0, 10)}`,
+    );
+    expect(missing?.message).toContain('1 clean files are missing');
+    expect(missing?.message).toContain(keptVersionId);
+    expect(missing?.message).not.toContain(removedVersionId);
+  });
 });
