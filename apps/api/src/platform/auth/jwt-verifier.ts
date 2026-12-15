@@ -301,7 +301,7 @@ export class JwtVerifier implements JwksStatus, OnApplicationBootstrap, OnModule
     header: Parameters<JWTVerifyGetKey>[0],
     jws: Parameters<JWTVerifyGetKey>[1],
     cause: unknown,
-  ): ReturnType<JWTVerifyGetKey> {
+  ): Promise<Awaited<ReturnType<JWTVerifyGetKey>>> {
     const stale = this.staleSet(now);
     if (stale === undefined) {
       this.staleGauge?.set(0);
