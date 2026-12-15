@@ -40,7 +40,7 @@ import { AuthzService, scopeWhereFor } from '../../platform/authz/authz.service'
 import type { Principal } from '../../platform/authz/principal';
 import { RoleCache } from '../../platform/authz/role-cache';
 import type { Db } from '../../platform/db/db.module';
-import { type Actor, type TxScope, systemActor, withTx } from '../../platform/db/tx';
+import { READ_ONLY, type Actor, type TxScope, systemActor, withTx } from '../../platform/db/tx';
 import {
   ACCESS_AREA_CATALOGUE,
   ACCESS_ROLE_CATALOGUE,
@@ -998,5 +998,39 @@ describe('Access save re-checks the caller against the user mirror (U20b-Q3, rea
     expect(forbiddenBody(await saveAs(env, env.salesHeadId))).toMatchObject({
       reason: 'no_permission',
     });
+  });
+});
+
+describe('access save moves the authz version in its own transaction (access#6, real Postgres)', () => {
+  it('writes the grants, the access revision and the authz version in one transaction', async () => {
+    const env = await createSeededEnv();
+    await saveAcknowledged(env, [
+      { kind: 'grant', role: 'sales', permission: 'crm.lead.read', scope: 'all' },
+    ]);
+
+    const transactionIds = await withTx(
+      db,
+      env.scope,
+      systemActor('test-read'),
+      async (tx) => {
+        const accessRevision = await tx.execute(sql`
+          SELECT xmin::text AS x
+            FROM app.access_revisions
+           WHERE tenant_id = ${env.scope.tenantId}
+        `);
+        const authzVersion = await tx.execute(sql`
+          SELECT xmin::text AS x
+            FROM app.authz_versions
+           WHERE tenant_id = ${env.scope.tenantId}
+        `);
+        return {
+          accessRevision: accessRevision.rows[0]?.x,
+          authzVersion: authzVersion.rows[0]?.x,
+        };
+      },
+      READ_ONLY,
+    );
+
+    expect(transactionIds.accessRevision).toBe(transactionIds.authzVersion);
   });
 });
