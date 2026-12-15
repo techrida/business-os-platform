@@ -38,6 +38,7 @@ const {
   lifecycleAction,
   proposeBankAction,
   updateVendorAction,
+  withdrawBankAction,
 } = await import('./actions');
 const { panelStart } = await import('./_lib/state');
 
@@ -607,6 +608,51 @@ describe('bank accounts', () => {
       KEY,
     );
     expect(ok.saved).toMatch(/rejected/);
+  });
+
+  it('withdraw needs a reason, calls the reject endpoint, and shows the proposer refusal', async () => {
+    const none = await withdrawBankAction(
+      panelStart(KEY),
+      form({ vendorId: ID, accountId: ACCOUNT, idempotencyKey: KEY }),
+    );
+    expect(none.errors.reason).toMatch(/Say why/);
+    expect(api.rejectBankAccount).not.toHaveBeenCalled();
+
+    api.rejectBankAccount.mockResolvedValue({});
+    const ok = await withdrawBankAction(
+      panelStart(KEY),
+      form({
+        vendorId: ID,
+        accountId: ACCOUNT,
+        reason: 'The details were entered incorrectly.',
+        idempotencyKey: KEY,
+      }),
+    );
+    expect(api.rejectBankAccount).toHaveBeenCalledWith(
+      expect.anything(),
+      ID,
+      ACCOUNT,
+      { reason: 'The details were entered incorrectly.' },
+      KEY,
+    );
+    expect(ok.saved).toBe('The bank change was withdrawn.');
+
+    api.rejectBankAccount.mockRejectedValue(
+      apiError(403, 'forbidden', {
+        reason: 'not_proposer',
+        message: 'Only the person who proposed this bank change can withdraw it.',
+      }),
+    );
+    const refused = await withdrawBankAction(
+      panelStart(KEY),
+      form({
+        vendorId: ID,
+        accountId: ACCOUNT,
+        reason: 'The details were entered incorrectly.',
+        idempotencyKey: KEY,
+      }),
+    );
+    expect(refused.error).toBe('Only the person who proposed this bank change can withdraw it.');
   });
 });
 

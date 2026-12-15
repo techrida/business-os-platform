@@ -438,6 +438,13 @@ async function submitted(over: Partial<CreatePurchaseRequestBody> = {}) {
 // ------------------------------------------------------------------------------------------------ tests
 
 describe('purchase request: the department route (AD10, AD11, AD12)', () => {
+  it('lists the request creation and submission in newest-first activity', async () => {
+    const { id } = await submitted();
+    const rows = await service.activity(id);
+    expect(rows.map((row) => row.label)).toEqual(['Sent for approval', 'Request created']);
+    expect(rows.every((row) => typeof row.actorName === 'string')).toBe(true);
+  });
+
   it('routes to the department head only: no Accountant, no Finance step', async () => {
     const { id, dto, request } = await submitted();
     expect(dto.status).toBe('submitted');
@@ -970,6 +977,7 @@ describe('purchase request: scope', () => {
     const d = await draft();
     as(U.other, 'operations_officer');
     expect((await httpErrorOf(service.get(d.id))).getStatus()).toBe(404);
+    expect((await httpErrorOf(service.activity(d.id))).getStatus()).toBe(404);
     expect((await httpErrorOf(service.submit(d.id, undefined, randomUUID()))).getStatus()).toBe(
       404,
     );

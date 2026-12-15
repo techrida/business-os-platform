@@ -3,7 +3,11 @@
 // or a retry cannot open two requests or two approval requests. Route-level grants are procurement.pr.create
 // (writes) and procurement.pr.read (reads); the service then checks the record (the requester, for `own` scope)
 // and answers 404 for another entity's or another requester's request.
-import { CreatePurchaseRequestBodySchema, type CreatePurchaseRequestBody } from '@bos/contracts';
+import {
+  CreatePurchaseRequestBodySchema,
+  type CreatePurchaseRequestBody,
+  type RecordActivityRow,
+} from '@bos/contracts';
 import {
   Body,
   Controller,
@@ -78,6 +82,12 @@ export class PurchaseRequestsController {
   @Can('procurement.pr.read')
   get(@Param('id', ParseUUIDPipe) id: string): Promise<PurchaseRequestDto> {
     return this.requests.get(id);
+  }
+
+  @Get(':id/activity')
+  @Can('procurement.pr.read')
+  activity(@Param('id', ParseUUIDPipe) id: string): Promise<RecordActivityRow[]> {
+    return this.requests.activity(id);
   }
 
   /**
