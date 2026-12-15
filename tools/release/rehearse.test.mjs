@@ -60,3 +60,8 @@ test('writers stay stopped from the checkpoint until the checks pass', () => {
     previous = position;
   }
 });
+
+test('the upgrade rehearsal reuses the upgrade drill', () => {
+  const script = readScript('rehearse-upgrade.sh');
+  assert.ok(script.includes('bash infra/backup/upgrade-drill.sh --wave 5'));
+});
