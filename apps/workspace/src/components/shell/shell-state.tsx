@@ -19,7 +19,9 @@ import { BreadcrumbProvider } from './breadcrumb-slot';
  * The only client state in the shell: the sidebar collapse (wide screens) and the drawer
  * (under 768px). Everything else in the shell stays a server component. The state is written to
  * data attributes on the frame, and the stylesheet does the rest, so there is one sidebar
- * element in every mode.
+ * element in every mode. The state lives in a small store outside React, and the context value
+ * never changes, so typing in the menu search or collapsing the sidebar never reaches the page
+ * below (a changing context around a page that is still streaming makes React draw it twice).
  */
 
 const SIDEBAR_ID = 'app-sidebar';
