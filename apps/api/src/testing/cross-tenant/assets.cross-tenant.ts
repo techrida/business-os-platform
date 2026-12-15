@@ -35,6 +35,12 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         holderLabel: 'Cross-tenant probe',
         fromDate: '2026-01-01',
       },
+      'POST /v1/assets/:id/dispose': {
+        expectedVersion: 1,
+        disposedOn: '2026-01-01',
+        kind: 'scrap',
+        proceeds: '0.00',
+      },
     },
   },
 ];
