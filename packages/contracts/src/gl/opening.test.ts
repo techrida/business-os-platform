@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { OPENING_ITEM_IMPORT_STATUSES as DB_OPENING_ITEM_IMPORT_STATUSES } from '../../../db/src/schema/gl-opening.js';
+import { OPENING_ITEM_IMPORT_STATUSES as CONTRACT_OPENING_ITEM_IMPORT_STATUSES } from './opening.js';
 import { CreateOpeningJournalBodySchema } from './opening.js';
 
 const line = (index: number) => ({
@@ -23,5 +25,9 @@ describe('opening contracts', () => {
     expect(
       CreateOpeningJournalBodySchema.safeParse({ ...base, lines: [line(1), line(2)] }).success,
     ).toBe(true);
+  });
+
+  it('the import status lists of contracts and db are equal', () => {
+    expect(CONTRACT_OPENING_ITEM_IMPORT_STATUSES).toEqual(DB_OPENING_ITEM_IMPORT_STATUSES);
   });
 });
