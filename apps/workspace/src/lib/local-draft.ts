@@ -23,19 +23,25 @@ export function localDraftKey(
   _owner: string,
   _recordId: string,
 ): string {
-  return '';
+  throw new Error('not implemented');
 }
 
 /** Keep the text; empty text removes the draft. A key outside LOCAL_DRAFT_FIELDS is refused (nothing stored). Never throws. */
-export function saveDraft(_key: string, _text: string): void {}
+export function saveDraft(_key: string, _text: string): void {
+  throw new Error('not implemented');
+}
 
 /** The kept text, or null (none, refused key, older than seven days, unreadable, or no storage). Never throws. */
 export function loadDraft(_key: string): string | null {
-  return null;
+  throw new Error('not implemented');
 }
 
 /** Remove one draft. Never throws. */
-export function clearDraft(_key: string): void {}
+export function clearDraft(_key: string): void {
+  throw new Error('not implemented');
+}
 
 /** Remove every draft of this site (all keys that start with LOCAL_DRAFT_PREFIX). Never throws. */
-export function clearAllDrafts(): void {}
+export function clearAllDrafts(): void {
+  throw new Error('not implemented');
+}
