@@ -10,6 +10,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   PERMISSIONS,
   ROLE_KEYS,
+  AccessPeopleResponseSchema,
   type AccessCatalogueResponse,
   type AccessChange,
   type AccessLevel,
@@ -1092,5 +1093,36 @@ describe('access save moves the authz version in its own transaction (access#6, 
 
     expect(versionAfter).toBe(versionBefore + 1);
     expect(await queryVisibleLeads()).toHaveLength(2);
+  });
+});
+
+describe('access people list (real Postgres)', () => {
+  it('lists every person with roles and department for Check a person', async () => {
+    const env = await createSeededEnv();
+    const { userId: hiddenStaffId } = await createStaffUser(appPool, {
+      ...env.scope,
+      idpOrgId: env.idpOrgId,
+      roleKeys: ['sales'],
+    });
+    await withTx(db, env.scope, systemActor('test-seed'), async (tx) => {
+      await tx.execute(sql`
+        UPDATE app.users
+           SET hidden_reason = 'service_account'
+         WHERE tenant_id = ${env.scope.tenantId}
+           AND id = ${hiddenStaffId}
+      `);
+    });
+
+    const people = await env.service.listPeople(env.scope);
+
+    expect(AccessPeopleResponseSchema.parse(people)).toEqual(people);
+    expect(people.items.find((person) => person.id === env.founderId)?.roles).toContain('founder');
+    expect(
+      people.items.find((person) => person.id === env.salesStaffAId)?.departmentName,
+    ).toBe('Sales');
+    expect(people.items.map((person) => person.name)).toEqual(
+      [...people.items.map((person) => person.name)].sort((a, b) => a.localeCompare(b)),
+    );
+    expect(people.items.some((person) => person.id === hiddenStaffId)).toBe(false);
   });
 });
