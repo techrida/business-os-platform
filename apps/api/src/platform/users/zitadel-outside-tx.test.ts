@@ -25,7 +25,12 @@ import { AuditService } from '../audit/audit.service';
 import type { Db } from '../db/db.module';
 import { type Actor, type TxScope, systemActor, withTx } from '../db/tx';
 import { configureTx } from '../db/tx-settings';
-import { assertWithinOperationDeadline, withFounderRemovalLease } from './identity-reconcile';
+import {
+  assertWithinOperationDeadline,
+  releaseHeldFounderLeases,
+  resetFounderLeaseShutdown,
+  withFounderRemovalLease,
+} from './identity-reconcile';
 import { UserLocks } from './user-locks';
 import { UserMirror, UserSyncContendedError } from './user-mirror';
 import { type UserStatusAction, UserStatusService } from './user-status';
@@ -2302,6 +2307,36 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
     // ... and the lease was released, so the next operation is not blocked.
     expect(await store.claimFounderLease(tenant, 'holder-c', 300, 1000)).toBe(true);
     await store.releaseFounderLease(tenant, 'holder-c');
+  }, 60_000);
+
+  it('shutdown frees a held tenant lease in Postgres, so another process claims it at once', async () => {
+    const f = await fixture('active');
+    const tenant = f.scope.tenantId;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered!: () => void;
+    const inside = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const running = withFounderRemovalLease(store, tenant, async () => {
+      entered();
+      await gate;
+    });
+    try {
+      await inside;
+      expect(await store.claimFounderLease(tenant, 'other-process', 300, 100)).toBe(false);
+
+      await releaseHeldFounderLeases();
+
+      expect(await store.claimFounderLease(tenant, 'other-process', 300, 100)).toBe(true);
+    } finally {
+      resetFounderLeaseShutdown();
+      release();
+      await running.catch(() => undefined);
+      await store.releaseFounderLease(tenant, 'other-process');
+    }
   }, 60_000);
 
   describe('a stalled holder past the lease TTL (outstanding Founder removal)', () => {
