@@ -3738,3 +3738,53 @@ describe('Admin two-step reset outside any tx against Postgres (PROD-U36)', () =
     expect(zitadel.calls).toEqual([]);
   }, 60_000);
 });
+
+describe('Hiding a user gives the row a new version against Postgres (users-admin#8)', () => {
+  it('hideUser and showPerson each give the row a new version', async () => {
+    const f = await fixture('active');
+    const v0 = (await store.findById(db, f.scope, f.userId))!.version;
+
+    await withTx(db, f.scope, systemActor('test'), (tx) =>
+      store.hideUser(tx, f.userId, 'service_account'),
+    );
+    const hidden = await store.findById(db, f.scope, f.userId);
+    expect(hidden).toMatchObject({ hiddenReason: 'service_account' });
+    expect(hidden!.version).not.toBe(v0);
+
+    await withTx(db, f.scope, systemActor('test'), (tx) => store.showPerson(tx, f.userId));
+    const shown = await store.findById(db, f.scope, f.userId);
+    expect(shown).toMatchObject({ hiddenReason: null });
+    expect(shown!.version).not.toBe(hidden!.version);
+  }, 60_000);
+
+  it('a status action that meets a concurrent hide answers 409', async () => {
+    const f = await fixture('active');
+    const zitadel = new RecordingZitadel();
+    zitadel.users.set(
+      f.zitadelUserId,
+      zUser(f.zitadelUserId, { orgId: f.zitadelOrgId, status: 'active', locked: false }),
+    );
+    let hidden = false;
+    zitadel.onCall = async (op) => {
+      if (op !== 'deactivate' || hidden) return;
+      hidden = true;
+      await withTx(db, f.scope, systemActor('test'), (tx) =>
+        store.hideUser(tx, f.userId, 'service_account'),
+      );
+    };
+    const statusService = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
+
+    const error = await statusService
+      .apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate')
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({ code: 'conflict' });
+  }, 60_000);
+});
