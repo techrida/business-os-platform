@@ -26,7 +26,7 @@ import {
 } from '@bos/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { Client, Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -34,6 +34,7 @@ import type { Principal } from '../../platform/authz/principal';
 import { dbBusyKindOf } from '../../platform/db/busy';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
+import { BADGE_CHANNEL, badgeKey } from '../../platform/notify/badge-channel';
 import { buildLink, renderEmail } from '../../platform/notify/templates';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { UserMirror } from '../../platform/users/user-mirror';
@@ -3849,6 +3850,39 @@ describe('X-C36 readiness: who can approve today', () => {
 
     await expect(readinessAdmin.readiness()).resolves.toEqual({
       blocked: expected.filter((item) => item.stepId !== 'fin'),
+    });
+  });
+});
+
+describe('X-C35 badge announce after an approval action', () => {
+  async function withBadgeListener(run: (payloads: string[]) => Promise<void>) {
+    const client = new Client({ connectionString: testDb.appUrl });
+    const payloads: string[] = [];
+    let connected = false;
+    client.on('notification', (notification) => {
+      if (notification.payload !== null) payloads.push(notification.payload);
+    });
+
+    try {
+      await client.connect();
+      connected = true;
+      await client.query(`LISTEN ${BADGE_CHANNEL}`);
+      await run(payloads);
+    } finally {
+      if (connected) await client.end();
+    }
+  }
+
+  it("an approval announces the approver's badge on commit", async () => {
+    await withBadgeListener(async (payloads) => {
+      const { requestId } = await submit();
+      payloads.length = 0;
+
+      await act(U.acc, requestId, { action: 'approve', expectedVersion: 1 });
+      await vi.waitFor(
+        () => expect(payloads).toContain(badgeKey(scope.tenantId, U.acc)),
+        { timeout: 2_000, interval: 50 },
+      );
     });
   });
 });
