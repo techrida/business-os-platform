@@ -37,12 +37,38 @@ interface ShellState {
   closeDrawer: () => void;
 }
 
+/** What the shell shows. */
+export interface ShellView {
+  collapsed: boolean;
+  drawerOpen: boolean;
+  navQuery: string;
+}
+
+/** What the shell does. The functions never change. */
+export interface ShellControls {
+  setNavQuery: (query: string) => void;
+  toggleCollapsed: () => void;
+  openDrawer: () => void;
+  closeDrawer: () => void;
+}
+
 const ShellContext = createContext<ShellState | null>(null);
 
 export function useShell(): ShellState {
   const value = useContext(ShellContext);
   if (!value) throw new Error('Shell controls must be rendered inside <ShellFrame>.');
   return value;
+}
+
+/** The shell's actions. Reading them never makes a component draw again. */
+export function useShellControls(): ShellControls {
+  throw new Error('not implemented');
+}
+
+/** One value of what the shell shows; the component draws again only when that value changes. */
+export function useShellView<K extends keyof ShellView>(key: K): ShellView[K] {
+  void key;
+  throw new Error('not implemented');
 }
 
 export function ShellFrame({ children }: { children: ReactNode }) {
