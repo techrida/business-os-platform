@@ -303,9 +303,7 @@ function getStatement(w: World, who: Principal, id: string) {
 }
 
 function listStatements(w: World, who: Principal, query: Partial<BankStatementListQuery> = {}) {
-  return asRequest(w, who, () =>
-    service.list({ limit: 25, offset: 0, ...query } as BankStatementListQuery),
-  );
+  return asRequest(w, who, () => service.list({ limit: 25, offset: 0, ...query }));
 }
 
 async function markVersion(
@@ -796,7 +794,7 @@ describe('refused files', () => {
         'content-type': 'text/csv',
         'content-length': String(bytes.length),
       },
-      async *[Symbol.asyncIterator]() {
+      *[Symbol.asyncIterator]() {
         yield bytes;
       },
     } as unknown as Parameters<typeof readStatementBody>[0];
