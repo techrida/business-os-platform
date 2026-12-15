@@ -175,6 +175,23 @@ describe('ProjectsLifecycleService.updatePlan', () => {
     ).toEqual({ status: 409, code: 'invalid_transition' });
   });
 
+  it('leaves type and category alone when the body omits them', async () => {
+    const { projectId } = await f.seedProject('draft');
+    await f.lifecycle.updatePlan(projectId, {
+      expectedVersion: await versionOf(projectId),
+      businessCategory: 'erp',
+    });
+    const before = await f.readProject(projectId);
+    const beforeAudits = await businessAudits(projectId);
+
+    const updated = await f.lifecycle.updatePlan(projectId, {
+      expectedVersion: before.version,
+      name: 'ERP deployment',
+    });
+    expect(updated).toMatchObject({ type: 'software', businessCategory: 'erp' });
+    expect(await businessAudits(projectId)).toEqual(beforeAudits);
+  });
+
   it('sets the dates on a draft, keeps them through markPlanned and activate, and audits the change', async () => {
     const { projectId } = await f.seedProject('draft');
     const planned = await f.lifecycle.updatePlan(projectId, {
