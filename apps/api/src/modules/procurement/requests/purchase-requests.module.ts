@@ -11,6 +11,10 @@ import { DB, type Db } from '../../../platform/db/db.module';
 import { DocumentsModule } from '../../../platform/documents/documents.module';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { SettingsModule } from '../../../platform/settings/settings.module';
+import { CommentsModule } from '../../comments/comments.module';
+import { CommentsService } from '../../comments/comments.service';
+import { SearchModule } from '../../search/search.module';
+import { SearchService } from '../../search/search.service';
 import { ApprovalsModule } from '../../approvals/approvals.module';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { CostCentersController } from './cost-centers.controller';
@@ -23,13 +27,22 @@ import {
   drizzlePurchaseRequestHeadLoader,
   PurchaseRequestOwnerPolicy,
 } from './purchase-request-owner.policy';
+import { PurchaseRequestCommentSubject } from './purchase-request.comment-subject';
+import { purchaseRequestSearchProvider } from './purchase-request.search-provider';
 import { PurchaseRequestSubject } from './purchase-request.subject';
 import { PurchaseRequestsCaller } from './purchase-requests.caller';
 import { PurchaseRequestsController } from './purchase-requests.controller';
 import { PurchaseRequestsService } from './purchase-requests.service';
 
 @Module({
-  imports: [ApprovalsModule, AuditModule, DocumentsModule, SettingsModule],
+  imports: [
+    ApprovalsModule,
+    AuditModule,
+    DocumentsModule,
+    SettingsModule,
+    CommentsModule,
+    SearchModule,
+  ],
   controllers: [
     PurchaseRequestsController,
     PurchaseRequestAttachmentsController,
@@ -49,6 +62,8 @@ export class PurchaseRequestsModule implements OnModuleInit {
   constructor(
     private readonly approvals: ApprovalsService,
     private readonly documents: DocumentsService,
+    private readonly comments: CommentsService,
+    private readonly search: SearchService,
     @Inject(DB) private readonly db: Db,
   ) {}
 
@@ -58,5 +73,7 @@ export class PurchaseRequestsModule implements OnModuleInit {
     this.documents.registerOwner(
       new PurchaseRequestOwnerPolicy(drizzlePurchaseRequestHeadLoader(this.db)),
     );
+    this.comments.registerSubject(new PurchaseRequestCommentSubject());
+    this.search.registerProvider(purchaseRequestSearchProvider);
   }
 }

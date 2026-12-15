@@ -318,9 +318,9 @@ describe('the list', () => {
     );
     const out = await list();
     expect(out).toContain('>Action</th>');
-    expect(out).toContain('aria-label="View PR-2082/83-00001"');
+    expect(out).toContain('aria-label="Actions for PR-2082/83-00001"');
     expect(out).toContain(
-      'aria-label="View draft request of NPR 45,00,000.00 needed by 01 Dec 2026: Chairs for the new office"',
+      'aria-label="Actions for draft request of NPR 45,00,000.00 needed by 01 Dec 2026: Chairs for the new office"',
     );
   });
 

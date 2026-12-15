@@ -149,6 +149,7 @@ export default async function NewRfqPage({
         idempotencyKey={randomUUID()}
         requests={rows.map((pr) => ({ id: pr.id, label: label(pr, numberSystems) }))}
         vendors={vendors.map((v) => ({ id: v.id, name: vendorName(v) }))}
+        vendorSearch={vendorLookup.more ?? false}
         initialRequestId={rows.some((r) => r.id === wanted) ? wanted : ''}
         cancelHref="/procurement/rfqs"
         reloadHref={wanted ? `${here}?pr=${wanted}` : here}

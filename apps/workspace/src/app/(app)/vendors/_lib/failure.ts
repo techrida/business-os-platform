@@ -23,6 +23,7 @@ export type VendorOp =
   | 'propose'
   | 'verify'
   | 'reject'
+  | 'withdraw'
   | 'upload'
   | 'grant';
 
@@ -74,7 +75,7 @@ function forbidden(reason: string | undefined, op: VendorOp): string {
 }
 
 function notFound(op: VendorOp): string {
-  return op === 'verify' || op === 'reject' || op === 'upload'
+  return op === 'verify' || op === 'reject' || op === 'withdraw' || op === 'upload'
     ? 'We could not find that bank account. It may have been removed.'
     : 'We could not find that vendor. It may have been removed.';
 }
@@ -140,7 +141,7 @@ function conflict(
           reload: true,
         };
       }
-      if (op === 'verify' || op === 'reject') {
+      if (op === 'verify' || op === 'reject' || op === 'withdraw') {
         return {
           message: 'This bank account has already been decided. Reload to see where it stands.',
           reload: true,
@@ -175,6 +176,9 @@ export function vendorFailure(err: unknown, op: VendorOp): VendorFailure {
   const definite = status >= 400 && status < 500 && status !== 408 && status !== 429;
   if (status === 401) {
     return { ...base, message: 'Your session ended. Sign in again to continue.', definite };
+  }
+  if (status === 403 && op === 'withdraw' && reason === 'not_proposer' && message) {
+    return { ...base, message, definite };
   }
   if (status === 403) return { ...base, message: forbidden(reason, op), definite };
   if (status === 404) return { ...base, message: notFound(op), definite };

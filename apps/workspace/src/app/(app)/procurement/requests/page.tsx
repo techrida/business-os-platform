@@ -15,17 +15,18 @@ import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
-import { Icon } from '@/components/ui/icon';
+import { RowMenu } from '@/components/ui/row-menu';
 import { Page, PageHeader } from '@/components/ui/page';
 import { StatCard } from '@/components/ui/stat-card';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
 import { listPurchaseRequestsPage, type PurchaseRequestListItem } from '@/lib/api-procurement';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
-import { getGrants } from '@/lib/grants';
 import { money, when } from '@/lib/kernel-format';
 import { activeFilterLabels, clearFiltersHref, hrefWith, readList } from '@/lib/list-params';
 import { SearchStatusFilters } from '@/components/ui/search-status-filters';
+import { getPermissionCheck } from '@/lib/live-permissions';
+import { getGrants } from '@/lib/grants';
 
 import { ListPager } from '../../invoices/_components/list-pager';
 
@@ -33,6 +34,7 @@ import layout from '../procurement.module.css';
 import { prFailure } from './_lib/failure';
 import { countStatuses, PR_COUNT_GROUPS, PR_STATUS_LABEL, prGrants } from './_lib/model';
 import styles from './requests.module.css';
+import { purchaseRequestRowMenuItems } from '../row-menu-items';
 
 export const metadata: Metadata = { title: 'Purchase requests · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -77,13 +79,22 @@ async function loadCounts(
   }
 }
 
-function Row({ pr, numberSystems }: { pr: PurchaseRequestListItem; numberSystems: NumberSystems }) {
+function Row({
+  pr,
+  numberSystems,
+  canCreate,
+}: {
+  pr: PurchaseRequestListItem;
+  numberSystems: NumberSystems;
+  canCreate: boolean;
+}) {
   const status = PR_STATUS_LABEL[pr.status];
   const href = `/procurement/requests/${encodeURIComponent(pr.id)}`;
   // A draft has no number yet, so its row action is named by what it asks for, when and for how much.
   const name =
     pr.number ??
     `draft request of ${money(pr.estimatedTotal, pr.currency, numberSystems)} needed by ${when(pr.requiredBy, 'date')}: ${pr.justification.slice(0, 60)}`;
+  const items = purchaseRequestRowMenuItems(href, pr.status, canCreate);
   return (
     <tr>
       <Td>
@@ -112,9 +123,7 @@ function Row({ pr, numberSystems }: { pr: PurchaseRequestListItem; numberSystems
         </span>
       </Td>
       <Td nowrap pinned>
-        <Link href={href} className={styles.rowAction} aria-label={`View ${name}`}>
-          <Icon name="chevron-right" size={20} />
-        </Link>
+        <RowMenu label={`Actions for ${name}`} items={items} />
       </Td>
     </tr>
   );
@@ -130,6 +139,8 @@ export default async function PurchaseRequestsPage({
   const params = await searchParams;
   const list = readList(params, LIST);
   const status = PrStatusSchema.array().parse(list.multi.status);
+  const allowed = await getPermissionCheck(session);
+  const canCreate = allowed('procurement.pr.create');
   const grants = prGrants(await getGrants(session));
 
   let requests: PurchaseRequestListItem[] | null = null;
@@ -276,7 +287,7 @@ export default async function PurchaseRequestsPage({
             </thead>
             <tbody>
               {requests.map((pr) => (
-                <Row numberSystems={numberSystems} key={pr.id} pr={pr} />
+                <Row numberSystems={numberSystems} canCreate={canCreate} key={pr.id} pr={pr} />
               ))}
             </tbody>
           </Table>

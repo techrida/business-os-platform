@@ -220,11 +220,13 @@ export type RejectBankAccountBody = z.infer<typeof RejectBankAccountBodySchema>;
 
 /**
  * What the caller may do on one account now. `verifyBlockedBySod`: the caller holds `vendor.bank.verify` but
- * proposed the account, so another person must verify it (the API answers 403 `separation_of_duties`).
+ * proposed the account, so another person must verify it (the API answers 403 `separation_of_duties`). A proposer
+ * may withdraw their own proposal while it is still proposed.
  */
 export const BankAccountCapabilitiesSchema = z.strictObject({
   verify: z.boolean(),
   verifyBlockedBySod: z.boolean(),
+  withdraw: z.boolean(),
 });
 export type BankAccountCapabilities = z.infer<typeof BankAccountCapabilitiesSchema>;
 

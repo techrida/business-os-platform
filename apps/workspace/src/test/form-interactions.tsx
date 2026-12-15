@@ -22,11 +22,19 @@ export async function click(element: Element | null) {
 }
 
 export async function fill(element: Element | null, value: string) {
-  if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement)) {
+  if (!(
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLSelectElement ||
+    element instanceof HTMLTextAreaElement
+  )) {
     throw new Error('Missing form control');
   }
   const prototype =
-    element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    element instanceof HTMLSelectElement
+      ? HTMLSelectElement.prototype
+      : element instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(element, value);
   await act(() => {
     element.dispatchEvent(
