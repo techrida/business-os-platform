@@ -22,6 +22,8 @@ export default function RootError({ error, retry }: { error: unknown; retry: () 
   useEffect(() => {
     if (sessionUnavailable) return;
     const id = crypto.randomUUID();
+    // The reference can only be made in the browser, so it is set once after mount; the server render shows none.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setReference(id);
     reportPageError({
       correlationId: id,

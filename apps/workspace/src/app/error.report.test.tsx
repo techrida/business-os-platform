@@ -35,12 +35,12 @@ describe('root error reporting', () => {
         digest: string | null;
         route: string;
       };
-      expect(report).toEqual({
-        correlationId: expect.any(String),
-        digest: '987654',
-        route: '/invoices/42',
-      });
-      expect(container.textContent).toContain(`Reference: ${report.correlationId}`);
+      const { correlationId, ...sent } = report;
+      expect(sent).toEqual({ digest: '987654', route: '/invoices/42' });
+      expect(correlationId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+      );
+      expect(container.textContent).toContain(`Reference: ${correlationId}`);
       expect(container.textContent).not.toContain('private detail');
     } finally {
       await unmount();
