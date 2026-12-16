@@ -65,6 +65,14 @@ export function FiscalYearList({
                       <Td>
                         <div className={styles.nameCell}>
                           <span>{period.name}</span>
+                          {period.status !== 'open' ? (
+                            <Link
+                              href={`/accounting/periods/${period.id}/close`}
+                              className={styles.link}
+                            >
+                              Close checklist
+                            </Link>
+                          ) : null}
                           {period.reopenRequestId !== null && period.status === 'hard_closed' ? (
                             <Link
                               href={`/accounting/periods?period=${period.id}`}
