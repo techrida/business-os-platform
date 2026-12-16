@@ -29,7 +29,7 @@ export default async function VatReturnPage({
 }) {
   const session = await requireStaffSession('/tax/vat');
   const can = await getPermissionCheck(session);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const hub = (children: ReactNode) => (
     <HubLayout entryId="core.tax" title="VAT return" activeHref="/tax/vat" can={can}>
       <HubDescription>
@@ -82,6 +82,7 @@ export default async function VatReturnPage({
   const setting = settingAccess
     ? await getSetting(session, 'tax.vat_filing_enabled').catch(() => null)
     : null;
+  const numberSystems = await numberSystemsRead;
   return hub(
     <>
       <NotReviewedBanner reviewed={!(returns[0]?.isExample ?? false)} />

@@ -35,7 +35,7 @@ export default async function VatReturnDetailPage({
   if (!isGuid(periodId)) notFound();
   const session = await requireStaffSession('/tax/vat');
   const can = await getPermissionCheck(session);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const hub = (children: ReactNode, actions?: ReactNode) => (
     <HubLayout
       entryId="core.tax"
@@ -84,6 +84,7 @@ export default async function VatReturnDetailPage({
         .map((a) => ({ id: a.id, label: a.name, kind: 'cash' as const })),
     ];
   }
+  const numberSystems = await numberSystemsRead;
   const actions = (
     <ReturnActions
       periodId={periodId}
