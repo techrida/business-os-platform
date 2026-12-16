@@ -12,6 +12,7 @@ export * from './memo.js';
 export * from './money.js';
 export * from './number-limits.js';
 export * from './phones.js';
+export * from './emails.js';
 export * from './procurement.js';
 export * from './projects-change-requests.js';
 export * from './projects-handovers.js';

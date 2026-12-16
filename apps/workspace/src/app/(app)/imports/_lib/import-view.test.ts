@@ -1,28 +1,39 @@
-import { PARTY_IMPORT_COLUMNS, type PartyImportDetail } from '@bos/contracts';
+import { PARTY_IMPORT_COLUMNS, PARTY_IMPORT_EXAMPLE, type PartyImportDetail } from '@bos/contracts';
 import { expect, it } from 'vitest';
 
-import { errorReportCsv, importSlugOf, slugOfKind, templateCsv } from './import-view';
+import {
+  errorReportCsv,
+  exampleRow,
+  importSlugOf,
+  requiredColumns,
+  slugOfKind,
+  templateColumns,
+  templateCsv,
+} from './import-view';
 
-it('maps the URL words to kinds and back, and refuses anything else', () => {
-  expect(importSlugOf('customers')).toBe('customers');
-  expect(importSlugOf('vendors')).toBe('vendors');
+it('maps old and new URL words to the one master import screen, and refuses anything else', () => {
+  expect(importSlugOf('parties')).toBe('parties');
+  expect(importSlugOf('customers')).toBe('parties');
+  expect(importSlugOf('vendors')).toBe('parties');
   expect(importSlugOf('suppliers')).toBeNull();
   expect(importSlugOf('__proto__')).toBeNull();
-  expect(slugOfKind('customer')).toBe('customers');
-  expect(slugOfKind('vendor')).toBe('vendors');
+  expect(slugOfKind('customer')).toBe('parties');
+  expect(slugOfKind('vendor')).toBe('parties');
+  expect(slugOfKind('party')).toBe('parties');
 });
 
-it('writes the template with exactly the contract columns and one example row', () => {
-  for (const kind of ['customer', 'vendor'] as const) {
-    const [header, example] = templateCsv(kind).replace('﻿', '').trim().split('\r\n');
-    expect(header).toBe(PARTY_IMPORT_COLUMNS[kind].map((c) => `"${c}"`).join(','));
-    expect(example!.split('","').length).toBe(PARTY_IMPORT_COLUMNS[kind].length);
-  }
+it('writes the one master template with exactly the 18 contract columns and one example row', () => {
+  const [header, example] = templateCsv().replace('﻿', '').trim().split('\r\n');
+  expect(header).toBe(PARTY_IMPORT_COLUMNS.map((c) => `"${c}"`).join(','));
+  expect(example!.split('","').length).toBe(PARTY_IMPORT_COLUMNS.length);
+  expect(requiredColumns()).toEqual(['party_type', 'legal_name']);
+  expect(templateColumns()).toEqual(PARTY_IMPORT_COLUMNS);
+  expect(exampleRow()).toEqual(PARTY_IMPORT_EXAMPLE);
 });
 
 const detail = (rows: PartyImportDetail['rows']): PartyImportDetail => ({
   id: '11111111-1111-4111-8111-111111111111',
-  kind: 'customer',
+  kind: 'party',
   status: 'previewed',
   fileName: 'x.csv',
   rowCount: rows.length,

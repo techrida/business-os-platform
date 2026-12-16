@@ -27,7 +27,7 @@ const { commitImportAction } = await import('./actions');
 const ID = '11111111-1111-4111-8111-111111111111';
 const base: PartyImportDetail = {
   id: ID,
-  kind: 'customer',
+  kind: 'party',
   status: 'previewed',
   fileName: 'people.csv',
   rowCount: 4,
@@ -81,7 +81,7 @@ it('shows the preview with every row, its problems, the counts and one import bu
   const html = await render();
   expect(guard.requireStaffSession).toHaveBeenCalledWith(`/imports/result/${ID}`);
   expect(html).toContain('Nothing has been created yet');
-  expect(html).toContain('Import 1 customer');
+  expect(html).toContain('Import 1 row');
   expect(html).toContain('legal name: legal name is required');
   expect(html).toContain('contact email: contact email is not a valid email address');
   expect(html).toContain('Already exists in this company');
@@ -101,10 +101,10 @@ it('after the commit shows the created count and no import button, and keeps the
   });
   const html = await render();
   expect(html).toContain('Imported people.csv');
-  expect(html).toContain('Customers created');
+  expect(html).toContain('Rows created');
   expect(html).not.toContain('<form');
   expect(html).toContain('Download the error report');
-  expect(html).toContain('Back to customers');
+  expect(html).toContain('Back to imports');
 });
 
 it('says so when no row is ready, and offers no import', async () => {

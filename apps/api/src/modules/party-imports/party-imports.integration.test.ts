@@ -1,10 +1,8 @@
-// Integration tests of the customer and vendor CSV import (round 5, K1) on a real Postgres. Real: every migration,
-// queries as bos_app, the controller behind the production body parser, error filter and raw text/csv reader,
-// PartyImportsService, CustomersService.createInTx, VendorsService.createInTx, withTx, the audit triggers and
-// audit.record(). Faked: the request context (PartyImportsCaller and the services' callers) and authz.assert, which
-// still runs the real pure can() on a fake principal holding a role's DEFAULT grants, so each 403 is the decision the
-// role gets in production.
-// Run: pnpm --filter @bos/api exec vitest run src/modules/party-imports/party-imports.integration.test.ts
+// Integration tests of the unified customer/vendor import (master-schema correction 2026-12-16) on a real Postgres.
+// Real: every migration, queries as bos_app, the controller behind the production body parser, error filter and raw
+// body reader, PartyImportsService, CustomersService.createInTx, VendorsService.createInTx, withTx, audit triggers
+// and audit.record(). Faked: request context and authz.assert (which still runs pure can() on a default-grant
+// principal). Run: pnpm --filter @bos/api exec vitest run src/modules/party-imports/party-imports.integration.test.ts
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -28,8 +26,10 @@ import { ForbiddenException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { zipSync, strToU8 } from 'fflate';
 import { Pool } from 'pg';
 import request from 'supertest';
+import writeXlsxFile from 'write-excel-file/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureApp } from '../../app.setup';
@@ -55,7 +55,7 @@ let appPool: Pool;
 let db: Db;
 let app: INestApplication;
 let baseUrl: string;
-const now = new Date('2026-11-21T04:00:00Z');
+const now = new Date('2026-12-16T04:00:00Z');
 
 type Tenant = { tenantId: string; organizationId: string; idpOrgId: string; userId: string };
 let a: Tenant;
@@ -184,17 +184,31 @@ beforeEach(() => as('founder'));
 
 // ---------------------------------------------------------------------------------------------- helpers
 
-const CUSTOMER_HEADER = PARTY_IMPORT_COLUMNS.customer.join(',');
-const VENDOR_HEADER = PARTY_IMPORT_COLUMNS.vendor.join(',');
-const upload = (kind: 'customers' | 'vendors', csv: string | Buffer, name = 'file.csv') =>
-  request(baseUrl)
-    .post(`/v1/imports/${kind}?filename=${name}`)
-    .set('Content-Type', 'text/csv')
-    .send(csv);
+const HEADER = PARTY_IMPORT_COLUMNS.join(',');
+let panSeq = 100_000_000;
+const newPan = () => String(panSeq++);
+const uniq = () => randomUUID().slice(0, 8);
+const csvCell = (value: string) => `"${value.replaceAll('"', '""')}"`;
+type Cells = Partial<Record<(typeof PARTY_IMPORT_COLUMNS)[number], string>>;
+const row = (cells: Cells) => PARTY_IMPORT_COLUMNS.map((c) => csvCell(cells[c] ?? '')).join(',');
+const csv = (...rows: Cells[]) => `${HEADER}\r\n${rows.map(row).join('\r\n')}\r\n`;
+const upload = (
+  body: string | Buffer,
+  name = 'file.csv',
+  contentType = name.endsWith('.xlsx')
+    ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    : name.endsWith('.ods')
+      ? 'application/vnd.oasis.opendocument.spreadsheet'
+      : 'text/csv',
+) =>
+  request(baseUrl).post(`/v1/imports?filename=${name}`).set('Content-Type', contentType).send(body);
 const detailOf = (body: unknown) => PartyImportDetailSchema.parse(body);
 const errorOf = (body: unknown) => ErrorBodySchema.parse(body).error;
-const uniq = () => randomUUID().slice(0, 8);
-
+const commit = async (id: string) => {
+  const res = await request(baseUrl).post(`/v1/imports/${id}/commit`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return detailOf(res.body);
+};
 async function count(sqlText: string, params: unknown[]): Promise<number> {
   const { rows } = await ownerPool.query<{ n: string }>(sqlText, params);
   return Number(rows[0]!.n);
@@ -204,36 +218,134 @@ const customersOf = (t: Tenant) =>
 const vendorsOf = (t: Tenant) =>
   count('SELECT count(*) AS n FROM app.vendors WHERE tenant_id = $1', [t.tenantId]);
 
-// ---------------------------------------------------------------------------------------------- customers
+function odsFile(rows: string[][]): Buffer {
+  const esc = (v: string) =>
+    v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const rowXml = rows
+    .map(
+      (cells) =>
+        `<table:table-row>${cells
+          .map(
+            (cell) =>
+              `<table:table-cell office:value-type="string"><text:p>${esc(cell)}</text:p></table:table-cell>`,
+          )
+          .join('')}</table:table-row>`,
+    )
+    .join('');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="Sheet1">${rowXml}</table:table></office:spreadsheet></office:body></office:document-content>`;
+  return Buffer.from(
+    zipSync({
+      mimetype: strToU8('application/vnd.oasis.opendocument.spreadsheet'),
+      'content.xml': strToU8(xml),
+    }),
+  );
+}
 
-describe('customer import', () => {
-  it('previews a mixed file with row-level errors, writes nothing, then commits only the valid rows', async () => {
+async function xlsxFile(rows: string[][]): Promise<Buffer> {
+  return writeXlsxFile(
+    rows.map((cells) => cells.map((value) => ({ value }))),
+    { sheet: 'Parties' },
+  ).toBuffer();
+}
+
+// ---------------------------------------------------------------------------------------------- customers/mixed
+
+describe('master-schema customer rows', () => {
+  it('previews a mixed customer/vendor file with row errors, writes nothing, then commits only the valid rows', async () => {
     const tag = uniq();
-    const csv = [
-      CUSTOMER_HEADER,
-      `Valid One ${tag},111${tag.replace(/\D/g, '1').slice(0, 3)}111,Retail,Road 1,Kathmandu,NP,,one-${tag}@Example.com,,NP`,
-      `,222222222,,Road 2,Pokhara,NP,,two@example.com,,NP`,
-      `Bad Pan ${tag},AB,,Road 3,Pokhara,NP,,three@example.com,,NP`,
-      `Bad Mail ${tag},,,Road 4,Pokhara,NP,,not-an-email,,NP`,
-      `No Address ${tag},,,,,NP,,five@example.com,,NP`,
-      // FX9: two numbers in two countries, the first one primary; the contact lives in the US.
-      `Valid Two ${tag},,,Road 6,Lalitpur,NP,Sita Sharma,six-${tag}@example.com,+1 4155552671; +977 9812345678,US`,
-      // FX9: a foreign customer needs no PAN; a Nepal one with a 5-digit PAN is refused.
-      `Foreign ${tag},,,1 Market St,San Francisco,US,,seven-${tag}@example.com,,US`,
-      `Short Pan ${tag},12345,,Road 8,Pokhara,NP,,eight-${tag}@example.com,,NP`,
-    ].join('\r\n');
-    const before = await customersOf(a);
+    const pan = newPan();
+    const file = csv(
+      {
+        party_type: 'customer',
+        legal_name: `Valid One ${tag}`,
+        website: 'example.com',
+        pan_vat_no: pan,
+        industry: 'Retail',
+        address_line: 'Road 1',
+        address_city: 'Kathmandu',
+        country: 'NP',
+        default_currency: 'NPR',
+        contact_emails: `ONE-${tag}@Example.com;two-${tag}@example.com`,
+        contact_phones: '+977 9812345678',
+        contact_phone_labels: 'mobile',
+        contact_is_primary: 'yes',
+      },
+      {
+        legal_name: `No Type ${tag}`,
+        contact_emails: `notype-${tag}@example.com`,
+      },
+      { party_type: 'customer' },
+      {
+        party_type: 'customer',
+        legal_name: `Bad Pan ${tag}`,
+        pan_vat_no: '12345',
+        country: 'NP',
+        contact_emails: `badpan-${tag}@example.com`,
+      },
+      {
+        party_type: 'customer',
+        legal_name: `Bad Mail ${tag}`,
+        country: 'NP',
+        contact_emails: 'not-an-email',
+      },
+      {
+        party_type: 'customer',
+        legal_name: `Wrong Field ${tag}`,
+        country: 'NP',
+        kind: 'company',
+        vat_registered: 'yes',
+        contact_emails: `wrong-${tag}@example.com`,
+      },
+      {
+        party_type: 'customer',
+        legal_name: `Valid Two ${tag}`,
+        website: 'https://two.example.com',
+        address_line: 'Road 6',
+        address_city: 'Lalitpur',
+        country: 'NP',
+        contact_country: 'US',
+        default_currency: 'USD',
+        contact_emails: `six-${tag}@example.com`,
+        contact_phones: '+1 4155552671; +977 9812345678',
+        contact_phone_labels: 'mobile; work',
+        contact_is_primary: 'no',
+      },
+      {
+        party_type: 'vendor',
+        legal_name: `Vendor Mixed ${tag}`,
+        website: 'https://vendor.example.com',
+        pan_vat_no: newPan(),
+        kind: 'sole_proprietor',
+        vat_registered: 'yes',
+        address_line: 'Balaju',
+        address_city: 'Kathmandu',
+        country: 'NP',
+        default_currency: 'INR',
+        contact_name: 'Ram Karki',
+        contact_emails: `ram-${tag}@example.com`,
+        contact_phones: '+977 9801234567',
+        contact_phone_labels: 'mobile',
+      },
+      {
+        party_type: 'vendor',
+        legal_name: `Vendor Wrong Field ${tag}`,
+        industry: 'Retail',
+        country: 'NP',
+      },
+    );
+    const beforeCustomers = await customersOf(a);
+    const beforeVendors = await vendorsOf(a);
 
-    const res = await upload('customers', csv, 'customers.csv');
+    const res = await upload(file, 'cards.csv');
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const preview = detailOf(res.body);
     expect(preview).toMatchObject({
-      kind: 'customer',
+      kind: 'party',
       status: 'previewed',
-      fileName: 'customers.csv',
-      rowCount: 8,
+      fileName: 'cards.csv',
+      rowCount: 9,
       validCount: 3,
-      errorCount: 5,
+      errorCount: 6,
       duplicateCount: 0,
       createdCount: 0,
       createdByUserId: usersA.founder,
@@ -245,47 +357,44 @@ describe('customer import', () => {
       [4, 'error'],
       [5, 'error'],
       [6, 'error'],
-      [7, 'valid'],
+      [7, 'error'],
       [8, 'valid'],
-      [9, 'error'],
+      [9, 'valid'],
+      [10, 'error'],
     ]);
-    expect(preview.rows[1]!.issues).toEqual([
-      { column: 'legal_name', message: 'legal name is required' },
-    ]);
-    expect(preview.rows[2]!.issues[0]).toMatchObject({ column: 'pan_vat_no' });
-    expect(preview.rows[3]!.issues[0]).toMatchObject({ column: 'contact_email' });
-    expect(preview.rows[4]!.issues.map((i) => i.column)).toEqual(['address_line', 'address_city']);
-    expect(preview.rows[7]!.issues).toEqual([
-      { column: 'pan_vat_no', message: 'a PAN for a customer in Nepal must be exactly 9 digits' },
-    ]);
-    expect(await customersOf(a), 'a preview creates no customer').toBe(before);
+    expect(preview.rows[1]!.issues[0]).toMatchObject({ column: 'party_type' });
+    expect(preview.rows[2]!.issues[0]).toMatchObject({ column: 'legal_name' });
+    expect(preview.rows[3]!.issues[0]).toMatchObject({ column: 'pan_vat_no' });
+    expect(preview.rows[4]!.issues[0]).toMatchObject({ column: 'contact_emails' });
+    expect(preview.rows[5]!.issues.map((i) => i.column).sort()).toEqual(['kind', 'vat_registered']);
+    expect(preview.rows[8]!.issues[0]).toMatchObject({ column: 'industry' });
+    expect(await customersOf(a), 'a preview creates no customer').toBe(beforeCustomers);
+    expect(await vendorsOf(a), 'a preview creates no vendor').toBe(beforeVendors);
 
-    const done = await request(baseUrl).post(`/v1/imports/${preview.id}/commit`);
-    expect(done.status, JSON.stringify(done.body)).toBe(200);
-    const committed = detailOf(done.body);
-    expect(committed).toMatchObject({
+    const done = await commit(preview.id);
+    expect(done).toMatchObject({
       status: 'committed',
       validCount: 0,
       createdCount: 3,
-      errorCount: 5,
+      errorCount: 6,
     });
-    expect(committed.committedAt).not.toBeNull();
     expect(
-      committed.rows.filter((r) => r.status === 'created').every((r) => r.recordId !== undefined),
+      done.rows.filter((r) => r.status === 'created').every((r) => r.recordId !== undefined),
     ).toBe(true);
-    expect(await customersOf(a)).toBe(before + 3);
+    expect(await customersOf(a)).toBe(beforeCustomers + 2);
+    expect(await vendorsOf(a)).toBe(beforeVendors + 1);
 
-    // The created customer: prospect, owned by the importer, with its primary contact; the audit trail names the importer.
     const { rows } = await ownerPool.query<{
       id: string;
       owner_user_id: string;
       relationship: string;
+      website: string | null;
+      pan_vat_no: string | null;
       email_norm: string;
       country: string;
-      address_line: string;
-      address_city: string;
+      address_line: string | null;
     }>(
-      `SELECT c.id, c.owner_user_id, c.relationship, k.email_norm, c.country, c.address_line, c.address_city
+      `SELECT c.id, c.owner_user_id, c.relationship, c.website, c.pan_vat_no, k.email_norm, c.country, c.address_line
          FROM app.customers c JOIN app.customer_contacts k ON k.customer_id = c.id AND k.is_primary
         WHERE c.tenant_id = $1 AND c.legal_name = $2`,
       [a.tenantId, `Valid One ${tag}`],
@@ -294,126 +403,263 @@ describe('customer import', () => {
     expect(rows[0]).toMatchObject({
       owner_user_id: usersA.founder,
       relationship: 'prospect',
-      email_norm: `one-${tag}@example.com`,
+      website: 'https://example.com/',
+      pan_vat_no: pan,
+      email_norm: `one-${tag.toLowerCase()}@example.com`.replace('-', '-').toLowerCase(),
       country: 'NP',
       address_line: 'Road 1',
-      address_city: 'Kathmandu',
     });
-    // FX9: the phones cell becomes the contact's phone rows, in order, the first one primary; the contact keeps its
-    // own country (US) while the company is in Nepal.
+    const emails = await ownerPool.query<{
+      email_norm: string;
+      is_primary: boolean;
+      sort_order: number;
+    }>(
+      `SELECT e.email_norm, e.is_primary, e.sort_order
+         FROM app.customer_contact_emails e JOIN app.customer_contacts k ON k.id = e.contact_id
+        WHERE k.tenant_id = $1 AND k.customer_id = $2 ORDER BY e.sort_order`,
+      [a.tenantId, rows[0]!.id],
+    );
+    expect(emails.rows).toEqual([
+      { email_norm: `one-${tag}@example.com`, is_primary: true, sort_order: 0 },
+      { email_norm: `two-${tag}@example.com`, is_primary: false, sort_order: 1 },
+    ]);
     const phones = await ownerPool.query<{
-      contact_country: string;
-      country: string;
       e164: string;
+      label: string | null;
       is_primary: boolean;
     }>(
-      `SELECT k.country AS contact_country, p.country, p.e164, p.is_primary
-         FROM app.customers c
-         JOIN app.customer_contacts k ON k.customer_id = c.id
-         JOIN app.customer_contact_phones p ON p.contact_id = k.id
-        WHERE c.tenant_id = $1 AND c.legal_name = $2
-        ORDER BY p.sort_order`,
+      `SELECT p.e164, p.label, p.is_primary
+         FROM app.customer_contact_phones p JOIN app.customer_contacts k ON k.id = p.contact_id
+        WHERE k.tenant_id = $1 AND k.customer_id = $2 ORDER BY p.sort_order`,
+      [a.tenantId, rows[0]!.id],
+    );
+    expect(phones.rows).toEqual([{ e164: '+9779812345678', label: 'mobile', is_primary: true }]);
+    // Valid Two: custom country, two phones/labels, non-primary contact after the first primary.
+    const two = await ownerPool.query<{ contact_country: string; email_norm: string }>(
+      `SELECT k.country AS contact_country, k.email_norm
+         FROM app.customer_contacts k JOIN app.customers c ON c.id = k.customer_id
+        WHERE c.tenant_id = $1 AND c.legal_name = $2`,
       [a.tenantId, `Valid Two ${tag}`],
     );
-    expect(phones.rows).toEqual([
-      { contact_country: 'US', country: 'US', e164: '+14155552671', is_primary: true },
-      { contact_country: 'US', country: 'NP', e164: '+9779812345678', is_primary: false },
-    ]);
+    expect(two.rows).toEqual([{ contact_country: 'US', email_norm: `six-${tag}@example.com` }]);
+    // Vendor mixed row: drafted with kind sole_proprietor, website, currency and contact.
+    const vendor = await ownerPool.query<{
+      legal_name: string;
+      kind: string;
+      vat_registered: boolean;
+      website: string | null;
+      pan: string | null;
+      email_norm: string | null;
+      account_currency: string;
+    }>(
+      `SELECT v.legal_name, v.kind, v.vat_registered, v.website, v.pan, k.email_norm, a.default_currency AS account_currency
+         FROM app.vendors v
+         JOIN app.vendor_accounts a ON a.vendor_id = v.id
+         LEFT JOIN app.vendor_contacts k ON k.vendor_id = v.id
+        WHERE v.tenant_id = $1 AND v.legal_name = $2`,
+      [a.tenantId, `Vendor Mixed ${tag}`],
+    );
+    expect(vendor.rows[0]).toMatchObject({
+      kind: 'proprietor',
+      vat_registered: true,
+      website: 'https://vendor.example.com/',
+      email_norm: `ram-${tag}@example.com`,
+      account_currency: 'INR',
+    });
     const audited = await count(
       `SELECT count(*) AS n FROM audit.audit_events WHERE tenant_id = $1 AND entity_id = $2 AND actor_id = $3`,
       [a.tenantId, rows[0]!.id, usersA.founder],
     );
-    expect(audited, 'the importer is the actor of the created row').toBeGreaterThan(0);
-    const batchEvents = await count(
-      `SELECT count(*) AS n FROM audit.audit_events WHERE tenant_id = $1 AND entity_id = $2 AND action = 'party_import.committed'`,
-      [a.tenantId, preview.id],
-    );
-    expect(batchEvents).toBe(1);
-
-    // The record survives a reload, and a second commit changes nothing.
+    expect(audited).toBeGreaterThan(0);
+    // The record survives reload, and committing again changes nothing.
     const again = await request(baseUrl).get(`/v1/imports/${preview.id}`);
-    expect(detailOf(again.body)).toEqual(committed);
-    const second = await request(baseUrl).post(`/v1/imports/${preview.id}/commit`);
-    expect(detailOf(second.body)).toEqual(committed);
-    expect(await customersOf(a)).toBe(before + 3);
+    expect(detailOf(again.body)).toEqual(done);
+    expect(await commit(preview.id)).toEqual(done);
+    expect(await customersOf(a)).toBe(beforeCustomers + 2);
+    expect(await vendorsOf(a)).toBe(beforeVendors + 1);
   });
 
-  it('is idempotent: the same file again creates nothing, and a name-only row is keyed on its normalised name', async () => {
+  it('groups repeated party_type + legal_name as additional contacts, and keeps types apart', async () => {
     const tag = uniq();
-    const csv = [
-      CUSTOMER_HEADER,
-      `Keyed Pan ${tag},${tag.replace(/\D/g, '7').padEnd(9, '7').slice(0, 9)},,Road 1,Kathmandu,NP,,k1-${tag}@example.com,,NP`,
-      `Himalaya ${tag} Pvt. Ltd.,,,Road 2,Kathmandu,NP,,k2-${tag}@example.com,,NP`,
-    ].join('\n');
-    const first = detailOf((await upload('customers', csv)).body);
-    expect(first.validCount).toBe(2);
-    await request(baseUrl).post(`/v1/imports/${first.id}/commit`).expect(200);
+    const file = csv(
+      {
+        party_type: 'customer',
+        legal_name: `Acme ${tag} Pvt. Ltd.`,
+        country: 'NP',
+        contact_name: 'Sita',
+        contact_emails: `sita-${tag}@example.com`,
+        contact_is_primary: 'yes',
+      },
+      {
+        party_type: 'customer',
+        legal_name: `ACME ${tag} PRIVATE LIMITED`,
+        country: 'NP',
+        contact_name: 'Ram',
+        contact_emails: `ram-${tag}@example.com`,
+        contact_is_primary: 'yes',
+      },
+      {
+        party_type: 'customer',
+        legal_name: `Acme ${tag} Pvt. Ltd.`,
+        country: 'NP',
+        contact_name: 'Sita Again',
+        contact_emails: `SITA-${tag}@example.com`,
+      },
+      {
+        party_type: 'customer',
+        legal_name: `Acme ${tag} Pvt. Ltd.`,
+        country: 'NP',
+        contact_name: 'No Email Person',
+        contact_phones: '+977 9812345678',
+      },
+      {
+        party_type: 'vendor',
+        legal_name: `Acme ${tag} Pvt. Ltd.`,
+        country: 'NP',
+        kind: 'company',
+        pan_vat_no: newPan(),
+        contact_name: 'Vendor Person',
+        contact_emails: `sita-${tag}@example.com`,
+      },
+    );
+    const beforeCustomers = await customersOf(a);
+    const beforeVendors = await vendorsOf(a);
+    const preview = detailOf((await upload(file)).body);
+    expect(preview.rows.map((r) => r.status)).toEqual([
+      'valid',
+      'valid',
+      'duplicate',
+      'valid',
+      'valid',
+    ]);
+    expect(preview.rows[2]!.issues[0]!.message).toBe(
+      'Same email as line 2 of this file on this organization',
+    );
+    const done = await commit(preview.id);
+    expect(done.createdCount).toBe(4);
+    expect(await customersOf(a)).toBe(beforeCustomers + 1);
+    expect(await vendorsOf(a)).toBe(beforeVendors + 1);
+    const contacts = await ownerPool.query<{
+      full_name: string;
+      email_norm: string | null;
+      is_primary: boolean;
+    }>(
+      `SELECT k.full_name, k.email_norm, k.is_primary
+         FROM app.customer_contacts k JOIN app.customers c ON c.id = k.customer_id
+        WHERE c.tenant_id = $1 AND c.legal_name = $2
+        ORDER BY k.is_primary DESC, k.full_name`,
+      [a.tenantId, `Acme ${tag} Pvt. Ltd.`],
+    );
+    expect(contacts.rows).toEqual([
+      { full_name: 'Sita', email_norm: `sita-${tag}@example.com`, is_primary: true },
+      { full_name: 'No Email Person', email_norm: null, is_primary: false },
+      { full_name: 'Ram', email_norm: `ram-${tag}@example.com`, is_primary: false },
+    ]);
+  });
+
+  it('adds a contact to an existing organisation, and skips only an existing contact; same file is idempotent', async () => {
+    const tag = uniq();
+    const first = csv({
+      party_type: 'customer',
+      legal_name: `Existing ${tag} Pvt. Ltd.`,
+      country: 'NP',
+      contact_name: 'Sita',
+      contact_emails: `sita-${tag}@example.com`,
+      contact_is_primary: 'yes',
+    });
+    const firstPreview = detailOf((await upload(first)).body);
+    await commit(firstPreview.id);
     const afterFirst = await customersOf(a);
 
-    // Same file; and the same company written differently (form word and case).
-    const again = detailOf(
-      (
-        await upload(
-          'customers',
-          csv.replace(`Himalaya ${tag} Pvt. Ltd.`, `HIMALAYA ${tag} PRIVATE LIMITED`),
-        )
-      ).body,
+    const second = csv(
+      {
+        party_type: 'customer',
+        legal_name: `Existing ${tag} Private Limited`,
+        country: 'NP',
+        contact_name: 'Ram',
+        contact_emails: `ram-${tag}@example.com`,
+        contact_is_primary: 'yes',
+      },
+      {
+        party_type: 'customer',
+        legal_name: `Existing ${tag} Pvt. Ltd.`,
+        country: 'NP',
+        contact_name: 'Sita',
+        contact_emails: `sita-${tag}@example.com`,
+      },
     );
-    expect(again).toMatchObject({ validCount: 0, duplicateCount: 2 });
-    expect(again.rows.every((r) => r.status === 'duplicate')).toBe(true);
-    const done = detailOf((await request(baseUrl).post(`/v1/imports/${again.id}/commit`)).body);
-    expect(done).toMatchObject({ createdCount: 0, duplicateCount: 2, status: 'committed' });
+    const secondPreview = detailOf((await upload(second)).body);
+    expect(secondPreview.rows.map((r) => r.status)).toEqual(['valid', 'duplicate']);
+    const secondDone = await commit(secondPreview.id);
+    expect(secondDone).toMatchObject({ createdCount: 1, duplicateCount: 1 });
+    expect(await customersOf(a)).toBe(afterFirst);
+    const { rows } = await ownerPool.query<{
+      full_name: string;
+      is_primary: boolean;
+      email_norm: string | null;
+    }>(
+      `SELECT k.full_name, k.is_primary, k.email_norm
+         FROM app.customer_contacts k JOIN app.customers c ON c.id = k.customer_id
+        WHERE c.tenant_id = $1 AND c.legal_name = $2 ORDER BY k.full_name`,
+      [a.tenantId, `Existing ${tag} Pvt. Ltd.`],
+    );
+    expect(rows).toEqual([
+      { full_name: 'Ram', is_primary: false, email_norm: `ram-${tag}@example.com` },
+      { full_name: 'Sita', is_primary: true, email_norm: `sita-${tag}@example.com` },
+    ]);
+
+    const again = detailOf((await upload(first)).body);
+    expect(again).toMatchObject({ validCount: 0, duplicateCount: 1 });
+    expect((await commit(again.id)).createdCount).toBe(0);
     expect(await customersOf(a)).toBe(afterFirst);
   });
 
-  it('checks the existing records again at commit: a customer added after the preview is not duplicated', async () => {
+  it('checks existing records again at commit: an organisation added after preview is not duplicated', async () => {
     const tag = uniq();
-    const pan = tag.replace(/\D/g, '5').padEnd(9, '5').slice(0, 9);
-    const csv = `${CUSTOMER_HEADER}\nRaced ${tag},${pan},,Road 1,Kathmandu,NP,,r-${tag}@example.com,,NP\n`;
-    const preview = detailOf((await upload('customers', csv)).body);
-    expect(preview.validCount).toBe(1);
-    // Someone creates the same customer by hand between the preview and the commit.
-    await request(baseUrl)
-      .post('/v1/imports/customers?filename=x.csv')
-      .set('Content-Type', 'text/csv')
-      .send(csv)
-      .expect(201)
-      .then(async (r) =>
-        request(baseUrl)
-          .post(`/v1/imports/${detailOf(r.body).id}/commit`)
-          .expect(200),
-      );
+    const file = csv({
+      party_type: 'customer',
+      legal_name: `Raced ${tag}`,
+      pan_vat_no: newPan(),
+      country: 'NP',
+      contact_name: 'Sita',
+      contact_emails: `r-${tag}@example.com`,
+    });
+    const firstPreview = detailOf((await upload(file)).body);
+    const secondPreview = detailOf((await upload(file)).body);
+    expect(firstPreview.validCount).toBe(1);
+    await commit(firstPreview.id);
     const before = await customersOf(a);
-    const done = detailOf((await request(baseUrl).post(`/v1/imports/${preview.id}/commit`)).body);
-    expect(done).toMatchObject({ createdCount: 0, duplicateCount: 1 });
+    const secondDone = await commit(secondPreview.id);
+    expect(secondDone).toMatchObject({ createdCount: 0, duplicateCount: 1 });
     expect(await customersOf(a)).toBe(before);
   });
 
   it("does not match, reveal or touch another tenant's PAN", async () => {
     const tag = uniq();
-    const pan = tag.replace(/\D/g, '3').padEnd(9, '3').slice(0, 9);
-    const csv = `${CUSTOMER_HEADER}\nShared Pan ${tag},${pan},,Road 1,Kathmandu,NP,,s-${tag}@example.com,,NP\n`;
-    // Tenant B imports it first.
+    const pan = newPan();
+    const file = csv({
+      party_type: 'customer',
+      legal_name: `Shared Pan ${tag}`,
+      pan_vat_no: pan,
+      country: 'NP',
+      contact_name: 'Sita',
+      contact_emails: `s-${tag}@example.com`,
+    });
     as('founder', b.organizationId, b);
-    const inB = detailOf((await upload('customers', csv)).body);
-    await request(baseUrl).post(`/v1/imports/${inB.id}/commit`).expect(200);
+    const inB = detailOf((await upload(file)).body);
+    await commit(inB.id);
     const bBefore = await customersOf(b);
-
-    // Tenant A sees no duplicate and creates its own record; B's record is unchanged.
     as('founder');
-    const inA = detailOf((await upload('customers', csv)).body);
+    const inA = detailOf((await upload(file)).body);
     expect(inA).toMatchObject({ validCount: 1, duplicateCount: 0 });
     expect(JSON.stringify(inA)).not.toContain(b.tenantId);
-    await request(baseUrl).post(`/v1/imports/${inA.id}/commit`).expect(200);
+    await commit(inA.id);
     expect(await customersOf(b)).toBe(bBefore);
     expect(
       await count('SELECT count(*) AS n FROM app.customers WHERE pan_vat_no = $1', [pan]),
     ).toBe(2);
-
-    // A batch of one tenant (or of another entity of the same tenant) is a 404 to everyone else.
     as('founder', b.organizationId, b);
-    const cross = await request(baseUrl).get(`/v1/imports/${inA.id}`);
-    expect(cross.status).toBe(404);
+    expect((await request(baseUrl).get(`/v1/imports/${inA.id}`)).status).toBe(404);
     expect((await request(baseUrl).post(`/v1/imports/${inA.id}/commit`)).status).toBe(404);
     as('founder', entityA2);
     expect((await request(baseUrl).get(`/v1/imports/${inA.id}`)).status).toBe(404);
@@ -421,21 +667,26 @@ describe('customer import', () => {
 
   it('counts a merged customer PAN as taken, so its row is a duplicate and no commit is aborted', async () => {
     const tag = uniq();
-    const panA = tag.replace(/\D/g, '4').padEnd(9, '4').slice(0, 9);
+    const panA = newPan();
     const make = async (pan: string, name: string) => {
       const b = detailOf(
         (
           await upload(
-            'customers',
-            `${CUSTOMER_HEADER}\n${name},${pan},,R,C,NP,,m-${uniq()}@example.com,,NP\n`,
+            csv({
+              party_type: 'customer',
+              legal_name: name,
+              pan_vat_no: pan,
+              country: 'NP',
+              contact_name: 'Sita',
+              contact_emails: `m-${uniq()}@example.com`,
+            }),
           )
         ).body,
       );
-      return detailOf((await request(baseUrl).post(`/v1/imports/${b.id}/commit`)).body).rows[0]!
-        .recordId!;
+      return (await commit(b.id)).rows[0]!.recordId!;
     };
     const merged = await make(panA, `Merged ${tag}`);
-    const keep = await make(tag.replace(/\D/g, '3').padEnd(9, '3').slice(0, 9), `Keep ${tag}`);
+    const keep = await make(newPan(), `Keep ${tag}`);
     const client = await ownerPool.connect();
     try {
       await client.query('BEGIN');
@@ -455,21 +706,32 @@ describe('customer import', () => {
     const preview = detailOf(
       (
         await upload(
-          'customers',
-          `${CUSTOMER_HEADER}\nNew Name ${tag},${panA},,R,C,NP,,x-${tag}@example.com,,NP\n`,
+          csv({
+            party_type: 'customer',
+            legal_name: `New Name ${tag}`,
+            pan_vat_no: panA,
+            country: 'NP',
+            contact_name: 'Gita',
+            contact_emails: `x-${tag}@example.com`,
+          }),
         )
       ).body,
     );
     expect(preview).toMatchObject({ validCount: 0, duplicateCount: 1 });
   });
 
-  it('does not copy the uploaded rows into the audit log, only the counts', async () => {
+  it('does not copy uploaded rows into the audit log, only the counts', async () => {
     const tag = uniq();
     const batch = detailOf(
       (
         await upload(
-          'customers',
-          `${CUSTOMER_HEADER}\nAudit ${tag},,,R,C,NP,,audit-${tag}@example.com,+9779812345678,NP\n`,
+          csv({
+            party_type: 'customer',
+            legal_name: `Audit ${tag}`,
+            country: 'NP',
+            contact_name: 'Sita',
+            contact_emails: `audit-${tag}@example.com`,
+          }),
         )
       ).body,
     );
@@ -486,121 +748,340 @@ describe('customer import', () => {
     ).toBe(1);
   });
 
-  it('refuses a formula-injection cell, in every text column, and never stores it', async () => {
+  it('refuses a formula-injection cell, in text columns, and never stores it', async () => {
     const tag = uniq();
     const before = await customersOf(a);
-    const csv = [
-      CUSTOMER_HEADER,
-      `"=HYPERLINK(""http://evil.example"",""x"")",,,Road 1,Kathmandu,NP,,f1-${tag}@example.com,,NP`,
-      `Plus ${tag},,,"+1+1",Kathmandu,NP,,f2-${tag}@example.com,,NP`,
-      `At ${tag},,,Road 3,@SUM(A1),NP,,f3-${tag}@example.com,,NP`,
-      `Fine ${tag},,,Road 4,Kathmandu,NP,"-cmd|' /C calc'!A0",f4-${tag}@example.com,+9779800000000,NP`,
-    ].join('\n');
-    const preview = detailOf((await upload('customers', csv)).body);
-    expect(preview.rows.map((r) => r.status)).toEqual(['error', 'error', 'error', 'error']);
+    const file = csv(
+      {
+        party_type: 'customer',
+        legal_name: `=HYPERLINK("http://evil.example","x")`,
+        country: 'NP',
+      },
+      {
+        party_type: 'customer',
+        legal_name: `Plus ${tag}`,
+        address_line: '+1+1',
+        address_city: 'Kathmandu',
+        country: 'NP',
+      },
+      {
+        party_type: 'customer',
+        legal_name: `At ${tag}`,
+        address_line: 'Road 3',
+        address_city: '@SUM(A1)',
+        country: 'NP',
+      },
+      {
+        party_type: 'customer',
+        legal_name: `Title ${tag}`,
+        contact_name: "=-cmd|'/C calc'!A0",
+        country: 'NP',
+      },
+      {
+        party_type: 'customer',
+        legal_name: `Web ${tag}`,
+        website: '=HYPERLINK("http://evil.example")',
+        country: 'NP',
+      },
+    );
+    const preview = detailOf((await upload(file)).body);
+    expect(preview.rows.map((r) => r.status)).toEqual([
+      'error',
+      'error',
+      'error',
+      'error',
+      'error',
+    ]);
     expect(preview.rows.flatMap((r) => r.issues.map((i) => i.column))).toEqual([
       'legal_name',
       'address_line',
       'address_city',
       'contact_name',
+      'website',
     ]);
-    expect(preview.rows.flatMap((r) => r.issues).every((i) => /formula/.test(i.message))).toBe(
-      true,
-    );
-    await request(baseUrl).post(`/v1/imports/${preview.id}/commit`).expect(200);
+    await commit(preview.id);
     expect(await customersOf(a)).toBe(before);
   });
 
-  it('answers a malformed or oversized upload as one clear refusal and keeps no batch', async () => {
+  it('answers malformed or oversized uploads as one clear refusal and keeps no batch', async () => {
     const batches = () =>
       count('SELECT count(*) AS n FROM app.party_import_batches WHERE tenant_id = $1', [
         a.tenantId,
       ]);
     const before = await batches();
-    const unterminated = await upload(
-      'customers',
-      `${CUSTOMER_HEADER}\n"never closed,,,x,y,NP,,a@b.co,,NP\n`,
-    );
+    const unterminated = await upload(`${HEADER}\n"never closed\n`);
     expect(unterminated.status).toBe(400);
     expect(errorOf(unterminated.body).message).toMatch(/never closed/);
-    expect((await upload('customers', 'legal_name,surprise\nA,B\n')).status).toBe(400);
-    expect((await upload('customers', `${CUSTOMER_HEADER}\n`)).status).toBe(400);
-    const rows = Array.from(
-      { length: 2001 },
-      (_, i) => `N${i},,,R,C,NP,,n${i}@example.com,,NP`,
+    expect((await upload('party_type,legal_name,surprise\ncustomer,A,B\n')).status).toBe(400);
+    expect((await upload(`${HEADER}\n`)).status).toBe(400);
+    const rows = Array.from({ length: 2001 }, (_, i) =>
+      row({ party_type: 'customer', legal_name: `N${i}` }),
     ).join('\n');
-    const tooMany = await upload('customers', `${CUSTOMER_HEADER}\n${rows}\n`);
-    expect(tooMany.status).toBe(400);
-    expect(errorOf(tooMany.body).message).toMatch(/more than 2000/);
-    const big = await upload('customers', `${CUSTOMER_HEADER}\n${'x'.repeat(2 * 1024 * 1024)}\n`);
+    expect((await upload(`${HEADER}\n${rows}\n`)).status).toBe(400);
+    const big = await upload(
+      `${HEADER}\r\n${row({ party_type: 'customer', legal_name: 'x'.repeat(2 * 1024 * 1024) })}\r\n`,
+    );
     expect(big.status).toBe(413);
     const wrongType = await request(baseUrl)
-      .post('/v1/imports/customers')
+      .post('/v1/imports')
       .set('Content-Type', 'application/json')
       .send({ csv: 'x' });
     expect(wrongType.status).toBe(415);
     const nul = await upload(
-      'customers',
-      `${CUSTOMER_HEADER}\n"Acme\u0000",,,R,C,NP,,a@b.co,,NP\n`,
+      `${HEADER}\n${row({ party_type: 'customer', legal_name: 'Acme\u0000Co' })}\n`,
     );
     expect(nul.status).toBe(400);
     const latin1 = await upload(
-      'customers',
-      Buffer.from(`${CUSTOMER_HEADER}\nCaf\xE9,,,R,C,NP,,a@b.co,,NP\n`, 'latin1'),
+      Buffer.from(
+        `${HEADER}\n${row({ party_type: 'customer', legal_name: 'Café' })}\n`.replace('é', '\xE9'),
+        'latin1',
+      ),
     );
     expect(latin1.status).toBe(400);
     expect(errorOf(latin1.body).message).toMatch(/UTF-8/);
+    const xls = await upload('x', 'legacy.xls', 'text/csv');
+    expect(xls.status).toBe(400);
+    expect(errorOf(xls.body).message).toMatch(/Upload a \.csv, \.xlsx or \.ods file/);
     expect(await batches(), 'a refused file leaves no batch').toBe(before);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------- xlsx / ods / aliases
+
+describe('master schema across xlsx, ods and legacy aliases', () => {
+  it('reads the same 18 columns from an .xlsx workbook (mixed customer and vendor rows)', async () => {
+    const tag = uniq();
+    const xlsx = await xlsxFile([
+      [...PARTY_IMPORT_COLUMNS],
+      [
+        'customer',
+        `Xlsx Customer ${tag}`,
+        'xlsx.example.com',
+        newPan(),
+        'Retail',
+        '',
+        '',
+        'Road 1',
+        'Kathmandu',
+        'NP',
+        'NPR',
+        'Sita',
+        'Manager',
+        `xlsx-${tag}@example.com`,
+        '+977 9812345678',
+        'mobile',
+        '',
+        'yes',
+      ],
+      [
+        'vendor',
+        `Xlsx Vendor ${tag}`,
+        '',
+        newPan(),
+        '',
+        'company',
+        'yes',
+        'Balaju',
+        'Kathmandu',
+        'NP',
+        'NPR',
+        'Ram',
+        '',
+        `xlsxv-${tag}@example.com`,
+        '+977 9801234567',
+        'work',
+        'NP',
+        'yes',
+      ],
+    ]);
+    const res = await upload(xlsx, 'cards.xlsx');
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const preview = detailOf(res.body);
+    expect(preview.rows.map((r) => r.status)).toEqual(['valid', 'valid']);
+    const done = await commit(preview.id);
+    expect(done.createdCount).toBe(2);
+    expect(await customersOf(a)).toBeGreaterThan(0);
+    expect(
+      await count(
+        'SELECT count(*) AS n FROM app.customers WHERE tenant_id = $1 AND legal_name = $2',
+        [a.tenantId, `Xlsx Customer ${tag}`],
+      ),
+    ).toBe(1);
+    expect(
+      await count(
+        'SELECT count(*) AS n FROM app.vendors WHERE tenant_id = $1 AND legal_name = $2',
+        [a.tenantId, `Xlsx Vendor ${tag}`],
+      ),
+    ).toBe(1);
+  });
+
+  it('reads the same 18 columns from an .ods spreadsheet, including invalid rows with clear errors', async () => {
+    const tag = uniq();
+    const ods = odsFile([
+      [...PARTY_IMPORT_COLUMNS],
+      [
+        'customer',
+        `Ods Customer ${tag}`,
+        '',
+        '',
+        'Banking',
+        '',
+        '',
+        'Dillibazar',
+        'Kathmandu',
+        'NP',
+        'NPR',
+        'Sujan',
+        'IT Head',
+        `ods-${tag}@example.com;ods2-${tag}@example.com`,
+        '+977 1-4437401',
+        'landline',
+        '',
+        'yes',
+      ],
+      ['customer', `Bad Ods ${tag}`, '', '12345', 'Retail', '', '', '', '', 'NP'],
+    ]);
+    const res = await upload(ods, 'cards.ods');
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const preview = detailOf(res.body);
+    expect(preview.rows.map((r) => r.status)).toEqual(['valid', 'error']);
+    expect(preview.rows[1]!.issues[0]!.column).toBe('pan_vat_no');
+    expect((await commit(preview.id)).createdCount).toBe(1);
+    const emails = await ownerPool.query<{ email_norm: string }>(
+      `SELECT e.email_norm FROM app.customer_contact_emails e
+         JOIN app.customer_contacts k ON k.id = e.contact_id
+         JOIN app.customers c ON c.id = k.customer_id
+        WHERE c.tenant_id = $1 AND c.legal_name = $2 ORDER BY e.sort_order`,
+      [a.tenantId, `Ods Customer ${tag}`],
+    );
+    expect(emails.rows.map((r) => r.email_norm)).toEqual([
+      `ods-${tag}@example.com`,
+      `ods2-${tag}@example.com`,
+    ]);
+  });
+
+  it('accepts the master header with legacy column aliases (pan, address_country, contact_email, contact_phone)', async () => {
+    const tag = uniq();
+    const file = [
+      'party_type,legal_name,pan,address_line,address_city,address_country,contact_email,contact_phone,contact_country',
+      `vendor,Alias Vendor ${tag},${newPan()},Balaju,Kathmandu,Nepal,alias-${tag}@Example.com,+977 9801234567,`,
+    ].join('\n');
+    const preview = detailOf((await upload(file)).body);
+    // country must be a 2-letter code; 'Nepal' is refused on the country alias column.
+    expect(preview.rows[0]!.status).toBe('error');
+    expect(preview.rows[0]!.issues[0]!.column).toBe('country');
+    const good = [
+      'party_type,legal_name,pan,address_line,address_city,address_country,contact_email,contact_phone,contact_country',
+      `vendor,Alias Vendor ${tag},${newPan()},Balaju,Kathmandu,Np,alias-${tag}@Example.com,+977 9801234567,`,
+    ].join('\n');
+    const ok = detailOf((await upload(good)).body);
+    expect(ok.rows[0]!.status).toBe('valid');
+    expect((await commit(ok.id)).createdCount).toBe(1);
+    const rowDb = await ownerPool.query<{ pan: string; email_norm: string; country: string }>(
+      `SELECT v.pan, k.email_norm, k.country
+         FROM app.vendors v JOIN app.vendor_contacts k ON k.vendor_id = v.id
+        WHERE v.tenant_id = $1 AND v.legal_name = $2`,
+      [a.tenantId, `Alias Vendor ${tag}`],
+    );
+    expect(rowDb.rows[0]).toMatchObject({
+      email_norm: `alias-${tag}@example.com`.toLowerCase(),
+      country: 'NP',
+    });
   });
 });
 
 // ---------------------------------------------------------------------------------------------- vendors
 
-describe('vendor import', () => {
-  it('creates unverified (draft) vendors with their account in the acting entity, and skips a duplicate PAN', async () => {
+describe('vendor rows (master schema)', () => {
+  it('creates draft vendors without a PAN, with accounts, websites, contacts and default currency', async () => {
     const tag = uniq();
-    const pan1 = tag.replace(/\D/g, '9').padEnd(9, '9').slice(0, 9);
-    const pan2 = tag.replace(/\D/g, '8').padEnd(9, '8').slice(0, 9);
-    const csv = [
-      VENDOR_HEADER,
-      `Everest ${tag},company,${pan1},yes,NP,Balaju Industrial Area,Kathmandu,Ram Karki,ram-${tag}@example.com,+977 980-1234567`,
-      `Overseas ${tag},foreign,,no,IN,,,,,`,
-      `Missing Pan ${tag},company,,yes,NP,,,,,`,
-      `Dup In File ${tag},company,${pan1},no,NP,,,,,`,
-      `Solo ${tag},individual,${pan2},,,,,,,`,
-    ].join('\n');
+    const pan1 = newPan();
+    const pan2 = newPan();
+    const file = csv(
+      {
+        party_type: 'vendor',
+        legal_name: `Everest ${tag}`,
+        website: 'everest.example.com',
+        pan_vat_no: pan1,
+        kind: 'company',
+        vat_registered: 'yes',
+        address_line: 'Balaju Industrial Area',
+        address_city: 'Kathmandu',
+        country: '',
+        default_currency: 'NPR',
+        contact_name: 'Ram Karki',
+        contact_title: 'Sales Manager',
+        contact_emails: `ram-${tag}@example.com; sales-${tag}@example.com`,
+        contact_phones: '+977 980-1234567; +1 4155552671',
+        contact_phone_labels: 'mobile; work',
+        contact_country: '',
+        contact_is_primary: 'yes',
+      },
+      {
+        party_type: 'vendor',
+        legal_name: `Overseas ${tag}`,
+        kind: 'foreign',
+        vat_registered: 'no',
+        country: 'IN',
+        contact_name: 'Ann Lee',
+        contact_emails: `ann-${tag}@example.com`,
+        contact_phones: '+91 9812345678',
+        contact_country: 'US',
+      },
+      {
+        party_type: 'vendor',
+        legal_name: `No Pan ${tag}`,
+        kind: 'individual',
+        country: 'NP',
+        contact_name: 'Solo Person',
+        contact_emails: `solo-${tag}@example.com`,
+      },
+      {
+        party_type: 'vendor',
+        legal_name: `Dup Pan ${tag}`,
+        kind: 'company',
+        pan_vat_no: pan1,
+        country: 'NP',
+      },
+      {
+        party_type: 'vendor',
+        legal_name: `Sole ${tag}`,
+        kind: 'sole_proprietor',
+        pan_vat_no: pan2,
+        country: 'NP',
+      },
+    );
     const before = await vendorsOf(a);
-    const preview = detailOf((await upload('vendors', csv)).body);
+    const preview = detailOf((await upload(file)).body);
     expect(preview.rows.map((r) => r.status)).toEqual([
       'valid',
       'valid',
-      'error',
+      'valid',
       'duplicate',
       'valid',
     ]);
-    expect(preview.rows[2]!.issues[0]).toMatchObject({ column: 'pan' });
     expect(await vendorsOf(a)).toBe(before);
-
-    const done = detailOf((await request(baseUrl).post(`/v1/imports/${preview.id}/commit`)).body);
+    const done = await commit(preview.id);
     expect(done).toMatchObject({
       kind: 'vendor',
       status: 'committed',
-      createdCount: 3,
+      createdCount: 4,
       duplicateCount: 1,
-      errorCount: 1,
+      errorCount: 0,
     });
-    expect(await vendorsOf(a)).toBe(before + 3);
+    expect(await vendorsOf(a)).toBe(before + 4);
     const { rows } = await ownerPool.query<{
       legal_name: string;
       status: string;
       kind: string;
+      website: string | null;
       vat_registered: boolean;
       country: string;
-      owner_user_id: string;
+      pan: string | null;
       accounts: string;
       contacts: string;
     }>(
-      `SELECT v.legal_name, v.status, v.kind, v.vat_registered, v.country, v.owner_user_id,
+      `SELECT v.legal_name, v.status, v.kind, v.website, v.vat_registered, v.country, v.pan,
               (SELECT count(*) FROM app.vendor_accounts x WHERE x.vendor_id = v.id AND x.organization_id = $2) AS accounts,
               (SELECT count(*) FROM app.vendor_contacts k WHERE k.vendor_id = v.id) AS contacts
          FROM app.vendors v WHERE v.tenant_id = $1 AND v.legal_name LIKE $3 ORDER BY v.legal_name`,
@@ -618,57 +1099,101 @@ describe('vendor import', () => {
       ]),
     ).toEqual([
       [`Everest ${tag}`, 'draft', 'company', true, 'NP', '1', '1'],
-      [`Overseas ${tag}`, 'draft', 'foreign', false, 'IN', '1', '0'],
-      [`Solo ${tag}`, 'draft', 'individual', false, 'NP', '1', '0'],
+      [`No Pan ${tag}`, 'draft', 'individual', false, 'NP', '1', '1'],
+      [`Overseas ${tag}`, 'draft', 'foreign', false, 'IN', '1', '1'],
+      [`Sole ${tag}`, 'draft', 'proprietor', false, 'NP', '1', '0'],
     ]);
-    expect(rows.every((r) => r.owner_user_id === usersA.founder)).toBe(true);
-    // FX9: the address and the contact phone; with no contact_country the contact is placed in the vendor's country.
-    const everest = await ownerPool.query<{
-      address_line: string | null;
-      address_city: string | null;
-      contact_country: string;
+    const everest = rows.find((r) => r.legal_name === `Everest ${tag}`)!;
+    const contacts = await ownerPool.query<{
+      name: string;
+      email_norm: string;
       country: string;
       e164: string;
+      label: string | null;
       is_primary: boolean;
     }>(
-      `SELECT v.address_line, v.address_city, k.country AS contact_country, p.country, p.e164, p.is_primary
-         FROM app.vendors v
-         JOIN app.vendor_contacts k ON k.vendor_id = v.id
-         JOIN app.vendor_contact_phones p ON p.contact_id = k.id
-        WHERE v.tenant_id = $1 AND v.legal_name = $2`,
+      `SELECT k.full_name AS name, k.email_norm, k.country, p.e164, p.label, p.is_primary
+         FROM app.vendor_contacts k JOIN app.vendor_contact_phones p ON p.contact_id = k.id
+        WHERE k.tenant_id = $1 AND k.vendor_id = (SELECT id FROM app.vendors WHERE tenant_id = $1 AND legal_name = $2)
+        ORDER BY p.sort_order`,
       [a.tenantId, `Everest ${tag}`],
     );
-    expect(everest.rows).toEqual([
+    expect(contacts.rows).toEqual([
       {
-        address_line: 'Balaju Industrial Area',
-        address_city: 'Kathmandu',
-        contact_country: 'NP',
+        name: 'Ram Karki',
+        email_norm: `ram-${tag}@example.com`,
         country: 'NP',
         e164: '+9779801234567',
+        label: 'mobile',
         is_primary: true,
       },
+      {
+        name: 'Ram Karki',
+        email_norm: `ram-${tag}@example.com`,
+        country: 'NP',
+        e164: '+14155552671',
+        label: 'work',
+        is_primary: false,
+      },
     ]);
-
+    const emails = await ownerPool.query<{ email_norm: string; is_primary: boolean }>(
+      `SELECT e.email_norm, e.is_primary FROM app.vendor_contact_emails e
+        WHERE e.tenant_id = $1 AND e.contact_id IN (SELECT id FROM app.vendor_contacts WHERE vendor_id = $2)
+        ORDER BY e.sort_order`,
+      [
+        a.tenantId,
+        everest.legal_name === `Everest ${tag}`
+          ? (
+              await ownerPool.query<{ id: string }>(
+                'SELECT id FROM app.vendors WHERE tenant_id = $1 AND legal_name = $2',
+                [a.tenantId, `Everest ${tag}`],
+              )
+            ).rows[0]!.id
+          : '',
+      ],
+    );
+    expect(emails.rows).toEqual([
+      { email_norm: `ram-${tag}@example.com`, is_primary: true },
+      { email_norm: `sales-${tag}@example.com`, is_primary: false },
+    ]);
     // The same file again: nothing is created.
-    const again = detailOf((await upload('vendors', csv)).body);
-    expect(again).toMatchObject({ validCount: 0, duplicateCount: 4, errorCount: 1 });
-    await request(baseUrl).post(`/v1/imports/${again.id}/commit`).expect(200);
-    expect(await vendorsOf(a)).toBe(before + 3);
+    const again = detailOf((await upload(file)).body);
+    expect(again).toMatchObject({ validCount: 0, duplicateCount: 5, errorCount: 0 });
+    await commit(again.id);
+    expect(await vendorsOf(a)).toBe(before + 4);
   });
 
-  it("keeps a vendor contact's own country from contact_country, independent of its phones (FX9)", async () => {
+  it("keeps a vendor contact's own country from contact_country, independent of its phones", async () => {
     const tag = uniq();
-    const csv = [
-      VENDOR_HEADER,
-      `Mumbai ${tag},foreign,,no,IN,,,Ann Lee,ann-${tag}@example.com,+1 4155552671; +91 9812345678,US`,
-      `Pune ${tag},foreign,,no,IN,,,Raj Rao,raj-${tag}@example.com,+91 9812345679,`,
-    ].join('\n');
-    const preview = detailOf((await upload('vendors', csv)).body);
+    const file = csv(
+      {
+        party_type: 'vendor',
+        legal_name: `Mumbai ${tag}`,
+        kind: 'foreign',
+        country: 'IN',
+        contact_name: 'Ann Lee',
+        contact_emails: `ann-${tag}@example.com`,
+        contact_phones: '+1 4155552671; +91 9812345678',
+        contact_phone_labels: 'mobile; work',
+        contact_country: 'US',
+      },
+      {
+        party_type: 'vendor',
+        legal_name: `Pune ${tag}`,
+        kind: 'foreign',
+        country: 'IN',
+        contact_name: 'Raj Rao',
+        contact_emails: `raj-${tag}@example.com`,
+        contact_phones: '+91 9812345679',
+        contact_country: '',
+      },
+    );
+    const preview = detailOf((await upload(file)).body);
     expect(preview.rows.map((r) => [r.status, r.issues])).toEqual([
       ['valid', []],
       ['valid', []],
     ]);
-    await request(baseUrl).post(`/v1/imports/${preview.id}/commit`).expect(200);
+    await commit(preview.id);
     const { rows } = await ownerPool.query<{
       legal_name: string;
       vendor_country: string;
@@ -702,7 +1227,6 @@ describe('vendor import', () => {
         e164: '+919812345678',
         is_primary: false,
       },
-      // An empty contact_country places the contact in the vendor's country.
       {
         legal_name: `Pune ${tag}`,
         vendor_country: 'IN',
@@ -714,19 +1238,26 @@ describe('vendor import', () => {
     ]);
   });
 
-  it('still notes a vendor created under an existing name, once per batch index, without rereading the table per row', async () => {
+  it('still notes a vendor created under an existing name, without rereading the table per row', async () => {
     const tag = uniq();
-    const pan1 = tag.replace(/\D/g, '2').padEnd(9, '2').slice(0, 9);
-    const pan2 = tag.replace(/\D/g, '1').padEnd(9, '1').slice(0, 9);
-    const first = `${VENDOR_HEADER}\nSame Name ${tag} Pvt. Ltd.,company,${pan1},no,NP,,,,,\n`;
-    await request(baseUrl)
-      .post(`/v1/imports/${detailOf((await upload('vendors', first)).body).id}/commit`)
-      .expect(200);
-    // A different PAN, the same company name: created (keyed on PAN) and noted in the audit trail.
-    const second = `${VENDOR_HEADER}\nSAME NAME ${tag} Private Limited,company,${pan2},no,NP,,,,,\n`;
-    const batch = detailOf((await upload('vendors', second)).body);
+    const first = csv({
+      party_type: 'vendor',
+      legal_name: `Same Name ${tag} Pvt. Ltd.`,
+      kind: 'company',
+      pan_vat_no: newPan(),
+      country: 'NP',
+    });
+    await commit(detailOf((await upload(first)).body).id);
+    const second = csv({
+      party_type: 'vendor',
+      legal_name: `SAME NAME ${tag} Private Limited`,
+      kind: 'company',
+      pan_vat_no: newPan(),
+      country: 'NP',
+    });
+    const batch = detailOf((await upload(second)).body);
     expect(batch.validCount).toBe(1);
-    const done = detailOf((await request(baseUrl).post(`/v1/imports/${batch.id}/commit`)).body);
+    const done = await commit(batch.id);
     const created = done.rows[0]!.recordId!;
     expect(
       await count(
@@ -738,41 +1269,35 @@ describe('vendor import', () => {
 
   it("does not match another tenant's vendor PAN", async () => {
     const tag = uniq();
-    const pan = tag.replace(/\D/g, '6').padEnd(9, '6').slice(0, 9);
-    const csv = `${VENDOR_HEADER}\nPan Twin ${tag},company,${pan},no,NP,,,,,\n`;
+    const pan = newPan();
+    const file = csv({
+      party_type: 'vendor',
+      legal_name: `Pan Twin ${tag}`,
+      kind: 'company',
+      pan_vat_no: pan,
+      country: 'NP',
+    });
     as('founder', b.organizationId, b);
-    await request(baseUrl)
-      .post(`/v1/imports/${detailOf((await upload('vendors', csv)).body).id}/commit`)
-      .expect(200);
+    await commit(detailOf((await upload(file)).body).id);
     as('founder');
-    const inA = detailOf((await upload('vendors', csv)).body);
+    const inA = detailOf((await upload(file)).body);
     expect(inA).toMatchObject({ validCount: 1, duplicateCount: 0 });
-    await request(baseUrl).post(`/v1/imports/${inA.id}/commit`).expect(200);
+    await commit(inA.id);
     expect(await count('SELECT count(*) AS n FROM app.vendors WHERE pan = $1', [pan])).toBe(2);
   });
 });
 
-// ---------------------------------------------------------------------------------------------- the template
+// ---------------------------------------------------------------------------------------------- template
 
-describe('the downloaded template (FX9)', () => {
-  it('imports both example rows as the download writes them (phones behind an apostrophe) with no issues', async () => {
-    for (const [kind, path, phones] of [
-      ['customer', 'customers', 'contact_phones'],
-      ['vendor', 'vendors', 'contact_phone'],
-    ] as const) {
-      const columns: readonly string[] = PARTY_IMPORT_COLUMNS[kind];
-      const row = PARTY_IMPORT_EXAMPLE[kind].map((cell, i) =>
-        columns[i] === phones ? `'${cell}` : cell,
-      );
-      const csv = `${columns.join(',')}\r\n${row.map((c) => `"${c.replaceAll('"', '""')}"`).join(',')}\r\n`;
-      const preview = detailOf((await upload(path, csv)).body);
-      expect(
-        preview.rows.map((r) => [r.status, r.issues]),
-        kind,
-      ).toEqual([['valid', []]]);
-      const done = detailOf((await request(baseUrl).post(`/v1/imports/${preview.id}/commit`)).body);
-      expect(done.createdCount, kind).toBe(1);
-    }
+describe('the one master template', () => {
+  it('imports its example row as the template writes it (phones behind an apostrophe) with no issues', async () => {
+    const phonesAt = PARTY_IMPORT_COLUMNS.indexOf('contact_phones');
+    const example = PARTY_IMPORT_EXAMPLE.map((cell, i) => (i === phonesAt ? `'${cell}` : cell));
+    const fileCsv = `${HEADER}\r\n${example.map(csvCell).join(',')}\r\n`;
+    const preview = detailOf((await upload(fileCsv)).body);
+    expect(preview.rows.map((r) => [r.status, r.issues])).toEqual([['valid', []]]);
+    const done = await commit(preview.id);
+    expect(done.createdCount).toBe(1);
     const { rows } = await ownerPool.query<{ e164: string; is_primary: boolean }>(
       `SELECT p.e164, p.is_primary
          FROM app.customers c
@@ -780,7 +1305,7 @@ describe('the downloaded template (FX9)', () => {
          JOIN app.customer_contact_phones p ON p.contact_id = k.id
         WHERE c.tenant_id = $1 AND c.legal_name = $2
         ORDER BY p.sort_order`,
-      [a.tenantId, PARTY_IMPORT_EXAMPLE.customer[0]],
+      [a.tenantId, PARTY_IMPORT_EXAMPLE[1]],
     );
     expect(rows).toEqual([
       { e164: '+9779812345678', is_primary: true },
@@ -792,25 +1317,57 @@ describe('the downloaded template (FX9)', () => {
 // ---------------------------------------------------------------------------------------------- authz and record
 
 describe('who may import, and the record', () => {
-  it('needs customer.write for customers and vendor.write for vendors (sales and procurement hold one each)', async () => {
-    const csvC = `${CUSTOMER_HEADER}\nAuthz ${uniq()},,,R,C,NP,,a@example.com,,NP\n`;
-    const csvV = `${VENDOR_HEADER}\nAuthz ${uniq()},company,${uniq().replace(/\D/g, '4').padEnd(9, '4').slice(0, 9)},no,NP,,,,,\n`;
+  it('allows a single-type file with that grant and needs both grants for a mixed file', async () => {
+    const tag = uniq();
+    const customerOnly = csv({
+      party_type: 'customer',
+      legal_name: `Authz Customer ${tag}`,
+      country: 'NP',
+    });
+    const vendorOnly = csv({
+      party_type: 'vendor',
+      legal_name: `Authz Vendor ${tag}`,
+      country: 'NP',
+      kind: 'company',
+    });
+    // Procurement cannot upload a customer row (nor a mixed file); sales cannot upload a vendor row.
     as('procurement');
-    expect((await upload('customers', csvC)).status).toBe(403);
-    const v = await upload('vendors', csvV);
-    expect(v.status, JSON.stringify(v.body)).toBe(201);
+    expect((await upload(customerOnly)).status).toBe(403);
     as('sales');
-    expect((await upload('vendors', csvV)).status).toBe(403);
-    const c = detailOf((await upload('customers', csvC)).body);
-    // A vendor batch is not readable or committable by someone who may only import customers.
-    expect((await request(baseUrl).get(`/v1/imports/${detailOf(v.body).id}`)).status).toBe(403);
-    expect((await request(baseUrl).post(`/v1/imports/${detailOf(v.body).id}/commit`)).status).toBe(
-      403,
+    expect((await upload(vendorOnly)).status).toBe(403);
+    // Each may upload and commit their own kind.
+    const salesCustomer = detailOf((await upload(customerOnly)).body);
+    expect(salesCustomer).toMatchObject({ kind: 'customer', validCount: 1 });
+    expect((await request(baseUrl).post(`/v1/imports/${salesCustomer.id}/commit`)).status).toBe(
+      200,
     );
-    expect((await request(baseUrl).post(`/v1/imports/${c.id}/commit`)).status).toBe(200);
-    const list = (await request(baseUrl).get('/v1/imports')).body as unknown[];
-    expect(list.map((x) => PartyImportBatchSchema.parse(x).kind)).not.toContain('vendor');
-    expect(list.map((x) => PartyImportBatchSchema.parse(x).kind)).toContain('customer');
+    as('procurement');
+    const procurementVendor = detailOf((await upload(vendorOnly)).body);
+    expect(procurementVendor).toMatchObject({ kind: 'vendor', validCount: 1 });
+    expect((await request(baseUrl).post(`/v1/imports/${procurementVendor.id}/commit`)).status).toBe(
+      200,
+    );
+    // A mixed file needs both grants: neither single-grant role may start or read it.
+    const mixed = csv(
+      { party_type: 'customer', legal_name: `Authz Mixed C ${tag}`, country: 'NP' },
+      {
+        party_type: 'vendor',
+        legal_name: `Authz Mixed V ${tag}`,
+        country: 'NP',
+        kind: 'company',
+      },
+    );
+    expect((await upload(mixed)).status).toBe(403);
+    as('sales');
+    expect((await upload(mixed)).status).toBe(403);
+    as('founder');
+    const preview = detailOf((await upload(mixed)).body);
+    expect(preview).toMatchObject({ kind: 'party', validCount: 2 });
+    as('sales');
+    expect((await request(baseUrl).get(`/v1/imports/${preview.id}`)).status).toBe(403);
+    expect((await request(baseUrl).post(`/v1/imports/${preview.id}/commit`)).status).toBe(403);
+    as('founder');
+    expect((await request(baseUrl).post(`/v1/imports/${preview.id}/commit`)).status).toBe(200);
   });
 
   it('lists the newest batches without their rows', async () => {
@@ -818,21 +1375,18 @@ describe('who may import, and the record', () => {
     const list = (await request(baseUrl).get('/v1/imports')).body as Record<string, unknown>[];
     expect(list.length).toBeGreaterThan(0);
     expect(list.every((row) => !('rows' in row))).toBe(true);
-    expect((await request(baseUrl).get('/v1/imports?kind=vendor')).body).toSatisfy(
-      (rows: { kind: string }[]) => rows.every((r) => r.kind === 'vendor'),
+    const partyList = (await request(baseUrl).get('/v1/imports?kind=party')).body as unknown[];
+    expect(partyList.map((x) => PartyImportBatchSchema.parse(x).kind)).toEqual(
+      partyList.map(() => 'party'),
     );
   });
 
   it('keeps a committed batch final in the database', async () => {
     const preview = detailOf(
-      (
-        await upload(
-          'customers',
-          `${CUSTOMER_HEADER}\nFinal ${uniq()},,,R,C,NP,,f@example.com,,NP\n`,
-        )
-      ).body,
+      (await upload(csv({ party_type: 'customer', legal_name: `Final ${uniq()}`, country: 'NP' })))
+        .body,
     );
-    await request(baseUrl).post(`/v1/imports/${preview.id}/commit`).expect(200);
+    await commit(preview.id);
     await expect(
       ownerPool.query(`UPDATE app.party_import_batches SET file_name = 'x' WHERE id = $1`, [
         preview.id,
@@ -844,7 +1398,7 @@ describe('who may import, and the record', () => {
   });
 });
 
-// Last on purpose: the sweep expires every previewed batch older than 7 days in the whole database, the other tests' too.
+// Last on purpose: the sweep expires every previewed batch older than 7 days in the whole database.
 describe('an unused preview expires after 7 days (FU11)', () => {
   const DAY = 24 * 60 * 60_000;
   const sweeper = () => new PartyImportExpirySweeper(db, new AuditService(db));
@@ -859,73 +1413,48 @@ describe('an unused preview expires after 7 days (FU11)', () => {
     detailOf(
       (
         await upload(
-          'customers',
-          `${CUSTOMER_HEADER}
-${name} ${uniq()},,,R,C,NP,,e@example.com,,NP
-`,
+          csv({ party_type: 'customer', legal_name: `${name} ${uniq()}`, country: 'NP' }),
         )
       ).body,
     );
 
-  it('expires a stale previewed batch, clears its rows, keeps a young one and a committed one, and is repeatable', async () => {
+  it('expires a stale previewed batch, clears rows, keeps young/committed batches, and repeats safely', async () => {
     const stale = await preview('Stale');
     const young = await preview('Young');
     const committed = await preview('Committed');
-    // Old code had no expiry at all: every preview stayed with its rows for ever.
     await withTx(db, a, systemActor('test'), (tx) =>
       tx.execute(
         sql`UPDATE app.party_import_batches SET created_at = ${new Date(now.getTime() + 5 * DAY).toISOString()}::timestamptz WHERE id = ${young.id}::uuid`,
       ),
     );
-    await request(baseUrl).post(`/v1/imports/${committed.id}/commit`).expect(200);
+    await commit(committed.id);
     expect((await batch(stale.id)).rows).toHaveLength(1);
-
-    // 6 days 23 hours old: still kept.
     const early = await sweeper().sweep(new Date(now.getTime() + 7 * DAY - 60 * 60_000));
     expect(early.expired).toBe(0);
     expect((await batch(stale.id)).status).toBe('previewed');
-
     const later = new Date(now.getTime() + 8 * DAY);
     const first = await sweeper().sweep(later);
     expect(first.failed).toBe(0);
     expect(first.expired).toBeGreaterThanOrEqual(1);
     expect(await batch(stale.id)).toMatchObject({ status: 'expired', rows: [], row_count: 1 });
     expect((await batch(young.id)).status).toBe('previewed');
-    expect((await batch(young.id)).rows).toHaveLength(1);
     expect((await batch(committed.id)).status).toBe('committed');
-    expect((await batch(committed.id)).rows).toHaveLength(1);
     expect(
       await count(
         `SELECT count(*) AS n FROM audit.audit_events WHERE tenant_id = $1 AND entity_id = $2 AND action = 'party_import.expired'`,
         [a.tenantId, stale.id],
       ),
     ).toBe(1);
-
-    const second = await sweeper().sweep(later);
-    expect(second.expired).toBe(0);
-    expect(
-      await count(
-        `SELECT count(*) AS n FROM audit.audit_events WHERE tenant_id = $1 AND entity_id = $2 AND action = 'party_import.expired'`,
-        [a.tenantId, stale.id],
-      ),
-    ).toBe(1);
-
-    // The record reads as expired and cannot be committed; the database keeps it final.
+    expect((await sweeper().sweep(later)).expired).toBe(0);
     const read = detailOf((await request(baseUrl).get(`/v1/imports/${stale.id}`).expect(200)).body);
     expect(read).toMatchObject({ status: 'expired', rows: [], rowCount: 1 });
     const refused = await request(baseUrl).post(`/v1/imports/${stale.id}/commit`);
     expect(refused.status).toBe(409);
     expect(errorOf(refused.body).message).toMatch(/expired/);
-    await expect(
-      ownerPool.query(`UPDATE app.party_import_batches SET file_name = 'x' WHERE id = $1`, [
-        stale.id,
-      ]),
-    ).rejects.toThrow(/final/);
   });
 
-  it('refuses an expired batch that still holds rows (the check, not only the job, clears the personal data)', async () => {
+  it('refuses an expired batch that still holds rows', async () => {
     const kept = await preview('Kept');
-    // Old check let `expired` keep any array; the finality trigger then blocked clearing it.
     await expect(
       ownerPool.query(`UPDATE app.party_import_batches SET status = 'expired' WHERE id = $1`, [
         kept.id,

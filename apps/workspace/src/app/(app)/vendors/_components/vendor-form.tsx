@@ -169,7 +169,12 @@ export function VendorForm({
   ) : (
     <Field
       label="PAN"
-      hint={lockIdentity ? 'Locked while the vendor is approved.' : undefined}
+      optional
+      hint={
+        lockIdentity
+          ? 'Locked while the vendor is approved.'
+          : 'Optional while the vendor is a draft. Required before KYC review.'
+      }
       error={err.pan}
     >
       {(control) => (
@@ -179,7 +184,6 @@ export function VendorForm({
           onValueChange={(pan) => set('pan')({ target: { value: pan } })}
           placeholder="123456789"
           readOnly={lockIdentity}
-          required
           edited={panEdited}
           onEditedChange={setPanEdited}
           {...control}
@@ -325,6 +329,22 @@ export function VendorForm({
             <div className={styles.grid}>
               {legalName}
               {kindField}
+              <Field label="Website" optional error={err.website}>
+                {(control) => (
+                  <Input
+                    name="website"
+                    type="text"
+                    inputMode="url"
+                    value={values.website}
+                    onChange={set('website')}
+                    maxLength={300}
+                    placeholder="https://example.com"
+                    autoComplete="url"
+                    spellCheck={false}
+                    {...control}
+                  />
+                )}
+              </Field>
               {pan}
             </div>
             {vat}
@@ -356,6 +376,22 @@ export function VendorForm({
                     value={values.tradeName}
                     onChange={set('tradeName')}
                     maxLength={200}
+                    {...control}
+                  />
+                )}
+              </Field>
+              <Field label="Website" optional error={err.website}>
+                {(control) => (
+                  <Input
+                    name="website"
+                    type="text"
+                    inputMode="url"
+                    value={values.website}
+                    onChange={set('website')}
+                    maxLength={300}
+                    placeholder="https://example.com"
+                    autoComplete="url"
+                    spellCheck={false}
                     {...control}
                   />
                 )}

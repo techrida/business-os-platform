@@ -3,16 +3,19 @@
 // query, the PATCH bodies, the lifecycle reason, the contact view and the account create body.
 import {
   AddressLinesSchema,
+  contactEmailAliasProblem,
   CountryCodeSchema,
   CurrencySchema,
   EmailSchema,
   limitOffset,
   multi,
   PanVatNoSchema,
+  PartyEmailsSchema,
   PartyPhonesSchema,
   searchParam,
   VendorKindSchema,
   VendorStatusSchema,
+  WebsiteSchema,
   type VendorDto,
 } from '@bos/contracts';
 import { z } from 'zod';
@@ -48,8 +51,10 @@ export const UpdateVendorBodySchema = z.strictObject({
   legalName: text(200).optional(),
   kind: VendorKindSchema.optional(),
   country: CountryCodeSchema.optional(),
-  /** `null` clears the PAN of a foreign vendor (a Nepal vendor always has one). */
+  /** `null` clears the PAN; a domestic vendor may be without one only while draft (0985). */
   pan: PanVatNoSchema.nullable().optional(),
+  /** `null` clears the website (0985). */
+  website: WebsiteSchema.nullable().optional(),
   address: AddressLinesSchema.nullable().optional(),
   vatRegistered: z.boolean().optional(),
   ownerUserId: z.guid().optional(),
@@ -84,9 +89,15 @@ export interface VendorNameMatches {
 
 /**
  * GET /v1/vendors/:id/review-readiness: whether the vendor's KYB case is submitted (or approved), the state
- * `submit-kyc` checks before pending_kyc -> under_review. The screens draw "Send for review" only when it is true.
+ * `submit-kyc` checks before pending_kyc -> under_review, and whether the vendor profile is ready to start or
+ * approve KYB (address, a contact phone or email, and a valid 9-digit PAN for a domestic vendor). The screens draw
+ * "Send for review" only when kybSubmitted is true.
  */
-export const VendorReviewReadinessSchema = z.strictObject({ kybSubmitted: z.boolean() });
+export const VendorReviewReadinessSchema = z.strictObject({
+  kybSubmitted: z.boolean(),
+  profileReady: z.boolean(),
+  missing: z.array(z.enum(['address', 'contact', 'pan'])),
+});
 export type VendorReviewReadiness = z.infer<typeof VendorReviewReadinessSchema>;
 
 /** Body of suspend, block and archive: why, for the audit trail (the table has no reason column). */
@@ -111,7 +122,10 @@ export const VendorContactDtoSchema = z.strictObject({
   id: z.guid(),
   vendorPartyId: z.guid(),
   name: z.string(),
+  /** The primary email, kept in sync with `emails` for existing callers. */
   email: z.string().nullable(),
+  /** Every email of the contact, primary first, then in saved order (0985). */
+  emails: PartyEmailsSchema.default([]),
   country: CountryCodeSchema,
   phones: PartyPhonesSchema,
   role: z.string().nullable(),
@@ -125,15 +139,22 @@ export type VendorContactDto = z.infer<typeof VendorContactDtoSchema>;
  * when sent, replaces the contact's whole list (`[]` removes every number); it has no default, so an edit that
  * leaves it out keeps the stored numbers.
  */
-export const UpdateVendorContactBodySchema = z.strictObject({
-  expectedVersion: z.number().int().min(1),
-  name: text(120).optional(),
-  email: EmailSchema.nullable().optional(),
-  country: CountryCodeSchema.optional(),
-  phones: PartyPhonesSchema.optional(),
-  role: text(80).nullable().optional(),
-  isPrimary: z.boolean().optional(),
-});
+export const UpdateVendorContactBodySchema = z
+  .strictObject({
+    expectedVersion: z.number().int().min(1),
+    name: text(120).optional(),
+    /** `null` clears the primary email; or send `emails: []`. */
+    email: EmailSchema.nullable().optional(),
+    emails: PartyEmailsSchema.optional(),
+    country: CountryCodeSchema.optional(),
+    phones: PartyPhonesSchema.optional(),
+    role: text(80).nullable().optional(),
+    isPrimary: z.boolean().optional(),
+  })
+  .superRefine((body, ctx) => {
+    const problem = contactEmailAliasProblem(body.email, body.emails);
+    if (problem !== null) ctx.addIssue({ code: 'custom', message: problem, path: ['email'] });
+  });
 export type UpdateVendorContactBody = z.infer<typeof UpdateVendorContactBodySchema>;
 
 /**

@@ -63,8 +63,10 @@ const createForm = () =>
     'address.line': 'Balaju',
     'address.city': 'Kathmandu',
     'address.country': 'NP',
+    website: 'himalayan.example',
     contactName: 'Sita Rai',
-    contactEmail: 'sita@himalayan.example',
+    'contactEmails.0.email': 'sita@himalayan.example',
+    'contactEmails.0.isPrimary': 'true',
     contactCountry: 'NP',
     ackDuplicates: 'yes',
     idempotencyKey: IDEM,
@@ -107,7 +109,11 @@ describe('createCustomerAction', () => {
     expect(api.createCustomer).toHaveBeenCalledTimes(1);
     expect(api.createCustomer.mock.calls[0]?.[1]).toMatchObject({
       legalName: 'Himalayan Construction Pvt. Ltd.',
-      contact: { fullName: 'Sita Rai', email: 'sita@himalayan.example' },
+      website: 'https://himalayan.example/',
+      contact: {
+        fullName: 'Sita Rai',
+        emails: [{ email: 'sita@himalayan.example', isPrimary: true }],
+      },
     });
   });
 
@@ -178,12 +184,21 @@ describe('createCustomerAction', () => {
     expect(api.createCustomer).not.toHaveBeenCalled();
   });
 
-  it('refuses a customer without a first contact email before calling the API', async () => {
+  it('saves a customer without an address, contact email or phone (0985)', async () => {
+    api.createCustomer.mockResolvedValue({ id: ID });
     const f = createForm();
-    f.delete('contactEmail');
-    const res = await createCustomerAction({ key: IDEM, errors: {} }, f);
-    expect(res.errors.contactEmail).toMatch(/email/i);
-    expect(api.createCustomer).not.toHaveBeenCalled();
+    f.delete('address.line');
+    f.delete('address.city');
+    f.delete('contactEmails.0.email');
+    f.delete('contactEmails.0.isPrimary');
+    await expect(createCustomerAction({ key: IDEM, errors: {} }, f)).rejects.toThrow(/redirect/);
+    const body = api.createCustomer.mock.calls[0]?.[1] as Record<string, unknown> | undefined;
+    expect(body).toMatchObject({
+      legalName: 'Himalayan Construction Pvt. Ltd.',
+      country: 'NP',
+      contact: { fullName: 'Sita Rai', emails: [], phones: [] },
+    });
+    expect(body?.['address']).toBeUndefined();
   });
 });
 
@@ -206,29 +221,31 @@ describe('addContactAction', () => {
     expect(revalidatePath).toHaveBeenCalledWith(`/customers/${ID}`);
   });
 
-  it('needs an email while the page says the customer has none, before calling the API', async () => {
-    const res = await addContactAction(
+  it('saves a contact without an email, and sends several emails when posted', async () => {
+    api.createContact.mockResolvedValue({ id: ID });
+    await addContactAction(
       { key: IDEM, errors: {}, savedCount: 0 },
       form({
         customerId: ID,
         fullName: 'Sita Rai',
         country: 'NP',
-        requireEmail: 'yes',
+        'emails.0.email': 'sita@example.com',
+        'emails.0.label': 'work',
+        'emails.0.isPrimary': 'true',
+        'emails.1.email': 'billing@example.com',
+        'emails.1.label': 'billing',
+        'emails.1.isPrimary': 'false',
         idempotencyKey: IDEM,
       }),
     );
-    expect(res.errors.email).toMatch(/no contact with an email/i);
-    expect(api.createContact).not.toHaveBeenCalled();
-  });
-
-  it('puts the API refusal 422 contact_email_required on the email field', async () => {
-    api.createContact.mockRejectedValue(apiError(422, 'contact_email_required'));
-    const res = await addContactAction(
-      { key: IDEM, errors: {}, savedCount: 0 },
-      form({ customerId: ID, fullName: 'Sita Rai', country: 'NP', idempotencyKey: IDEM }),
-    );
-    expect(res.errors.email).toMatch(/no contact with an email/i);
-    expect(res.error).toBeUndefined();
+    expect(api.createContact.mock.calls[0]?.[2]).toMatchObject({
+      fullName: 'Sita Rai',
+      country: 'NP',
+      emails: [
+        { email: 'sita@example.com', label: 'work', isPrimary: true },
+        { email: 'billing@example.com', label: 'billing', isPrimary: false },
+      ],
+    });
   });
 
   it("sends the contact's country and two phones in different countries intact", async () => {
@@ -252,6 +269,7 @@ describe('addContactAction', () => {
     expect(api.createContact.mock.calls[0]?.[2]).toEqual({
       fullName: 'Sita Rai',
       country: 'IN',
+      emails: [],
       isPrimary: false,
       receivesBilling: false,
       phones: [
@@ -269,7 +287,8 @@ describe('addContactAction', () => {
         customerId: ID,
         fullName: 'Sita Rai',
         country: 'NP',
-        email: 'sita@x.example',
+        'emails.0.email': 'sita@x.example',
+        'emails.0.isPrimary': 'true',
         idempotencyKey: IDEM,
       }),
     );
@@ -290,7 +309,8 @@ describe('C31 contact edit, removal and reminder opt-out', () => {
         expectedVersion: '3',
         fullName: 'Sita Rai',
         title: 'Accounts',
-        email: 'sita@x.example',
+        'emails.0.email': 'sita@x.example',
+        'emails.0.isPrimary': 'true',
         country: 'NP',
         receivesBilling: 'on',
         idempotencyKey: IDEM,
@@ -303,7 +323,7 @@ describe('C31 contact edit, removal and reminder opt-out', () => {
       {
         fullName: 'Sita Rai',
         title: 'Accounts',
-        email: 'sita@x.example',
+        emails: [{ email: 'sita@x.example', isPrimary: true }],
         country: 'NP',
         phones: [],
         receivesBilling: true,

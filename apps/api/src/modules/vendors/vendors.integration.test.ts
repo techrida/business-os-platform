@@ -284,12 +284,46 @@ const post = (path: string, body?: unknown) =>
 const rowOf = async <T extends object>(sqlText: string, params: unknown[]): Promise<T[]> =>
   (await ownerPool.query(sqlText, params)).rows as T[];
 
+/** Gives a test vendor the profile KYC asks for (0985): an address and a contact with an email. */
+async function ensureVendorProfile(vendorId: string): Promise<void> {
+  await ownerTx(async (client) => {
+    await client.query(
+      `UPDATE app.vendors
+          SET address_line = COALESCE(address_line, 'Durbar Marg 1'),
+              address_city = COALESCE(address_city, 'Kathmandu')
+        WHERE id = $1`,
+      [vendorId],
+    );
+    const { rows } = await client.query<{ with_email: number; total: number }>(
+      `SELECT count(*) FILTER (WHERE email_norm IS NOT NULL)::int AS with_email,
+              count(*)::int AS total
+         FROM app.vendor_contacts WHERE vendor_id = $1`,
+      [vendorId],
+    );
+    if (rows[0]!.with_email === 0) {
+      await client.query(
+        `INSERT INTO app.vendor_contacts
+                (tenant_id, vendor_id, full_name, email_norm, country, is_primary)
+         SELECT tenant_id, id, 'Profile Contact', 'profile-contact@example.com', country, $2::boolean
+           FROM app.vendors WHERE id = $1`,
+        [vendorId, rows[0]!.total === 0],
+      );
+    }
+  });
+}
+
+/** Submits a vendor for KYB review after making its profile complete (0985). */
+async function submitKyc(vendorId: string, body?: unknown): Promise<request.Response> {
+  await ensureVendorProfile(vendorId);
+  return post(`/v1/vendors/${vendorId}/submit-kyc`, body);
+}
+
 /** draft -> pending_kyc -> under_review, by `procurement`, with the KYB case set to submitted. */
 async function toUnderReview(v: VendorDto) {
   as('procurement', 'procurement');
-  expect((await post(`/v1/vendors/${v.id}/submit-kyc`)).status).toBe(200);
+  expect((await submitKyc(v.id)).status).toBe(200);
   await setCase(v.id, 'submitted');
-  const res = await post(`/v1/vendors/${v.id}/submit-kyc`);
+  const res = await submitKyc(v.id);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   expect(res.body.status).toBe('under_review');
   as('founder', 'founder');
@@ -541,7 +575,7 @@ describe('D10: the kind and country of a vendor can be edited', () => {
     ]);
   });
 
-  it('switching a foreign vendor to Nepal asks for a PAN: 400, nothing changed, then 200 with one', async () => {
+  it('switching a foreign draft vendor to Nepal needs no PAN yet, and a PAN when given must be nine digits', async () => {
     const foreign = await createVendor({ kind: 'foreign', country: 'DE', pan: undefined });
     expect(foreign.status, JSON.stringify(foreign.body)).toBe(201);
     const { id, version } = foreign.body as VendorDto;
@@ -550,26 +584,21 @@ describe('D10: the kind and country of a vendor can be edited', () => {
       kind: 'company',
       country: 'NP',
     });
-    expect(noPan.status, JSON.stringify(noPan.body)).toBe(400);
-    expect(noPan.body.error.message).toMatch(/PAN is required/);
+    expect(noPan.status, JSON.stringify(noPan.body)).toBe(200);
+    expect(noPan.body).toMatchObject({ kind: 'company', country: 'NP', pan: null });
+    const next = version + 1;
     const shortPan = await patchVendor(id, {
-      expectedVersion: version,
+      expectedVersion: next,
       kind: 'company',
       country: 'NP',
       pan: '12345',
     });
     expect(shortPan.status).toBe(400);
     expect(shortPan.body.error.message).toMatch(/9 digits/);
-    const [untouched] = await rowOf<{ kind: string; country: string; version: number }>(
-      'SELECT kind, country, version FROM app.vendors WHERE id = $1',
-      [id],
-    );
-    expect(untouched).toEqual({ kind: 'foreign', country: 'DE', version });
-    expect(await auditOf(id)).toEqual([]);
 
     const pan = nextPan();
     const ok = await patchVendor(id, {
-      expectedVersion: version,
+      expectedVersion: next,
       kind: 'company',
       country: 'NP',
       pan,
@@ -578,8 +607,8 @@ describe('D10: the kind and country of a vendor can be edited', () => {
     expect(ok.body).toMatchObject({ kind: 'company', country: 'NP', pan });
     expect(await auditOf(id)).toEqual([
       {
-        before: { kind: 'foreign', country: 'DE', pan: null },
-        after: { kind: 'company', country: 'NP', pan },
+        before: { kind: 'foreign', country: 'DE' },
+        after: { kind: 'company', country: 'NP' },
       },
     ]);
   });
@@ -663,7 +692,7 @@ describe('D10: the kind and country of a vendor can be edited', () => {
     expect(inReview.body.status).toBe('pending_kyc');
     await setCase(v.id, 'approved');
     as('procurement', 'procurement');
-    expect((await post(`/v1/vendors/${v.id}/submit-kyc`)).status).toBe(200);
+    expect((await submitKyc(v.id)).status).toBe(200);
     as('founder', 'founder');
     expect((await post(`/v1/vendors/${v.id}/activate`)).status).toBe(200);
     const version = (await api().get(`/v1/vendors/${v.id}`)).body.version as number;
@@ -714,7 +743,7 @@ describe('R6AA: an identity edit before approval voids the KYB case; a foreign v
   it('a legal-name edit while the case is submitted sends the vendor to pending_kyc and the case to an empty draft', async () => {
     const v = await newVendor();
     as('procurement', 'procurement');
-    expect((await post(`/v1/vendors/${v.id}/submit-kyc`)).status).toBe(200);
+    expect((await submitKyc(v.id)).status).toBe(200);
     await setCase(v.id, 'submitted');
     as('founder', 'founder');
     const res = await patchVendor(v.id, {
@@ -737,7 +766,7 @@ describe('R6AA: an identity edit before approval voids the KYB case; a foreign v
     });
     // The vendor cannot be sent for review until the documents are back and submitted.
     as('procurement', 'procurement');
-    const again = await post(`/v1/vendors/${v.id}/submit-kyc`);
+    const again = await submitKyc(v.id);
     expect(again.status).toBe(409);
     expect(again.body.error.code).toBe('kyb_not_submitted');
   });
@@ -814,7 +843,7 @@ describe('R6AA: an identity edit before approval voids the KYB case; a foreign v
     expect((await caseRow(v.id))?.status).toBe('approved');
   });
 
-  it('a foreign vendor may clear its PAN; a Nepal vendor may not', async () => {
+  it('a foreign vendor may clear its PAN; a Nepal vendor may while draft but not once under review (0985)', async () => {
     const foreign = await createVendor({ kind: 'foreign', country: 'DE', pan: 'DE12345678' });
     expect(foreign.status, JSON.stringify(foreign.body)).toBe(201);
     const created = VendorDtoSchema.parse(foreign.body);
@@ -825,8 +854,20 @@ describe('R6AA: an identity edit before approval voids the KYB case; a foreign v
     expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
     expect(cleared.body.pan).toBeNull();
 
+    const draft = await newVendor();
+    const draftCleared = await patchVendor(draft.id, {
+      expectedVersion: draft.version,
+      pan: null,
+    });
+    expect(draftCleared.status, JSON.stringify(draftCleared.body)).toBe(200);
+    expect(draftCleared.body.pan).toBeNull();
+
     const nepal = await newVendor();
-    const refused = await patchVendor(nepal.id, { expectedVersion: nepal.version, pan: null });
+    await toUnderReview(nepal);
+    const refused = await patchVendor(nepal.id, {
+      expectedVersion: (await current(nepal.id)).version,
+      pan: null,
+    });
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
     expect((await current(nepal.id)).pan).toBe(nepal.pan);
   });
@@ -878,19 +919,19 @@ describe('lifecycle and activation', () => {
   it('moves draft -> pending_kyc (opening the KYB case) -> under_review once the case is submitted', async () => {
     const v = await newVendor();
     as('procurement', 'procurement');
-    const first = await post(`/v1/vendors/${v.id}/submit-kyc`);
+    const first = await submitKyc(v.id);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
     expect(first.body.status).toBe('pending_kyc');
     expect(
       await rowOf('SELECT 1 FROM app.verification_cases WHERE party_id = $1', [v.id]),
     ).toHaveLength(1);
 
-    const early = await post(`/v1/vendors/${v.id}/submit-kyc`);
+    const early = await submitKyc(v.id);
     expect(early.status).toBe(409);
     expect(early.body.error.message).toMatch(/KYB case must be submitted/);
 
     await setCase(v.id, 'submitted');
-    const second = await post(`/v1/vendors/${v.id}/submit-kyc`);
+    const second = await submitKyc(v.id);
     expect(second.status, JSON.stringify(second.body)).toBe(200);
     expect(second.body.status).toBe('under_review');
   });
@@ -904,18 +945,16 @@ describe('lifecycle and activation', () => {
       return res.body as { kybSubmitted: boolean };
     };
     // A draft has no case yet.
-    expect(await ready()).toEqual({ kybSubmitted: false });
-    expect((await post(`/v1/vendors/${v.id}/submit-kyc`)).status).toBe(200);
+    expect(await ready()).toMatchObject({ kybSubmitted: false });
+    expect((await submitKyc(v.id)).status).toBe(200);
     // The case is open, not submitted: not ready, and the API refuses the move too.
-    expect(await ready()).toEqual({ kybSubmitted: false });
-    const early = await post(`/v1/vendors/${v.id}/submit-kyc`, { expectedStatus: 'pending_kyc' });
+    expect(await ready()).toMatchObject({ kybSubmitted: false });
+    const early = await submitKyc(v.id, { expectedStatus: 'pending_kyc' });
     expect(early.status).toBe(409);
     expect(early.body.error.code).toBe('kyb_not_submitted');
     await setCase(v.id, 'submitted');
-    expect(await ready()).toEqual({ kybSubmitted: true });
-    expect(
-      (await post(`/v1/vendors/${v.id}/submit-kyc`, { expectedStatus: 'pending_kyc' })).status,
-    ).toBe(200);
+    expect(await ready()).toMatchObject({ kybSubmitted: true });
+    expect((await submitKyc(v.id, { expectedStatus: 'pending_kyc' })).status).toBe(200);
     // An unknown vendor is a 404.
     expect((await api().get(`/v1/vendors/${randomUUID()}/review-readiness`)).status).toBe(404);
   });
@@ -924,12 +963,12 @@ describe('lifecycle and activation', () => {
     const v = await newVendor();
     as('procurement', 'procurement');
     // Tab 1 starts the review; tab 2 still shows "Start KYB review", drawn for draft.
-    const first = await post(`/v1/vendors/${v.id}/submit-kyc`, { expectedStatus: 'draft' });
+    const first = await submitKyc(v.id, { expectedStatus: 'draft' });
     expect(first.status, JSON.stringify(first.body)).toBe(200);
     expect(first.body.status).toBe('pending_kyc');
     await setCase(v.id, 'submitted');
 
-    const stale = await post(`/v1/vendors/${v.id}/submit-kyc`, { expectedStatus: 'draft' });
+    const stale = await submitKyc(v.id, { expectedStatus: 'draft' });
     expect(stale.status, JSON.stringify(stale.body)).toBe(409);
     expect(stale.body.error.code).toBe('conflict');
     expect(stale.body.error.message).toMatch(/changed by someone else/);
@@ -939,10 +978,8 @@ describe('lifecycle and activation', () => {
     expect(row?.status).toBe('pending_kyc');
 
     // The button drawn for pending_kyc still works, and an unknown status is a 400.
-    expect((await post(`/v1/vendors/${v.id}/submit-kyc`, { expectedStatus: 'nope' })).status).toBe(
-      400,
-    );
-    const send = await post(`/v1/vendors/${v.id}/submit-kyc`, { expectedStatus: 'pending_kyc' });
+    expect((await submitKyc(v.id, { expectedStatus: 'nope' })).status).toBe(400);
+    const send = await submitKyc(v.id, { expectedStatus: 'pending_kyc' });
     expect(send.status, JSON.stringify(send.body)).toBe(200);
     expect(send.body.status).toBe('under_review');
   });
@@ -966,9 +1003,9 @@ describe('lifecycle and activation', () => {
   it('answers 403 to the creator activating their own vendor, and the DB CHECK is the backstop', async () => {
     const v = await newVendor(['founder', 'founder']);
     as('founder', 'founder');
-    expect((await post(`/v1/vendors/${v.id}/submit-kyc`)).status).toBe(200);
+    expect((await submitKyc(v.id)).status).toBe(200);
     await setCase(v.id, 'submitted');
-    expect((await post(`/v1/vendors/${v.id}/submit-kyc`)).status).toBe(200);
+    expect((await submitKyc(v.id)).status).toBe(200);
     await setCase(v.id, 'approved');
 
     const res = await post(`/v1/vendors/${v.id}/activate`);
@@ -1376,7 +1413,7 @@ describe('discard a vendor that never finished KYB (PROD-U39)', () => {
   async function pendingKyc() {
     const v = await newVendor();
     as('procurement', 'procurement');
-    expect((await post(`/v1/vendors/${v.id}/submit-kyc`)).status).toBe(200);
+    expect((await submitKyc(v.id)).status).toBe(200);
     as('founder', 'founder');
     return v;
   }

@@ -6,22 +6,25 @@ import {
   CustomerDtoSchema,
   DEFAULT_COUNTRY,
   type CustomerDto,
+  type PartyEmailInput,
 } from '@bos/contracts';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CountrySelect } from '@/components/ui/country-select';
 import { Dialog } from '@/components/ui/dialog';
+import { EmailListInput } from '@/components/ui/email-list-input';
 import { Field, Input } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
 import styles from './projects.module.css';
 
 const messages: Record<string, string> = {
   legalName: 'Enter a customer name',
+  website: 'Enter a website address like example.com or https://example.com',
   country: 'Choose a country',
-  'address.line': 'Enter a street address',
-  'address.city': 'Enter a city',
+  'address.line': 'Enter both the street address and the city, or neither',
+  'address.city': 'Enter both the street address and the city, or neither',
   'contact.fullName': 'Enter a contact name',
-  'contact.email': 'Enter a valid email address',
+  'contact.emails': 'Enter a valid email address',
   'contact.country': 'Choose the contact country',
 };
 
@@ -42,6 +45,7 @@ export function QuickCreateCustomer({
   const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [contactCountry, setContactCountry] = useState(DEFAULT_COUNTRY);
   const [contactCountryChosen, setContactCountryChosen] = useState(false);
+  const [emails, setEmails] = useState<PartyEmailInput[]>([]);
   const key = useRef(crypto.randomUUID());
   const clear = (field: string) => setErrors((previous) => ({ ...previous, [field]: '' }));
   return (
@@ -74,23 +78,36 @@ export function QuickCreateCustomer({
           event.preventDefault();
           const form = event.currentTarget;
           const fields = new FormData(form);
+          const text = (name: string) => {
+            const value = fields.get(name);
+            return typeof value === 'string' ? value.trim() : '';
+          };
+          const line = text('address.line');
+          const city = text('address.city');
+          const website = text('website');
           const parsed = CreateCustomerBodySchema.safeParse({
             legalName: fields.get('legalName'),
+            ...(website !== '' ? { website } : {}),
             country,
-            address: { line: fields.get('address.line'), city: fields.get('address.city') },
+            ...(line !== '' && city !== '' ? { address: { line, city } } : {}),
             contact: {
               fullName: fields.get('contact.fullName'),
-              email: fields.get('contact.email'),
+              emails,
               country: contactCountry,
             },
           });
+          const next: Record<string, string> = {};
+          if (line !== '' && city === '') next['address.city'] = messages['address.city']!;
+          if (line === '' && city !== '') next['address.line'] = messages['address.line']!;
           if (!parsed.success) {
-            const next = Object.fromEntries(
-              parsed.error.issues.map((issue) => {
-                const field = issue.path.join('.');
-                return [field, messages[field] ?? 'Check this field'];
-              }),
-            );
+            for (const issue of parsed.error.issues) {
+              const path = issue.path.map(String);
+              const field =
+                path[0] === 'contact' && path[1] === 'emails' ? 'contact.emails' : path.join('.');
+              next[field] ??= messages[field] ?? 'Check this field';
+            }
+          }
+          if (Object.keys(next).length > 0 || !parsed.success) {
             flushSync(() => setErrors(next));
             form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
             return;
@@ -141,23 +158,34 @@ export function QuickCreateCustomer({
             />
           )}
         </Field>
-        <Field label="Address" error={errors['address.line']}>
+        <Field label="Website" optional error={errors.website}>
+          {(p) => (
+            <Input
+              {...p}
+              name="website"
+              type="text"
+              inputMode="url"
+              maxLength={300}
+              placeholder="https://example.com"
+              onChange={() => clear('website')}
+            />
+          )}
+        </Field>
+        <Field label="Address" optional error={errors['address.line']}>
           {(p) => (
             <Input
               {...p}
               name="address.line"
-              required
               maxLength={500}
               onChange={() => clear('address.line')}
             />
           )}
         </Field>
-        <Field label="City" error={errors['address.city']}>
+        <Field label="City" optional error={errors['address.city']}>
           {(p) => (
             <Input
               {...p}
               name="address.city"
-              required
               maxLength={100}
               onChange={() => clear('address.city')}
             />
@@ -187,14 +215,18 @@ export function QuickCreateCustomer({
             />
           )}
         </Field>
-        <Field label="Contact email" error={errors['contact.email']}>
+        <Field label="Contact email" optional error={errors['contact.emails']}>
           {(p) => (
-            <Input
-              {...p}
-              name="contact.email"
-              type="email"
-              required
-              onChange={() => clear('contact.email')}
+            <EmailListInput
+              name="contactEmails"
+              aria-labelledby={p['aria-labelledby']}
+              aria-describedby={p['aria-describedby']}
+              defaultValue={emails}
+              onChange={(next) => {
+                setEmails(next);
+                clear('contact.emails');
+              }}
+              error={errors['contact.emails']}
             />
           )}
         </Field>

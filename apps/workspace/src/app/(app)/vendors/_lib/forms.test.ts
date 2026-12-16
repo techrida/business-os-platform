@@ -45,11 +45,11 @@ describe('parseCreateVendor', () => {
     });
   });
 
-  it('needs a 9-digit PAN for every resident kind', () => {
+  it('lets a resident draft vendor leave the PAN out, and checks it when given', () => {
     for (const kind of ['company', 'sole_proprietor', 'individual'] as const) {
       const r = parseCreateVendor({ ...company, kind, pan: '' });
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.errors.pan).toMatch(/PAN is required/);
+      expect(r.ok).toBe(true);
+      expect(r.ok && r.data.pan).toBeUndefined();
     }
     const short = parseCreateVendor({ ...company, pan: '12345' });
     expect(short.ok).toBe(false);
@@ -221,13 +221,23 @@ describe('parseUpdateVendor', () => {
       });
     });
 
-    it('stops a switch to Nepal with no PAN, or with the foreign tax id left in the box', () => {
+    it('allows a draft switch to Nepal with no PAN, stops a non-draft one, and refuses a foreign tax id left in the box', () => {
       const none = parseUpdateVendor(
         asForeign({ kind: 'company', country: 'NP', pan: '' }),
         foreign,
         2,
       );
-      expect(errorsOf(none).pan).toMatch(/PAN is required/);
+      expect(errorsOf(none).pan).toBeUndefined();
+      expect(none).toEqual({
+        ok: true,
+        data: { expectedVersion: 2, kind: 'company', country: 'NP' },
+      });
+      const pending = parseUpdateVendor(
+        asForeign({ kind: 'company', country: 'NP', pan: '' }),
+        { ...foreign, status: 'pending_kyc' },
+        2,
+      );
+      expect(errorsOf(pending).pan).toMatch(/once the vendor leaves draft/);
       const loose = parseUpdateVendor(
         values({ kind: 'company', country: 'NP', pan: 'DE-81234567' }),
         { ...foreign, pan: 'DE-81234567' },
@@ -294,7 +304,7 @@ describe('parseUpdateVendor', () => {
 describe('parseContact', () => {
   const base: ContactValues = {
     name: ' Sita Sharma ',
-    email: '',
+    emails: [],
     country: 'NP',
     phones: [],
     role: '',
@@ -303,18 +313,18 @@ describe('parseContact', () => {
   it('needs only a name and a country', () => {
     expect(parseContact(base)).toEqual({
       ok: true,
-      data: { name: 'Sita Sharma', country: 'NP', phones: [], isPortalAdmin: false },
+      data: { name: 'Sita Sharma', emails: [], country: 'NP', phones: [], isPortalAdmin: false },
     });
   });
   it('words a bad email and a bad phone, naming the row', () => {
     const r = parseContact({
       ...base,
-      email: 'nope',
+      emails: [{ email: 'nope', label: null, isPrimary: true }],
       phones: [{ country: 'NP', e164: '+97798123', label: null, isPrimary: true }],
     });
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.errors.email).toMatch(/email/i);
+      expect(r.errors.emails).toMatch(/email/i);
       expect(r.errors.phones).toMatch(/^Phone 1: /);
     }
   });
@@ -339,6 +349,7 @@ describe('parseContact', () => {
       ok: true,
       data: {
         name: 'John Doe',
+        emails: [],
         country: 'US',
         phones: [
           { country: 'US', e164: '+14155552671', label: 'work', isPrimary: true },

@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import * as api from './index.js';
 import {
   activities,
+  customerContactEmails,
   customerContactPhones,
   customerContacts,
   customers,
@@ -321,6 +322,13 @@ describe('0015_crm and src/schema/crm.ts', () => {
     ),
     vendorTables,
   );
+  // 0985 (party profile upgrade) makes customers.address optional, adds customers.website and creates
+  // customer_contact_emails (checked on its own below). It also alters vendors, checked by vendors-schema.test.ts.
+  const profileSql = readFileSync(
+    new URL('../migrations/0985_party_profile_import_upgrade.sql', import.meta.url),
+    'utf8',
+  );
+  applyAlters(parsed, profileSql, [...vendorTables, 'party_import_batches']);
   const opportunityShape = parsed.get('opportunities');
   const sqlOnlyFks = opportunityShape?.names.foreignKey.filter((e) => e === overrideVersionFk);
   if (opportunityShape) {
@@ -366,6 +374,21 @@ describe('0015_crm and src/schema/crm.ts', () => {
     expect(getTableConfig(table).schema).toBe('app');
     expect(sorted(drizzleShape(table))).toEqual(sorted(parseSql(phonesSql).get(name) ?? empty()));
     expect(phonesSql).toContain(`SELECT audit.attach('app.${name}');`);
+  });
+
+  it('0985 customer_contact_emails: same columns, keys, checks and indexes', () => {
+    expect(getTableConfig(customerContactEmails).schema).toBe('app');
+    expect(sorted(drizzleShape(customerContactEmails))).toEqual(
+      sorted(parseSql(profileSql).get('customer_contact_emails') ?? empty()),
+    );
+    expect(profileSql).toContain("SELECT audit.attach('app.customer_contact_emails');");
+  });
+
+  it('0985 makes the customer address optional and adds website', () => {
+    expect(parsed.get('customers')?.columns).toContain('website');
+    expect(parsed.get('customers')?.names.check).toContain('customers_address_check');
+    expect(parsed.get('customers')?.names.check).not.toContain('customers_address_line_check');
+    expect(parsed.get('customers')?.names.check).not.toContain('customers_address_city_check');
   });
 
   it('0191 and 0194 drop customers.address and the phone_e164 columns of customer_contacts and leads', () => {

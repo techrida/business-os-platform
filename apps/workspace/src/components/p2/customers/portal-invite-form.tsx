@@ -113,7 +113,7 @@ export function PortalInviteForm({
               }))}
               value={contactId}
               onChange={(id) => setChoice({ savedCount: state.savedCount, contactId: id })}
-              create={createContact ? { ...createContact, requireEmail: true } : null}
+              create={createContact ?? null}
               placeholder="Search a contact"
               required
             />

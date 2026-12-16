@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   vendorAccounts,
   vendorBankAccounts,
+  vendorContactEmails,
   vendorContactPhones,
   vendorContacts,
   vendors,
@@ -202,6 +203,14 @@ describe('0032_vendors and src/schema/vendors.ts', () => {
     crmTables,
   );
 
+  // 0985 (party profile upgrade) adds vendors.website, relaxes vendors_pan_check for draft vendors and creates
+  // vendor_contact_emails (checked on its own below). It also alters customers, checked by crm-schema.test.ts.
+  const profileSql = readFileSync(
+    new URL('../migrations/0985_party_profile_import_upgrade.sql', import.meta.url),
+    'utf8',
+  );
+  applyAlters(parsed, profileSql, ['customers', 'customer_contacts', 'party_import_batches']);
+
   it('create the same four tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
@@ -219,6 +228,19 @@ describe('0032_vendors and src/schema/vendors.ts', () => {
       sorted(parseSql(phonesSql).get('vendor_contact_phones') ?? empty()),
     );
     expect(phonesSql).toContain("SELECT audit.attach('app.vendor_contact_phones');");
+  });
+
+  it('0985 vendor_contact_emails: same columns, keys, checks and indexes', () => {
+    expect(getTableConfig(vendorContactEmails).schema).toBe('app');
+    expect(sorted(drizzleShape(vendorContactEmails))).toEqual(
+      sorted(parseSql(profileSql).get('vendor_contact_emails') ?? empty()),
+    );
+    expect(profileSql).toContain("SELECT audit.attach('app.vendor_contact_emails');");
+  });
+
+  it('0985 adds vendors.website and keeps the relaxed vendors_pan_check', () => {
+    expect(parsed.get('vendors')?.columns).toContain('website');
+    expect(parsed.get('vendors')?.names.check).toContain('vendors_pan_check');
   });
 
   it('0194 leaves no phone_e164 column on vendor_contacts', () => {

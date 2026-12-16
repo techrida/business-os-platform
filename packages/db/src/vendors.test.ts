@@ -323,9 +323,12 @@ describe('vendor approval is maker-checker', () => {
 });
 
 describe('PAN', () => {
-  it('is required, nine digits, for a Nepali vendor (23514)', async () => {
+  it('may be absent while a Nepali vendor is a draft, and is nine digits once present or approved (23514)', async () => {
     const scope = await newScope();
-    await expect(insertVendor(scope, { pan: null })).rejects.toMatchObject({
+    await expect(insertVendor(scope, { pan: null })).resolves.toBeTypeOf('string');
+    await expect(
+      insertVendor(scope, { pan: null, status: 'approved', approvedBy: scope.otherUserId }),
+    ).rejects.toMatchObject({
       code: '23514',
       constraint: 'vendors_pan_check',
     });

@@ -28,9 +28,14 @@ import { AuthzService } from '../../platform/authz/authz.service';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned } from '../../platform/db/idempotency';
 import { withTx } from '../../platform/db/tx';
+import {
+  emailsForUpdate,
+  loadContactEmails,
+  primaryEmailOf,
+  replaceContactEmails,
+} from './contact-emails';
 import { loadContactPhones, replaceContactPhones } from './contact-phones';
 import { CustomersCaller } from './customers.caller';
-import { normalizeEmail } from './customers.normalize';
 import { CUSTOMERS_CLOCK, CustomersService, customerRef, toContactDto } from './customers.service';
 
 type ContactRow = typeof customerContacts.$inferSelect;
@@ -71,11 +76,14 @@ function isUnique(error: unknown, constraint: string): boolean {
   return false;
 }
 
-/** The fields `body` sends, as contact columns (the email normalised, as on create). */
-function contactSet(body: UpdateContactBody): Partial<ContactRow> {
+/** The fields `body` sends, as contact columns (the email scalar is the primary email of the resolved list). */
+function contactSet(
+  body: UpdateContactBody,
+  emailNorm: string | null | undefined,
+): Partial<ContactRow> {
   return {
     ...(body.fullName !== undefined && { fullName: body.fullName }),
-    ...(body.email !== undefined && { emailNorm: normalizeEmail(body.email) }),
+    ...(emailNorm !== undefined && { emailNorm }),
     ...(body.country !== undefined && { country: body.country }),
     ...(body.title !== undefined && { title: body.title }),
     ...(body.isPrimary !== undefined && { isPrimary: body.isPrimary }),
@@ -135,7 +143,9 @@ export class CustomerContactsService {
           });
         }
       }
-      const set = contactSet(body);
+      const emailList = emailsForUpdate(body);
+      const emailNorm = emailList === undefined ? undefined : primaryEmailOf(emailList);
+      const set = contactSet(body, emailNorm);
       let row: ContactRow;
       try {
         row = await updateVersioned(tx, customerContacts, contactId, body.expectedVersion, {
@@ -158,15 +168,27 @@ export class CustomerContactsService {
           phones: body.phones,
         });
       }
+      if (emailList !== undefined) {
+        await replaceContactEmails(tx, {
+          tenantId: scope.tenantId,
+          contactId,
+          emails: emailList,
+        });
+      }
       await this.audit.record(tx, {
         action: 'customer_contact.updated',
         entityType: 'customer_contacts',
         entityId: contactId,
         before: pick(contact, set),
-        after: { ...pick(row, set), ...(body.phones !== undefined && { phonesChanged: true }) },
+        after: {
+          ...pick(row, set),
+          ...(body.phones !== undefined && { phonesChanged: true }),
+          ...(emailList !== undefined && { emailsChanged: true }),
+        },
       });
       const phones = await loadContactPhones(tx, scope.tenantId, [contactId]);
-      return toContactDto(row, phones.get(contactId) ?? []);
+      const emails = await loadContactEmails(tx, scope.tenantId, [contactId]);
+      return toContactDto(row, phones.get(contactId) ?? [], emails.get(contactId) ?? []);
     });
   }
 

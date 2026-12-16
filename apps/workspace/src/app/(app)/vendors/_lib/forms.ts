@@ -1,11 +1,14 @@
 import {
   type CountryCode,
   CreateVendorBodySchema,
+  EMAIL_LABELS,
+  type EmailLabel,
   PHONE_LABELS,
   type PhoneLabel,
   ProposeBankAccountBodySchema,
   VENDOR_KINDS,
   VendorContactBodySchema,
+  WebsiteSchema,
   type CreateVendorBody,
   type ProposeBankAccountBody,
   type VendorKind,
@@ -13,6 +16,7 @@ import {
 } from '@bos/contracts';
 import type { ZodError } from 'zod';
 
+import { rawEmailRows } from '@/components/ui/email-rows';
 import { rawPhoneRows } from '@/components/ui/phone-rows';
 import type { CreateVendorContact, UpdateVendorFields } from '@/lib/api-vendors';
 
@@ -59,6 +63,8 @@ function firstIssues<K extends string>(
 export interface VendorValues {
   legalName: string;
   tradeName: string;
+  /** The company website; optional (0985). */
+  website: string;
   kind: string;
   pan: string;
   vatRegistered: boolean;
@@ -73,6 +79,7 @@ export type VendorField = keyof VendorValues;
 export const EMPTY_VENDOR_VALUES: VendorValues = {
   legalName: '',
   tradeName: '',
+  website: '',
   kind: 'company',
   pan: '',
   vatRegistered: false,
@@ -90,6 +97,7 @@ export const VENDOR_FIELDS = Object.keys(EMPTY_VENDOR_VALUES) as VendorField[];
 export const VENDOR_POSTED_NAME: Readonly<Record<VendorField, string>> = {
   legalName: 'legalName',
   tradeName: 'tradeName',
+  website: 'website',
   kind: 'kind',
   pan: 'pan',
   vatRegistered: 'vatRegistered',
@@ -116,6 +124,7 @@ const TAX_ID_RULE = 'A tax ID is 5 to 20 letters, digits or hyphens.';
 const VENDOR_WORDS: Partial<Record<VendorField, string>> = {
   legalName: 'Enter the legal name, up to 200 characters.',
   tradeName: 'The trade name can be up to 200 characters.',
+  website: 'Enter a website address like example.com or https://example.com.',
   kind: 'Choose what kind of vendor this is.',
   pan: PAN_RULE,
   country: 'Choose the vendor’s country.',
@@ -127,6 +136,7 @@ export function tidyVendorValues(raw: Partial<VendorValues>): VendorValues {
   return {
     legalName: (raw.legalName ?? '').trim(),
     tradeName: (raw.tradeName ?? '').trim(),
+    website: (raw.website ?? '').trim(),
     kind: (raw.kind ?? '').trim(),
     pan: (raw.pan ?? '').replace(/\s+/g, ''),
     vatRegistered: raw.vatRegistered === true,
@@ -173,11 +183,13 @@ export function parseCreateVendor(input: VendorValues): ParsedCreate {
   const errors: FieldErrors<VendorField> = {};
 
   if (!isKind(v.kind)) errors.kind = VENDOR_WORDS.kind as string;
-  // A Nepal vendor's PAN is nine digits and required; a foreign vendor may give its own tax id, in the loose shape.
+  // A vendor starts as a draft: a domestic PAN is optional while draft (0985), and nine digits when given. A
+  // foreign vendor may give its own tax id, in the loose shape.
   const foreign = v.kind === 'foreign';
-  if (!foreign && v.pan === '') errors.pan = 'A PAN is required unless the vendor is foreign.';
-  else if (!foreign && !PAN.test(v.pan)) errors.pan = PAN_RULE;
+  if (!foreign && v.pan !== '' && !PAN.test(v.pan)) errors.pan = PAN_RULE;
   else if (foreign && v.pan !== '' && !TAX_ID.test(v.pan)) errors.pan = TAX_ID_RULE;
+  if (v.website !== '' && !WebsiteSchema.safeParse(v.website).success)
+    errors.website = VENDOR_WORDS.website as string;
   Object.assign(errors, addressErrors(v));
   if (isKind(v.kind)) {
     const problem = kindCountry(v.kind, v.country);
@@ -187,6 +199,7 @@ export function parseCreateVendor(input: VendorValues): ParsedCreate {
   const candidate = {
     legalName: v.legalName,
     ...(v.tradeName !== '' ? { tradeName: v.tradeName } : {}),
+    ...(v.website !== '' ? { website: v.website } : {}),
     kind: v.kind,
     ...(v.pan !== '' ? { pan: v.pan } : {}),
     vatRegistered: v.vatRegistered,
@@ -205,6 +218,8 @@ export function parseCreateVendor(input: VendorValues): ParsedCreate {
     for (const [field, text] of Object.entries(rest) as [VendorField, string][]) {
       errors[field] ??= text;
     }
+    if (v.website !== '' && parsed.error.issues.some((issue) => issue.path[0] === 'website'))
+      errors.website ??= VENDOR_WORDS.website as string;
   }
   if (Object.keys(errors).length > 0 || !parsed.success) {
     return { ok: false, errors };
@@ -232,6 +247,7 @@ export function parseUpdateVendor(
     legalName: string;
     kind: VendorKind;
     pan: string | null;
+    website?: string | null;
     vatRegistered: boolean;
     status: VendorStatus;
     country: string;
@@ -269,15 +285,23 @@ export function parseUpdateVendor(
     if (kindAfter === 'foreign') {
       if (v.pan !== '' && !TAX_ID.test(v.pan)) errors.pan = TAX_ID_RULE;
     } else if (v.pan === '') {
-      errors.pan = 'A PAN is required unless the vendor is foreign.';
+      // A draft domestic vendor may be without a PAN (0985); once it leaves draft a PAN is required.
+      if (original.status !== 'draft')
+        errors.pan = 'A PAN is required once the vendor leaves draft.';
     } else if (!PAN.test(v.pan)) errors.pan = PAN_RULE;
-    // A foreign vendor may clear its tax id (null); a Nepal vendor never reaches here with an empty PAN.
     if (errors.pan === undefined && v.pan !== (original.pan ?? ''))
       data.pan = v.pan === '' ? null : v.pan;
   }
   if (identityChanged && errors.kind === undefined && errors.country === undefined) {
     data.kind = kindAfter;
     data.country = countryAfter as CountryCode;
+  }
+
+  const beforeWebsite = original.website ?? null;
+  if (v.website !== (beforeWebsite ?? '')) {
+    if (v.website !== '' && !WebsiteSchema.safeParse(v.website).success)
+      errors.website = VENDOR_WORDS.website as string;
+    else data.website = v.website === '' ? null : v.website;
   }
 
   const before = original.address ?? { line: '', city: '' };
@@ -324,9 +348,28 @@ export function readPhones(form: FormData, name: string): PhoneDraft[] {
   return out;
 }
 
+/** One posted email row, before the contracts check it. */
+export interface EmailDraft {
+  email: string;
+  label: EmailLabel | null;
+  isPrimary: boolean;
+}
+
+/** The email rows an `EmailListInput name={name}` posted, in order, blank rows dropped. */
+export function readEmails(form: FormData, name: string): EmailDraft[] {
+  const out: EmailDraft[] = rawEmailRows(form, name).map(({ email, label, isPrimary }) => ({
+    email: email.trim(),
+    label: (EMAIL_LABELS as readonly string[]).includes(label) ? (label as EmailLabel) : null,
+    isPrimary,
+  }));
+  const first = out[0];
+  if (first !== undefined && !out.some((row) => row.isPrimary)) first.isPrimary = true;
+  return out;
+}
+
 export interface ContactValues {
   name: string;
-  email: string;
+  emails: EmailDraft[];
   /** The contact's own country (ISO-2); it may differ from the vendor's. */
   country: string;
   phones: PhoneDraft[];
@@ -336,7 +379,7 @@ export interface ContactValues {
 export type ContactField = keyof ContactValues;
 export const EMPTY_CONTACT_VALUES: ContactValues = {
   name: '',
-  email: '',
+  emails: [],
   country: 'NP',
   phones: [],
   role: '',
@@ -345,7 +388,7 @@ export const EMPTY_CONTACT_VALUES: ContactValues = {
 const CONTACT_FIELDS = Object.keys(EMPTY_CONTACT_VALUES) as ContactField[];
 const CONTACT_WORDS: Partial<Record<ContactField, string>> = {
   name: 'Enter the contact’s name, up to 120 characters.',
-  email: 'Enter a valid email address, for example sita@example.com.',
+  emails: 'Enter a valid email address, for example sita@example.com.',
   country: 'Choose the contact’s country.',
   role: 'The role can be up to 80 characters.',
 };
@@ -354,7 +397,7 @@ const CONTACT_WORDS: Partial<Record<ContactField, string>> = {
 export function readContactValues(form: FormData): ContactValues {
   return {
     name: formText(form, 'name'),
-    email: formText(form, 'email'),
+    emails: readEmails(form, 'emails'),
     country: formText(form, 'country'),
     phones: readPhones(form, 'phones'),
     role: formText(form, 'role'),
@@ -370,7 +413,11 @@ export type ParsedContact =
 export function parseContact(input: ContactValues): ParsedContact {
   const candidate = {
     name: input.name.trim(),
-    ...(input.email.trim() !== '' ? { email: input.email.trim() } : {}),
+    emails: input.emails.map((email) => ({
+      email: email.email,
+      ...(email.label !== null ? { label: email.label } : {}),
+      isPrimary: email.isPrimary,
+    })),
     country: input.country.trim().toUpperCase(),
     phones: input.phones.map((p) => ({
       country: p.country,

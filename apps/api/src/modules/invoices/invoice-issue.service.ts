@@ -531,14 +531,21 @@ export class InvoiceIssueService {
             .limit(1);
     if (customer === undefined) throw new Error('the invoice has no customer record');
     const nprIsBooks = invoice.currency === 'NPR';
-    // Both snapshots print the address as the PDF does: the country is left out when it is the entity's own.
+    // Both snapshots print the address as the PDF does: the country is left out when it is the entity's own. A
+    // customer without an address (optional since 0985) has an empty snapshot address.
     const sellerAddress = PrintAddressSchema.parse(issuer.address);
     const ownCountry = sellerAddress.country;
-    const buyerAddress = {
-      line: customer.addressLine,
-      city: customer.addressCity,
-      country: CountryCodeSchema.parse(customer.country),
-    };
+    const buyerAddress =
+      customer.addressLine !== null && customer.addressCity !== null
+        ? formatAddress(
+            {
+              line: customer.addressLine,
+              city: customer.addressCity,
+              country: CountryCodeSchema.parse(customer.country),
+            },
+            ownCountry,
+          )
+        : '';
     return {
       fxRate: fx.rate,
       fxSource: nprIsBooks ? null : fx.rateSource,
@@ -552,7 +559,7 @@ export class InvoiceIssueService {
       buyerSnapshot: {
         legalName: customer.legalName,
         panVatNo: customer.panVatNo,
-        address: formatAddress(buyerAddress, ownCountry),
+        address: buyerAddress,
       },
     };
   }

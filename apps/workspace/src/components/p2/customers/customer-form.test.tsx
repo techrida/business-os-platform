@@ -37,12 +37,14 @@ const currencyOptions = (html: string): string[] =>
   [...html.matchAll(/<option[^>]*value="(NPR|INR|USD)"/g)].map((m) => m[1] ?? '');
 
 describe('customer form', () => {
-  it('asks for the main contact on create, with a typed, required email', () => {
+  it('asks for the main contact on create, with an optional multi-email list and phone list', () => {
     const html = render('create');
     expect(html).toContain('Primary Contact');
     expect(inputTag(html, 'contactName')).toContain('required=""');
-    expect(inputTag(html, 'contactEmail')).toContain('type="email"');
-    expect(inputTag(html, 'contactEmail')).toContain('required=""');
+    expect(inputTag(html, 'contactEmails\\.0\\.email')).toContain('type="email"');
+    expect(inputTag(html, 'contactEmails\\.0\\.email')).not.toContain('required=""');
+    expect(html).not.toContain('name="contactEmail"');
+    expect(html).toContain('Add email address');
     // The phones are a PhoneListInput: one box per row with the flag inside and an example number as the
     // placeholder, and E.164 posted by a hidden input per row.
     expect(inputTag(html, 'contactPhones\\.0\\.number')).toContain('type="hidden"');
@@ -65,9 +67,17 @@ describe('customer form', () => {
   it('does not ask for a contact when editing the customer', () => {
     const html = render('edit');
     expect(html).not.toContain('Primary Contact');
-    expect(html).not.toContain('name="contactEmail"');
+    expect(html).not.toContain('name="contactEmails.0.email"');
     expect(html).not.toContain('name="contactCountry"');
     expect(html).not.toContain('name="contactPhones.');
+  });
+
+  it('shows the website field on create and edit', () => {
+    for (const mode of ['create', 'edit'] as const) {
+      const html = render(mode);
+      expect(inputTag(html, 'website')).toContain('placeholder="https://example.com"');
+      expect(inputTag(html, 'website')).not.toContain('required=""');
+    }
   });
 
   // FX9: one Address box, City and a Country picker replace the old five address fields.
@@ -78,9 +88,8 @@ describe('customer form', () => {
       city: 'San Francisco',
       country: 'US',
     });
-    expect(html).toMatch(
-      /<textarea[^>]*name="address\.line"[^>]*required=""[^>]*>500 Howard Street/,
-    );
+    expect(html).toMatch(/<textarea[^>]*name="address\.line"[^>]*>500 Howard Street/);
+    expect(html).not.toMatch(/<textarea[^>]*name="address\.line"[^>]*required=""/);
     expect(inputTag(html, 'address\\.city')).toContain('value="San Francisco"');
     expect(inputTag(html, 'address\\.country')).toContain('value="US"');
     expect(html).toContain('role="combobox"');

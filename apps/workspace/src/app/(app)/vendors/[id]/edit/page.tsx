@@ -109,6 +109,7 @@ export default async function EditVendorPage({ params }: { params: Promise<{ id:
         initial={{
           legalName: vendor.legalName,
           tradeName: vendor.tradeName ?? '',
+          website: vendor.website ?? '',
           kind: vendor.kind,
           pan: vendor.pan ?? '',
           vatRegistered: vendor.vatRegistered,

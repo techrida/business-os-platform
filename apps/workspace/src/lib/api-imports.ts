@@ -8,6 +8,7 @@ import {
   type PartyImportKind,
   ErrorBodySchema,
 } from '@bos/contracts';
+
 import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
@@ -15,9 +16,10 @@ import { failureOf } from './api-kernel';
 import type { Session } from './session';
 
 /**
- * Typed calls from the workspace BFF to the customer and vendor CSV import routes (`/v1/imports`). Server-only: every
- * call carries the user's access token. The upload goes to the API as the raw `text/csv` body (the API parses and
- * checks it; nothing is stored but the batch record), and each response is parsed with the contract's schema.
+ * Typed calls from the workspace BFF to the customer and vendor import routes (`/v1/imports`). Server-only: every
+ * call carries the user's access token. The upload goes to the API as the raw bytes with the format's content type
+ * (CSV text, xlsx or ods; the API parses and checks it; nothing is stored but the batch record), and each response is
+ * parsed with the contract's schema.
  */
 
 async function parse<T>(res: Response, what: string, schema: z.ZodType<T>): Promise<T> {
@@ -38,14 +40,19 @@ async function parse<T>(res: Response, what: string, schema: z.ZodType<T>): Prom
 /** Uploads the file's bytes for checking. Answers the previewed batch (201). */
 export async function previewImport(
   session: Session,
-  kind: PartyImportKind,
   fileName: string,
   bytes: ArrayBuffer,
 ): Promise<PartyImportDetail> {
-  const path = `/v1/imports/${kind === 'customer' ? 'customers' : 'vendors'}?${new URLSearchParams({ filename: fileName.slice(0, 200) })}`;
+  const path = `/v1/imports?${new URLSearchParams({ filename: fileName.slice(0, 200) })}`;
+  const lower = fileName.toLowerCase();
+  const contentType = lower.endsWith('.xlsx')
+    ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    : lower.endsWith('.ods')
+      ? 'application/vnd.oasis.opendocument.spreadsheet'
+      : 'text/csv';
   const res = await apiFetch(session, path, {
     method: 'POST',
-    headers: { 'content-type': 'text/csv' },
+    headers: { 'content-type': contentType },
     body: bytes,
   });
   return parse(res, 'POST /v1/imports', PartyImportDetailSchema);
@@ -66,9 +73,10 @@ export async function getImport(session: Session, id: string): Promise<PartyImpo
 
 export async function listImports(
   session: Session,
-  kind: PartyImportKind,
+  kind?: PartyImportKind,
 ): Promise<PartyImportBatch[]> {
-  const res = await apiFetch(session, `/v1/imports?${new URLSearchParams({ kind })}`, {
+  const path = kind === undefined ? '/v1/imports' : `/v1/imports?${new URLSearchParams({ kind })}`;
+  const res = await apiFetch(session, path, {
     method: 'GET',
   });
   return parse(res, 'GET /v1/imports', z.array(PartyImportBatchSchema));

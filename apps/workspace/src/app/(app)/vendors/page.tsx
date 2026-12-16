@@ -161,7 +161,7 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
 
   const addButton = vendorGrants(await getGrants(session)).write ? (
     <>
-      <LinkButton href="/imports/vendors" variant="secondary" size="large">
+      <LinkButton href="/imports" variant="secondary" size="large">
         Import from CSV
       </LinkButton>
       <LinkButton href="/vendors/new" size="large">

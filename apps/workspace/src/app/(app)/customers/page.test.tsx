@@ -53,6 +53,7 @@ const customer = {
   id: ID,
   number: 'CUS-0001',
   legalName: 'Himal Traders Pvt. Ltd.',
+  website: null,
   panVatNo: '301234567',
   industry: 'Retail',
   relationship: 'active',

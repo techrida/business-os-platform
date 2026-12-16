@@ -246,7 +246,11 @@ describe('writes carry the Idempotency-Key', () => {
 
   it('reads the KYB review readiness and refuses a body that drifts from it', async () => {
     answer(reply({ kybSubmitted: true }));
-    expect(await getVendorReviewReadiness(session, ID_A)).toEqual({ kybSubmitted: true });
+    expect(await getVendorReviewReadiness(session, ID_A)).toEqual({
+      kybSubmitted: true,
+      profileReady: true,
+      missing: [],
+    });
     expect(lastCall().url).toBe(`http://api:3001/v1/vendors/${ID_A}/review-readiness`);
     answer(reply({ kybSubmitted: 'yes' }));
     await expect(getVendorReviewReadiness(session, ID_A)).rejects.toThrow();

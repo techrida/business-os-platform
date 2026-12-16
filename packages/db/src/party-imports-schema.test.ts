@@ -22,6 +22,11 @@ const EXPIRY_SQL = readFileSync(
   new URL('../migrations/0185_party_import_batches_expiry.sql', import.meta.url),
   'utf8',
 );
+/** 0985 adds the unified `party` batch kind (the one-master-schema import). */
+const MASTER_SQL = readFileSync(
+  new URL('../migrations/0985_party_profile_import_upgrade.sql', import.meta.url),
+  'utf8',
+);
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -146,6 +151,14 @@ describe('0176_party_import_batches + 0185 and src/schema/party-imports.ts', () 
     for (const kind of Object.keys(expiry.names) as Kind[])
       base.names[kind].push(...expiry.names[kind]);
   }
+  // 0985 replaces the kind check to add `party`.
+  const master = parseSql(MASTER_SQL).get('party_import_batches') ?? empty();
+  if (base !== undefined) {
+    const dropped = [...MASTER_SQL.matchAll(/DROP CONSTRAINT "(\w+)"/g)].map((m) => m[1]);
+    base.names.check = base.names.check.filter((n) => !dropped.includes(n));
+    for (const kind of Object.keys(master.names) as Kind[])
+      base.names[kind].push(...master.names[kind]);
+  }
 
   it('creates one table', () => {
     expect([...parsed.keys()]).toEqual(['party_import_batches']);
@@ -163,7 +176,7 @@ describe('0176_party_import_batches + 0185 and src/schema/party-imports.ts', () 
       const line = new RegExp(`CONSTRAINT "${name}" CHECK \\((.*)\\)[,;]?$`, 'm').exec(text);
       return [...(line?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
     };
-    expect(listIn(SQL_TEXT, 'party_import_batches_kind_check')).toEqual([
+    expect(listIn(MASTER_SQL, 'party_import_batches_kind_check')).toEqual([
       ...PARTY_IMPORT_BATCH_KINDS,
     ]);
     expect(listIn(EXPIRY_SQL, 'party_import_batches_status_check')).toEqual([

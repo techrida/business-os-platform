@@ -28,6 +28,7 @@ import { CommercialTerms } from '@/components/p2/customers/commercial-terms';
 import { ContactForm } from '@/components/p2/customers/contact-form';
 import { CustomerAddress } from '@/components/p2/customers/customer-address';
 import { primaryPhone } from '@/components/p2/customers/display';
+import { ProfileCompletenessWarning, profileCompletenessItems } from '@/components/p2/completeness';
 import { PortalInviteForm } from '@/components/p2/customers/portal-invite-form';
 import {
   checklistProgress,
@@ -114,10 +115,9 @@ function Contacts({
   customerCountry: CountryCode;
 }) {
   // What the add-contact form needs from the loaded list. Unknown (the list failed) reads as "no",
-  // and the API still refuses a second main contact (409) or a missing first email (422).
+  // and the API still refuses a second main contact (409).
   const loaded = result.status === 'fulfilled' ? result.value.items : [];
   const hasPrimary = loaded.some((c) => c.isPrimary);
-  const requireEmail = result.status === 'fulfilled' && !loaded.some((c) => c.email !== null);
   return (
     <Panel
       title="Contacts"
@@ -129,7 +129,6 @@ function Contacts({
             customerId={customerId}
             idempotencyKey={randomUUID()}
             hasPrimary={hasPrimary}
-            requireEmail={requireEmail}
             customerCountry={customerCountry}
             inDialog
           />
@@ -166,6 +165,13 @@ function Contacts({
           <tbody>
             {result.value.items.map((c) => {
               const phone = primaryPhone(c.phones);
+              const list = c.emails ?? [];
+              const emails =
+                list.length > 0
+                  ? list
+                  : c.email !== null
+                    ? [{ email: c.email, label: null, isPrimary: true }]
+                    : [];
               return (
                 <tr key={c.id}>
                   <Td>
@@ -173,11 +179,14 @@ function Contacts({
                       <Avatar name={c.fullName} shape="circle" />
                       <div className={styles.identityText}>
                         <span className={styles.contactName}>{c.fullName}</span>
-                        {c.email !== null ? (
-                          <a href={`mailto:${c.email}`} className={styles.email}>
-                            {c.email}
-                          </a>
-                        ) : null}
+                        {emails.map((email) => (
+                          <span key={email.email} className={styles.emailLine}>
+                            <a href={`mailto:${email.email}`} className={styles.email}>
+                              {email.email}
+                            </a>
+                            {email.isPrimary ? <Badge tone="neutral">Primary email</Badge> : null}
+                          </span>
+                        ))}
                         {c.country !== customerCountry ? (
                           <span className={styles.note}>{countryName(c.country)}</span>
                         ) : null}
@@ -481,8 +490,39 @@ export default async function CustomerPage({
       : [];
   const mayInvite = portalAccess?.canInvite === true && mayWrite && !merged;
 
+  const loadedContacts = contacts.status === 'fulfilled' ? contacts.value.items : null;
+  const completeness = profileCompletenessItems({
+    hasAddress: customer.address !== null,
+    hasPhone:
+      loadedContacts === null ? null : loadedContacts.some((contact) => contact.phones.length > 0),
+    hasEmail:
+      loadedContacts === null
+        ? null
+        : loadedContacts.some(
+            (contact) =>
+              (contact.emails ?? []).length > 0 || (contact.email !== null && contact.email !== ''),
+          ),
+  });
+
   const facts: Fact[] = [
     { key: 'number', label: 'Customer number', value: customer.number },
+    {
+      key: 'website',
+      label: 'Website',
+      value: customer.website ? (
+        <a
+          href={customer.website}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={styles.long ?? ''}
+        >
+          {customer.website}
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      ) : (
+        <span className={styles.quiet}>Not set</span>
+      ),
+    },
     {
       key: 'pan',
       label: 'PAN or VAT number',
@@ -535,6 +575,13 @@ export default async function CustomerPage({
       />
       {flags.created !== undefined || flags.saved !== undefined ? (
         <CustomerFeedback created={flags.created !== undefined} href={here} />
+      ) : null}
+
+      {!merged ? (
+        <ProfileCompletenessWarning
+          items={completeness}
+          editHref={mayWrite ? `${here}/edit` : null}
+        />
       ) : null}
 
       {merged ? (

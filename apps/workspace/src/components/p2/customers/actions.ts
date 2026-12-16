@@ -30,11 +30,11 @@ import type {
   RemoveContactState,
 } from './form-state';
 import {
-  CONTACT_EMAIL_REQUIRED,
   CUSTOMER_FIELDS,
   parseContact,
   parseCreateCustomer,
   parseUpdateCustomer,
+  readEmailRows,
   readPhoneRows,
   tidyCustomerValues,
   type ContactValues,
@@ -109,8 +109,13 @@ export async function createCustomerAction(
     return { key, errors: {}, error: NO_WRITE };
   }
 
-  // The first contact's numbers: `PhoneListInput name="contactPhones"`.
-  const parsed = parseCreateCustomer(customerValues(form), readPhoneRows(form, 'contactPhones'));
+  // The first contact's numbers and emails: `PhoneListInput name="contactPhones"` and
+  // `EmailListInput name="contactEmails"`.
+  const parsed = parseCreateCustomer(
+    customerValues(form),
+    readPhoneRows(form, 'contactPhones'),
+    readEmailRows(form, 'contactEmails'),
+  );
   if (!parsed.ok) return { key, errors: parsed.errors };
 
   if (text(form, 'ackDuplicates') !== 'yes') {
@@ -234,15 +239,11 @@ export async function addContactAction(
   const values: ContactValues = {
     fullName: text(form, 'fullName'),
     title: text(form, 'title'),
-    email: text(form, 'email'),
     country: text(form, 'country'),
     isPrimary: text(form, 'isPrimary') === 'on',
     receivesBilling: text(form, 'receivesBilling') === 'on',
   };
-  // The page says whether the customer still lacks a contact with an email; the API decides anyway.
-  const parsed = parseContact(values, readPhoneRows(form, 'phones'), {
-    requireEmail: text(form, 'requireEmail') === 'yes',
-  });
+  const parsed = parseContact(values, readPhoneRows(form, 'phones'), readEmailRows(form, 'emails'));
   if (!parsed.ok) return { key, errors: parsed.errors, ...same };
 
   let created: Awaited<ReturnType<typeof createContact>>;
@@ -252,10 +253,6 @@ export async function addContactAction(
     const failure = failureOf(err);
     const code = apiCodeOf(err);
     const next = failure.definite ? randomUUID() : key;
-    if (code === 'contact_email_required') {
-      revalidatePath(`/customers/${customerId}`);
-      return { key: next, errors: { email: CONTACT_EMAIL_REQUIRED }, ...same };
-    }
     if (code === 'primary_contact_exists') {
       // Someone made a main contact after this page loaded: reload the page data so the checkbox
       // shows as taken, and say so in a toast. What was typed stays.
@@ -316,14 +313,11 @@ export async function updateContactAction(
   const values: ContactValues = {
     fullName: text(form, 'fullName'),
     title: text(form, 'title'),
-    email: text(form, 'email'),
     country: text(form, 'country'),
     isPrimary: text(form, 'isPrimary') === 'on',
     receivesBilling: text(form, 'receivesBilling') === 'on',
   };
-  const parsed = parseContact(values, readPhoneRows(form, 'phones'), {
-    requireEmail: text(form, 'requireEmail') === 'yes',
-  });
+  const parsed = parseContact(values, readPhoneRows(form, 'phones'), readEmailRows(form, 'emails'));
   if (!parsed.ok) return { key, errors: parsed.errors, ...same };
   const { isPrimary, ...fields } = parsed.data;
 

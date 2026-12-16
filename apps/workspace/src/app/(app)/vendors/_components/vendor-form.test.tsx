@@ -70,6 +70,7 @@ describe('vendor form', () => {
         'pan',
         'tradeName',
         'vatRegistered',
+        'website',
       ].sort(),
     );
     expect(out).toContain('aria-hidden="true">01 · The basics</span>');
@@ -93,6 +94,7 @@ describe('vendor form', () => {
         'pan',
         'vatRegistered',
         'vendorId',
+        'website',
       ].sort(),
     );
     expect(out.match(/<section/g)).toHaveLength(2);
@@ -133,8 +135,9 @@ describe('vendor form', () => {
     expect(out).not.toContain('Optional.');
     expect(out).not.toContain('Nine digits');
     expect(out).toContain('placeholder="123456789"');
-    // Trade name, Address and City each carry the marker; PAN, Legal name, Kind and Country do not.
-    expect(out.match(/>Optional<\/span>/g)).toHaveLength(3);
+    // Trade name, Website, PAN, Address and City each carry the marker; Legal name, Kind and Country do not.
+    expect(out.match(/>Optional<\/span>/g)).toHaveLength(5);
     expect(out).toContain('>Trade name</label><span');
+    expect(out).toContain('>Website</label><span');
   });
 });

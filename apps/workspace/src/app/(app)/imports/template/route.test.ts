@@ -35,29 +35,55 @@ const sales: Session = {
   createdAt: 1,
   lastSeenAt: 1,
 };
-const ctx = (kind: string) => ({ params: Promise.resolve({ kind }) });
-const req = new Request('https://app.test/imports/customers/template');
+const req = (query = '') => new Request(`https://app.test/imports/template${query}`);
 
 beforeEach(() => {
   grants.live = undefined;
   getSession.mockResolvedValue(sales);
 });
 
-it('downloads the customer template for a role that may create customers, with private headers', async () => {
-  const res = await GET(req, ctx('customers'));
+it('allows a role with either write grant and refuses one with neither', async () => {
+  expect((await GET(req())).status).toBe(200);
+  grants.live = new Map();
+  expect((await GET(req())).status).toBe(403);
+  grants.live = new Map([
+    ['customer.write', 'all'],
+    ['vendor.write', 'all'],
+  ]);
+  expect((await GET(req())).status).toBe(200);
+  getSession.mockResolvedValue(null);
+  expect((await GET(req())).status).toBe(401);
+});
+
+it('downloads the one master CSV template with private headers', async () => {
+  grants.live = new Map([
+    ['customer.write', 'all'],
+    ['vendor.write', 'all'],
+  ]);
+  const res = await GET(req());
   expect(res.status).toBe(200);
   expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
   expect(res.headers.get('content-disposition')).toBe(
-    'attachment; filename="customers-import-template.csv"',
+    'attachment; filename="parties-import-template.csv"',
   );
   expect(res.headers.get('cache-control')).toBe('no-store');
   const header = (await res.text()).replace('﻿', '').split('\r\n')[0];
-  expect(header).toBe(PARTY_IMPORT_COLUMNS.customer.map((c) => `"${c}"`).join(','));
+  expect(header).toBe(PARTY_IMPORT_COLUMNS.map((c) => `"${c}"`).join(','));
 });
 
-it('refuses a role without the grant of that kind (sales may import customers, not vendors) and an unknown kind', async () => {
-  expect((await GET(req, ctx('vendors'))).status).toBe(403);
-  expect((await GET(req, ctx('other'))).status).toBe(404);
-  getSession.mockResolvedValue(null);
-  expect((await GET(req, ctx('customers'))).status).toBe(401);
+it('downloads the same master template as .xlsx and refuses unknown formats', async () => {
+  grants.live = new Map([
+    ['customer.write', 'all'],
+    ['vendor.write', 'all'],
+  ]);
+  const res = await GET(req('?format=xlsx'));
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+  expect(res.headers.get('content-disposition')).toBe(
+    'attachment; filename="parties-import-template.xlsx"',
+  );
+  expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(100);
+  expect((await GET(req('?format=pdf'))).status).toBe(400);
 });

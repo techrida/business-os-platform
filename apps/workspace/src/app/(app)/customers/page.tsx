@@ -122,7 +122,7 @@ function Row({
         </div>
       </Td>
       {/* FX9: city and country only; the full address and every phone are on the detail page. */}
-      <Td>{`${c.address.city}, ${countryName(c.country)}`}</Td>
+      <Td>{c.address ? `${c.address.city}, ${countryName(c.country)}` : countryName(c.country)}</Td>
       {/* R6A (D8): the primary contact's primary number, as the list sends it. */}
       <Td nowrap className={styles.phoneColumn ?? ''}>
         {c.primaryPhone != null ? (
@@ -211,7 +211,7 @@ export default async function CustomersPage({
   const mayWrite = hasGrant(await getGrants(session), 'customer.write');
   const addButton = mayWrite ? (
     <>
-      <LinkButton href="/imports/customers" variant="secondary" size="large">
+      <LinkButton href="/imports" variant="secondary" size="large">
         Import from CSV
       </LinkButton>
       <LinkButton href="/customers/new" size="large">

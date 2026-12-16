@@ -13,6 +13,8 @@
 import {
   type CountryCode,
   type CreateVendorBody,
+  type PartyEmail,
+  type PartyEmailInput,
   type PartyPhoneInput,
   type Permission,
   type VendorAccountDto,
@@ -51,8 +53,14 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { withTx } from '../../platform/db/tx';
 import { searchPage } from '../../platform/list';
-import { normalizeEmail } from '../customers/customers.normalize';
 import { VerificationService } from '../verification/verification.service';
+import {
+  loadVendorContactEmails,
+  replaceVendorContactEmails,
+  vendorEmailsForCreate,
+  vendorEmailsForUpdate,
+  vendorPrimaryEmailOf,
+} from './contact-emails';
 import { VendorsCaller } from './vendors.caller';
 import { kybCaseOf, lockVendor, type VendorRow } from './vendors.queries';
 import {
@@ -156,6 +164,7 @@ export function toVendorDto(row: VendorRow, principal?: Principal, kyb?: VendorK
     legalName: row.legalName,
     // No column yet for the trade name or the approval time (0032 has neither): reported to the lead.
     tradeName: null,
+    website: row.website,
     kind: kindFromRow(row.kind),
     pan: row.pan,
     vatRegistered: row.vatRegistered,
@@ -169,13 +178,18 @@ export function toVendorDto(row: VendorRow, principal?: Principal, kyb?: VendorK
   };
 }
 
-/** A contact and its phone rows (any order: the DTO lists the primary first). */
-export function toContactDto(row: ContactRow, phones: readonly PhoneRow[]): VendorContactDto {
+/** A contact with its phone rows and emails (the DTO lists the primary first). */
+export function toContactDto(
+  row: ContactRow,
+  phones: readonly PhoneRow[],
+  emails: readonly PartyEmail[],
+): VendorContactDto {
   return {
     id: row.id,
     vendorPartyId: row.vendorId,
     name: row.fullName,
     email: row.emailNorm,
+    emails: [...emails],
     country: rowCountry(row.country),
     phones: phonesOfRows(phones),
     role: row.title,
@@ -364,7 +378,12 @@ export class VendorsService {
     if (row === undefined) throw vendorNotFound();
     this.assertVisible('vendor.read', row, principal);
     const kyb = await kybCaseOf(this.db, scope.tenantId, id);
-    return { kybSubmitted: kybReadyForReview(kyb?.status) };
+    const missing = await this.verification.partyProfileMissing(this.db, scope.tenantId, id);
+    return {
+      kybSubmitted: kybReadyForReview(kyb?.status),
+      profileReady: missing.length === 0,
+      missing,
+    };
   }
 
   // ------------------------------------------------------------------------------------------------- create
@@ -404,8 +423,16 @@ export class VendorsService {
     tx: DbTransaction,
     body: CreateVendorBody,
     now: Date,
-    contact?: { name: string; email?: string; country: CountryCode; phones: PartyPhoneInput[] },
+    contact?: {
+      name: string;
+      email?: string;
+      emails?: PartyEmailInput[];
+      country: CountryCode;
+      phones: PartyPhoneInput[];
+      isPrimary?: boolean;
+    },
     nameIndex?: Map<string, string[]>,
+    options?: { defaultCurrency?: 'NPR' | 'INR' | 'USD' },
   ): Promise<VendorDto> {
     const { scope, actor, principal } = this.caller.current();
     // The column holds upper case (vendors_pan_format_check); the foreign tax id contract accepts either case.
@@ -430,6 +457,7 @@ export class VendorsService {
           legalName: body.legalName,
           kind: kindToRow(body.kind),
           pan,
+          website: body.website ?? null,
           vatRegistered: body.vatRegistered,
           country: body.country,
           ...addressColumns(body.address),
@@ -445,7 +473,7 @@ export class VendorsService {
         tenantId: scope.tenantId,
         organizationId: scope.organizationId,
         vendorId: id,
-        defaultCurrency: 'NPR',
+        defaultCurrency: options?.defaultCurrency ?? 'NPR',
         active: true,
         version: 1,
         createdAt: now,
@@ -453,22 +481,28 @@ export class VendorsService {
       });
       await this.recordSameName(tx, scope.tenantId, id, body.legalName, nameIndex);
       if (contact !== undefined) {
+        const emailList = vendorEmailsForCreate(contact);
         const [created] = await tx
           .insert(vendorContacts)
           .values({
             tenantId: scope.tenantId,
             vendorId: id,
             fullName: contact.name,
-            emailNorm: contact.email === undefined ? null : normalizeEmail(contact.email),
+            emailNorm: vendorPrimaryEmailOf(emailList),
             country: contact.country,
             title: null,
-            isPrimary: true,
+            isPrimary: contact.isPrimary ?? true,
             version: 1,
             createdAt: now,
             updatedAt: now,
           })
           .returning({ id: vendorContacts.id });
         await this.replacePhones(tx, scope.tenantId, created!.id, contact.phones, now);
+        await replaceVendorContactEmails(
+          tx,
+          { tenantId: scope.tenantId, contactId: created!.id, emails: emailList },
+          now,
+        );
       }
       return toVendorDto(row!, principal);
     } catch (error) {
@@ -523,11 +557,13 @@ export class VendorsService {
       // table's checks (vendors_foreign_country_check, vendors_pan_check) as answers a person can act on.
       const panAfter = clearsPan ? null : (pan ?? row.pan);
       const pairProblem = identityChanged ? kindCountryProblem(kindAfter, countryAfter) : undefined;
+      // A draft vendor may be without a PAN (0985); once the status leaves draft a domestic vendor needs a valid
+      // nine-digit PAN. A foreign vendor keeps its optional loose tax id.
       const panProblem =
         pan !== undefined || clearsPan || identityChanged
           ? (vendorPanProblem(countryAfter, panAfter) ??
-            (kindAfter !== 'foreign' && panAfter === null
-              ? 'a PAN is required unless the vendor is foreign'
+            (kindAfter !== 'foreign' && panAfter === null && row.status !== 'draft'
+              ? 'a PAN is required once the vendor leaves draft'
               : undefined))
           : undefined;
       if (pairProblem !== undefined) {
@@ -559,6 +595,7 @@ export class VendorsService {
         })();
       const vatChanged =
         fields.vatRegistered !== undefined && fields.vatRegistered !== row.vatRegistered;
+      const websiteChanged = fields.website !== undefined && fields.website !== row.website;
       const ownerChanged =
         fields.ownerUserId !== undefined && fields.ownerUserId !== row.ownerUserId;
       if (
@@ -567,6 +604,7 @@ export class VendorsService {
         !identityChanged &&
         !addressChanged &&
         !vatChanged &&
+        !websiteChanged &&
         !ownerChanged
       ) {
         if (row.version !== expectedVersion) {
@@ -588,6 +626,7 @@ export class VendorsService {
           ...(pan !== undefined && { pan }),
           ...(identityChanged && { kind: kindToRow(kindAfter), country: countryAfter }),
           ...(fields.address !== undefined && addressColumns(fields.address)),
+          ...(fields.website !== undefined && { website: fields.website }),
           ...(fields.vatRegistered !== undefined && { vatRegistered: fields.vatRegistered }),
           ...(fields.ownerUserId !== undefined && { ownerUserId: fields.ownerUserId }),
           ...(resetsKyb && row.status === 'under_review' && { status: 'pending_kyc' as const }),
@@ -691,6 +730,14 @@ export class VendorsService {
           const move = submitKycMove(row.status, expectedStatus);
           if (!move.ok) throw submitKycRefusal(move.kind, move.message);
           const to: VendorStatus = move.to;
+          if (row.status === 'draft') {
+            await this.verification.assertPartyProfileReady(
+              tx,
+              scope.tenantId,
+              id,
+              'starting KYB review',
+            );
+          }
           if (to === 'under_review') {
             const kyb = await kybCaseOf(tx, scope.tenantId, id);
             if (!kybReadyForReview(kyb?.status)) {
@@ -829,12 +876,10 @@ export class VendorsService {
         asc(vendorContacts.fullName),
         asc(vendorContacts.id),
       );
-    const phones = await this.phonesOf(
-      this.db,
-      scope.tenantId,
-      rows.map((row) => row.id),
-    );
-    return rows.map((row) => toContactDto(row, phones.get(row.id) ?? []));
+    const ids = rows.map((row) => row.id);
+    const phones = await this.phonesOf(this.db, scope.tenantId, ids);
+    const emails = await loadVendorContactEmails(this.db, scope.tenantId, ids);
+    return rows.map((row) => toContactDto(row, phones.get(row.id) ?? [], emails.get(row.id) ?? []));
   }
 
   /** The first contact of a vendor is its primary one (the body has no flag for it). */
@@ -864,27 +909,59 @@ export class VendorsService {
                 eq(vendorContacts.vendorId, vendorId),
               ),
             );
-          const [row] = await tx
-            .insert(vendorContacts)
-            .values({
-              tenantId: scope.tenantId,
+          return {
+            status: 201,
+            response: await this.createContactInTx(
+              tx,
+              scope,
               vendorId,
-              fullName: body.name,
-              emailNorm: body.email === undefined ? null : normalizeEmail(body.email),
-              country: body.country,
-              title: body.role ?? null,
-              isPrimary: (existing?.n ?? 0) === 0,
-              version: 1,
-              createdAt: now,
-              updatedAt: now,
-            })
-            .returning();
-          const phones = await this.replacePhones(tx, scope.tenantId, row!.id, body.phones, now);
-          return { status: 201, response: toContactDto(row!, phones) };
+              body,
+              now,
+              (existing?.n ?? 0) === 0,
+            ),
+          };
         },
       );
       return done.response;
     });
+  }
+
+  /**
+   * Inserts one contact of a vendor inside the caller's transaction, with explicit `isPrimary`. The caller decides
+   * the primary mark: `createContact` makes the first contact primary, while the importer computes it across the
+   * batch (first contact of an organisation without a primary, as `contact_is_primary` asks).
+   */
+  async createContactInTx(
+    tx: DbTransaction,
+    scope: { tenantId: string; organizationId: string },
+    vendorId: string,
+    body: VendorContactBody,
+    now: Date,
+    isPrimary: boolean,
+  ): Promise<VendorContactDto> {
+    const emailList = vendorEmailsForCreate(body);
+    const [row] = await tx
+      .insert(vendorContacts)
+      .values({
+        tenantId: scope.tenantId,
+        vendorId,
+        fullName: body.name,
+        emailNorm: vendorPrimaryEmailOf(emailList),
+        country: body.country,
+        title: body.role ?? null,
+        isPrimary,
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+    const phones = await this.replacePhones(tx, scope.tenantId, row!.id, body.phones, now);
+    const emails = await replaceVendorContactEmails(
+      tx,
+      { tenantId: scope.tenantId, contactId: row!.id, emails: emailList },
+      now,
+    );
+    return toContactDto(row!, phones, emails);
   }
 
   async updateContact(
@@ -923,12 +1000,12 @@ export class VendorsService {
             ),
           );
       }
+      const emailList = vendorEmailsForUpdate(fields);
+      const emailNorm = emailList === undefined ? undefined : vendorPrimaryEmailOf(emailList);
       try {
         const updated = await updateVersioned(tx, vendorContacts, contactId, expectedVersion, {
           ...(fields.name !== undefined && { fullName: fields.name }),
-          ...(fields.email !== undefined && {
-            emailNorm: fields.email === null ? null : normalizeEmail(fields.email),
-          }),
+          ...(emailNorm !== undefined && { emailNorm }),
           ...(fields.country !== undefined && { country: fields.country }),
           ...(fields.role !== undefined && { title: fields.role }),
           ...(fields.isPrimary !== undefined && { isPrimary: fields.isPrimary }),
@@ -944,12 +1021,21 @@ export class VendorsService {
             meta: { reason: 'made_primary' },
           });
         }
-        // The list is replaced as a whole, inside the contact's transaction, only when the client sent it.
+        // The lists are replaced as a whole, inside the contact's transaction, only when the client sent them.
         const phones =
           fields.phones === undefined
             ? ((await this.phonesOf(tx, scope.tenantId, [contactId])).get(contactId) ?? [])
             : await this.replacePhones(tx, scope.tenantId, contactId, fields.phones, now);
-        return toContactDto(updated, phones);
+        const emails =
+          emailList === undefined
+            ? ((await loadVendorContactEmails(tx, scope.tenantId, [contactId])).get(contactId) ??
+              [])
+            : await replaceVendorContactEmails(
+                tx,
+                { tenantId: scope.tenantId, contactId, emails: emailList },
+                now,
+              );
+        return toContactDto(updated, phones, emails);
       } catch (error) {
         if (isUnique(error, PRIMARY_CONTACT_INDEX)) {
           throw new ConflictException({

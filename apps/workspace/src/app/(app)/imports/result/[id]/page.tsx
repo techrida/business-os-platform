@@ -13,7 +13,7 @@ import { failureOf } from '@/lib/api-kernel';
 import { getImport } from '@/lib/api-imports';
 import { requireStaffSession } from '@/lib/bff';
 
-import { IMPORT_KINDS, slugOfKind, STATUS_LABEL } from '../../_lib/import-view';
+import { STATUS_LABEL } from '../../_lib/import-view';
 import styles from '../../imports.module.css';
 import { commitImportAction } from './actions';
 
@@ -49,21 +49,13 @@ export default async function ImportResultPage({
       </Page>
     );
   }
-  const slug = slugOfKind(batch.kind);
-  const meta = IMPORT_KINDS[slug];
   const committed = batch.status === 'committed';
   // A preview left for 7 days was cleared by the worker: its rows are gone, so there is nothing to review or import.
   const expired = batch.status === 'expired';
   const refused = batch.rowCount - batch.validCount - batch.createdCount;
   return (
     <Page>
-      <Breadcrumb
-        items={[
-          { label: meta.plural[0]!.toUpperCase() + meta.plural.slice(1), href: meta.listHref },
-          { label: 'Import from CSV', href: `/imports/${slug}` },
-          { label: batch.fileName },
-        ]}
-      />
+      <Breadcrumb items={[{ label: 'Import', href: '/imports' }, { label: batch.fileName }]} />
       <PageHeader
         title={
           committed
@@ -89,11 +81,7 @@ export default async function ImportResultPage({
         <section className={styles.stats} aria-label="Rows by result">
           <StatCard label="Rows in the file" value={batch.rowCount} icon="list-checks" />
           <StatCard
-            label={
-              committed
-                ? `${meta.plural[0]!.toUpperCase()}${meta.plural.slice(1)} created`
-                : 'Ready to import'
-            }
+            label={committed ? 'Rows created' : 'Ready to import'}
             value={committed ? batch.createdCount : batch.validCount}
             icon="check-circle"
           />
@@ -105,7 +93,7 @@ export default async function ImportResultPage({
             <form noValidate action={commitImportAction}>
               <input type="hidden" name="id" value={batch.id} />
               <Button type="submit">
-                Import {batch.validCount} {batch.validCount === 1 ? meta.singular : meta.plural}
+                Import {batch.validCount} {batch.validCount === 1 ? 'row' : 'rows'}
               </Button>
             </form>
           ) : null}
@@ -114,8 +102,8 @@ export default async function ImportResultPage({
               Download the error report
             </LinkButton>
           ) : null}
-          <LinkButton variant="secondary" href={committed ? meta.listHref : `/imports/${slug}`}>
-            {committed ? `Back to ${meta.plural}` : 'Upload a different file'}
+          <LinkButton variant="secondary" href="/imports">
+            {committed ? 'Back to imports' : 'Upload a different file'}
           </LinkButton>
         </div>
         {expired ? (
