@@ -21,7 +21,7 @@ export const PAYOUT_STATUSES = [
 export const PayoutStatusSchema = z.enum(PAYOUT_STATUSES);
 export type PayoutStatus = z.infer<typeof PayoutStatusSchema>;
 
-export const PAYOUT_PAYEE_KINDS = ['vendor', 'employee'] as const;
+export const PAYOUT_PAYEE_KINDS = ['vendor', 'employee', 'tax_authority'] as const;
 export const PayoutPayeeKindSchema = z.enum(PAYOUT_PAYEE_KINDS);
 export type PayoutPayeeKind = z.infer<typeof PayoutPayeeKindSchema>;
 
@@ -30,6 +30,7 @@ export const PAYOUT_LINE_SOURCE_KINDS = [
   'open_item',
   'advance',
   'people_handoff',
+  'tax_liability',
 ] as const;
 export const PayoutLineSourceKindSchema = z.enum(PAYOUT_LINE_SOURCE_KINDS);
 export type PayoutLineSourceKind = z.infer<typeof PayoutLineSourceKindSchema>;
@@ -111,6 +112,7 @@ export const PayoutLineDtoSchema = z.object({
   paymentRequestLineId: id.nullable(),
   openItemId: id.nullable(),
   handoffId: id.nullable(),
+  taxPaymentId: id.nullable(),
   amount: DecimalString,
   createdAt: instant,
   label: z.string(),
