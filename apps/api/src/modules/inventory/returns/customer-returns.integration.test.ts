@@ -202,4 +202,68 @@ describe('customer returns integration', () => {
     expect(second.status).toBe('draft');
   });
 
+  it('A3 refuses serials not delivered on the line or already on a live return', async () => {
+    const first = await f.dispatchedDelivery({ cabQuantity: '1', phnSerials: ['P-1'] });
+    const p1 = await serialId('P-1');
+    const p2 = await serialId('P-2');
+    expect(
+      await failure(
+        f.service.create(
+          {
+            deliveryOrderId: first.deliveryOrderId,
+            reason: 'Damaged',
+            lines: [
+              { deliveryOrderLineId: first.phnLineId, quantity: '1', serialIds: [p2] },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({
+      status: 409,
+      code: 'serial_not_available',
+      message: 'A chosen serial number was not delivered on this line.',
+    });
+    const draft = await f.service.create(
+      {
+        deliveryOrderId: first.deliveryOrderId,
+        reason: 'Damaged',
+        lines: [{ deliveryOrderLineId: first.phnLineId, quantity: '1', serialIds: [p1] }],
+      },
+      randomUUID(),
+    );
+    expect(draft.status).toBe('draft');
+    expect(
+      await failure(
+        f.service.create(
+          {
+            deliveryOrderId: first.deliveryOrderId,
+            reason: 'Damaged',
+            lines: [
+              { deliveryOrderLineId: first.phnLineId, quantity: '1', serialIds: [p1] },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, code: 'over_return' });
+    const second = await f.dispatchedDelivery({ cabQuantity: '1', phnSerials: ['P-2'] });
+    expect(
+      await failure(
+        f.service.create(
+          {
+            deliveryOrderId: second.deliveryOrderId,
+            reason: 'Damaged',
+            lines: [{ deliveryOrderLineId: second.phnLineId, quantity: '1' }],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({
+      status: 422,
+      code: 'serials_required',
+      message: 'Line 1: choose 1 serial numbers.',
+    });
+  });
+
 });
