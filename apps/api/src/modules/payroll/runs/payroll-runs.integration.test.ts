@@ -57,7 +57,6 @@ import { PayrollLockedCheck } from '../config/payroll-locked-check';
 import type { LockedRegister, LockedRegisterLine } from '../../payroll-inputs/payroll-inputs.port';
 import { PayrollInputsPort } from '../../payroll-inputs/payroll-inputs.port';
 import { PayrollCalculator } from './payroll-calculator';
-import { PayrollRunStatusService } from './payroll-run-status.service';
 import { PayrollRunsCaller, type PayrollRunsCallerInfo } from './payroll-runs.caller';
 import { PayrollRunsController } from './payroll-runs.controller';
 import { PayrollRunsModule } from './payroll-runs.module';
@@ -142,18 +141,18 @@ class FakeInputsPort {
     return register;
   }
 
-  async getLockedRegister(
+  getLockedRegister(
     _tx: unknown,
     scope: TxScope,
     periodStart: string,
     periodEnd: string,
   ): Promise<LockedRegister | null> {
     this.calls.push('getLockedRegister');
-    if (this.nullReturn) return null;
-    return this.byKey.get(this.key(scope, periodStart, periodEnd)) ?? null;
+    if (this.nullReturn) return Promise.resolve(null);
+    return Promise.resolve(this.byKey.get(this.key(scope, periodStart, periodEnd)) ?? null);
   }
 
-  async markConsumed(
+  markConsumed(
     tx: unknown,
     scope: TxScope,
     registerId: string,
@@ -165,9 +164,9 @@ class FakeInputsPort {
     if (register === undefined) throw new Error('fake inputs: register not found');
     if (register.consumedRefId === null) {
       register.consumedRefId = financeRefId;
-      return;
+      return Promise.resolve();
     }
-    if (register.consumedRefId === financeRefId) return;
+    if (register.consumedRefId === financeRefId) return Promise.resolve();
     throw new ConflictException({
       code: 'register_consumed',
       message: 'The payroll inputs of this month were already used by a locked run',
@@ -495,10 +494,6 @@ async function calcDirect(runId: string, scope = scopeA, actorUser: User = users
   );
 }
 
-function asActor(user: User) {
-  as(user);
-}
-
 async function createRunRequest(user: User, body: Record<string, unknown>, key = randomUUID()) {
   as(user);
   return request(baseUrl).post('/v1/payroll/runs').set('Idempotency-Key', key).send(body);
@@ -773,7 +768,7 @@ beforeAll(async () => {
   approvals = new ApprovalsService(db, audit, fakeNotify, directory, caller, () => now);
   runs = new PayrollRunsService(
     db,
-    caller as unknown as PayrollRunsCaller,
+    caller,
     audit,
     approvals,
     ledger,
@@ -1261,7 +1256,7 @@ describe('payroll runs (F30)', () => {
 
   it('I10 supersede before payout creates version 2', async () => {
     const before = await runRow(runMainId);
-    runs.setPaymentsReader({ paidCount: async () => 1 });
+    runs.setPaymentsReader({ paidCount: () => Promise.resolve(1) });
     let res = await postRun(usersA.finance1, `/v1/payroll/runs/${runMainId}/supersede`, {
       expectedVersion: before.version,
       reason: 'Correct the month',
@@ -1269,7 +1264,7 @@ describe('payroll runs (F30)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(409);
     expect(errorOf(res.body).code).toBe('payroll_run_paid');
 
-    runs.setPaymentsReader({ paidCount: async () => 0 });
+    runs.setPaymentsReader({ paidCount: () => Promise.resolve(0) });
     res = await postRun(usersA.finance1, `/v1/payroll/runs/${runMainId}/supersede`, {
       expectedVersion: before.version,
       reason: 'Correct the month',

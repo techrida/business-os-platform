@@ -80,7 +80,7 @@ export function payrollRunFailure(err: unknown, op: PayrollRunOp): PayrollRunFai
   }
   if (status === 409) {
     if (code !== undefined && WORDS[code] !== undefined) {
-      return { ...base, message: WORDS[code]!, definite };
+      return { ...base, message: WORDS[code], definite };
     }
     if (code === 'conflict') {
       return {
