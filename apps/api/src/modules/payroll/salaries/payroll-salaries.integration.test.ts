@@ -475,10 +475,9 @@ describe('access', () => {
       structures: await countRows('salary_structures', scopeA.tenantId),
       salaries: await countRows('employee_salaries', scopeA.tenantId),
     };
-    const body = {
-      name: 'Blocked Structure',
-      components: [],
-      expectedVersion: 1,
+    const structureBody = { name: 'Blocked Structure', components: [] };
+    const updateBody = { name: 'Blocked Structure', components: [], expectedVersion: 1 };
+    const changeBody = {
       effectiveFrom: '2026-11-01',
       structureId: id,
       amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
@@ -489,17 +488,17 @@ describe('access', () => {
       request(baseUrl)
         .post('/v1/payroll/structures')
         .set('Idempotency-Key', randomUUID())
-        .send(body),
+        .send(structureBody),
       request(baseUrl)
         .patch(`/v1/payroll/structures/${id}`)
         .set('Idempotency-Key', randomUUID())
-        .send(body),
+        .send(updateBody),
       request(baseUrl).get('/v1/payroll/employees'),
       request(baseUrl).get(`/v1/payroll/employees/${id}/salary`),
       request(baseUrl)
         .put(`/v1/payroll/employees/${id}/salary`)
         .set('Idempotency-Key', randomUUID())
-        .send(body),
+        .send(changeBody),
     ];
     for (const call of calls) {
       const res = await call;
@@ -517,15 +516,15 @@ describe('access', () => {
       request(baseUrl)
         .post('/v1/payroll/structures')
         .set('Idempotency-Key', randomUUID())
-        .send(body),
+        .send(structureBody),
       request(baseUrl)
         .patch(`/v1/payroll/structures/${id}`)
         .set('Idempotency-Key', randomUUID())
-        .send(body),
+        .send(updateBody),
       request(baseUrl)
         .put(`/v1/payroll/employees/${id}/salary`)
         .set('Idempotency-Key', randomUUID())
-        .send(body),
+        .send(changeBody),
     ];
     for (const call of writes) {
       const res = await call;
