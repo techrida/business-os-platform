@@ -298,11 +298,11 @@ test('run-dev.sh handles a repository path with spaces for compiled services', (
   const { root, dir, bin } = makeStubRepo('repo with spaces');
   try {
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
-    const api = spawnSync(
-      'bash',
-      [join(dir, 'infra/scripts/run-dev.sh'), '--compiled', 'api'],
-      { cwd: dir, env, encoding: 'utf8' },
-    );
+    const api = spawnSync('bash', [join(dir, 'infra/scripts/run-dev.sh'), '--compiled', 'api'], {
+      cwd: dir,
+      env,
+      encoding: 'utf8',
+    });
     assert.equal(api.status, 0, api.stderr);
   } finally {
     rmSync(root, { recursive: true, force: true });
