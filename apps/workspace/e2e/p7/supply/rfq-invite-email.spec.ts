@@ -5,6 +5,7 @@
 import { expect, test } from '@playwright/test';
 
 import { fillDateField } from '../../helpers/date-fields';
+import { pickFromCombobox } from '../../helpers/fixture-flow';
 import { signInAs, type Signed } from '../../helpers/memo-flow';
 
 const PR_ID = process.env.BOS_E2E_S02_RFQ_PR_ID ?? '';
@@ -25,10 +26,7 @@ test("an invited vendor's email shows on the Email delivery page", async ({ brow
         PR_ID,
       );
       await fillDateField(page, 'Quotation deadline', '2030-01-15', '17:00');
-      await page
-        .getByRole('group', { name: /Invited vendors/ })
-        .getByRole('checkbox', { name: 'Dev Vendor Co', exact: true })
-        .check();
+      await pickFromCombobox(page, 'Add a vendor', 'Dev Vendor', 'Dev Vendor Co');
       await page.getByRole('button', { name: 'Open RFQ' }).click();
       await expect(page).toHaveURL(/\/procurement\/rfqs\/[0-9a-f-]{36}\?created=1/);
     });
