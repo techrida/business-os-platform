@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import type {
+  AccessScope,
   AttendanceDayDetailDto,
   AttendanceDayDto,
   AttendanceExceptionDto,
+  Permission,
 } from '@bos/contracts';
+import { kathmanduDateString } from '@bos/locale';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { PeopleViewer } from '@/lib/people-hubs';
+import type { Session } from '@/lib/session';
 import { mountForm } from '@/test/form-interactions';
 
 const mocks = vi.hoisted(() => ({
@@ -21,10 +26,17 @@ import { TeamAttendanceTable } from './team-attendance-table';
 import { AttendanceRegister } from './attendance-register';
 import { DayDetail } from './day-detail';
 import { ExceptionList } from './exception-list';
+import { EmployeeAttendanceTab } from './employee-attendance-tab';
 
 const E1 = '11111111-1111-4111-8111-111111111111';
 const E2 = '22222222-2222-4222-8222-222222222222';
 const D1 = '33333333-3333-4333-8333-333333333333';
+const session = {} as Session;
+const viewer: PeopleViewer = {
+  grants: new Map<Permission, AccessScope>([['attendance.read', 'all']]),
+  employeeId: null,
+  directReportCount: 0,
+};
 
 function employee(id = E1, employeeNo = 'E-001', displayName = 'Asha Karki') {
   return { id, employeeNo, displayName, userId: null };
@@ -264,6 +276,41 @@ describe('attendance view components', () => {
       const empty = await mountForm(<ExceptionList exceptions={[]} />);
       expect(empty.container.textContent).toContain('No exceptions this month');
       await empty.unmount();
+    });
+  });
+
+  describe('G7 the employee record tab shows this month', () => {
+    it('loads this employee month without navigation and reports a section failure', async () => {
+      mocks.grantScope.mockReturnValue('all');
+      const month = monthChoice(undefined, kathmanduDateString(new Date()));
+      mocks.listAttendanceDays.mockResolvedValue({
+        items: [dayDto({ workDate: month.start })],
+        total: 1,
+      });
+      const node = await EmployeeAttendanceTab({ session, viewer, employeeId: E1 });
+      const view = await mountForm(node);
+      expect(mocks.listAttendanceDays).toHaveBeenCalledWith(session, {
+        employeeId: E1,
+        from: month.start,
+        to: month.end,
+        limit: 100,
+      });
+      const presentLink = [...view.container.querySelectorAll('a')].find(
+        (link) => link.textContent?.trim() === 'Present',
+      );
+      expect(presentLink?.getAttribute('href')).toBe(
+        `/attendance/days/${E1}/${month.start}?from=admin`,
+      );
+      expect(view.container.textContent).not.toContain('Previous month');
+      await view.unmount();
+
+      mocks.listAttendanceDays.mockRejectedValueOnce({ status: 403 });
+      const failed = await EmployeeAttendanceTab({ session, viewer, employeeId: E1 });
+      const failureView = await mountForm(failed);
+      expect(failureView.container.textContent).toContain(
+        "You don't have permission to view attendance.",
+      );
+      await failureView.unmount();
     });
   });
 });
