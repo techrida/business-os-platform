@@ -8,6 +8,8 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join as joinPath, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -66,6 +68,7 @@ let appPool: Pool;
 let ctx: CrossTenantContext;
 let routes: RouteInfo[];
 let builders: { file: string; builder: CrossTenantBuilder }[];
+let filesRoot = '';
 let bearerA: string;
 let bearerB: string;
 let portalBearerA: string;
@@ -277,6 +280,10 @@ beforeAll(async () => {
     return found;
   };
 
+  // The files root of this e2e run is a fresh temp directory, set before startApp so Config reads it.
+  filesRoot = await mkdtemp(joinPath(tmpdir(), 'bos-e2e-cross-tenant-'));
+  process.env.FILES_ROOT = filesRoot;
+
   ctx = {
     ownerPool,
     tenantA: a,
@@ -285,6 +292,7 @@ beforeAll(async () => {
     userB,
     portalA: { ...portalUserA, ...partyA },
     portalB: { ...portalUserB, ...partyB },
+    filesRoot,
   };
 
   // DiscoveryService lives in DiscoveryModule, which AppModule does not import: wrap it.
@@ -335,6 +343,7 @@ afterAll(async () => {
   await t?.close();
   await appPool?.end();
   await ownerPool?.end();
+  if (filesRoot !== '') await rm(filesRoot, { recursive: true, force: true });
 });
 
 interface Mismatch {
