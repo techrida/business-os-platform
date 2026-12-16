@@ -20,8 +20,10 @@ import { fileURLToPath } from 'node:url';
 const SCRIPTS_DIR = dirname(fileURLToPath(import.meta.url));
 const COPY_SCRIPTS = ['lib.sh', 'build-devtools.sh', 'run-dev.sh', 'build-prod.sh'];
 
-function makeStubRepo() {
-  const dir = mkdtempSync(join(tmpdir(), 'bos-dev-scripts-'));
+function makeStubRepo(subdir = '') {
+  const root = mkdtempSync(join(tmpdir(), 'bos-dev-scripts-'));
+  const dir = subdir ? join(root, subdir) : root;
+  if (subdir) mkdirSync(dir, { recursive: true });
   const bin = join(dir, 'bin');
   const log = join(dir, 'calls.log');
   mkdirSync(bin, { recursive: true });
@@ -123,7 +125,7 @@ exit 0
     writeFileSync(join(bin, noop), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
   }
 
-  return { dir, bin, log };
+  return { root, dir, bin, log };
 }
 
 test('help and invalid option handling on all three scripts', () => {
@@ -289,5 +291,20 @@ test('lib.sh bos_load_service_env isolates zitadel-api.env to api and worker onl
     assert.equal(check('portal').stdout, 'TOK=|SEC=portal-sec|SCAN=off');
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run-dev.sh handles a repository path with spaces for compiled services', () => {
+  const { root, dir, bin } = makeStubRepo('repo with spaces');
+  try {
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    const api = spawnSync('bash', [join(dir, 'infra/scripts/run-dev.sh'), '--compiled', 'api'], {
+      cwd: dir,
+      env,
+      encoding: 'utf8',
+    });
+    assert.equal(api.status, 0, api.stderr);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
