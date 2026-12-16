@@ -31,12 +31,7 @@ export const PLATFORM_SETUP_STEPS: readonly SetupStep[] = [
       const rows = await tx
         .selectDistinct({ currency: fxRates.currency })
         .from(fxRates)
-        .where(
-          and(
-            eq(fxRates.tenantId, scope.tenantId),
-            inArray(fxRates.currency, foreign as ('INR' | 'USD')[]),
-          ),
-        );
+        .where(and(eq(fxRates.tenantId, scope.tenantId), inArray(fxRates.currency, foreign)));
       return foreign.every((c) => rows.some((r) => r.currency === c));
     },
   },
