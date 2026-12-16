@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { INVENTORY_REPORT_NAMES } from '@bos/contracts';
 
-import { INVENTORY_GROUP, INVENTORY_REPORTS, reportMeta } from './inventory-report.rules';
+import {
+  INVENTORY_GROUP,
+  INVENTORY_REPORTS,
+  onlyVisible,
+  reportMeta,
+  visibleColumns,
+} from './inventory-report.rules';
 
 describe('inventory report rules (P7 S37)', () => {
   it('lists nine reports with the catalogue titles', () => {
@@ -50,5 +56,30 @@ describe('inventory report rules (P7 S37)', () => {
     ]);
     expect(INVENTORY_GROUP).toEqual({ key: 'inventory', heading: 'Inventory', order: 50 });
     expect(reportMeta('valuation')).toEqual(INVENTORY_REPORTS[0]);
+  });
+
+  it.each([
+    ['valuation', ['valueNpr']],
+    ['returns', ['valueNpr', 'billedNpr', 'unbilledNpr']],
+  ] as const)('hides cost columns without the grant for %s', (name, costKeys) => {
+    const meta = INVENTORY_REPORTS.find((report) => report.name === name)!;
+    const hidden = visibleColumns(meta, false);
+    const shown = visibleColumns(meta, true);
+    const hiddenCostKeys: readonly string[] = costKeys;
+    expect(hidden.some((column) => hiddenCostKeys.includes(column.key))).toBe(false);
+    expect(shown.map((column) => column.key)).toEqual(meta.columns.map((column) => column.key));
+  });
+
+  it('keeps hrefs for visible links and removes hidden keys', () => {
+    const valuation = INVENTORY_REPORTS.find((report) => report.name === 'valuation')!;
+    const columns = visibleColumns(valuation, false);
+    const rows = onlyVisible(
+      [{ item: 'CAB', itemHref: '/inventory/items/cab', valueNpr: '100.00', leaked: 'secret' }],
+      columns,
+    );
+
+    expect(rows[0]).toMatchObject({ item: 'CAB', itemHref: '/inventory/items/cab' });
+    expect(rows[0]).not.toHaveProperty('valueNpr');
+    expect(rows[0]).not.toHaveProperty('leaked');
   });
 });
