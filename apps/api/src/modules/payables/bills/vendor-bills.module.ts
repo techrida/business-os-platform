@@ -3,6 +3,7 @@
 // bill through LedgerService (the payable open item and vendor_bill_posted), so LedgerModule is imported. onDecided
 // runs only from ApprovalsService.act (an API route), so the worker never needs the subjects. CompanyAccountsModule
 // gives the lookup that checks each line's expense account (round 5, unit P1).
+// StockMatchModule (P7 S27) matches stock lines at approval and void.
 import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../../platform/audit/audit.module';
@@ -23,6 +24,8 @@ import { VendorBillsCaller } from './vendor-bills.caller';
 import { VendorBillsController } from './vendor-bills.controller';
 import { VendorBillsService } from './vendor-bills.service';
 import { VendorCreditNotesService } from './vendor-credit-notes.service';
+import { StockMatchModule } from './stock-match/stock-match.module';
+import { StockMatchService } from './stock-match/stock-match.service';
 import { VendorOrdersController } from './vendor-orders.controller';
 import { VendorOrdersService } from './vendor-orders.service';
 
@@ -34,6 +37,7 @@ import { VendorOrdersService } from './vendor-orders.service';
     DocumentsModule,
     LedgerModule,
     SettingsModule,
+    StockMatchModule,
   ],
   controllers: [VendorBillsController, BillDocumentsController, VendorOrdersController],
   providers: [
@@ -53,13 +57,14 @@ export class VendorBillsModule implements OnModuleInit {
     @Inject(DB) private readonly db: Db,
     private readonly documents: DocumentsService,
     private readonly creditNotes: VendorCreditNotesService,
+    private readonly stockMatch: StockMatchService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
   onModuleInit(): void {
     this.documents.registerOwner(billDocumentOwnerPolicy(this.db));
     this.approvals.registerSubject(
-      new VendorBillSubject(this.audit, () => new Date(), this.ledger, this.creditNotes),
+      new VendorBillSubject(this.audit, () => new Date(), this.ledger, this.creditNotes, this.stockMatch),
     );
     this.approvals.registerSubject(new MatchExceptionSubject(this.audit));
   }

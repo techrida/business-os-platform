@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { AuditService } from '../../../../platform/audit/audit.service';
+import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Actor, DbTransaction, TxScope } from '../../../../platform/db/tx';
 import { GlStockValuationService } from '../../../gl/stock-valuation/gl-stock-valuation.service';
 import type { StockValuationSource } from '../../../gl/stock-valuation/stock-valuation.source';
-import type { StockAdjustmentsService } from '../../../inventory/adjustments/stock-adjustments.service';
+import { StockAdjustmentsService } from '../../../inventory/adjustments/stock-adjustments.service';
 import { STOCK_POSTING_PORT, type StockPostingPort } from '../../../inventory/ports/stock-posting.port';
-import type { StockLedgerService } from '../../../inventory/stock/stock-ledger.service';
+import { StockLedgerService } from '../../../inventory/stock/stock-ledger.service';
 import { stockLineIdsOf } from './stock-match-valuation.source';
 
 @Injectable()
