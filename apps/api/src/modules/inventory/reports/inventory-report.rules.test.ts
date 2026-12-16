@@ -7,6 +7,7 @@ import {
   INVENTORY_REPORTS,
   allocateValue,
   onlyVisible,
+  reportCsv,
   reportMeta,
   visibleColumns,
 } from './inventory-report.rules';
@@ -98,5 +99,14 @@ describe('inventory report rules (P7 S37)', () => {
     expected,
   }) => {
     expect(allocateValue(value, quantities)).toEqual(expected);
+  });
+
+  it('CSV guards formulas and uses labels', () => {
+    expect(
+      reportCsv([{ key: 'a', label: 'Vendor', kind: 'text' }], [
+        { a: '=SUM(1)' },
+        { a: null },
+      ]),
+    ).toBe('\uFEFF"Vendor"\r\n"\'=SUM(1)"\r\n""\r\n');
   });
 });
