@@ -40,10 +40,7 @@ export class ServerErrorWatch {
     }
     while (this.times.length > ERROR_WINDOW_MAX) this.times.shift();
     if (this.times.length <= ERROR_RATE_THRESHOLD) return;
-    if (
-      this.lastBurstAtMs !== null &&
-      nowMs - this.lastBurstAtMs < ERROR_BURST_COOLDOWN_MS
-    ) {
+    if (this.lastBurstAtMs !== null && nowMs - this.lastBurstAtMs < ERROR_BURST_COOLDOWN_MS) {
       return;
     }
     this.lastBurstAtMs = nowMs;

@@ -10,10 +10,7 @@ const actor = { kind: 'system' as const, id: 'system:errors', correlationId: 'co
 function tenantRunner() {
   return {
     forEachTenant: vi.fn(
-      async (
-        _job: string,
-        fn: (scope: typeof scopeA, actor: typeof actor) => Promise<void>,
-      ) => {
+      async (_job: string, fn: (scope: typeof scopeA, actor: typeof actor) => Promise<void>) => {
         await fn(scopeA, actor);
         await fn(scopeB, actor);
         return { tenants: 2, failed: [] };
@@ -38,13 +35,15 @@ describe('ServerErrorAlerter', () => {
     expect(tenants.forEachTenant).toHaveBeenCalledWith('errors', expect.any(Function));
     expect(alerts.raise).toHaveBeenNthCalledWith(1, scopeA, {
       rule: 'errors.rate',
-      message: '6 server errors (HTTP 500 and above) in the last 5 minutes. Last route: /v1/invoices/:id.',
+      message:
+        '6 server errors (HTTP 500 and above) in the last 5 minutes. Last route: /v1/invoices/:id.',
       dedupeKey: 'errors.rate:1',
       correlationId: 'corr-x-0006',
     });
     expect(alerts.raise).toHaveBeenNthCalledWith(2, scopeB, {
       rule: 'errors.rate',
-      message: '6 server errors (HTTP 500 and above) in the last 5 minutes. Last route: /v1/invoices/:id.',
+      message:
+        '6 server errors (HTTP 500 and above) in the last 5 minutes. Last route: /v1/invoices/:id.',
       dedupeKey: 'errors.rate:1',
       correlationId: 'corr-x-0006',
     });

@@ -356,7 +356,9 @@ describe('HTTP latency middleware (real Nest app)', () => {
     const started = await start();
     expect(started.watch).toBeDefined();
     const record = vi.spyOn(started.watch as ServerErrorWatch, 'record');
-    await request(started.app.getHttpServer() as Server).get('/boom/555').expect(500);
+    await request(started.app.getHttpServer() as Server)
+      .get('/boom/555')
+      .expect(500);
     const text = await started.metrics.render();
     expect(text).toContain('http_server_errors_total{route="/boom/:id"} 1');
     expect(text).not.toContain('/boom/555');

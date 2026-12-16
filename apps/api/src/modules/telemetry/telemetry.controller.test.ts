@@ -151,9 +151,9 @@ describe('TelemetryController.pageError', () => {
 
   it('refuses a body over 1024 bytes', () => {
     expect(() => controller.pageError('1025', good)).toThrow(PayloadTooLargeException);
-    expect(() => controller.pageError(undefined, { ...good, route: '/' + 'a'.repeat(1100) })).toThrow(
-      PayloadTooLargeException,
-    );
+    expect(() =>
+      controller.pageError(undefined, { ...good, route: '/' + 'a'.repeat(1100) }),
+    ).toThrow(PayloadTooLargeException);
     expect(countPageError).not.toHaveBeenCalled();
   });
 

@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  ERROR_BURST_COOLDOWN_MS,
-  ERROR_RATE_WINDOW_MS,
-  ServerErrorWatch,
-} from './server-errors';
+import { ERROR_BURST_COOLDOWN_MS, ERROR_RATE_WINDOW_MS, ServerErrorWatch } from './server-errors';
 
 describe('ServerErrorWatch', () => {
   it('five errors in five minutes are not a burst, the sixth is', () => {
