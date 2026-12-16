@@ -1,0 +1,116 @@
+.form {
+  display: grid;
+  gap: 20px;
+  width: min(100%, 720px);
+}
+
+.intro {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 420px);
+}
+
+.field > label,
+.fileLabel {
+  color: var(--text-primary);
+  font-size: var(--font-size-body-small);
+  font-weight: 600;
+}
+
+.dropZone {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--surface-subtle);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.dropZone[data-dragging] {
+  border-color: var(--action-primary);
+  background: var(--action-primary-subtle);
+}
+
+.fileLabel {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.fileInput {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.fileInput::file-selector-button {
+  min-height: 40px;
+  margin-right: 12px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-default);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fileInput::file-selector-button:hover {
+  border-color: var(--control-border-hover);
+  background: var(--surface-muted);
+}
+
+.fileInput:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.templateRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.uploadStatus {
+  min-height: 20px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.submit {
+  display: flex;
+  justify-content: flex-start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropZone {
+    transition: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .dropZone {
+    padding: 16px;
+  }
+
+  .submit > button {
+    width: 100%;
+  }
+}
