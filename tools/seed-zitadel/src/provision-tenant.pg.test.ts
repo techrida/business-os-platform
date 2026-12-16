@@ -320,7 +320,7 @@ describe('provisionTenant against Postgres', () => {
     expect(zitadelOrgB).toBeTruthy();
   });
 
-  it('the first tenant\u2019s kernel and the new tenant\u2019s kernel match', async () => {
+  it('the first tenant\'s kernel and the new tenant\'s kernel match', async () => {
     const defaultEntity = await owner.query<{ code: string }>(
       'SELECT code FROM app.organizations WHERE tenant_id = $1 AND is_default',
       [tenantB],
@@ -356,5 +356,30 @@ describe('provisionTenant against Postgres', () => {
     const codesB = await taxCodes(tenantB);
     expect(codesB.length).toBeGreaterThan(0);
     expect(codesB).toEqual(await taxCodes(tenantA.tenantId));
+  }, TEST_TIMEOUT);
+
+  it('the new tenant passes the isolation check and is audited once', async () => {
+    expect(await store.smoke(tenantB)).toEqual([]);
+    const events = await owner.query<{ action: string; actor_kind: string; actor_id: string }>(
+      `SELECT action, actor_kind, actor_id FROM audit.audit_events WHERE tenant_id = $1 AND action = 'tenant.provisioned'`,
+      [tenantB],
+    );
+    expect(events.rows).toHaveLength(1);
+    expect(events.rows[0]).toMatchObject({
+      action: 'tenant.provisioned',
+      actor_kind: 'system',
+      actor_id: 'system:provision-tenant',
+    });
+    const auditCount = async (): Promise<number> => {
+      const result = await owner.query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM audit.audit_events WHERE tenant_id = $1',
+        [tenantB],
+      );
+      return result.rows[0]?.n ?? 0;
+    };
+    const before = await auditCount();
+    const second = await provisionTenant(deps, input);
+    expect(second.ran).toEqual([]);
+    expect(await auditCount()).toBe(before);
   }, TEST_TIMEOUT);
 });
