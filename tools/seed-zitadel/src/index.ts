@@ -613,10 +613,35 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
   const personasText = await files.read('personas.json');
   const passwords = passwordsFromFile(personasText);
   const storedTotp = totpSecretsFromFile(personasText);
+  const tenantOrgKeys = new Set((deps.demo?.tenantOrgs ?? []).map((t) => t.key));
+  let tenantsReady = true;
+  if (deps.demo) {
+    tenantsReady = await deps.demo.provisionTenants({
+      api,
+      projectId,
+      staffZitadelOrgId: staffOrgId,
+      passwords,
+      correlationId,
+    });
+    if (tenantsReady) {
+      for (const t of deps.demo.tenantOrgs) {
+        const id = await api.findOrgByName(t.orgName);
+        if (!id) {
+          throw new Error('demo seed: provisioning did not create the org "' + t.orgName + '"');
+        }
+        allOrgIds[t.key] = id;
+      }
+    }
+  }
   const entries: PersonaEntry[] = [];
   const personaState = new Map<string, PersonaState>();
   // Demo people come after the 22, never sorted in: the file must render byte for byte the same on a re-run.
-  const seedPersonas: readonly PersonaSpec[] = [...PERSONAS, ...(deps.demo?.personas ?? [])];
+  const seedPersonas: readonly PersonaSpec[] = [
+    ...PERSONAS,
+    ...(deps.demo?.personas ?? []).filter(
+      (p) => tenantsReady || p.demoOrg === undefined || !tenantOrgKeys.has(p.demoOrg),
+    ),
+  ];
   for (const persona of seedPersonas) {
     const orgId = orgIdOf(personaOrgKey(persona));
     const username = personaUsername(persona.key);
@@ -995,7 +1020,7 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
     const people: (DevPersona & { role: string })[] = [];
     for (const persona of deps.demo.personas) {
       const state = personaState.get(persona.key);
-      if (persona.orgKind !== 'staff' || !state) continue;
+      if (persona.orgKind !== 'staff' || persona.demoOrg !== undefined || !state) continue;
       people.push({
         personaKey: persona.key,
         zitadelUserId: state.userId,
@@ -1004,7 +1029,52 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
         role: persona.role,
       });
     }
-    await deps.demo.seed(orgIds.staff, correlationId, people, '');
+    const storedSecret = parseEnv(await files.read('demo-api-client.env'))[
+      'DEMO_API_CLIENT_SECRET'
+    ];
+    let apiClientUser = await api.findUser(staffOrgId, deps.demo.apiClient.username);
+    if (!apiClientUser) {
+      apiClientUser = await api.createMachineUser({ ...deps.demo.apiClient, orgId: staffOrgId });
+      changed('created machine user ' + deps.demo.apiClient.username);
+    }
+    let clientSecret: string;
+    if (storedSecret && apiClientUser.hasSecret) clientSecret = storedSecret;
+    else {
+      clientSecret = await api.addSecret(apiClientUser.id);
+      changed('generated client secret for the demo API client');
+    }
+    if (
+      await files.write(
+        'demo-api-client.env',
+        renderEnv({
+          DEMO_API_CLIENT_ID: deps.demo.apiClient.username,
+          DEMO_API_CLIENT_SECRET: clientSecret,
+        }),
+      )
+    ) {
+      changed('wrote .dev/demo-api-client.env');
+    }
+    await deps.demo.seed(orgIds.staff, correlationId, people, apiClientUser.id);
+    const founders: {
+      zitadelOrgId: string;
+      zitadelUserId: string;
+      email: string;
+      displayName: string;
+      role: string;
+    }[] = [];
+    for (const persona of deps.demo.personas) {
+      if (!persona.demoOrg || !tenantOrgKeys.has(persona.demoOrg)) continue;
+      const state = personaState.get(persona.key);
+      if (!state) continue;
+      founders.push({
+        zitadelOrgId: orgIdOf(persona.demoOrg),
+        zitadelUserId: state.userId,
+        email: personaUsername(persona.key),
+        displayName: persona.givenName + ' ' + persona.familyName,
+        role: persona.role,
+      });
+    }
+    await deps.demo.seedTenants(correlationId, founders);
     log('demo seed: done');
   }
 
@@ -1515,22 +1585,29 @@ export async function main(): Promise<void> {
   if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
 
   const api = new ZitadelClient({ transport: createFetchTransport(apiBase, pat), baseUrl: issuer });
+  const seedDeps: SeedDeps = {
+    api,
+    files: new DevDir(dirname(personasFile)),
+    store: PgTenancyStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
+    log: (line) => console.log(line),
+    issuer,
+    workspaceUrl,
+    ...(portalUrl ? { portalUrl } : {}),
+    webhookUrl: process.env['ZITADEL_WEBHOOK_URL'] ?? DEFAULT_WEBHOOK_URL,
+    adminUsername: process.env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME,
+    perfStaff,
+    perfPlatform: process.env['BOS_PERF_PLATFORM'] === '1',
+    configureDevMailpit: process.env['BOS_SEED_DEV_MAILPIT'] === 'true',
+    ...(demo ? { demo } : {}),
+  };
   try {
-    const result = await runSeed({
-      api,
-      files: new DevDir(dirname(personasFile)),
-      store: PgTenancyStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
-      log: (line) => console.log(line),
-      issuer,
-      workspaceUrl,
-      ...(portalUrl ? { portalUrl } : {}),
-      webhookUrl: process.env['ZITADEL_WEBHOOK_URL'] ?? DEFAULT_WEBHOOK_URL,
-      adminUsername: process.env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME,
-      perfStaff,
-      perfPlatform: process.env['BOS_PERF_PLATFORM'] === '1',
-      configureDevMailpit: process.env['BOS_SEED_DEV_MAILPIT'] === 'true',
-      ...(demo ? { demo } : {}),
-    });
+    let result = await runSeed(seedDeps);
+    if (demo?.tenantsDeferred()) {
+      console.log(
+        'demo seed: the first company was new; running once more to add the second tenant',
+      );
+      result = await runSeed(seedDeps);
+    }
     console.log(
       result.changes.length === 0 ? 'no changes' : `done: ${result.changes.length} change(s)`,
     );

@@ -1,15 +1,19 @@
 // The demo seed's entry (P7, X-U08). `main` in ../index.ts loads this file with a dynamic import only when
 // BOS_DEMO_SEED=1, so the production bootstrap never loads it.
+import { dirname } from 'node:path';
+
 import pg from 'pg';
 
 import { setSeedActor, type DevPersona } from '../db-seed.js';
 import type { DemoSeedHook } from '../index.js';
+import { generatePassword } from '../personas.js';
 import { seedDemoCommercial } from './commercial.js';
 import type { DemoSeedContext } from './context.js';
 import { seedDemoFinance } from './finance.js';
 import { seedDemoPeople } from './people.js';
-import { DEMO_ORGS, DEMO_PERSONAS } from './personas.js';
-import { seedDemoPlatform } from './platform.js';
+import { DEMO_API_CLIENT, DEMO_ORGS, DEMO_PERSONAS, DEMO_TENANT_ORGS } from './personas.js';
+import { seedDemoApiClient, seedDemoPlatform } from './platform.js';
+import { provisionSecondTenant, seedSecondTenantRows } from './second-tenant.js';
 import { seedDemoSupply } from './supply.js';
 
 export interface DemoStaffPerson extends DevPersona {
@@ -118,19 +122,48 @@ export async function demoSeedContext(
 export function demoSeedHook(connectionString: string): Promise<DemoSeedHook> {
   assertDemoSeedAllowed(process.env);
   const pool = new pg.Pool({ connectionString, max: 2 });
+  let deferred = false;
   return Promise.resolve({
     orgs: DEMO_ORGS,
     personas: DEMO_PERSONAS,
-    tenantOrgs: [],
-    provisionTenants: async () => {
-      throw new Error('not implemented');
+    tenantOrgs: DEMO_TENANT_ORGS,
+    provisionTenants: async (input) => {
+      const staff = await pool.query(
+        "SELECT 1 FROM app.idp_orgs WHERE zitadel_org_id = $1 AND kind = 'staff'",
+        [input.staffZitadelOrgId],
+      );
+      if ((staff.rowCount ?? 0) === 0) {
+        deferred = true;
+        return false;
+      }
+      deferred = false;
+      let password = input.passwords.get('founder2');
+      if (!password) {
+        password = generatePassword();
+        input.passwords.set('founder2', password);
+      }
+      await provisionSecondTenant({
+        api: input.api,
+        projectId: input.projectId,
+        devDir: dirname(process.env['BOS_DEV_PERSONAS_FILE'] ?? '.dev/personas.json'),
+        founderPassword: password,
+        correlationId: input.correlationId,
+      });
+      return true;
     },
-    tenantsDeferred: () => false,
-    apiClient: { username: '', name: '', description: '' },
-    seed: async (staffOrg, correlationId, people, _apiClientZitadelUserId) =>
-      runDemoSeed(await demoSeedContext(pool, staffOrg, correlationId, people)),
-    seedTenants: async () => {
-      throw new Error('not implemented');
+    tenantsDeferred: () => deferred,
+    apiClient: {
+      username: DEMO_API_CLIENT.username,
+      name: DEMO_API_CLIENT.name,
+      description: DEMO_API_CLIENT.description,
+    },
+    seed: async (staffOrg, correlationId, people, apiClientZitadelUserId) => {
+      const ctx = await demoSeedContext(pool, staffOrg, correlationId, people);
+      await runDemoSeed(ctx);
+      await seedDemoApiClient(ctx, apiClientZitadelUserId);
+    },
+    seedTenants: async (correlationId, founders) => {
+      for (const f of founders) await seedSecondTenantRows(pool, correlationId, f);
     },
     close: () => pool.end(),
   });

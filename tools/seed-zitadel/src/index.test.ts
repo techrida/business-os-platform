@@ -94,6 +94,7 @@ function base32(bytes: Buffer): string {
 class FakeZitadel implements SeedApi {
   mutations = 0;
   secretsIssued = 0;
+  readonly secretRequests: string[] = [];
   passwordResets = 0;
   /** Ordered P1 calls (`name:userId`), so tests can check that forceMfa comes last. */
   readonly calls: string[] = [];
@@ -395,6 +396,7 @@ class FakeZitadel implements SeedApi {
   addSecret(userId: string): Promise<string> {
     this.mutate();
     this.secretsIssued += 1;
+    this.secretRequests.push(userId);
     const user = this.users.get(userId);
     if (user) user.hasSecret = true;
     return Promise.resolve(`secret-${this.secretsIssued}`);
@@ -1706,7 +1708,7 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     expect(second.changes).toEqual([]);
     const machineId = api.userIdOf(DEMO_API_CLIENT.username);
     expect(api.orgIdOfUser(DEMO_API_CLIENT.username)).toBe(api.staffOrgId);
-    expect(api.secretsIssued).toBe(1);
+    expect(api.secretRequests.filter((id) => id === machineId)).toHaveLength(1);
     const env = parseEnv(files.data.get('demo-api-client.env') ?? '');
     expect(env['DEMO_API_CLIENT_ID']).toBe(DEMO_API_CLIENT.username);
     expect(hook.seed.mock.calls[0]?.[3]).toBe(machineId);
