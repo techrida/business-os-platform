@@ -56,8 +56,8 @@ export async function seedDemoApiClient(
     );
     const userId: string | undefined = user.rows[0]?.id;
     if (!userId) throw new Error('demo seed: no app.users row for API client user');
-    const founderId = ctx.users.get('founder');
-    if (!founderId) throw new Error('demo seed: no founder persona');
+    const createdBy = ctx.users.get('founder') ?? ctx.users.get('procurement');
+    if (!createdBy) throw new Error('demo seed: no staff user to record as API client creator');
     const clientInsert = await client.query(
       `INSERT INTO app.api_clients (id, tenant_id, organization_id, user_id, name, permission_keys, created_by)
        VALUES ($1, $2, $3, $4, $5, $6::text[], $7)
@@ -69,7 +69,7 @@ export async function seedDemoApiClient(
         userId,
         DEMO_API_CLIENT.name,
         [...DEMO_API_CLIENT.permissionKeys],
-        founderId,
+        createdBy,
       ],
     );
     written += clientInsert.rowCount ?? 0;
