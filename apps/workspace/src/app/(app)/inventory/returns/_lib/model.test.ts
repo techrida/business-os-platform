@@ -39,9 +39,7 @@ describe('return page helpers', () => {
     expect(sorted(Object.keys(CUSTOMER_RETURN_STATUS_LABEL))).toEqual(
       sorted(CUSTOMER_RETURN_STATUSES),
     );
-    expect(sorted(Object.keys(VENDOR_RETURN_STATUS_LABEL))).toEqual(
-      sorted(VENDOR_RETURN_STATUSES),
-    );
+    expect(sorted(Object.keys(VENDOR_RETURN_STATUS_LABEL))).toEqual(sorted(VENDOR_RETURN_STATUSES));
     expect(sorted(Object.keys(DISPOSITION_LABEL))).toEqual(sorted(STOCK_RETURN_DISPOSITIONS));
     expect(returnHeading({ number: null })).toBe('Draft return');
     expect(returnHeading({ number: 'RMA-2083-00001' })).toBe('Return RMA-2083-00001');
