@@ -29,6 +29,8 @@ import {
 import { AttendanceDaysService } from './modules/attendance/days/attendance-days.service';
 import { AttendanceImportsService } from './modules/attendance/imports.service';
 import { AttendanceCoreModule } from './modules/attendance/attendance.core.module';
+import { AttendanceCorrectionsService } from './modules/attendance/corrections/corrections.service';
+import { AttendancePeriodsService } from './modules/attendance/periods/periods.service';
 import { CheckinPhotoOwnerPolicy } from './modules/attendance/checkins/checkin-photo.policy';
 import {
   CheckinLocationRetentionHandler,
@@ -191,6 +193,10 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(AttendanceDaysService, { strict: false })).toBeInstanceOf(
       AttendanceDaysService,
     );
+    expect(moduleRef.get(AttendancePeriodsService, { strict: false })).toBeInstanceOf(
+      AttendancePeriodsService,
+    );
+    expect(() => moduleRef.get(AttendanceCorrectionsService, { strict: false })).toThrow();
     expect(ATTENDANCE_CALC_EVERY_MS).toBe(900_000);
   });
 
