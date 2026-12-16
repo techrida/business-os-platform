@@ -4,14 +4,15 @@
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
+import { PayrollRunStatusService } from '../payroll/runs/payroll-run-status.service';
 import { PayrollInputsPort } from './payroll-inputs.port';
-import { LockedByDefaultRunStatus, PAYROLL_RUN_STATUS_PORT } from './payroll-run-status.port';
+import { PAYROLL_RUN_STATUS_PORT } from './payroll-run-status.port';
 
 @Module({
   imports: [AuditModule],
   providers: [
     PayrollInputsPort,
-    { provide: PAYROLL_RUN_STATUS_PORT, useClass: LockedByDefaultRunStatus },
+    { provide: PAYROLL_RUN_STATUS_PORT, useClass: PayrollRunStatusService },
   ],
   exports: [PayrollInputsPort, PAYROLL_RUN_STATUS_PORT],
 })

@@ -41,4 +41,10 @@ describe('APPROVAL_FACTS', () => {
   it('the response schema accepts the whole list', () => {
     expect(ApprovalFactsResponseSchema.safeParse({ facts: APPROVAL_FACTS }).success).toBe(true);
   });
+
+  it('AF1 payroll run facts are action and kind', () => {
+    const facts = APPROVAL_FACTS.payroll_run ?? [];
+    expect(facts.map((fact) => fact.key)).toEqual(['action', 'kind']);
+    for (const fact of facts) expect(fact.kind).toBe('choice');
+  });
 });
