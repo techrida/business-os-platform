@@ -388,4 +388,47 @@ describe('provisionTenant against Postgres', () => {
     const problems = await leaking.smoke(tenantB);
     expect(problems.some((problem) => problem.includes('rows of another tenant'))).toBe(true);
   }, TEST_TIMEOUT);
+
+  it('a failure inside the kernel step leaves no half-seeded tenant', async () => {
+    const api = fakeApi();
+    const localState = memoryState();
+    const localInput: ProvisionInput = {
+      name: 'Pg Three',
+      adminEmail: 'owner3@pg.test',
+      adminGivenName: 'Owner',
+      adminFamilyName: 'Admin',
+    };
+    const localDeps: ProvisionDeps = {
+      api,
+      store,
+      state: localState,
+      projectId: 'p1',
+      loginOrigin: 'https://auth.example.com',
+      correlationId: `pg-test-${randomUUID()}`,
+      log: () => {},
+      beforeStep: (step) => {
+        if (step === 'number_series') throw new Error('forced');
+      },
+    };
+    let error: unknown;
+    try {
+      await provisionTenant(localDeps, localInput);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ProvisionStepError);
+    const tenantC = localState.current()?.tenantId;
+    if (!tenantC) throw new Error('the failed run did not record a tenant id');
+    const afterFailure = await kernelCounts(owner, tenantC);
+    expect(afterFailure.rolePermissions).toBeGreaterThan(0);
+    expect(afterFailure.workflows).toBeGreaterThan(0);
+    expect(afterFailure.taxCodes).toBeGreaterThan(0);
+
+    const { beforeStep: _beforeStep, ...retryDeps } = localDeps;
+    const second = await provisionTenant(retryDeps, localInput);
+    expect(second.tenantId).toBe(tenantC);
+    const afterRetry = await kernelCounts(owner, tenantC);
+    expect(afterRetry).toEqual(afterFailure);
+    expect(afterRetry).toEqual(await kernelCounts(owner, tenantB));
+  }, TEST_TIMEOUT);
 });
