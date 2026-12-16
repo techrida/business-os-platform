@@ -140,6 +140,14 @@ export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
   ['payroll_exceptions', { readPermission: 'payroll.run.read' }],
   ['payslips', { readPermission: 'payroll.run.read' }],
   ['payslip_lines', { readPermission: 'payroll.run.read' }],
+  [
+    'payouts',
+    { readPermission: 'expense.read', rowTest: { column: 'payee_kind', value: 'employee' } },
+  ],
+  [
+    'payout_lines',
+    { readPermission: 'expense.read', rowTest: { column: 'source_kind', value: 'people_handoff' } },
+  ],
 ]);
 
 /** Every People and payroll record type (packages/contracts/src/people/access.ts). */
