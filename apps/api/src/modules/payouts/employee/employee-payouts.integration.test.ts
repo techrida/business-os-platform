@@ -553,3 +553,51 @@ describe('EmployeePayoutsService confirm, reverse and pay again', () => {
     ).toBe(3);
   });
 });
+
+describe('EmployeePayoutsService reject and withdraw release', () => {
+  it('I6 reject and withdraw release the handoff without posting', async () => {
+    const { handoff } = await approvedClaimHandoff();
+    const recorder = employeePayoutServicesAs(h.U.accountant, 'accountant');
+    const reviewer = employeePayoutServicesAs(h.U.finance, 'finance').payouts;
+    const first = await recorder.employeePayouts.record(
+      bodyFor([handoff.id], {
+        bankReference: 'TRX-I6-1',
+        proofDocumentIds: [await proofForEmployee(h.E.employee)],
+      }),
+      randomUUID(),
+    );
+
+    const rejected = await reviewer.reject(
+      first.id,
+      { expectedVersion: 1, reason: 'Wrong amount' },
+      randomUUID(),
+    );
+    expect(rejected).toMatchObject({ status: 'rejected', rejectionReason: 'Wrong amount' });
+    expect(
+      await h.read((tx) =>
+        tx.select().from(expensePaymentHandoffs).where(eq(expensePaymentHandoffs.id, handoff.id)),
+      ),
+    ).toMatchObject([{ status: 'open' }]);
+    expect(await postingEventsFor(first.id)).toHaveLength(0);
+
+    const second = await recorder.employeePayouts.record(
+      bodyFor([handoff.id], {
+        bankReference: 'TRX-I6-2',
+        proofDocumentIds: [await proofForEmployee(h.E.employee)],
+      }),
+      randomUUID(),
+    );
+    const withdrawn = await recorder.payouts.withdraw(
+      second.id,
+      { expectedVersion: 1 },
+      randomUUID(),
+    );
+    expect(withdrawn.status).toBe('withdrawn');
+    expect(
+      await h.read((tx) =>
+        tx.select().from(expensePaymentHandoffs).where(eq(expensePaymentHandoffs.id, handoff.id)),
+      ),
+    ).toMatchObject([{ status: 'open' }]);
+    expect(await postingEventsFor(second.id)).toHaveLength(0);
+  });
+});
