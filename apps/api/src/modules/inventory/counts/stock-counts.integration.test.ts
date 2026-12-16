@@ -209,6 +209,9 @@ describe('stock counts integration', () => {
     );
     const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
     const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+    const phnQuarantine = started.lines.find(
+      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
+    );
 
     f.as('counter');
     await f.service.putLines(
@@ -217,6 +220,7 @@ describe('stock counts integration', () => {
         lines: [
           { lineId: cab.id, countedQuantity: '8' },
           { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
+          ...(phnQuarantine ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }] : []),
         ],
       },
       randomUUID(),
@@ -300,6 +304,9 @@ describe('stock counts integration', () => {
     );
     const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
     const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+    const phnQuarantine = started.lines.find(
+      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
+    );
 
     f.as('counter');
     await f.service.putLines(
@@ -308,6 +315,7 @@ describe('stock counts integration', () => {
         lines: [
           { lineId: cab.id, countedQuantity: '10' },
           { lineId: phn.id, countedQuantity: '3', serialNos: ['p-1', 'P-2', 'Z-7'] },
+          ...(phnQuarantine ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }] : []),
         ],
       },
       randomUUID(),
