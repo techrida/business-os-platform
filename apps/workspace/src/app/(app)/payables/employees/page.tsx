@@ -35,27 +35,36 @@ export default async function EmployeePayablesPage() {
     );
   }
 
+  let items: Awaited<ReturnType<typeof listEmployeePayables>>['items'] = [];
+  let accounts: Awaited<ReturnType<typeof listCompanyBankAccounts>> = [];
+  let failure: ReturnType<typeof employeePayoutFailure> | undefined;
+
   try {
     const [payables, allAccounts] = await Promise.all([
       listEmployeePayables(session, { limit: 200 }),
       listCompanyBankAccounts(session),
     ]);
-    const accounts = allAccounts.filter(
+    items = payables.items;
+    accounts = allAccounts.filter(
       (account) => account.currency === 'NPR' && account.status === 'active',
     );
-    return hub(
-      payables.items.length === 0 ? (
-        <EmptyState title="Nothing waiting for payment." />
-      ) : (
-        <EmployeePayableTable groups={groupPayables(payables.items)} accounts={accounts} />
-      ),
-    );
   } catch (err) {
-    const failure = employeePayoutFailure(err);
+    failure = employeePayoutFailure(err);
+  }
+
+  if (failure) {
     return hub(
       <Alert tone={failure.status === 403 ? 'info' : 'error'} role="alert">
         {failure.status === 403 ? 'Your roles do not include employee payments.' : failure.message}
       </Alert>,
     );
   }
+
+  return hub(
+    items.length === 0 ? (
+      <EmptyState title="Nothing waiting for payment." />
+    ) : (
+      <EmployeePayableTable groups={groupPayables(items)} accounts={accounts} />
+    ),
+  );
 }
