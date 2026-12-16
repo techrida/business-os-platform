@@ -47,6 +47,7 @@ const STAFF_PAGES = [
   '/settings/integrations/api-clients',
   '/settings/integrations/webhooks',
   '/settings/integrations/connections',
+  '/inventory/items/import',
 ] as const;
 
 const VENDOR_PORTAL_PAGES = ['/vendor', '/vendor/account'] as const;
