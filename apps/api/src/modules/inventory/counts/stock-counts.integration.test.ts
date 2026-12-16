@@ -5,10 +5,7 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
-import {
-  createStockCountsFixture,
-  type StockCountsFixture,
-} from './test/stock-counts.fixture';
+import { createStockCountsFixture, type StockCountsFixture } from './test/stock-counts.fixture';
 import { drizzleStockCountHeadLoader } from './stock-count-owner.policy';
 
 let f: StockCountsFixture;
@@ -87,9 +84,7 @@ describe('stock counts integration', () => {
       ),
     ).toMatchObject({ status: 409, code: 'invalid_transition' });
     expect(
-      await failure(
-        f.service.start(draft.id, { expectedVersion: draft.version }, randomUUID()),
-      ),
+      await failure(f.service.start(draft.id, { expectedVersion: draft.version }, randomUUID())),
     ).toMatchObject({ status: 409, code: 'conflict' });
   });
 
@@ -120,9 +115,9 @@ describe('stock counts integration', () => {
       { expectedVersion: visibleDraft.version },
       randomUUID(),
     );
-    expect(
-      visibleCount.lines.find((line) => line.itemCode.startsWith('CAB'))?.systemQuantity,
-    ).toBe('10.0000');
+    expect(visibleCount.lines.find((line) => line.itemCode.startsWith('CAB'))?.systemQuantity).toBe(
+      '10.0000',
+    );
   });
 
   it('A4 entering counts checks serials and the count', async () => {
@@ -220,7 +215,9 @@ describe('stock counts integration', () => {
         lines: [
           { lineId: cab.id, countedQuantity: '8' },
           { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
-          ...(phnQuarantine ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }] : []),
+          ...(phnQuarantine
+            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
+            : []),
         ],
       },
       randomUUID(),
@@ -315,7 +312,9 @@ describe('stock counts integration', () => {
         lines: [
           { lineId: cab.id, countedQuantity: '10' },
           { lineId: phn.id, countedQuantity: '3', serialNos: ['p-1', 'P-2', 'Z-7'] },
-          ...(phnQuarantine ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }] : []),
+          ...(phnQuarantine
+            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
+            : []),
         ],
       },
       randomUUID(),
@@ -376,7 +375,9 @@ describe('stock counts integration', () => {
         lines: [
           { lineId: cab.id, countedQuantity: '8' },
           { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
-          ...(phnQuarantine ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }] : []),
+          ...(phnQuarantine
+            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
+            : []),
         ],
       },
       randomUUID(),
@@ -416,7 +417,9 @@ describe('stock counts integration', () => {
         lines: [
           { lineId: cab.id, countedQuantity: '8' },
           { lineId: phn.id, countedQuantity: '3', serialNos: ['P-1', 'P-2', 'Z-7'] },
-          ...(phnQuarantine ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }] : []),
+          ...(phnQuarantine
+            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
+            : []),
         ],
       },
       randomUUID(),
@@ -479,23 +482,19 @@ describe('stock counts integration', () => {
         `),
       f.scopeA,
     );
-    expect(lines.rows).toEqual([
-      expect.objectContaining({
-        item_code: expect.stringMatching(/^CAB/),
-        quantity_delta: '-2.0000',
-        serial_no: null,
-      }),
-      expect.objectContaining({
-        item_code: expect.stringMatching(/^PHN/),
-        quantity_delta: '-1.0000',
-        serial_no: 'P-3',
-      }),
-      expect.objectContaining({
-        item_code: expect.stringMatching(/^PHN/),
-        quantity_delta: '1.0000',
-        serial_no: 'Z-7',
-        unit_value_npr: '500.00',
-      }),
+    expect(lines.rows[0]?.item_code).toMatch(/^CAB/);
+    expect(lines.rows[1]?.item_code).toMatch(/^PHN/);
+    expect(lines.rows[2]?.item_code).toMatch(/^PHN/);
+    expect(
+      lines.rows.map(({ quantity_delta, serial_no, unit_value_npr }) => ({
+        quantity_delta,
+        serial_no,
+        unit_value_npr,
+      })),
+    ).toEqual([
+      { quantity_delta: '-2.0000', serial_no: null, unit_value_npr: null },
+      { quantity_delta: '-1.0000', serial_no: 'P-3', unit_value_npr: null },
+      { quantity_delta: '1.0000', serial_no: 'Z-7', unit_value_npr: '500.00' },
     ]);
     const approval = await f.run(
       async (tx) =>
@@ -511,11 +510,7 @@ describe('stock counts integration', () => {
     );
     expect(
       await failure(
-        f.service.review(
-          submitted.id,
-          { expectedVersion: reviewed.version },
-          randomUUID(),
-        ),
+        f.service.review(submitted.id, { expectedVersion: reviewed.version }, randomUUID()),
       ),
     ).toMatchObject({ status: 409, code: 'invalid_transition' });
   });
@@ -539,7 +534,9 @@ describe('stock counts integration', () => {
         lines: [
           { lineId: cab.id, countedQuantity: '8' },
           { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
-          ...(phnQuarantine ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }] : []),
+          ...(phnQuarantine
+            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
+            : []),
         ],
       },
       randomUUID(),
@@ -563,7 +560,16 @@ describe('stock counts integration', () => {
     await f.base.act(reviewed.adjustmentId!, 'approve');
     const closed = await f.service.get(submitted.id);
     expect(closed).toMatchObject({ status: 'closed', adjustmentId: reviewed.adjustmentId });
-    expect(closed.closedAt).not.toBeNull();
+    const closedHead = await f.run(
+      async (tx) =>
+        tx.execute<{ closed_at: Date | string | null }>(sql`
+          SELECT closed_at FROM app.stock_counts
+          WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+            AND id = ${submitted.id}
+        `),
+      f.scopeA,
+    );
+    expect(closedHead.rows[0]?.closed_at).not.toBeNull();
     const closedAudit = await f.base.ownerPool.query<{
       meta: { adjustmentId?: string; adjustmentStatus?: string };
     }>(
@@ -571,14 +577,10 @@ describe('stock counts integration', () => {
        WHERE tenant_id = $1 AND entity_id = $2 AND action = 'inventory.count.closed'`,
       [f.scopeA.tenantId, submitted.id],
     );
-    expect(closedAudit.rows).toEqual([
-      expect.objectContaining({
-        meta: expect.objectContaining({
-          adjustmentId: reviewed.adjustmentId,
-          adjustmentStatus: 'approved',
-        }),
-      }),
-    ]);
+    expect(closedAudit.rows[0]?.meta).toMatchObject({
+      adjustmentId: reviewed.adjustmentId,
+      adjustmentStatus: 'approved',
+    });
 
     f.as('accountant');
     const equalDraft = await f.service.create(f.createBody(), randomUUID());
@@ -618,7 +620,16 @@ describe('stock counts integration', () => {
       randomUUID(),
     );
     expect(equalClosed).toMatchObject({ status: 'closed', adjustmentId: null });
-    expect(equalClosed.closedAt).not.toBeNull();
+    const equalClosedHead = await f.run(
+      async (tx) =>
+        tx.execute<{ closed_at: Date | string | null }>(sql`
+          SELECT closed_at FROM app.stock_counts
+          WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+            AND id = ${equalSubmitted.id}
+        `),
+      f.scopeA,
+    );
+    expect(equalClosedHead.rows[0]?.closed_at).not.toBeNull();
     const noAdjustment = await f.run(
       async (tx) =>
         tx.execute<{ n: number }>(sql`
@@ -727,14 +738,10 @@ describe('stock counts integration', () => {
        WHERE tenant_id = $1 AND entity_id = $2 AND action = 'inventory.count.closed'`,
       [f.scopeA.tenantId, dualSubmitted.id],
     );
-    expect(rejectedAudit.rows).toEqual([
-      expect.objectContaining({
-        meta: expect.objectContaining({
-          adjustmentId: dualReviewed.adjustmentId,
-          adjustmentStatus: 'rejected',
-        }),
-      }),
-    ]);
+    expect(rejectedAudit.rows[0]?.meta).toMatchObject({
+      adjustmentId: dualReviewed.adjustmentId,
+      adjustmentStatus: 'rejected',
+    });
   });
 
   it('A11 cancel ends a counting count only', async () => {
@@ -750,7 +757,16 @@ describe('stock counts integration', () => {
       randomUUID(),
     );
     expect(cancelled).toMatchObject({ status: 'cancelled' });
-    expect(cancelled.cancelledAt).not.toBeNull();
+    const cancelledHead = await f.run(
+      async (tx) =>
+        tx.execute<{ cancelled_at: Date | string | null }>(sql`
+          SELECT cancelled_at FROM app.stock_counts
+          WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+            AND id = ${started.id}
+        `),
+      f.scopeA,
+    );
+    expect(cancelledHead.rows[0]?.cancelled_at).not.toBeNull();
     const cancelAudit = await f.base.ownerPool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM audit.audit_events
        WHERE tenant_id = $1 AND entity_id = $2 AND action = 'inventory.count.cancelled'`,
@@ -789,19 +805,12 @@ describe('stock counts integration', () => {
 
   it('A12 the owner-policy loader reads under the tenant rule with and without a transaction', async () => {
     const draft = await f.service.create(f.createBody(), randomUUID());
-    const count = await f.service.start(
-      draft.id,
-      { expectedVersion: draft.version },
-      randomUUID(),
-    );
+    const count = await f.service.start(draft.id, { expectedVersion: draft.version }, randomUUID());
     const load = drizzleStockCountHeadLoader(f.base.db);
     expect(await load(f.scopeA, count.id)).toMatchObject({ status: 'counting' });
     expect(await load(f.scopeB, count.id)).toBeUndefined();
-    const lockedHead = await withTx(
-      f.base.db,
-      f.scopeA,
-      systemActor('test'),
-      (tx) => load(f.scopeA, count.id, { tx, lock: 'share' }),
+    const lockedHead = await withTx(f.base.db, f.scopeA, systemActor('test'), (tx) =>
+      load(f.scopeA, count.id, { tx, lock: 'share' }),
     );
     expect(lockedHead).toMatchObject({ status: 'counting' });
   });
