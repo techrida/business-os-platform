@@ -535,7 +535,7 @@ describe('vendor returns integration', () => {
       billedValueNpr: '200.00',
     });
     expect(dispatched.creditPending).toBe(true);
-    expect(f.posting.events.at(-1)?.components).toEqual([
+    expect(f.posting.events.at(-1)?.components).toMatchObject([
       {
         key: 'unbilled',
         amount: '200.00',

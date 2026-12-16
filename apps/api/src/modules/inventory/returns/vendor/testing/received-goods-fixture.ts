@@ -725,47 +725,73 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
     const kind = input.kind ?? 'bill';
     const status = input.status ?? 'approved';
     let creditsBillId = input.creditsBillId ?? null;
-    const documentId = randomUUID();
-    const invoiceNo = `BILL-${randomUUID().slice(0, 8)}`;
+    const insertBill = async (bill: {
+      kind: 'bill' | 'vendor_credit_note';
+      status: string;
+      vendorId: string;
+      purchaseOrderId: string | null;
+      creditsBillId: string | null;
+      quantity: string;
+    }): Promise<string> => {
+      const documentId = randomUUID();
+      const invoiceNo = `BILL-${randomUUID().slice(0, 8)}`;
+      const net = new Dec(bill.quantity).times(100).toFixed(2);
+      return run(async (tx) => {
+        await tx.execute(sql`
+          INSERT INTO app.documents (id, tenant_id, organization_id, owner_type, owner_id)
+          VALUES (${documentId}, ${scopeA.tenantId}, ${scopeA.organizationId}, 'vendor_bill_intake', ${randomUUID()})
+        `);
+        const inserted = await tx.execute<{ id: string }>(sql`
+          INSERT INTO app.vendor_bills
+            (tenant_id, organization_id, kind, number, vendor_id, vendor_invoice_no, invoice_date, due_date,
+             fiscal_year, currency, purchase_order_id, document_id, status, match_status, net_total, vat_total,
+             tds_total, payable_total, fx_rate, fx_source, fx_date, payable_total_npr, entered_by, credits_bill_id,
+             voided_by, voided_at, void_reason)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${bill.kind}, NULL, ${bill.vendorId}, ${invoiceNo},
+                  '2026-12-01', '2027-01-01', '2083/84', 'NPR', ${bill.purchaseOrderId}, ${documentId}, ${bill.status},
+                  'not_required', ${net}, 0, 0, ${net}, 1, NULL, NULL, ${net}, ${users.finance}, ${bill.creditsBillId},
+                  ${bill.status === 'voided' ? users.finance : null},
+                  ${bill.status === 'voided' ? sql`now()` : null},
+                  ${bill.status === 'voided' ? 'Voided' : null})
+          RETURNING id
+        `);
+        return inserted.rows[0]!.id;
+      });
+    };
     if (kind === 'vendor_credit_note' && creditsBillId === null) {
-      creditsBillId = await approvedBill({
-        purchaseOrderId: input.purchaseOrderId,
-        poLineId: input.poLineId,
-        quantity: '1',
-        vendorId,
+      creditsBillId = await insertBill({
+        kind: 'bill',
         status: 'approved',
+        vendorId,
+        purchaseOrderId: null,
+        creditsBillId: null,
+        quantity: '1',
       });
     }
-    const net = new Dec(input.quantity).times(100).toFixed(2);
-    return run(async (tx) => {
-      await tx.execute(sql`
-        INSERT INTO app.documents (id, tenant_id, organization_id, owner_type, owner_id)
-        VALUES (${documentId}, ${scopeA.tenantId}, ${scopeA.organizationId}, 'vendor_bill_intake', ${randomUUID()})
-      `);
-      const inserted = await tx.execute<{ id: string }>(sql`
-        INSERT INTO app.vendor_bills
-          (tenant_id, organization_id, kind, number, vendor_id, vendor_invoice_no, invoice_date, due_date,
-           fiscal_year, currency, purchase_order_id, document_id, status, match_status, net_total, vat_total,
-           tds_total, payable_total, fx_rate, fx_source, fx_date, payable_total_npr, entered_by, credits_bill_id,
-           voided_by, voided_at, void_reason)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${kind}, NULL, ${vendorId}, ${invoiceNo},
-                '2026-12-01', '2027-01-01', '2083/84', 'NPR', ${input.purchaseOrderId}, ${documentId}, ${status},
-                'not_required', ${net}, 0, 0, ${net}, 1, NULL, NULL, ${net}, ${users.finance}, ${creditsBillId},
-                ${status === 'voided' ? users.finance : null}, ${status === 'voided' ? sql`now()` : null},
-                ${status === 'voided' ? 'Voided' : null})
-        RETURNING id
-      `);
-      const created = inserted.rows[0]!.id;
-      await tx.execute(sql`
-        INSERT INTO app.vendor_bill_lines
-          (tenant_id, organization_id, vendor_bill_id, purchase_order_id, po_line_id, line_no, description,
-           account_id, quantity, unit_price, net_amount, tax_code_id, vat_amount, stock_matched)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${created}, ${input.purchaseOrderId},
-                ${input.poLineId}, 1, 'Fixture bill line', NULL, ${input.quantity}, 100, ${net},
-                ${taxCodeId}, 0, true)
-      `);
-      return created;
+    const sameVendorAsOrder = vendorId === vendorParty.partyId;
+    const billPurchaseOrderId = sameVendorAsOrder ? input.purchaseOrderId : null;
+    const created = await insertBill({
+      kind,
+      status,
+      vendorId,
+      purchaseOrderId: billPurchaseOrderId,
+      creditsBillId,
+      quantity: input.quantity,
     });
+    if (billPurchaseOrderId !== null) {
+      const net = new Dec(input.quantity).times(100).toFixed(2);
+      await run(async (tx) => {
+        await tx.execute(sql`
+          INSERT INTO app.vendor_bill_lines
+            (tenant_id, organization_id, vendor_bill_id, purchase_order_id, po_line_id, line_no, description,
+             account_id, quantity, unit_price, net_amount, tax_code_id, vat_amount, stock_matched)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${created}, ${billPurchaseOrderId},
+                  ${input.poLineId}, 1, 'Fixture bill line', NULL, ${input.quantity}, 100, ${net},
+                  ${taxCodeId}, 0, true)
+        `);
+      });
+    }
+    return created;
   };
 
   const serialId = async (serialNo: string): Promise<string> => {
