@@ -1,0 +1,151 @@
+// Integration tests for 0615_tax_returns (P7 unit F21) on a real, empty Postgres started by Testcontainers.
+// Run with: pnpm --filter @bos/db exec vitest run src/tax-schema.test.ts
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import {
+  createCompanyBankAccount,
+  createStaffUser,
+  createTenantWithEntity,
+} from './testing/fixtures.js';
+import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
+
+let testDb: TestDatabase;
+let owner: Pool;
+let app: Pool;
+
+interface Scope {
+  tenantId: string;
+  organizationId: string;
+  userId: string;
+  bankAccountId: string;
+  periodId: string;
+}
+
+async function inTx<T>(
+  scope: Pick<Scope, 'tenantId' | 'organizationId'>,
+  fn: (c: PoolClient) => Promise<T>,
+) {
+  const client = await app.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('bos.tenant_id', $1, true)", [scope.tenantId]);
+    await client.query("SELECT set_config('bos.organization_id', $1, true)", [
+      scope.organizationId,
+    ]);
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function run<T extends object = { id: string }>(
+  scope: Pick<Scope, 'tenantId' | 'organizationId'>,
+  query: string,
+  params: unknown[] = [],
+): Promise<T> {
+  return inTx(scope, async (client) => {
+    const { rows } = await client.query<T>(query, params);
+    return rows[0] as T;
+  });
+}
+
+async function newScope(): Promise<Scope> {
+  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(app);
+  const { userId } = await createStaffUser(app, { tenantId, organizationId, idpOrgId });
+  const { id: bankAccountId } = await createCompanyBankAccount(app, { tenantId, organizationId });
+  const year = await run(
+    { tenantId, organizationId },
+    `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
+     VALUES ($1, $2, '2083/84', '2026-07-17', '2027-07-16') RETURNING id`,
+    [tenantId, organizationId],
+  );
+  const period = await run(
+    { tenantId, organizationId },
+    `INSERT INTO app.fiscal_periods
+       (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
+     VALUES ($1, $2, $3, 4, 2083, 8, 'Kartik 2083', '2026-10-18', '2026-11-16') RETURNING id`,
+    [tenantId, organizationId, year.id],
+  );
+  return { tenantId, organizationId, userId, bankAccountId, periodId: period.id };
+}
+
+const CHECK = (constraint: string) => ({ code: '23514', constraint });
+const UNIQUE = (constraint: string) => ({ code: '23505', constraint });
+
+async function insertReturn(
+  scope: Scope,
+  overrides: { kind?: string; revision?: number; status?: string } = {},
+): Promise<string> {
+  const row = await run(
+    scope,
+    `INSERT INTO app.tax_returns (tenant_id, organization_id, kind, fiscal_period_id, revision, status)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [
+      scope.tenantId,
+      scope.organizationId,
+      overrides.kind ?? 'vat',
+      scope.periodId,
+      overrides.revision ?? 1,
+      overrides.status ?? 'draft',
+    ],
+  );
+  return row.id;
+}
+
+async function insertPayout(scope: Scope): Promise<string> {
+  const row = await run(
+    scope,
+    `INSERT INTO app.payouts
+       (tenant_id, organization_id, payee_kind, method, from_bank_account_id, currency, amount,
+        paid_on, recorded_by)
+     VALUES ($1, $2, 'tax_authority', 'bank_transfer', $3, 'NPR', 10.00, '2026-11-20', $4)
+     RETURNING id`,
+    [scope.tenantId, scope.organizationId, scope.bankAccountId, scope.userId],
+  );
+  return row.id;
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  for (const [key, value] of [
+    ['bos.actor_kind', 'system'],
+    ['bos.actor_id', 'system:tax-schema-test'],
+    ['bos.correlation_id', 'tax-schema-test-0001'],
+  ]) {
+    await admin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+  }
+  await admin.end();
+  owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appUrl, max: 4 });
+});
+
+afterAll(async () => {
+  await app?.end();
+  await owner?.end();
+  await testDb?.drop();
+});
+
+describe('tax_returns and tax_payments rows and checks', () => {
+  it('D1 tax returns refuse a second revision number, an unknown kind and a filing without its reference', async () => {
+    const scope = await newScope();
+    const id = await insertReturn(scope);
+    await expect(insertReturn(scope)).rejects.toMatchObject(
+      UNIQUE('tax_returns_tenant_org_kind_period_revision_unique'),
+    );
+    await expect(insertReturn(scope, { kind: 'gst', revision: 2 })).rejects.toMatchObject(
+      CHECK('tax_returns_kind_check'),
+    );
+    await run(scope, `UPDATE app.tax_returns SET status = 'prepared' WHERE id = $1`, [id]);
+    await expect(
+      run(scope, `UPDATE app.tax_returns SET status = 'filed' WHERE id = $1`, [id]),
+    ).rejects.toMatchObject(CHECK('tax_returns_filed_check'));
+  });
+
+});
