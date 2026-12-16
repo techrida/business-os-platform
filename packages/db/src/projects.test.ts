@@ -65,6 +65,15 @@ const SQL_BILLABLE = readFileSync(
   .join('\n');
 const TAG_C29 = '0895_project_business_category';
 const SQL_C29 = readFileSync(new URL(`../migrations/${TAG_C29}.sql`, import.meta.url), 'utf8');
+const TAG_CONTRACT_LINK = '0970_project_contract_link';
+/** 0970's column and foreign key on projects (C17); the key is SQL only (see SQL_ONLY_FOREIGN_KEYS). */
+const SQL_CONTRACT_LINK = readFileSync(
+  new URL(`../migrations/${TAG_CONTRACT_LINK}.sql`, import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => /^ALTER TABLE "app"\."projects" /.test(line))
+  .join('\n');
 
 interface JournalEntry {
   idx: number;
@@ -91,7 +100,11 @@ const empty = (): Shape => ({
 });
 
 /** Foreign keys the SQL adds that the Drizzle files leave out on purpose (cycles; see their header comments). */
-const SQL_ONLY_FOREIGN_KEYS = ['projects_handover_fk', 'timesheet_entries_work_item_fk'];
+const SQL_ONLY_FOREIGN_KEYS = [
+  'projects_handover_fk',
+  'timesheet_entries_work_item_fk',
+  'projects_contract_fk',
+];
 
 /** `"a", "b"` -> `a,b`. */
 const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
@@ -266,7 +279,9 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0224, 0225, 0226, 0227 and their Drizzle schemas', () => {
-  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}\n${SQL_BILLABLE}\n${SQL_C29}`);
+  const parsed = parseSql(
+    `${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}\n${SQL_BILLABLE}\n${SQL_C29}\n${SQL_CONTRACT_LINK}`,
+  );
 
   it('are the journal entries 124 to 127, right after 0223', () => {
     const journal = JSON.parse(
@@ -294,6 +309,16 @@ describe('0224, 0225, 0226, 0227 and their Drizzle schemas', () => {
     expect(parsed.get('sales_orders')?.names.unique).toEqual([
       'sales_orders_tenant_org_id_customer_unique (tenant_id,organization_id,id,customer_party_id)',
     ]);
+  });
+
+  it('0970 adds contract_id to projects with a SQL-only key', () => {
+    expect(SQL_CONTRACT_LINK).toContain(
+      'ALTER TABLE "app"."projects" ADD COLUMN "contract_id" uuid;',
+    );
+    expect(SQL_CONTRACT_LINK).toContain(
+      'ALTER TABLE "app"."projects" ADD CONSTRAINT "projects_contract_fk" FOREIGN KEY ("tenant_id", "organization_id", "contract_id") REFERENCES "app"."contracts"("tenant_id", "organization_id", "id");',
+    );
+    expect(parsed.get('projects')?.columns).toContain('contract_id');
   });
 
   it.each(Object.keys(DRIZZLE))('%s: same columns, keys, checks and indexes', (name) => {

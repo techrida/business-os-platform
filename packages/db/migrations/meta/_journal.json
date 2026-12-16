@@ -1277,6 +1277,27 @@
       "breakpoints": true
     },
     {
+      "idx": 465,
+      "version": "7",
+      "when": 1783000001465,
+      "tag": "0465_attendance_periods_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 466,
+      "version": "7",
+      "when": 1783000001466,
+      "tag": "0466_attendance_workflows",
+      "breakpoints": true
+    },
+    {
+      "idx": 470,
+      "version": "7",
+      "when": 1783000001470,
+      "tag": "0470_payroll_inputs",
+      "breakpoints": true
+    },
+    {
       "idx": 520,
       "version": "7",
       "when": 1783000001520,
@@ -1396,6 +1417,13 @@
       "breakpoints": true
     },
     {
+      "idx": 570,
+      "version": "7",
+      "when": 1783000001570,
+      "tag": "0570_payroll_config",
+      "breakpoints": true
+    },
+    {
       "idx": 575,
       "version": "7",
       "when": 1783000001575,
@@ -1438,6 +1466,20 @@
       "breakpoints": true
     },
     {
+      "idx": 595,
+      "version": "7",
+      "when": 1783000001595,
+      "tag": "0595_salaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 596,
+      "version": "7",
+      "when": 1783000001596,
+      "tag": "0596_employee_salary_change_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 600,
       "version": "7",
       "when": 1783000001600,
@@ -1449,6 +1491,13 @@
       "version": "7",
       "when": 1783000001601,
       "tag": "0601_gl_manual_journal_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 605,
+      "version": "7",
+      "when": 1783000001605,
+      "tag": "0605_employee_payouts",
       "breakpoints": true
     },
     {
@@ -1911,6 +1960,13 @@
       "version": "7",
       "when": 1783000001965,
       "tag": "0965_contract_signing",
+      "breakpoints": true
+    },
+    {
+      "idx": 970,
+      "version": "7",
+      "when": 1783000001970,
+      "tag": "0970_project_contract_link",
       "breakpoints": true
     },
     {

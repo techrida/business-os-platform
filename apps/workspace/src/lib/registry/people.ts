@@ -75,7 +75,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     label: 'Payroll',
     href: '/payroll-inputs',
     icon: 'banknote',
-    phase: 'later',
+    phase: 'P7',
   },
 ];
 export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
@@ -122,7 +122,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll-inputs',
     order: 10,
     permission: 'payroll_input.read',
-    ready: false,
+    ready: true,
   },
 ];
 export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
@@ -239,4 +239,14 @@ export const PEOPLE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
 export const PEOPLE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'expense_claim', label: 'Expense claim', chip: 'Expenses' },
   { documentType: 'travel_advance', label: 'Travel advance', chip: 'Expenses' },
+  {
+    documentType: 'attendance_correction',
+    label: 'Attendance correction',
+    chip: 'Corrections',
+  },
+  {
+    documentType: 'payroll_period_reopen',
+    label: 'Payroll period reopening',
+    chip: 'Payroll',
+  },
 ];

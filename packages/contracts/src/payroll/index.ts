@@ -1,2 +1,3 @@
 // Finance contracts of the payroll area (P7). Each unit adds the export line of its own file here.
-export {};
+export * from './config.js';
+export * from './salaries.js';

@@ -28,6 +28,7 @@ import { getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
 
 import { ConfirmDraftDialog } from '../_components/confirm-draft-dialog';
+import { LinkedContractCard } from './linked-contract-card';
 import { DraftInvoiceForm } from '../_components/draft-invoice-form';
 import { MarkBillableDialog, type EvidenceOption } from '../_components/mark-billable-dialog';
 import local from '../_components/sales-orders.module.css';
@@ -523,6 +524,7 @@ export default async function SalesOrderPage({
         </Panel>
         <Totals numberSystems={numberSystems} order={order} />
       </div>
+      {data.contract ? <LinkedContractCard contract={data.contract} /> : null}
       {data.timeBudget ? (
         <TimeBudgetCard
           budget={data.timeBudget}

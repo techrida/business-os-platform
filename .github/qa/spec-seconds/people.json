@@ -11,5 +11,7 @@
   "e2e/p7/people/p7-h-16-travel-advance.spec.ts": 240,
   "e2e/p7/people/p7-h-17-attendance-import.spec.ts": 120,
   "e2e/p7/people/p7-h-18-web-check-in.spec.ts": 120,
-  "e2e/p7/people/p7-h-19-shifts.spec.ts": 40
+  "e2e/p7/people/p7-h-19-shifts.spec.ts": 40,
+  "e2e/p7/people/p7-h-22-correction-and-lock.spec.ts": 180,
+  "e2e/p7/people/p7-h-23-payroll-register.spec.ts": 60
 }

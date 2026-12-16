@@ -67,7 +67,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/employees',
     order: 30,
     permission: 'payables.payout.record',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payments.due',
@@ -247,7 +247,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll/components',
     order: 40,
     permission: ['payroll.config.write', 'payroll.salary.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.reports',
@@ -343,4 +343,5 @@ export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_manual_journal', label: 'Manual journal', chip: 'Ledger' },
   { documentType: 'asset_depreciation_run', label: 'Depreciation run', chip: 'Assets' },
   { documentType: 'asset_disposal', label: 'Asset disposal', chip: 'Assets' },
+  { documentType: 'employee_salary_change', label: 'Salary change', chip: 'Payroll' },
 ];

@@ -4,6 +4,7 @@
 import {
   ASSET_DEPRECIATION_RUN_DOCUMENT_TYPE,
   ASSET_DISPOSAL_DOCUMENT_TYPE,
+  EMPLOYEE_SALARY_CHANGE_DOCUMENT_TYPE,
   GL_CONFIG_CHANGE_DOCUMENT_TYPE,
   GL_MANUAL_JOURNAL_DOCUMENT_TYPE,
   GL_PERIOD_REOPEN_DOCUMENT_TYPE,
@@ -17,6 +18,7 @@ import {
   ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC as SEEDED_ASSET_DEPRECIATION_RUN_SPEC,
   ASSET_DISPOSAL_WORKFLOW_SPEC as SEEDED_ASSET_DISPOSAL_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC as SEEDED_CHANGE_REQUEST_SPEC,
+  EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC as SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC as SEEDED_EMERGENCY_REVIEW_SPEC,
   GL_CONFIG_CHANGE_WORKFLOW_SPEC as SEEDED_GL_CONFIG_CHANGE_SPEC,
   GL_MANUAL_JOURNAL_WORKFLOW_SPEC as SEEDED_GL_MANUAL_JOURNAL_SPEC,
@@ -43,6 +45,7 @@ import {
 import { BANK_RECONCILIATION_WORKFLOW_SPEC } from '../bank/reconciliations/bank-reconciliation.rules';
 import { P5_WORKFLOW_SEEDS } from '../access-settings/access-catalogue';
 import { GL_CONFIG_CHANGE_WORKFLOW_SPEC } from '../gl/accounts/gl-accounts.rules';
+import { EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC } from '../payroll/salaries/employee-salaries.rules';
 import { GL_MANUAL_JOURNAL_WORKFLOW_SPEC } from '../gl/manual-journals/gl-manual-journals.rules.js';
 import { GL_PERIOD_REOPEN_WORKFLOW_SPEC } from '../gl/periods/gl-periods.rules';
 import { GL_RULE_SET_WORKFLOW_SPEC } from '../gl/rules/gl-rules.rules';
@@ -259,6 +262,16 @@ describe('seed workflow parity', () => {
     );
     expect(WorkflowSpecSchema.parse(BANK_RECONCILIATION_WORKFLOW_SPEC).documentType).toBe(
       'bank_reconciliation',
+    );
+  });
+
+  it('seeds employee_salary_change with exactly the spec the API publishes', () => {
+    expect(SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC).toStrictEqual(EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC).documentType).toBe(
+      EMPLOYEE_SALARY_CHANGE_DOCUMENT_TYPE,
     );
   });
 });
