@@ -57,7 +57,7 @@ export default async function AttendanceCorrectionsPage(props: {
       }
     >
       {views.length > 1 ? (
-        <form method="get">
+        <form method="get" noValidate>
           <Field label="Show">
             {(control) => (
               <Select

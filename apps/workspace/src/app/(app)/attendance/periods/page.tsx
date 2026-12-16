@@ -60,7 +60,7 @@ export default async function AttendancePeriodsPage(props: {
       viewer={viewer}
     >
       <AttendanceAdminNav viewer={viewer} activeHref="/attendance/periods" />
-      <form method="get">
+      <form method="get" noValidate>
         <Field label="Year (BS)">
           {(control) => (
             <Select
