@@ -9,6 +9,9 @@ import { GlEngineModule } from '../engine/gl-engine.module';
 import { GlJournalsModule } from '../journals/gl-journals.module';
 import { GlReportsController } from './gl-reports.controller';
 import { FINANCE_REPORT_LINKS } from './finance-report-definitions';
+import { CashFlowController } from './cash-flow.controller';
+import { CashFlowService } from './cash-flow.service';
+import { ProjectProfitabilityService } from './project-profitability.service';
 import { ReportLayoutsService, reportLayoutsExampleSource } from './report-layouts.service';
 import { StatementsController } from './statements.controller';
 import { StatementsService } from './statements.service';
@@ -16,8 +19,14 @@ import { TrialBalanceService } from './trial-balance.service';
 
 @Module({
   imports: [AuditModule, GlEngineModule, GlJournalsModule, ReportsModule],
-  controllers: [GlReportsController, StatementsController],
-  providers: [TrialBalanceService, StatementsService, ReportLayoutsService],
+  controllers: [GlReportsController, StatementsController, CashFlowController],
+  providers: [
+    TrialBalanceService,
+    StatementsService,
+    ReportLayoutsService,
+    CashFlowService,
+    ProjectProfitabilityService,
+  ],
 })
 export class GlReportsModule implements OnModuleInit {
   constructor(

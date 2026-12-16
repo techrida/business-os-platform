@@ -34,4 +34,20 @@ export const FINANCE_REPORT_LINKS: readonly ReportLink[] = [
     permission: 'tax.register.read',
     href: '/tax/tds',
   },
+  {
+    key: 'cash_flow',
+    title: 'Cash flow',
+    definition: 'Cash in and cash out of a period.',
+    group: 'finance',
+    permission: 'gl.report.read',
+    href: '/accounting/reports/cash-flow',
+  },
+  {
+    key: 'project_profitability',
+    title: 'Project profitability',
+    definition: 'Income and cost of each project.',
+    group: 'finance',
+    permission: 'gl.report.read',
+    href: '/accounting/reports/projects',
+  },
 ];
