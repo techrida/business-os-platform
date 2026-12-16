@@ -31,6 +31,7 @@ beforeAll(async () => {
   appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
   db = drizzle({ client: appPool });
+  service = new SetupService(db);
 });
 
 afterAll(async () => {
@@ -83,7 +84,7 @@ async function stepDone(scope: TxScope, key: string): Promise<boolean> {
   return withTx(db, scope, systemActor('test'), (tx) => step.isDone(tx, scope), READ_ONLY);
 }
 
-const service = new SetupService(db);
+let service: SetupService;
 const today = kathmanduDateString(new Date());
 const thisBsYear = bsMonthOfDay(today).bsYear;
 
@@ -363,5 +364,153 @@ describe('module steps', () => {
           VALUES (${scope.tenantId}, ${scope.organizationId}, 'MAIN', 'Main store', 'active', NULL)`,
     );
     expect(await stepDone(scope, 'warehouses')).toBe(true);
+  });
+});
+
+const STEP_KEYS = [
+  'company-profile',
+  'currencies',
+  'tax-codes',
+  'numbering',
+  'departments',
+  'workflows',
+  'chart-of-accounts',
+  'opening-balances',
+  'holidays-leave-types',
+  'warehouses',
+];
+
+async function seedAllSetupConditions(entity: { scope: TxScope; userId: string }): Promise<void> {
+  const scope = entity.scope;
+  await seedSetting(scope, 'entity.profile', 1, {
+    ...EMPTY_COMPANY_PROFILE,
+    displayName: 'Acme',
+    logoDocumentId: randomUUID(),
+  });
+  await seedSetting(scope, 'entity.address', 1, { line1: 'Putalisadak' });
+  for (const currency of ['INR', 'USD'] as const) {
+    await seed(
+      scope,
+      sql`INSERT INTO app.fx_rates (tenant_id, currency, rate_npr, rate_date)
+          VALUES (${scope.tenantId}, ${currency}, '1.600000', '2026-07-17')`,
+    );
+  }
+  await seed(
+    scope,
+    sql`INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from, effective_to)
+        VALUES (${scope.tenantId}, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2020-01-01', NULL)`,
+  );
+  await seed(
+    scope,
+    sql`INSERT INTO app.number_series (tenant_id, organization_id, key, fiscal_year, prefix)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, 'memo', '2082/83', 'MEMO')`,
+  );
+  await seed(
+    scope,
+    sql`INSERT INTO app.departments (tenant_id, organization_id, name, status, retired_at)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, 'Operations', 'active', NULL)`,
+  );
+  const defId = await seedId(
+    scope,
+    sql`INSERT INTO app.workflow_definitions (tenant_id, organization_id, key, name, document_type)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, 'test_memo', 'Test memo approval', 'test_memo')
+        RETURNING id`,
+  );
+  const verId = await seedId(
+    scope,
+    sql`INSERT INTO app.workflow_versions
+          (tenant_id, organization_id, definition_id, version, status, spec, published_at, published_by)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, ${defId}, 1, 'published', '{}'::jsonb, now(), NULL)
+        RETURNING id`,
+  );
+  await seed(
+    scope,
+    sql`UPDATE app.workflow_definitions SET current_version_id = ${verId} WHERE id = ${defId}`,
+  );
+  const accountId = await seedId(
+    scope,
+    sql`INSERT INTO app.gl_accounts
+          (tenant_id, organization_id, code, name, type, normal_side, effective_from, status, retired_at)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, '1000', 'Cash', 'asset', 'debit',
+                '2026-07-17', 'active', NULL)
+        RETURNING id`,
+  );
+  for (const role of GL_ACCOUNT_ROLES.filter((r) => r.required)) {
+    await seed(
+      scope,
+      sql`INSERT INTO app.gl_account_roles
+            (tenant_id, organization_id, role_key, gl_account_id, effective_from)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${role.key}, ${accountId}, '2026-07-17')`,
+    );
+  }
+  await seed(
+    scope,
+    sql`INSERT INTO app.manual_journals
+          (tenant_id, organization_id, number, seq, fiscal_year, kind, accounting_date, memo, status,
+           prepared_by, posted_at)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, 'MJ-2082/83-00001', 1, '2082/83', 'opening',
+                '2026-07-17', 'Opening balances', 'posted', ${entity.userId}, now())`,
+  );
+  const calendarId = await seedId(
+    scope,
+    sql`INSERT INTO app.work_calendars (tenant_id, organization_id, name, is_default)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, 'Company calendar', true)
+        RETURNING id`,
+  );
+  await seed(
+    scope,
+    sql`INSERT INTO app.holiday_years
+          (tenant_id, organization_id, calendar_id, bs_year, status, published_at, published_by)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, ${calendarId}, ${thisBsYear}, 'published',
+                now(), ${entity.userId})`,
+  );
+  await seed(
+    scope,
+    sql`INSERT INTO app.leave_types (tenant_id, organization_id, key, name, status)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, 'annual', 'Annual leave', 'active')`,
+  );
+  await seed(
+    scope,
+    sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, status, retired_at)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, 'MAIN', 'Main store', 'active', NULL)`,
+  );
+}
+
+describe('setup status', () => {
+  it("reads only the acting entity's rows", async () => {
+    const a = await freshEntity();
+    await seed(
+      a.scope,
+      sql`INSERT INTO app.departments (tenant_id, organization_id, name, status, retired_at)
+          VALUES (${a.scope.tenantId}, ${a.scope.organizationId}, 'Operations', 'active', NULL)`,
+    );
+    await seed(
+      a.scope,
+      sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, status, retired_at)
+          VALUES (${a.scope.tenantId}, ${a.scope.organizationId}, 'MAIN', 'Main store', 'active', NULL)`,
+    );
+    const b = await freshEntity();
+
+    const statusB = await service.status(b.scope);
+    const doneOf = (status: typeof statusB, key: string) =>
+      status.steps.find((step) => step.key === key)?.done;
+    expect(doneOf(statusB, 'departments')).toBe(false);
+    expect(doneOf(statusB, 'warehouses')).toBe(false);
+
+    const statusA = await service.status(a.scope);
+    expect(doneOf(statusA, 'departments')).toBe(true);
+    expect(doneOf(statusA, 'warehouses')).toBe(true);
+  });
+
+  it('answers the ten steps in order and is done only when all are', async () => {
+    const entity = await freshEntity();
+    const before = await service.status(entity.scope);
+    expect(before.steps.map((s) => s.key)).toEqual(STEP_KEYS);
+    expect(before.done).toBe(false);
+
+    await seedAllSetupConditions(entity);
+    const after = await service.status(entity.scope);
+    expect(after.done).toBe(true);
+    expect(after.steps.every((s) => s.done)).toBe(true);
   });
 });
