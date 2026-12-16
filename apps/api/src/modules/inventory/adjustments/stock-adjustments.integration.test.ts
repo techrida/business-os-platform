@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { type ApprovalRequestDto, type StockAdjustmentView } from '@bos/contracts';
-import { addDaysToDay, kathmanduDateString } from '@bos/locale';
+import { kathmanduDateString } from '@bos/locale';
 import { sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { ConflictException, HttpException } from '@nestjs/common';
@@ -225,8 +225,8 @@ describe('stock adjustments integration', () => {
   });
 
   it('A7 submit refuses a future date', async () => {
-    const futureDate = addDaysToDay(kathmanduDateString(new Date()), 2);
-    const draft = await cleanDraft({ occurredOn: futureDate });
+    const tomorrow = kathmanduDateString(new Date(Date.now() + 26 * 60 * 60 * 1000));
+    const draft = await cleanDraft({ occurredOn: tomorrow });
     expect(await failure(submit(draft.id))).toMatchObject({
       status: 422,
       code: 'stock_date_in_future',

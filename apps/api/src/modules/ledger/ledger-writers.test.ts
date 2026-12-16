@@ -40,7 +40,9 @@ function isTest(name: string): boolean {
   return (
     /\.(test|spec)\.ts$/.test(name) ||
     /(?:^|\/)testing\/cross-tenant\/[^/]+\.cross-tenant\.ts$/.test(name.replaceAll('\\', '/')) ||
-    /(?:^|\/)modules\/payroll\/outputs\/payroll-outputs\.fixture\.ts$/.test(name.replaceAll('\\', '/'))
+    /(?:^|\/)modules\/payroll\/outputs\/payroll-outputs\.fixture\.ts$/.test(
+      name.replaceAll('\\', '/'),
+    )
   );
 }
 

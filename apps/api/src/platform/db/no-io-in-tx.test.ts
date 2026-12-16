@@ -261,7 +261,10 @@ const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
   // heuristic does not see (F32).
   { file: 'modules/payroll/outputs/payroll-outputs.fixture.ts', fn: 'createPayrollOutputsFixture' },
   // Inventory report fixture transactions post stock through ledger.postIn, which writes inventory rows.
-  { file: 'modules/inventory/reports/testing/inventory-report-fixture.ts', fn: 'createInventoryReportFixture' },
+  {
+    file: 'modules/inventory/reports/testing/inventory-report-fixture.ts',
+    fn: 'createInventoryReportFixture',
+  },
   // Stock-match fixture transactions write through the adjustment and bill services, which the heuristic cannot see.
   {
     file: 'modules/payables/bills/stock-match/test/stock-match.fixture.ts',
