@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { PORTAL_ROLE_KEYS } from '@bos/contracts';
 
+import { FIRST_ADMIN_ROLE, STAFF_LOGIN_POLICY } from './bootstrap-prod.js';
+import { FOUNDER_ORG_ROLE } from './index.js';
 import {
   PROVISION_STEPS,
   TENANT_STAFF_ROLES,
@@ -509,5 +511,25 @@ describe('provision-tenant', () => {
       'already belongs to another company',
     );
     expect(second.api.writes).toBe(0);
+  });
+
+  it('the first administrator gets founder, org owner and an invitation, never more', async () => {
+    const ctx = setup();
+    await provisionTenant(ctx.deps, ctx.input);
+
+    const user = [...ctx.api.users.values()][0];
+    expect(user).toBeDefined();
+    const userId = user?.id ?? '';
+    expect(ctx.api.auths.size).toBe(1);
+    expect(ctx.api.auths.get(userId)?.roleKeys).toEqual([FIRST_ADMIN_ROLE]);
+    expect(ctx.api.members.size).toBe(1);
+    expect([...ctx.api.members.values()][0]).toEqual([FOUNDER_ORG_ROLE]);
+    expect(user?.verified).toBe(false);
+    expect(user?.password).toBeUndefined();
+    const orgId = ctx.api.orgs.get('Acme Staff') ?? '';
+    expect(ctx.api.policies.get(orgId)).toEqual(STAFF_LOGIN_POLICY);
+    expect(ctx.api.grants.get(orgId)).toEqual([...TENANT_STAFF_ROLES]);
+    expect(ctx.api.invites).toHaveLength(1);
+    expect(ctx.api.invites[0]?.userId).toBe(userId);
   });
 });
