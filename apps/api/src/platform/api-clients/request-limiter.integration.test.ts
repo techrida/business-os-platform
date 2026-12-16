@@ -68,17 +68,20 @@ describe('RequestLimiter against a real Valkey', () => {
     limiters.push(away);
     const started = Date.now();
     expect(await away.hit(randomUUID(), randomUUID(), 1, 1)).toEqual({ allowed: true });
-    expect(await away.addUpload(randomUUID(), 5, 1)).toEqual({ allowed: true });
+    expect(await away.addUpload(randomUUID(), randomUUID(), 5, 1)).toEqual({ allowed: true });
     expect(Date.now() - started).toBeLessThan(5_000);
   }, 10_000);
 
   it('U1 the upload budget refuses what would go over and does not count it', async () => {
     const l = limiter();
     const tenant = randomUUID();
-    expect(await l.addUpload(tenant, 6, 10)).toEqual({ allowed: true });
-    const over = await l.addUpload(tenant, 5, 10);
+    const companyA = randomUUID();
+    const companyB = randomUUID();
+    expect(await l.addUpload(tenant, companyA, 6, 10)).toEqual({ allowed: true });
+    expect(await l.addUpload(tenant, companyB, 6, 10)).toEqual({ allowed: true });
+    const over = await l.addUpload(tenant, companyA, 5, 10);
     expect(over.allowed).toBe(false);
     expect(over.allowed ? 0 : over.retryAfter).toBeGreaterThanOrEqual(1);
-    expect(await l.addUpload(tenant, 4, 10)).toEqual({ allowed: true });
+    expect(await l.addUpload(tenant, companyA, 4, 10)).toEqual({ allowed: true });
   });
 });

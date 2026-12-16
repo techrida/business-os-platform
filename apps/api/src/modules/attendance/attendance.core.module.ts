@@ -1,5 +1,6 @@
 // People lane (P7): the attendance services and handlers that need no route, no documents kernel and no sign-in, so the
 // worker (AttendanceWorkerModule) can load them. H18 adds check-ins; H20 adds the day calculation.
+// H22: AttendancePeriodsService (worker-safe period reads and the reopen listener registry), the correction punch source and the lock check.
 import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
@@ -31,6 +32,9 @@ import { AttendanceDaysReadService } from './days/attendance-days-read.service';
 import { AttendanceDaysService } from './days/attendance-days.service';
 import { attendanceCalendarListener } from './days/attendance-calendar.listener';
 import './days/attendance-days.reach';
+import './corrections/corrections.reach';
+import { correctionPunchSource } from './corrections/correction-punch.source';
+import { AttendancePeriodsService } from './periods/periods.service';
 
 @Module({
   imports: [
@@ -52,6 +56,7 @@ import './days/attendance-days.reach';
     AttendanceDayInputsService,
     AttendanceDaysService,
     AttendanceDaysReadService,
+    AttendancePeriodsService,
   ],
   exports: [
     AttendanceCaller,
@@ -60,6 +65,7 @@ import './days/attendance-days.reach';
     AttendanceDayInputsService,
     AttendanceDaysService,
     AttendanceDaysReadService,
+    AttendancePeriodsService,
   ],
 })
 export class AttendanceCoreModule implements OnModuleInit {
@@ -72,6 +78,8 @@ export class AttendanceCoreModule implements OnModuleInit {
     private readonly checkinLocations: CheckinLocationRetentionHandler,
     private readonly inputs: AttendanceDayInputsService,
     private readonly calendar: WorkCalendarService,
+    private readonly days: AttendanceDaysService,
+    private readonly periods: AttendancePeriodsService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
@@ -83,5 +91,9 @@ export class AttendanceCoreModule implements OnModuleInit {
     this.inputs.registerPunchSource(devicePunchSource());
     this.inputs.registerPunchSource(webCheckinSource());
     this.calendar.registerChangeListener(attendanceCalendarListener());
+    this.inputs.registerPunchSource(correctionPunchSource());
+    this.days.registerLockCheck({
+      lockedDays: (tx, scope, from, to) => this.periods.lockedDays(tx, scope, from, to),
+    });
   }
 }

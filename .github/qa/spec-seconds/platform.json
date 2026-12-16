@@ -12,6 +12,7 @@
   "e2e/p7/platform/form-leftovers.spec.ts": 30,
   "e2e/p7/platform/inbox-chips.spec.ts": 60,
   "e2e/p7/platform/lazy-editor.spec.ts": 120,
+  "e2e/p7/platform/lead-ingest.spec.ts": 120,
   "e2e/p7/platform/local-draft.spec.ts": 150,
   "e2e/p7/platform/live-badge.spec.ts": 90,
   "e2e/p7/platform/memo-workflow-name.spec.ts": 45,

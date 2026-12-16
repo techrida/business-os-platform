@@ -323,7 +323,7 @@ test('every reverse_proxy sends X-Forwarded-For as {client_ip}', () => {
   assert.ok(normalizing.has('node_upstream_anonymous'), 'node_upstream_anonymous');
 
   const proxies = siteBlocks.flatMap((b) => findBlocks(b, /^reverse_proxy /));
-  assert.equal(proxies.length, 10, 'reverse_proxy blocks with a body');
+  assert.equal(proxies.length, 11, 'reverse_proxy blocks with a body');
   const bare = siteBlocks.flatMap(allLines).filter((l) => l.startsWith('reverse_proxy '));
   assert.deepEqual(bare, [], 'no reverse_proxy without a body');
   for (const proxy of proxies) {

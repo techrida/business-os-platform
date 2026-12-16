@@ -11,7 +11,7 @@ import {
 } from './people';
 
 // Ids later People units have turned on; each unit appends its own (H10 hand-off).
-const P7_NAV = ['people.my-record', 'people.expenses', 'people.employees'];
+const P7_NAV = ['people.my-record', 'people.expenses', 'people.employees', 'people.payroll'];
 const READY_TABS = [
   'people.my-record.work',
   'people.my-record.details',
@@ -63,6 +63,16 @@ describe('People menu registry (P7, H01)', () => {
     expect(PEOPLE_INBOX_TYPES).toEqual([
       { documentType: 'expense_claim', label: 'Expense claim', chip: 'Expenses' },
       { documentType: 'travel_advance', label: 'Travel advance', chip: 'Expenses' },
+      {
+        documentType: 'attendance_correction',
+        label: 'Attendance correction',
+        chip: 'Corrections',
+      },
+      {
+        documentType: 'payroll_period_reopen',
+        label: 'Payroll period reopening',
+        chip: 'Payroll',
+      },
     ]);
   });
 

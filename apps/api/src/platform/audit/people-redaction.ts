@@ -130,6 +130,16 @@ export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
   ['expense_claim', { readPermission: 'expense.read' }],
   ['travel_advance', { readPermission: 'expense.read' }],
   ['payroll_period_reopen', { readPermission: 'payroll_input.read' }],
+  // Finance's payroll record types (F28): each follows the read permission of its API (names/finance/api.md 4.22). No own reach.
+  ['payroll_components', { readPermission: 'payroll.run.read' }],
+  ['payroll_component_versions', { readPermission: 'payroll.run.read' }],
+  ['payroll_tables', { readPermission: 'payroll.run.read' }],
+  ['salary_structures', { readPermission: 'payroll.salary.read' }],
+  ['employee_salaries', { readPermission: 'payroll.salary.read' }],
+  ['payroll_runs', { readPermission: 'payroll.run.read' }],
+  ['payroll_exceptions', { readPermission: 'payroll.run.read' }],
+  ['payslips', { readPermission: 'payroll.run.read' }],
+  ['payslip_lines', { readPermission: 'payroll.run.read' }],
   [
     'payouts',
     { readPermission: 'expense.read', rowTest: { column: 'payee_kind', value: 'employee' } },
