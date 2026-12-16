@@ -430,4 +430,54 @@ describe('customer returns integration', () => {
     expect(f.posting.events).toHaveLength(1);
   });
 
+  it('A8 restock moves the line from quarantine to a storage location and closes when all done', async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '1', phnSerials: [] });
+    const created = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '1' },
+    ]);
+    const auth = await authorise(created.id, created.version);
+    const rec = await receive(auth.id, auth.version);
+    const line = rec.lines[0]!;
+    expect(
+      await failure(
+        disposeLine(rec.id, line.id, {
+          disposition: 'restock',
+          toLocationId: f.quarantineId,
+          expectedVersion: rec.version,
+        }),
+      ),
+    ).toMatchObject({
+      status: 400,
+      code: 'bad_request',
+      message: 'Stock can be restocked only into a storage location.',
+    });
+    const closed = await disposeLine(rec.id, line.id, {
+      disposition: 'restock',
+      toLocationId: f.shelfId,
+      expectedVersion: rec.version,
+    });
+    expect(closed.status).toBe('closed');
+    const movements = await rows<{
+      movement_type: string;
+      location_id: string;
+      value_npr: string;
+    }>(sql`
+      SELECT movement_type, location_id, value_npr FROM app.stock_movements
+      WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+        AND source_type = 'stock_return' AND source_id = ${rec.id}
+    `);
+    const out = movements.find((m) => m.movement_type === 'transfer_out');
+    const back = movements.find((m) => m.movement_type === 'transfer_in');
+    expect(out).toMatchObject({ location_id: f.quarantineId });
+    expect(back).toMatchObject({ location_id: f.shelfId });
+    expect(Number(out?.value_npr)).toBe(0);
+    expect(Number(back?.value_npr)).toBe(0);
+    const audit = await f.ownerPool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit.audit_events
+       WHERE tenant_id = $1 AND entity_id = $2 AND action = 'inventory.return.closed'`,
+      [f.scopeA.tenantId, rec.id],
+    );
+    expect(audit.rows[0]?.n).toBe(1);
+  });
+
 });
