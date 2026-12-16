@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   POSTED_BILL_STATUSES,
   SUPPLY_BILL_VARIANCE_POSTED,
+  SUPPLY_BILL_VARIANCE_REVERSED,
   type PostingComponent,
   type PostingEventV2,
 } from '@bos/contracts';
@@ -12,14 +13,15 @@ import {
   receiptLines,
   receipts,
   scoped,
+  stockMovements,
   stockSerials,
   taxCodes,
   vendorBillLines,
   vendorBills,
 } from '@bos/db';
 import { allocateLargestRemainder, Dec } from '@bos/money-rules';
-import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, lt, ne, sql } from 'drizzle-orm';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { and, asc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Actor, DbTransaction, TxScope } from '../../../../platform/db/tx';
@@ -335,11 +337,163 @@ export class StockMatchService implements StockValuationSource {
     actor: Actor,
     billId: string,
   ): Promise<void> {
-    void tx;
-    void scope;
-    void actor;
-    void billId;
-    throw new Error('not implemented');
+    const lines = await tx
+      .select()
+      .from(vendorBillLines)
+      .where(scoped(scope).where(vendorBillLines, eq(vendorBillLines.vendorBillId, billId)))
+      .orderBy(asc(vendorBillLines.lineNo));
+    const stockLines = lines.filter((l) => l.stockMatched && l.grniClearedNpr !== null);
+    if (stockLines.length === 0) return;
+    const [bill] = await tx
+      .select()
+      .from(vendorBills)
+      .where(scoped(scope).where(vendorBills, eq(vendorBills.id, billId)))
+      .limit(1);
+    if (bill === undefined) return;
+    const originals = await tx
+      .select()
+      .from(stockMovements)
+      .where(
+        scoped(scope).where(
+          stockMovements,
+          and(
+            eq(stockMovements.sourceType, 'vendor_bill'),
+            eq(stockMovements.sourceId, billId),
+            eq(stockMovements.movementType, 'revaluation'),
+            isNull(stockMovements.reversesMovementId),
+          ),
+        ),
+      )
+      .orderBy(asc(stockMovements.sourceLineId));
+    const itemIds = [...new Set(originals.map((m) => m.itemId))];
+    const pools = new Map(
+      (await this.stock.coverage(tx, scope, itemIds)).map((c) => [
+        c.itemId,
+        { onHand: new Dec(c.onHand), poolValueNpr: new Dec(c.poolValueNpr) },
+      ]),
+    );
+    const trackingById = new Map<string, 'none' | 'serial' | 'batch'>();
+    if (itemIds.length > 0) {
+      const itemRows = await tx
+        .select({ id: catalogItems.id, tracking: catalogItems.tracking })
+        .from(catalogItems)
+        .where(and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, itemIds)));
+      for (const row of itemRows) trackingById.set(row.id, row.tracking);
+    }
+    const lineById = new Map(lines.map((line) => [line.id, line]));
+    const lotsByLine = new Map<string, string[]>();
+    for (const line of stockLines) {
+      if (trackingById.get(originals.find((m) => m.sourceLineId === line.id)?.itemId ?? '') !== 'serial') {
+        continue;
+      }
+      const po = await this.poLineOf(tx, scope, line);
+      if (po === null) {
+        lotsByLine.set(line.id, []);
+        continue;
+      }
+      const lots = await this.lotsOf(tx, scope, [po]);
+      lotsByLine.set(
+        line.id,
+        (lots.get(po) ?? []).map((lot) => lot.receiptLineId),
+      );
+    }
+    const message =
+      'The price difference of this bill went into stock that has since left. Ask Finance to correct the stock value with an adjustment before voiding.';
+    const conflict = () => new ConflictException({ code: 'conflict', message });
+    const linesToPost: {
+      sourceLineId: string;
+      itemId: string;
+      deltaNpr: string;
+      reversesMovementId: string;
+      serialDeltas?: { serialId: string; deltaNpr: string }[];
+    }[] = [];
+    for (const original of originals) {
+      const delta = new Dec(original.valueNpr).negated();
+      const pool = pools.get(original.itemId) ?? {
+        onHand: new Dec(0),
+        poolValueNpr: new Dec(0),
+      };
+      if (!pool.onHand.greaterThan(0) || pool.poolValueNpr.plus(delta).isNegative()) {
+        throw conflict();
+      }
+      let serialDeltas: { serialId: string; deltaNpr: string }[] | undefined;
+      if (trackingById.get(original.itemId) === 'serial') {
+        const line = lineById.get(original.sourceLineId);
+        const lotIds = line === undefined ? [] : (lotsByLine.get(line.id) ?? []);
+        const units =
+          lotIds.length === 0
+            ? []
+            : await tx
+                .select({ id: stockSerials.id })
+                .from(stockSerials)
+                .where(
+                  scoped(scope).where(
+                    stockSerials,
+                    and(
+                      eq(stockSerials.itemId, original.itemId),
+                      inArray(stockSerials.receiptLineId, lotIds),
+                      inArray(stockSerials.status, ['in_stock', 'reserved', 'quarantine']),
+                    ),
+                  ),
+                )
+                .orderBy(asc(stockSerials.id));
+        if (units.length === 0) throw conflict();
+        const shares = allocateLargestRemainder(
+          delta.abs(),
+          units.map(() => new Dec(1)),
+        );
+        serialDeltas = units.map((unit, i) => {
+          const share = shares[i] ?? new Dec(0);
+          return {
+            serialId: unit.id,
+            deltaNpr: (delta.isNegative() ? share.negated() : share).toFixed(2),
+          };
+        });
+      }
+      linesToPost.push({
+        sourceLineId: original.sourceLineId,
+        itemId: original.itemId,
+        deltaNpr: delta.toFixed(2),
+        reversesMovementId: original.id,
+        ...(serialDeltas === undefined ? {} : { serialDeltas }),
+      });
+      pool.poolValueNpr = pool.poolValueNpr.plus(delta);
+      pools.set(original.itemId, pool);
+    }
+    if (linesToPost.length > 0) {
+      await this.stock.revalue(
+        tx,
+        scope,
+        actor,
+        { sourceType: 'vendor_bill', sourceId: billId, occurredOn: bill.invoiceDate },
+        linesToPost,
+      );
+    }
+    const hasVariance = stockLines.some(
+      (line) =>
+        !new Dec(line.varianceToStockNpr ?? '0').isZero() ||
+        !new Dec(line.varianceToPpvNpr ?? '0').isZero(),
+    );
+    if (hasVariance) {
+      await this.posting.post(tx, scope, actor, {
+        eventType: SUPPLY_BILL_VARIANCE_REVERSED,
+        sourceType: 'vendor_bill',
+        sourceId: billId,
+        accountingDate: bill.invoiceDate,
+        documentDate: bill.invoiceDate,
+        documentNumber: bill.number ?? '',
+        currency: bill.currency,
+        fxRate: bill.currency === 'NPR' ? '1' : bill.fxRate,
+        ...(bill.currency === 'NPR' ? {} : { fxSource: bill.fxSource, fxDate: bill.fxDate }),
+        party: { kind: 'vendor', id: bill.vendorId },
+        components: [],
+        reverses: {
+          sourceType: 'vendor_bill',
+          sourceId: billId,
+          eventType: SUPPLY_BILL_VARIANCE_POSTED,
+        },
+      });
+    }
   }
 
   async activate(
