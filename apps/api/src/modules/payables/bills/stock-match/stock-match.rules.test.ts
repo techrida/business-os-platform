@@ -66,4 +66,27 @@ describe('stock match rules', () => {
     expect(money(down.toStockNpr)).toBe('-33.33');
     expect(money(down.toPpvNpr)).toBe('-66.67');
   });
+
+  it('R4 a serial unit already delivered counts as not covered; a decrease never empties a pool below zero', () => {
+    const part = lineVariance({
+      expenseNpr: d('1200.00'),
+      grniClearedNpr: d('1000.00'),
+      billedQuantity: d(2),
+      coveredQuantity: d(1),
+      poolValueNpr: d(5000),
+    });
+    expect(money(part.varianceNpr)).toBe('200.00');
+    expect(money(part.toStockNpr)).toBe('100.00');
+    expect(money(part.toPpvNpr)).toBe('100.00');
+    const capped = lineVariance({
+      expenseNpr: d('500.00'),
+      grniClearedNpr: d('1000.00'),
+      billedQuantity: d(2),
+      coveredQuantity: d(2),
+      poolValueNpr: d('200.00'),
+    });
+    expect(money(capped.varianceNpr)).toBe('-500.00');
+    expect(money(capped.toStockNpr)).toBe('-200.00');
+    expect(money(capped.toPpvNpr)).toBe('-300.00');
+  });
 });
