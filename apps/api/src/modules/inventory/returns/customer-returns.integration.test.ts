@@ -60,7 +60,6 @@ async function serialId(serialNo: string): Promise<string> {
   return row.id;
 }
 
-
 async function createReturn(
   deliveryOrderId: string,
   lines: { deliveryOrderLineId: string; quantity: string; serialIds?: string[] }[],
@@ -212,9 +211,7 @@ describe('customer returns integration', () => {
           {
             deliveryOrderId: first.deliveryOrderId,
             reason: 'Damaged',
-            lines: [
-              { deliveryOrderLineId: first.phnLineId, quantity: '1', serialIds: [p2] },
-            ],
+            lines: [{ deliveryOrderLineId: first.phnLineId, quantity: '1', serialIds: [p2] }],
           },
           randomUUID(),
         ),
@@ -239,9 +236,7 @@ describe('customer returns integration', () => {
           {
             deliveryOrderId: first.deliveryOrderId,
             reason: 'Damaged',
-            lines: [
-              { deliveryOrderLineId: first.phnLineId, quantity: '1', serialIds: [p1] },
-            ],
+            lines: [{ deliveryOrderLineId: first.phnLineId, quantity: '1', serialIds: [p1] }],
           },
           randomUUID(),
         ),
@@ -606,11 +601,7 @@ describe('customer returns integration', () => {
     const adj2 = afterCabScrap.lines.find((l) => l.id === cabLine.id)!.dispositionDocumentId!;
     f.as('accountant');
     const adj2View = await f.adjustments.get(adj2);
-    await f.adjustments.discard(
-      adj2,
-      { expectedVersion: adj2View.version },
-      randomUUID(),
-    );
+    await f.adjustments.discard(adj2, { expectedVersion: adj2View.version }, randomUUID());
     const afterDiscard = await f.read.get(rec.id);
     expect(afterDiscard.status).toBe('received');
     expect(afterDiscard.lines.find((l) => l.id === cabLine.id)).toMatchObject({
@@ -625,9 +616,7 @@ describe('customer returns integration', () => {
       [f.scopeA.tenantId, rec.id],
     );
     expect(
-      audit.rows.some(
-        (r) => r.meta?.lineId === cabLine.id && r.meta?.outcome === 'rejected',
-      ),
+      audit.rows.some((r) => r.meta?.lineId === cabLine.id && r.meta?.outcome === 'rejected'),
     ).toBe(true);
   });
 
@@ -681,9 +670,7 @@ describe('customer returns integration', () => {
     });
     expect(
       await failure(
-        f.run((tx) =>
-          f.service.completeVendorDisposition(tx, f.scopeA, cabLine.id, randomUUID()),
-        ),
+        f.run((tx) => f.service.completeVendorDisposition(tx, f.scopeA, cabLine.id, randomUUID())),
       ),
     ).toMatchObject({
       status: 409,
@@ -787,9 +774,7 @@ describe('customer returns integration', () => {
       }),
     );
     expect(view.can.openReturn).toBe(true);
-    expect(view.lines.find((l) => l.id === d.cabLineId)?.undeliveredQuantity).toBe(
-      '0.0000',
-    );
+    expect(view.lines.find((l) => l.id === d.cabLineId)?.undeliveredQuantity).toBe('0.0000');
     const order = await f.run((tx) =>
       insertConfirmedSalesOrder(tx, f.scopeA, f.orderSeed, [
         { quantity: '2', supplyKind: 'goods', catalogItemId: f.items.cab },
@@ -816,4 +801,30 @@ describe('customer returns integration', () => {
     expect(draftView.can.openReturn).toBe(false);
   });
 
+  it('A14 a closed period rolls the receipt back', async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '2', phnSerials: ['P-1'] });
+    const p1 = await serialId('P-1');
+    const created = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '1' },
+      { deliveryOrderLineId: d.phnLineId, quantity: '1', serialIds: [p1] },
+    ]);
+    const auth = await authorise(created.id, created.version);
+    f.posting.failNext = new ConflictException({ code: 'PERIOD_CLOSED' });
+    expect(await failure(receive(auth.id, auth.version))).toMatchObject({
+      status: 409,
+      code: 'PERIOD_CLOSED',
+    });
+    const still = await f.read.get(auth.id);
+    expect(still.status).toBe('authorised');
+    const movements = await rows<{ id: string }>(sql`
+      SELECT id FROM app.stock_movements
+      WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+        AND source_type = 'stock_return' AND source_id = ${auth.id}
+    `);
+    expect(movements).toHaveLength(0);
+    const [unit] = await rows<{ status: string }>(sql`
+      SELECT status FROM app.stock_serials WHERE id = ${p1}
+    `);
+    expect(unit?.status).toBe('delivered');
+  });
 });
