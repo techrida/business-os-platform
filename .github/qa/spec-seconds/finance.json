@@ -21,5 +21,6 @@
   "e2e/p7/finance/statements.spec.ts": 120,
   "e2e/p7/finance/tds.spec.ts": 60,
   "e2e/p7/finance/trial-balance.spec.ts": 90,
-  "e2e/p7/finance/vendor-advances.spec.ts": 180
+  "e2e/p7/finance/vendor-advances.spec.ts": 180,
+  "e2e/p7/finance/vat-return.spec.ts": 120
 }
