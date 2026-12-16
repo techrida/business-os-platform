@@ -21,6 +21,7 @@ export class InventoryImportsController {
 
   @Post('items')
   @Can('catalogue.write')
+  @HttpCode(201)
   async previewItems(@Query() query: unknown, @Req() req: Request): Promise<StockImportDetail> {
     const { fileName } = parseOr400(PreviewStockImportQuerySchema, query);
     return this.imports.preview('items', fileName, await readCsvBody(req, STOCK_IMPORT_MAX_BYTES), null);
@@ -28,6 +29,7 @@ export class InventoryImportsController {
 
   @Post('opening-stock')
   @Can('inventory.adjustment.request')
+  @HttpCode(201)
   async previewOpeningStock(@Query() query: unknown, @Req() req: Request): Promise<StockImportDetail> {
     const { fileName, warehouseId } = parseOr400(PreviewOpeningStockImportQuerySchema, query);
     return this.imports.preview(

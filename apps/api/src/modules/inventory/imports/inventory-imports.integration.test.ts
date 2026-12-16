@@ -218,7 +218,7 @@ async function countItems(): Promise<number> {
 
 async function auditCount(action: string, entityId?: string): Promise<number> {
   const result = await f.ownerPool.query<{ count: string }>(
-    `SELECT count(*)::text AS count FROM audit.audit_events WHERE action = $1 AND ($2::uuid IS NULL OR entity_id = $2)`,
+    `SELECT count(*)::text AS count FROM audit.audit_events WHERE action = $1 AND ($2::text IS NULL OR entity_id = $2::text)`,
     [action, entityId ?? null],
   );
   return Number(result.rows[0]?.count ?? 0);
