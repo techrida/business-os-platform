@@ -1,9 +1,4 @@
-import type {
-  RegisterBuildInput,
-  RegisterDayRow,
-  RegisterException,
-  RegisterLine,
-} from './types.js';
+import type { RegisterBuildInput, RegisterException, RegisterLine } from './types.js';
 
 /** The line kinds this builder writes, in display and sort order (PAYROLL_INPUT_LINE_KINDS of tables.md 21). */
 export const REGISTER_LINE_KINDS = [

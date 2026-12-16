@@ -21,7 +21,7 @@ import {
   scoped,
   users,
 } from '@bos/db';
-import { REGISTER_LINE_KINDS, registerDigest, type RegisterLine } from '@bos/people-rules';
+import { REGISTER_LINE_KINDS, registerDigest } from '@bos/people-rules';
 import { can } from '../../platform/authz/can';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
@@ -54,7 +54,6 @@ import { PayrollRegisterBuilder } from './register-builder';
 
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
 type RegisterRow = typeof payrollInputRegisters.$inferSelect;
-type ExceptionRow = typeof payrollInputExceptions.$inferSelect;
 interface Ref {
   id: string;
   employeeNo: string;
@@ -319,7 +318,7 @@ export class PayrollRegistersService {
           })
           .from(payrollInputLines)
           .where(scoped(scope).where(payrollInputLines, eq(payrollInputLines.registerId, id)));
-        const digest = registerDigest(lines as RegisterLine[]);
+        const digest = registerDigest(lines);
         const now = new Date();
         await updateVersioned(tx, payrollInputRegisters, id, body.expectedVersion, {
           status: 'locked',

@@ -13,6 +13,7 @@ import {
 import {
   attendanceCorrections,
   attendancePeriods,
+  createDb,
   createStaffUser,
   createTenantWithEntity,
   employees,
@@ -21,9 +22,7 @@ import {
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import type { Queue } from 'bullmq';
-import { and, eq, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { eq, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
@@ -43,11 +42,11 @@ import type { AdvanceBalance } from '../expenses/advances/travel-advances.servic
 import type { PayoutHandoff } from '../expenses/handoffs/expense-payout.port';
 import type { ApprovedLeaveDay } from '../leave/requests/leave-requests-read.service';
 import { PayrollManualInputsService } from './manual-inputs.service';
-import type { PayrollInputsCaller } from './payroll-inputs.caller';
 import { PayrollRegisterBuilder } from './register-builder';
 import { PayrollRegistersService } from './registers.service';
 
 export type PayrollWorldUserKey = 'UH' | 'UL' | 'UF' | 'UX';
+type PgPool = ReturnType<typeof createDb>['pool'];
 
 export interface RecoveryCall {
   advanceId: string;
@@ -65,8 +64,8 @@ export interface PayrollWorld {
   testDb: TestDatabase;
   db: Db;
   ownerDb: Db;
-  appPool: Pool;
-  ownerPool: Pool;
+  appPool: PgPool;
+  ownerPool: PgPool;
   scope: TxScope;
   idpOrgId: string;
   users: Record<PayrollWorldUserKey, string>;
@@ -157,10 +156,12 @@ export interface PayrollWorld {
 
 export async function buildPayrollWorld(): Promise<PayrollWorld> {
   const testDb = await createTestDatabase();
-  const appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
-  const ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  const db = drizzle({ client: appPool }) as unknown as Db;
-  const ownerDb = drizzle({ client: ownerPool }) as unknown as Db;
+  const appHandle = createDb(testDb.appNoRlsUrl, { max: 4 });
+  const ownerHandle = createDb(testDb.ownerUrl, { max: 2 });
+  const appPool = appHandle.pool;
+  const ownerPool = ownerHandle.pool;
+  const db = appHandle.db as unknown as Db;
+  const ownerDb = ownerHandle.db as unknown as Db;
 
   const tenant = await createTenantWithEntity(ownerPool);
   const scope: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
@@ -349,8 +350,9 @@ export async function buildPayrollWorld(): Promise<PayrollWorld> {
 
   const advancesReal: AdvancesRealFake = {
     calls: [],
-    async recordPayrollRecovery(_tx, _scope, input) {
+    recordPayrollRecovery(_tx, _scope, input) {
       advancesReal.calls.push(input);
+      return Promise.resolve();
     },
   };
 
@@ -378,7 +380,7 @@ export async function buildPayrollWorld(): Promise<PayrollWorld> {
     shiftOnResult: { breakMinutes: 30, fullDayMinutes: 450, halfDayMinutes: 225 },
     listeners: [],
     advancesReal,
-  } as PayrollWorld;
+  } as unknown as PayrollWorld;
 
   world.as = (key, grants) => {
     state.userId = users[key];
@@ -413,34 +415,37 @@ export async function buildPayrollWorld(): Promise<PayrollWorld> {
   );
 
   world.days = {
-    daysBetween: async (_tx, _scope, from, to, employeeIds) =>
-      world.dayRows.filter(
-        (row) =>
-          from <= row.workDate &&
-          row.workDate <= to &&
-          (employeeIds === undefined || employeeIds.includes(row.employeeId)),
+    daysBetween: (_tx, _scope, from, to, employeeIds) =>
+      Promise.resolve(
+        world.dayRows.filter(
+          (row) =>
+            from <= row.workDate &&
+            row.workDate <= to &&
+            (employeeIds === undefined || employeeIds.includes(row.employeeId)),
+        ),
       ),
   };
   world.leave = {
-    approvedDaysBetween: async () => world.leaveDays,
-    pendingCountBetween: async () => world.pendingLeave,
+    approvedDaysBetween: () => Promise.resolve(world.leaveDays),
+    pendingCountBetween: () => Promise.resolve(world.pendingLeave),
   };
   world.calendar = {
-    workingDaysBetween: async () => ({
-      days: '0.00',
-      skipped: [],
-      unpublishedBsYears: world.unpublishedYears,
-    }),
+    workingDaysBetween: () =>
+      Promise.resolve({
+        days: '0.00',
+        skipped: [],
+        unpublishedBsYears: world.unpublishedYears,
+      }),
   };
   world.payouts = {
-    listOpenHandoffs: async () => world.handoffs,
+    listOpenHandoffs: () => Promise.resolve(world.handoffs),
   };
   world.advances = {
-    outstandingOn: async () => world.balances,
+    outstandingOn: () => Promise.resolve(world.balances),
     recordPayrollRecovery: advancesReal.recordPayrollRecovery.bind(advancesReal),
   };
   world.shifts = {
-    shiftOn: async () => world.shiftOnResult,
+    shiftOn: () => Promise.resolve(world.shiftOnResult),
   };
   world.periods = {
     getPeriod: async (tx, _scope, periodId) => {
@@ -498,7 +503,7 @@ export async function buildPayrollWorld(): Promise<PayrollWorld> {
   );
   world.manualInputs = new PayrollManualInputsService(
     db,
-    caller as unknown as PayrollInputsCaller,
+    caller,
     employeesFake as unknown as EmployeesService,
     world.periods as never,
   );
@@ -509,7 +514,7 @@ export async function buildPayrollWorld(): Promise<PayrollWorld> {
   };
   world.registers = new PayrollRegistersService(
     db,
-    caller as unknown as PayrollInputsCaller,
+    caller,
     world.periods as never,
     periodsAdminFake as never,
     world.builder,
@@ -566,8 +571,8 @@ export async function buildPayrollWorld(): Promise<PayrollWorld> {
   };
 
   world.close = async () => {
-    await appPool.end();
-    await ownerPool.end();
+    await appHandle.close();
+    await ownerHandle.close();
     await testDb.drop();
   };
 

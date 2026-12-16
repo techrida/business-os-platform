@@ -114,8 +114,8 @@ describe('payroll-inputs port', () => {
   it('W9 the port returns the locked register and marks it consumed and recovered', async () => {
     const locked = await lockedRegister(world);
     const port = new PayrollInputsPort(world.audit);
-    port.registerAdvanceRecovery(world.advancesReal as never);
-    expect(() => port.registerAdvanceRecovery(world.advancesReal as never)).toThrow(
+    port.registerAdvanceRecovery(world.advancesReal);
+    expect(() => port.registerAdvanceRecovery(world.advancesReal)).toThrow(
       'payroll inputs: advance recovery already registered',
     );
     const unregistered = new PayrollInputsPort(world.audit);

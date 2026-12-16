@@ -176,25 +176,20 @@ beforeAll(async () => {
   });
   w.as('UH');
   const fakeNotify = {
-    notifyUser: async () => undefined,
-    notifyRole: async () => undefined,
+    notifyUser: () => Promise.resolve(undefined),
+    notifyRole: () => Promise.resolve(undefined),
   };
   const approvals = new ApprovalsService(
     w.db,
     w.audit,
-    fakeNotify as never,
+    fakeNotify,
     w.usersDirectory,
-    w.caller as never,
+    w.caller,
     clock,
     new RoleCache(w.db),
   );
-  const adminService = new ApprovalsAdminService(w.db, w.audit, w.caller as never, clock);
-  const publisher = new ApprovalsAdminService(
-    w.db,
-    w.audit,
-    asSecondPerson(w.caller) as never,
-    clock,
-  );
+  const adminService = new ApprovalsAdminService(w.db, w.audit, w.caller, clock);
+  const publisher = new ApprovalsAdminService(w.db, w.audit, asSecondPerson(w.caller), clock);
   await adminService.createWorkflow({
     key: PAYROLL_PERIOD_REOPEN_DOCUMENT_TYPE,
     name: 'Payroll period reopening',
@@ -204,10 +199,10 @@ beforeAll(async () => {
   const realPeriods = new AttendancePeriodsService();
   approvals.registerSubject(new PeriodReopenSubject(realPeriods, w.audit));
   realPeriods.registerReopenListener(new RegisterReopenListener(new LockedByDefaultRunStatus()));
-  const daysReadFake = { queuedCountBetween: async () => 0 };
+  const daysReadFake = { queuedCountBetween: () => Promise.resolve(0) };
   const realPeriodsAdmin = new AttendancePeriodsAdminService(
     w.db,
-    w.caller as never,
+    w.caller,
     realPeriods,
     daysReadFake as never,
     approvals,
@@ -216,7 +211,7 @@ beforeAll(async () => {
   );
   const registers = new PayrollRegistersService(
     w.db,
-    w.caller as never,
+    w.caller,
     realPeriods,
     realPeriodsAdmin,
     w.builder,

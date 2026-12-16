@@ -13,20 +13,7 @@ import {
   scoped,
 } from '@bos/db';
 import { Injectable } from '@nestjs/common';
-import {
-  and,
-  asc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  lte,
-  notInArray,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../platform/db/tx';
 import { AttendanceDaysReadService } from '../attendance/days/attendance-days-read.service';

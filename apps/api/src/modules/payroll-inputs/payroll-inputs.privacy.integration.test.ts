@@ -62,7 +62,7 @@ function callerFor(world: PayrollWorld, principal: Principal): PayrollInputsCall
       actor: { kind: 'user' as const, id: principal.userId, correlationId: 'privacy-matrix' },
       principal,
     }),
-  } as unknown as PayrollInputsCaller;
+  };
 }
 
 async function probe(

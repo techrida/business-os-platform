@@ -9,16 +9,9 @@ import {
   RegisterReopenRequestBodySchema,
   UpdatePayrollManualInputBodySchema,
   WaivePayrollExceptionBodySchema,
-  type BuildPayrollRegisterBody,
-  type CreatePayrollManualInputBody,
-  type ListPayrollManualInputsQuery,
-  type ListPayrollRegistersQuery,
   type PayrollManualInputDto,
   type PayrollRegisterDetailDto,
   type PayrollRegisterDto,
-  type RegisterReopenRequestBody,
-  type UpdatePayrollManualInputBody,
-  type WaivePayrollExceptionBody,
 } from '@bos/contracts';
 import {
   Body,
@@ -34,7 +27,6 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import type { z } from 'zod';
 
 import { Can } from '../../platform/authz/decorators';
 import { setTotalCount } from '../../platform/list';
@@ -42,8 +34,6 @@ import { parseOr400 } from '../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../customers/customers.types';
 import { PayrollManualInputsService } from './manual-inputs.service';
 import { PayrollRegistersService } from './registers.service';
-
-type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
 
 @Controller('v1/payroll-inputs')
 export class PayrollInputsController {

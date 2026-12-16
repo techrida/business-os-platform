@@ -55,7 +55,7 @@ async function inTx<T>(pool: Pool, s: Scope, fn: (c: PoolClient) => Promise<T>):
 async function insertManual(
   overrides: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
-  const values = {
+  const values: Record<string, unknown> = {
     tenantId: scope.tenantId,
     organizationId: scope.organizationId,
     employeeId: employee1,
@@ -71,18 +71,18 @@ async function insertManual(
   const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
   const snake = cols.map((c) => c.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`));
   const { rows } = await inTx(owner, scope, (c) =>
-    c.query(
+    c.query<Record<string, unknown>>(
       `INSERT INTO app.payroll_manual_inputs (${snake.join(', ')}) VALUES (${placeholders}) RETURNING *`,
       params,
     ),
   );
-  return rows[0] as Record<string, unknown>;
+  return rows[0] ?? {};
 }
 
 async function insertRegister(
   overrides: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
-  const values = {
+  const values: Record<string, unknown> = {
     tenantId: scope.tenantId,
     organizationId: scope.organizationId,
     periodId,
@@ -94,19 +94,19 @@ async function insertRegister(
   const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
   const snake = cols.map((c) => c.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`));
   const { rows } = await inTx(owner, scope, (c) =>
-    c.query(
+    c.query<Record<string, unknown>>(
       `INSERT INTO app.payroll_input_registers (${snake.join(', ')}) VALUES (${placeholders}) RETURNING *`,
       params,
     ),
   );
-  return rows[0] as Record<string, unknown>;
+  return rows[0] ?? {};
 }
 
 async function insertLine(
   registerId: string,
   overrides: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
-  const values = {
+  const values: Record<string, unknown> = {
     tenantId: scope.tenantId,
     organizationId: scope.organizationId,
     registerId,
@@ -122,19 +122,19 @@ async function insertLine(
   const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
   const snake = cols.map((c) => c.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`));
   const { rows } = await inTx(owner, scope, (c) =>
-    c.query(
+    c.query<Record<string, unknown>>(
       `INSERT INTO app.payroll_input_lines (${snake.join(', ')}) VALUES (${placeholders}) RETURNING *`,
       params,
     ),
   );
-  return rows[0] as Record<string, unknown>;
+  return rows[0] ?? {};
 }
 
 async function insertException(
   registerId: string,
   overrides: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
-  const values = {
+  const values: Record<string, unknown> = {
     tenantId: scope.tenantId,
     organizationId: scope.organizationId,
     registerId,
@@ -148,12 +148,12 @@ async function insertException(
   const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
   const snake = cols.map((c) => c.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`));
   const { rows } = await inTx(owner, scope, (c) =>
-    c.query(
+    c.query<Record<string, unknown>>(
       `INSERT INTO app.payroll_input_exceptions (${snake.join(', ')}) VALUES (${placeholders}) RETURNING *`,
       params,
     ),
   );
-  return rows[0] as Record<string, unknown>;
+  return rows[0] ?? {};
 }
 
 beforeAll(async () => {

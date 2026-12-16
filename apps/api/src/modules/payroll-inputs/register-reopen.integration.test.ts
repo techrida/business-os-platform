@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { PayrollRegisterDetailDto } from '@bos/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
+import { withTx, type DbTransaction } from '../../platform/db/tx';
 import type { AttendanceDayRow } from '../attendance/days/attendance-days-read.service';
 import { LockedByDefaultRunStatus } from './payroll-run-status.port';
 import { PayrollInputsPort } from './payroll-inputs.port';
@@ -160,10 +160,10 @@ describe('payroll register reopen', () => {
 
     const listener = new RegisterReopenListener(new LockedByDefaultRunStatus());
     const notLocked = new RegisterReopenListener({
-      isRunLocked: async () => false,
-    } as never);
+      isRunLocked: () => Promise.resolve(false),
+    });
     const canReopen = (l: RegisterReopenListener, periodId: string) =>
-      withTx(world.db, scope, actor, async (tx: DbTransaction, _s?: TxScope) =>
+      withTx(world.db, scope, actor, (tx: DbTransaction) =>
         l.canReopen(tx, scope, periodId, 'register_only'),
       );
 
