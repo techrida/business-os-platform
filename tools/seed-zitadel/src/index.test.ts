@@ -1593,7 +1593,7 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
         _apiClientZitadelUserId: string,
       ): Promise<void> => Promise.resolve(),
     ),
-    seedTenants: vi.fn<DemoSeedHook['seedTenants']>(async () => undefined),
+    seedTenants: vi.fn<DemoSeedHook['seedTenants']>(() => Promise.resolve(undefined)),
     close: vi.fn((): Promise<void> => Promise.resolve()),
   });
 
@@ -1681,7 +1681,7 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     const noOrg = setup();
     const noOrgHook = demoHook(
       noOrg.api,
-      vi.fn(async () => true),
+      vi.fn(() => Promise.resolve(true)),
     );
     await expect(runSeed({ ...noOrg.deps, demo: noOrgHook })).rejects.toThrow(
       /provisioning did not create the org "Sideline Ventures Staff"/,
@@ -1690,7 +1690,7 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     const deferred = setup();
     const hookFalse = demoHook(
       deferred.api,
-      vi.fn(async () => false),
+      vi.fn(() => Promise.resolve(false)),
     );
     await expect(runSeed({ ...deferred.deps, demo: hookFalse })).resolves.toBeDefined();
     expect(deferred.api.orgIdOfUser(personaUsername('founder2'))).toBeUndefined();

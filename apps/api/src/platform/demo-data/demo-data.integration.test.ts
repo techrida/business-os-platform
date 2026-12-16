@@ -14,11 +14,7 @@ import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import type { PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import {
-  assertDemoDatabase,
-  resolveDemoTarget,
-  type DemoTarget,
-} from '../../../test/demo-data/target';
+import { assertDemoDatabase, resolveDemoTarget } from '../../../test/demo-data/target';
 import {
   historyDate,
   HISTORY_MONTHS,
@@ -533,7 +529,7 @@ describe('integration demo rows', () => {
       connection.id,
       connection.credentials_ciphertext!,
     );
-    expect(credentials).toEqual({ secret: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    expect(credentials).toEqual({ secret: expect.stringMatching(/^[0-9a-f]{32}$/) as unknown });
     const calls = await owner.query<{ status: string; request_summary: unknown }>(
       `SELECT status, request_summary
        FROM app.integration_calls
