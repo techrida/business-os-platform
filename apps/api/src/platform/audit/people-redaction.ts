@@ -31,7 +31,10 @@ export interface PeopleAuditRule {
    * When set, a row whose audited row (`after`, else `before`) passes `isSalary` is a salary row: only a holder of
    * `readPermission` at `all` sees it, whatever rowTest says. Checked before rowTest. Used by F32.
    */
-  salaryTest?: { readPermission: Permission; isSalary: (row: Readonly<Record<string, unknown>>) => boolean };
+  salaryTest?: {
+    readPermission: Permission;
+    isSalary: (row: Readonly<Record<string, unknown>>) => boolean;
+  };
 }
 
 /** A column-marker test: the row is a salary row when `column` is neither undefined nor null. */
@@ -40,12 +43,20 @@ export function hasValue(column: string): (row: Readonly<Record<string, unknown>
 }
 
 export const SALARY_POSTING_COMPONENT_KEYS: ReadonlySet<string> = new Set(['salary']);
-export const SALARY_POSTING_SOURCE_TYPES: ReadonlySet<string> = new Set(['salary_payout', 'payroll_run']);
-export const SALARY_POSTING_REVERSAL_SOURCE_TYPES: ReadonlySet<string> = new Set(['employee_payout']);
+export const SALARY_POSTING_SOURCE_TYPES: ReadonlySet<string> = new Set([
+  'salary_payout',
+  'payroll_run',
+]);
+export const SALARY_POSTING_REVERSAL_SOURCE_TYPES: ReadonlySet<string> = new Set([
+  'employee_payout',
+]);
 
 /** R-14. True when the posting_events image is salary-marked; fails closed for employee payout reversals. */
 export function isSalaryPostingEvent(row: Readonly<Record<string, unknown>>): boolean {
-  if (typeof row['source_type'] === 'string' && SALARY_POSTING_SOURCE_TYPES.has(row['source_type'])) {
+  if (
+    typeof row['source_type'] === 'string' &&
+    SALARY_POSTING_SOURCE_TYPES.has(row['source_type'])
+  ) {
     return true;
   }
   const payload = row['payload'];
@@ -401,7 +412,11 @@ export function eventsVisibleUnder<E extends AuditEventDto>(
       if (rule === undefined) return !recordTypes.has(type);
       const { rowTest, salaryTest } = rule;
       if (salaryTest !== undefined) {
-        const row = isObject(event.after) ? event.after : isObject(event.before) ? event.before : undefined;
+        const row = isObject(event.after)
+          ? event.after
+          : isObject(event.before)
+            ? event.before
+            : undefined;
         if (row === undefined && rowTest === undefined) return false;
         if (row !== undefined && salaryTest.isSalary(row)) {
           return mayReadAll(principal, salaryTest.readPermission);

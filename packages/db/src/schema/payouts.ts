@@ -178,11 +178,7 @@ export const payouts = appSchema.table(
     ),
     index('payouts_tenant_org_vendor_idx').on(t.tenantId, t.organizationId, t.vendorId),
     index('payouts_tenant_org_employee_idx').on(t.tenantId, t.organizationId, t.employeeId),
-    index('payouts_tenant_org_payroll_run_idx').on(
-      t.tenantId,
-      t.organizationId,
-      t.payrollRunId,
-    ),
+    index('payouts_tenant_org_payroll_run_idx').on(t.tenantId, t.organizationId, t.payrollRunId),
     index('payouts_tenant_org_batch_idx').on(t.tenantId, t.organizationId, t.batchId),
     check(
       'payouts_payee_kind_check',

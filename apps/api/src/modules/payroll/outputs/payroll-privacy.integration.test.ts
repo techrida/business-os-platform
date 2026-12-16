@@ -82,13 +82,14 @@ function isSalaryEvent(type: string, event: AuditEventDto): boolean {
   const sides = sidesOf(event);
   if (type === 'payouts') {
     return sides.some(
-      (side) => side['payee_kind'] === 'employee' && side['payroll_run_id'] !== undefined && side['payroll_run_id'] !== null,
+      (side) =>
+        side['payee_kind'] === 'employee' &&
+        side['payroll_run_id'] !== undefined &&
+        side['payroll_run_id'] !== null,
     );
   }
   if (type === 'payout_lines') {
-    return sides.some(
-      (side) => side['payslip_id'] !== undefined && side['payslip_id'] !== null,
-    );
+    return sides.some((side) => side['payslip_id'] !== undefined && side['payslip_id'] !== null);
   }
   if (type === 'posting_events') {
     return sides.some((side) => isSalaryPostingEvent(side));
@@ -96,7 +97,10 @@ function isSalaryEvent(type: string, event: AuditEventDto): boolean {
   return true;
 }
 
-async function exportCsvAs(principal: Principal, userKey: 'founder1' | 'accountant1' = 'accountant1') {
+async function exportCsvAs(
+  principal: Principal,
+  userKey: 'founder1' | 'accountant1' = 'accountant1',
+) {
   let csv = '';
   await f.withTxAs(userKey, (tx) =>
     f.audit.exportCsv(tx, f.scope, {}, principal, (chunk) => {
@@ -114,10 +118,7 @@ const auditOnlyPrincipal = (): Principal => ({
 const visibleOf = (
   found: { event: AuditEventDto; approvalTypes: ReadonlyMap<string, string> } | null,
   principal: Principal,
-) =>
-  found === null
-    ? []
-    : visibleAuditEvents(principal, [found.event], found.approvalTypes);
+) => (found === null ? [] : visibleAuditEvents(principal, [found.event], found.approvalTypes));
 
 beforeAll(async () => {
   f = await createPayrollOutputsFixture();
@@ -281,7 +282,9 @@ describe('salary privacy for finance users', () => {
       '01/01/2027,SALARY ONE,45000.00,0.00',
       '01/01/2027,SALARY TWO,30000.00,0.00',
     ].join('\n');
-    await f.asUser('founder1', () => f.bankStatements.saveProfile(f.banks.pay, profile, randomUUID()));
+    await f.asUser('founder1', () =>
+      f.bankStatements.saveProfile(f.banks.pay, profile, randomUUID()),
+    );
     const previewed = await f.asUser('founder1', () =>
       f.bankStatements.preview(f.banks.pay, 'salary.csv', csv),
     );
@@ -292,7 +295,9 @@ describe('salary privacy for finance users', () => {
     expect(imported.status).toBe('imported');
     expect(imported.lines).toHaveLength(2);
 
-    const list = await f.asUser('accountant1', () => f.bankStatements.list({ limit: 25, offset: 0 }));
+    const list = await f.asUser('accountant1', () =>
+      f.bankStatements.list({ limit: 25, offset: 0 }),
+    );
     expect(list.rows.some((row) => row.id === previewed.id)).toBe(false);
     const previewError = await rejectOf(
       f.asUser('accountant1', () => f.bankStatements.preview(f.banks.pay, 'salary.csv', csv)),
@@ -329,9 +334,7 @@ describe('salary privacy for finance users', () => {
     const accountant = f.users.accountant1.principal;
     const raw: AuditEventDto[] = [];
     for (const type of ['payouts', 'payout_lines', 'payslips', 'payroll_runs']) {
-      raw.push(
-        ...(await f.audit.list(f.scope, { entityType: type, limit: 200 })),
-      );
+      raw.push(...(await f.audit.list(f.scope, { entityType: type, limit: 200 })));
     }
     const blocked = new Set([...salaryPayoutIds, ...salaryPayoutLineIds, ...payslipIds, run.runId]);
     const visible = visibleAuditEvents(accountant, raw);
@@ -426,8 +429,12 @@ describe('salary privacy for finance users', () => {
         ),
     );
     const salaryEventIds = salaryPostingRows.map((row) => String(row.id));
-    expect(salaryPostingRows.filter((row) => row.event === 'finance.employee_payout.confirmed')).toHaveLength(2);
-    expect(salaryPostingRows.filter((row) => row.event === 'finance.employee_payout.reversed')).toHaveLength(1);
+    expect(
+      salaryPostingRows.filter((row) => row.event === 'finance.employee_payout.confirmed'),
+    ).toHaveLength(2);
+    expect(
+      salaryPostingRows.filter((row) => row.event === 'finance.employee_payout.reversed'),
+    ).toHaveLength(1);
     const accountant = f.users.accountant1.principal;
     const founder = f.users.founder1.principal;
 
@@ -436,7 +443,9 @@ describe('salary privacy for finance users', () => {
     expect(visibleAccountant.some((event) => salaryEventIds.includes(event.entityId))).toBe(false);
     expect(visibleAccountant.some((event) => event.entityId === controlEventId)).toBe(true);
     const visibleFounder = visibleAuditEvents(founder, raw);
-    expect(salaryEventIds.every((id) => visibleFounder.some((event) => event.entityId === id))).toBe(true);
+    expect(
+      salaryEventIds.every((id) => visibleFounder.some((event) => event.entityId === id)),
+    ).toBe(true);
 
     for (const eventId of salaryEventIds) {
       const auditEvent = raw.find((event) => event.entityId === eventId);
@@ -490,7 +499,9 @@ describe('salary privacy for finance users', () => {
       const raw = await f.audit.list(f.scope, { entityType: type, limit: 200 });
       if (raw.length === 0) continue;
       rawByType.push({ type, raw });
-      const relevant = salaryTypes.has(type) ? raw.filter((event) => isSalaryEvent(type, event)) : raw;
+      const relevant = salaryTypes.has(type)
+        ? raw.filter((event) => isSalaryEvent(type, event))
+        : raw;
       if (relevant.length > 0) typesWithRows.add(type);
       for (const event of relevant) blockedEntityIds.add(event.entityId);
     }
@@ -498,7 +509,9 @@ describe('salary privacy for finance users', () => {
 
     const exportCsv = await exportCsvAs(auditOnly);
     for (const { type, raw } of rawByType) {
-      const restricted = salaryTypes.has(type) ? raw.filter((event) => isSalaryEvent(type, event)) : raw;
+      const restricted = salaryTypes.has(type)
+        ? raw.filter((event) => isSalaryEvent(type, event))
+        : raw;
       if (restricted.length === 0) continue;
       const restrictedIds = new Set(restricted.map((event) => event.entityId));
       const visible = visibleAuditEvents(auditOnly, raw);

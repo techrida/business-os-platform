@@ -72,7 +72,11 @@ async function base(): Promise<Base> {
     ...scope,
     idpOrgId: tenant.idpOrgId,
   });
-  const bank = await createCompanyBankAccount(appPool, { ...scope, name: 'Payroll', last4: '9999' });
+  const bank = await createCompanyBankAccount(appPool, {
+    ...scope,
+    name: 'Payroll',
+    last4: '9999',
+  });
   NUMBERS.seq += 1;
   const ids = await inTx(appPool, scope, { kind: 'user', id: userId }, async (c) => {
     const fy = await c.query<{ id: string }>(
@@ -220,15 +224,7 @@ describe('0660_payslip_payout_links constraints', () => {
               payroll_run_id)
            VALUES ($1, $2, 'vendor', $3, $4, 'pay', 'bank_transfer', $5, '4321', 'NPR', '250.00',
                    '2026-12-16', 'recorded', $6, $7)`,
-          [
-            b.tenantId,
-            b.organizationId,
-            partyId,
-            ids.requestId,
-            b.bankId,
-            b.userId,
-            b.runId,
-          ],
+          [b.tenantId, b.organizationId, partyId, ids.requestId, b.bankId, b.userId, b.runId],
         ),
       ),
     ).rejects.toMatchObject({ code: '23514', constraint: 'payouts_payroll_run_check' });

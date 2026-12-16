@@ -528,7 +528,7 @@ export class PayoutsService {
           chequeNo: cheque!.chequeNo,
           amount: cheque!.amount,
           payee_kind: payout.payeeKind,
-        payroll_run_id: payout.payrollRunId,
+          payroll_run_id: payout.payrollRunId,
         },
       });
     }
@@ -640,7 +640,7 @@ export class PayoutsService {
             paidOn: updated.paidOn,
             bankReference: updated.bankReference,
             payee_kind: row.payeeKind,
-        payroll_run_id: row.payrollRunId,
+            payroll_run_id: row.payrollRunId,
           },
         });
         return this.detailFor(tx, scope, principal, row.id);

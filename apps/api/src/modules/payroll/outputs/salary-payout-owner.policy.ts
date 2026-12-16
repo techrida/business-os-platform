@@ -35,10 +35,7 @@ export class SalaryPayoutDocumentOwnerPolicy implements DocumentOwnerPolicy {
     const head = await this.load(scope, ownerId);
     if (head === undefined) return null;
     const principal = currentPrincipal();
-    if (
-      principal !== undefined &&
-      !can(principal, 'payroll.payout.read').allowed
-    ) {
+    if (principal !== undefined && !can(principal, 'payroll.payout.read').allowed) {
       return null;
     }
     return { tenantId: head.tenantId, organizationId: head.organizationId, sodUserIds: [] };

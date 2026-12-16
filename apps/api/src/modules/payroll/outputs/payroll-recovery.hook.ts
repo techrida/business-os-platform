@@ -71,10 +71,7 @@ export class PayrollRecoveryHook implements PayrollRunLifecycleHook {
       .where(
         scoped(scope).where(
           payouts,
-          and(
-            eq(payouts.payrollRunId, run.id),
-            inArray(payouts.status, ['recorded', 'confirmed']),
-          ),
+          and(eq(payouts.payrollRunId, run.id), inArray(payouts.status, ['recorded', 'confirmed'])),
         ),
       );
     if (Number(row?.n ?? 0) > 0) {

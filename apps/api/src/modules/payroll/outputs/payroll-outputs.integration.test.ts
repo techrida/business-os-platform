@@ -57,11 +57,13 @@ let f: PayrollOutputsFixture;
 const errorOf = (error: unknown) => {
   if (typeof error === 'object' && error !== null && 'getResponse' in error) {
     const response = (error as { getResponse: () => unknown }).getResponse();
-    if (typeof response === 'object' && response !== null) return response as Record<string, unknown>;
+    if (typeof response === 'object' && response !== null)
+      return response as Record<string, unknown>;
   }
   if (typeof error === 'object' && error !== null && 'response' in error) {
     const response = (error as { response?: unknown }).response;
-    if (typeof response === 'object' && response !== null) return response as Record<string, unknown>;
+    if (typeof response === 'object' && response !== null)
+      return response as Record<string, unknown>;
   }
   return {};
 };
@@ -83,7 +85,10 @@ async function rejectOf(promise: Promise<unknown>): Promise<unknown> {
 
 const runRow = async (runId: string) => {
   const [row] = await f.read((tx) =>
-    tx.select().from(payrollRuns).where(scoped(f.scope).where(payrollRuns, eq(payrollRuns.id, runId))),
+    tx
+      .select()
+      .from(payrollRuns)
+      .where(scoped(f.scope).where(payrollRuns, eq(payrollRuns.id, runId))),
   );
   if (row === undefined) throw new Error(`run ${runId} not found`);
   return row;
@@ -113,7 +118,11 @@ async function uploadProof(runId: string, name = 'bank-confirmation.pdf') {
 }
 
 let mainRun: RunFixture;
-let mainBatch: { id: string; version: number; payouts: { id: string; employeeId: string | null; version: number }[] };
+let mainBatch: {
+  id: string;
+  version: number;
+  payouts: { id: string; employeeId: string | null; version: number }[];
+};
 let mainProofDocumentId = '';
 let calculatedRun: RunFixture;
 
@@ -207,8 +216,14 @@ describe('salary batch', () => {
       paidOn: mainRun.endDate,
     };
     const key = randomUUID();
-    const created = await f.asUser('prep1', () => f.outputs.createPayoutBatch(mainRun.runId, body, key));
-    expect(created).toMatchObject({ containsSalary: true, totalAmount: '75000.00', payoutCount: 2 });
+    const created = await f.asUser('prep1', () =>
+      f.outputs.createPayoutBatch(mainRun.runId, body, key),
+    );
+    expect(created).toMatchObject({
+      containsSalary: true,
+      totalAmount: '75000.00',
+      payoutCount: 2,
+    });
     expect(created.payouts).toHaveLength(2);
     const sortedPayouts = [...created.payouts].sort((a, b) =>
       (a.employeeId ?? '').localeCompare(b.employeeId ?? ''),
@@ -231,7 +246,9 @@ describe('salary batch', () => {
       expect(lines[0]).toMatchObject({ sourceKind: 'payslip' });
       expect(lines[0]!.payslipId).not.toBeNull();
     }
-    const replay = await f.asUser('prep1', () => f.outputs.createPayoutBatch(mainRun.runId, body, key));
+    const replay = await f.asUser('prep1', () =>
+      f.outputs.createPayoutBatch(mainRun.runId, body, key),
+    );
     expect(replay.id).toBe(created.id);
     const payoutRows = await f.read((tx) =>
       tx
@@ -302,11 +319,7 @@ describe('salary batch', () => {
       bankReference: `SAL-${String(index + 1).padStart(3, '0')}`,
     }));
     const confirmed = await f.asUser('conf1', () =>
-      f.batches.confirm(
-        mainBatch.id,
-        { expectedVersion: exported.version, results },
-        randomUUID(),
-      ),
+      f.batches.confirm(mainBatch.id, { expectedVersion: exported.version, results }, randomUUID()),
     );
     expect(confirmed.status).toBe('confirmed');
     const payoutRows = await f.read((tx) =>
@@ -332,7 +345,10 @@ describe('salary batch', () => {
             postingEvents,
             and(
               eq(postingEvents.sourceType, 'employee_payout'),
-              inArray(postingEvents.sourceId, payoutRows.map((row) => row.id)),
+              inArray(
+                postingEvents.sourceId,
+                payoutRows.map((row) => row.id),
+              ),
             ),
           ),
         ),
@@ -383,7 +399,9 @@ describe('salary batch', () => {
       tx
         .select()
         .from(payoutProofs)
-        .where(scoped(f.scope).where(payoutProofs, eq(payoutProofs.documentId, mainProofDocumentId))),
+        .where(
+          scoped(f.scope).where(payoutProofs, eq(payoutProofs.documentId, mainProofDocumentId)),
+        ),
     );
     expect(proofs).toHaveLength(2);
     const audits = await f.audit.list(f.scope, {
@@ -567,12 +585,14 @@ describe('salary batch', () => {
       });
     });
     const error = await rejectOf(
-      f.asUser('conf1', () => f.payouts.confirmCommand(payoutId, { expectedVersion: 1 }, randomUUID())),
+      f.asUser('conf1', () =>
+        f.payouts.confirmCommand(payoutId, { expectedVersion: 1 }, randomUUID()),
+      ),
     );
-    expect(String((error as Error).message ?? '')).toContain(`payout ${payoutId} mixes salary and other lines`);
-    const [row] = await f.read((tx) =>
-      tx.select().from(payouts).where(eq(payouts.id, payoutId)),
+    expect(String((error as Error).message ?? '')).toContain(
+      `payout ${payoutId} mixes salary and other lines`,
     );
+    const [row] = await f.read((tx) => tx.select().from(payouts).where(eq(payouts.id, payoutId)));
     expect(row?.status).toBe('recorded');
   });
 
@@ -580,12 +600,14 @@ describe('salary batch', () => {
     const refusalRun = await f.createLockedRun();
     const version = (await runRow(refusalRun.runId)).version;
     const countPayouts = async () =>
-      (await f.read((tx) =>
-        tx
-          .select()
-          .from(payouts)
-          .where(scoped(f.scope).where(payouts, eq(payouts.payrollRunId, refusalRun.runId))),
-      )).length;
+      (
+        await f.read((tx) =>
+          tx
+            .select()
+            .from(payouts)
+            .where(scoped(f.scope).where(payouts, eq(payouts.payrollRunId, refusalRun.runId))),
+        )
+      ).length;
     const beforeCount = await countPayouts();
     // (a) not a payroll account
     const a = await rejectOf(
@@ -604,7 +626,11 @@ describe('salary batch', () => {
       f.asUser('prep1', () =>
         f.outputs.createPayoutBatch(
           refusalRun.runId,
-          { expectedVersion: version, fromBankAccountId: f.banks.usdPay, paidOn: refusalRun.endDate },
+          {
+            expectedVersion: version,
+            fromBankAccountId: f.banks.usdPay,
+            paidOn: refusalRun.endDate,
+          },
           randomUUID(),
         ),
       ),
@@ -632,7 +658,11 @@ describe('salary batch', () => {
       f.asUser('prep1', () =>
         f.outputs.createPayoutBatch(
           noBankRun.runId,
-          { expectedVersion: noBankVersion, fromBankAccountId: f.banks.pay, paidOn: noBankRun.endDate },
+          {
+            expectedVersion: noBankVersion,
+            fromBankAccountId: f.banks.pay,
+            paidOn: noBankRun.endDate,
+          },
           randomUUID(),
         ),
       ),
@@ -641,12 +671,14 @@ describe('salary batch', () => {
     expect(errorOf(c).code).toBe('EMPLOYEE_BANK_ACCOUNT_MISSING');
     expect(errorOf(c).details).toEqual({ employeeIds: noBankRun.employeeIds.E3 });
     expect(
-      (await f.read((tx) =>
-        tx
-          .select()
-          .from(payouts)
-          .where(scoped(f.scope).where(payouts, eq(payouts.payrollRunId, noBankRun.runId))),
-      )).length,
+      (
+        await f.read((tx) =>
+          tx
+            .select()
+            .from(payouts)
+            .where(scoped(f.scope).where(payouts, eq(payouts.payrollRunId, noBankRun.runId))),
+        )
+      ).length,
     ).toBe(0);
 
     // (d) after B1, again
@@ -670,7 +702,11 @@ describe('salary batch', () => {
       f.asUser('prep1', () =>
         f.outputs.createPayoutBatch(
           trialRun.runId,
-          { expectedVersion: trialVersion, fromBankAccountId: f.banks.pay, paidOn: trialRun.endDate },
+          {
+            expectedVersion: trialVersion,
+            fromBankAccountId: f.banks.pay,
+            paidOn: trialRun.endDate,
+          },
           randomUUID(),
         ),
       ),
@@ -685,7 +721,11 @@ describe('salary batch', () => {
       f.asUser('prep1', () =>
         f.outputs.createPayoutBatch(
           calculatedRun.runId,
-          { expectedVersion: calcVersion, fromBankAccountId: f.banks.pay, paidOn: calculatedRun.endDate },
+          {
+            expectedVersion: calcVersion,
+            fromBankAccountId: f.banks.pay,
+            paidOn: calculatedRun.endDate,
+          },
           randomUUID(),
         ),
       ),
@@ -886,11 +926,7 @@ describe('supersede', () => {
         tx.select().from(payouts).where(eq(payouts.id, payout.id)),
       );
       await f.asUser('prep1', () =>
-        f.payouts.withdraw(
-          payout.id,
-          { expectedVersion: fresh!.version },
-          randomUUID(),
-        ),
+        f.payouts.withdraw(payout.id, { expectedVersion: fresh!.version }, randomUUID()),
       );
     }
     const [before] = await f.read((tx) =>
@@ -1004,30 +1040,24 @@ describe('reports', () => {
     }).compile();
     const app = moduleRef.createNestApplication({ logger: false });
     let httpUser = f.users.accountant1;
-    app.use(
-      (
-        _req: unknown,
-        _res: unknown,
-        next: () => void,
-      ) => {
-        const p = httpUser.principal;
-        runWithRequestStore(`f32-http-${randomUUID()}`, () => {
-          bindIdentity({
-            tenantId: p.tenantId,
-            organizationId: p.organizationId,
-            orgKind: p.orgKind,
-            partyId: p.partyId,
-            idpOrgId: p.idpOrgId,
-            userId: p.zitadelUserId,
-            roles: p.roles,
-            departmentId: p.departmentId,
-            tokenExp: Math.floor(Date.now() / 1000) + 300,
-          });
-          bindPrincipal(p);
-          next();
+    app.use((_req: unknown, _res: unknown, next: () => void) => {
+      const p = httpUser.principal;
+      runWithRequestStore(`f32-http-${randomUUID()}`, () => {
+        bindIdentity({
+          tenantId: p.tenantId,
+          organizationId: p.organizationId,
+          orgKind: p.orgKind,
+          partyId: p.partyId,
+          idpOrgId: p.idpOrgId,
+          userId: p.zitadelUserId,
+          roles: p.roles,
+          departmentId: p.departmentId,
+          tokenExp: Math.floor(Date.now() / 1000) + 300,
         });
-      },
-    );
+        bindPrincipal(p);
+        next();
+      });
+    });
     const reflector = app.get(Reflector);
     class TestGuard implements CanActivate {
       canActivate(context: ExecutionContext): boolean {

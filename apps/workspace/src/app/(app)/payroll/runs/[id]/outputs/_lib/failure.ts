@@ -1,7 +1,4 @@
-import {
-  failureWith,
-  type ProcFailure,
-} from '../../../../../procurement/orders/_lib/failure-core';
+import { failureWith, type ProcFailure } from '../../../../../procurement/orders/_lib/failure-core';
 
 const MOVED = { message: 'This run changed. Reload the page.', reload: true };
 
@@ -9,7 +6,8 @@ const CONFLICTS: Record<string, string> = {
   payroll_run_not_locked: 'This run is not locked yet.',
   payroll_run_trial: 'A trial run cannot be paid.',
   payroll_payouts_exist: 'Every payslip of this run already has a payment.',
-  EMPLOYEE_BANK_ACCOUNT_MISSING: 'Some employees have no bank account. Add one on their record first.',
+  EMPLOYEE_BANK_ACCOUNT_MISSING:
+    'Some employees have no bank account. Add one on their record first.',
   PAYOUT_ACCOUNT_CURRENCY: 'Salaries are paid in NPR. Choose an NPR account.',
   PAYOUT_PROOF_INVALID: 'The file was not accepted. Upload it again.',
 };

@@ -24,7 +24,11 @@ export async function createPayoutBatchAction(
   }
   const session = await requireStaffSession(`/payroll/runs/${runId}/outputs`);
   const can = await getPermissionCheck(session);
-  if (!can('payroll.run.prepare') || !can('payables.payout.record') || !can('payroll.payout.read')) {
+  if (
+    !can('payroll.run.prepare') ||
+    !can('payables.payout.record') ||
+    !can('payroll.payout.read')
+  ) {
     return fail('Your roles do not include salary payments.');
   }
   const parsed = readBatchForm(form);

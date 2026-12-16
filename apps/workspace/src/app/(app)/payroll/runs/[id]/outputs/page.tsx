@@ -20,11 +20,7 @@ import { ReportLinks } from './_components/report-links';
 export const metadata: Metadata = { title: 'Payroll outputs · Business OS' };
 export const dynamic = 'force-dynamic';
 
-export default async function PayrollOutputsPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function PayrollOutputsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isGuid(id)) notFound();
   const session = await requireStaffSession(`/payroll/runs/${id}/outputs`);

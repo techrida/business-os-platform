@@ -100,7 +100,10 @@ describe('tie-out T11', () => {
     const afterLock = await t11();
     expect(afterLock).toMatchObject({ left: '75000.00', right: '75000.00', explainedBy: null });
     const slips = await f.read((tx) =>
-      tx.select().from(payslips).where(scoped(f.scope).where(payslips, eq(payslips.runId, run.runId))),
+      tx
+        .select()
+        .from(payslips)
+        .where(scoped(f.scope).where(payslips, eq(payslips.runId, run.runId))),
     );
     const unpaid = slips
       .filter((slip) => slip.paidPayoutId === null)
@@ -143,21 +146,23 @@ describe('tie-out T11', () => {
       tx
         .select({ glAccountId: glAccountRoles.glAccountId })
         .from(glAccountRoles)
-        .where(scoped(f.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'employee_advances'))),
+        .where(
+          scoped(f.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'employee_advances')),
+        ),
     );
     const lines = await f.read((tx) =>
       tx
         .select({ debitNpr: journalLines.debitNpr, creditNpr: journalLines.creditNpr })
         .from(journalLines)
-        .where(scoped(f.scope).where(journalLines, eq(journalLines.glAccountId, role!.glAccountId))),
+        .where(
+          scoped(f.scope).where(journalLines, eq(journalLines.glAccountId, role!.glAccountId)),
+        ),
     );
     const ledger = lines
       .reduce((sum, line) => sum + Number(line.debitNpr) - Number(line.creditNpr), 0)
       .toFixed(2);
     expect(ledger).toBe('0.00');
-    const balances = await f.read((tx) =>
-      outstandingByAdvance(tx, f.scope, { asOf: f.today }),
-    );
+    const balances = await f.read((tx) => outstandingByAdvance(tx, f.scope, { asOf: f.today }));
     const open = [...balances.values()]
       .filter((value) => Number(value) > 0)
       .reduce((sum, value) => sum + Number(value), 0)

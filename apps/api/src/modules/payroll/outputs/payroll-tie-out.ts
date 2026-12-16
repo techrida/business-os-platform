@@ -160,13 +160,14 @@ export class PayrollTieOut {
           ),
         ),
       );
-    const salaryPayableRecords = salaryRows.reduce(
-      (sum, row) => sum.plus(row.net),
-      new Dec(0),
-    );
+    const salaryPayableRecords = salaryRows.reduce((sum, row) => sum.plus(row.net), new Dec(0));
 
     const groups: TieOutGroup[] = [
-      { key: 'employee_advances', ledger: employeeAdvancesLedger, records: employeeAdvancesRecords },
+      {
+        key: 'employee_advances',
+        ledger: employeeAdvancesLedger,
+        records: employeeAdvancesRecords,
+      },
       { key: 'employee_payable', ledger: employeePayableLedger, records: employeePayableRecords },
       { key: 'salary_payable', ledger: salaryPayableLedger, records: salaryPayableRecords },
     ];

@@ -49,7 +49,8 @@ export function buildPayrollReport(
     (a, b) => a.sort - b.sort || a.code.localeCompare(b.code),
   );
   const slips = [...input.slips].sort(
-    (a, b) => a.employeeName.localeCompare(b.employeeName) || a.employeeCode.localeCompare(b.employeeCode),
+    (a, b) =>
+      a.employeeName.localeCompare(b.employeeName) || a.employeeCode.localeCompare(b.employeeCode),
   );
   const componentColumns: PayrollReportColumn[] = ordered.map((component) => ({
     key: componentKey(component.code),

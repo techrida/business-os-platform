@@ -88,19 +88,18 @@ describe('payroll reports builder', () => {
       slips,
     });
     expect(tds.rows).toHaveLength(1);
-    expect(tds.rows[0]).toMatchObject({ employee: 'Alpha Rao', c_TDS: '1000.00', total: '1000.00' });
+    expect(tds.rows[0]).toMatchObject({
+      employee: 'Alpha Rao',
+      c_TDS: '1000.00',
+      total: '1000.00',
+    });
 
     const cit = buildPayrollReport('cit_contribution', {
       isExample: false,
       components,
       slips,
     });
-    expect(cit.columns.map((c) => c.key)).toEqual([
-      'employee',
-      'employeeCode',
-      'gross',
-      'total',
-    ]);
+    expect(cit.columns.map((c) => c.key)).toEqual(['employee', 'employeeCode', 'gross', 'total']);
     expect(cit.rows).toEqual([]);
 
     const register = buildPayrollReport('payroll_register', {
@@ -134,9 +133,7 @@ describe('payroll reports builder', () => {
     });
     expect(bank.rows[1]).toMatchObject({ paidBy: 'PV-2083-00001' });
 
-    const tagged = components.map((c) =>
-      c.code === 'BASIC' ? { ...c, tags: ['cit'] } : c,
-    );
+    const tagged = components.map((c) => (c.code === 'BASIC' ? { ...c, tags: ['cit'] } : c));
     const citTagged = buildPayrollReport('cit_contribution', {
       isExample: false,
       components: tagged,

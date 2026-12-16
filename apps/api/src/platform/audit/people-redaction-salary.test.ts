@@ -108,9 +108,11 @@ describe('salary audit rows', () => {
     expect(peopleEventsVisibleTo(expenseAll, [reimbursementTrigger])).toEqual([
       reimbursementTrigger,
     ]);
-    expect(peopleEventsVisibleTo(payrollAll, [salaryTrigger, salaryService, salaryLine])).toEqual(
-      [salaryTrigger, salaryService, salaryLine],
-    );
+    expect(peopleEventsVisibleTo(payrollAll, [salaryTrigger, salaryService, salaryLine])).toEqual([
+      salaryTrigger,
+      salaryService,
+      salaryLine,
+    ]);
   });
 
   it('A3 salary posting events need the payroll permission', () => {
@@ -153,18 +155,20 @@ describe('salary audit rows', () => {
     const expenseAll = staff(['audit.read', 'expense.read']);
     const payrollAll = staff(['payroll.payout.read']);
 
-    expect(
-      peopleEventsVisibleTo(auditOnly, [salaryPosting, runPosting, salaryReversal]),
-    ).toEqual([]);
-    expect(
-      peopleEventsVisibleTo(expenseAll, [salaryPosting, runPosting, salaryReversal]),
-    ).toEqual([]);
+    expect(peopleEventsVisibleTo(auditOnly, [salaryPosting, runPosting, salaryReversal])).toEqual(
+      [],
+    );
+    expect(peopleEventsVisibleTo(expenseAll, [salaryPosting, runPosting, salaryReversal])).toEqual(
+      [],
+    );
     expect(peopleEventsVisibleTo(auditOnly, [bankPosting, expensePosting])).toEqual([
       bankPosting,
       expensePosting,
     ]);
-    expect(peopleEventsVisibleTo(payrollAll, [salaryPosting, runPosting, salaryReversal])).toEqual(
-      [salaryPosting, runPosting, salaryReversal],
-    );
+    expect(peopleEventsVisibleTo(payrollAll, [salaryPosting, runPosting, salaryReversal])).toEqual([
+      salaryPosting,
+      runPosting,
+      salaryReversal,
+    ]);
   });
 });

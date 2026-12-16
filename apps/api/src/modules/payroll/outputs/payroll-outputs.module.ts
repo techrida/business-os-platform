@@ -41,12 +41,7 @@ import {
     PayrollTieOutModule,
   ],
   controllers: [PayrollOutputsController],
-  providers: [
-    PayrollOutputsCaller,
-    PayrollOutputsService,
-    SalaryPayoutBranch,
-    PayrollRecoveryHook,
-  ],
+  providers: [PayrollOutputsCaller, PayrollOutputsService, SalaryPayoutBranch, PayrollRecoveryHook],
 })
 export class PayrollOutputsModule implements OnModuleInit {
   constructor(

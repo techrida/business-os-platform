@@ -70,7 +70,8 @@ export function PayoutBatchCard({
           payrollAccounts.length === 0 ? (
             <p>
               No bank account is marked as a payroll account. Mark one in{' '}
-              <Link href="/settings/company-accounts">Settings &gt; Bank and expense accounts</Link>.
+              <Link href="/settings/company-accounts">Settings &gt; Bank and expense accounts</Link>
+              .
             </p>
           ) : (
             <form

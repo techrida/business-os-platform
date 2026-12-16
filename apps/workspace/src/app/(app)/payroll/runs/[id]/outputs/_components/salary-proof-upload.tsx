@@ -7,10 +7,7 @@ import { Button } from '@/components/ui/button';
 
 import { PROOF_ACCEPT, proofProblem } from '../../../../../payments/new/proof-rules';
 
-export function SalaryProofUpload(props: {
-  runId: string;
-  recordedCount: number;
-}): ReactNode {
+export function SalaryProofUpload(props: { runId: string; recordedCount: number }): ReactNode {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -44,7 +41,8 @@ export function SalaryProofUpload(props: {
         error?: { message?: string };
       } | null;
       if (response.ok) {
-        const recorded = typeof body?.recordedCount === 'number' ? body.recordedCount : props.recordedCount;
+        const recorded =
+          typeof body?.recordedCount === 'number' ? body.recordedCount : props.recordedCount;
         const without =
           typeof body?.withoutProofCount === 'number' ? body.withoutProofCount : undefined;
         const attached = without === undefined ? recorded : Math.max(0, recorded - without);
@@ -63,7 +61,10 @@ export function SalaryProofUpload(props: {
 
   return (
     <div style={{ display: 'grid', gap: 8 }}>
-      <p>Attach the bank&apos;s confirmation once the bank has paid. It is added to every payment of this run that is still waiting.</p>
+      <p>
+        Attach the bank&apos;s confirmation once the bank has paid. It is added to every payment of
+        this run that is still waiting.
+      </p>
       <div>
         <Button
           type="button"

@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  PAYROLL_REPORT_KEYS,
-  PAYROLL_REPORT_TITLES,
-  type PayrollReportKey,
-} from '@bos/contracts';
+import { PAYROLL_REPORT_KEYS, PAYROLL_REPORT_TITLES, type PayrollReportKey } from '@bos/contracts';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 
@@ -80,9 +76,7 @@ export function ReportPicker(props: {
           <Button type="submit">Show</Button>
         </div>
       </form>
-      {props.runs.length === 0 ? (
-        <p>Open the outputs of a locked run to choose it.</p>
-      ) : null}
+      {props.runs.length === 0 ? <p>Open the outputs of a locked run to choose it.</p> : null}
     </div>
   );
 }

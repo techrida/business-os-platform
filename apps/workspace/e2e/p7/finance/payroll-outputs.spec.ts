@@ -13,16 +13,14 @@ test('the Founder opens Statutory reports', async ({ browser, baseURL }, testInf
     const { page } = founder;
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/payroll/reports');
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Statutory reports' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Statutory reports' })).toBeVisible();
     const empty = page.getByText('Choose a locked payroll run.');
     const table = page.getByRole('table').first();
     await expect(async () => {
       const shown =
         (await empty.count()) > 0
           ? await empty.first().isVisible()
-          : ((await table.count()) > 0 && (await table.isVisible()));
+          : (await table.count()) > 0 && (await table.isVisible());
       expect(shown).toBe(true);
     }).toPass({ timeout: 15_000 });
     await fits(page);

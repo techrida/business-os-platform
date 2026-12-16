@@ -10,7 +10,8 @@ const text = (form: FormData, name: string): string => {
 
 export function readBatchForm(
   form: FormData,
-): { ok: true; body: CreatePayrollPayoutBatchBody } | { ok: false; errors: Record<string, string> } {
+):
+  { ok: true; body: CreatePayrollPayoutBatchBody } | { ok: false; errors: Record<string, string> } {
   const fromBankAccountId = text(form, 'fromBankAccountId');
   const paidOn = text(form, 'paidOn');
   const expectedVersionRaw = text(form, 'expectedVersion');

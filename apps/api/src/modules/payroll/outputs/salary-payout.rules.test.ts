@@ -2,11 +2,7 @@ import { PostingEventV2Schema } from '@bos/contracts';
 import type { PayoutLineRow, PayoutRow } from '@bos/db';
 import { describe, expect, it } from 'vitest';
 
-import {
-  assertSalaryLines,
-  salaryPostingEvent,
-  salaryReversalEvent,
-} from './salary-payout.rules';
+import { assertSalaryLines, salaryPostingEvent, salaryReversalEvent } from './salary-payout.rules';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 

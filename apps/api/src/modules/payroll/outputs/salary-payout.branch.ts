@@ -1,6 +1,13 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 
-import { fiscalPeriods, payrollRuns, payslips, scoped, type PayoutLineRow, type PayoutRow } from '@bos/db';
+import {
+  fiscalPeriods,
+  payrollRuns,
+  payslips,
+  scoped,
+  type PayoutLineRow,
+  type PayoutRow,
+} from '@bos/db';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import type { DbTransaction } from '../../../platform/db/db.module';

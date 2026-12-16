@@ -46,14 +46,9 @@ export default async function PayrollReportsPage({
   const rawRunId = one(params.runId);
   const rawPeriodId = one(params.fiscalPeriodId);
   const runId = rawRunId === undefined || rawRunId === '' ? undefined : rawRunId;
-  const fiscalPeriodId =
-    rawPeriodId === undefined || rawPeriodId === '' ? undefined : rawPeriodId;
+  const fiscalPeriodId = rawPeriodId === undefined || rawPeriodId === '' ? undefined : rawPeriodId;
   const selection =
-    runId !== undefined
-      ? { runId }
-      : fiscalPeriodId !== undefined
-        ? { fiscalPeriodId }
-        : undefined;
+    runId !== undefined ? { runId } : fiscalPeriodId !== undefined ? { fiscalPeriodId } : undefined;
 
   let runs: { id: string; label: string }[] = [];
   if (can('payroll.run.read')) {
@@ -95,17 +90,9 @@ export default async function PayrollReportsPage({
   if (fiscalPeriodId !== undefined) exportQuery.set('fiscalPeriodId', fiscalPeriodId);
 
   return (
-    <HubLayout
-      entryId="people.payroll"
-      title="Statutory reports"
-      activeHref={PATH}
-      can={can}
-    >
+    <HubLayout entryId="people.payroll" title="Statutory reports" activeHref={PATH} can={can}>
       <div style={{ display: 'grid', gap: 16 }}>
-        <ReportPicker
-          runs={runs}
-          current={{ key, ...(runId === undefined ? {} : { runId }) }}
-        />
+        <ReportPicker runs={runs} current={{ key, ...(runId === undefined ? {} : { runId }) }} />
         {selection === undefined ? (
           <EmptyState title="Choose a locked payroll run." />
         ) : notice !== null ? (

@@ -54,10 +54,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 
-import {
-  asSecondPerson,
-  SKIP_LIVE_PUBLISHER_CHECK,
-} from '../../../../test/support/second-person';
+import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
@@ -90,7 +87,10 @@ import { BankReconciliationsCaller } from '../../bank/reconciliations/bank-recon
 import { BankReconciliationsService } from '../../bank/reconciliations/bank-reconciliations.service';
 import { BankStatementsCaller } from '../../bank/statements/bank-statements.caller';
 import { BankStatementsService } from '../../bank/statements/bank-statements.service';
-import { BankStatementDocumentOwnerPolicy, drizzleBankAccountHeadLoader } from '../../bank/statements/bank-statement-owner.policy';
+import {
+  BankStatementDocumentOwnerPolicy,
+  drizzleBankAccountHeadLoader,
+} from '../../bank/statements/bank-statement-owner.policy';
 import { EmployeeBankAccountsService } from '../../employees/employee-bank-accounts.service';
 import { EmployeesCaller } from '../../employees/employees.caller';
 import { EmployeesService } from '../../employees/employees.service';
@@ -102,17 +102,31 @@ import { ExpensePayoutPort } from '../../expenses/handoffs/expense-payout.port';
 import { GlBooksCaller } from '../../gl/books/gl-books.caller';
 import { AdviserSignoffsService } from '../../gl/books/adviser-signoffs.service';
 import { ExampleConfigRegistry } from '../../gl/engine/example-config.registry';
-import { createLoaderHarness, type LoaderHarness, type World as GlWorld } from '../../gl/loaders/test/harness';
+import {
+  createLoaderHarness,
+  type LoaderHarness,
+  type World as GlWorld,
+} from '../../gl/loaders/test/harness';
 import { LedgerService } from '../../ledger/ledger.service';
 import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
 import { EmployeePayeeHandler } from '../../payouts/employee/employee-payee.handler';
-import { EmployeePayoutDocumentOwnerPolicy, drizzleEmployeeOpenHandoffLoader } from '../../payouts/employee/employee-payout-owner.policy';
+import {
+  EmployeePayoutDocumentOwnerPolicy,
+  drizzleEmployeeOpenHandoffLoader,
+} from '../../payouts/employee/employee-payout-owner.policy';
 import { PayoutReadService } from '../../payouts/payout-read.service';
 import { PayoutsCaller } from '../../payouts/payouts.caller';
 import { PayoutsService } from '../../payouts/payouts.service';
-import { PayoutBatchDocumentOwnerPolicy, drizzlePayoutBatchHeadLoader } from '../../payouts/batches/payout-batch-owner.policy';
+import {
+  PayoutBatchDocumentOwnerPolicy,
+  drizzlePayoutBatchHeadLoader,
+} from '../../payouts/batches/payout-batch-owner.policy';
 import { PayoutBatchesService } from '../../payouts/batches/payout-batches.service';
-import { PayoutDocumentOwnerPolicy, drizzlePayoutHeadLoader, drizzlePayoutProofFrozen } from '../../payouts/payout-owner.policy';
+import {
+  PayoutDocumentOwnerPolicy,
+  drizzlePayoutHeadLoader,
+  drizzlePayoutProofFrozen,
+} from '../../payouts/payout-owner.policy';
 import { VendorPayeeHandler } from '../../payouts/vendor-payee.handler';
 import { PayrollLockedCheck } from '../config/payroll-locked-check';
 import {
@@ -384,7 +398,8 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
   const genericCaller = { current: currentInfo };
 
   const directory = {
-    userIdsWithRole: (_scope: TxScope, role: RoleKey) => Promise.resolve(roleMembers.get(role) ?? []),
+    userIdsWithRole: (_scope: TxScope, role: RoleKey) =>
+      Promise.resolve(roleMembers.get(role) ?? []),
     resolve: () => Promise.resolve(null),
     emailOf: () => Promise.resolve(null),
   } as unknown as UserDirectory;
@@ -740,12 +755,7 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
     new RoleCache(db),
   );
   const admin = new ApprovalsAdminService(db, audit, genericCaller, () => now);
-  const publisher = new ApprovalsAdminService(
-    db,
-    audit,
-    asSecondPerson(genericCaller),
-    () => now,
-  );
+  const publisher = new ApprovalsAdminService(db, audit, asSecondPerson(genericCaller), () => now);
   await asUser('founder1', () =>
     admin.createWorkflow({
       key: PAYROLL_RUN_DOCUMENT_TYPE,
@@ -785,7 +795,10 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
     ledger,
     inputsPort,
     calculator,
-    { add: () => Promise.resolve({ id: 'job' }), getJob: () => Promise.resolve(undefined) } as never,
+    {
+      add: () => Promise.resolve({ id: 'job' }),
+      getJob: () => Promise.resolve(undefined),
+    } as never,
   );
   new PayrollRunsModule(approvals, runs, new PayrollLockedCheck()).onModuleInit();
 
@@ -816,16 +829,12 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
   documents.registerOwner(
     new EmployeePayoutDocumentOwnerPolicy(drizzleEmployeeOpenHandoffLoader(db)),
   );
-  documents.registerOwner(
-    new SalaryPayoutDocumentOwnerPolicy(drizzleSalaryPayoutHeadLoader(db)),
-  );
+  documents.registerOwner(new SalaryPayoutDocumentOwnerPolicy(drizzleSalaryPayoutHeadLoader(db)));
   documents.registerOwner(new PayoutBatchDocumentOwnerPolicy(drizzlePayoutBatchHeadLoader(db)));
   documents.registerOwner(
     new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(db), drizzlePayoutProofFrozen(db)),
   );
-  documents.registerOwner(
-    new BankStatementDocumentOwnerPolicy(drizzleBankAccountHeadLoader(db)),
-  );
+  documents.registerOwner(new BankStatementDocumentOwnerPolicy(drizzleBankAccountHeadLoader(db)));
 
   const payoutRead = new PayoutReadService(db);
   const payouts = new PayoutsService(
@@ -922,7 +931,8 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
           .where(and(eq(approvalSteps.requestId, requestId), eq(approvalSteps.status, 'active')))
           .orderBy(asc(approvalSteps.seq)),
       );
-      if (stepRow === undefined) throw new Error(`fixture: no active approval step for ${requestId}`);
+      if (stepRow === undefined)
+        throw new Error(`fixture: no active approval step for ${requestId}`);
       const prior = await read((tx) =>
         tx
           .select({ decidedBy: approvalSteps.decidedBy })
@@ -940,8 +950,7 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
       ]);
       const role = (stepRow.roleKey ?? 'finance') as RoleKey;
       const candidates = roleMembers.get(role) ?? [];
-      const chosenId =
-        stepRow.userId ?? candidates.find((candidate) => !excluded.has(candidate));
+      const chosenId = stepRow.userId ?? candidates.find((candidate) => !excluded.has(candidate));
       if (chosenId === undefined) throw new Error(`fixture: no approver for role ${role}`);
       const chosenKey = (Object.keys(users) as FixtureUserKey[]).find(
         (key) => users[key].id === chosenId,
@@ -959,25 +968,27 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
   };
 
   const lockExistingRun = async (runId: string): Promise<void> => {
-    const run = (await read((tx) =>
-      tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)),
-    ))[0];
+    const run = (
+      await read((tx) => tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)))
+    )[0];
     if (run === undefined) throw new Error(`fixture: run ${runId} not found`);
     if (run.status === 'draft' || run.status === 'calculated') {
-      const [row] = await read((tx) => tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)));
+      const [row] = await read((tx) =>
+        tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)),
+      );
       if (row?.status === 'draft') {
         await withTx(db, scope, actorOf('prep1'), (tx) => calculator.calculate(tx, scope, runId));
       }
-      const calculated = (await read((tx) =>
-        tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)),
-      ))[0]!;
+      const calculated = (
+        await read((tx) => tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)))
+      )[0]!;
       await asUser('prep1', () =>
         runs.submit(runId, { expectedVersion: calculated.version }, randomUUID()),
       );
     }
-    const afterSubmit = (await read((tx) =>
-      tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)),
-    ))[0]!;
+    const afterSubmit = (
+      await read((tx) => tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)))
+    )[0]!;
     if (afterSubmit.status === 'pending_approval' && afterSubmit.approvalRequestId !== null) {
       await approveRequest(afterSubmit.approvalRequestId);
     }
@@ -1134,9 +1145,10 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
       if (seededAdvance.handoffId === undefined) throw new Error('fixture: no recovery handoff');
       advance = { id: seededAdvance.id, handoffId: seededAdvance.handoffId, amount: '4000.00' };
     }
-    const included = options.noBankFor === true
-      ? [employeeIds.E1, employeeIds.E2, employeeIds.E3]
-      : [employeeIds.E1, employeeIds.E2];
+    const included =
+      options.noBankFor === true
+        ? [employeeIds.E1, employeeIds.E2, employeeIds.E3]
+        : [employeeIds.E1, employeeIds.E2];
     await read(async (tx) => {
       const lines = included.map((employeeId) => ({
         ...scope,
@@ -1203,7 +1215,11 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
       endDate: period.end,
       registerId: seed.registerId,
       attendancePeriodId: seed.attendancePeriodId,
-      employeeIds: { E1: employeeIds.E1, E2: employeeIds.E2, ...(options.noBankFor === true ? { E3: employeeIds.E3 } : {}) },
+      employeeIds: {
+        E1: employeeIds.E1,
+        E2: employeeIds.E2,
+        ...(options.noBankFor === true ? { E3: employeeIds.E3 } : {}),
+      },
       ...(advance === undefined ? {} : { advance }),
     };
   };
@@ -1237,7 +1253,10 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
         .update(payrollComponentVersions)
         .set({ isExample })
         .where(
-          scoped(scope).where(payrollComponentVersions, inArray(payrollComponentVersions.id, [...ids])),
+          scoped(scope).where(
+            payrollComponentVersions,
+            inArray(payrollComponentVersions.id, [...ids]),
+          ),
         );
     });
   };
@@ -1274,9 +1293,7 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
       tx
         .select({ storageKey: documentVersions.storageKey })
         .from(documentVersions)
-        .where(
-          scoped(scope).where(documentVersions, eq(documentVersions.documentId, documentId)),
-        )
+        .where(scoped(scope).where(documentVersions, eq(documentVersions.documentId, documentId)))
         .orderBy(desc(documentVersions.version))
         .limit(1),
     );
