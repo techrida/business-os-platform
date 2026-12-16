@@ -4,10 +4,12 @@ import { HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { systemActor, withTx } from '../../../platform/db/tx';
 import {
   createStockCountsFixture,
   type StockCountsFixture,
 } from './test/stock-counts.fixture';
+import { drizzleStockCountHeadLoader } from './stock-count-owner.policy';
 
 let f: StockCountsFixture;
 
@@ -747,5 +749,24 @@ describe('stock counts integration', () => {
         ),
       ),
     ).toMatchObject({ status: 409, code: 'invalid_transition' });
+  });
+
+  it('A12 the owner-policy loader reads under the tenant rule with and without a transaction', async () => {
+    const draft = await f.service.create(f.createBody(), randomUUID());
+    const count = await f.service.start(
+      draft.id,
+      { expectedVersion: draft.version },
+      randomUUID(),
+    );
+    const load = drizzleStockCountHeadLoader(f.base.db);
+    expect(await load(f.scopeA, count.id)).toMatchObject({ status: 'counting' });
+    expect(await load(f.scopeB, count.id)).toBeUndefined();
+    const lockedHead = await withTx(
+      f.base.db,
+      f.scopeA,
+      systemActor('test'),
+      (tx) => load(f.scopeA, count.id, { tx, lock: 'share' }),
+    );
+    expect(lockedHead).toMatchObject({ status: 'counting' });
   });
 });
