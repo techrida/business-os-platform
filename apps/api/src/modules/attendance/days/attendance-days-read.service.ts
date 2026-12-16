@@ -27,6 +27,7 @@ import { EmployeesService } from '../../employees/employees.service';
 import { displayNameOf, employeeResource } from '../../employees/employees.rules';
 import { ReportingLineService } from '../../employees/structure/reporting-line.service';
 import { AttendanceCaller } from '../attendance.caller';
+import { correctionRefsForDay } from '../corrections/correction-punch.source';
 import { AttendanceDaysService, ATTENDANCE_CLOCK } from './attendance-days.service';
 import { dayNotFound, assertDaysRange } from './attendance-days.rules';
 
@@ -374,7 +375,7 @@ export class AttendanceDaysReadService {
                   punchType: punch.punchType,
                 })),
               }),
-          corrections: [],
+          corrections: await correctionRefsForDay(tx, scope, employeeId, date),
         };
       },
       READ_ONLY,
