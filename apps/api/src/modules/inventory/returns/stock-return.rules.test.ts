@@ -173,3 +173,65 @@ describe('customerReturnCan', () => {
     }
   });
 });
+
+describe('returnLineValue', () => {
+  it.each([
+    [
+      'pro-rata',
+      {
+        tracking: 'none' as const,
+        quantity: '3',
+        deliveredQuantity: '10',
+        deliveredCostNpr: '1000.00',
+        returnedQuantity: '0',
+        returnedValueNpr: '0.00',
+        serialCosts: [],
+      },
+      '300.00',
+    ],
+    [
+      'first part',
+      {
+        tracking: 'none' as const,
+        quantity: '1',
+        deliveredQuantity: '3',
+        deliveredCostNpr: '100.00',
+        returnedQuantity: '0',
+        returnedValueNpr: '0.00',
+        serialCosts: [],
+      },
+      '33.33',
+    ],
+    [
+      'last part takes the remainder',
+      {
+        tracking: 'none' as const,
+        quantity: '2',
+        deliveredQuantity: '3',
+        deliveredCostNpr: '100.00',
+        returnedQuantity: '1',
+        returnedValueNpr: '33.33',
+        serialCosts: [],
+      },
+      '66.67',
+    ],
+    [
+      'serial costs',
+      {
+        tracking: 'serial' as const,
+        quantity: '2',
+        deliveredQuantity: '2',
+        deliveredCostNpr: '1000.00',
+        returnedQuantity: '0',
+        returnedValueNpr: '0.00',
+        serialCosts: ['500.00', '500.00'],
+      },
+      '1000.00',
+    ],
+  ])(
+    'returnLineValue gives pro-rata, the remainder last, and serial cost: %s',
+    (_name, input, expected) => {
+      expect(returnLineValue(input)).toBe(expected);
+    },
+  );
+});
