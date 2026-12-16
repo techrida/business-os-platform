@@ -6,7 +6,12 @@ import { inBuilderTx, type CrossTenantBuilder, type CrossTenantContext } from '.
 
 type Scope = { tenantId: string; organizationId: string };
 
-async function buildRun(ctx: CrossTenantContext): Promise<{ id: string; payslipId: string }> {
+/** A well-formed id the payroll outputs routes accept, for bodies that must pass validation to reach the lookup. */
+const PROBE_ID = '00000000-0000-4000-8000-000000000001';
+
+async function buildRun(
+  ctx: CrossTenantContext,
+): Promise<{ id: string; payslipId: string; docId: string; verId: string }> {
   const scope: Scope = {
     tenantId: ctx.tenantA.tenantId,
     organizationId: ctx.tenantA.organizationId,
@@ -96,13 +101,42 @@ async function buildRun(ctx: CrossTenantContext): Promise<{ id: string; payslipI
         ver.rows[0]!.id,
       ],
     );
-    return { id: run.rows[0]!.id, payslipId: payslip.rows[0]!.id };
+    const documentId = randomUUID();
+    const versionId = randomUUID();
+    await client.query(
+      `INSERT INTO app.documents (id, tenant_id, organization_id, owner_type, owner_id, created_by)
+       VALUES ($1, $2, $3, 'salary_payout', $4, $5)`,
+      [documentId, scope.tenantId, scope.organizationId, run.rows[0]!.id, ctx.userA],
+    );
+    await client.query(
+      `INSERT INTO app.document_versions
+         (id, tenant_id, organization_id, document_id, version, filename, declared_mime, size_bytes,
+          storage_key, status)
+       VALUES ($1, $2, $3, $4, 1, 'proof.pdf', 'application/pdf', 1024, $5, 'clean')`,
+      [
+        versionId,
+        scope.tenantId,
+        scope.organizationId,
+        documentId,
+        `${scope.tenantId}/${versionId}`,
+      ],
+    );
+    return {
+      id: run.rows[0]!.id,
+      payslipId: payslip.rows[0]!.id,
+      docId: documentId,
+      verId: versionId,
+    };
   });
 }
 
 export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
   {
-    families: ['/v1/payroll/runs', '/v1/payroll/runs/:id/payslips'],
+    families: [
+      '/v1/payroll/runs',
+      '/v1/payroll/runs/:id/payslips',
+      '/v1/payroll/runs/:id/payout-proof-files/:docId/versions',
+    ],
     build: buildRun,
     controlRoute: 'GET /v1/payroll/runs/:id',
     bodies: {
@@ -113,6 +147,17 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         expectedVersion: 1,
         reason: 'Cross tenant probe',
       },
+      'POST /v1/payroll/runs/:id/payout-batch': {
+        expectedVersion: 1,
+        fromBankAccountId: PROBE_ID,
+        paidOn: '2026-11-09',
+      },
+      'POST /v1/payroll/runs/:id/payout-proof-files': {
+        filename: 'proof.pdf',
+        declaredMime: 'application/pdf',
+        sizeBytes: 1024,
+      },
+      'POST /v1/payroll/runs/:id/payout-proofs': { documentId: PROBE_ID },
     },
   },
 ];

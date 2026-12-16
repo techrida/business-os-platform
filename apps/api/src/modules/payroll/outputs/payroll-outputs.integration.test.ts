@@ -8,6 +8,8 @@ import { Readable } from 'node:stream';
 
 import {
   advanceLedgerEntries,
+  createStaffUser,
+  createTenantWithEntity,
   documents,
   documentVersions,
   expensePaymentHandoffs,
@@ -32,6 +34,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { can } from '../../../platform/authz/can';
+import type { Principal } from '../../../platform/authz/principal';
 import { CAN_KEY } from '../../../platform/authz/decorators';
 import { ErrorBodyFilter } from '../../../platform/tenancy/error-body.filter';
 import {
@@ -1052,5 +1055,44 @@ describe('reports', () => {
     } finally {
       await app.close();
     }
+  });
+
+  it('P3 a foreign tenant gets no report of this run', async () => {
+    const tenantB = await createTenantWithEntity(f.appPool);
+    const { userId } = await createStaffUser(f.appPool, {
+      ...tenantB,
+      roleKeys: ['founder'],
+    });
+    const principalB: Principal = {
+      userId,
+      zitadelUserId: `f32-b-${userId}`,
+      tenantId: tenantB.tenantId,
+      organizationId: tenantB.organizationId,
+      orgKind: 'staff' as const,
+      partyId: null,
+      idpOrgId: tenantB.idpOrgId,
+      roles: ['founder'],
+      departmentId: null,
+      level: 'staff' as const,
+      status: 'active' as const,
+      grants: new Map([['payroll.report.read', 'all' as const]]),
+    };
+    const foreign = await runWithRequestStore(`f32-b-${randomUUID()}`, () => {
+      bindIdentity({
+        tenantId: principalB.tenantId,
+        organizationId: principalB.organizationId,
+        orgKind: principalB.orgKind,
+        partyId: principalB.partyId,
+        idpOrgId: principalB.idpOrgId,
+        userId: principalB.zitadelUserId,
+        roles: principalB.roles,
+        departmentId: principalB.departmentId,
+        tokenExp: Math.floor(Date.now() / 1000) + 300,
+      });
+      bindPrincipal(principalB);
+      return rejectOf(f.outputs.report('ssf_contribution', { runId: mainRun.runId }));
+    });
+    expect(statusOf(foreign)).toBe(404);
+    expect(errorOf(foreign).code).toBe('not_found');
   });
 });
