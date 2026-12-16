@@ -26,6 +26,7 @@ import { scopeWhereFor } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { contractToSignFor } from '../contracts/links/contract-links.service';
 import { termNameFor } from '../quotations/approval/payment-term-snapshot';
 import {
   readPortalEvidenceFiles,
@@ -295,10 +296,20 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
     scope: TxScope,
     versionId: string,
   ): Promise<{ id: string; number: string } | null> {
-    void p;
-    void scope;
-    void versionId;
-    return Promise.reject(new Error('not implemented'));
+    const partyId = p.partyId;
+    if (partyId === null) return Promise.resolve(null);
+    return withTx(
+      this.db,
+      scope,
+      systemActor('portal-quotation-read'),
+      (tx) =>
+        contractToSignFor(tx, scope, {
+          quotationVersionId: versionId,
+          partyId,
+          userId: p.userId,
+        }),
+      READ_ONLY,
+    );
   }
 
   async loadView(p: Principal, versionId: string): Promise<PortalViewSource | undefined> {

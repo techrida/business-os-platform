@@ -342,7 +342,8 @@ export class PortalService {
         reference: f.reference,
         confirmed: after?.status === 'confirmed',
       })),
-      contractToSign: null,
+      contractToSign:
+        status === 'accepted' ? await this.store.loadContractToSign(p, scope, versionId) : null,
     };
   }
 
