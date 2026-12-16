@@ -339,6 +339,7 @@ fs.writeFileSync(
       migrations,
       envDiff,
       manualSteps,
+      destructive: lib.destructiveUnits(fragmentSteps),
     }),
   ),
 );

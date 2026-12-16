@@ -1,4 +1,4 @@
-import { ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api-error';
 export function assetFailure(error: unknown): string {
   if (!(error instanceof ApiError)) return 'The change could not be saved. Try again.';
   const b = error.body as { code?: string; message?: string } | undefined;
