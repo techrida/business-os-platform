@@ -359,4 +359,123 @@ describe('stock counts integration', () => {
     await f.sheet(submitted.id, 'infected');
     expect(await failure(review())).toMatchObject({ status: 409, code: 'document_infected' });
   });
+
+  it('A8 review creates exactly one count adjustment with the counters barred from approving', async () => {
+    const draft = await f.service.create(f.createBody(), randomUUID());
+    const started = await f.service.start(
+      draft.id,
+      { expectedVersion: draft.version },
+      randomUUID(),
+    );
+    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+    f.as('counter');
+    await f.service.putLines(
+      started.id,
+      {
+        lines: [
+          { lineId: cab.id, countedQuantity: '8' },
+          { lineId: phn.id, countedQuantity: '3', serialNos: ['P-1', 'P-2', 'Z-7'] },
+        ],
+      },
+      randomUUID(),
+    );
+    const submitted = await f.service.submit(
+      started.id,
+      { expectedVersion: started.version },
+      randomUUID(),
+    );
+    await f.sheet(submitted.id, 'clean');
+
+    f.as('accountant');
+    const reviewed = await f.service.review(
+      submitted.id,
+      { expectedVersion: submitted.version },
+      randomUUID(),
+    );
+    expect(reviewed).toMatchObject({ status: 'adjusting' });
+    expect(reviewed.adjustmentId).toEqual(expect.any(String));
+    const adjustment = await f.run(
+      async (tx) =>
+        tx.execute<{
+          source: string;
+          source_id: string;
+          reason_code: string;
+          status: string;
+          approval_request_id: string;
+        }>(sql`
+          SELECT source, source_id, reason_code, status, approval_request_id
+          FROM app.stock_adjustments
+          WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+            AND id = ${reviewed.adjustmentId}
+        `),
+      f.scopeA,
+    );
+    expect(adjustment.rows).toHaveLength(1);
+    expect(adjustment.rows[0]).toMatchObject({
+      source: 'count',
+      source_id: submitted.id,
+      reason_code: 'count_variance',
+      status: 'pending_approval',
+    });
+
+    const lines = await f.run(
+      async (tx) =>
+        tx.execute<{
+          item_code: string;
+          quantity_delta: string;
+          serial_no: string | null;
+          unit_value_npr: string | null;
+        }>(sql`
+          SELECT i.code AS item_code, l.quantity_delta, s.serial_no, l.unit_value_npr
+          FROM app.stock_adjustment_lines l
+          JOIN app.catalog_items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
+          LEFT JOIN app.stock_adjustment_serials s
+            ON s.tenant_id = l.tenant_id AND s.stock_adjustment_line_id = l.id
+          WHERE l.tenant_id = ${f.scopeA.tenantId} AND l.organization_id = ${f.scopeA.organizationId}
+            AND l.stock_adjustment_id = ${reviewed.adjustmentId}
+          ORDER BY i.code, l.quantity_delta
+        `),
+      f.scopeA,
+    );
+    expect(lines.rows).toEqual([
+      expect.objectContaining({
+        item_code: expect.stringMatching(/^CAB/),
+        quantity_delta: '-2.0000',
+        serial_no: null,
+      }),
+      expect.objectContaining({
+        item_code: expect.stringMatching(/^PHN/),
+        quantity_delta: '-1.0000',
+        serial_no: 'P-3',
+      }),
+      expect.objectContaining({
+        item_code: expect.stringMatching(/^PHN/),
+        quantity_delta: '1.0000',
+        serial_no: 'Z-7',
+        unit_value_npr: '500.00',
+      }),
+    ]);
+    const approval = await f.run(
+      async (tx) =>
+        tx.execute<{ sod_user_ids: string[] }>(sql`
+          SELECT sod_user_ids FROM app.approval_requests
+          WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+            AND id = ${adjustment.rows[0]!.approval_request_id}
+        `),
+      f.scopeA,
+    );
+    expect(approval.rows[0]?.sod_user_ids).toEqual(
+      expect.arrayContaining([f.users.counter, f.users.accountant]),
+    );
+    expect(
+      await failure(
+        f.service.review(
+          submitted.id,
+          { expectedVersion: reviewed.version },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'invalid_transition' });
+  });
 });
