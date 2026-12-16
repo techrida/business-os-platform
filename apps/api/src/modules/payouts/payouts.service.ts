@@ -577,7 +577,9 @@ export class PayoutsService {
         if (row.payeeKind !== 'vendor') {
           throw conflict(
             'invalid_transition',
-            'An employee payment cannot be changed; withdraw it and record it again',
+            row.payeeKind === 'tax_authority'
+              ? 'A tax payment cannot be changed; withdraw it and record it again'
+              : 'An employee payment cannot be changed; withdraw it and record it again',
           );
         }
         if (userOf(actor) !== row.recordedBy) throw notRecorder();
@@ -790,7 +792,12 @@ export class PayoutsService {
     await this.notify.notifyUser(tx, {
       userId: row.recordedBy,
       title: `Payment ${issued.number} confirmed`,
-      body: row.payeeKind === 'vendor' ? await this.payeeName(tx, scope, row) : 'Employee payment',
+      body:
+        row.payeeKind === 'vendor'
+          ? await this.payeeName(tx, scope, row)
+          : row.payeeKind === 'tax_authority'
+            ? 'Tax payment'
+            : 'Employee payment',
       link: `/payables/payouts/${row.id}`,
       dedupeKey: `payout:${row.id}:confirmed`,
     });
