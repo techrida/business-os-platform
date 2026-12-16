@@ -65,6 +65,7 @@ import type { ContractApprovalFacts, ContractApprovalPort } from './contract-app
 import { ContractDraftingService } from './contract-drafting.service';
 import { ContractSubmitService } from './contract-submit.service';
 import { ContractsService } from './contracts.service';
+import { InAppESign } from './esign/in-app-esign';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -232,7 +233,7 @@ beforeAll(async () => {
     null,
     () => NOW,
   );
-  contracts = new ContractsService(db, caller, audit, () => NOW);
+  contracts = new ContractsService(db, caller, audit, new InAppESign(audit), () => NOW);
   drafting = new ContractDraftingService(
     db,
     caller,

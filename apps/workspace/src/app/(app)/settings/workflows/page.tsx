@@ -10,6 +10,7 @@ import { Table, Td, Th } from '@/components/ui/table';
 import {
   getApprovalSlaDefaults,
   getWorkflowFacts,
+  getWorkflowReadiness,
   listApprovalGroups,
   listDelegations,
   listApprovalPeople,
@@ -37,6 +38,7 @@ import {
 } from './actions';
 import { workflowTypeLabel } from './labels';
 import { AddMemberForm, ActionButton, CreateGroupForm, DelegationForm } from './panels';
+import { ReadinessPanel } from './readiness-panel';
 import { memberWindowText } from './member-window';
 import { TryItPanel } from './try-it-panel';
 import type { UserOption } from './user-field';
@@ -96,6 +98,7 @@ export default async function WorkflowsPage() {
     can('approvals.definitions.read') &&
     can('approvals.requests.read') &&
     can('approvals.requests.act');
+  const canRead = can('approvals.definitions.read');
   const granted = <T,>(allowed: boolean, load: () => Promise<Section<T>>): Promise<Section<T>> =>
     allowed ? load() : Promise.resolve(NOT_GRANTED);
 
@@ -112,6 +115,7 @@ export default async function WorkflowsPage() {
     policy,
     savedSla,
     factList,
+    readiness,
   ] = await Promise.all([
     section('view workflows', () => listWorkflows(session)),
     granted(canGroups, () => section('manage approval groups', () => listApprovalGroups(session))),
@@ -134,6 +138,9 @@ export default async function WorkflowsPage() {
     ),
     granted(canEdit || canTry, () =>
       section('load the fact list', () => getWorkflowFacts(session)),
+    ),
+    granted(canRead, () =>
+      section('check who can approve today', () => getWorkflowReadiness(session)),
     ),
   ]);
 
@@ -248,6 +255,14 @@ export default async function WorkflowsPage() {
           A workflow decides who approves money, so it takes two people: one saves a draft, and a
           Management member other than that person publishes it.
         </SectionHead>
+        {canRead && workflows.ok && workflows.data.length > 0 ? (
+          <ReadinessPanel
+            items={readiness.ok ? readiness.data.blocked : null}
+            workflows={workflows.data}
+            people={peopleMap}
+            groups={groupsByKey}
+          />
+        ) : null}
         {canEdit && !factList.ok ? <SectionError message={factList.message} /> : null}
 
         {!workflows.ok ? (

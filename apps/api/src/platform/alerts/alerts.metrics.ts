@@ -81,7 +81,10 @@ export class OpsGauges {
     this.queueJobs.set({ queue, state }, value);
   }
 
-  setOutboxRows(status: 'pending' | 'sending' | 'sent' | 'dead', value: number): void {
+  setOutboxRows(
+    status: 'pending' | 'sending' | 'sent' | 'dead' | 'cancelled',
+    value: number,
+  ): void {
     this.outboxRows.set({ status }, value);
   }
 

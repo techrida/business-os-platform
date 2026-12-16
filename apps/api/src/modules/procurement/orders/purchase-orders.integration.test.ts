@@ -83,6 +83,8 @@ let receiptsService: ReceiptsService;
 let deptA = '';
 let deptB = '';
 let vatCode = '';
+let stockWarehouseId = '';
+let stockLocationId = '';
 
 const U = { req: '', proc: '', acct: '', fin: '', mgmt: '', founder: '', wh: '' };
 const roles: Partial<Record<RoleKey, string[]>> = {};
@@ -202,6 +204,22 @@ beforeAll(async () => {
   resetRoles();
   deptA = (await createDepartment(appPool, scopeA)).departmentId;
   deptB = (await createDepartment(appPool, scopeB)).departmentId;
+  stockWarehouseId = (
+    await exec<{ id: string }>(
+      scopeA,
+      sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'PO-TEST', 'PO test warehouse', false)
+          RETURNING id`,
+    )
+  ).rows[0]!.id;
+  stockLocationId = (
+    await exec<{ id: string }>(
+      scopeA,
+      sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${stockWarehouseId}, 'PO-TEST-MAIN',
+                  'PO test main', 'storage') RETURNING id`,
+    )
+  ).rows[0]!.id;
 
   const { rows } = await exec(
     scopeA,
@@ -444,6 +462,7 @@ async function receive(
   quantity: string,
   draft = false,
   serialNos?: readonly string[],
+  destination?: { warehouseId: string; locationId: string },
 ) {
   as(U.wh, 'warehouse');
   try {
@@ -452,10 +471,12 @@ async function receive(
         purchaseOrderId: po.id,
         kind: 'goods',
         receivedAt: '2026-11-09',
+        ...(destination === undefined ? {} : { warehouseId: destination.warehouseId }),
         lines: [
           {
             poLineId: po.lineId,
             quantity,
+            ...(destination === undefined ? {} : { locationId: destination.locationId }),
             // Only the serial-tracking callers pass serials; every other caller posts the line as before.
             ...(serialNos === undefined
               ? {}
@@ -561,6 +582,7 @@ describe('issue', () => {
     const po = await draftPo();
     const dto = await service.issue(po.id, randomUUID());
     expect(dto).toMatchObject({ status: 'issued', currentVersion: 1 });
+    expect((await service.activity(po.id))[0]?.label).toBe('Order issued');
     expect(dto.number).toMatch(/^PO-T-/);
     expect(dto.issuedAt).toBe(now.toISOString());
     const versions = await service.versions(po.id);
@@ -1272,7 +1294,10 @@ describe('item links (S25)', () => {
     expect(snapshotLines(v2.snapshot)[0]!.itemId).toBe(items.LAP);
 
     // The linked LAP item tracks serials, so the real receipt caller needs one serial for its one unit.
-    await receive(po, '1', false, [`SN-I6-${randomUUID()}`]);
+    await receive(po, '1', false, [`SN-I6-${randomUUID()}`], {
+      warehouseId: stockWarehouseId,
+      locationId: stockLocationId,
+    });
     const refused = await httpErrorOf(
       service.amend(
         po.id,
@@ -1462,6 +1487,18 @@ describe('list filters, search and paging', () => {
 // ---------------------------------------------------------------------------------------- read-only readers
 
 describe('a read-only purchase order view for accountant, finance and warehouse (F1-Q52)', () => {
+  it('lets a bill reader who reaches the request read activity', async () => {
+    const po = await issued();
+    as(U.acct, 'accountant');
+    current.grants = new Map<Permission, Scope>([['payables.bill.read', 'all']]);
+    expect((await service.activity(po.id))[0]?.label).toBe('Order issued');
+
+    current.grants = new Map();
+    const error = await service.activity(po.id).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(404);
+  });
+
   it('lets each of them open the list, the detail, its versions and its progress, and offers only their own action', async () => {
     const po = await issued();
     const readers: Array<[string, RoleKey]> = [

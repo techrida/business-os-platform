@@ -1,10 +1,11 @@
 'use server';
 
-import { RateString } from '@bos/contracts';
+import { CorrectFxRateBodySchema, RateString } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { addFxRate } from '@/lib/api-admin';
+import { correctFxRate } from '@/lib/api-fx';
 
 import { describeError } from '../admin-errors';
 import { fail, ok, type ActionState } from '../action-state';
@@ -61,4 +62,40 @@ export async function addFxRateAction(
   return ok(
     `Added ${parsed.data.currency} rate ${parsed.data.rateNpr} for ${parsed.data.rateDate}.`,
   );
+}
+
+export async function correctFxRateAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSection('currencies');
+  const fields = {
+    fxRateId: text(formData, 'fxRateId'),
+    idempotencyKey: text(formData, 'idempotencyKey'),
+    newRateNpr: text(formData, 'newRateNpr').trim(),
+    reason: text(formData, 'reason').trim(),
+  };
+  const parsed = CorrectFxRateBodySchema.safeParse({
+    newRateNpr: fields.newRateNpr,
+    reason: fields.reason,
+  });
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = String(issue?.path[0] ?? '');
+    const message =
+      field === 'newRateNpr'
+        ? 'Enter the rate as a number with up to 6 decimals, for example 133.5.'
+        : field === 'reason'
+          ? 'Write why the rate is wrong.'
+          : (issue?.message ?? 'Check the form and try again.');
+    return { ...fail(message, fields), fieldErrors: issue ? { [field]: message } : {} };
+  }
+
+  try {
+    await correctFxRate(session, fields.fxRateId, parsed.data, fields.idempotencyKey);
+  } catch (error) {
+    return fail(describeError(error, 'correct FX rates'), fields);
+  }
+  revalidatePath(PATH);
+  return ok('The correction was sent for approval.');
 }

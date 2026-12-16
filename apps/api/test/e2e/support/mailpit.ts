@@ -18,6 +18,8 @@ export interface MailpitMessage {
 export interface Mailpit {
   /** Every message Mailpit holds, newest first (up to 500, plenty for one test file). */
   list(): Promise<MailpitMessage[]>;
+  /** The Message-ID header of one message, without angle brackets (Mailpit `GET /api/v1/message/{ID}`, field `MessageID`). */
+  messageIdOf(id: string): Promise<string>;
   /** Polls until `match` finds a message or the timeout passes; throws with what WAS there on timeout. */
   waitFor(
     match: (m: MailpitMessage) => boolean,
@@ -35,6 +37,15 @@ export function mailpit(baseUrl: string): Mailpit {
   };
   return {
     list,
+    async messageIdOf(id) {
+      const res = await fetch(`${baseUrl}/api/v1/message/${encodeURIComponent(id)}`);
+      if (!res.ok) throw new Error(`Mailpit GET /api/v1/message answered ${res.status}`);
+      const body = (await res.json()) as { MessageID?: unknown };
+      if (typeof body.MessageID !== 'string') {
+        throw new Error(`Mailpit message ${id} has no MessageID string`);
+      }
+      return body.MessageID.replace(/^</, '').replace(/>$/, '');
+    },
     async waitFor(match, what, timeoutMs = 30_000) {
       const deadline = Date.now() + timeoutMs;
       let last: MailpitMessage[] = [];

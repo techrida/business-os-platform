@@ -20,8 +20,10 @@ import {
   GroupMemberWindowSchema,
   SettingKeySchema,
   WorkflowSaveWarningSchema,
+  WorkflowReadinessSchema,
   type RoleKey,
   type SettingKey,
+  type WorkflowReadiness,
 } from '@bos/contracts';
 import { z } from 'zod';
 
@@ -372,6 +374,11 @@ export function addFxRate(
 
 export function listWorkflows(session: Session): Promise<Workflow[]> {
   return requestParsed(session, 'GET', '/v1/admin/workflows', z.array(WorkflowSchema));
+}
+
+/** Steps of the workflows in use that would stop a request today (approvals.definitions.read). */
+export function getWorkflowReadiness(session: Session): Promise<WorkflowReadiness> {
+  return requestParsed(session, 'GET', '/v1/admin/workflows/readiness', WorkflowReadinessSchema);
 }
 
 /** The facts each document type sends at submit, for the rule builder. */

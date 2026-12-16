@@ -56,7 +56,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     href: '/people',
     icon: 'users',
     permission: 'employee.directory.read',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.performance',
@@ -135,7 +135,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'briefcase',
     description: 'Job positions in each department.',
     permission: 'people.structure.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.calendar',
@@ -236,4 +236,7 @@ export const PEOPLE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
     order: 40,
   },
 ];
-export const PEOPLE_INBOX_TYPES: readonly InboxTypeEntry[] = [];
+export const PEOPLE_INBOX_TYPES: readonly InboxTypeEntry[] = [
+  { documentType: 'expense_claim', label: 'Expense claim', chip: 'Expenses' },
+  { documentType: 'travel_advance', label: 'Travel advance', chip: 'Expenses' },
+];

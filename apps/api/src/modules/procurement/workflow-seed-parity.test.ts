@@ -2,7 +2,10 @@
 // the API publishes. This test is the drift alarm: if either side changes alone, it fails.
 // The copies live in a small import-free module of the tool.
 import {
+  ASSET_DEPRECIATION_RUN_DOCUMENT_TYPE,
+  ASSET_DISPOSAL_DOCUMENT_TYPE,
   GL_CONFIG_CHANGE_DOCUMENT_TYPE,
+  GL_MANUAL_JOURNAL_DOCUMENT_TYPE,
   GL_PERIOD_REOPEN_DOCUMENT_TYPE,
   GL_RULE_SET_DOCUMENT_TYPE,
   WorkflowSpecSchema,
@@ -10,9 +13,12 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC as SEEDED_ASSET_DEPRECIATION_RUN_SPEC,
+  ASSET_DISPOSAL_WORKFLOW_SPEC as SEEDED_ASSET_DISPOSAL_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC as SEEDED_CHANGE_REQUEST_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC as SEEDED_EMERGENCY_REVIEW_SPEC,
   GL_CONFIG_CHANGE_WORKFLOW_SPEC as SEEDED_GL_CONFIG_CHANGE_SPEC,
+  GL_MANUAL_JOURNAL_WORKFLOW_SPEC as SEEDED_GL_MANUAL_JOURNAL_SPEC,
   GL_PERIOD_REOPEN_WORKFLOW_SPEC as SEEDED_GL_PERIOD_REOPEN_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC as SEEDED_GL_RULE_SET_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC as SEEDED_MATCH_EXCEPTION_SPEC,
@@ -26,11 +32,19 @@ import {
   TIMESHEET_ENTRY_WORKFLOW_SPEC as SEEDED_TIMESHEET_ENTRY_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC as SEEDED_UAT_WAIVER_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC as SEEDED_VENDOR_BILL_SPEC,
+  FX_RATE_CORRECTION_WORKFLOW_SPEC as SEEDED_FX_RATE_CORRECTION_SPEC,
+  FX_REVALUATION_WORKFLOW_SPEC as SEEDED_FX_REVALUATION_SPEC,
 } from '../../../../../tools/seed-zitadel/src/workflow-specs';
+import {
+  ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
+  ASSET_DISPOSAL_WORKFLOW_SPEC,
+} from '../assets/depreciation/asset-depreciation-rules';
 import { P5_WORKFLOW_SEEDS } from '../access-settings/access-catalogue';
 import { GL_CONFIG_CHANGE_WORKFLOW_SPEC } from '../gl/accounts/gl-accounts.rules';
+import { GL_MANUAL_JOURNAL_WORKFLOW_SPEC } from '../gl/manual-journals/gl-manual-journals.rules.js';
 import { GL_PERIOD_REOPEN_WORKFLOW_SPEC } from '../gl/periods/gl-periods.rules';
 import { GL_RULE_SET_WORKFLOW_SPEC } from '../gl/rules/gl-rules.rules';
+import { FX_RATE_CORRECTION_WORKFLOW_SPEC, FX_REVALUATION_WORKFLOW_SPEC } from '../fx/fx-rules';
 import {
   MATCH_EXCEPTION_DOCUMENT_TYPE,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
@@ -63,6 +77,40 @@ import {
 } from './sourcing/sourcing.rules';
 
 describe('seed workflow parity', () => {
+  it('seeds the asset_depreciation_run workflow with exactly the spec the API publishes', () => {
+    expect(SEEDED_ASSET_DEPRECIATION_RUN_SPEC).toStrictEqual(ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_ASSET_DEPRECIATION_RUN_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_ASSET_DEPRECIATION_RUN_SPEC).documentType).toBe(
+      ASSET_DEPRECIATION_RUN_DOCUMENT_TYPE,
+    );
+  });
+
+  it('seeds the asset_disposal workflow with exactly the spec the API publishes', () => {
+    expect(SEEDED_ASSET_DISPOSAL_SPEC).toStrictEqual(ASSET_DISPOSAL_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_ASSET_DISPOSAL_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(ASSET_DISPOSAL_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_ASSET_DISPOSAL_SPEC).documentType).toBe(
+      ASSET_DISPOSAL_DOCUMENT_TYPE,
+    );
+  });
+
+  it('seeds fx_rate_correction with exactly the spec the API publishes', () => {
+    expect(SEEDED_FX_RATE_CORRECTION_SPEC).toStrictEqual(FX_RATE_CORRECTION_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_FX_RATE_CORRECTION_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(FX_RATE_CORRECTION_WORKFLOW_SPEC),
+    );
+  });
+
+  it('seeds fx_revaluation with exactly the spec the API publishes', () => {
+    expect(SEEDED_FX_REVALUATION_SPEC).toStrictEqual(FX_REVALUATION_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_FX_REVALUATION_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(FX_REVALUATION_WORKFLOW_SPEC),
+    );
+  });
+
   it('seeds purchase_request with exactly the spec the API publishes', () => {
     expect(SEEDED_PURCHASE_REQUEST_SPEC).toStrictEqual(PURCHASE_REQUEST_WORKFLOW_SPEC);
     // What the seed stores is the schema's defaulted form, so that form must match too.
@@ -158,6 +206,16 @@ describe('seed workflow parity', () => {
     );
     expect(WorkflowSpecSchema.parse(SEEDED_GL_CONFIG_CHANGE_SPEC).documentType).toBe(
       GL_CONFIG_CHANGE_DOCUMENT_TYPE,
+    );
+  });
+
+  it('seeds gl_manual_journal with exactly the spec the API publishes', () => {
+    expect(SEEDED_GL_MANUAL_JOURNAL_SPEC).toStrictEqual(GL_MANUAL_JOURNAL_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_GL_MANUAL_JOURNAL_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(GL_MANUAL_JOURNAL_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_GL_MANUAL_JOURNAL_SPEC).documentType).toBe(
+      GL_MANUAL_JOURNAL_DOCUMENT_TYPE,
     );
   });
 

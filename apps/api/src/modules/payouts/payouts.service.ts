@@ -21,11 +21,14 @@ import {
   type WithdrawPayoutBody,
 } from '@bos/contracts';
 import {
+  cashAccounts,
+  cheques,
   companyBankAccounts,
   documents,
   documentVersions,
   paymentRequestLines,
   paymentRequests,
+  payoutBatches,
   payoutLines,
   payoutProofs,
   payouts,
@@ -35,7 +38,7 @@ import {
   type PayoutPayeeKind,
   type PayoutRow,
 } from '@bos/db';
-import { roundMoney, parseDecimal } from '@bos/money-rules';
+import { moneyToString, parseDecimal, roundMoney } from '@bos/money-rules';
 import {
   ConflictException,
   ForbiddenException,
@@ -80,6 +83,7 @@ import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { LedgerService } from '../ledger/ledger.service';
+import { checkAdvancePayoutLines } from '../payables/payment-requests/advance.rules';
 import { PAYOUT_OWNER_TYPE } from './payout-owner.policy';
 import { PayoutReadService } from './payout-read.service';
 import { redactPayout } from './payout-redaction';
@@ -122,6 +126,14 @@ export interface PayoutPayeeHandler {
   /** The owner a proof of this payout must have (R-15). Absent: owner type `payout`, the payment request id. F16 and F32 answer it. */
   proofOwner?(payout: PayoutRow): PayoutProofOwner;
 }
+
+type CheckedPayoutLine = {
+  lineNo: number;
+  sourceKind: 'payment_request_line' | 'advance';
+  paymentRequestLineId: string | null;
+  openItemId: string | null;
+  amount: string;
+};
 
 const notFound = (message = 'Payment not found') =>
   new NotFoundException({ code: 'not_found', message });
@@ -211,6 +223,7 @@ export class PayoutsService {
             query.paymentRequestId
               ? eq(payouts.paymentRequestId, query.paymentRequestId)
               : undefined,
+            query.batchId ? eq(payouts.batchId, query.batchId) : undefined,
             query.from ? gte(payouts.paidOn, query.from) : undefined,
             query.to ? lte(payouts.paidOn, query.to) : undefined,
             pattern
@@ -399,7 +412,8 @@ export class PayoutsService {
         vendorId: request.vendorId,
         paymentRequestId: request.id,
         method: body.method,
-        fromBankAccountId: checked.accountId,
+        fromBankAccountId: checked.bankAccountId,
+        fromCashAccountId: checked.cashAccountId,
         payeeBankLast4: request.bankLast4,
         currency: request.currency,
         amount: checked.amount,
@@ -412,6 +426,64 @@ export class PayoutsService {
       .returning();
     if (payout === undefined) throw new Error('payout insert returned no row');
     await this.insertLines(tx, scope, payout.id, checked.lines);
+    if (body.chequeNo !== undefined) {
+      const [vendor] = await tx
+        .select({ legalName: vendors.legalName })
+        .from(vendors)
+        .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, request.vendorId)));
+      let cheque: typeof cheques.$inferSelect;
+      try {
+        const [insertedCheque] = await tx
+          .insert(cheques)
+          .values({
+            ...scope,
+            direction: 'issued',
+            bankAccountId: checked.bankAccountId!,
+            chequeNo: body.chequeNo,
+            chequeDate: body.chequeDate!,
+            amount: checked.amount,
+            currency: request.currency,
+            partyName: vendor?.legalName ?? 'Vendor',
+            payoutId: payout.id,
+            status: 'open',
+          })
+          .returning();
+        if (!insertedCheque) throw new Error('cheque insert returned no row');
+        cheque = insertedCheque;
+      } catch (error) {
+        const pg = error as {
+          cause?: { code?: string; constraint?: string };
+          code?: string;
+          constraint?: string;
+        };
+        if (
+          (pg.cause?.code ?? pg.code) === '23505' &&
+          (pg.cause?.constraint ?? pg.constraint) ===
+            'cheques_tenant_org_account_direction_no_unique'
+        ) {
+          throw new ConflictException({
+            code: 'CHEQUE_NUMBER_TAKEN',
+            message: 'This cheque number is already registered',
+          });
+        }
+        throw error;
+      }
+      await tx
+        .update(payouts)
+        .set({ chequeId: cheque!.id, updatedAt: this.clock() })
+        .where(scoped(scope).where(payouts, eq(payouts.id, payout.id)));
+      await this.audit.record(tx, {
+        action: 'bank.cheque.registered',
+        entityType: 'cheques',
+        entityId: cheque!.id,
+        after: {
+          status: 'open',
+          direction: 'issued',
+          chequeNo: cheque!.chequeNo,
+          amount: cheque!.amount,
+        },
+      });
+    }
     if (body.proofDocumentIds !== undefined) {
       await this.linkProofs(tx, scope, actor, payout, body.proofDocumentIds);
     }
@@ -452,12 +524,25 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
+        await this.assertNotInOpenBatch(tx, scope, row);
         if (row.status !== 'recorded') throw invalidTransition(row.status, 'changed');
         if (userOf(actor) !== row.recordedBy) throw notRecorder();
         if (row.version !== body.expectedVersion) throw staleVersion();
         const next = body.payout;
         if (next.paymentRequestId.toLowerCase() !== row.paymentRequestId?.toLowerCase()) {
           throw new PayoutError('PAYOUT_LINES_INVALID', 'A payment stays on its payment request');
+        }
+        if (row.chequeId !== null && next.chequeNo !== undefined) {
+          const [existingCheque] = await tx
+            .select({ chequeNo: cheques.chequeNo })
+            .from(cheques)
+            .where(scoped(scope).where(cheques, eq(cheques.id, row.chequeId)));
+          if (existingCheque?.chequeNo !== next.chequeNo) {
+            throw new PayoutError(
+              'PAYOUT_LINES_INVALID',
+              'Cancel the cheque in the cheque register first',
+            );
+          }
         }
         const request = await this.lockRequest(tx, scope, next.paymentRequestId);
         const checked = await this.checkAgainstRequest(tx, scope, request, next, row.id);
@@ -467,7 +552,8 @@ export class PayoutsService {
         await this.insertLines(tx, scope, row.id, checked.lines);
         const updated = await updateVersioned(tx, payouts, row.id, body.expectedVersion, {
           method: next.method,
-          fromBankAccountId: checked.accountId,
+          fromBankAccountId: checked.bankAccountId,
+          fromCashAccountId: checked.cashAccountId,
           amount: checked.amount,
           paidOn: next.paidOn,
           bankReference: next.bankReference ?? null,
@@ -517,6 +603,8 @@ export class PayoutsService {
       body,
       idempotencyKey,
       async (tx) => {
+        const existing = await this.lockPayout(tx, scope, id);
+        await this.assertNotInOpenBatch(tx, scope, existing);
         const row = await this.confirm(tx, scope, actor, id, body);
         return this.detailFor(tx, scope, principal, row.id);
       },
@@ -663,31 +751,45 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
-        if (row.status !== 'recorded') throw invalidTransition(row.status, 'rejected');
-        if (row.version !== body.expectedVersion) throw staleVersion();
-        const reason = body.reason.trim();
-        const updated = await updateVersioned(tx, payouts, row.id, body.expectedVersion, {
-          status: 'rejected',
-          rejectionReason: reason,
-          updatedAt: this.clock(),
-        });
-        await this.audit.record(tx, {
-          action: 'payables.payout.rejected',
-          entityType: PAYOUT_AUDIT_ENTITY,
-          entityId: row.id,
-          before: { status: row.status },
-          after: { status: updated.status, rejectionReason: reason },
-        });
-        await this.notify.notifyUser(tx, {
-          userId: row.recordedBy,
-          title: 'Payment rejected',
-          body: reason,
-          link: `/payables/payouts/${row.id}`,
-          dedupeKey: `payout:${row.id}:rejected`,
-        });
+        await this.assertNotInOpenBatch(tx, scope, row);
+        await this.rejectInTx(tx, scope, actor, id, body);
         return this.detailFor(tx, scope, principal, row.id);
       },
     );
+  }
+
+  async rejectInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    payoutId: string,
+    input: { expectedVersion: number; reason: string },
+  ): Promise<PayoutRow> {
+    void actor;
+    const row = await this.lockPayout(tx, scope, payoutId);
+    if (row.status !== 'recorded') throw invalidTransition(row.status, 'rejected');
+    if (row.version !== input.expectedVersion) throw staleVersion();
+    const reason = input.reason.trim();
+    const updated = await updateVersioned(tx, payouts, row.id, input.expectedVersion, {
+      status: 'rejected',
+      rejectionReason: reason,
+      updatedAt: this.clock(),
+    });
+    await this.audit.record(tx, {
+      action: 'payables.payout.rejected',
+      entityType: PAYOUT_AUDIT_ENTITY,
+      entityId: row.id,
+      before: { status: row.status },
+      after: { status: updated.status, rejectionReason: reason },
+    });
+    await this.notify.notifyUser(tx, {
+      userId: row.recordedBy,
+      title: 'Payment rejected',
+      body: reason,
+      link: `/payables/payouts/${row.id}`,
+      dedupeKey: `payout:${row.id}:rejected`,
+    });
+    return updated;
   }
 
   async withdraw(
@@ -705,6 +807,7 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
+        await this.assertNotInOpenBatch(tx, scope, row);
         if (row.status !== 'recorded') throw invalidTransition(row.status, 'withdrawn');
         if (row.version !== body.expectedVersion) throw staleVersion();
         if (userOf(actor) !== row.recordedBy) throw notRecorder();
@@ -940,6 +1043,25 @@ export class PayoutsService {
     return shown;
   }
 
+  private async assertNotInOpenBatch(
+    tx: DbTransaction,
+    scope: TxScope,
+    row: PayoutRow,
+  ): Promise<void> {
+    if (row.batchId === null) return;
+    const [batch] = await tx
+      .select({ status: payoutBatches.status, number: payoutBatches.number })
+      .from(payoutBatches)
+      .where(scoped(scope).where(payoutBatches, eq(payoutBatches.id, row.batchId)))
+      .limit(1);
+    if (batch !== undefined && (batch.status === 'draft' || batch.status === 'exported')) {
+      throw conflict(
+        'invalid_transition',
+        `This payment is in batch ${batch.number}. Confirm or cancel the batch first.`,
+      );
+    }
+  }
+
   private async lockPayout(tx: DbTransaction, scope: TxScope, id: string): Promise<PayoutRow> {
     const [row] = await tx
       .select()
@@ -968,16 +1090,108 @@ export class PayoutsService {
     body: RecordPayoutBody,
     excludePayoutId: string | null,
   ) {
-    if (!isPayable(request.status) || request.paymentType === 'advance') {
-      throw notPayable(request.status);
+    if (!isPayable(request.status)) throw notPayable(request.status);
+    let bankAccountId: string | null;
+    let cashAccountId: string | null;
+    if (body.fromCashAccountId !== undefined) {
+      if (body.fromBankAccountId !== undefined || body.method !== 'cash') {
+        throw unprocessable('BANK_ACCOUNT_INVALID', 'A cash payment is paid from one cash account');
+      }
+      const [account] = await tx
+        .select({ status: cashAccounts.status, currency: cashAccounts.currency })
+        .from(cashAccounts)
+        .where(scoped(scope).where(cashAccounts, eq(cashAccounts.id, body.fromCashAccountId)))
+        .for('share');
+      if (account === undefined || account.status === 'retired') {
+        throw unprocessable(
+          'BANK_ACCOUNT_INVALID',
+          'Choose an active cash account of this company',
+        );
+      }
+      if (account.currency !== request.currency) {
+        throw new PayoutError(
+          'PAYOUT_ACCOUNT_CURRENCY',
+          `The paying account holds ${account.currency}, the request is in ${request.currency}`,
+        );
+      }
+      bankAccountId = null;
+      cashAccountId = body.fromCashAccountId;
+    } else {
+      bankAccountId = body.fromBankAccountId ?? request.fromBankAccountId;
+      cashAccountId = null;
+      await this.assertAccount(tx, scope, bankAccountId, request.currency);
     }
-    const accountId = body.fromBankAccountId ?? request.fromBankAccountId;
-    await this.assertAccount(tx, scope, accountId, request.currency);
-    const requestLines = await this.requestLinesLeft(tx, scope, request.id, excludePayoutId);
-    const lines = checkPayoutLines(body.lines, requestLines);
-    const amount = payoutTotal(lines);
+    if (body.chequeNo !== undefined || body.chequeDate !== undefined) {
+      if (body.method !== 'cheque') {
+        throw new PayoutError('PAYOUT_LINES_INVALID', 'Cheque details belong to a cheque payment');
+      }
+      if (body.chequeNo === undefined || body.chequeDate === undefined) {
+        throw new PayoutError('PAYOUT_LINES_INVALID', 'Enter the cheque number and date');
+      }
+    }
+    let lines: CheckedPayoutLine[];
+    let amount: string;
+    if (request.paymentType === 'advance') {
+      const filters = [
+        eq(payouts.paymentRequestId, request.id),
+        inArray(payouts.status, [...LIVE_PAYOUT_STATUSES]),
+        ...(excludePayoutId === null ? [] : [ne(payouts.id, excludePayoutId)]),
+      ];
+      const [taken] = await tx
+        .select({
+          amount: sql<string>`coalesce(sum(${payouts.amount}), 0)::numeric(18, 2)::text`,
+        })
+        .from(payouts)
+        .where(scoped(scope).where(payouts, and(...filters)));
+      const remaining = parseDecimal(request.totalAmount).minus(parseDecimal(taken?.amount ?? '0'));
+      const left = moneyToString(remaining.gt(0) ? remaining : parseDecimal('0'));
+      const checked = checkAdvancePayoutLines(body.lines, left);
+      if (!checked.ok) {
+        throw new PayoutError(
+          checked.code,
+          checked.code === 'PAYOUT_LINES_INVALID'
+            ? 'An advance is paid with one advance line'
+            : 'The payment is more than the advance has left',
+        );
+      }
+      amount = checked.amount;
+      lines = [
+        {
+          lineNo: 1,
+          sourceKind: 'advance',
+          paymentRequestLineId: null,
+          openItemId: null,
+          amount,
+        },
+      ];
+    } else {
+      const advanceLine = body.lines.findIndex((line) => line.sourceKind === 'advance');
+      if (advanceLine >= 0) {
+        throw new PayoutError(
+          'PAYOUT_LINES_INVALID',
+          `Line ${advanceLine + 1}: this request pays bill lines only`,
+        );
+      }
+      const requestLines = await this.requestLinesLeft(tx, scope, request.id, excludePayoutId);
+      const checked = checkPayoutLines(body.lines, requestLines);
+      lines = checked.map((line) => ({
+        lineNo: line.lineNo,
+        sourceKind: 'payment_request_line',
+        paymentRequestLineId: line.paymentRequestLineId,
+        openItemId: line.openItemId,
+        amount: line.amount,
+      }));
+      amount = payoutTotal(lines);
+    }
     if (body.bankReference !== undefined) {
-      await this.assertReferenceFree(tx, scope, accountId, body.bankReference, excludePayoutId);
+      await this.assertReferenceFree(
+        tx,
+        scope,
+        bankAccountId,
+        cashAccountId,
+        body.bankReference,
+        excludePayoutId,
+      );
     }
     let fx: { fxRate: string | null; fxSource: string | null; fxDate: string | null } = {
       fxRate: null,
@@ -1003,7 +1217,7 @@ export class PayoutsService {
       }
       fx = { fxRate: body.fxRate, fxSource: body.fxSource, fxDate: body.fxDate };
     }
-    return { accountId, lines, amount, fx };
+    return { bankAccountId, cashAccountId, lines, amount, fx };
   }
 
   private async assertAccount(
@@ -1035,24 +1249,33 @@ export class PayoutsService {
   private async assertReferenceFree(
     tx: DbTransaction,
     scope: TxScope,
-    accountId: string,
+    bankAccountId: string | null,
+    cashAccountId: string | null,
     reference: string,
     excludePayoutId: string | null,
   ): Promise<void> {
     const key = bankReferenceKey(reference);
     if (key === '') return;
+    const accountId = bankAccountId ?? cashAccountId;
+    if (accountId === null) throw new Error('A payout reference needs a paying account');
+    const accountKey = `${bankAccountId === null ? 'cash' : 'bank'}:${accountId.toLowerCase()}`;
     // Two records on different requests lock different request rows and only share the account, so the check and
     // the insert are serialized per (account, reference key) for the rest of the transaction. The lock key comes from
     // the same SQL expression as the clash test, so two references the database calls equal always share one lock.
     await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${accountId.toLowerCase()}:`} || ${referenceKeySql(sql`${reference}::text`)}, 0))`,
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${accountKey}:`} || ${referenceKeySql(sql`${reference}::text`)}, 0))`,
     );
     const [clash] = await tx
       .select({ id: payouts.id })
       .from(payouts)
       .where(
         and(
-          scoped(scope).where(payouts, eq(payouts.fromBankAccountId, accountId)),
+          scoped(scope).where(
+            payouts,
+            bankAccountId === null
+              ? eq(payouts.fromCashAccountId, cashAccountId!)
+              : eq(payouts.fromBankAccountId, bankAccountId),
+          ),
           inArray(payouts.status, [...LIVE_PAYOUT_STATUSES]),
           sql`${payouts.bankReference} IS NOT NULL`,
           sql`${referenceKeySql(sql`${payouts.bankReference}`)} = ${referenceKeySql(sql`${reference}::text`)}`,
@@ -1108,7 +1331,7 @@ export class PayoutsService {
     tx: DbTransaction,
     scope: TxScope,
     payoutId: string,
-    lines: ReturnType<typeof checkPayoutLines>,
+    lines: readonly CheckedPayoutLine[],
   ): Promise<void> {
     await tx.insert(payoutLines).values(
       lines.map((l) => ({
@@ -1116,7 +1339,7 @@ export class PayoutsService {
         organizationId: scope.organizationId,
         payoutId,
         lineNo: l.lineNo,
-        sourceKind: 'payment_request_line' as const,
+        sourceKind: l.sourceKind,
         paymentRequestLineId: l.paymentRequestLineId,
         openItemId: l.openItemId,
         amount: l.amount,

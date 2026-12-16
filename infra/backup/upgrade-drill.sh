@@ -832,6 +832,12 @@ SELECT set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 
        set_config('bos.correlation_id', 'upgrade-drill:logo', true), set_config('bos.ip', '', true),
        set_config('bos.user_agent', '', true), set_config('bos.tenant_id', :'tenant', true),
        set_config('bos.organization_id', :'entity', true) \g /dev/null
+INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+SELECT :'tenant'::uuid, :'entity'::uuid, 'entity.profile', 1,
+       '{"displayName":null,"logoDocumentId":null,"logoOnDarkDocumentId":null,"logoOnLightDocumentId":null,"signatureDocumentId":null,"phones":[],"email":null,"website":null,"panVatNo":null,"signatoryName":null,"signatoryTitle":null}'::jsonb
+ WHERE NOT EXISTS (
+   SELECT 1 FROM app.settings
+    WHERE tenant_id = :'tenant'::uuid AND organization_id = :'entity'::uuid AND key = 'entity.profile');
 WITH added AS (
   INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
   SELECT tenant_id, organization_id, key, version + 1, value || jsonb_build_object('legacyLogoDataUrl', :'logo', 'logoDocumentId', null)
@@ -843,7 +849,7 @@ SELECT count(*) FROM added;
 COMMIT;
 SQL
 )
-    [[ "$planted" == 1 ]] || { log "the default entity has no entity.profile setting to plant a logo on"; exit 1; }
+    [[ "$planted" == 1 ]] || { log "could not plant a pending logo on the default entity"; exit 1; }
     log "planted a pending logo on the default entity"
   fi
   read -r LOGO_TENANT LOGO_ENTITY <<<"$first"

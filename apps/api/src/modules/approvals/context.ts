@@ -7,7 +7,7 @@
 // - the record's page is linked only when the reader holds the permission that page's API asks for.
 import type { ApprovalContextDocument, ApprovalContextField, Permission } from '@bos/contracts';
 import { documents, documentVersions, scoped } from '@bos/db';
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import { scopeWhereFor } from '../../platform/authz/authz.service';
@@ -61,6 +61,7 @@ type Owner = Pick<
 /**
  * The given documents that `viewer` may read, newest version each, in the order asked. A document of an owner type
  * none of `owners` handles is left out (deny by default), as is a removed one or one whose newest version is not clean.
+ * One statement reads every document and its newest version (DISTINCT ON); the owner's policy is asked once per owner record.
  */
 export async function readableDocuments(
   q: Db,
@@ -71,18 +72,41 @@ export async function readableDocuments(
 ): Promise<ApprovalContextDocument[]> {
   const ids = [...new Set(documentIds.filter((id): id is string => typeof id === 'string'))];
   if (ids.length === 0 || viewer.orgKind !== 'staff') return [];
-  const docs = await q
-    .select({ id: documents.id, ownerType: documents.ownerType, ownerId: documents.ownerId })
+  const rows = await q
+    .selectDistinctOn([documents.id], {
+      id: documents.id,
+      ownerType: documents.ownerType,
+      ownerId: documents.ownerId,
+      versionId: documentVersions.id,
+      filename: documentVersions.filename,
+      detectedMime: documentVersions.detectedMime,
+      status: documentVersions.status,
+      sizeBytes: documentVersions.sizeBytes,
+      uploadedBy: documentVersions.uploadedBy,
+      createdAt: documentVersions.createdAt,
+    })
     .from(documents)
+    .leftJoin(
+      documentVersions,
+      and(
+        eq(documentVersions.tenantId, documents.tenantId),
+        eq(documentVersions.organizationId, documents.organizationId),
+        eq(documentVersions.documentId, documents.id),
+      ),
+    )
     .where(
       scoped(scope).where(documents, and(inArray(documents.id, ids), isNull(documents.removedAt))),
-    );
+    )
+    .orderBy(asc(documents.id), desc(documentVersions.version));
+  const refs = new Map<string, Promise<ResourceRef | null>>();
   const out: ApprovalContextDocument[] = [];
   for (const id of ids) {
-    const doc = docs.find((d) => d.id === id);
-    const owner = owners.find((o) => o.ownerType === doc?.ownerType);
-    if (doc === undefined || owner === undefined) continue;
-    const ref = await owner.resource(scope, doc.ownerId);
+    const row = rows.find((r) => r.id === id);
+    const owner = owners.find((o) => o.ownerType === row?.ownerType);
+    if (row === undefined || owner === undefined) continue;
+    const key = `${owner.ownerType}:${row.ownerId}`;
+    if (!refs.has(key)) refs.set(key, owner.resource(scope, row.ownerId));
+    const ref = await refs.get(key)!;
     if (ref === null) continue;
     // The same test DocumentsService makes (readPermissionsOf): documents.read, or the owner policy's own extra read
     // permission, or that one alone when readPermissionOnly.
@@ -92,29 +116,15 @@ export async function readableDocuments(
         : ['documents.read', owner.readPermission];
     const mayOpen = tried.some((p) => p !== undefined && can(viewer, p, ref).allowed);
     if (!mayOpen) continue;
-    const [newest] = await q
-      .select({
-        id: documentVersions.id,
-        filename: documentVersions.filename,
-        detectedMime: documentVersions.detectedMime,
-        status: documentVersions.status,
-        sizeBytes: documentVersions.sizeBytes,
-        uploadedBy: documentVersions.uploadedBy,
-        createdAt: documentVersions.createdAt,
-      })
-      .from(documentVersions)
-      .where(scoped(scope).where(documentVersions, eq(documentVersions.documentId, id)))
-      .orderBy(desc(documentVersions.version))
-      .limit(1);
-    if (newest?.status !== 'clean') continue;
+    if (row.status !== 'clean' || row.versionId === null) continue;
     out.push({
       documentId: id,
-      versionId: newest.id,
-      filename: newest.filename,
-      detectedMime: newest.detectedMime,
-      sizeBytes: newest.sizeBytes,
-      uploadedBy: newest.uploadedBy,
-      uploadedAt: newest.createdAt.toISOString(),
+      versionId: row.versionId,
+      filename: row.filename!,
+      detectedMime: row.detectedMime,
+      sizeBytes: row.sizeBytes!,
+      uploadedBy: row.uploadedBy,
+      uploadedAt: row.createdAt!.toISOString(),
     });
   }
   return out;

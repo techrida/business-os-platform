@@ -3,7 +3,13 @@ import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MetricsService } from '../obs/metrics.service';
-import { HEARTBEAT_JOB } from './queue.constants';
+import {
+  HEARTBEAT_JOB,
+  INVARIANTS_NIGHTLY_CRON,
+  INVARIANTS_NIGHTLY_JOB,
+  INVARIANTS_NIGHTLY_TZ,
+} from './queue.constants';
+import { InvariantsScheduler } from './invariants.runner';
 import { redisOptionsFromUrl } from './redis-options';
 import { HeartbeatScheduler, SystemProcessor } from './system.processor';
 import { workerHealth } from './worker-health';
@@ -29,15 +35,43 @@ describe('redisOptionsFromUrl', () => {
 describe('SystemProcessor', () => {
   it('records the heartbeat in the gauge', async () => {
     const metrics = new MetricsService();
-    const processor = new SystemProcessor(metrics);
+    const processor = new SystemProcessor(metrics, { run: vi.fn() } as never);
     const before = Date.now() / 1000;
     await processor.process({ name: HEARTBEAT_JOB } as never);
     expect(metrics.lastHeartbeatSeconds).toBeGreaterThanOrEqual(before);
     expect(await metrics.render()).toMatch(/^worker_last_heartbeat_seconds \d+/m);
   });
 
+  it('runs the invariants job', async () => {
+    const run = vi.fn().mockResolvedValue({});
+    const processor = new SystemProcessor(new MetricsService(), { run } as never);
+
+    await processor.process({ name: INVARIANTS_NIGHTLY_JOB } as never);
+
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('the system queue runs two jobs at once', () => {
+    expect(Reflect.getMetadata('bullmq:worker_metadata', SystemProcessor)).toMatchObject({
+      concurrency: 2,
+    });
+  });
+
+  it('schedules the invariants job daily at 20:45 UTC', async () => {
+    const upsertJobScheduler = vi.fn().mockResolvedValue(undefined);
+    const scheduler = new InvariantsScheduler({ upsertJobScheduler } as never);
+
+    await scheduler.onApplicationBootstrap();
+
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      INVARIANTS_NIGHTLY_JOB,
+      { pattern: INVARIANTS_NIGHTLY_CRON, tz: INVARIANTS_NIGHTLY_TZ },
+      expect.objectContaining({ name: INVARIANTS_NIGHTLY_JOB }),
+    );
+  });
+
   it('rejects an unknown job instead of dropping it', async () => {
-    const processor = new SystemProcessor(new MetricsService());
+    const processor = new SystemProcessor(new MetricsService(), { run: vi.fn() } as never);
     await expect(processor.process({ name: 'system.nope' } as never)).rejects.toThrow(
       'Unknown system job',
     );

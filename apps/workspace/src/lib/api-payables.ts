@@ -94,6 +94,12 @@ const billFields = {
   vatTotal: Text,
   tdsTotal: Text,
   payableTotal: Text,
+  payableTotalNpr: Text.optional(),
+  fxRate: Text.optional(),
+  fxSource: Text.nullable().optional(),
+  fxDate: Text.nullable().optional(),
+  creditsBillId: z.guid().nullable().optional(),
+  creditsBillNumber: Text.nullable().optional(),
   enteredBy: z.guid(),
   approvalRequestId: z.guid().nullable(),
   version: z.number().int(),
@@ -444,8 +450,15 @@ export const PaymentRequestItemSchema = z.object({
 export type PaymentRequestItem = z.infer<typeof PaymentRequestItemSchema>;
 
 /** Approved bill items with availability calculated by the server after existing payment requests. */
-export function listPaymentRequestItems(session: Session): Promise<PaymentRequestItem[]> {
-  return call(session, `${REQUESTS}/items`, z.array(PaymentRequestItemSchema));
+export function listPaymentRequestItems(
+  session: Session,
+  query?: { billIds?: readonly string[] },
+): Promise<PaymentRequestItem[]> {
+  return call(
+    session,
+    listQuery(`${REQUESTS}/items`, { billId: query?.billIds }),
+    z.array(PaymentRequestItemSchema),
+  );
 }
 
 /**

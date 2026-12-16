@@ -69,11 +69,24 @@ describe('Finance workflow specs (F00)', () => {
   it('routes manual journals, disposals, salary changes and payroll runs as the ledger says', () => {
     const journal = WorkflowSpecSchema.parse(GL_MANUAL_JOURNAL_WORKFLOW_SPEC);
     expect(stepRoles(journal)).toEqual(['finance']);
-    expect(journal.rules.map((rule) => rule.id)).toEqual(['management', 'founder']);
-    expect(journal.rules.map((rule) => rule.when)).toMatchObject([
-      { value: '100000.00' },
-      { value: '1000000.00' },
+    expect(journal.rules.map((rule) => rule.id)).toEqual([
+      'management',
+      'founder',
+      'management_second',
     ]);
+    expect(journal.rules[0]?.when).toMatchObject({ value: '100000.00' });
+    expect(journal.rules[1]?.when).toEqual({
+      all: [
+        { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+        { field: 'requesterIsFounder', op: 'eq', value: false },
+      ],
+    });
+    expect(journal.rules[2]?.when).toEqual({
+      all: [
+        { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+        { field: 'requesterIsFounder', op: 'eq', value: true },
+      ],
+    });
     expect(stepRoles(ASSET_DISPOSAL_WORKFLOW_SPEC)).toEqual(['finance', 'management']);
     expect(stepRoles(EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC)).toEqual(['finance', 'founder']);
     expect(stepRoles(PAYROLL_RUN_WORKFLOW_SPEC)).toEqual(['finance', 'founder']);

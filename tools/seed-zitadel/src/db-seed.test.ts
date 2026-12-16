@@ -27,6 +27,7 @@ import {
   DEV_CUSTOMER_CONTACT_PHONES,
   DEV_CUSTOMER_NAME_NORM,
   DEV_CUSTOMER_PARTY_CODE,
+  EXPENSE_CLAIM_WORKFLOW_SPEC,
   DEV_DEPARTMENTS,
   DEV_FOREIGN_CUSTOMER,
   DEV_FOREIGN_VENDOR,
@@ -52,6 +53,8 @@ import {
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
+  TRAVEL_ADVANCE_WORKFLOW_SPEC,
+  LEAVE_REQUEST_WORKFLOW_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
@@ -141,10 +144,10 @@ describe('seedKernelRows', () => {
       index('INTO app.authz_versions'),
     );
     expect(index('INTO app.fx_rates')).toBeGreaterThan(index('INTO app.workflow_versions'));
-    // grants + authz bump + 31 x (definition + version + current_version_id) + fx peg
+    // grants + authz bump + 34 x (definition + version + current_version_id) + fx peg
     // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres. No bank or expense accounts: those
     // are dev rows and come only with the personas.
-    expect(changed).toBe(grantCount + 1 + 31 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
+    expect(changed).toBe(grantCount + 1 + 34 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -250,7 +253,7 @@ describe('seedKernelRows', () => {
     const fx = calls.find((c) => c.text.includes('INTO app.fx_rates'));
     expect(fx?.text).toContain("'INR'");
     expect(fx?.text).toContain("'NRB peg'");
-    expect(fx?.text).toContain('ON CONFLICT (tenant_id, currency, rate_date) DO NOTHING');
+    expect(fx?.text).toContain('ON CONFLICT (tenant_id, currency, rate_date, revision) DO NOTHING');
     expect(fx?.text).not.toContain('organization_id');
     expect(fx?.values).toEqual(['tenant-1', '1.6', '2000-01-01']);
   });
@@ -399,7 +402,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       'quotation_version',
     ]);
     const versions = calls.filter((c) => c.text.includes('INTO app.workflow_versions'));
-    expect(versions).toHaveLength(31);
+    expect(versions).toHaveLength(34);
     const quotation = versions.find((c) => {
       const spec = JSON.parse(String(c.values[3])) as { documentType: string };
       return spec.documentType === 'quotation_version';
@@ -472,10 +475,10 @@ describe('seedKernelRows: P2 quotation reference data', () => {
     };
     const first = fakeClient(stateful);
     await seedKernelRows(first.client, scope);
-    // 3 tax codes + 2 payment terms + 30 definitions (version rows share def-1 here, so 1 key)
+    // 3 tax codes + 2 payment terms + 34 definitions (version rows share def-1 here, so 1 key)
     expect([...keys].filter((k) => k.startsWith('tax|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('term|'))).toHaveLength(2);
-    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(31);
+    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(34);
 
     const second = fakeClient(stateful);
     expect(await seedKernelRows(second.client, scope)).toBe(0);
@@ -658,6 +661,9 @@ describe('seedKernelRows: P4 purchasing', () => {
       'uat_waiver',
       'project_cancellation',
       'timesheet_entry',
+      'expense_claim',
+      'leave_request',
+      'travel_advance',
       'gl_config_change',
       'gl_rule_set',
       'gl_period_reopen',
@@ -685,6 +691,51 @@ describe('seedKernelRows: P4 purchasing', () => {
     const stored = specOf(calls, 'timesheet_entry');
     expect(stored).toEqual(WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2));
     expect(stored).toEqual(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
+  });
+
+  it('P2 seeds the expense claim workflow for a new entity', async () => {
+    const { client, calls } = fakeClient(firstRun);
+    await seedKernelRows(client, scope);
+    expect(definitionOf(calls, 'expense_claim')?.values).toEqual([
+      'tenant-1',
+      'org-1',
+      'expense_claim',
+      'Expense claim',
+      'expense_claim',
+    ]);
+    expect(specOf(calls, 'expense_claim')).toEqual(
+      WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC),
+    );
+  });
+
+  it('seeds the leave request workflow for a new entity', async () => {
+    const { client, calls } = fakeClient(firstRun);
+    await seedKernelRows(client, scope);
+    expect(definitionOf(calls, 'leave_request')?.values).toEqual([
+      'tenant-1',
+      'org-1',
+      'leave_request',
+      'Leave request',
+      'leave_request',
+    ]);
+    expect(specOf(calls, 'leave_request')).toEqual(
+      WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC),
+    );
+  });
+
+  it('P2 seeds the travel advance workflow for a new entity', async () => {
+    const { client, calls } = fakeClient(firstRun);
+    await seedKernelRows(client, scope);
+    expect(definitionOf(calls, 'travel_advance')?.values).toEqual([
+      'tenant-1',
+      'org-1',
+      'travel_advance',
+      'Travel advance',
+      'travel_advance',
+    ]);
+    expect(specOf(calls, 'travel_advance')).toEqual(
+      WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC),
+    );
   });
 
   it('seeds the Memo approver workflow: the department head, else the Founder (F1-Q9)', async () => {
@@ -1725,6 +1776,9 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
         'project_cancellation',
       ],
       ['tenant-uuid', 'org-uuid', 'timesheet_entry', 'Timesheet entry', 'timesheet_entry'],
+      ['tenant-uuid', 'org-uuid', 'expense_claim', 'Expense claim', 'expense_claim'],
+      ['tenant-uuid', 'org-uuid', 'leave_request', 'Leave request', 'leave_request'],
+      ['tenant-uuid', 'org-uuid', 'travel_advance', 'Travel advance', 'travel_advance'],
       [
         'tenant-uuid',
         'org-uuid',
@@ -2198,6 +2252,69 @@ describe('migration 0415 against the seed', () => {
     expect(literal).toBeDefined();
     expect(JSON.parse(literal ?? 'null')).toEqual(
       JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC))),
+    );
+  });
+});
+
+describe('migration 0441 against the seed', () => {
+  const migration = () =>
+    readFileSync(
+      fileURLToPath(
+        new URL('../../../packages/db/migrations/0441_expense_claim_workflow.sql', import.meta.url),
+      ),
+      'utf8',
+    );
+
+  it('P1 keeps the expense claim workflow literal word for word with the seed copy', () => {
+    const literal = /\(1, 'expense_claim', 'Expense claim', '([\s\S]*?)'::jsonb\)/.exec(
+      migration(),
+    )?.[1];
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC))),
+    );
+  });
+});
+
+describe('migration 0436 against the leave request seed', () => {
+  const migration = () =>
+    readFileSync(
+      fileURLToPath(
+        new URL('../../../packages/db/migrations/0436_leave_request_workflow.sql', import.meta.url),
+      ),
+      'utf8',
+    );
+
+  it('P1 keeps the leave request spec word for word with migration 0436', () => {
+    const literal = /\(1, 'leave_request', 'Leave request', '(\{[\s\S]*?\})'::jsonb\)/
+      .exec(migration())?.[1]
+      ?.replaceAll("''", "'");
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC))),
+    );
+  });
+});
+
+describe('migration 0451 against the travel advance seed', () => {
+  const migration = () =>
+    readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../../packages/db/migrations/0451_travel_advance_workflow.sql',
+          import.meta.url,
+        ),
+      ),
+      'utf8',
+    );
+
+  it('P1 keeps the travel advance spec word for word with migration 0451', () => {
+    const literal = /\(1, 'travel_advance', 'Travel advance', '(\{[\s\S]*?\})'::jsonb\)/
+      .exec(migration())?.[1]
+      ?.replaceAll("''", "'");
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC))),
     );
   });
 });

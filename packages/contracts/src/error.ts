@@ -38,6 +38,8 @@ export const ERROR_REASONS = [
   'not_recorder',
   // P7 F04 (403): only the person who requested a chart change may withdraw it.
   'not_requester',
+  // S11 (403): only the person who proposed a vendor bank change may withdraw it.
+  'not_proposer',
 ] as const;
 export const ErrorReasonSchema = z.enum(ERROR_REASONS);
 export type ErrorReason = z.infer<typeof ErrorReasonSchema>;

@@ -9,7 +9,8 @@ import { rfqFailure } from './failure';
 
 /** What the vendor lookups hand a page: the rows, or the reason there are none (the page degrades, it does not fail). */
 export type VendorLookup =
-  { vendors: VendorDto[]; problem?: undefined } | { vendors?: undefined; problem: string };
+  | { vendors: VendorDto[]; more: boolean; problem?: undefined }
+  | { vendors?: undefined; more?: undefined; problem: string };
 
 /** The name a person knows a vendor by. */
 export const vendorName = (v: Pick<VendorDto, 'legalName' | 'tradeName'>): string =>
@@ -19,7 +20,7 @@ export const vendorName = (v: Pick<VendorDto, 'legalName' | 'tradeName'>): strin
 export async function loadVendors(session: Session, status?: 'approved'): Promise<VendorLookup> {
   try {
     const list = await listVendors(session, { ...(status ? { status } : {}), limit: 100 });
-    return { vendors: list.items };
+    return { vendors: list.items, more: list.total > list.items.length };
   } catch (err) {
     return { problem: rfqFailure(err, 'load').message };
   }

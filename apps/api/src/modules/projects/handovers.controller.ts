@@ -4,11 +4,10 @@
 // entity, so a handover of another entity is a 404. The decision is idempotent on its Idempotency-Key, because it
 // creates the project; the other commands carry the handover version, so a stale retry is a plain 409.
 import {
+  CreateHandoverBodySchema,
   DecideHandoverBodySchema,
   type HandoverDto,
-  HandoverStatusSchema,
-  limitOffset,
-  p5Id,
+  ListHandoversQuerySchema,
   ReassignProjectManagerBodySchema,
   SaveHandoverBodySchema,
   SubmitHandoverBodySchema,
@@ -26,25 +25,11 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { z } from 'zod';
-
 import { Can } from '../../platform/authz/decorators';
 import { setTotalCount } from '../../platform/list';
 import { parseOr400 } from '../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../customers/customers.types';
 import { HandoversService } from './handovers.service';
-
-/** `GET /v1/handovers`: one status and one sales order at most (HandoverListFilter), then one page. */
-export const ListHandoversQuerySchema = z.strictObject({
-  status: HandoverStatusSchema.optional(),
-  salesOrderId: p5Id.optional(),
-  ...limitOffset(),
-});
-
-/** `POST /v1/handovers`: one handover per confirmed sales order. Not in @bos/contracts yet (follow-up). */
-export const CreateHandoverBodySchema = z.strictObject({
-  salesOrderId: p5Id,
-});
 
 @Controller('v1/handovers')
 export class HandoversController {

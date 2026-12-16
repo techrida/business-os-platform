@@ -44,6 +44,7 @@ export interface TemplateEditorProps {
   fields: readonly MergeField[];
   /** null in create mode. */
   template: DocumentTemplateDto | null;
+  canConfirmWording: boolean;
 }
 
 type Message = { tone: 'error' | 'success'; text: string; stale?: boolean };
@@ -75,6 +76,7 @@ export function TemplateEditor({
   initial,
   fields,
   template,
+  canConfirmWording,
 }: TemplateEditorProps): JSX.Element {
   const router = useRouter();
   const [values, setValues] = useState(initial);
@@ -191,7 +193,10 @@ export function TemplateEditor({
           () => setSaved(savedOf(values)),
         );
 
-  const step = (action: 'publish' | 'set-default' | 'retire', success: string) =>
+  const step = (
+    action: 'publish' | 'set-default' | 'retire' | 'confirm-wording',
+    success: string,
+  ) =>
     current === null
       ? Promise.resolve(false)
       : run(() => templateStepAction(current.id, current.version, action), success);
@@ -245,6 +250,9 @@ export function TemplateEditor({
               <Badge tone="neutral">Draft</Badge>
             )}
             {current?.isDefault ? <Badge tone="success">Default</Badge> : null}
+            {current?.documentType === 'contract' && current.wordingConfirmedAt === null ? (
+              <Badge tone="warning">Draft wording</Badge>
+            ) : null}
           </span>
         }
       />
@@ -392,6 +400,22 @@ export function TemplateEditor({
           >
             Set as default
           </Button>
+        ) : null}
+        {canConfirmWording &&
+        current?.documentType === 'contract' &&
+        current.status === 'published' &&
+        current.wordingConfirmedAt === null ? (
+          <ConfirmDialog
+            trigger={
+              <Button variant="secondary" disabled={pending}>
+                Confirm wording
+              </Button>
+            }
+            title="Confirm the wording of this template?"
+            description="Contracts made from it can then be signed in the app. Confirm only wording your lawyer has approved."
+            confirmLabel="Confirm wording"
+            onConfirm={() => step('confirm-wording', 'Wording confirmed.')}
+          />
         ) : null}
         {publishedOther ? (
           <ConfirmDialog

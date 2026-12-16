@@ -19,6 +19,7 @@ import { ItemPrices } from '../_components/item-prices';
 import { ItemStatusButton } from '../_components/item-status-button';
 import { ItemRecentMovements } from '../_components/item-recent-movements';
 import { ItemStockPanel } from '../_components/item-stock-panel';
+import { ItemReorderPanel } from '../_components/item-reorder-panel';
 import { ITEM_TYPE_LABEL, NO_ITEM_ACCESS, TRACKING_LABEL } from '../copy';
 
 import styles from '../items.module.css';
@@ -158,6 +159,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           <ItemPrices prices={item.prices} />
         </Panel>
         <ItemStockPanel itemId={item.id} itemType={item.itemType} />
+        <ItemReorderPanel itemId={item.id} itemType={item.itemType} />
         {item.itemType === 'stock' ? (
           <Panel title="Recent movements">
             <ItemRecentMovements itemId={item.id} itemType={item.itemType} />

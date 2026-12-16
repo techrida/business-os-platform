@@ -52,8 +52,8 @@ const AFTER_ACCESS_LOCK: TxOptions = { audit: 'lazy' };
 
 /** The flag's audit row is written just after the flag; this much earlier still reaches it (clock skew). */
 const FLAG_AUDIT_SKEW_MS = 60_000;
-/** At most this many 500-row pages of audit rows are read for the flag reasons; past it the rest show no reason. */
-const FLAG_REASON_MAX_PAGES = 20;
+/** Flagged people whose reasons are read at the same time; each read is one person's audit rows. */
+const FLAG_REASON_BATCH = 10;
 
 /** Checks the caller may cancel this invite, in the given transaction; `carriesRoles` when the invite grants roles. */
 export type CancelAccessCheck = (
@@ -173,10 +173,10 @@ export class UsersService extends UserDirectory {
 
   /**
    * Staff users flagged for identity review, with why: the reason on the newest `identity.review_required` audit row
-   * of each person, read tenant-wide (a flag raised in another entity still shows its reason). One forward read of the
-   * tenant's `users` audit rows since the oldest flag serves everyone, not one read per person. A person whose audit
-   * row was never written (it is recorded in its own transaction), or a read that fails, has no reason: the list
-   * itself never fails because of it.
+   * of each person, read tenant-wide (a flag raised in another entity still shows its reason). Each person's own audit
+   * rows are read, a few people at a time, so no tenant history is too long. A person whose audit row was never
+   * written (it is recorded in its own transaction), or whose read fails, has no reason: the list itself never fails
+   * because of it.
    */
   async listFlagged(scope: TxScope): Promise<FlaggedUser[]> {
     const flagged = await this.store.listFlagged(scope);
@@ -192,41 +192,45 @@ export class UsersService extends UserDirectory {
     scope: TxScope,
     flagged: readonly { id: string; flaggedAt: string | null }[],
   ): Promise<Map<string, string>> {
-    const wanted = new Set(flagged.map((u) => u.id.toLowerCase()));
-    const times = flagged.map((u) => (u.flaggedAt ? Date.parse(u.flaggedAt) : Number.NaN));
-    // A row flagged before the time was kept reads the whole history (bounded by the page cap below).
-    const from = times.some(Number.isNaN)
-      ? undefined
-      : new Date(Math.min(...times) - FLAG_AUDIT_SKEW_MS);
     const reasons = new Map<string, string>();
-    let afterId: string | undefined;
-    for (let page = 0; page < FLAG_REASON_MAX_PAGES; page += 1) {
-      const events = await this.audit.list(scope, {
-        entityType: 'users',
-        tenantWide: true,
-        order: 'asc',
-        from,
-        afterId,
-        limit: 500,
-      });
-      for (const e of events) {
-        if (e.action !== IDENTITY_REVIEW_REQUIRED || !wanted.has(e.entityId.toLowerCase()))
-          continue;
-        const text = (e.meta as { reason?: unknown } | null | undefined)?.reason;
-        // Ascending, so a later row overwrites an earlier one: the newest flag's reason wins.
-        if (typeof text === 'string') reasons.set(e.entityId.toLowerCase(), text);
-        else reasons.delete(e.entityId.toLowerCase());
+    let failed = 0;
+    for (let start = 0; start < flagged.length; start += FLAG_REASON_BATCH) {
+      const batch = flagged.slice(start, start + FLAG_REASON_BATCH);
+      const results = await Promise.allSettled(batch.map((user) => this.flagReasonOf(scope, user)));
+      for (const [i, result] of results.entries()) {
+        if (result.status === 'fulfilled') {
+          if (result.value !== null) reasons.set(batch[i]!.id, result.value);
+        } else {
+          failed += 1;
+        }
       }
-      const last = events.at(-1);
-      if (events.length < 500 || last === undefined) break;
-      afterId = last.id;
     }
-    return new Map(
-      flagged.flatMap((u) => {
-        const r = reasons.get(u.id.toLowerCase());
-        return r === undefined ? [] : [[u.id, r] as const];
-      }),
-    );
+    if (failed > 0) {
+      this.logger.warn(
+        `Could not read the flag reason of ${failed} of ${flagged.length} flagged people`,
+      );
+    }
+    return reasons;
+  }
+
+  /** The reason on one person's newest flag row, or null when there is none or it has no text reason. */
+  private async flagReasonOf(
+    scope: TxScope,
+    user: { id: string; flaggedAt: string | null },
+  ): Promise<string | null> {
+    const at = user.flaggedAt === null ? Number.NaN : Date.parse(user.flaggedAt);
+    const from = Number.isNaN(at) ? undefined : new Date(at - FLAG_AUDIT_SKEW_MS);
+    const events = await this.audit.list(scope, {
+      entityType: 'users',
+      entityId: user.id,
+      tenantWide: true,
+      order: 'desc',
+      from,
+      limit: 500,
+    });
+    const newest = events.find((e) => e.action === IDENTITY_REVIEW_REQUIRED);
+    const text = (newest?.meta as { reason?: unknown } | null | undefined)?.reason;
+    return typeof text === 'string' ? text : null;
   }
 
   summary(scope: TxScope) {
@@ -787,13 +791,41 @@ export class UsersService extends UserDirectory {
       throw ambiguous ?? (error instanceof Error ? error : new Error('open-invite lookup failed'));
     }
     if (!open) throw conflict;
+    // Marked before the person is read: from here neither a sync (user-mirror.ts apply) nor a first sign-in
+    // (UserDirectory.resolve) can open them, so a person read as invited below stays invited until this invite
+    // commits. A person opened just before this line is seen below, before any grant changes.
+    await this.store.markInvitePending(open.id);
     const row = await this.store.findByZitadelId(this.db, open.id);
-    if (row && row.status !== 'invited') throw conflict;
+    if (row && row.status !== 'invited') {
+      await this.forgetInviteMarker(scope, actor, open.id);
+      throw conflict;
+    }
 
     // The same steps as a first invite, in the same order. Each one is safe to repeat: setGrants replaces the whole
     // set, and sendInviteCode resends the invite link.
     await this.finishInviteSteps(scope, actor, org, b, open.id, false);
     return { zitadelUserId: open.id, created: false };
+  }
+
+  /** Clears the invite-pending marker of a person this invite turned out not to own (they accepted an earlier invite). */
+  private async forgetInviteMarker(
+    scope: TxScope,
+    actor: Actor,
+    zitadelUserId: string,
+  ): Promise<void> {
+    try {
+      await withTx(
+        this.db,
+        scope,
+        actor,
+        (tx) => this.store.clearInvitePending(tx, zitadelUserId),
+        AFTER_ACCESS_LOCK,
+      );
+    } catch {
+      identityLogger.warn(
+        'users.invite: could not clear the invite marker of a person who accepted an earlier invite; an admin resolves them',
+      );
+    }
   }
 
   /**

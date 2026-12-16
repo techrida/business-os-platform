@@ -15,6 +15,7 @@ import {
   createExpenseClaim,
   putExpenseClaimLines,
   submitExpenseClaim,
+  linkClaimAdvance,
   updateExpenseClaim,
 } from '@/lib/api-expenses';
 import { requireStaffSession } from '@/lib/bff';
@@ -154,6 +155,25 @@ export async function cancelClaimAction(input: {
   } catch (error) {
     if (codeOf(error) === 'expense_claim_status_invalid')
       return refused('This claim cannot be cancelled now.');
+    return refused(messageOf(error));
+  }
+}
+
+/** Links or unlinks a disbursed travel advance while the claim remains editable. */
+export async function linkAdvanceAction(input: {
+  claimId: string;
+  expectedVersion: number;
+  advanceId: string | null;
+}): Promise<ClaimActionResult> {
+  const session = await requireStaffSession(PATH);
+  try {
+    const claim = await linkClaimAdvance(session, input.claimId, {
+      expectedVersion: input.expectedVersion,
+      advanceId: input.advanceId,
+    });
+    revalidatePath(`${PATH}/claims/${input.claimId}`);
+    return { ok: true, claim };
+  } catch (error) {
     return refused(messageOf(error));
   }
 }

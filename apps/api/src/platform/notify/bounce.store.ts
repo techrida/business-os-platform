@@ -10,9 +10,10 @@
 //
 // The tenant comes from the matched outbox row, never from the webhook payload. The tenant is found through
 // SYSTEM_DB by the provider message id; each tenant's rows are then updated in that tenant's scope.
+// A row is also found by the Message-ID the drainer stored when it claimed the row (message_id), so a bounce for a send whose result was never recorded still finds it.
 import { outbox } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 
 import { DB, type Db, inTransaction } from '../db/db.module';
 import { SYSTEM_DB, type SystemDb } from '../db/system-db';
@@ -34,22 +35,34 @@ export class SqlBounceStore extends BounceStore {
     const owners = await this.systemDb
       .select({ tenantId: outbox.tenantId })
       .from(outbox)
-      .where(inArray(outbox.providerMessageId, ids));
+      .where(or(inArray(outbox.providerMessageId, ids), eq(outbox.messageId, messageId)));
     let total = 0;
     for (const tenantId of new Set(owners.map((row) => row.tenantId))) {
-      total += await runWithTenantScope(tenantId, () => this.markInTenant(tenantId, ids, kind));
+      total += await runWithTenantScope(tenantId, () =>
+        this.markInTenant(tenantId, ids, messageId, kind),
+      );
     }
     return total;
   }
 
   /** Not withTx: that needs an actor and an entity, and app.outbox has no audit trigger. */
-  private markInTenant(tenantId: string, ids: string[], kind: BounceMark['kind']): Promise<number> {
+  private markInTenant(
+    tenantId: string,
+    ids: string[],
+    messageId: string,
+    kind: BounceMark['kind'],
+  ): Promise<number> {
     return inTransaction(this.db, async (tx) => {
       await tx.execute(sql`SELECT set_config('bos.tenant_id', ${tenantId}, true)`);
       const matched = await tx
         .update(outbox)
         .set({ lastError: `bounced (${kind})` })
-        .where(and(inArray(outbox.providerMessageId, ids), eq(outbox.tenantId, tenantId)))
+        .where(
+          and(
+            or(inArray(outbox.providerMessageId, ids), eq(outbox.messageId, messageId)),
+            eq(outbox.tenantId, tenantId),
+          ),
+        )
         .returning({ tenantId: outbox.tenantId, toEmail: outbox.toEmail });
 
       if (kind === 'hard') {

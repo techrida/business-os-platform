@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CLOSURE_CHECKLIST_ITEMS, type ProjectDto } from '@bos/contracts';
-import { click, fill, mountForm, submit } from '@/test/form-interactions';
+import { choose, click, fill, mountForm, submit } from '@/test/form-interactions';
 import { CreateProject } from './create-project';
 import { Lifecycle, BASELINE_REQUIRED } from '../[id]/_components/lifecycle';
 import { PlanEditor } from '../[id]/_components/plan-editor';
@@ -21,6 +21,7 @@ const project: ProjectDto = {
   status: 'draft',
   origin: 'manual',
   type: 'service',
+  businessCategory: null,
   customerPartyId: ID,
   customerContactId: null,
   salesOrderId: null,
@@ -76,7 +77,7 @@ vi.mock('@/lib/api-kernel', () => ({
 }));
 vi.mock('@/lib/grants', () => ({
   getGrants: () => Promise.resolve(new Map()),
-  hasGrant: () => false,
+  hasGrant: () => true,
 }));
 vi.mock('../_lib/directory', () => ({
   projectPeople: () => Promise.resolve([]),
@@ -173,7 +174,28 @@ it.each(['draft', 'planned', 'active'] as const)(
     expect(Boolean(button('Save Plan & Team'))).toBe(status !== 'active');
   },
 );
-it('shows all eight tabs with correct links', async () => {
+it('edits type and business category while the plan is open', async () => {
+  mounted = await mountForm(
+    <PlanEditor project={{ ...project, status: 'draft' }} mayWrite people={[]} />,
+  );
+  const labels = [...mounted.container.querySelectorAll('label')].map((item) =>
+    item.textContent?.trim(),
+  );
+  expect(labels).toContain('Type');
+  expect(labels).toContain('Business category');
+  expect(field('type')).toBeTruthy();
+  expect(field('businessCategory')).toBeTruthy();
+
+  await mounted.unmount();
+  mounted = await mountForm(
+    <PlanEditor project={{ ...project, status: 'active' }} mayWrite people={[]} />,
+  );
+  expect(mounted.container.textContent).toContain('Service');
+  expect(mounted.container.textContent).toContain('Not set');
+  expect(field('type')).toBeNull();
+  expect(field('businessCategory')).toBeNull();
+});
+it('shows all nine tabs with correct links when all project grants are present', async () => {
   mounted = await mountForm(
     await ProjectLayout({ params: Promise.resolve({ id: ID }), children: <p>Overview content</p> }),
   );
@@ -189,6 +211,7 @@ it('shows all eight tabs with correct links', async () => {
     ['Change Requests', `/projects/${ID}/change-requests`],
     ['UAT', `/projects/${ID}/uat`],
     ['Closure', `/projects/${ID}/closure`],
+    ['Billing rates', `/projects/${ID}/billing-rates`],
   ]);
 });
 
@@ -221,26 +244,32 @@ it.each([new ApiError(500, 'Server error'), new Error('Unexpected error')])(
   },
 );
 
-it.each(['board', 'milestones', 'cycles', 'budget', 'change-requests', 'uat', 'closure'])(
-  'selects the %s route in the shared project navigation',
-  async (section) => {
-    const href = `/projects/${ID}/${section}`;
-    vi.mocked(usePathname).mockReturnValue(href);
-    mounted = await mountForm(
-      await ProjectLayout({
-        params: Promise.resolve({ id: ID }),
-        children: <p>Section content</p>,
-      }),
-    );
-    expect(mounted.container.querySelectorAll('main')).toHaveLength(1);
-    expect(mounted.container.querySelectorAll('h1')).toHaveLength(1);
-    expect(
-      mounted.container
-        .querySelector('nav[aria-label="Project sections"] [aria-current="page"]')
-        ?.getAttribute('href'),
-    ).toBe(href);
-  },
-);
+it.each([
+  'board',
+  'milestones',
+  'cycles',
+  'budget',
+  'change-requests',
+  'uat',
+  'closure',
+  'billing-rates',
+])('selects the %s route in the shared project navigation', async (section) => {
+  const href = `/projects/${ID}/${section}`;
+  vi.mocked(usePathname).mockReturnValue(href);
+  mounted = await mountForm(
+    await ProjectLayout({
+      params: Promise.resolve({ id: ID }),
+      children: <p>Section content</p>,
+    }),
+  );
+  expect(mounted.container.querySelectorAll('main')).toHaveLength(1);
+  expect(mounted.container.querySelectorAll('h1')).toHaveLength(1);
+  expect(
+    mounted.container
+      .querySelector('nav[aria-label="Project sections"] [aria-current="page"]')
+      ?.getAttribute('href'),
+  ).toBe(href);
+});
 
 it('handles the unavailable project list without showing fake zero results', async () => {
   vi.mocked(listProjects).mockRejectedValueOnce({ status: 404 });
@@ -348,6 +377,29 @@ it('submits a project with no customer and a description', async () => {
     projectManagerUserId: ID,
     description: 'Plan the work',
   });
+});
+
+it('sends the business category on manual create', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+    Response.json({
+      ...project,
+      businessCategory: 'consulting',
+      customerPartyId: null,
+      scope: 'Plan the work',
+    }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  await openCreate(false);
+  expect(field('businessCategory')).toBeTruthy();
+  expect(
+    field('businessCategory')?.parentElement?.querySelector('button')?.textContent?.trim(),
+  ).toBe('Not set');
+  await fillProject();
+  await choose(dialog(), 'businessCategory', 'Consulting');
+  await submit(dialog());
+  const body = fetch.mock.calls[0]?.[1]?.body;
+  if (typeof body !== 'string') throw new Error('Expected JSON request body');
+  expect(JSON.parse(body)).toMatchObject({ businessCategory: 'consulting' });
 });
 
 it.each([true, false])(

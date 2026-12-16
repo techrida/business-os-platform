@@ -251,8 +251,9 @@ describe('0013 tables and keys (pg_catalog)', () => {
     expect((await constraintsOf('authz_versions'))['authz_versions_tenant_unique']).toBe(
       'UNIQUE (tenant_id)',
     );
-    expect((await constraintsOf('fx_rates'))['fx_rates_tenant_currency_date_unique']).toBe(
-      'UNIQUE (tenant_id, currency, rate_date)',
+    // 0620 (P7 unit F22) replaced the 0013 key with one that includes revision.
+    expect((await constraintsOf('fx_rates'))['fx_rates_tenant_currency_date_revision_unique']).toBe(
+      'UNIQUE (tenant_id, currency, rate_date, revision)',
     );
 
     const memoCols = await columnsOf('test_memos');

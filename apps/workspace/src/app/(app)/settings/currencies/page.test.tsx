@@ -18,18 +18,25 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/components/ui/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const founder = { accessToken: 't', orgKind: 'staff', roles: ['founder'] } as Session;
 vi.mock('@/lib/session', () => ({ getSession: () => Promise.resolve(founder) }));
-const api = vi.hoisted(() => ({ getSetting: vi.fn() }));
+const api = vi.hoisted(() => ({ getSetting: vi.fn(), listFxRates: vi.fn() }));
+const fx = vi.hoisted(() => ({ listFxRateCorrections: vi.fn() }));
 vi.mock('@/lib/api-admin', () => ({
   getSetting: api.getSetting,
   putSetting: vi.fn(),
-  listFxRates: vi.fn().mockResolvedValue([]),
+  listFxRates: api.listFxRates,
   addFxRate: vi.fn(),
+}));
+vi.mock('@/lib/api-fx', () => ({
+  listFxRateCorrections: fx.listFxRateCorrections,
+  correctFxRate: vi.fn(),
 }));
 
 const { default: CurrenciesPage } = await import('./page');
 
 describe('the currencies page', () => {
   it('shows the currencies in use, with NPR locked on, beside the rate age', async () => {
+    api.listFxRates.mockResolvedValue([]);
+    fx.listFxRateCorrections.mockResolvedValue({ items: [], total: 0 });
     api.getSetting.mockImplementation((_s: Session, key: SettingKey) =>
       Promise.resolve({
         key,
@@ -57,5 +64,40 @@ describe('the currencies page', () => {
     expect(html).not.toContain('\\d{1,12}');
     // No raw key in the visible text (hidden form fields carry it on purpose).
     expect(html.replace(/<[^>]*>/g, ' ')).not.toContain('currency.enabled');
+  });
+
+  it('W5 shows correction controls and replaces the one already waiting with its status', async () => {
+    api.getSetting.mockImplementation((_s: Session, key: SettingKey) =>
+      Promise.resolve({ key, value: SETTING_DEFAULTS[key], version: null }),
+    );
+    api.listFxRates.mockResolvedValue([
+      {
+        id: 'rate-ready',
+        currency: 'USD',
+        rateNpr: '133.000000',
+        rateDate: '2026-12-09',
+        source: 'manual',
+        enteredBy: null,
+      },
+      {
+        id: 'rate-waiting',
+        currency: 'INR',
+        rateNpr: '1.600000',
+        rateDate: '2026-12-08',
+        source: 'manual',
+        enteredBy: null,
+      },
+    ]);
+    fx.listFxRateCorrections.mockResolvedValue({
+      items: [{ fxRateId: 'rate-waiting' }],
+      total: 1,
+    });
+
+    const html = renderToStaticMarkup((await CurrenciesPage()) as ReactElement);
+
+    expect(html).toContain('Correction');
+    expect(html).toContain('Correct this rate');
+    expect(html).toContain('Correction waiting for approval');
+    expect(html.match(/Correct this rate/g) ?? []).toHaveLength(2);
   });
 });

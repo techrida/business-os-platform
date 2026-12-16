@@ -7,6 +7,7 @@ import { isGuid } from '@/components/p2/customers/format';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
+import { getPayoutBatch } from '@/lib/api-payout-batches';
 import { getPayout, type PayoutDetail as PayoutDetailDto } from '@/lib/api-payouts';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
@@ -16,6 +17,7 @@ import { getMeOrNull } from '@/lib/live-permissions';
 import { PayoutActions } from '../_components/payout-actions';
 import { PayoutDetail } from '../_components/payout-detail';
 import { loadProofs, ProofList } from '../_components/proof-list';
+import { VendorAdvancePanel } from '../_components/vendor-advance-panel';
 import { payoutFailure } from '../_lib/failure';
 import { PAYOUT_STATUS } from '../_lib/model';
 
@@ -53,9 +55,12 @@ export default async function PayoutPage({ params }: { params: Promise<{ id: str
     );
   }
   // `recordedBy` is the app user id, which `/v1/me` names `id` (the session holds only the identity provider's `sub`).
-  const [me, proofs] = await Promise.all([
+  const [me, proofs, batch] = await Promise.all([
     getMeOrNull(session.accessToken),
     loadProofs(session, payout.proofDocumentIds),
+    payout.batchId === null
+      ? Promise.resolve(null)
+      : getPayoutBatch(session, payout.batchId).catch(() => null),
   ]);
   const isRecorder = me?.id != null && me.id === payout.recordedBy;
   const title = payout.number ?? 'Recorded payment';
@@ -73,6 +78,9 @@ export default async function PayoutPage({ params }: { params: Promise<{ id: str
           <PayoutActions
             key={`${payout.id}:${payout.version}`}
             payout={payout}
+            batch={
+              batch === null ? null : { id: batch.id, number: batch.number, status: batch.status }
+            }
             canConfirm={hasGrant(grants, 'payables.payout.confirm')}
             isRecorder={isRecorder}
             keys={{
@@ -85,6 +93,15 @@ export default async function PayoutPage({ params }: { params: Promise<{ id: str
         }
       />
       <PayoutDetail payout={payout} numberSystems={numberSystems} />
+      {payout.status === 'confirmed' &&
+      payout.lines.length === 1 &&
+      payout.lines[0]?.sourceKind === 'advance' ? (
+        <VendorAdvancePanel
+          session={session}
+          payout={payout}
+          canApply={hasGrant(grants, 'payables.payout.record')}
+        />
+      ) : null}
       <ProofList proofs={proofs} />
     </Page>
   );
