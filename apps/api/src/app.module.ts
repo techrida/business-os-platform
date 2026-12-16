@@ -98,6 +98,7 @@ import { NotifyHttpModule } from './platform/notify/notify.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
 import { SettingsHttpModule } from './platform/settings/settings.module';
+import { SetupModule } from './platform/setup/setup.module';
 import { TenancyModule } from './platform/tenancy/tenancy.module';
 import { UsersModule } from './platform/users/users.module';
 import { WebhooksModule } from './platform/webhooks/webhooks.module';
@@ -146,6 +147,7 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     AuthzModule,
     AuditHttpModule,
     SettingsHttpModule,
+    SetupModule,
     DocumentsModule,
     NotifyHttpModule,
     AlertsHttpModule,

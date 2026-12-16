@@ -1695,10 +1695,10 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     expect(changed).toBe(2);
   });
 
-  it('falls back to the tenant of app.organizations when no staff idp_org exists yet', async () => {
+  it('falls back to the only tenant when no staff idp_org exists yet', async () => {
     const { store, calls } = storeOver((call) =>
-      call.text.startsWith('SELECT tenant_id FROM app.organizations')
-        ? { rows: [{ tenant_id: 't-old' }] }
+      call.text.startsWith('SELECT id FROM app.tenants ORDER BY')
+        ? { rows: [{ id: 't-old' }] }
         : fresh(call),
     );
     await store.upsertTenancy(seed, 'corr-9');
@@ -1919,6 +1919,44 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
       /no default entity for staff IdP org z-staff/,
     );
     expect(closed()).toBe(1);
+  });
+
+  it('upsertTenancy writes to the tenant it is given', async () => {
+    const { store, calls } = storeOver((call) =>
+      call.text.startsWith('SELECT id FROM app.tenants WHERE id') ? { rows: [] } : fresh(call),
+    );
+    await store.upsertTenancy({ ...seed, tenantId: 't-new' }, 'corr-9');
+
+    const [tenant] = inserts(calls, 'tenants');
+    expect(tenant?.values).toEqual(['t-new']);
+    expect(calls.some((c) => c.text.startsWith('SELECT tenant_id FROM app.idp_orgs'))).toBe(false);
+    expect(calls.some((c) => c.text.startsWith('SELECT id FROM app.tenants ORDER BY'))).toBe(false);
+  });
+
+  it('upsertTenancy refuses to guess between two tenants', async () => {
+    const { store, calls } = storeOver((call) =>
+      call.text.startsWith('SELECT id FROM app.tenants ORDER BY')
+        ? { rows: [{ id: 't-1' }, { id: 't-2' }] }
+        : fresh(call),
+    );
+    await expect(store.upsertTenancy({ ...seed, idpOrgs: [] }, 'corr-9')).rejects.toThrow(
+      'more than one tenant exists',
+    );
+    expect(calls.at(-1)?.text).toBe('ROLLBACK');
+    expect(calls.some((c) => c.text.startsWith('INSERT'))).toBe(false);
+  });
+
+  it('upsertTenancy keeps the one-tenant path', async () => {
+    const { store, calls } = storeOver((call) =>
+      call.text.startsWith('SELECT id FROM app.tenants ORDER BY')
+        ? { rows: [{ id: 't-1' }] }
+        : fresh(call),
+    );
+    await store.upsertTenancy({ ...seed, idpOrgs: [] }, 'corr-9');
+
+    const [entity] = inserts(calls, 'organizations');
+    expect(entity?.values[1]).toBe('t-1');
+    expect(calls.some((c) => c.text.startsWith('INSERT INTO app.tenants'))).toBe(false);
   });
 });
 
