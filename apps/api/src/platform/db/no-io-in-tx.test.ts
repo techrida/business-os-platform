@@ -257,6 +257,9 @@ const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
   { file: 'modules/gl/journals/gl-journals.service.ts', fn: 'exportLedger' },
   // Trial-balance export appends its audit record through read(..., true), so it also keeps the write transaction.
   { file: 'modules/gl/reports/trial-balance.service.ts', fn: 'exportTrialBalance' },
+  // Payroll outputs fixture transactions write through calculator.calculate and SettingsService.set, which the
+  // heuristic does not see (F32).
+  { file: 'modules/payroll/outputs/payroll-outputs.fixture.ts', fn: 'createPayrollOutputsFixture' },
 ];
 
 /** `file:line (fn)` of each withTx call with a callback that shows no sign of a write and no options argument. */
