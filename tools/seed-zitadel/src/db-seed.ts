@@ -263,14 +263,64 @@ const INR_PEG_RATE = '1.6';
 /** Earliest date, so a "latest rate on or before the document date" lookup always finds the peg. */
 const INR_PEG_DATE = '2000-01-01';
 
+async function founderRemovedDefaults(
+  client: pg.ClientBase,
+  scope: SeedScope,
+): Promise<Set<string>> {
+  const existing = await client.query<{ role_key: string; permission: string }>(
+    'SELECT role_key, permission FROM app.role_permissions WHERE tenant_id = $1',
+    [scope.tenantId],
+  );
+  if (existing.rows.length === 0) return new Set();
+
+  const existingPairs = new Set(existing.rows.map((row) => `${row.role_key}|${row.permission}`));
+  const missingRoles: string[] = [];
+  const missingPermissions: string[] = [];
+  for (const [roleKey, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
+    for (const [permission, permissionScope] of Object.entries(grants)) {
+      if (permissionScope === undefined || existingPairs.has(`${roleKey}|${permission}`)) continue;
+      missingRoles.push(roleKey);
+      missingPermissions.push(permission);
+    }
+  }
+  if (missingRoles.length === 0) return new Set();
+
+  const latestEvents = await client.query<{
+    role_key: string;
+    permission: string;
+    action: string;
+    actor_kind: string;
+  }>(
+    `SELECT DISTINCT ON (k.role_key, k.permission)
+            k.role_key, k.permission, e.action, e.actor_kind
+       FROM unnest($2::text[], $3::text[]) AS k(role_key, permission)
+       JOIN audit.audit_events e
+         ON e.tenant_id = $1
+        AND e.entity_type = 'role_permissions'
+        AND coalesce(e.after ->> 'role_key', e.before ->> 'role_key') = k.role_key
+        AND coalesce(e.after ->> 'permission', e.before ->> 'permission') = k.permission
+      ORDER BY k.role_key, k.permission, e.id DESC`,
+    [scope.tenantId, missingRoles, missingPermissions],
+  );
+
+  return new Set(
+    latestEvents.rows
+      .filter((row) => row.action === 'role_permissions.delete' && row.actor_kind !== 'seed')
+      .map((row) => `${row.role_key}|${row.permission}`),
+  );
+}
+
 async function seedRolePermissions(client: pg.ClientBase, scope: SeedScope): Promise<number> {
   let changed = 0;
+  const removed = await founderRemovedDefaults(client, scope);
   const keptRoles: string[] = [];
   const keptPermissions: string[] = [];
   for (const [roleKey, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
     for (const [permission, permissionScope] of Object.entries(grants)) {
       keptRoles.push(roleKey);
       keptPermissions.push(permission);
+      if (removed.has(`${roleKey}|${permission}`)) continue;
+      // access#5: a default the Founder removed in Settings > Access stays removed; the audit trail is the only record of a removal.
       // WHERE ... IS DISTINCT FROM makes an unchanged row a no-op, so rowCount is 0 on a re-run.
       const result = await client.query(
         `INSERT INTO app.role_permissions (tenant_id, role_key, permission, scope, seeded)
@@ -590,7 +640,7 @@ async function seedInrPeg(client: pg.ClientBase, scope: SeedScope): Promise<numb
   const result = await client.query(
     `INSERT INTO app.fx_rates (tenant_id, currency, rate_npr, source, rate_date)
      VALUES ($1, 'INR', $2, 'NRB peg', $3)
-     ON CONFLICT (tenant_id, currency, rate_date) DO NOTHING`,
+     ON CONFLICT (tenant_id, currency, rate_date, revision) DO NOTHING`,
     [scope.tenantId, INR_PEG_RATE, INR_PEG_DATE],
   );
   return result.rowCount ?? 0;

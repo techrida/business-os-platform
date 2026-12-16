@@ -45,6 +45,7 @@ import {
   noVerifiedBankAccount,
   normalizeAccountNumber,
   notProposed,
+  onlyProposerWithdraws,
   proposerCannotVerify,
   toBankAccountDto,
   toSnapshot,
@@ -298,7 +299,7 @@ export class VendorBankService {
     });
   }
 
-  /** `vendor.bank.verify`: a proposed account is rejected; the reason goes into the audit event. */
+  /** A verifier rejects; the proposer withdraws their own proposal (SUP-D10). 409 when it is not proposed. */
   async reject(
     vendorId: string,
     accountId: string,
@@ -307,8 +308,25 @@ export class VendorBankService {
   ): Promise<VendorBankAccountDto> {
     const { scope, actor, principal } = this.caller.current();
     this.assertStaff(principal);
-    await this.visibleVendor(this.db, scope.tenantId, vendorId, 'vendor.bank.verify', principal);
     return withTx(this.db, scope, actor, async (tx) => {
+      const [vendor] = await tx
+        .select()
+        .from(vendors)
+        .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, vendorId)));
+      if (vendor === undefined) throw vendorNotFound();
+      const mayVerify = can(principal, 'vendor.bank.verify', vendorRef(vendor, principal)).allowed;
+      const mayPropose = can(
+        principal,
+        'vendor.bank.propose',
+        vendorRef(vendor, principal),
+      ).allowed;
+      await this.visibleVendor(
+        tx,
+        scope.tenantId,
+        vendorId,
+        mayVerify ? 'vendor.bank.verify' : 'vendor.bank.propose',
+        principal,
+      );
       const done = await withIdempotency(
         tx,
         {
@@ -323,12 +341,14 @@ export class VendorBankService {
           const row = await this.findAccount(tx, scope.tenantId, vendorId, accountId, true);
           if (row === undefined) throw accountNotFound();
           if (row.status !== 'proposed') throw notProposed(row.status);
+          const isProposer = row.proposedBy === principal.userId;
+          if (!mayVerify && (!mayPropose || !isProposer)) throw onlyProposerWithdraws();
           const updated = await updateVersioned(tx, vendorBankAccounts, accountId, row.version, {
             status: 'rejected',
             updatedAt: new Date(),
           });
           await this.audit.record(tx, {
-            action: 'vendor.bank_account_rejected',
+            action: isProposer ? 'vendor.bank_account_withdrawn' : 'vendor.bank_account_rejected',
             entityType: 'vendor_bank_account',
             entityId: accountId,
             before: { status: row.status, last4: row.last4 },

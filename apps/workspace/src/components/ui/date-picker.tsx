@@ -108,11 +108,14 @@ export function UnfinishedBlocker({
   native = true,
   controlId,
   rank,
+  quiet = false,
 }: {
   /** The id the `Field` handed the picker: inside a Field the message takes its one message line. */
   controlId?: string | undefined;
   /** Which of several blockers in one field shows (the higher one). */
   rank?: number | undefined;
+  /** Block and focus as usual, but show no message and hand none to the Field: an enclosing picker speaks for this one. */
+  quiet?: boolean | undefined;
   hold?: boolean | undefined;
   /** Also let the browser's own validation block a plain form. Off for `validation="aria"`. */
   native?: boolean | undefined;
@@ -125,7 +128,7 @@ export function UnfinishedBlocker({
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const inField = useInFieldScope(controlId);
-  useFieldBlocker(controlId, shown ? message : null, rank);
+  useFieldBlocker(controlId, shown && !quiet ? message : null, rank);
   useLayoutEffect(() => {
     ref.current?.setCustomValidity(native ? message : '');
   }, [message, native]);
@@ -166,7 +169,7 @@ export function UnfinishedBlocker({
           root.current?.querySelector<HTMLElement>('[data-placeholder]')?.focus();
         }}
       />
-      {shown && !inField ? (
+      {shown && !inField && !quiet ? (
         <span id={messageId} role="alert" className={styles.unfinished}>
           {message}
         </span>
@@ -214,6 +217,8 @@ export interface DatePickerProps {
    * the focus.
    */
   validation?: 'native' | 'aria' | undefined;
+  /** Set by DateTimePicker: its own message covers a half-typed date, so this picker blocks without a message of its own. */
+  quietUnfinished?: boolean | undefined;
 }
 
 /**
@@ -250,6 +255,7 @@ export function DatePicker({
   popoverContainer,
   showBs = true,
   validation = 'native',
+  quietUnfinished = false,
   ...aria
 }: DatePickerProps) {
   const bsId = useId();
@@ -306,7 +312,7 @@ export function DatePicker({
   const describedBy =
     [
       aria['aria-describedby'],
-      unfinishedMessage.shown && !inField ? unfinishedMessage.id : undefined,
+      unfinishedMessage.shown && !inField && !quietUnfinished ? unfinishedMessage.id : undefined,
       bs ? bsId : undefined,
     ]
       .filter(Boolean)
@@ -473,6 +479,7 @@ export function DatePicker({
           messageId={unfinishedMessage.id}
           shown={unfinishedMessage.shown}
           onBlocked={unfinishedMessage.onBlocked}
+          quiet={quietUnfinished}
         />
       ) : null}
       {bs ? (

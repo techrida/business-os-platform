@@ -10,6 +10,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   PERMISSIONS,
   ROLE_KEYS,
+  AccessPeopleResponseSchema,
   type AccessCatalogueResponse,
   type AccessChange,
   type AccessLevel,
@@ -40,7 +41,7 @@ import { AuthzService, scopeWhereFor } from '../../platform/authz/authz.service'
 import type { Principal } from '../../platform/authz/principal';
 import { RoleCache } from '../../platform/authz/role-cache';
 import type { Db } from '../../platform/db/db.module';
-import { type Actor, type TxScope, systemActor, withTx } from '../../platform/db/tx';
+import { READ_ONLY, type Actor, type TxScope, systemActor, withTx } from '../../platform/db/tx';
 import {
   ACCESS_AREA_CATALOGUE,
   ACCESS_ROLE_CATALOGUE,
@@ -138,7 +139,7 @@ async function createSeededEnv(): Promise<SeededEnv> {
   const roleCache = new RoleCache(db, clock);
   const authz = new AuthzService(db, roleCache);
   const audit = new AuditService(db);
-  const service = new AccessSettingsService(db, authz, audit);
+  const service = new AccessSettingsService(db, roleCache, audit);
 
   return {
     scope,
@@ -998,5 +999,130 @@ describe('Access save re-checks the caller against the user mirror (U20b-Q3, rea
     expect(forbiddenBody(await saveAs(env, env.salesHeadId))).toMatchObject({
       reason: 'no_permission',
     });
+  });
+});
+
+describe('access save moves the authz version in its own transaction (access#6, real Postgres)', () => {
+  it('writes the grants, the access revision and the authz version in one transaction', async () => {
+    const env = await createSeededEnv();
+    await saveAcknowledged(env, [
+      { kind: 'grant', role: 'sales', permission: 'crm.lead.read', scope: 'all' },
+    ]);
+
+    const transactionIds = await withTx(
+      db,
+      env.scope,
+      systemActor('test-read'),
+      async (tx) => {
+        const accessRevision = await tx.execute(sql`
+          SELECT xmin::text AS x
+            FROM app.access_revisions
+           WHERE tenant_id = ${env.scope.tenantId}
+        `);
+        const authzVersion = await tx.execute(sql`
+          SELECT xmin::text AS x
+            FROM app.authz_versions
+           WHERE tenant_id = ${env.scope.tenantId}
+        `);
+        return {
+          accessRevision: accessRevision.rows[0]?.x,
+          authzVersion: authzVersion.rows[0]?.x,
+        };
+      },
+      READ_ONLY,
+    );
+
+    expect(transactionIds.accessRevision).toBe(transactionIds.authzVersion);
+  });
+
+  it('the next request sees the new grant without waiting', async () => {
+    const env = await createSeededEnv();
+    await seedLead(env.scope, env.salesStaffAId, 'LD-2026-0101', 'Alpha Lead');
+    await seedLead(env.scope, env.salesStaffBId, 'LD-2026-0102', 'Beta Lead');
+
+    const queryVisibleLeads = async (): Promise<string[]> => {
+      const grants = await env.roleCache.grantsFor(env.scope.tenantId, env.scope.organizationId, [
+        'sales',
+      ]);
+      const p: Principal = {
+        userId: env.salesStaffAId,
+        zitadelUserId: `z-${env.salesStaffAId}`,
+        tenantId: env.scope.tenantId,
+        organizationId: env.scope.organizationId,
+        orgKind: 'staff',
+        partyId: null,
+        idpOrgId: env.idpOrgId,
+        roles: ['sales'],
+        departmentId: env.salesDeptId,
+        status: 'active',
+        grants,
+      };
+      const rows = await db
+        .select({ id: leads.id })
+        .from(leads)
+        .where(scopeWhereFor(p, leads, 'crm.lead.read'));
+      return rows.map((r) => r.id);
+    };
+
+    expect(await queryVisibleLeads()).toHaveLength(1);
+
+    const readAuthzVersion = async (): Promise<number> =>
+      withTx(
+        db,
+        env.scope,
+        systemActor('test-read'),
+        async (tx) => {
+          const result = await tx.execute(sql`
+            SELECT version
+              FROM app.authz_versions
+             WHERE tenant_id = ${env.scope.tenantId}
+          `);
+          return Number(result.rows[0]?.version ?? 0);
+        },
+        READ_ONLY,
+      );
+
+    const versionBefore = await readAuthzVersion();
+    const initial = await env.service.getCatalogue(env.scope);
+    await env.service.save(env.scope, userActor(env.founderId), {
+      expectedRevision: initial.revision,
+      changes: [{ kind: 'grant', role: 'sales', permission: 'crm.lead.read', scope: 'all' }],
+      acknowledged: ['W5'],
+    });
+    const versionAfter = await readAuthzVersion();
+
+    expect(versionAfter).toBe(versionBefore + 1);
+    expect(await queryVisibleLeads()).toHaveLength(2);
+  });
+});
+
+describe('access people list (real Postgres)', () => {
+  it('lists every person with roles and department for Check a person', async () => {
+    const env = await createSeededEnv();
+    const { userId: hiddenStaffId } = await createStaffUser(appPool, {
+      ...env.scope,
+      idpOrgId: env.idpOrgId,
+      roleKeys: ['sales'],
+    });
+    await withTx(db, env.scope, systemActor('test-seed'), async (tx) => {
+      await tx.execute(sql`
+        UPDATE app.users
+           SET hidden_reason = 'service_account'
+         WHERE tenant_id = ${env.scope.tenantId}
+           AND id = ${hiddenStaffId}
+      `);
+    });
+
+    const people = await env.service.listPeople(env.scope);
+
+    expect(AccessPeopleResponseSchema.parse(people)).toEqual(people);
+    expect(people.items.find((person) => person.id === env.founderId)?.roles).toContain('founder');
+    expect(people.items.find((person) => person.id === env.salesStaffAId)?.departmentName).toBe(
+      'Sales',
+    );
+    expect(people.items.map((person) => person.name)).toEqual(
+      [...people.items.map((person) => person.name)].sort((a, b) => a.localeCompare(b)),
+    );
+    expect(people.items.some((person) => person.id === hiddenStaffId)).toBe(false);
   });
 });

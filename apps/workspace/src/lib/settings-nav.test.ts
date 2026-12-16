@@ -170,6 +170,7 @@ describe('finance settings opened by live grants (F1-Q48)', () => {
       'Tax',
       'Document numbering',
       'Bank and expense accounts',
+      'Report layouts',
     ]);
     expect(canOpenSection(settingsSection('company'), finance)).toBe(false);
     expect(canOpenSection(settingsSection('sales'), finance)).toBe(false);
@@ -182,6 +183,7 @@ describe('finance settings opened by live grants (F1-Q48)', () => {
       'Tax',
       'Document numbering',
       'Bank and expense accounts',
+      'Report layouts',
     ]);
     expect(canOpenSection(settingsSection('company-accounts'), accountant)).toBe(true);
     expect(canOpenSection(settingsSection('currencies'), accountant)).toBe(false);

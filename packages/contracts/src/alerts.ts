@@ -18,6 +18,10 @@ export const ALERT_RULES = [
   'integrations.dead',
   // X-G02: the weekly restore drill failed, or none finished for 8 days.
   'restore_drill.failed',
+  // X-G13: the nightly invariants job found a broken invariant.
+  'invariants.failed',
+  // X-G13: the nightly copy of the audit chain tip (not a failure; mute it to stop the copies).
+  'audit.anchor',
   // X-G14: more than 5 server errors in 5 minutes (raised by the API process).
   'errors.rate',
 ] as const;
@@ -40,6 +44,8 @@ export const ALERT_RULE_LABELS: Record<AlertRule, string> = {
   'webhooks.dead': 'A webhook delivery failed every retry',
   'integrations.dead': 'A call to a connected service failed every retry',
   'restore_drill.failed': 'The weekly restore drill failed or did not run',
+  'invariants.failed': 'A nightly data check failed',
+  'audit.anchor': 'Daily copy of the audit chain tip',
   'errors.rate': 'Many server errors',
 };
 

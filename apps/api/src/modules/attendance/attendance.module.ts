@@ -22,6 +22,7 @@ import { AttendanceCheckinsController } from './checkins/checkins.controller';
 import { AttendanceCheckinsService } from './checkins/checkins.service';
 import { CheckinPhotoOwnerPolicy } from './checkins/checkin-photo.policy';
 import { AttendanceShiftsController } from './shifts/shifts.controller';
+import { AttendanceDaysController } from './days/attendance-days.controller';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { AttendanceShiftsController } from './shifts/shifts.controller';
     AttendanceDevicesController,
     AttendanceImportsController,
     AttendanceCheckinsController,
+    AttendanceDaysController,
   ],
   providers: [
     AttendanceDevicesService,

@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   UpdateProjectPlanBodySchema,
+  PROJECT_BUSINESS_CATEGORIES,
+  PROJECT_TYPES,
   ProjectTeamMemberSchema,
   type ProjectDto,
   type ProjectTeamMember,
 } from '@bos/contracts';
 import { Panel, FactList } from '@/components/ui/panel';
-import { Field, Input, Textarea } from '@/components/ui/field';
+import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Button } from '@/components/ui/button';
 import { Dialog, ConfirmDialog } from '@/components/ui/dialog';
@@ -17,7 +19,7 @@ import { Table, Th, Td } from '@/components/ui/table';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Alert } from '@/components/ui/alert';
 import { toast } from '@/components/ui/toast';
-import { canEditPlan, projectCommand } from '../../_lib/model';
+import { BUSINESS_CATEGORY_LABEL, canEditPlan, label, projectCommand } from '../../_lib/model';
 import styles from '../../_components/projects.module.css';
 
 export function PlanEditor({
@@ -65,6 +67,8 @@ export function PlanEditor({
                 scope: fields.scope,
                 plannedStart: fields.plannedStart || null,
                 plannedEnd: fields.plannedEnd || null,
+                type: fields.type,
+                businessCategory: fields.businessCategory || null,
                 ...(team !== project.team ? { team } : {}),
               });
               if (!parsed.success) {
@@ -97,6 +101,32 @@ export function PlanEditor({
                 <Input {...p} name="name" defaultValue={project.name} required maxLength={200} />
               )}
             </Field>
+            <div className={styles.grid}>
+              <Field label="Type">
+                {(p) => (
+                  <Select
+                    {...p}
+                    name="type"
+                    defaultValue={project.type}
+                    options={PROJECT_TYPES.map((value) => ({ value, label: label(value) }))}
+                  />
+                )}
+              </Field>
+              <Field label="Business category" optional>
+                {(p) => (
+                  <Select
+                    {...p}
+                    name="businessCategory"
+                    defaultValue={project.businessCategory ?? ''}
+                    placeholder="Not set"
+                    options={PROJECT_BUSINESS_CATEGORIES.map((value) => ({
+                      value,
+                      label: BUSINESS_CATEGORY_LABEL[value],
+                    }))}
+                  />
+                )}
+              </Field>
+            </div>
             <Field label="Scope">
               {(p) => (
                 <Textarea
@@ -129,6 +159,14 @@ export function PlanEditor({
           <FactList
             facts={[
               { key: 'name', label: 'Name', value: project.name },
+              { key: 'type', label: 'Type', value: label(project.type) },
+              {
+                key: 'category',
+                label: 'Business category',
+                value: project.businessCategory
+                  ? BUSINESS_CATEGORY_LABEL[project.businessCategory]
+                  : 'Not set',
+              },
               { key: 'start', label: 'Planned Start', value: project.plannedStart ?? 'Not set' },
               { key: 'end', label: 'Planned End', value: project.plannedEnd ?? 'Not set' },
               {

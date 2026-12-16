@@ -22,3 +22,13 @@ export const IDEMPOTENCY_RETENTION_DAYS = 7;
 export const IDEMPOTENCY_RETENTION_BATCH = 1_000;
 /** Batches per tenant per run; the rest waits for the next night. */
 export const IDEMPOTENCY_RETENTION_MAX_BATCHES = 50;
+
+/** The nightly invariants job (P7 X-G13), handled by SystemProcessor on SYSTEM_QUEUE. */
+export const INVARIANTS_NIGHTLY_JOB = 'invariants.nightly';
+/** 20:45 UTC = 02:30 in Kathmandu, after the maintenance sweep (20:15 UTC). */
+export const INVARIANTS_NIGHTLY_CRON = '45 20 * * *';
+export const INVARIANTS_NIGHTLY_TZ = 'UTC';
+/** The audit actor of the job becomes `system:invariants.nightly` (names/platform/keys.md section 5c). */
+export const INVARIANTS_JOB_PREFIX = 'invariants.nightly';
+/** At most this many ids are kept per finding; the message names the first. */
+export const INVARIANTS_SAMPLE_MAX = 20;

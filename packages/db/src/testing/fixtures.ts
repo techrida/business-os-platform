@@ -354,6 +354,54 @@ export async function createCompanyBankAccount(
   });
 }
 
+/**
+ * A cash account of one legal entity (0585). Pass a client inside a transaction that set `bos.tenant_id`; the table
+ * has a tenant rule. The insert is plain so callers control the transaction and its tenant scope.
+ */
+export async function createCashAccount(
+  db: Pick<Pool, 'query'> | Pick<PoolClient, 'query'>,
+  input: {
+    tenantId: string;
+    organizationId: string;
+    name?: string;
+    currency?: 'NPR' | 'INR' | 'USD';
+  },
+): Promise<{
+  id: string;
+  tenantId: string;
+  organizationId: string;
+  name: string;
+  currency: string;
+  status: string;
+  retiredAt: Date | null;
+  version: number;
+}> {
+  const { rows } = await db.query<{
+    id: string;
+    tenantId: string;
+    organizationId: string;
+    name: string;
+    currency: string;
+    status: string;
+    retiredAt: Date | null;
+    version: number;
+  }>(
+    `INSERT INTO app.cash_accounts (tenant_id, organization_id, name, currency)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, tenant_id AS "tenantId", organization_id AS "organizationId", name, currency, status,
+       retired_at AS "retiredAt", version`,
+    [
+      input.tenantId,
+      input.organizationId,
+      input.name ?? `Cash box ${randomUUID().replaceAll('-', '').slice(0, 8)}`,
+      input.currency ?? 'NPR',
+    ],
+  );
+  const row = rows[0];
+  if (row === undefined) throw new Error('fixtures: cash account insert returned no row');
+  return row;
+}
+
 export interface ExpenseAccountRow {
   id: string;
   tenantId: string;

@@ -85,6 +85,7 @@ export const ChangeRequestAssessmentSchema = z
     nprEquivalent: DecimalString.nullable(),
     /** Internal: never sent to the portal. */
     internalCostImpactNpr: DecimalString.nullable().optional(),
+    /** Ignored since C29: the server works the margin out from nprEquivalent and internalCostImpactNpr. */
     marginImpactPct: z.string().nullable().optional(),
     /** A revised quotation or addendum this request links to, when one is needed (US-213). */
     revisedQuotationId: p5Id.nullable().optional(),

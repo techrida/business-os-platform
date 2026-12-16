@@ -31,6 +31,7 @@ import {
   grantPortalAction,
   lifecycleAction,
   proposeBankAction,
+  withdrawBankAction,
 } from '../actions';
 import { EMPTY_BANK_VALUES, type BankField, type ContactField } from '../_lib/forms';
 import type { LifecycleOption } from '../_lib/model';
@@ -739,6 +740,72 @@ export function BankDecision({
               {rejectPending ? 'Rejecting' : 'Reject account'}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setRejecting(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+export function BankWithdraw({
+  vendorId,
+  accountId,
+  idempotencyKey,
+}: {
+  vendorId: string;
+  accountId: string;
+  idempotencyKey: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  const [state, formAction, pending] = useActionState<PanelState, FormData>(
+    withdrawBankAction,
+    panelStart(idempotencyKey),
+  );
+
+  useEffect(() => {
+    if (state.errors.reason)
+      formRef.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+  }, [state]);
+
+  return (
+    <div>
+      {!open ? (
+        <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
+          Withdraw
+        </Button>
+      ) : null}
+      {open ? (
+        <form ref={formRef} action={formAction} noValidate className={styles.panelForm}>
+          <input type="hidden" name="vendorId" value={vendorId} />
+          <input type="hidden" name="accountId" value={accountId} />
+          <input type="hidden" name="idempotencyKey" value={state.key} />
+          <Notice state={state} reloadHref={`/vendors/${vendorId}`} title="Not withdrawn" />
+          <Field
+            label="Reason"
+            hint="Tell the finance team why you are withdrawing this bank change."
+            error={state.errors.reason}
+          >
+            {(control) => (
+              <Textarea
+                name="reason"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                maxLength={500}
+                rows={2}
+                required
+                {...control}
+              />
+            )}
+          </Field>
+          <div className={styles.decideButtons}>
+            <Button type="submit" variant="secondary" disabled={pending}>
+              {pending ? 'Withdrawing' : 'Withdraw bank change'}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
           </div>

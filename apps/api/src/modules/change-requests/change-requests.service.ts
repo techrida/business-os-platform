@@ -59,6 +59,7 @@ import {
   transition,
   type Cr,
 } from './change-request-state';
+import { changeRequestMarginImpactPct } from './margin-impact';
 import { portalChangeRequest } from './portal-change-request';
 
 type Submit = { expectedVersion: number; signedAddendumDocumentId?: string | null | undefined };
@@ -265,7 +266,7 @@ export class ChangeRequestsService {
         expectedVersion: _version,
         revisedQuotationId,
         internalCostImpactNpr,
-        marginImpactPct,
+        marginImpactPct: _typedMargin,
         ...assessment
       } = body;
       if (revisedQuotationId) {
@@ -279,14 +280,16 @@ export class ChangeRequestsService {
             'Quotation must belong to the project customer',
           );
       }
-      if (marginImpactPct != null && !/^-?\d{1,5}(\.\d{1,4})?$/.test(marginImpactPct))
-        throw invalid('invalid_margin_impact', 'Invalid margin impact percentage');
+      const marginImpactPct = changeRequestMarginImpactPct(
+        body.nprEquivalent,
+        internalCostImpactNpr === undefined ? cr.internalCostImpactNpr : internalCostImpactNpr,
+      );
       const updated = await change(tx, this.audit, cr, 'assessed', {
         ...assessment,
         status: 'assessing',
         ...(revisedQuotationId !== undefined && { revisedQuotationId }),
         ...(internalCostImpactNpr !== undefined && { internalCostImpactNpr }),
-        ...(marginImpactPct !== undefined && { marginImpactPct }),
+        marginImpactPct,
         fxRate: fx(body, project),
         requiresSignedAddendum:
           body.nprEquivalent !== null && requiresSignedAddendum(body.nprEquivalent),

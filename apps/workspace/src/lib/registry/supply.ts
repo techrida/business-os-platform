@@ -116,7 +116,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/transfers',
     order: 30,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.stock-tasks.returns',
@@ -134,7 +134,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/issues',
     order: 50,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.items.items',
@@ -181,12 +181,28 @@ export const SUPPLY_SETTINGS: readonly SettingsEntry[] = [
 ];
 export const SUPPLY_QUICK_ACTIONS: readonly QuickActionEntry[] = [
   {
+    key: 'supply.new-issue',
+    label: 'Issue stock',
+    href: '/inventory/issues/new',
+    icon: 'briefcase',
+    permission: 'inventory.stock.move',
+    order: 330,
+  },
+  {
     key: 'supply.new-delivery-order',
     label: 'New delivery order',
     href: '/inventory/deliveries/new',
     icon: 'briefcase',
     permission: 'inventory.delivery.prepare',
     order: 320,
+  },
+  {
+    key: 'supply.new-transfer',
+    label: 'Move stock',
+    href: '/inventory/transfers/new',
+    icon: 'briefcase',
+    permission: 'inventory.stock.move',
+    order: 340,
   },
   {
     key: 'supply.receive-goods',

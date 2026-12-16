@@ -16,6 +16,69 @@ it('W1 every payout status has its badge text', () => {
   ]);
 });
 
+it('reads cash and cheque payment details into the payout body', () => {
+  const body = (fields: Record<string, string>) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({
+      method: 'cash',
+      paidOn: '2026-12-14',
+      fromCashAccountId: '11111111-1111-4111-8111-111111111111',
+      'amount.44444444-4444-4444-8444-444444444444': '125.50',
+      ...fields,
+    }))
+      form.set(name, value);
+    return form;
+  };
+
+  expect(readRecordPaymentForm(body({}), '22222222-2222-4222-8222-222222222222')).toEqual({
+    ok: true,
+    body: {
+      paymentRequestId: '22222222-2222-4222-8222-222222222222',
+      method: 'cash',
+      fromCashAccountId: '11111111-1111-4111-8111-111111111111',
+      paidOn: '2026-12-14',
+      lines: [
+        {
+          sourceKind: 'payment_request_line',
+          paymentRequestLineId: '44444444-4444-4444-8444-444444444444',
+          amount: '125.5',
+        },
+      ],
+    },
+  });
+
+  const cheque = body({
+    method: 'cheque',
+    fromCashAccountId: '',
+    fromBankAccountId: '33333333-3333-4333-8333-333333333333',
+    chequeNo: 'CHQ-104',
+    chequeDate: '2026-12-12',
+  });
+  expect(readRecordPaymentForm(cheque, '22222222-2222-4222-8222-222222222222')).toMatchObject({
+    ok: true,
+    body: { method: 'cheque', chequeNo: 'CHQ-104', chequeDate: '2026-12-12' },
+  });
+
+  expect(
+    readRecordPaymentForm(
+      body({ method: 'cash', fromCashAccountId: '' }),
+      '22222222-2222-4222-8222-222222222222',
+    ),
+  ).toEqual({
+    ok: false,
+    errors: { fromCashAccountId: 'Choose the cash account the money left.' },
+  });
+  expect(
+    readRecordPaymentForm(
+      body({ method: 'cheque', fromCashAccountId: '', chequeNo: '' }),
+      '22222222-2222-4222-8222-222222222222',
+    ),
+  ).toEqual({
+    ok: false,
+    errors: { chequeNo: 'Enter the cheque number and date.' },
+  });
+});
+
 it('W2 the record form reads an advance amount as an advance line', () => {
   const form = new FormData();
   form.set('method', 'bank_transfer');

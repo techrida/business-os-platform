@@ -374,8 +374,9 @@ export class PurchaseOrderRenderSweeper {
   /**
    * Records a failed try. First, in its own transaction, removes the document this try created if it never got its
    * bytes. Then, in another, counts the failure and, when that used up the last try, writes the admin entry on the
-   * purchase order. Apart, so that one failing does not undo the other: a document left live would keep the version
-   * out of the candidates until the orphan cleanup. A failure of either is logged and left to the next sweep.
+   * purchase order. Apart, so that a failed count does not undo the removal. When the removal fails, the try is not
+   * counted here: the document stays unfilled, and the orphan cleanup removes it and counts this try then, as
+   * `abandoned`, so each try is counted once (documents#1). A failed count is logged and the try goes uncounted.
    */
   private async noteFailure(
     c: RenderCandidate,
@@ -391,8 +392,9 @@ export class PurchaseOrderRenderSweeper {
         );
       } catch (error) {
         this.logger.error(
-          `purchase order render: could not remove the failed try's document: version=${c.versionId} kind=${failureKind(error)}`,
+          `purchase order render: could not remove the failed try's document, leaving its count to the orphan cleanup: version=${c.versionId} kind=${failureKind(error)}`,
         );
+        return;
       }
     }
     try {

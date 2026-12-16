@@ -15,7 +15,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Bank',
     href: '/accounting/bank',
     icon: 'banknote',
-    phase: 'later',
+    phase: 'P7',
     permission: 'bank.read',
   },
   {
@@ -112,7 +112,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/bank',
     order: 10,
     permission: 'bank.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.bank.statements',
@@ -121,7 +121,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/bank/statements',
     order: 20,
     permission: ['bank.statement.import', 'bank.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.bank.reconciliations',
@@ -139,7 +139,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payments/unassigned',
     order: 40,
     permission: 'payment.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.journals',
@@ -175,7 +175,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/manual-journals',
     order: 40,
     permission: ['gl.journal.prepare', 'gl.journal.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.statements',
@@ -184,7 +184,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/reports',
     order: 50,
     permission: 'gl.report.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.books',
@@ -220,7 +220,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/revaluation',
     order: 30,
     permission: ['fx.revalue', 'gl.report.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.runs',
@@ -301,7 +301,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layout-template',
     description: 'The lines of the profit and loss, balance sheet and cash flow.',
     permission: ['settings.finance.write', 'gl.report.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'stock-valuation',
@@ -312,7 +312,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layers',
     description: 'The date from which stock movements reach the books.',
     permission: 'gl.books.manage',
-    ready: false,
+    ready: true,
   },
 ];
 
@@ -325,9 +325,22 @@ export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
     permission: 'payables.payout.record',
     order: 10,
   },
+  {
+    key: 'finance.new-manual-journal',
+    label: 'New manual journal',
+    href: '/accounting/manual-journals/new',
+    icon: 'file-text',
+    permission: 'gl.journal.prepare',
+    order: 20,
+  },
 ];
 export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_config_change', label: 'Chart change', chip: 'Ledger' },
   { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
   { documentType: 'gl_period_reopen', label: 'Period reopen', chip: 'Ledger' },
+  { documentType: 'fx_rate_correction', label: 'Exchange rate correction', chip: 'Ledger' },
+  { documentType: 'fx_revaluation', label: 'Currency revaluation', chip: 'Ledger' },
+  { documentType: 'gl_manual_journal', label: 'Manual journal', chip: 'Ledger' },
+  { documentType: 'asset_depreciation_run', label: 'Depreciation run', chip: 'Assets' },
+  { documentType: 'asset_disposal', label: 'Asset disposal', chip: 'Assets' },
 ];

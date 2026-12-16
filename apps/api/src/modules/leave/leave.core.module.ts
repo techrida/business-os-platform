@@ -8,8 +8,6 @@ import { RetentionService } from '../people-retention/retention.service';
 import { PeopleDailyService } from '../employees/people-daily.service';
 import { EmployeesCoreModule } from '../employees/employees.core.module';
 import { EmployeesService } from '../employees/employees.service';
-import { WorkSummaryModule } from '../me/work-summary.module';
-import { WorkSummaryService } from '../me/work-summary.service';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { WorkCalendarCoreModule } from '../work-calendar/work-calendar.core.module';
 import { WorkCalendarService } from '../work-calendar/work-calendar.service';
@@ -19,18 +17,15 @@ import { LeaveConfigService } from './leave-config.service';
 import { LeaveYearsService } from './leave-years.service';
 import { LeaveCaller } from './leave.caller';
 import { leaveAccrualStep, leaveYearCloseStep } from './leave.daily';
-import { LeaveTileProvider } from './leave.my-work';
 import { LeaveRequestsReadService } from './requests/leave-requests-read.service';
 import { LeaveEvidenceRetentionHandler } from './requests/leave-requests.retention';
 import { LeaveCalendarListener } from './requests/leave-calendar.listener';
-import { LeaveAwaySource } from './requests/leave-away.source';
 
 @Module({
   imports: [
     EmployeesCoreModule,
     WorkCalendarCoreModule,
     SettingsModule,
-    WorkSummaryModule,
     PeopleRetentionCoreModule,
     DocumentsCoreModule,
     NotifyModule,
@@ -41,11 +36,9 @@ import { LeaveAwaySource } from './requests/leave-away.source';
     LeaveYearsService,
     LeaveBalancesService,
     LeaveAccrualService,
-    LeaveTileProvider,
     LeaveRequestsReadService,
     LeaveEvidenceRetentionHandler,
     LeaveCalendarListener,
-    LeaveAwaySource,
   ],
   exports: [
     LeaveCaller,
@@ -61,15 +54,12 @@ export class LeaveCoreModule implements OnModuleInit {
     private readonly daily: PeopleDailyService,
     private readonly calendar: WorkCalendarService,
     private readonly employees: EmployeesService,
-    private readonly workSummary: WorkSummaryService,
     private readonly retention: RetentionService,
-    private readonly tile: LeaveTileProvider,
     private readonly accrual: LeaveAccrualService,
     private readonly years: LeaveYearsService,
     private readonly config: LeaveConfigService,
     private readonly evidence: LeaveEvidenceRetentionHandler,
     private readonly listener: LeaveCalendarListener,
-    private readonly away: LeaveAwaySource,
   ) {}
 
   onModuleInit(): void {
@@ -79,9 +69,7 @@ export class LeaveCoreModule implements OnModuleInit {
     });
     this.daily.registerStep(leaveAccrualStep(this.config, this.accrual, this.years));
     this.daily.registerStep(leaveYearCloseStep(this.years));
-    this.workSummary.registerProvider(this.tile);
     this.retention.registerHandler(this.evidence);
     this.calendar.registerChangeListener(this.listener);
-    this.workSummary.registerAwaySource(this.away);
   }
 }

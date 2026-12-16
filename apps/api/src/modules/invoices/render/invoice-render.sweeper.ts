@@ -13,10 +13,10 @@
 //   also keeps the number grouping and date pattern it was printed with (`render_format`), so a copy printed after
 //   the settings changed still looks like the original. A copy of a print made before 0051 (no stored format) uses
 //   the settings in force when the copy is printed.
-//   Print 1 also freezes the company logo's bytes into that format (U12, see frozen-logo.ts), so a copy printed after
-//   the logo changed or was removed still shows the original's logo. A copy of a print made before logos were frozen
-//   prints without one, and a copy never resolves the logo. The seller's phones, email and signatory are frozen the
-//   same way (U16-Q4, see invoice-html.ts).
+//   Print 1 also freezes the company logo and signature bytes into that format (U12, see frozen-logo.ts), so a copy
+//   printed after either image changed or was removed still shows the original's image. A copy of a print made before
+//   images were frozen prints without them and never resolves either image. The seller's phones, email and signatory
+//   are frozen the same way (U16-Q4, see invoice-html.ts).
 //
 // Claiming: the slow part (Chromium) runs with no transaction and no lock. The write is then serialised per invoice by
 // a transaction advisory lock and a re-check for a live document, so two workers that raced both render but only one
@@ -79,7 +79,7 @@ import {
   RENDER_GIVEN_UP_ACTION,
 } from '../../quotations/render/render-retry';
 import { INVOICE_OWNER_TYPE, INVOICE_RENDER_JOB_PREFIX } from '../invoice-owner.policy';
-import { freezeEntityLogo } from './frozen-logo';
+import { freezeEntityLogo, freezeEntitySignature } from './frozen-logo';
 import { renderInvoiceHtml } from './invoice-html';
 import {
   clearRenderFailure,
@@ -334,6 +334,7 @@ export class InvoiceRenderSweeper {
           numberSystems: format.numberSystems,
           dateFormat: format.dateFormat,
           logoDataUrl: format.logoDataUrl ?? null,
+          signatureDataUrl: format.signatureDataUrl ?? null,
           sellerContact: format.sellerContact ?? null,
         }),
       );
@@ -456,9 +457,9 @@ export class InvoiceRenderSweeper {
   /**
    * Records a failed try (one that never stored its bytes). First, in its own transaction, removes the document this
    * try created if it never got its bytes. Then, in another, counts the failure and, when that used up the last try,
-   * writes the admin entry. Apart, so that one failing does not undo the other: a document left live would keep the
-   * invoice out of the candidates until the orphan cleanup. A failure of either is logged and left to the next sweep
-   * (an unfilled document left behind is removed as an orphan).
+   * writes the admin entry. Apart, so that a failed count does not undo the removal. When the removal fails, the try is
+   * not counted here: the document stays unfilled, and the orphan cleanup removes it and counts this try then, as
+   * `abandoned`, so each try is counted once (documents#1). A failed count is logged and the try goes uncounted.
    */
   private async noteFailure(
     c: RenderCandidate,
@@ -474,8 +475,9 @@ export class InvoiceRenderSweeper {
         );
       } catch (error) {
         this.logger.error(
-          `invoice render: could not remove the failed try's document: invoice=${c.invoiceId} kind=${failureKind(error)}`,
+          `invoice render: could not remove the failed try's document, leaving its count to the orphan cleanup: invoice=${c.invoiceId} kind=${failureKind(error)}`,
         );
+        return;
       }
     }
     try {
@@ -511,7 +513,7 @@ export class InvoiceRenderSweeper {
    * The grouping, date pattern and logo this print uses. A copy reuses what print 1 stored; print 1, or a copy of a
    * print made before 0051 (or one whose stored value no longer parses), reads the settings in force now. An invalid
    * setting (a hand-edited row) prints the default; it never fails the render. Only print 1 resolves the logo and the
-   * seller contact: a copy without a usable stored format prints neither, as its original did.
+   * logo, signature and seller contact: a copy without a usable stored format prints none, as its original did.
    */
   private async formatFor(
     scope: TxScope,
@@ -532,6 +534,8 @@ export class InvoiceRenderSweeper {
       numberSystems: numberSystems.success ? numberSystems.data : DEFAULT_NUMBER_SYSTEMS,
       dateFormat: dateFormat.success ? dateFormat.data : DEFAULT_DATE_FORMAT,
       logoDataUrl: printNo === 1 ? await freezeEntityLogo(this.settings, this.logos, scope) : null,
+      signatureDataUrl:
+        printNo === 1 ? await freezeEntitySignature(this.settings, this.logos, scope) : null,
       // The phones, email and signatory, frozen like the logo: only print 1 reads the profile (U16-Q4).
       sellerContact:
         printNo === 1

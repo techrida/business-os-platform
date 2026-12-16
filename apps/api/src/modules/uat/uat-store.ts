@@ -16,11 +16,14 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import type { DbTransaction as Tx, TxScope } from '../../platform/db/tx';
 import { assertProjectReach } from '../pm/pm-access';
 import { lockProject, projectNotFound, type ProjectRow } from '../projects/project-lock';
+
+const currentVersion = alias(documentVersions, 'current_version');
 
 export type Session = typeof uatSessions.$inferSelect;
 export const conflict = (code: string, message: string) => new ConflictException({ code, message });
@@ -198,6 +201,7 @@ export async function evidence(
       id: documents.id,
       removedAt: documents.removedAt,
       currentVersionId: documents.currentVersionId,
+      currentFilename: currentVersion.filename,
       versionId: documentVersions.id,
       filename: documentVersions.filename,
       status: documentVersions.status,
@@ -209,6 +213,14 @@ export async function evidence(
         eq(documentVersions.documentId, documents.id),
         eq(documentVersions.tenantId, documents.tenantId),
         eq(documentVersions.organizationId, documents.organizationId),
+      ),
+    )
+    .leftJoin(
+      currentVersion,
+      and(
+        eq(currentVersion.id, documents.currentVersionId),
+        eq(currentVersion.tenantId, documents.tenantId),
+        eq(currentVersion.organizationId, documents.organizationId),
       ),
     )
     .where(
@@ -237,7 +249,7 @@ export async function evidence(
     if (!doc || doc.removedAt || doc.status !== 'clean' || doc.versionId !== doc.currentVersionId)
       throw invalid(
         'invalid_evidence_document',
-        `Evidence file ${doc?.filename ?? id} is unavailable or its newest version has not passed the file check.`,
+        `Evidence file ${doc?.currentFilename ?? doc?.filename ?? id} is unavailable or its newest version has not passed the file check.`,
       );
   }
 }

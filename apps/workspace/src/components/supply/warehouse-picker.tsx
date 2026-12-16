@@ -28,6 +28,7 @@ export interface LocationPickerProps {
   warehouseId: string | null;
   value: string | null;
   onChange: (locationId: string | null) => void;
+  label?: string;
   kinds?: readonly LocationKind[];
   disabled?: boolean;
 }
@@ -114,6 +115,7 @@ export function LocationPicker({
   warehouseId,
   value,
   onChange,
+  label = 'Location',
   kinds,
   disabled,
 }: LocationPickerProps): JSX.Element {
@@ -132,7 +134,7 @@ export function LocationPicker({
   return (
     <Select
       name={name}
-      aria-label="Location"
+      aria-label={label}
       value={options === null ? '' : (value ?? '')}
       disabled={disabled || options === null || warehouseId === null}
       options={items}

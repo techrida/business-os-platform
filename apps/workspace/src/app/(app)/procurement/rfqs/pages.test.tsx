@@ -298,7 +298,7 @@ describe('the list', () => {
       offset: 0,
     });
     expect(out).toContain('>Action</th>');
-    expect(out).toContain('aria-label="View RFQ-2082/83-00001"');
+    expect(out).toContain('aria-label="Actions for RFQ-2082/83-00001"');
   });
 
   it('leaves the cards out when a count fails', async () => {
@@ -338,7 +338,8 @@ describe('the list', () => {
 describe('the detail', () => {
   it('shows vendor names, the PR number and server money in lakh grouping', async () => {
     const out = await detail();
-    expect(out).toContain('Everest');
+    expect(out).toContain('Invited vendors (2)');
+    expect(out).toContain('Everest Supplies Pvt Ltd');
     expect(out).toContain('Himal Traders Pvt Ltd');
     expect(out).toContain('PR-2082/83-00007');
     expect(out).toContain('50,85,000.00');
@@ -494,7 +495,9 @@ describe('the new RFQ page', () => {
     });
     expect(out).toContain('45,00,000.00');
     expect(out).toContain('Quotation deadline');
-    expect(out).toContain('Everest');
+    expect(out).toContain('Invited vendors (0 chosen)');
+    expect(out).toContain('Add a vendor');
+    expect(out).not.toContain('type="checkbox"');
     expect(out).toContain('Open RFQ');
     expect(dropdown(out, 'purchaseRequestId')!.field).toContain(`value="${PR}"`);
     expect(dropdown(out, 'purchaseRequestId')!.trigger).toContain('PR-2082/83-00007');
