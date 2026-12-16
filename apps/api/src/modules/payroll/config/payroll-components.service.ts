@@ -64,6 +64,9 @@ export const PAYROLL_ERROR_CODES = {
   payroll_run_example_config: HttpStatus.CONFLICT,
   payroll_run_stale: HttpStatus.CONFLICT,
   payroll_run_paid: HttpStatus.CONFLICT,
+  payroll_run_not_locked: HttpStatus.CONFLICT,
+  payroll_run_trial: HttpStatus.CONFLICT,
+  payslip_document_pending: HttpStatus.CONFLICT,
 } as const;
 export type PayrollErrorCode = keyof typeof PAYROLL_ERROR_CODES;
 
