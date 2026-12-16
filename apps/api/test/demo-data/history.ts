@@ -5,6 +5,7 @@ import type { DbHandle } from '@bos/db';
 
 import { ApprovalsCaller } from '../../src/modules/approvals/ports';
 import { ApprovalsService } from '../../src/modules/approvals/requests.service';
+import { PurchaseRequestSubject } from '../../src/modules/procurement/requests/purchase-request.subject';
 import {
   InvoiceApprovalService,
   InvoiceApprovalSubject,
@@ -85,6 +86,7 @@ export function demoServices(handle: DbHandle, target: DemoTarget): DemoServices
     clock,
   );
   approvals.registerSubject(new InvoiceApprovalSubject('tax_invoice', clock));
+  approvals.registerSubject(new PurchaseRequestSubject(clock));
   const invoiceCaller = new InvoiceCaller();
   const drafting = new InvoiceDraftingService(
     db,

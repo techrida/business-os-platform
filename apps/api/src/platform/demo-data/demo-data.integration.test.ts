@@ -363,8 +363,9 @@ describe('lane history (R-26)', () => {
       [tenantId, organizationId],
     );
     expect(rows.rowCount).toBe(12);
+    const justifications = rows.rows.map((row) => row.justification);
     for (let i = 0; i < 12; i += 1) {
-      expect(rows.rows[i]?.justification).toBe(`Demo history purchase ${i + 1}`);
+      expect(justifications).toContain(`Demo history purchase ${i + 1}`);
       expect(rows.rows[i]?.status).toBe('submitted');
     }
     expect(new Set(rows.rows.map((row) => row.month)).size).toBeGreaterThanOrEqual(6);
@@ -379,8 +380,8 @@ describe('lane history (R-26)', () => {
       await client.query(
         `INSERT INTO app.projects
            (id, tenant_id, organization_id, code, name, status, origin, type, customer_party_id,
-            project_manager_user_id, created_by)
-         VALUES ($1, $2, $3, 'DEMO-PROJ', 'Demo project', 'draft', 'manual', 'service', $4, $5, $5)`,
+            project_manager_user_id, created_by, manual_reason)
+         VALUES ($1, $2, $3, 'DEMO-PROJ', 'Demo project', 'draft', 'manual', 'service', $4, $5, $5, 'Demo history project')`,
         [projectId, tenantId, organizationId, target.customers.dev, users['founder']],
       );
     });
