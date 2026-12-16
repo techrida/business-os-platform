@@ -384,4 +384,19 @@ describe('provision-tenant', () => {
     expect(api.invites).toHaveLength(1);
     expect(api.invites[0]?.loginOrigin).toBe(deps.loginOrigin);
   });
+
+  it('a second run writes nothing', async () => {
+    const { api, store, input, deps } = setup();
+    await provisionTenant(deps, input);
+    const apiWrites = api.writes;
+    const storeWrites = store.writes;
+    const invites = api.invites.length;
+
+    const second = await provisionTenant(deps, input);
+
+    expect(second.ran).toEqual([]);
+    expect(api.writes).toBe(apiWrites);
+    expect(store.writes).toBe(storeWrites);
+    expect(api.invites).toHaveLength(invites);
+  });
 });
