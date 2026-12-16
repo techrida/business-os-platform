@@ -139,7 +139,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/bank/reconciliations',
     order: 30,
     permission: ['bank.reconcile', 'bank.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.bank.unassigned',
@@ -350,6 +350,7 @@ export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'fx_rate_correction', label: 'Exchange rate correction', chip: 'Ledger' },
   { documentType: 'fx_revaluation', label: 'Currency revaluation', chip: 'Ledger' },
   { documentType: 'gl_manual_journal', label: 'Manual journal', chip: 'Ledger' },
+  { documentType: 'bank_reconciliation', label: 'Bank reconciliation', chip: 'Bank' },
   { documentType: 'asset_depreciation_run', label: 'Depreciation run', chip: 'Assets' },
   { documentType: 'asset_disposal', label: 'Asset disposal', chip: 'Assets' },
   { documentType: 'employee_salary_change', label: 'Salary change', chip: 'Payroll' },
