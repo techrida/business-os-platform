@@ -9,15 +9,25 @@ import {
   type PayoutDetailDto,
   type RecordEmployeePayoutBody,
 } from '@bos/contracts';
-import { companyBankAccounts, payoutLines, payouts, scoped } from '@bos/db';
+import {
+  companyBankAccounts,
+  documentVersions,
+  documents,
+  employees,
+  payoutLines,
+  payouts,
+  scoped,
+} from '@bos/db';
 import {
   ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
+  NotFoundException,
+  UnsupportedMediaTypeException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Readable } from 'node:stream';
 
 import { can } from '../../../platform/authz/can';
@@ -37,6 +47,7 @@ import { redactPayout } from '../payout-redaction';
 import { PayoutsService } from '../payouts.service';
 import { bankReferenceKey, LIVE_PAYOUT_STATUSES } from '../payout.rules';
 import { EmployeePayoutsCaller } from './employee-payouts.caller';
+import { EMPLOYEE_PAYOUT_OWNER_TYPE } from './employee-payout-owner.policy';
 
 @Injectable()
 export class EmployeePayoutsService {
@@ -44,7 +55,7 @@ export class EmployeePayoutsService {
     @Inject(DB) private readonly db: Db,
     private readonly caller: EmployeePayoutsCaller,
     private readonly audit: AuditService,
-    _documents: DocumentsService,
+    private readonly documents: DocumentsService,
     private readonly notify: NotifyService,
     private readonly handoffs: ExpensePayoutPort,
     private readonly bankAccounts: EmployeeBankAccountsService,
@@ -259,19 +270,105 @@ export class EmployeePayoutsService {
     });
   }
 
-  createProofFile(
-    _body: EmployeePayoutProofFileBody,
+  async createProofFile(
+    body: EmployeePayoutProofFileBody,
+    idempotencyKey: string,
   ): Promise<{ documentId: string; versionId: string; uploadPath: string }> {
-    throw new Error('not implemented');
+    const context = this.caller.current();
+    this.assertMayPay(context.principal);
+    const { scope, actor } = context;
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        { command: 'payables.payout.proof_file', key: idempotencyKey, body },
+        async () => {
+          const [employee] = await tx
+            .select({ id: employees.id })
+            .from(employees)
+            .where(scoped(scope).where(employees, eq(employees.id, body.employeeId)))
+            .limit(1);
+          if (employee === undefined) {
+            throw new NotFoundException({ code: 'not_found', message: 'Employee not found' });
+          }
+          const open = await this.handoffs.listOpenHandoffs(tx, scope, {
+            status: ['open'],
+            employeeId: body.employeeId,
+          });
+          if (open.length === 0) {
+            throw new ConflictException({
+              code: 'HANDOFF_NOT_OPEN',
+              message: 'This item is no longer waiting for payment',
+              details: { employeeId: body.employeeId },
+            });
+          }
+          const created = await this.documents.create(tx, {
+            ownerType: EMPLOYEE_PAYOUT_OWNER_TYPE,
+            ownerId: body.employeeId,
+            filename: body.filename,
+            declaredMime: body.declaredMime,
+            sizeBytes: body.sizeBytes,
+          });
+          return {
+            status: 201,
+            response: {
+              documentId: created.documentId,
+              versionId: created.versionId,
+              uploadPath: `/v1/employee-payables/proof-files/${created.documentId}/versions/${created.versionId}/content`,
+            },
+          };
+        },
+      );
+      return done.response;
+    });
   }
 
-  receiveProofFile(
-    _documentId: string,
-    _versionId: string,
-    _src: Readable,
-    _contentLength: number,
+  async receiveProofFile(
+    documentId: string,
+    versionId: string,
+    src: Readable,
+    contentLength: number,
   ): Promise<DocumentVersionDto> {
-    throw new Error('not implemented');
+    const context = this.caller.current();
+    this.assertMayPay(context.principal);
+    const { scope, actor } = context;
+    const found = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) =>
+        await tx
+          .select({ id: documentVersions.id })
+          .from(documentVersions)
+          .innerJoin(
+            documents,
+            and(
+              eq(documents.tenantId, documentVersions.tenantId),
+              eq(documents.organizationId, documentVersions.organizationId),
+              eq(documents.id, documentVersions.documentId),
+            ),
+          )
+          .where(
+            and(
+              scoped(scope).where(documents, eq(documents.id, documentId)),
+              eq(documents.ownerType, EMPLOYEE_PAYOUT_OWNER_TYPE),
+              isNull(documents.removedAt),
+              eq(documentVersions.id, versionId),
+            ),
+          )
+          .limit(1),
+      READ_ONLY,
+    );
+    if (found.length === 0)
+      throw new NotFoundException({ code: 'not_found', message: 'Document not found' });
+    if (src.readableEnded) {
+      throw new UnsupportedMediaTypeException(
+        'Send the file with its own Content-Type (for example application/pdf), not as JSON or a form',
+      );
+    }
+    return this.documents.receiveContent(versionId, src, contentLength, {
+      documentId,
+      who: { scope, actor },
+    });
   }
 
   private assertMayPay(principal: Principal | undefined): void {
