@@ -12,7 +12,7 @@ import {
   rawAttendanceLogs,
   scoped,
 } from '@bos/db';
-import { addDaysToDay, bsMonthRange } from '@bos/locale';
+import { addDaysToDay, bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -316,5 +316,34 @@ describe('attendance exceptions W2', () => {
     });
 
     expect(rows.map((row) => row.kind)).toEqual(['unmapped_punches', 'photo_missing']);
+  });
+});
+
+describe('attendance exceptions W3', () => {
+  it('W3 excludes other codes and months and an open period has no after-lock rows', async () => {
+    await withTx(world.ownerDb, world.scopeA1, systemActor('test'), async (tx) => {
+      await tx
+        .update(attendancePeriods)
+        .set({ status: 'open', lockedAt: null, lockedBy: null })
+        .where(
+          scoped(world.scopeA1).where(
+            attendancePeriods,
+            and(eq(attendancePeriods.bsYear, 2082), eq(attendancePeriods.bsMonth, 7)),
+          ),
+        );
+    });
+
+    const monthRows = await service.list({ period: PERIOD });
+    expect(monthRows).toHaveLength(5);
+    expect(monthRows.map((row) => row.kind)).not.toContain('punch_after_lock');
+    expect(monthRows.map((row) => row.workDate)).not.toContain(DAY_3);
+    expect(monthRows.map((row) => row.workDate)).not.toContain(NEXT_MONTH_DAY);
+
+    const nextMonth = bsMonthOfDay(NEXT_MONTH_DAY);
+    const nextRows = await service.list({
+      period: `${nextMonth.bsYear}-${String(nextMonth.bsMonth).padStart(2, '0')}`,
+    });
+    expect(nextRows).toHaveLength(1);
+    expect(nextRows[0]).toMatchObject({ kind: 'missing_checkout', workDate: NEXT_MONTH_DAY });
   });
 });
