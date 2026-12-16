@@ -631,4 +631,65 @@ describe('customer returns integration', () => {
     ).toBe(true);
   });
 
+  it('A11 return to vendor waits for S35 and completeVendorDisposition finishes it', async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '1', phnSerials: ['P-1'] });
+    const p1 = await serialId('P-1');
+    const created = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '1' },
+      { deliveryOrderLineId: d.phnLineId, quantity: '1', serialIds: [p1] },
+    ]);
+    const auth = await authorise(created.id, created.version);
+    const rec = await receive(auth.id, auth.version);
+    const cabLine = rec.lines.find((l) => l.tracking === 'none')!;
+    const phnLine = rec.lines.find((l) => l.tracking === 'serial')!;
+    const rtv = await disposeLine(rec.id, cabLine.id, {
+      disposition: 'return_to_vendor',
+      expectedVersion: rec.version,
+    });
+    expect(rtv.status).toBe('received');
+    expect(rtv.lines.find((l) => l.id === cabLine.id)).toMatchObject({
+      disposition: 'return_to_vendor',
+      dispositionDocumentId: null,
+    });
+    const [cabRow] = await rows<{ disposition_at: string | null }>(sql`
+      SELECT disposition_at FROM app.stock_return_lines WHERE id = ${cabLine.id}
+    `);
+    expect(cabRow?.disposition_at).toBeNull();
+    const restockOther = await disposeLine(rtv.id, phnLine.id, {
+      disposition: 'restock',
+      toLocationId: f.shelfId,
+      expectedVersion: rtv.version,
+    });
+    expect(restockOther.status).toBe('received');
+    const rtvAgain = await disposeLine(restockOther.id, cabLine.id, {
+      disposition: 'return_to_vendor',
+      expectedVersion: restockOther.version,
+    });
+    expect(rtvAgain.lines.find((l) => l.id === cabLine.id)).toMatchObject({
+      disposition: 'return_to_vendor',
+      dispositionDocumentId: null,
+    });
+    const vendorReturnId = randomUUID();
+    await f.run((tx) =>
+      f.service.completeVendorDisposition(tx, f.scopeA, cabLine.id, vendorReturnId),
+    );
+    const done = await f.read.get(rec.id);
+    expect(done.status).toBe('closed');
+    expect(done.lines.find((l) => l.id === cabLine.id)).toMatchObject({
+      disposition: 'return_to_vendor',
+      dispositionDocumentId: vendorReturnId,
+    });
+    expect(
+      await failure(
+        f.run((tx) =>
+          f.service.completeVendorDisposition(tx, f.scopeA, cabLine.id, randomUUID()),
+        ),
+      ),
+    ).toMatchObject({
+      status: 409,
+      code: 'invalid_transition',
+      message: 'This line has already been decided.',
+    });
+  });
+
 });
