@@ -833,3 +833,60 @@ describe('EmployeePayoutsService privacy', () => {
     expect(peopleEventsVisibleTo(peopleReader, lineEvents)).toEqual(lineEvents);
   });
 });
+
+describe('EmployeePayoutsService proofs', () => {
+  it('I10 an employee proof links to one payment only', async () => {
+    const handoffId = await openHandoff(h.E.employee);
+    const recorder = employeePayoutServicesAs(h.U.accountant, 'accountant');
+    const proofDocumentId = await proofForEmployee(h.E.employee);
+    const first = await recorder.employeePayouts.record(
+      bodyFor([handoffId], { proofDocumentIds: [proofDocumentId] }),
+      randomUUID(),
+    );
+
+    const withdrawn = await recorder.payouts.withdraw(
+      first.id,
+      { expectedVersion: 1 },
+      randomUUID(),
+    );
+    expect(withdrawn.status).toBe('withdrawn');
+    expect(
+      await h.read((tx) =>
+        tx.select().from(expensePaymentHandoffs).where(eq(expensePaymentHandoffs.id, handoffId)),
+      ),
+    ).toMatchObject([{ status: 'open' }]);
+
+    const beforeReuse = await payoutCount();
+    const reusedProof = await httpErrorOf(
+      recorder.employeePayouts.record(
+        bodyFor([handoffId], { proofDocumentIds: [proofDocumentId] }),
+        randomUUID(),
+      ),
+    );
+    expect(reusedProof.getStatus()).toBe(422);
+    expect(responseOf(reusedProof)).toMatchObject({ code: 'PAYOUT_PROOF_INVALID' });
+    expect(await payoutCount()).toBe(beforeReuse);
+    expect(
+      await h.read((tx) =>
+        tx.select().from(expensePaymentHandoffs).where(eq(expensePaymentHandoffs.id, handoffId)),
+      ),
+    ).toMatchObject([{ status: 'open' }]);
+
+    const freshProofDocumentId = await proofForEmployee(h.E.employee);
+    const second = await recorder.employeePayouts.record(
+      bodyFor([handoffId], { proofDocumentIds: [freshProofDocumentId] }),
+      randomUUID(),
+    );
+    expect(second.id).not.toBe(first.id);
+    expect(
+      await h.read((tx) =>
+        tx.select().from(payoutProofs).where(eq(payoutProofs.documentId, proofDocumentId)),
+      ),
+    ).toMatchObject([{ payoutId: first.id, documentId: proofDocumentId }]);
+    expect(
+      await h.read((tx) =>
+        tx.select().from(payoutProofs).where(eq(payoutProofs.documentId, freshProofDocumentId)),
+      ),
+    ).toMatchObject([{ payoutId: second.id, documentId: freshProofDocumentId }]);
+  });
+});
