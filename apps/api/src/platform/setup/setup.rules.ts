@@ -17,7 +17,9 @@ export function sortSetupSteps(lists: readonly (readonly SetupStep[])[]): readon
 }
 
 /** The answer of the route, in the order given. `done` is true only when every step is done; an empty list is not done. */
-export function toSetupStatus(results: readonly { step: SetupStep; done: boolean }[]): SetupStatusDto {
+export function toSetupStatus(
+  results: readonly { step: SetupStep; done: boolean }[],
+): SetupStatusDto {
   const steps = results.map(({ step, done }) => ({
     key: step.key,
     label: step.label,

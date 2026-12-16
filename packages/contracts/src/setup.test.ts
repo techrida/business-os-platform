@@ -13,9 +13,7 @@ describe('SetupStatusDtoSchema', () => {
     expect(
       SetupStatusDtoSchema.safeParse({
         done: false,
-        steps: [
-          { key: 'tax-codes', label: 'Tax codes', href: 'settings/tax', done: true },
-        ],
+        steps: [{ key: 'tax-codes', label: 'Tax codes', href: 'settings/tax', done: true }],
       }).success,
     ).toBe(false);
   });

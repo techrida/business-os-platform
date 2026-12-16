@@ -27,7 +27,12 @@ describe('FinishSetupCard', () => {
     api.getSetupStatus.mockResolvedValue({
       done: true,
       steps: [
-        { key: 'company-profile', label: 'Company profile and logo', href: '/settings/company', done: true },
+        {
+          key: 'company-profile',
+          label: 'Company profile and logo',
+          href: '/settings/company',
+          done: true,
+        },
         { key: 'tax-codes', label: 'Tax codes', href: '/settings/tax', done: true },
       ],
     });

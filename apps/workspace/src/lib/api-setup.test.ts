@@ -13,9 +13,7 @@ vi.mock('./api', async (original) => ({
 const session = { roles: ['founder'] } as Session;
 const body = {
   done: false,
-  steps: [
-    { key: 'tax-codes', label: 'Tax codes', href: '/settings/tax', done: false },
-  ],
+  steps: [{ key: 'tax-codes', label: 'Tax codes', href: '/settings/tax', done: false }],
 };
 const reply = (value: unknown, status = 200) =>
   vi
@@ -28,11 +26,7 @@ describe('setup status client', () => {
   it('reads the setup status from the admin route', async () => {
     reply(body);
     expect(await getSetupStatus(session)).toEqual(body);
-    expect(apiFetch).toHaveBeenCalledExactlyOnceWith(
-      session,
-      '/v1/admin/setup-status',
-      undefined,
-    );
+    expect(apiFetch).toHaveBeenCalledExactlyOnceWith(session, '/v1/admin/setup-status', undefined);
   });
 
   it('a bad body is a 502', async () => {

@@ -22,9 +22,7 @@ export const FINANCE_SETUP_STEPS: readonly SetupStep[] = [
       const rows = await tx
         .selectDistinct({ roleKey: glAccountRoles.roleKey })
         .from(glAccountRoles)
-        .where(
-          scoped(scope).where(glAccountRoles, inArray(glAccountRoles.roleKey, required)),
-        );
+        .where(scoped(scope).where(glAccountRoles, inArray(glAccountRoles.roleKey, required)));
       return required.every((k) => rows.some((r) => r.roleKey === k));
     },
   },
