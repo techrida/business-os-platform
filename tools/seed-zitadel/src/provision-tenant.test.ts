@@ -9,6 +9,7 @@ import {
   entityCodeFor,
   parseProvisionArgs,
   provisionTenant,
+  ProvisionStepError,
   staffOrgName,
   tenantSlug,
   type ProvisionApi,
@@ -398,5 +399,50 @@ describe('provision-tenant', () => {
     expect(api.writes).toBe(apiWrites);
     expect(store.writes).toBe(storeWrites);
     expect(api.invites).toHaveLength(invites);
+  });
+
+  it.each([
+    'tenant',
+    'legal_entity',
+    'zitadel_org',
+    'roles',
+    'number_series',
+    'admin_invite',
+    'smoke',
+  ] as const)('a forced failure at any step is repaired by running again (%s)', async (step) => {
+    const ctx = setup({
+      beforeStep: (current) => {
+        if (current === step) throw new Error('forced');
+      },
+    });
+    let error: unknown;
+    try {
+      await provisionTenant(ctx.deps, ctx.input);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ProvisionStepError);
+    const stepError = error as ProvisionStepError;
+    expect(stepError.step).toBe(step);
+    expect(stepError.message).toBe('forced');
+
+    const stepIndex = PROVISION_STEPS.indexOf(step);
+    const saved = ctx.state.current();
+    if (stepIndex > 0) expect(saved).toBeDefined();
+    expect(saved?.steps[step]).toBeUndefined();
+    for (const earlier of PROVISION_STEPS.slice(0, stepIndex)) {
+      expect(saved?.steps[earlier]).toBe('done');
+    }
+
+    await provisionTenant(ctx.deps, ctx.input);
+
+    expect(ctx.api.orgs.size).toBe(1);
+    expect(ctx.api.orgs.has('Acme Staff')).toBe(true);
+    expect(ctx.api.grants.size).toBe(1);
+    expect(ctx.api.users.size).toBe(1);
+    expect(ctx.api.auths.size).toBe(1);
+    expect([...ctx.api.auths.values()][0]?.roleKeys).toEqual(['founder']);
+    expect(ctx.store.tenants.size).toBe(1);
+    expect(ctx.store.events).toHaveLength(1);
   });
 });
