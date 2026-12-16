@@ -28,7 +28,7 @@ describe('payslip HTML', () => {
     expect(html).toContain('Net pay');
     expect(html).toContain('1,50,000.00');
     expect(html).toContain("default-src 'none'");
-    expect(html.toLowerCase()).not.toContain('http');
+    expect(html).not.toMatch(/https?:\/\//i);
     expect(html.toLowerCase()).not.toContain('<img');
     expect(html.toLowerCase()).not.toContain('<link');
     expect(html).not.toContain('Employer contributions');

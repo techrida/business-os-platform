@@ -6,7 +6,7 @@ import { payslips, scoped } from '@bos/db';
 import { eq } from 'drizzle-orm';
 
 import type { ResourceRef } from '../../../platform/authz/can';
-import { type Db, type DbTransaction } from '../../../platform/db/db.module';
+import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { READ_ONLY, systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../platform/documents/documents.ports';
 import { PAYSLIP_OWNER_TYPE, PAYSLIP_RENDER_JOB_PREFIX } from './payslips.constants';
@@ -33,35 +33,59 @@ export class PayslipDocumentOwnerPolicy implements DocumentOwnerPolicy {
     private readonly mode: 'api' | 'worker',
   ) {}
 
-  resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
-    void scope;
-    void ownerId;
-    throw new Error('not implemented');
+  /** The API hides every payslip file from the generic document routes; the worker-only ref reads nothing. */
+  resource(scope: TxScope, _ownerId: string): Promise<ResourceRef | null> {
+    if (this.mode === 'api') return Promise.resolve(null);
+    return Promise.resolve({
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      ownerUserId: null,
+      sodUserIds: [],
+    });
   }
 
+  /** Nobody attaches to, or removes from, a payslip by hand. */
   canAttach(_scope: TxScope, _ownerId: string): Promise<boolean> {
-    throw new Error('not implemented');
+    return Promise.resolve(false);
   }
 
-  allowsSystemActor(
+  /** The render job, and only on a published payslip of the acting entity. Every other actor is refused. */
+  async allowsSystemActor(
     scope: TxScope,
     ownerId: string,
     actor: Pick<Actor, 'kind' | 'id'>,
     tx?: DbTransaction,
   ): Promise<boolean> {
-    void scope;
-    void ownerId;
-    void actor;
-    void tx;
-    throw new Error('not implemented');
+    if (this.mode === 'api') return false;
+    if (actor.kind !== 'system' || actor.id !== `system:${PAYSLIP_RENDER_JOB_PREFIX}`) return false;
+    const head = await this.load(scope, ownerId, tx);
+    return head !== undefined && head.status === 'published';
   }
 }
 
+/** The loader on the real table: the payslip in this tenant and acting entity. */
 export function drizzlePayslipHeadLoader(db: Db): PayslipHeadLoader {
-  void db;
-  return () => {
-    throw new Error('not implemented');
+  return async (scope, payslipId, tx) => {
+    const select = (q: Db | DbTransaction) =>
+      q
+        .select({
+          tenantId: payslips.tenantId,
+          organizationId: payslips.organizationId,
+          status: payslips.status,
+        })
+        .from(payslips)
+        .where(scoped(scope).where(payslips, eq(payslips.id, payslipId)))
+        .limit(1);
+    const rows =
+      tx !== undefined
+        ? await select(tx)
+        : await withTx(
+            db,
+            scope,
+            systemActor('payslip-read'),
+            async (t) => await select(t),
+            READ_ONLY,
+          );
+    return rows[0];
   };
 }
-
-export { scoped, payslips, eq, READ_ONLY, systemActor, withTx, PAYSLIP_RENDER_JOB_PREFIX };
