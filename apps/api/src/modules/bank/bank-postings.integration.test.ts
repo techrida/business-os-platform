@@ -530,3 +530,68 @@ describe('bank postings and T9', () => {
     ).rejects.toMatchObject({ status: 409, response: { code: 'cash_account_has_balance' } });
   });
 });
+
+describe('tax payouts', () => {
+  it('G4 a confirmed tax payout counts once in T9', async () => {
+    const amount = '100.00';
+    const payoutId = randomUUID();
+    const tag = randomUUID().slice(0, 8);
+    const event = await withTx(h.db, world.scope, world.user, async (tx) => {
+      await tx.insert(payouts).values({
+        ...world.scope,
+        id: payoutId,
+        payeeKind: 'tax_authority',
+        method: 'bank_transfer',
+        fromBankAccountId: world.bankAccountId,
+        currency: 'NPR',
+        amount,
+        paidOn: '2026-12-10',
+        recordedBy: world.user.id,
+        status: 'recorded',
+      });
+      await tx.insert(payoutLines).values({
+        ...world.scope,
+        payoutId,
+        lineNo: 1,
+        sourceKind: 'advance',
+        amount,
+      });
+      await tx
+        .update(payouts)
+        .set({
+          status: 'confirmed',
+          number: `PV-F21-${tag}`,
+          seq: 1,
+          fiscalYear: `F21-${tag}`,
+          confirmedBy: world.verifierUserId,
+          confirmedAt: new Date(),
+          fxRate: '1.000000',
+          amountNpr: amount,
+        })
+        .where(eq(payouts.id, payoutId));
+      return h.ledger.recordPosting(tx, world.scope, world.user, {
+        eventType: 'finance.tax_payment.confirmed',
+        sourceType: 'tax_payout',
+        sourceId: payoutId,
+        accountingDate: '2026-12-10',
+        documentDate: '2026-12-10',
+        currency: 'NPR',
+        fxRate: '1',
+        fxSource: null,
+        fxDate: null,
+        components: [
+          {
+            key: 'vat',
+            amount,
+            amountNpr: amount,
+            link: { ownerType: 'company_bank_account', ownerId: world.bankAccountId },
+          },
+        ],
+      });
+    });
+    expect(event.created).toBe(true);
+    await postAll();
+    const tieOut = (await h.tieOuts(world, '2026-12-14')).find((row) => row.key === 'T9');
+    expect(tieOut?.difference).toBe('0.00');
+  });
+});

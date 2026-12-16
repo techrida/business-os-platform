@@ -55,6 +55,8 @@ import {
   TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   TRAVEL_ADVANCE_WORKFLOW_SPEC,
   LEAVE_REQUEST_WORKFLOW_SPEC,
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
@@ -144,10 +146,10 @@ describe('seedKernelRows', () => {
       index('INTO app.authz_versions'),
     );
     expect(index('INTO app.fx_rates')).toBeGreaterThan(index('INTO app.workflow_versions'));
-    // grants + authz bump + 35 x (definition + version + current_version_id) + fx peg
+    // grants + authz bump + 37 x (definition + version + current_version_id) + fx peg
     // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres. No bank or expense accounts: those
     // are dev rows and come only with the personas.
-    expect(changed).toBe(grantCount + 1 + 35 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
+    expect(changed).toBe(grantCount + 1 + 37 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -402,7 +404,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       'quotation_version',
     ]);
     const versions = calls.filter((c) => c.text.includes('INTO app.workflow_versions'));
-    expect(versions).toHaveLength(35);
+    expect(versions).toHaveLength(37);
     const quotation = versions.find((c) => {
       const spec = JSON.parse(String(c.values[3])) as { documentType: string };
       return spec.documentType === 'quotation_version';
@@ -475,10 +477,10 @@ describe('seedKernelRows: P2 quotation reference data', () => {
     };
     const first = fakeClient(stateful);
     await seedKernelRows(first.client, scope);
-    // 3 tax codes + 2 payment terms + 35 definitions (version rows share def-1 here, so 1 key)
+    // 3 tax codes + 2 payment terms + 37 definitions (version rows share def-1 here, so 1 key)
     expect([...keys].filter((k) => k.startsWith('tax|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('term|'))).toHaveLength(2);
-    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(35);
+    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(37);
 
     const second = fakeClient(stateful);
     expect(await seedKernelRows(second.client, scope)).toBe(0);
@@ -664,6 +666,8 @@ describe('seedKernelRows: P4 purchasing', () => {
       'timesheet_entry',
       'expense_claim',
       'leave_request',
+      'attendance_correction',
+      'payroll_period_reopen',
       'travel_advance',
       'gl_config_change',
       'gl_rule_set',
@@ -1780,6 +1784,20 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
       ['tenant-uuid', 'org-uuid', 'timesheet_entry', 'Timesheet entry', 'timesheet_entry'],
       ['tenant-uuid', 'org-uuid', 'expense_claim', 'Expense claim', 'expense_claim'],
       ['tenant-uuid', 'org-uuid', 'leave_request', 'Leave request', 'leave_request'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'attendance_correction',
+        'Attendance correction',
+        'attendance_correction',
+      ],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'payroll_period_reopen',
+        'Payroll period reopening',
+        'payroll_period_reopen',
+      ],
       ['tenant-uuid', 'org-uuid', 'travel_advance', 'Travel advance', 'travel_advance'],
       [
         'tenant-uuid',
@@ -2318,5 +2336,58 @@ describe('migration 0451 against the travel advance seed', () => {
     expect(JSON.parse(literal ?? 'null')).toEqual(
       JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC))),
     );
+  });
+});
+
+describe('migration 0466 against the attendance workflows seed', () => {
+  const migration = () =>
+    readFileSync(
+      fileURLToPath(
+        new URL('../../../packages/db/migrations/0466_attendance_workflows.sql', import.meta.url),
+      ),
+      'utf8',
+    );
+
+  it('P1 keeps the attendance correction spec word for word with migration 0466', () => {
+    const literal =
+      /\(1, 'attendance_correction', 'Attendance correction', '(\{[\s\S]*?\})'::jsonb\)/
+        .exec(migration())?.[1]
+        ?.replaceAll("''", "'");
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(ATTENDANCE_CORRECTION_WORKFLOW_SPEC))),
+    );
+  });
+
+  it('P2 keeps the payroll period reopen spec word for word with migration 0466', () => {
+    const literal =
+      /\(1, 'payroll_period_reopen', 'Payroll period reopening', '(\{[\s\S]*?\})'::jsonb\)/
+        .exec(migration())?.[1]
+        ?.replaceAll("''", "'");
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC))),
+    );
+  });
+
+  it('P3 seeds both attendance workflows for a new entity', async () => {
+    const { client, calls } = fakeClient(firstRun);
+    await seedKernelRows(client, scope);
+    for (const [key, name, spec] of [
+      ['attendance_correction', 'Attendance correction', ATTENDANCE_CORRECTION_WORKFLOW_SPEC],
+      ['payroll_period_reopen', 'Payroll period reopening', PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC],
+    ] as const) {
+      const definition = calls.find(
+        (c) => c.text.includes('INTO app.workflow_definitions') && c.values[2] === key,
+      );
+      expect(definition?.values).toEqual(['tenant-1', 'org-1', key, name, key]);
+      const version = calls.find(
+        (c) =>
+          c.text.includes('INTO app.workflow_versions') &&
+          (JSON.parse(String(c.values[3])) as { documentType: string }).documentType === key,
+      );
+      expect(version).toBeDefined();
+      expect(JSON.parse(String(version?.values[3]))).toEqual(WorkflowSpecSchema.parse(spec));
+    }
   });
 });

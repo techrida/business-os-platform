@@ -3,9 +3,13 @@ import 'server-only';
 import {
   BalanceSheetExportBodySchema,
   BalanceSheetQuerySchema,
+  CashFlowExportBodySchema,
   CreateReportLayoutBodySchema,
   GlStatementExportBodySchema,
   GlStatementQuerySchema,
+  ProjectProfitabilityDtoSchema,
+  ProjectProfitabilityExportBodySchema,
+  ProjectProfitabilityQuerySchema,
   ReportLayoutDetailDtoSchema,
   ReportLayoutDtoSchema,
   ReportLayoutListQuerySchema,
@@ -14,7 +18,11 @@ import {
   VersionBodySchema,
   type BalanceSheetQuery,
   type BalanceSheetExportBody,
+  type CashFlowExportBody,
   type CreateReportLayoutBody,
+  type ProjectProfitabilityDto,
+  type ProjectProfitabilityExportBody,
+  type ProjectProfitabilityQuery,
   type ReportLayoutDetailDto,
   type ReportLayoutDto,
   type ReportLayoutListQuery,
@@ -46,6 +54,28 @@ export function getBalanceSheet(session: Session, query: BalanceSheetQuery): Pro
   );
 }
 
+export function getCashFlow(session: Session, query: GlStatementQuery): Promise<StatementDto> {
+  return call(
+    session,
+    listQuery(`${ROOT}/reports/cash-flow`, GlStatementQuerySchema.parse(query)),
+    StatementDtoSchema,
+  );
+}
+
+export function getProjectProfitability(
+  session: Session,
+  query: ProjectProfitabilityQuery,
+): Promise<ProjectProfitabilityDto> {
+  return call(
+    session,
+    listQuery(
+      `${ROOT}/reports/project-profitability`,
+      ProjectProfitabilityQuerySchema.parse(query),
+    ),
+    ProjectProfitabilityDtoSchema,
+  );
+}
+
 export function exportProfitAndLoss(
   session: Session,
   body: GlStatementExportBody,
@@ -66,6 +96,30 @@ export function exportBalanceSheet(
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(BalanceSheetExportBodySchema.parse(body)),
   });
+}
+
+export function exportCashFlow(session: Session, body: CashFlowExportBody): Promise<StatementDto> {
+  return call(session, `${ROOT}/reports/cash-flow/export`, StatementDtoSchema, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(CashFlowExportBodySchema.parse(body)),
+  });
+}
+
+export function exportProjectProfitability(
+  session: Session,
+  body: ProjectProfitabilityExportBody,
+): Promise<ProjectProfitabilityDto> {
+  return call(
+    session,
+    `${ROOT}/reports/project-profitability/export`,
+    ProjectProfitabilityDtoSchema,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(ProjectProfitabilityExportBodySchema.parse(body)),
+    },
+  );
 }
 
 export function listReportLayouts(

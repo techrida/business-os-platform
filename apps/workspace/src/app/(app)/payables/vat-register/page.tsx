@@ -48,8 +48,8 @@ export default async function VatRegisterPage({
       can={can}
     >
       <HubDescription>
-        Creditable input VAT on approved bills, by invoice date. Voided and draft bills are
-        excluded. Dates below use the AD calendar; each result includes its BS date.
+        Creditable input VAT on approved bills, by the VAT month each bill counts in. Voided and
+        draft bills are excluded. Dates below use the AD calendar; each result includes its BS date.
       </HubDescription>
       {children}
     </HubLayout>

@@ -242,6 +242,8 @@ export interface CreateProjectRowsInput {
   salesOrderId?: string | null;
   quotationId?: string | null;
   handoverId?: string | null;
+  /** The signed contract of the order (C17). */
+  contractId?: string | null;
   /** Required (non-blank) when origin is manual; null for a handover project. */
   manualReason?: string | null;
   projectManagerUserId: string;
@@ -1119,6 +1121,7 @@ export class ProjectsLifecycleService {
         salesOrderId: input.salesOrderId ?? null,
         quotationId: input.quotationId ?? null,
         handoverId: input.handoverId ?? null,
+        contractId: input.contractId ?? null,
         manualReason: input.manualReason ?? null,
         projectManagerUserId: input.projectManagerUserId,
         departmentId: input.departmentId ?? null,

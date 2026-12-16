@@ -33,6 +33,7 @@ import { InAppESign } from './in-app-esign';
 import { nextPendingSigner, notifyTurn, signingContext } from './sign-step';
 import { CONTRACT_VERSION_OWNER_TYPE } from '../contract-document.policy';
 import { contractPdfFilename } from '../render/contract-html';
+import { runContractDates } from '../links/contract-dates';
 import {
   executedCopyGate,
   renderExecutedCopyHtml,
@@ -72,8 +73,14 @@ export class ContractSigningSweeper {
   async sweep(
     tenantScope?: TxScope,
     tenantActor?: Actor,
-  ): Promise<{ expired: number; reminded: number }> {
-    const result = { expired: 0, reminded: 0 };
+  ): Promise<{
+    expired: number;
+    reminded: number;
+    started: number;
+    ended: number;
+    endNotices: number;
+  }> {
+    const result = { expired: 0, reminded: 0, started: 0, ended: 0, endNotices: 0 };
     const now = this.clock();
     const runTenant = async (tenantScope: TxScope, actor: Actor) => {
       const expiryCandidates = await this.tenants.runInTenant(
@@ -250,6 +257,16 @@ export class ContractSigningSweeper {
         });
         if (reminded) result.reminded += 1;
       }
+
+      const dates = await runContractDates(
+        { tenants: this.tenants, audit: this.audit, notify: this.notify },
+        tenantScope,
+        actor,
+        now,
+      );
+      result.started += dates.started;
+      result.ended += dates.ended;
+      result.endNotices += dates.endNotices;
     };
     if (tenantScope !== undefined && tenantActor !== undefined)
       await runTenant(tenantScope, tenantActor);

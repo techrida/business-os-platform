@@ -21,13 +21,23 @@ export const PAYOUT_STATUSES = [
 export const PayoutStatusSchema = z.enum(PAYOUT_STATUSES);
 export type PayoutStatus = z.infer<typeof PayoutStatusSchema>;
 
-export const PAYOUT_PAYEE_KINDS = ['vendor'] as const;
+export const PAYOUT_PAYEE_KINDS = ['vendor', 'employee', 'tax_authority'] as const;
 export const PayoutPayeeKindSchema = z.enum(PAYOUT_PAYEE_KINDS);
 export type PayoutPayeeKind = z.infer<typeof PayoutPayeeKindSchema>;
 
-export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item', 'advance'] as const;
+export const PAYOUT_LINE_SOURCE_KINDS = [
+  'payment_request_line',
+  'open_item',
+  'advance',
+  'people_handoff',
+  'tax_liability',
+] as const;
 export const PayoutLineSourceKindSchema = z.enum(PAYOUT_LINE_SOURCE_KINDS);
 export type PayoutLineSourceKind = z.infer<typeof PayoutLineSourceKindSchema>;
+
+export const PAYOUT_DIRECTIONS = ['pay', 'collect'] as const;
+export const PayoutDirectionSchema = z.enum(PAYOUT_DIRECTIONS);
+export type PayoutDirection = z.infer<typeof PayoutDirectionSchema>;
 
 export const PayoutListQuerySchema = z.strictObject({
   status: multi(PayoutStatusSchema),
@@ -101,6 +111,8 @@ export const PayoutLineDtoSchema = z.object({
   sourceKind: PayoutLineSourceKindSchema,
   paymentRequestLineId: id.nullable(),
   openItemId: id.nullable(),
+  handoffId: id.nullable(),
+  taxPaymentId: id.nullable(),
   amount: DecimalString,
   createdAt: instant,
   label: z.string(),
@@ -114,6 +126,8 @@ export const PayoutDtoSchema = z.object({
   fiscalYear: z.string().nullable(),
   payeeKind: PayoutPayeeKindSchema,
   vendorId: id.nullable(),
+  employeeId: id.nullable(),
+  direction: PayoutDirectionSchema,
   paymentRequestId: id.nullable(),
   method: PaymentMethodSchema,
   fromBankAccountId: id.nullable(),

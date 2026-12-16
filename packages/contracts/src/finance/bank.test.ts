@@ -131,6 +131,8 @@ describe('bank contracts', () => {
         fiscalYear: null,
         payeeKind: 'vendor',
         vendorId: uuid(),
+        employeeId: null,
+        direction: 'pay',
         paymentRequestId: null,
         method: 'bank_transfer',
         fromBankAccountId: null,

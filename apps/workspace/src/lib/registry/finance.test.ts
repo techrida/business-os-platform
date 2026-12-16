@@ -12,6 +12,7 @@ const TAB_IDS = [
   'finance.payments.due',
   'finance.payments.aging',
   'finance.payments.batches',
+  'finance.tax.vat-return',
   'finance.tax.tds',
   'finance.bank.accounts',
   'finance.bank.statements',
@@ -33,6 +34,11 @@ const TAB_IDS = [
   'finance.my-record.payslips',
 ];
 const SETTINGS_IDS = ['books-defaults', 'posting-rules', 'report-layouts', 'stock-valuation'];
+const READY_TABS = new Set<string>([
+  'finance.payments.employee',
+  'finance.payroll.setup',
+  'finance.payroll.runs',
+]);
 
 describe('Finance registry rows (F00)', () => {
   it('declares the Finance sidebar entries, tabs and settings sections, showing shipped units', () => {
@@ -51,15 +57,17 @@ describe('Finance registry rows (F00)', () => {
     }
     // Shipped: chart and periods (F04/F05), journals and trial balance (F09), manual journals (F10),
     // vendor payments (F11), payment batches (F14), bank and cash (F17), TDS (F20), FX revaluation (F22),
-    // statements and layouts (F26), posting rules (F34), and stock valuation (F35).
+    // statements and layouts (F26), posting rules (F34), stock valuation (F35), and bank reconciliation (F19).
     const shipped = new Set([
       'finance.payments.vendor',
       'finance.payments.due',
       'finance.payments.aging',
       'finance.payments.batches',
+      'finance.tax.vat-return',
       'finance.tax.tds',
       'finance.bank.accounts',
       'finance.bank.statements',
+      'finance.bank.reconciliations',
       'finance.bank.unassigned',
       'finance.ledger.journals',
       'finance.ledger.accounts',
@@ -75,7 +83,7 @@ describe('Finance registry rows (F00)', () => {
       'stock-valuation',
     ]);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
-      expect(row.ready, row.id).toBe(shipped.has(row.id));
+      expect(row.ready, row.id).toBe(shipped.has(row.id) || READY_TABS.has(row.id));
     for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS]) expect(row.id).toMatch(/^finance\./);
     const hrefs = FINANCE_NAV_TABS.map((row) => row.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);

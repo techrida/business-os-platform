@@ -11,6 +11,7 @@ import { ImagesModule } from './modules/images/images.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { InvoiceRenderModule } from './modules/invoices/render/invoice-render.module';
 import { LeadsModule } from './modules/leads/leads.module';
+import { PublicLeadsModule } from './modules/leads/public/public-leads.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { MeModule } from './modules/me/me.module';
 import { OpportunitiesModule } from './modules/opportunities/opportunities.module';
@@ -176,6 +177,7 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     CustomersModule,
     OpportunitiesModule,
     LeadsModule,
+    PublicLeadsModule,
     ActivitiesModule,
     QuotationsModule,
     VerificationModule,

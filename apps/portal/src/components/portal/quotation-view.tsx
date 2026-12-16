@@ -102,6 +102,11 @@ export function QuotationView({
           ) : (
             <PdfNotReady failed={view.renderFailed === true} className={styles.muted} />
           )}
+          {view.contractToSign ? (
+            <p className={styles.download}>
+              <a href={`/contracts/${view.contractToSign.id}/sign`}>Sign the contract</a>
+            </p>
+          ) : null}
         </header>
 
         <Card as="section" aria-labelledby="parties-h" className={styles.section}>

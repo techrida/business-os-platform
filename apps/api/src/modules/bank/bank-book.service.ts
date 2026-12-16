@@ -31,6 +31,7 @@ import { READ_ONLY, withTx } from '../../platform/db/tx';
 import { hiddenBankAccountIds, mayReadPayroll } from './bank-access';
 import { BankCaller } from './bank.caller';
 import { money2, userIdOf, type AccountRef } from './bank.rules';
+import { lastReconciledOn, reconciledJournalLineIds } from './reconciliations/reconciled-source';
 
 @Injectable()
 export class BankBookService {
@@ -59,10 +60,16 @@ export class BankBookService {
           .from(cashAccounts)
           .where(scoped(scope).where(cashAccounts, eq(cashAccounts.status, 'active')))
           .orderBy(asc(sql`lower(${cashAccounts.name})`), asc(cashAccounts.id));
+        const visibleBankRows = bankRows.filter((row) => !hiddenSet.has(row.id));
+        const lastDates = await lastReconciledOn(
+          tx,
+          scope,
+          visibleBankRows.map((row) => row.id),
+        );
         const banks = await Promise.all(
-          bankRows
-            .filter((row) => !hiddenSet.has(row.id))
-            .map((row) => this.summaryOf(tx, scope, { kind: 'bank', id: row.id })),
+          visibleBankRows.map((row) =>
+            this.summaryOf(tx, scope, { kind: 'bank', id: row.id }, lastDates),
+          ),
         );
         const cash = await Promise.all(
           cashRows.map((row) => this.summaryOf(tx, scope, { kind: 'cash', id: row.id })),
@@ -151,15 +158,22 @@ export class BankBookService {
           );
         const balances = this.runningLines(opening, rows);
         const closing = balances.at(-1)?.balance ?? opening;
-        const lines = rows.map((row, index) => ({
+        const pageRows = rows.slice(query.offset, query.offset + query.limit);
+        const pageBalances = balances.slice(query.offset, query.offset + query.limit);
+        const reconciledLineIds = await reconciledJournalLineIds(
+          tx,
+          scope,
+          pageRows.map((row) => row.id),
+        );
+        const lines = pageRows.map((row, index) => ({
           journalLineId: row.id,
           journalId: row.journalId,
           date: row.date,
           sourceType: row.sourceType,
           sourceNumber: row.sourceNumber,
           memo: row.lineMemo ?? row.journalMemo,
-          ...balances[index]!,
-          reconciled: false,
+          ...pageBalances[index]!,
+          reconciled: reconciledLineIds.has(row.id),
         }));
         const countRows = await tx
           .select({ total: count() })
@@ -177,7 +191,7 @@ export class BankBookService {
             account: summary,
             opening,
             closing,
-            lines: lines.slice(query.offset, query.offset + query.limit),
+            lines,
           },
           total,
         };
@@ -270,6 +284,7 @@ export class BankBookService {
     tx: DbTransaction,
     scope: TxScope,
     account: AccountRef,
+    knownLastDates?: ReadonlyMap<string, string>,
   ): Promise<BankAccountSummaryDto | undefined> {
     let row: { id: string; name: string; currency: string; isPayrollAccount: boolean } | undefined;
     if (account.kind === 'bank') {
@@ -291,6 +306,10 @@ export class BankBookService {
       row = cash === undefined ? undefined : { ...cash, isPayrollAccount: false };
     }
     if (row === undefined) return undefined;
+    const lastDates =
+      account.kind === 'bank'
+        ? (knownLastDates ?? (await lastReconciledOn(tx, scope, [account.id])))
+        : undefined;
     const linked = await this.linkedGlAccountId(tx, scope, account);
     const generation = await this.generation(tx, scope);
     let bookBalanceNpr = '0.00';
@@ -316,7 +335,7 @@ export class BankBookService {
       currency: row.currency as BankAccountSummaryDto['currency'],
       bookBalance: await this.balanceOf(tx, scope, account),
       bookBalanceNpr,
-      lastReconciledOn: null,
+      lastReconciledOn: lastDates?.get(account.id) ?? null,
       isPayrollAccount: row.isPayrollAccount,
       linked: linked !== null,
     };

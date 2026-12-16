@@ -74,7 +74,13 @@ export default defineConfig([
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        projectService: {
+          // The attendance .test.tsx suite shares a basename with its .test.ts helper.
+          allowDefaultProject: [
+            'apps/workspace/src/components/people/attendance/attendance-views.test.tsx',
+          ],
+          defaultProject: 'apps/workspace/tsconfig.json',
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },

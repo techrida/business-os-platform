@@ -1460,7 +1460,8 @@ export class VendorBillsService {
   /**
    * The purchase VAT register of the acting entity for invoice dates from `from` to `to` (inclusive): one row per
    * approved, partially paid or paid bill, oldest first, with the net and VAT of its creditable lines. The total
-   * is the creditable VAT claimed for the period (check 17).
+   * is the creditable VAT claimed for the period (check 17). Bills are selected by the VAT month they count in:
+   * coalesce(tax_period_date, invoice_date).
    */
   async vatRegister(from: string, to: string): Promise<VatRegisterDto> {
     const { scope, actor } = this.caller.current();
@@ -1494,7 +1495,11 @@ export class VendorBillsService {
               vendorBills,
               and(
                 inArray(vendorBills.status, [...VAT_REGISTER_STATUSES]),
-                between(vendorBills.invoiceDate, from, to),
+                between(
+                  sql`coalesce(${vendorBills.taxPeriodDate}, ${vendorBills.invoiceDate})`,
+                  from,
+                  to,
+                ),
               ),
             ),
           )

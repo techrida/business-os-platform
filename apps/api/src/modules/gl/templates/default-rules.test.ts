@@ -107,7 +107,7 @@ describe('the default posting rules', () => {
   });
 
   it('R7 ships 126 rules and none for a reversal event', () => {
-    expect(DEFAULT_POSTING_RULES).toHaveLength(126);
+    expect(DEFAULT_POSTING_RULES).toHaveLength(130);
     for (const rule of DEFAULT_POSTING_RULES) {
       expect(REVERSALS.has(rule.eventType), rule.eventType).toBe(false);
     }

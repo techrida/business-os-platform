@@ -329,4 +329,39 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     { key: 'overPolicy', label: 'Over a policy limit', kind: 'boolean' },
     { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
   ],
+  attendance_correction: [
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+    { key: 'lockedPeriod', label: 'The period is locked', kind: 'boolean' },
+  ],
+  payroll_period_reopen: [
+    {
+      key: 'scope',
+      label: 'What is reopened',
+      kind: 'choice',
+      options: [
+        { value: 'period_and_register', label: 'Attendance period and register' },
+        { value: 'register_only', label: 'Register only' },
+      ],
+    },
+  ],
+  payroll_run: [
+    {
+      key: 'action',
+      label: 'Action',
+      kind: 'choice',
+      options: [
+        { value: 'lock', label: 'Lock the run' },
+        { value: 'supersede', label: 'Replace a locked run' },
+      ],
+    },
+    {
+      key: 'kind',
+      label: 'Run kind',
+      kind: 'choice',
+      options: [
+        { value: 'regular', label: 'Regular' },
+        { value: 'off_cycle', label: 'Off-cycle' },
+      ],
+    },
+  ],
 };

@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { LeadIngestBodySchema } from '../crm.js';
 import { ErrorBodySchema } from '../error.js';
+import { PublicLeadCreatedDtoSchema } from './leads.js';
 import { buildOpenApiDocument, openApiDocumentText, type JsonSchema } from './openapi.js';
 import {
   PUBLIC_API_DEPRECATION_DAYS,
@@ -40,8 +42,15 @@ const strip = (schema: JsonSchema) => {
 };
 
 describe('public API document', () => {
-  it('R1 the public route list is empty, version 1.0.0, deprecation 180 days', () => {
-    expect(PUBLIC_API_ROUTES).toHaveLength(0);
+  it('R1 the public route list holds the lead route, version 1.0.0, deprecation 180 days', () => {
+    expect(PUBLIC_API_ROUTES).toHaveLength(1);
+    const route = PUBLIC_API_ROUTES[0];
+    expect(route?.method).toBe('POST');
+    expect(route?.path).toBe('/v1/public/leads');
+    expect(route?.permission).toBe('crm.lead.write');
+    expect(route?.request).toBe(LeadIngestBodySchema);
+    expect(route?.response).toBe(PublicLeadCreatedDtoSchema);
+    expect(route?.deprecatedSince).toBeNull();
     expect(PUBLIC_API_VERSION).toBe('1.0.0');
     expect(PUBLIC_API_DEPRECATION_DAYS).toBe(180);
   });

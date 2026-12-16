@@ -529,4 +529,37 @@ describe('P1 exit scenario: negatives', () => {
       `negative 2: EICAR upload -> ${status}; submit -> ${submit.status} ${errorOf(submit.body).code}`,
     );
   }, 60_000);
+
+  it('an infected upload reaches the uploader in the bell and by email', async () => {
+    const author = await auth('accountant', ['accountant', 'sales']);
+    const memo = await createMemo(author, 'Exit e2e: infected notice', '1200');
+    const doc = await attach(author, memo.id, {
+      name: 'blocked-notice.csv',
+      mime: 'text/csv',
+      bytes: eicarBytes(),
+    });
+
+    const status = await waitForScan(author, memo.id, doc.versionId, 'infected');
+    expect(status).toBe('infected');
+
+    const list = await t.http().get('/v1/notifications').set('authorization', author);
+    expect(list.status, show(list)).toBe(200);
+    const notices = (list.body as unknown[]).map((n) => NotificationDtoSchema.parse(n));
+    const infectedNotices = notices.filter(
+      (notice) => notice.title === 'File blocked by the virus scan',
+    );
+    expect(infectedNotices).toHaveLength(1);
+    expect(infectedNotices[0]).toMatchObject({
+      title: 'File blocked by the virus scan',
+      body: 'blocked-notice.csv was blocked because the scanner found a virus. It was not stored.',
+      link: `/memos/${memo.id}`,
+    });
+
+    await mail.waitFor(
+      (m) =>
+        m.Subject === 'A file was rejected by the virus scan' &&
+        m.To.some((to) => to.Address.toLowerCase() === p('accountant').email.toLowerCase()),
+      'document.infected to the accountant',
+    );
+  }, 60_000);
 });
