@@ -551,6 +551,7 @@ async function actOn(
   user: User,
   requestId: string,
   action: 'approve' | 'return' | 'reject',
+  comment?: string,
 ): Promise<unknown> {
   const { rows } = await ownerPool.query<{ version: number }>(
     'SELECT version FROM app.approval_requests WHERE id = $1',
@@ -561,7 +562,11 @@ async function actOn(
   try {
     return await approvals.act(
       requestId,
-      { action, expectedVersion: rows[0]!.version },
+      {
+        action,
+        expectedVersion: rows[0]!.version,
+        ...(comment === undefined ? {} : { comment }),
+      },
       randomUUID(),
     );
   } finally {
@@ -1025,7 +1030,7 @@ describe('payroll runs (F30)', () => {
           scopeA.organizationId,
           employeesA.b,
           salaryStructureA,
-          JSON.stringify([{ componentId: componentsA.basic, amount: '20000.00' }]),
+          JSON.stringify([{ componentId: componentsA.basic, amount: '0.00' }]),
           usersA.finance1.id,
         ],
       ),
@@ -1035,9 +1040,20 @@ describe('payroll runs (F30)', () => {
         componentsA.taxVersion,
       ]),
     );
-    expect(await calcDirect(runMainId)).toBe('calculated');
-    version = (await runRow(runMainId)).version;
-    res = await postRun(usersA.finance1, `/v1/payroll/runs/${runMainId}/submit`, {
+    fakeInputs.setRegister(scopeA, months.M4.startDate, months.M4.endDate, months.M4.registerId, [
+      line(employeesA.a),
+      line(employeesA.c),
+    ]);
+    res = await createRunRequest(usersA.finance1, {
+      fiscalPeriodId: months.M4.periodId,
+      kind: 'regular',
+      isTrial: false,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const exampleRunId = PayrollRunDetailDtoSchema.parse(res.body).id;
+    expect(await calcDirect(exampleRunId)).toBe('calculated');
+    version = (await runRow(exampleRunId)).version;
+    res = await postRun(usersA.finance1, `/v1/payroll/runs/${exampleRunId}/submit`, {
       expectedVersion: version,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(409);
@@ -1161,7 +1177,7 @@ describe('payroll runs (F30)', () => {
       `SELECT status FROM app.payslips WHERE run_id = $1`,
       [runMainId],
     );
-    expect(slipRows).toHaveLength(2);
+    expect(slipRows).toHaveLength(3);
     expect(slipRows.every((row) => row.status === 'final')).toBe(true);
 
     const consumed = fakeInputs.markConsumedCalls.filter(
@@ -1181,7 +1197,7 @@ describe('payroll runs (F30)', () => {
       accounting_date: string;
       payload: { components: { key: string; amount: string }[] };
     }>(
-      `SELECT id, accounting_date, payload FROM app.posting_events
+      `SELECT id, accounting_date::text AS accounting_date, payload FROM app.posting_events
         WHERE tenant_id = $1 AND organization_id = $2
           AND source_type = 'payroll_run' AND source_id = $3
           AND event = 'finance.payroll_run.locked'`,
@@ -1323,7 +1339,7 @@ describe('payroll runs (F30)', () => {
   });
 
   it('I11 return and cancel', async () => {
-    await actOn(usersA.finance2, runStaleRequestId, 'return');
+    await actOn(usersA.finance2, runStaleRequestId, 'return', 'Fix the inputs');
     expect((await runRow(runStaleId)).status).toBe('calculated');
     const { rows: returnedAudit } = await ownerPool.query(
       `SELECT 1 FROM audit.audit_events
