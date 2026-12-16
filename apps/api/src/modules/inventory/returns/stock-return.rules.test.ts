@@ -147,7 +147,7 @@ describe('customerReturnCan', () => {
     expect(can.settle).toBe(false);
   });
 
-  it('vendor return only allows cancel of a draft', () => {
+  it('vendor return allows cancel and dispatch of a draft, and settle of a dispatched return', () => {
     for (const status of ['draft', 'dispatched', 'settled', 'cancelled'] as const) {
       for (const manage of [true, false]) {
         const can = customerReturnCan({ kind: 'vendor', status, creditDocumentId: null }, [open], {
@@ -160,8 +160,8 @@ describe('customerReturnCan', () => {
           receive: false,
           dispose: false,
           linkCredit: false,
-          dispatch: false,
-          settle: false,
+          dispatch: status === 'draft',
+          settle: manage && status === 'dispatched',
         });
       }
     }

@@ -8,6 +8,10 @@ vi.mock('../actions', () => ({
   receiveReturnAction: vi.fn(),
   cancelReturnAction: vi.fn(),
 }));
+vi.mock('../vendor-actions', () => ({
+  dispatchVendorReturnAction: vi.fn(),
+  settleVendorReturnAction: vi.fn(),
+}));
 
 import { ReturnActions } from './return-actions';
 

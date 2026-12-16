@@ -10,6 +10,8 @@ import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
 import { listInvoices } from '@/lib/api-billing';
+import { listBillsPage } from '@/lib/api-payables';
+import { listReceipts } from '@/lib/api-purchase-orders';
 import { getStockReturn } from '@/lib/api-stock-returns';
 import { ApiError } from '@/lib/api';
 import { requireStaffSession } from '@/lib/bff';
@@ -20,12 +22,14 @@ import { quantityText } from '../../adjustments/_lib/model';
 import { DecideButton } from '../_components/disposition-dialog';
 import { CreditDialog } from '../_components/credit-dialog';
 import { ReturnActions } from '../_components/return-actions';
+import type { SettleOptions } from '../_components/vendor-return-actions';
 import { returnFailure } from '../_lib/failure';
 import {
   NO_STOCK_ACCESS,
   RETURNS_PATH,
   decisionText,
   lineMayBeDecided,
+  newVendorReturnHref,
   returnHeading,
 } from '../_lib/model';
 import styles from '../returns.module.css';
@@ -67,6 +71,42 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
   }
 
   const heading = returnHeading(view);
+  const vendorFacts: Fact[] = [];
+  if (view.kind === 'vendor') {
+    vendorFacts.push({
+      key: 'purchase-order',
+      label: 'Purchase order',
+      value:
+        view.purchaseOrderId !== null ? (
+          <Link href={`/procurement/orders/${view.purchaseOrderId}`}>{view.sourceNumber}</Link>
+        ) : (
+          view.sourceNumber
+        ),
+    });
+    vendorFacts.push({
+      key: 'dispatched-on',
+      label: 'Dispatched on',
+      value: view.dispatchedOn ? when(view.dispatchedOn, 'date') : 'Not yet',
+    });
+    if (view.creditDocumentId !== null) {
+      vendorFacts.push({
+        key: 'settled-by',
+        label: 'Settled by',
+        value: <Link href={`/payables/bills/${view.creditDocumentId}`}>Open the credit note</Link>,
+      });
+    } else if (view.replacementReceiptId !== null) {
+      vendorFacts.push({
+        key: 'settled-by',
+        label: 'Settled by',
+        value: (
+          <Link href={`/procurement/receipts/${view.replacementReceiptId}`}>Open the receipt</Link>
+        ),
+      });
+    }
+    if (view.creditPending) {
+      vendorFacts.push({ key: 'credit-note', label: 'Credit note', value: 'Credit note pending' });
+    }
+  }
   const facts: Fact[] = [
     {
       key: 'party',
@@ -86,6 +126,7 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
           },
         ]
       : []),
+    ...vendorFacts,
     { key: 'reason', label: 'Reason', value: view.reason },
     {
       key: 'received-on',
@@ -99,6 +140,13 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
 
   const showValue =
     view.lines.length > 0 && Object.prototype.hasOwnProperty.call(view.lines[0], 'valueNpr');
+  const firstLine = view.lines[0];
+  const showBilled =
+    view.kind === 'vendor' &&
+    firstLine !== undefined &&
+    Object.prototype.hasOwnProperty.call(firstLine, 'billedValueNpr') &&
+    firstLine.billedValueNpr !== null &&
+    firstLine.billedValueNpr !== undefined;
   const showCredit = view.kind === 'customer' && !['draft', 'cancelled'].includes(view.status);
   let creditOptions: { id: string; label: string }[] | null = null;
   if (showCredit && view.creditDocumentId === null && view.can.linkCredit && can('invoice.read')) {
@@ -117,6 +165,52 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
       creditOptions = null;
     }
   }
+  let settleOptions: SettleOptions | null = null;
+  if (view.kind === 'vendor' && view.can.settle) {
+    let credits: readonly { id: string; label: string }[] | null = null;
+    if (can('payables.bill.read')) {
+      try {
+        const bills = await listBillsPage(session, {
+          q: view.partyName,
+          limit: 100,
+          offset: 0,
+        });
+        credits = bills.items
+          .filter(
+            (bill) =>
+              bill.kind === 'vendor_credit_note' &&
+              bill.vendorPartyId === view.partyId &&
+              !['voided', 'rejected', 'discarded'].includes(bill.status),
+          )
+          .map((bill) => ({
+            id: bill.id,
+            label: `${bill.number ?? bill.vendorInvoiceNo} · ${money(bill.payableTotal, bill.currency as 'NPR' | 'INR' | 'USD')}`,
+          }));
+      } catch {
+        credits = [];
+      }
+    }
+    let receipts: { id: string; label: string }[] = [];
+    try {
+      const list = await listReceipts(session, view.purchaseOrderId ?? '');
+      receipts = list
+        .filter(
+          (receipt) =>
+            receipt.kind === 'goods' &&
+            receipt.status === 'confirmed' &&
+            receipt.reversesReceiptId === null &&
+            view.dispatchedOn !== null &&
+            receipt.receivedAt >= view.dispatchedOn,
+        )
+        .map((receipt) => ({
+          id: receipt.id,
+          label: `${receipt.number} · ${when(receipt.receivedAt, 'date')}`,
+        }));
+    } catch {
+      receipts = [];
+    }
+    settleOptions = { credits, receipts };
+  }
 
   return (
     <Page>
@@ -125,13 +219,13 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
         title={heading}
         status={<StockStatusBadge kind="return" status={view.status} />}
         description={view.kind === 'customer' ? `From ${view.partyName}` : `To ${view.partyName}`}
-        actions={<ReturnActions view={view} />}
+        actions={<ReturnActions view={view} settleOptions={settleOptions} />}
       />
       <Panel title="Details">
         <FactList facts={facts} />
       </Panel>
       <Panel title="Lines">
-        <Table caption="Return lines" minWidth={showValue ? 820 : 720}>
+        <Table caption="Return lines" minWidth={showBilled ? 1040 : showValue ? 820 : 720}>
           <thead>
             <tr>
               <Th>Item</Th>
@@ -139,6 +233,8 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
               <Th>Serials</Th>
               <Th>Decision</Th>
               {showValue ? <Th align="end">Value</Th> : null}
+              {showBilled ? <Th align="end">Billed</Th> : null}
+              {showBilled ? <Th align="end">Not billed</Th> : null}
               {view.can.dispose ? (
                 <Th>
                   <span className="sr-only">Actions</span>
@@ -162,6 +258,17 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
                 </Td>
                 <Td>
                   {decisionText(line)}
+                  {view.kind === 'customer' &&
+                  line.disposition === 'return_to_vendor' &&
+                  line.dispositionDocumentId === null &&
+                  can('inventory.return.manage') ? (
+                    <>
+                      {' · '}
+                      <Link href={newVendorReturnHref({ returnLineId: line.id })}>
+                        Return to vendor
+                      </Link>
+                    </>
+                  ) : null}
                   {line.disposition === 'scrap' && line.dispositionDocumentId !== null ? (
                     <>
                       {' · '}
@@ -177,6 +284,20 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
                       ? money(line.valueNpr)
                       : '-'}
                   </Td>
+                ) : null}
+                {showBilled ? (
+                  <>
+                    <Td align="end" nowrap>
+                      {line.billedValueNpr !== undefined && line.billedValueNpr !== null
+                        ? money(line.billedValueNpr)
+                        : '-'}
+                    </Td>
+                    <Td align="end" nowrap>
+                      {line.unbilledValueNpr !== undefined && line.unbilledValueNpr !== null
+                        ? money(line.unbilledValueNpr)
+                        : '-'}
+                    </Td>
+                  </>
                 ) : null}
                 {view.can.dispose ? (
                   <Td align="end">

@@ -3,23 +3,31 @@ import 'server-only';
 import {
   CancelStockReturnBodySchema,
   CreateCustomerReturnBodySchema,
+  CreateVendorReturnBodySchema,
+  DispatchVendorReturnBodySchema,
   DisposeStockReturnLineBodySchema,
   LinkStockReturnCreditBodySchema,
   ListStockReturnsQuerySchema,
   ReceiveCustomerReturnBodySchema,
+  SettleVendorReturnBodySchema,
   StockReturnListItemSchema,
   StockReturnVersionBodySchema,
   StockReturnViewSchema,
+  VendorReturnSourceSchema,
   type CancelStockReturnBody,
   type CreateCustomerReturnBody,
+  type CreateVendorReturnBody,
+  type DispatchVendorReturnBody,
   type DisposeStockReturnLineBody,
   type LinkStockReturnCreditBody,
   type ReceiveCustomerReturnBody,
+  type SettleVendorReturnBody,
   type StockReturnKind,
   type StockReturnListItem,
   type StockReturnStatus,
   type StockReturnVersionBody,
   type StockReturnView,
+  type VendorReturnSource,
 } from '@bos/contracts';
 
 import { call, callList, jsonInit, listQuery, seg } from './api-procurement';
@@ -150,5 +158,53 @@ export function linkStockReturnCredit(
     PATH + '/' + seg(id) + '/credit',
     StockReturnViewSchema,
     jsonInit('POST', LinkStockReturnCreditBodySchema.parse(body), idempotencyKey),
+  );
+}
+
+export function getVendorReturnSource(
+  session: Session,
+  query: { receiptId: string } | { returnLineId: string },
+): Promise<VendorReturnSource> {
+  return call(session, listQuery(PATH + '/vendor/source', query), VendorReturnSourceSchema);
+}
+
+export function createVendorReturn(
+  session: Session,
+  body: CreateVendorReturnBody,
+  idempotencyKey: string,
+): Promise<StockReturnView> {
+  return call(
+    session,
+    PATH + '/vendor',
+    StockReturnViewSchema,
+    jsonInit('POST', CreateVendorReturnBodySchema.parse(body), idempotencyKey),
+  );
+}
+
+export function dispatchVendorReturn(
+  session: Session,
+  id: string,
+  body: DispatchVendorReturnBody,
+  idempotencyKey: string,
+): Promise<StockReturnView> {
+  return call(
+    session,
+    PATH + '/' + seg(id) + '/dispatch',
+    StockReturnViewSchema,
+    jsonInit('POST', DispatchVendorReturnBodySchema.parse(body), idempotencyKey),
+  );
+}
+
+export function settleVendorReturn(
+  session: Session,
+  id: string,
+  body: SettleVendorReturnBody,
+  idempotencyKey: string,
+): Promise<StockReturnView> {
+  return call(
+    session,
+    PATH + '/' + seg(id) + '/settle',
+    StockReturnViewSchema,
+    jsonInit('POST', SettleVendorReturnBodySchema.parse(body), idempotencyKey),
   );
 }

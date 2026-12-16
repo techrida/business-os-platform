@@ -398,6 +398,64 @@ BEGIN
 END
 $s29$;
 
+-- S35: vendor-return's own catalogue item, approved request and draft goods order PO-QA-S35 (one cable line, 100000
+-- at 100) so the browser spec can receive two, return one, receive a replacement and settle.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-s35', true);
+DO $s35$
+DECLARE
+  v_tenant uuid; v_org uuid; v_dept uuid; v_cc uuid; v_proc uuid; v_vendor uuid; v_vat uuid;
+  v_unit uuid; v_category uuid; v_cable uuid; v_fiscal_year text; v_pr uuid; v_po uuid;
+BEGIN
+  SELECT o.tenant_id, o.id INTO v_tenant, v_org FROM app.organizations o WHERE o.legal_name = 'Techrida Pvt. Ltd.';
+  SELECT id INTO v_dept FROM app.departments WHERE organization_id = v_org AND status = 'active' AND lower(btrim(name)) = 'operations';
+  SELECT id INTO v_cc FROM app.cost_centers WHERE organization_id = v_org AND code = 'OPERATIONS';
+  SELECT id INTO v_proc FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'procurement@dev.bos.test';
+  SELECT v.id INTO v_vendor FROM app.vendors v WHERE v.tenant_id = v_tenant AND v.status = 'approved'
+     AND EXISTS (SELECT 1 FROM app.parties p WHERE p.id = v.id AND p.code = 'VEND-DEV');
+  SELECT id INTO v_vat FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13';
+  SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant ORDER BY code LIMIT 1;
+  SELECT po.fiscal_year INTO v_fiscal_year FROM app.purchase_orders po WHERE po.organization_id = v_org AND po.number = 'PO-QA-1';
+  IF v_org IS NULL OR v_dept IS NULL OR v_cc IS NULL OR v_proc IS NULL OR v_vendor IS NULL OR v_vat IS NULL OR v_unit IS NULL OR v_fiscal_year IS NULL THEN
+    RAISE NOTICE 'S35 fixture skipped: seed rows missing (org %, dept %, cost centre %, procurement user %, vendor %, VAT %, sales unit %, fiscal year %)',
+      v_org, v_dept, v_cc, v_proc, v_vendor, v_vat, v_unit, v_fiscal_year;
+    RETURN;
+  END IF;
+
+  INSERT INTO app.catalog_categories (tenant_id, code, name)
+  SELECT v_tenant, 'QA-S35', 'QA S35 stock'
+   WHERE NOT EXISTS (SELECT 1 FROM app.catalog_categories WHERE tenant_id = v_tenant AND code = 'QA-S35');
+  SELECT id INTO v_category FROM app.catalog_categories WHERE tenant_id = v_tenant AND code = 'QA-S35';
+  INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+  SELECT v_tenant, 'QA-S35-CABLE', 'QA S35 cable', 'stock', 'none', v_unit, v_category
+   WHERE NOT EXISTS (SELECT 1 FROM app.catalog_items c WHERE c.tenant_id = v_tenant AND c.code = 'QA-S35-CABLE');
+  SELECT id INTO v_cable FROM app.catalog_items WHERE tenant_id = v_tenant AND code = 'QA-S35-CABLE';
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S35') THEN
+    v_pr := gen_random_uuid();
+    INSERT INTO app.purchase_requests (id, tenant_id, organization_id, request_type, department_id, requester_user_id, cost_center_id, justification, required_by, budget_code, currency)
+    VALUES (v_pr, v_tenant, v_org, 'goods', v_dept, v_proc, v_cc, 'QA fixture: return goods to the vendor', '2030-12-01', 'QA-S35', 'NPR');
+    INSERT INTO app.purchase_request_lines (tenant_id, organization_id, purchase_request_id, line_no, description, uom, quantity, estimated_unit_price, estimated_amount, item_id)
+    VALUES (v_tenant, v_org, v_pr, 1, 'QA S35 cable', 'pcs', 100000, 100, 10000000, v_cable);
+    UPDATE app.purchase_requests SET status = 'approved', fx_rate = 1, estimated_total = 10000000, estimated_total_npr = 10000000, number = 'PR-QA-S35'
+     WHERE id = v_pr;
+  END IF;
+  SELECT id INTO v_pr FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S35';
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_orders WHERE organization_id = v_org AND number = 'PO-QA-S35') THEN
+    INSERT INTO app.purchase_orders (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id, vendor_id, currency, payment_terms_days, approved_total, fx_rate, approved_total_npr, approved_band, created_by)
+    VALUES (v_tenant, v_org, 'PO-QA-S35', 900035, v_fiscal_year, v_pr, v_vendor, 'NPR', 30, 11300000, 1, 11300000, 'base', v_proc);
+  END IF;
+  SELECT id INTO v_po FROM app.purchase_orders WHERE organization_id = v_org AND number = 'PO-QA-S35';
+  INSERT INTO app.purchase_order_lines (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, pr_line_id, kind, description, uom, ordered_quantity, unit_price, tax_code_id, gross, tax_amount, line_total, requires_serials, item_id)
+  SELECT v_tenant, v_org, v_po, v_pr, l.line_no, l.id, 'goods', l.description, l.uom, l.quantity, l.estimated_unit_price, v_vat,
+         round(l.quantity * l.estimated_unit_price, 2), round(l.quantity * l.estimated_unit_price * 0.13, 2),
+         round(l.quantity * l.estimated_unit_price * 1.13, 2), false, l.item_id
+    FROM app.purchase_request_lines l
+   WHERE l.purchase_request_id = v_pr
+     AND NOT EXISTS (SELECT 1 FROM app.purchase_order_lines x WHERE x.purchase_order_id = v_po AND x.line_no = l.line_no);
+END
+$s35$;
+
 -- commercial
 -- C12: the demo company's default quotation template. 0866 gives one to every entity that exists when it runs; the QA
 -- entities are made after migrate, so they get the same row here (c12-templates reads the current default first).
