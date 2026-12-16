@@ -14,7 +14,7 @@ const scopeOf = (ctx: CrossTenantContext) => ({
 
 const RECEIPT_BANK_ID = '00000000-0000-4000-8000-00000000f170';
 
-async function bankAccount(ctx: CrossTenantContext, id?: string): Promise<string> {
+export async function bankAccount(ctx: CrossTenantContext, id?: string): Promise<string> {
   const scope = scopeOf(ctx);
   return inBuilderTx(ctx, scope, async (client) => {
     const row = await client.query<{ id: string }>(
