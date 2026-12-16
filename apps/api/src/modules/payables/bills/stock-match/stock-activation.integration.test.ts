@@ -312,4 +312,43 @@ describe('stock valuation activation', () => {
       equity: '0.00',
     });
   });
+
+  it('A7 with no stock before the date the entry is an empty draft', async () => {
+    const w = await f.newWorld({ items: false, links: false });
+    const started = (await w.startValuation('2026-11-01')) as { startDate: string };
+    expect(started.startDate).toBe('2026-11-01');
+    const rows = await w.rows<{
+      id: string;
+      source: string;
+      status: string;
+      occurred_on: string;
+    }>(
+      sql`SELECT id, source, status, occurred_on FROM app.stock_adjustments
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      source: 'activation',
+      status: 'draft',
+      occurred_on: '2026-11-01',
+    });
+    expect(await w.activationLines(rows[0]!.id)).toEqual([]);
+    const audits = await w.ownerRows<{
+      action: string;
+      entity_type: string;
+      entity_id: string;
+      after: Record<string, unknown>;
+    }>(
+      `SELECT action, entity_type, entity_id, after FROM audit.audit_events
+        WHERE tenant_id = $1 AND organization_id = $2
+          AND action = 'inventory.stock.valuation_started'`,
+      [w.scope.tenantId, w.scope.organizationId],
+    );
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({
+      entity_type: 'stock_adjustments',
+      entity_id: rows[0]!.id,
+      after: { startDate: '2026-11-01', lineCount: 0, totalValueNpr: '0.00' },
+    });
+  });
 });
