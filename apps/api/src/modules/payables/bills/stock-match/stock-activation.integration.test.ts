@@ -274,4 +274,42 @@ describe('stock valuation activation', () => {
     expect(after.grni).toBe('0.00');
     expect(after.expense).toBe('200.00');
   });
+
+  it('A6 a receipt on or after the start date clears through its bill', async () => {
+    const w = await f.newWorld();
+    await w.startValuation('2026-11-01');
+    const emptyId = await w.activationId();
+    expect(await w.activationLines(emptyId)).toEqual([]);
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '1',
+      unitPrice: '100.00',
+      receivedAt: '2026-11-02',
+    });
+    expect(await w.balances()).toEqual({
+      inventory: '100.00',
+      grni: '100.00',
+      expense: '0.00',
+      equity: '0.00',
+    });
+    await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-11-03',
+      lines: [
+        {
+          poLineId: r.poLineId,
+          quantity: '1',
+          unitPrice: '110.00',
+          taxCodeId: w.w.taxCodeCreditable,
+          accountId: null,
+        },
+      ],
+    });
+    expect(await w.balances()).toEqual({
+      inventory: '110.00',
+      grni: '0.00',
+      expense: '0.00',
+      equity: '0.00',
+    });
+  });
 });
