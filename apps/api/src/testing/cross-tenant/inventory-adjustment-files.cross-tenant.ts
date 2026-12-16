@@ -13,7 +13,12 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         const warehouse = await client.query<{ id: string }>(
           `INSERT INTO app.warehouses (tenant_id, organization_id, code, name)
            VALUES ($1, $2, $3, $4) RETURNING id`,
-          [scope.tenantId, scope.organizationId, `XF${suffix.slice(0, 12)}`, `Cross tenant ${suffix}`],
+          [
+            scope.tenantId,
+            scope.organizationId,
+            `XF${suffix.slice(0, 12)}`,
+            `Cross tenant ${suffix}`,
+          ],
         );
         const warehouseId = warehouse.rows[0]?.id;
         if (warehouseId === undefined) throw new Error('no file adjustment warehouse was written');

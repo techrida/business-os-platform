@@ -37,13 +37,23 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         const year = await client.query<{ id: string }>(
           `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
            VALUES ($1, $2, $3, $4::date, $4::date + 364) RETURNING id`,
-          [ctx.tenantA.tenantId, ctx.tenantA.organizationId, yearLabel, yearNumber.rows[0]!.start_date],
+          [
+            ctx.tenantA.tenantId,
+            ctx.tenantA.organizationId,
+            yearLabel,
+            yearNumber.rows[0]!.start_date,
+          ],
         );
         const period = await client.query<{ id: string }>(
           `INSERT INTO app.fiscal_periods
              (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
            VALUES ($1, $2, $3, 4, 2083, 7, 'Kartik 2083', $4::date + 90, $4::date + 119) RETURNING id`,
-          [ctx.tenantA.tenantId, ctx.tenantA.organizationId, year.rows[0]!.id, yearNumber.rows[0]!.start_date],
+          [
+            ctx.tenantA.tenantId,
+            ctx.tenantA.organizationId,
+            year.rows[0]!.id,
+            yearNumber.rows[0]!.start_date,
+          ],
         );
         const taxReturn = await client.query<{ id: string }>(
           `INSERT INTO app.tax_returns (tenant_id, organization_id, kind, fiscal_period_id, status, figures)
