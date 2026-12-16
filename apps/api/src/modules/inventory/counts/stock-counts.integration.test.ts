@@ -691,4 +691,61 @@ describe('stock counts integration', () => {
       }),
     ]);
   });
+
+  it('A11 cancel ends a counting count only', async () => {
+    const draft = await f.service.create(f.createBody(), randomUUID());
+    const started = await f.service.start(
+      draft.id,
+      { expectedVersion: draft.version },
+      randomUUID(),
+    );
+    const cancelled = await f.service.cancel(
+      started.id,
+      { expectedVersion: started.version },
+      randomUUID(),
+    );
+    expect(cancelled).toMatchObject({ status: 'cancelled' });
+    expect(cancelled.cancelledAt).not.toBeNull();
+    const cancelAudit = await f.base.ownerPool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit.audit_events
+       WHERE tenant_id = $1 AND entity_id = $2 AND action = 'inventory.count.cancelled'`,
+      [f.scopeA.tenantId, started.id],
+    );
+    expect(Number(cancelAudit.rows[0]?.n ?? 0)).toBe(1);
+
+    const submittedDraft = await f.service.create(f.createBody(), randomUUID());
+    const submittedStarted = await f.service.start(
+      submittedDraft.id,
+      { expectedVersion: submittedDraft.version },
+      randomUUID(),
+    );
+    const cab = submittedStarted.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    const phn = submittedStarted.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+    f.as('counter');
+    await f.service.putLines(
+      submittedStarted.id,
+      {
+        lines: [
+          { lineId: cab.id, countedQuantity: '10' },
+          { lineId: phn.id, countedQuantity: '3', serialNos: ['P-1', 'P-2', 'P-3'] },
+        ],
+      },
+      randomUUID(),
+    );
+    const submitted = await f.service.submit(
+      submittedStarted.id,
+      { expectedVersion: submittedStarted.version },
+      randomUUID(),
+    );
+    f.as('accountant');
+    expect(
+      await failure(
+        f.service.cancel(
+          submitted.id,
+          { expectedVersion: submitted.version },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'invalid_transition' });
+  });
 });
