@@ -148,4 +148,34 @@ describe('tax_returns and tax_payments rows and checks', () => {
     ).rejects.toMatchObject(CHECK('tax_returns_filed_check'));
   });
 
+  it('D2 a filed return keeps its content and only becomes amended', async () => {
+    const scope = await newScope();
+    const id = await insertReturn(scope);
+    await run(scope, `UPDATE app.tax_returns SET status = 'prepared' WHERE id = $1`, [id]);
+    await run(
+      scope,
+      `UPDATE app.tax_returns
+          SET status = 'filed', filed_on = '2026-11-20', filed_by = $2, filing_reference = 'IRD-001'
+        WHERE id = $1`,
+      [id, scope.userId],
+    );
+    await expect(
+      run(
+        scope,
+        `UPDATE app.tax_returns SET figures = '{"outputVatNpr":"1.00"}'::jsonb WHERE id = $1`,
+        [id],
+      ),
+    ).rejects.toMatchObject(CHECK('tax_returns_frozen_check'));
+    await expect(
+      run(scope, `UPDATE app.tax_returns SET status = 'draft' WHERE id = $1`, [id]),
+    ).rejects.toMatchObject(CHECK('tax_returns_status_transition_check'));
+    await run(scope, `UPDATE app.tax_returns SET status = 'amended' WHERE id = $1`, [id]);
+    await expect(
+      run(scope, `UPDATE app.tax_returns SET filing_reference = 'IRD-002' WHERE id = $1`, [id]),
+    ).rejects.toMatchObject(CHECK('tax_returns_frozen_check'));
+    await expect(
+      run(scope, `DELETE FROM app.tax_returns WHERE id = $1`, [id]),
+    ).rejects.toMatchObject(CHECK('tax_returns_delete_check'));
+  });
+
 });
