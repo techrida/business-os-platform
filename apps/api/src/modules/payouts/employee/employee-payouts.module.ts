@@ -32,6 +32,7 @@ import { EmployeePayoutsService } from './employee-payouts.service';
   ],
   controllers: [EmployeePayoutsController],
   providers: [EmployeePayoutsCaller, EmployeePayoutsService, EmployeePayeeHandler],
+  exports: [EmployeePayeeHandler],
 })
 export class EmployeePayoutsModule implements OnModuleInit {
   constructor(
