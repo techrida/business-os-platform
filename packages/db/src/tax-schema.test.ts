@@ -218,4 +218,59 @@ describe('tax_returns and tax_payments rows and checks', () => {
     ).rejects.toMatchObject(CHECK('tax_payments_append_only'));
   });
 
+  it('D4 a tax payout line names its tax payment; tenant B sees no tax row of tenant A', async () => {
+    const scope = await newScope();
+    const other = await newScope();
+    await expect(
+      inTx(scope, async (client) => {
+        const payout = await client.query<{ id: string }>(
+          `INSERT INTO app.payouts
+             (tenant_id, organization_id, payee_kind, method, from_bank_account_id, currency, amount,
+              paid_on, recorded_by)
+           VALUES ($1, $2, 'tax_authority', 'bank_transfer', $3, 'NPR', 10.00, '2026-11-20', $4)
+           RETURNING id`,
+          [scope.tenantId, scope.organizationId, scope.bankAccountId, scope.userId],
+        );
+        await client.query(
+          `INSERT INTO app.payout_lines
+             (tenant_id, organization_id, payout_id, line_no, source_kind, tax_payment_id, amount)
+           VALUES ($1, $2, $3, 1, 'tax_liability', NULL, 10.00)`,
+          [scope.tenantId, scope.organizationId, payout.rows[0]!.id],
+        );
+      }),
+    ).rejects.toMatchObject(CHECK('payout_lines_source_check'));
+    await inTx(scope, async (client) => {
+      const payout = await client.query<{ id: string }>(
+        `INSERT INTO app.payouts
+           (tenant_id, organization_id, payee_kind, method, from_bank_account_id, currency, amount,
+            paid_on, recorded_by)
+         VALUES ($1, $2, 'tax_authority', 'bank_transfer', $3, 'NPR', 10.00, '2026-11-20', $4)
+         RETURNING id`,
+        [scope.tenantId, scope.organizationId, scope.bankAccountId, scope.userId],
+      );
+      const payoutId = payout.rows[0]!.id;
+      const payment = await client.query<{ id: string }>(
+        `INSERT INTO app.tax_payments
+           (tenant_id, organization_id, kind, fiscal_period_id, amount, payout_id, created_by)
+         VALUES ($1, $2, 'vat', $3, 10.00, $4, $5) RETURNING id`,
+        [scope.tenantId, scope.organizationId, scope.periodId, payoutId, scope.userId],
+      );
+      await client.query(
+        `INSERT INTO app.payout_lines
+           (tenant_id, organization_id, payout_id, line_no, source_kind, tax_payment_id, amount)
+         VALUES ($1, $2, $3, 1, 'tax_liability', $4, 10.00)`,
+        [scope.tenantId, scope.organizationId, payoutId, payment.rows[0]!.id],
+      );
+    });
+    const returns = await run<{ n: number }>(
+      other,
+      `SELECT count(*)::int AS n FROM app.tax_returns`,
+    );
+    const payments = await run<{ n: number }>(
+      other,
+      `SELECT count(*)::int AS n FROM app.tax_payments`,
+    );
+    expect(returns.n).toBe(0);
+    expect(payments.n).toBe(0);
+  });
 });
