@@ -25,6 +25,10 @@ import {
   type SaveReviewPartBody,
   type SubmitReviewPartBody,
   type UpdatePerformanceCycleBody,
+  type ModerateReviewBody,
+  type AcknowledgeReviewBody,
+  type FinaliseReviewBody,
+  type AddReviewAddendumBody,
 } from '@bos/contracts';
 import { z } from 'zod';
 
@@ -212,6 +216,67 @@ export async function listPerformanceReviews(
 
 export function getPerformanceReview(session: Session, id: string): Promise<PerformanceReviewDto> {
   return call(session, `${REVIEWS}/${seg(id)}`, PerformanceReviewDtoSchema);
+}
+
+export function moderateReview(
+  session: Session,
+  id: string,
+  body: ModerateReviewBody,
+): Promise<PerformanceReviewDto> {
+  return call(
+    session,
+    `${REVIEWS}/${seg(id)}/moderate`,
+    PerformanceReviewDtoSchema,
+    json('POST', body),
+  );
+}
+export function releaseReview(
+  session: Session,
+  id: string,
+  body: { expectedVersion: number },
+): Promise<PerformanceReviewDto> {
+  return call(
+    session,
+    `${REVIEWS}/${seg(id)}/release`,
+    PerformanceReviewDtoSchema,
+    json('POST', body),
+  );
+}
+export function acknowledgeReview(
+  session: Session,
+  id: string,
+  body: AcknowledgeReviewBody,
+): Promise<PerformanceReviewDto> {
+  return call(
+    session,
+    `${REVIEWS}/${seg(id)}/acknowledge`,
+    PerformanceReviewDtoSchema,
+    json('POST', body),
+  );
+}
+export function finaliseReview(
+  session: Session,
+  id: string,
+  body: FinaliseReviewBody,
+): Promise<PerformanceReviewDto> {
+  return call(
+    session,
+    `${REVIEWS}/${seg(id)}/finalise`,
+    PerformanceReviewDtoSchema,
+    json('POST', body),
+  );
+}
+export function addReviewAddendum(
+  session: Session,
+  id: string,
+  body: AddReviewAddendumBody,
+): Promise<PerformanceReviewDto> {
+  return call(
+    session,
+    `${REVIEWS}/${seg(id)}/addendum`,
+    PerformanceReviewDtoSchema,
+    json('POST', body),
+  );
 }
 
 export function saveReviewPart(

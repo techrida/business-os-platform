@@ -1,5 +1,7 @@
 import type { ReviewAnswers } from '@bos/contracts';
 
+import { canonicalSha256 } from '../../../platform/hashing/canonical-json';
+
 export interface ReviewHashInput {
   review: {
     id: string;
@@ -39,10 +41,16 @@ export interface ReviewHashInput {
 
 /** The input with parts and goals sorted by id (ascending, plain string order). Pure; does not change the input. */
 export function normaliseReviewHashInput(input: ReviewHashInput): ReviewHashInput {
-  throw new Error('not implemented');
+  const byId = <T extends { id: string }>(a: T, b: T): number =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  return {
+    review: { ...input.review },
+    parts: [...input.parts].sort(byId),
+    goals: [...input.goals].sort(byId),
+  };
 }
 
 /** SHA-256, lower-case hex (64 characters), of canonicalJson(normaliseReviewHashInput(input)). */
 export function reviewContentSha256(input: ReviewHashInput): string {
-  throw new Error('not implemented');
+  return canonicalSha256(normaliseReviewHashInput(input)).toString('hex');
 }

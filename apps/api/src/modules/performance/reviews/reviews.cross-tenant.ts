@@ -118,6 +118,14 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       'POST /v1/performance/reviews/:id/invite-pm': {
         projectId: '00000000-0000-4000-8000-000000000001',
       },
+      'POST /v1/performance/reviews/:id/moderate': { expectedVersion: 1 },
+      'POST /v1/performance/reviews/:id/release': { expectedVersion: 1 },
+      'POST /v1/performance/reviews/:id/acknowledge': { expectedVersion: 1, disagrees: false },
+      'POST /v1/performance/reviews/:id/finalise': {
+        expectedVersion: 1,
+        reason: 'Cross tenant probe',
+      },
+      'POST /v1/performance/reviews/:id/addendum': { answers: {}, note: 'Cross tenant probe' },
     },
   },
 ];

@@ -183,6 +183,7 @@
   "0450_travel_advances.sql": "7995c454eb493435b439183a6fb6c1aedd075a893e39298d6c95f4aab45a57b5",
   "0451_travel_advance_workflow.sql": "de65e628bf3710957f5fe6b5535a38a5ae1aedeccd155f1c8ba1ec5e796402f8",
   "0455_attendance_days.sql": "5c2010b1348b32c277cbe2ce9b5e2978dd0f51ea6dae9a5bbcd050b1a6231adf",
+  "0460_performance_review_freeze.sql": "10038dae0f926f1ed6ff64709ece8d9b7f46855ac56e08adcdb6e692366326b8",
   "0465_attendance_periods_corrections.sql": "9fcce97af03accbd21465d62ab8bff497479e56a04750d2da0eb0e4e9c78f49d",
   "0466_attendance_workflows.sql": "2cd4ab61001ae91d9da7bc978124174f063148d4baedbe8c43b930e4fbb53581",
   "0470_payroll_inputs.sql": "16a4e90600cde0e766f0af136936c3fef4a9d506e7c5155ba04a73d854761395",

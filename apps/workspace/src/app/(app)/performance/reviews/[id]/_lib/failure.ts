@@ -20,6 +20,9 @@ export function reviewFailure(err: unknown): string {
   if (status === 403) return 'Your roles do not allow this.';
   if (status === 404) return 'We could not find this review. Reload the page.';
   if (status === 409) {
+    if (code === 'finalise_reason_required') {
+      return 'Give a reason to finalise a review the employee has not acknowledged.';
+    }
     if (code === 'review_part_not_writable') {
       return 'You cannot change this part now. Reload the page.';
     }

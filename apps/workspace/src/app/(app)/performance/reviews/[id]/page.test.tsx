@@ -35,6 +35,11 @@ const actions = vi.hoisted(() => ({
   reviewPartAction: vi.fn(),
   saveGoalsAction: vi.fn(),
   invitePmAction: vi.fn(),
+  moderateAction: vi.fn(),
+  releaseAction: vi.fn(),
+  acknowledgeAction: vi.fn(),
+  finaliseAction: vi.fn(),
+  addendumAction: vi.fn(),
 }));
 vi.mock('@/app/(app)/performance/reviews/[id]/actions', () => actions);
 
@@ -146,14 +151,14 @@ const review: PerformanceReviewDto = {
   version: 3,
 };
 
-const viewer = (employeeId: string) => ({
-  grants: new Map<string, string>([
-    ['performance.read', 'own'],
+const viewer = (employeeId: string | null, canManage = false) => {
+  const grants = new Map<string, string>([
+    ['performance.read', canManage ? 'all' : 'own'],
     ['performance.respond', 'own'],
-  ]),
-  employeeId,
-  directReportCount: 0,
-});
+  ]);
+  if (canManage) grants.set('performance.manage', 'all');
+  return { grants, employeeId, directReportCount: 0 };
+};
 
 const render = async () =>
   renderToStaticMarkup(
@@ -203,5 +208,54 @@ describe('Performance review page', () => {
     expect(managerText).toContain('Submit');
     expect(managerText).toContain('Invite project manager');
     expect(api.listReviewProjectOptions).toHaveBeenCalledWith(session, REVIEW);
+  });
+
+  it('PG3 the review page shows moderation, acknowledgement and the frozen record by state', async () => {
+    const managerPart: PerformanceReviewPartDto = {
+      ...selfPart,
+      id: '00000000-0000-4000-8000-0000000000f2',
+      partKind: 'manager',
+      author: MGR_REF,
+    };
+    const released: PerformanceReviewDto = {
+      ...review,
+      status: 'released',
+      cycleStatus: 'released',
+      parts: [selfPart, managerPart],
+      managerRating: '4.00',
+      finalRating: '3.50',
+      moderationNote: null,
+      releasedAt: AT,
+    };
+    api.getPerformanceReview.mockResolvedValue(released);
+    people.loadPeopleViewer.mockResolvedValue(viewer(EMP));
+    const employeeText = visible(await render());
+    expect(employeeText).toContain('Acknowledge');
+    expect(employeeText).toContain('Final rating');
+
+    api.getPerformanceReview.mockResolvedValue({ ...released, status: 'moderated' });
+    people.loadPeopleViewer.mockResolvedValue(viewer(null, true));
+    const hrText = visible(await render());
+    expect(hrText).toContain('Moderation');
+    expect(hrText).toContain('Release');
+
+    api.getPerformanceReview.mockResolvedValue({
+      ...released,
+      status: 'finalised',
+      finalisedAt: AT,
+      contentSha256: 'a'.repeat(64),
+    });
+    people.loadPeopleViewer.mockResolvedValue(viewer(MGR, true));
+    const finalText = visible(await render());
+    expect(finalText).toContain('Final');
+    expect(finalText).toContain('Content fingerprint (SHA-256)');
+    expect(finalText).toContain('Add addendum');
+    const finalHtml = await render();
+    const buttons = [...finalHtml.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map((match) =>
+      visible(match[1] ?? ''),
+    );
+    expect(buttons).not.toContain('Release');
+    expect(buttons).not.toContain('Finalise');
+    expect(buttons).not.toContain('Moderate');
   });
 });

@@ -227,6 +227,13 @@ describe('performance cycles', () => {
     const e1 = reviews.find((r) => r.employeeId === w.e1.employeeId);
     expect(e1).toMatchObject({ status: 'released' });
     expect(e1?.releasedAt).not.toBeNull();
+    expect(w.notify.notifyUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: w.e1.userId,
+        dedupeKey: `people.review.released:${e1?.id}`,
+      }),
+    );
     expect(reviews.filter((r) => r.employeeId !== w.e1.employeeId).map((r) => r.status)).toEqual([
       'not_started',
       'not_started',

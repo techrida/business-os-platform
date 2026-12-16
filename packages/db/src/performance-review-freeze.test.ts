@@ -263,12 +263,10 @@ describe('performance review finalise guards (0460)', () => {
         ORDER BY p.proname`,
       [expected.map((row) => row.functionName)],
     );
-    expect(functions.rows.map((row) => row.name)).toEqual(
-      expected.map((row) => row.functionName),
+    expect(functions.rows.map((row) => row.name)).toEqual(expected.map((row) => row.functionName));
+    expect(functions.rows.every((row) => !row.privileges.some((acl) => acl.startsWith('=X')))).toBe(
+      true,
     );
-    expect(
-      functions.rows.every((row) => !row.privileges.some((acl) => acl.startsWith('=X'))),
-    ).toBe(true);
   });
 
   it('D2 a finalised review refuses every change', async () => {
@@ -299,12 +297,7 @@ describe('performance review finalise guards (0460)', () => {
         `INSERT INTO app.performance_review_parts
            (tenant_id, organization_id, review_id, part_kind, author_employee_id)
          VALUES ($1, $2, $3, 'manager', $4)`,
-        [
-          world.scope.tenantId,
-          world.scope.organizationId,
-          world.reviewId,
-          world.otherEmployeeId,
-        ],
+        [world.scope.tenantId, world.scope.organizationId, world.reviewId, world.otherEmployeeId],
       ),
     );
 

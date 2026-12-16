@@ -109,26 +109,29 @@ function expectBadRequest(answers: ReviewAnswers, message: string): void {
 }
 
 describe('performance review moderation rules', () => {
-  it.each(MOVE_CASES)('R2 $move follows the status table', ({ move, reviewStatuses, cycleStatuses }) => {
-    expect(MODERATION_PHASES).toEqual(['moderation', 'released']);
-    for (const reviewStatus of reviewStatuses) {
-      for (const cycleStatus of cycleStatuses) {
-        expect(moveAllowed(move, reviewStatus, cycleStatus)).toBe(true);
+  it.each(MOVE_CASES)(
+    'R2 $move follows the status table',
+    ({ move, reviewStatuses, cycleStatuses }) => {
+      expect(MODERATION_PHASES).toEqual(['moderation', 'released']);
+      for (const reviewStatus of reviewStatuses) {
+        for (const cycleStatus of cycleStatuses) {
+          expect(moveAllowed(move, reviewStatus, cycleStatus)).toBe(true);
+        }
       }
-    }
 
-    const invalidReviewStatus = PERFORMANCE_REVIEW_STATUSES.find(
-      (status) => !reviewStatuses.includes(status),
-    );
-    const representativeCycle = cycleStatuses[0];
-    if (invalidReviewStatus === undefined || representativeCycle === undefined) {
-      throw new Error(`invalid test row for ${move}`);
-    }
-    expect(moveAllowed(move, invalidReviewStatus, representativeCycle)).toBe(false);
-    if (move === 'moderate' || move === 'release') {
-      expect(moveAllowed(move, reviewStatuses[0]!, 'manager_review')).toBe(false);
-    }
-  });
+      const invalidReviewStatus = PERFORMANCE_REVIEW_STATUSES.find(
+        (status) => !reviewStatuses.includes(status),
+      );
+      const representativeCycle = cycleStatuses[0];
+      if (invalidReviewStatus === undefined || representativeCycle === undefined) {
+        throw new Error(`invalid test row for ${move}`);
+      }
+      expect(moveAllowed(move, invalidReviewStatus, representativeCycle)).toBe(false);
+      if (move === 'moderate' || move === 'release') {
+        expect(moveAllowed(move, reviewStatuses[0]!, 'manager_review')).toBe(false);
+      }
+    },
+  );
 
   it('R2 rejects malformed addendum answers with a 400 and the specified message', () => {
     expectBadRequest(

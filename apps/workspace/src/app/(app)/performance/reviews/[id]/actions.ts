@@ -5,8 +5,13 @@ import { revalidatePath } from 'next/cache';
 
 import {
   getPerformanceReview,
+  acknowledgeReview,
+  addReviewAddendum,
+  finaliseReview,
   inviteProjectManager,
+  moderateReview,
   putReviewGoals,
+  releaseReview,
   saveReviewPart,
   submitReviewPart,
 } from '@/lib/api-performance';
@@ -156,4 +161,111 @@ export async function invitePmAction(
   }
   revalidatePath(`/performance/reviews/${reviewId}`);
   return { errors: {}, saved: 'Invitation sent.', count };
+}
+
+export async function moderateAction(
+  prev: ReviewFormState,
+  form: FormData,
+): Promise<ReviewFormState> {
+  const reviewId = text(form, 'reviewId');
+  const session = await requireStaffSession(`/performance/reviews/${reviewId}`);
+  const count = prev.count + 1;
+  const raw = text(form, 'finalRating').trim();
+  const finalRating = raw === '' ? null : Number(raw);
+  if (finalRating !== null && Number.isNaN(finalRating))
+    return { errors: { finalRating: 'Enter a number.' }, count };
+  const note = text(form, 'moderationNote').trim();
+  try {
+    await moderateReview(session, reviewId, {
+      expectedVersion: Number(text(form, 'expectedVersion')),
+      finalRating,
+      moderationNote: note || null,
+    });
+  } catch (err) {
+    return { errors: {}, error: reviewFailure(err), count };
+  }
+  revalidatePath(`/performance/reviews/${reviewId}`);
+  revalidatePath('/performance');
+  return { errors: {}, saved: 'Moderated.', count };
+}
+
+export async function releaseAction(
+  prev: ReviewFormState,
+  form: FormData,
+): Promise<ReviewFormState> {
+  const reviewId = text(form, 'reviewId');
+  const session = await requireStaffSession(`/performance/reviews/${reviewId}`);
+  const count = prev.count + 1;
+  try {
+    await releaseReview(session, reviewId, {
+      expectedVersion: Number(text(form, 'expectedVersion')),
+    });
+  } catch (err) {
+    return { errors: {}, error: reviewFailure(err), count };
+  }
+  revalidatePath(`/performance/reviews/${reviewId}`);
+  revalidatePath('/performance');
+  return { errors: {}, saved: 'Released.', count };
+}
+
+export async function acknowledgeAction(
+  prev: ReviewFormState,
+  form: FormData,
+): Promise<ReviewFormState> {
+  const reviewId = text(form, 'reviewId');
+  const session = await requireStaffSession(`/performance/reviews/${reviewId}`);
+  const count = prev.count + 1;
+  const comment = text(form, 'comment').trim();
+  try {
+    await acknowledgeReview(session, reviewId, {
+      expectedVersion: Number(text(form, 'expectedVersion')),
+      comment: comment || null,
+      disagrees: form.get('disagrees') !== null,
+    });
+  } catch (err) {
+    return { errors: {}, error: reviewFailure(err), count };
+  }
+  revalidatePath(`/performance/reviews/${reviewId}`);
+  revalidatePath('/performance');
+  return { errors: {}, saved: 'Acknowledged.', count };
+}
+
+export async function finaliseAction(
+  prev: ReviewFormState,
+  form: FormData,
+): Promise<ReviewFormState> {
+  const reviewId = text(form, 'reviewId');
+  const session = await requireStaffSession(`/performance/reviews/${reviewId}`);
+  const count = prev.count + 1;
+  const reason = text(form, 'reason').trim();
+  try {
+    await finaliseReview(session, reviewId, {
+      expectedVersion: Number(text(form, 'expectedVersion')),
+      ...(reason ? { reason } : {}),
+    });
+  } catch (err) {
+    return { errors: {}, error: reviewFailure(err), count };
+  }
+  revalidatePath(`/performance/reviews/${reviewId}`);
+  revalidatePath('/performance');
+  return { errors: {}, saved: 'Finalised.', count };
+}
+
+export async function addendumAction(
+  prev: ReviewFormState,
+  form: FormData,
+): Promise<ReviewFormState> {
+  const reviewId = text(form, 'reviewId');
+  const session = await requireStaffSession(`/performance/reviews/${reviewId}`);
+  const count = prev.count + 1;
+  const note = text(form, 'note').trim();
+  if (!note) return { errors: { note: 'Write a note.' }, count };
+  try {
+    await addReviewAddendum(session, reviewId, { answers: {}, note });
+  } catch (err) {
+    return { errors: {}, error: reviewFailure(err), count };
+  }
+  revalidatePath(`/performance/reviews/${reviewId}`);
+  revalidatePath('/performance');
+  return { errors: {}, saved: 'Addendum added.', count };
 }

@@ -7,9 +7,14 @@ import { GoalsEditor } from '@/components/people/performance/goals-editor';
 import { InvitePmDialog } from '@/components/people/performance/invite-pm-dialog';
 import { reviewActionsFor } from '@/components/people/performance/review-actions';
 import { ReviewPartForm } from '@/components/people/performance/review-part-form';
+import { AddendumView } from '@/components/people/performance/addendum-view';
+import { AcknowledgeForm } from '@/components/people/performance/acknowledge-form';
+import { moderationActionsFor } from '@/components/people/performance/moderation-actions';
+import { ModerationPanel } from '@/components/people/performance/moderation-panel';
+import { ReleasePanel } from '@/components/people/performance/release-panel';
 import styles from '@/components/people/performance/review.module.css';
 import { Badge } from '@/components/ui/badge';
-import { Panel } from '@/components/ui/panel';
+import { FactList, Panel } from '@/components/ui/panel';
 import { ApiError } from '@/lib/api';
 import { getPerformanceReview, listReviewProjectOptions } from '@/lib/api-performance';
 import { requireStaffSession } from '@/lib/bff';
@@ -36,6 +41,7 @@ export default async function PerformanceReviewPage({
   const readsAll = viewer.grants.get('performance.read') === 'all';
   const canManage = viewer.grants.has('performance.manage');
   const actions = reviewActionsFor(review, viewer.employeeId, canManage, readsAll);
+  const moderation = moderationActionsFor(review, viewer.employeeId, canManage);
   const options = actions.canInvite ? await listReviewProjectOptions(session, id) : [];
 
   const activeHref = from === 'team' ? '/performance/team' : '/performance';
@@ -122,13 +128,7 @@ export default async function PerformanceReviewPage({
         ))}
         {addendumParts.map((part) => (
           <Panel key={part.id} title="Addendum">
-            <ReviewPartForm
-              reviewId={id}
-              kind={part.partKind}
-              spec={review.spec}
-              part={part}
-              editable={false}
-            />
+            <AddendumView part={part} spec={review.spec} />
           </Panel>
         ))}
         {showGoals ? (
@@ -141,6 +141,41 @@ export default async function PerformanceReviewPage({
               role={actions.goalsRole}
               ratingScale={review.spec.ratingScale}
             />
+          </Panel>
+        ) : null}
+        {canManage && review.managerRating !== undefined ? (
+          <Panel title="Moderation" id="moderation">
+            <ModerationPanel
+              reviewId={id}
+              reviewVersion={review.version}
+              managerRating={review.managerRating ?? null}
+              finalRating={review.finalRating ?? null}
+              moderationNote={review.moderationNote}
+              editable={moderation.moderate}
+            />
+          </Panel>
+        ) : null}
+        {viewerIsEmployee && review.finalRating !== undefined ? (
+          <Panel title="Final rating">
+            <FactList
+              facts={[
+                { key: 'final-rating', label: 'Final rating', value: review.finalRating ?? '-' },
+              ]}
+            />
+          </Panel>
+        ) : null}
+        {moderation.release ||
+        moderation.finalise ||
+        moderation.addendum ||
+        review.releasedAt ||
+        review.finalisedAt ? (
+          <Panel title="Release and acknowledgement" id="release">
+            <ReleasePanel review={review} actions={moderation} />
+          </Panel>
+        ) : null}
+        {moderation.acknowledge ? (
+          <Panel title="Acknowledge">
+            <AcknowledgeForm reviewId={id} reviewVersion={review.version} />
           </Panel>
         ) : null}
       </div>

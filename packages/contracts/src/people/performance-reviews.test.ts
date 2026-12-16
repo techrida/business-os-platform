@@ -75,8 +75,9 @@ describe('performance-reviews contracts', () => {
     );
     expect(AddReviewAddendumBodySchema.safeParse({ answers: {} }).success).toBe(false);
 
-    expect(AcknowledgeReviewBodySchema.safeParse({ expectedVersion: 2, disagrees: true }).success)
-      .toBe(true);
+    expect(
+      AcknowledgeReviewBodySchema.safeParse({ expectedVersion: 2, disagrees: true }).success,
+    ).toBe(true);
     expect(ModerateReviewBodySchema.safeParse({ expectedVersion: 1 }).success).toBe(true);
     expect(ADDENDUM_NOTE_KEY).toBe('_note');
   });

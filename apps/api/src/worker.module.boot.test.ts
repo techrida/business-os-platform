@@ -79,6 +79,8 @@ import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-logi
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
 import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
+import { PerformanceReviewsRetentionHandler } from './modules/performance/moderation/performance.retention';
+import { RetentionService } from './modules/people-retention/retention.service';
 import { LeaveCoreModule } from './modules/leave/leave.core.module';
 import { PAYROLL_RUN_STATUS_PORT } from './modules/payroll-inputs/payroll-run-status.port';
 import { PayrollInputsPort } from './modules/payroll-inputs/payroll-inputs.port';
@@ -501,9 +503,15 @@ describe('WorkerModule boot (DI graph)', () => {
   });
 
   it('the worker loads PerformanceCoreModule, not the performance routes', () => {
-    expect(moduleRef.get(PerformanceCoreModule, { strict: false })).toBeInstanceOf(
-      PerformanceCoreModule,
-    );
+    const core = moduleRef.get(PerformanceCoreModule, { strict: false });
+    expect(core).toBeInstanceOf(PerformanceCoreModule);
+    core.onModuleInit();
+    const handlers = moduleRef
+      .get(RetentionService, { strict: false })
+      .handlersFor('performance_reviews');
+    expect(handlers).toHaveLength(1);
+    expect(handlers[0]).toBeInstanceOf(PerformanceReviewsRetentionHandler);
+    expect(handlers[0]?.key).toBe('performance.reviews');
     expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
   });
 
