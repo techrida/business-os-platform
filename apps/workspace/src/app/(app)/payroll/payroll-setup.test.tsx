@@ -266,11 +266,15 @@ describe('payroll setup pages (F28)', () => {
     expect(html).toContain('Components');
     expect(html).toContain('Tables');
     expect(html).toMatch(/aria-current="page"[^>]*>Components</);
-    expect(
-      renderToStaticMarkup(
-        <SetupTabs active="components" can={(p) => p === 'payroll.salary.read'} />,
-      ),
-    ).toBe('');
+    const salaryHtml = renderToStaticMarkup(
+      <SetupTabs active="components" can={(p) => p === 'payroll.salary.read'} />,
+    );
+    expect(salaryHtml).toContain('href="/payroll/structures"');
+    expect(salaryHtml).toContain('href="/payroll/employees"');
+    expect(salaryHtml).toContain('Structures');
+    expect(salaryHtml).toContain('Employees');
+    expect(salaryHtml).not.toContain('href="/payroll/components"');
+    expect(renderToStaticMarkup(<SetupTabs active="components" can={() => false} />)).toBe('');
   });
 
   it('W5 turns API errors into field messages', () => {
