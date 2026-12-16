@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import type { Permission } from '@bos/contracts';
 
 import { isGuid } from '@/components/p2/customers/format';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
+import { RecordHistoryLink } from '@/components/ui/record-history-link';
 import { getPayoutBatch } from '@/lib/api-payout-batches';
 import { getPayout, type PayoutDetail as PayoutDetailDto } from '@/lib/api-payouts';
 import { requireStaffSession } from '@/lib/bff';
@@ -66,6 +68,7 @@ export default async function PayoutPage({ params }: { params: Promise<{ id: str
   const title = payout.number ?? 'Recorded payment';
   const status = PAYOUT_STATUS[payout.status];
   const numberSystems = await numberSystemsRead;
+  const can = (permission: string) => hasGrant(grants, permission as Permission);
   return (
     <Page>
       <Breadcrumb
@@ -92,6 +95,7 @@ export default async function PayoutPage({ params }: { params: Promise<{ id: str
           />
         }
       />
+      <RecordHistoryLink entityType="payouts" entityId={payout.id} can={can} />
       <PayoutDetail payout={payout} numberSystems={numberSystems} />
       {payout.status === 'confirmed' &&
       payout.lines.length === 1 &&
