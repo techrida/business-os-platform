@@ -347,3 +347,18 @@ describe('attendance exceptions W3', () => {
     expect(nextRows[0]).toMatchObject({ kind: 'missing_checkout', workDate: NEXT_MONTH_DAY });
   });
 });
+
+describe('attendance exceptions W4', () => {
+  it('W4 another entity sees only its own attendance row', async () => {
+    service = new AttendanceExceptionsService(world.db, world.caller(world.userA2));
+
+    const rows = await service.list({ period: PERIOD });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'missing_checkout',
+      employee: { id: employeeA2Id },
+      workDate: DAY_1,
+    });
+  });
+});
