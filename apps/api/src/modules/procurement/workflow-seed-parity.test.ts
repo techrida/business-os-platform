@@ -32,6 +32,7 @@ import {
   PROJECT_BUDGET_WORKFLOW_SPEC as SEEDED_PROJECT_BUDGET_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC as SEEDED_PROJECT_CANCELLATION_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC as SEEDED_PURCHASE_REQUEST_SPEC,
+  STOCK_ADJUSTMENT_WORKFLOW_SPEC as SEEDED_STOCK_ADJUSTMENT_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC as SEEDED_TIMESHEET_ENTRY_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC as SEEDED_UAT_WAIVER_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC as SEEDED_VENDOR_BILL_SPEC,
@@ -60,6 +61,8 @@ import {
   PAYMENT_REQUEST_DOCUMENT_TYPE,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
 } from '../payables/payment-requests/payment-request.rules';
+import { STOCK_ADJUSTMENT_DOCUMENT_TYPE } from '@bos/contracts';
+import { STOCK_ADJUSTMENT_WORKFLOW_SPEC } from '../inventory/adjustments/stock-adjustment.rules';
 import {
   EMERGENCY_REVIEW_DOCUMENT_TYPE,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
@@ -161,6 +164,16 @@ describe('seed workflow parity', () => {
     expect(SEEDED_EMERGENCY_REVIEW_SPEC).toStrictEqual(EMERGENCY_REVIEW_WORKFLOW_SPEC);
     expect(WorkflowSpecSchema.parse(SEEDED_EMERGENCY_REVIEW_SPEC).documentType).toBe(
       EMERGENCY_REVIEW_DOCUMENT_TYPE,
+    );
+  });
+
+  it('seeds stock_adjustment with exactly the spec the API publishes', () => {
+    expect(SEEDED_STOCK_ADJUSTMENT_SPEC).toStrictEqual(STOCK_ADJUSTMENT_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_STOCK_ADJUSTMENT_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(STOCK_ADJUSTMENT_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_STOCK_ADJUSTMENT_SPEC).documentType).toBe(
+      STOCK_ADJUSTMENT_DOCUMENT_TYPE,
     );
   });
 

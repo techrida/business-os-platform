@@ -31,7 +31,7 @@ export const SUPPLY_NAV: readonly NavEntry[] = [
     label: 'Stock tasks',
     href: '/inventory/adjustments',
     icon: 'list-checks',
-    phase: 'later',
+    phase: 'P7',
     group: 'inventory',
     order: 40,
   },
@@ -98,7 +98,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/adjustments',
     order: 10,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.stock-tasks.counts',
@@ -213,4 +213,6 @@ export const SUPPLY_QUICK_ACTIONS: readonly QuickActionEntry[] = [
     order: 310,
   },
 ];
-export const SUPPLY_INBOX_TYPES: readonly InboxTypeEntry[] = [];
+export const SUPPLY_INBOX_TYPES: readonly InboxTypeEntry[] = [
+  { documentType: 'stock_adjustment', label: 'Stock adjustment', chip: 'Stock' },
+];
