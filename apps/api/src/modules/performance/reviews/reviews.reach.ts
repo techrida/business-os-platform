@@ -9,17 +9,32 @@ export type ReviewListView = 'mine' | 'team' | 'feedback';
  * pm_feedback part). `me` null reaches nothing. Tenant and entity are filtered by the caller with `scoped`.
  */
 export function reviewReachWhere(
-  _me: string | null,
-  _directReportIds: readonly string[],
-  _views: readonly ReviewListView[],
+  me: string | null,
+  directReportIds: readonly string[],
+  views: readonly ReviewListView[],
 ): SQL {
-  void performanceReviewParts;
-  void performanceReviews;
-  void and;
-  void eq;
-  void exists;
-  void inArray;
-  void or;
-  void sql;
-  throw new Error('not implemented');
+  if (me === null || views.length === 0) return sql`false`;
+  const parts: SQL[] = views.map((view) => {
+    switch (view) {
+      case 'mine':
+        return eq(performanceReviews.employeeId, me);
+      case 'team':
+        return or(
+          eq(performanceReviews.managerEmployeeId, me),
+          directReportIds.length > 0
+            ? inArray(performanceReviews.employeeId, [...directReportIds])
+            : sql`false`,
+        )!;
+      case 'feedback':
+        return exists(
+          sql`(SELECT 1 FROM ${performanceReviewParts}
+               WHERE ${performanceReviewParts.tenantId} = ${performanceReviews.tenantId}
+                 AND ${performanceReviewParts.organizationId} = ${performanceReviews.organizationId}
+                 AND ${performanceReviewParts.reviewId} = ${performanceReviews.id}
+                 AND ${performanceReviewParts.partKind} = 'pm_feedback'
+                 AND ${performanceReviewParts.authorEmployeeId} = ${me})`,
+        );
+    }
+  });
+  return parts.length === 1 ? parts[0]! : or(...parts)!;
 }

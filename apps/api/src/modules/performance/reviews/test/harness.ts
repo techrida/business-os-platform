@@ -125,7 +125,8 @@ export interface ReviewWorld {
 
 export async function createReviewWorld(): Promise<ReviewWorld> {
   const testDb = await createTestDatabase();
-  const { db, pool: appPool } = createDb(testDb.appUrl, { max: 6 });
+  const { db: rawDb, pool: appPool } = createDb(testDb.appUrl, { max: 6 });
+  const db = rawDb as unknown as Db;
   const { pool: ownerPool } = createDb(testDb.ownerUrl, { max: 2 });
   const tenant = await createTenantWithEntity(appPool);
   const scopeA: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
