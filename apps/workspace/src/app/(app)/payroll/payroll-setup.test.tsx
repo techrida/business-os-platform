@@ -1,12 +1,19 @@
 // Unit tests of the payroll setup pages, tabs, failure mapping and name/value lines (P7 F28; tests W1 to W6).
 // Run with: pnpm --filter @bos/workspace exec vitest run 'src/app/(app)/payroll'
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PayrollComponentDto, PayrollTableDto } from '@bos/contracts';
 
 import { ApiError } from '@/lib/api';
+
+import { SetupTabs } from './_components/setup-tabs';
+import { ComponentTable } from './components/_components/component-table';
+import ComponentsPage from './components/page';
+import { payrollFailure } from './_lib/failure';
+import { parseNameValueLines } from './_lib/params';
+import { PayrollTableList } from './tables/_components/payroll-table-list';
 
 vi.mock('server-only', () => ({}));
 
@@ -92,51 +99,6 @@ vi.mock('@/components/p2/quotations/action-dialog', () => ({
   PendingLine: () => null,
   useFocusOnProblem: () => undefined,
 }));
-
-interface PageModule {
-  default: () => Promise<ReactElement>;
-}
-interface ComponentTableModule {
-  ComponentTable: (props: {
-    components: PayrollComponentDto[];
-    writer: boolean;
-    can: (permission: string) => boolean;
-  }) => ReactElement;
-}
-interface SetupTabsModule {
-  SetupTabs: (props: {
-    active: 'components' | 'tables' | 'structures' | 'employees';
-    can: (permission: string) => boolean;
-  }) => ReactElement | null;
-}
-interface FailureModule {
-  payrollFailure: (error: unknown) => {
-    status: string;
-    message?: string;
-    fields?: Record<string, string>;
-  };
-}
-interface ParamsModule {
-  parseNameValueLines: (
-    text: string,
-  ) => { ok: true; value: Record<string, string> } | { ok: false; line: number };
-}
-interface TableListModule {
-  PayrollTableList: (props: {
-    tables: PayrollTableDto[];
-    writer: boolean;
-    can: (permission: string) => boolean;
-  }) => ReactElement;
-}
-
-const { default: ComponentsPage } = (await import('./components/page')) as unknown as PageModule;
-const { ComponentTable } =
-  (await import('./components/_components/component-table')) as unknown as ComponentTableModule;
-const { SetupTabs } = (await import('./_components/setup-tabs')) as unknown as SetupTabsModule;
-const { payrollFailure } = (await import('./_lib/failure')) as unknown as FailureModule;
-const { parseNameValueLines } = (await import('./_lib/params')) as unknown as ParamsModule;
-const { PayrollTableList } =
-  (await import('./tables/_components/payroll-table-list')) as unknown as TableListModule;
 
 const ID1 = '11111111-1111-4111-8111-111111111111';
 const ID2 = '22222222-2222-4222-8222-222222222222';
