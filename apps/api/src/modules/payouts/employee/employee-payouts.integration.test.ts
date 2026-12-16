@@ -23,7 +23,6 @@ import { and, count, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from '../../../platform/audit/audit.service';
 import { peopleEventsVisibleTo } from '../../../platform/audit/people-redaction';
 import type { AuthzService } from '../../../platform/authz/authz.service';
 import { can } from '../../../platform/authz/can';
@@ -45,12 +44,10 @@ import {
   setUp,
   type ExpenseApprovalHarness,
 } from '../../expenses/test/approval-harness';
-import { ExpensePayoutPort } from '../../expenses/handoffs/expense-payout.port';
 import { LedgerService } from '../../ledger/ledger.service';
 import { PayoutReadService } from '../payout-read.service';
 import { PayoutsService } from '../payouts.service';
 import { EmployeePayeeHandler } from './employee-payee.handler';
-import { EmployeePayoutsCaller } from './employee-payouts.caller';
 import { EmployeePayoutsService } from './employee-payouts.service';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
@@ -139,7 +136,7 @@ function employeePayoutServicesAs(userId: string, role: RoleKey, principalOverri
     {} as never,
     {} as never,
     {} as never,
-    authz as AuthzService,
+    authz,
     h.audit,
   );
   const payoutRead = new PayoutReadService(db);
@@ -147,8 +144,8 @@ function employeePayoutServicesAs(userId: string, role: RoleKey, principalOverri
   const payoutsService = new PayoutsService(
     db,
     h.audit,
-    authz as AuthzService,
-    caller as never,
+    authz as unknown as AuthzService,
+    caller,
     documentsService,
     new EventsService(),
     ledger,
@@ -163,11 +160,11 @@ function employeePayoutServicesAs(userId: string, role: RoleKey, principalOverri
   return {
     employeePayouts: new EmployeePayoutsService(
       db,
-      caller as unknown as EmployeePayoutsCaller,
+      caller,
       h.audit,
       documentsService,
       notify,
-      h.payout as ExpensePayoutPort,
+      h.payout,
       employeeBankAccounts,
       payoutsService,
       payoutRead,
@@ -534,7 +531,11 @@ const postingEventsFor = (sourceId: string) =>
 describe('EmployeePayoutsService confirm, reverse and pay again', () => {
   it('I4 a second person confirms; People claim shows paid and one posting event is written', async () => {
     const { claim, handoff } = await approvedClaimHandoff();
-    const recorder = employeePayoutServicesAs(h.U.accountant, 'accountant');
+    const recorderPrincipal = principalWithGrants(h.U.accountant, 'accountant', [
+      ['payables.payout.confirm', 'all'],
+      ['expense.read', 'all'],
+    ]);
+    const recorder = employeePayoutServicesAs(h.U.accountant, 'accountant', recorderPrincipal);
     const recorded = await recorder.employeePayouts.record(
       bodyFor([handoff.id], {
         bankReference: 'TRX-I4',
