@@ -38,6 +38,8 @@ const READY_TABS = new Set<string>([
   'finance.payments.employee',
   'finance.payroll.setup',
   'finance.payroll.runs',
+  'finance.payroll.payslips',
+  'finance.my-record.payslips',
 ]);
 
 describe('Finance registry rows (F00)', () => {

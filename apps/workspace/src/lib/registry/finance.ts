@@ -247,7 +247,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll/payslips',
     order: 30,
     permission: ['payroll.payslip.publish', 'payroll.run.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.setup',
@@ -274,7 +274,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me/payslips',
     order: 20,
     permission: 'payroll.payslip.read',
-    ready: false,
+    ready: true,
   },
 ];
 
