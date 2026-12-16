@@ -20,7 +20,10 @@ export const VENDOR_RETURN_TRANSITIONS: Readonly<
   settled: [],
   cancelled: [],
 };
-export function canTransitionVendorReturn(from: VendorReturnStatus, to: VendorReturnStatus): boolean {
+export function canTransitionVendorReturn(
+  from: VendorReturnStatus,
+  to: VendorReturnStatus,
+): boolean {
   return VENDOR_RETURN_TRANSITIONS[from].includes(to);
 }
 

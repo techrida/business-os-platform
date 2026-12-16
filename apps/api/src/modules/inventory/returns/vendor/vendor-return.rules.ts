@@ -22,9 +22,7 @@ export function vendorLineValue(input: VendorLineValueInput): string | null {
     return new Dec(input.poolValueNpr).toFixed(2);
   }
   const receiptQuantity = new Dec(input.receiptQuantity);
-  const pro = roundMoney(
-    new Dec(input.receiptValueNpr).times(quantity).div(receiptQuantity),
-  );
+  const pro = roundMoney(new Dec(input.receiptValueNpr).times(quantity).div(receiptQuantity));
   return Dec.min(pro, new Dec(input.poolValueNpr)).toFixed(2);
 }
 

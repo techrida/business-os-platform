@@ -178,7 +178,11 @@ export class VendorReturnsService {
         }
         for (const [receiptLineId, quantity] of wanted) {
           const fact = facts.get(receiptLineId)!;
-          if (quantity.plus(new Dec(taken.get(receiptLineId) ?? '0')).greaterThan(new Dec(fact.quantity))) {
+          if (
+            quantity
+              .plus(new Dec(taken.get(receiptLineId) ?? '0'))
+              .greaterThan(new Dec(fact.quantity))
+          ) {
             throw overReturn();
           }
         }
@@ -205,9 +209,7 @@ export class VendorReturnsService {
                 eq(stockReturns.id, stockReturnLines.stockReturnId),
               ),
             )
-            .where(
-              s.where(stockReturnLines, eq(stockReturnLines.id, body.sourceReturnLineId)),
-            );
+            .where(s.where(stockReturnLines, eq(stockReturnLines.id, body.sourceReturnLineId)));
           if (!sourceLine) throw notFound('Return line');
           if (
             sourceLine.kind !== 'customer' ||
@@ -231,10 +233,7 @@ export class VendorReturnsService {
             .select({ serialId: stockReturnSerials.serialId })
             .from(stockReturnSerials)
             .where(
-              s.where(
-                stockReturnSerials,
-                eq(stockReturnSerials.stockReturnLineId, sourceLine.id),
-              ),
+              s.where(stockReturnSerials, eq(stockReturnSerials.stockReturnLineId, sourceLine.id)),
             );
           const expectedSerials = new Set(sourceSerialRows.map((r) => r.serialId));
           let matches = body.lines.length === 1;
@@ -510,10 +509,7 @@ export class VendorReturnsService {
         );
         const valueByLine = new Map<string, string>();
         for (const movement of posted) {
-          valueByLine.set(
-            movement.sourceLineId,
-            new Dec(movement.valueNpr).abs().toFixed(2),
-          );
+          valueByLine.set(movement.sourceLineId, new Dec(movement.valueNpr).abs().toFixed(2));
         }
 
         const poLineIds = [
@@ -675,89 +671,82 @@ export class VendorReturnsService {
   }
 
   settle(id: string, body: SettleVendorReturnBody, key: string): Promise<StockReturnView> {
-    return this.command(
-      'inventory.return.settle',
-      key,
-      id,
-      body,
-      200,
-      async (tx, scope, actor) => {
-        const s = scoped(scope);
-        const row = await this.lockReturn(tx, scope, id, body.expectedVersion);
-        if (row.kind !== 'vendor' || row.status !== 'dispatched') {
-          throw invalidTransition('This return cannot be settled now.');
-        }
+    return this.command('inventory.return.settle', key, id, body, 200, async (tx, scope, actor) => {
+      const s = scoped(scope);
+      const row = await this.lockReturn(tx, scope, id, body.expectedVersion);
+      if (row.kind !== 'vendor' || row.status !== 'dispatched') {
+        throw invalidTransition('This return cannot be settled now.');
+      }
 
-        if (body.creditDocumentId !== undefined) {
-          const [credit] = await tx
-            .select({
-              id: vendorBills.id,
-              kind: vendorBills.kind,
-              vendorId: vendorBills.vendorId,
-              status: vendorBills.status,
-            })
-            .from(vendorBills)
-            .where(s.where(vendorBills, eq(vendorBills.id, body.creditDocumentId)));
-          if (!credit) throw notFound('Credit note');
-          if (
-            credit.kind !== 'vendor_credit_note' ||
-            credit.vendorId !== row.partyId ||
-            ['voided', 'rejected', 'discarded'].includes(credit.status)
-          ) {
-            throw badRequest(
-              'Choose a credit note of this vendor that is not voided, rejected or discarded.',
-            );
-          }
+      if (body.creditDocumentId !== undefined) {
+        const [credit] = await tx
+          .select({
+            id: vendorBills.id,
+            kind: vendorBills.kind,
+            vendorId: vendorBills.vendorId,
+            status: vendorBills.status,
+          })
+          .from(vendorBills)
+          .where(s.where(vendorBills, eq(vendorBills.id, body.creditDocumentId)));
+        if (!credit) throw notFound('Credit note');
+        if (
+          credit.kind !== 'vendor_credit_note' ||
+          credit.vendorId !== row.partyId ||
+          ['voided', 'rejected', 'discarded'].includes(credit.status)
+        ) {
+          throw badRequest(
+            'Choose a credit note of this vendor that is not voided, rejected or discarded.',
+          );
         }
+      }
 
-        if (body.replacementReceiptId !== undefined) {
-          const [replacement] = await tx
-            .select({
-              id: receipts.id,
-              purchaseOrderId: receipts.purchaseOrderId,
-              kind: receipts.kind,
-              status: receipts.status,
-              reversesReceiptId: receipts.reversesReceiptId,
-              receivedAt: receipts.receivedAt,
-            })
-            .from(receipts)
-            .where(s.where(receipts, eq(receipts.id, body.replacementReceiptId)));
-          if (!replacement) throw notFound('Replacement receipt');
-          if (
-            replacement.purchaseOrderId !== row.purchaseOrderId ||
-            replacement.kind !== 'goods' ||
-            replacement.status !== 'confirmed' ||
-            replacement.reversesReceiptId !== null ||
-            row.dispatchedOn === null ||
-            replacement.receivedAt < row.dispatchedOn
-          ) {
-            throw badRequest(
-              'Choose a confirmed goods receipt of this order received on or after the dispatch date.',
-            );
-          }
+      if (body.replacementReceiptId !== undefined) {
+        const [replacement] = await tx
+          .select({
+            id: receipts.id,
+            purchaseOrderId: receipts.purchaseOrderId,
+            kind: receipts.kind,
+            status: receipts.status,
+            reversesReceiptId: receipts.reversesReceiptId,
+            receivedAt: receipts.receivedAt,
+          })
+          .from(receipts)
+          .where(s.where(receipts, eq(receipts.id, body.replacementReceiptId)));
+        if (!replacement) throw notFound('Replacement receipt');
+        if (
+          replacement.purchaseOrderId !== row.purchaseOrderId ||
+          replacement.kind !== 'goods' ||
+          replacement.status !== 'confirmed' ||
+          replacement.reversesReceiptId !== null ||
+          row.dispatchedOn === null ||
+          replacement.receivedAt < row.dispatchedOn
+        ) {
+          throw badRequest(
+            'Choose a confirmed goods receipt of this order received on or after the dispatch date.',
+          );
         }
+      }
 
-        const now = this.clock();
-        await this.bump(tx, scope, id, {
-          status: 'settled',
-          settledAt: now,
-          settledBy: actor.id,
+      const now = this.clock();
+      await this.bump(tx, scope, id, {
+        status: 'settled',
+        settledAt: now,
+        settledBy: actor.id,
+        creditDocumentId: body.creditDocumentId ?? null,
+        replacementReceiptId: body.replacementReceiptId ?? null,
+      });
+      await this.audit.record(tx, {
+        action: 'inventory.return.settled',
+        entityType: STOCK_RETURN_AUDIT_ENTITY,
+        entityId: id,
+        after: { status: 'settled' },
+        meta: {
           creditDocumentId: body.creditDocumentId ?? null,
           replacementReceiptId: body.replacementReceiptId ?? null,
-        });
-        await this.audit.record(tx, {
-          action: 'inventory.return.settled',
-          entityType: STOCK_RETURN_AUDIT_ENTITY,
-          entityId: id,
-          after: { status: 'settled' },
-          meta: {
-            creditDocumentId: body.creditDocumentId ?? null,
-            replacementReceiptId: body.replacementReceiptId ?? null,
-          },
-        });
-        return this.read.view(tx, scope, id, this.read.opts());
-      },
-    );
+        },
+      });
+      return this.read.view(tx, scope, id, this.read.opts());
+    });
   }
 
   // ------------------------------------------------------------------------------------------- helpers
@@ -869,9 +858,7 @@ export class VendorReturnsService {
       .groupBy(stockReturnLines.receiptLineId);
     return new Map(
       rows.flatMap((r) =>
-        r.receiptLineId === null || r.total === null
-          ? []
-          : [[r.receiptLineId, r.total] as const],
+        r.receiptLineId === null || r.total === null ? [] : [[r.receiptLineId, r.total] as const],
       ),
     );
   }

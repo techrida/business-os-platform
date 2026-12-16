@@ -57,9 +57,12 @@ describe('vendorLineValue', () => {
       },
       '433.33',
     ],
-  ])('vendorLineValue takes pro rata, caps at the pool and empties the pool: %s', (_name, input, expected) => {
-    expect(vendorLineValue(input)).toBe(expected);
-  });
+  ])(
+    'vendorLineValue takes pro rata, caps at the pool and empties the pool: %s',
+    (_name, input, expected) => {
+      expect(vendorLineValue(input)).toBe(expected);
+    },
+  );
 
   it('vendorReturnCan allows dispatch to a mover only and settle to a manager', () => {
     expect(vendorReturnCan({ status: 'draft' }, { manage: false, move: true })).toMatchObject({
@@ -76,9 +79,21 @@ describe('vendorLineValue', () => {
 });
 
 describe('splitBilled', () => {
-  it.each<[string, { valueNpr: string; quantity: string; openUnbilledQuantity: string }, string, string]>([
-    ['all unbilled', { valueNpr: '300.00', quantity: '3', openUnbilledQuantity: '3' }, '300.00', '0.00'],
-    ['none unbilled', { valueNpr: '300.00', quantity: '3', openUnbilledQuantity: '0' }, '0.00', '300.00'],
+  it.each<
+    [string, { valueNpr: string; quantity: string; openUnbilledQuantity: string }, string, string]
+  >([
+    [
+      'all unbilled',
+      { valueNpr: '300.00', quantity: '3', openUnbilledQuantity: '3' },
+      '300.00',
+      '0.00',
+    ],
+    [
+      'none unbilled',
+      { valueNpr: '300.00', quantity: '3', openUnbilledQuantity: '0' },
+      '0.00',
+      '300.00',
+    ],
     [
       'part unbilled',
       { valueNpr: '300.00', quantity: '3', openUnbilledQuantity: '1' },

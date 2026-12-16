@@ -23,16 +23,10 @@ export interface VendorReturnFormProps {
   cancelHref: string;
 }
 
-const placeValue = (place: {
-  locationId: string;
-  batchId: string | null;
-}) => `${place.locationId}|${place.batchId ?? ''}`;
+const placeValue = (place: { locationId: string; batchId: string | null }) =>
+  `${place.locationId}|${place.batchId ?? ''}`;
 
-const placeLabel = (place: {
-  locationCode: string;
-  batchNo: string | null;
-  available: string;
-}) =>
+const placeLabel = (place: { locationCode: string; batchNo: string | null; available: string }) =>
   `${place.locationCode}${place.batchNo ? ` · ${place.batchNo}` : ''} (${quantityText(place.available)})`;
 
 export function VendorReturnForm({
@@ -149,9 +143,7 @@ export function VendorReturnForm({
                 <Td>
                   {quantityText(line.receivedQuantity)} {line.unitCode}
                   {new Dec(line.onOpenReturns).greaterThan(0) ? (
-                    <span
-                      style={{ display: 'block', color: 'var(--text-muted, #667085)' }}
-                    >
+                    <span style={{ display: 'block', color: 'var(--text-muted, #667085)' }}>
                       {quantityText(line.onOpenReturns)} on other returns
                     </span>
                   ) : null}
@@ -273,7 +265,12 @@ export function VendorReturnForm({
         </tbody>
       </Table>
       <div className={styles.actions}>
-        <Button type="submit" variant="secondary" disabled={pending} aria-busy={pending || undefined}>
+        <Button
+          type="submit"
+          variant="secondary"
+          disabled={pending}
+          aria-busy={pending || undefined}
+        >
           {pending ? 'Saving…' : 'Save draft'}
         </Button>
         <LinkButton href={cancelHref} variant="secondary">

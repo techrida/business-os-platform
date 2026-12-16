@@ -166,11 +166,7 @@ export function VendorReturnActions({
       ) : null}
       {view.can.settle ? (
         <>
-          <Button
-            variant="secondary"
-            disabled={pending}
-            onClick={() => setSettleOpen(true)}
-          >
+          <Button variant="secondary" disabled={pending} onClick={() => setSettleOpen(true)}>
             Settle
           </Button>
           <SettleDialog

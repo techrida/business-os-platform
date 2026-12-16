@@ -159,7 +159,12 @@ export interface VendorReturnsFixture {
   createGoodsOrder(input: {
     cabUnitPrice: string;
     phnUnitPrice: string;
-  }): Promise<{ purchaseOrderId: string; purchaseOrderNumber: string; cabPoLineId: string; phnPoLineId: string }>;
+  }): Promise<{
+    purchaseOrderId: string;
+    purchaseOrderNumber: string;
+    cabPoLineId: string;
+    phnPoLineId: string;
+  }>;
   receiveGoods(input: ReceiveGoodsInput): Promise<ReceivedGoods>;
   approvedBill(input: ApprovedBillInput): Promise<string>;
   customerLineAwaitingVendor(phnSerial: string): Promise<{ returnId: string; lineId: string }>;
@@ -323,7 +328,10 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
     },
   };
 
-  const stock = new StockReceivingAdapter(ledger, new LedgerStockPostingAdapter(new LedgerService()));
+  const stock = new StockReceivingAdapter(
+    ledger,
+    new LedgerStockPostingAdapter(new LedgerService()),
+  );
   const receipts = new ReceiptsService(
     db,
     authz as unknown as AuthzService,
@@ -539,13 +547,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
       scopeA.organizationId,
       `INSERT INTO app.projects (id, tenant_id, organization_id, code, name, origin, type, project_manager_user_id, manual_reason)
        VALUES ($1, $2, $3, $4, 'S35 return project', 'manual', 'software', $5, 'S35 test fixture')`,
-      [
-        projectId,
-        scopeA.tenantId,
-        scopeA.organizationId,
-        `S35-P-${seq}`,
-        users.procurement,
-      ],
+      [projectId, scopeA.tenantId, scopeA.organizationId, `S35-P-${seq}`, users.procurement],
     );
     const [request] = await ownerRun<{ id: string }>(
       scopeA.organizationId,
@@ -901,9 +903,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
         {
           deliveryOrderId,
           reason: 'Returned to vendor',
-          lines: [
-            { deliveryOrderLineId: deliveryLine!.id, quantity: '1', serialIds: [sid] },
-          ],
+          lines: [{ deliveryOrderLineId: deliveryLine!.id, quantity: '1', serialIds: [sid] }],
         },
         randomUUID(),
       );

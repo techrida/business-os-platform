@@ -63,18 +63,16 @@ export default async function NewVendorReturnPage({
         <Alert
           tone="info"
           role="status"
-          actions={<Link href={backHref}>{hasReceipt ? 'Back to the receipt' : 'Back to returns'}</Link>}
+          actions={
+            <Link href={backHref}>{hasReceipt ? 'Back to the receipt' : 'Back to returns'}</Link>
+          }
         >
           {returnFailure(error, 'load').message}
         </Alert>,
       );
     }
     return frame(
-      <Alert
-        tone="error"
-        role="alert"
-        actions={<Link href={RETURNS_PATH}>Back to returns</Link>}
-      >
+      <Alert tone="error" role="alert" actions={<Link href={RETURNS_PATH}>Back to returns</Link>}>
         {returnFailure(error, 'load').message}
       </Alert>,
     );

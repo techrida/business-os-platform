@@ -32,10 +32,8 @@ import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../..
 import { invalidTransition, notFound } from '../stock-return.rules';
 import { StockReturnsCaller } from '../stock-returns.caller';
 
-const BREAKDOWN =
-  'Goods can be returned to the vendor only from a confirmed goods receipt.';
-const UNMATCHED =
-  'These goods cannot be matched to one receipt. Open the return from the receipt.';
+const BREAKDOWN = 'Goods can be returned to the vendor only from a confirmed goods receipt.';
+const UNMATCHED = 'These goods cannot be matched to one receipt. Open the return from the receipt.';
 
 interface ReceiptHead {
   id: string;
@@ -136,10 +134,7 @@ export class VendorReturnSourceService {
       .select({ tracking: catalogItems.tracking })
       .from(catalogItems)
       .where(
-        and(
-          eq(catalogItems.tenantId, scope.tenantId),
-          eq(catalogItems.id, customerLine.itemId),
-        ),
+        and(eq(catalogItems.tenantId, scope.tenantId), eq(catalogItems.id, customerLine.itemId)),
       );
     const tracking = item?.tracking ?? 'none';
 
@@ -171,7 +166,9 @@ export class VendorReturnSourceService {
                   isNotNull(stockSerials.receiptLineId),
                 ),
               );
-      const distinct = [...new Set(rows.flatMap((r) => (r.receiptLineId ? [r.receiptLineId] : [])))];
+      const distinct = [
+        ...new Set(rows.flatMap((r) => (r.receiptLineId ? [r.receiptLineId] : []))),
+      ];
       if (distinct.length !== 1) throw invalidTransition(UNMATCHED);
       receiptLineId = distinct[0]!;
     } else {
@@ -228,13 +225,7 @@ export class VendorReturnSourceService {
       quantity: new Dec(customerLine.quantity).toFixed(4),
       serialIds: customerSerialIds,
     };
-    const lines = await this.receiptSourceLines(
-      tx,
-      scope,
-      head,
-      receiptLineId,
-      restriction,
-    );
+    const lines = await this.receiptSourceLines(tx, scope, head, receiptLineId, restriction);
     return VendorReturnSourceSchema.parse({
       receiptId: head.id,
       receiptNumber: head.number,
@@ -331,10 +322,7 @@ export class VendorReturnSourceService {
       )
       .innerJoin(
         salesUnits,
-        and(
-          eq(salesUnits.tenantId, catalogItems.tenantId),
-          eq(salesUnits.id, catalogItems.unitId),
-        ),
+        and(eq(salesUnits.tenantId, catalogItems.tenantId), eq(salesUnits.id, catalogItems.unitId)),
       )
       .where(
         scoped(scope).where(
@@ -441,16 +429,13 @@ export class VendorReturnSourceService {
           locationId: p.locationId,
           locationCode: p.locationCode,
           locationKind:
-            p.locationKind === 'quarantine'
-              ? ('quarantine' as const)
-              : ('storage' as const),
+            p.locationKind === 'quarantine' ? ('quarantine' as const) : ('storage' as const),
           batchId: p.batchId,
           batchNo: p.batchNo,
           available:
             restriction === null
               ? available.toFixed(4)
-              : Dec.min(available, new Dec(restriction.quantity))
-                  .toFixed(4),
+              : Dec.min(available, new Dec(restriction.quantity)).toFixed(4),
         };
       });
 
@@ -537,9 +522,7 @@ export class VendorReturnSourceService {
       .groupBy(stockReturnLines.receiptLineId);
     return new Map(
       rows.flatMap((r) =>
-        r.receiptLineId === null || r.total === null
-          ? []
-          : [[r.receiptLineId, r.total] as const],
+        r.receiptLineId === null || r.total === null ? [] : [[r.receiptLineId, r.total] as const],
       ),
     );
   }

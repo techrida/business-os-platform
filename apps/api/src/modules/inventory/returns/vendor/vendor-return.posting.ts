@@ -11,7 +11,9 @@ export interface VendorReturnPostingInput {
   lines: readonly { unbilledNpr: string; billedNpr: string; categoryId: string }[];
 }
 /** Event 7 of names/supply/api.md section 5; null when every amount is zero. */
-export function buildVendorReturnPostingEvent(input: VendorReturnPostingInput): PostingEventV2 | null {
+export function buildVendorReturnPostingEvent(
+  input: VendorReturnPostingInput,
+): PostingEventV2 | null {
   const byCategory = new Map<string, { unbilled: Dec; billed: Dec }>();
   for (const line of input.lines) {
     const sums = byCategory.get(line.categoryId) ?? { unbilled: new Dec(0), billed: new Dec(0) };

@@ -92,18 +92,14 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
       vendorFacts.push({
         key: 'settled-by',
         label: 'Settled by',
-        value: (
-          <Link href={`/payables/bills/${view.creditDocumentId}`}>Open the credit note</Link>
-        ),
+        value: <Link href={`/payables/bills/${view.creditDocumentId}`}>Open the credit note</Link>,
       });
     } else if (view.replacementReceiptId !== null) {
       vendorFacts.push({
         key: 'settled-by',
         label: 'Settled by',
         value: (
-          <Link href={`/procurement/receipts/${view.replacementReceiptId}`}>
-            Open the receipt
-          </Link>
+          <Link href={`/procurement/receipts/${view.replacementReceiptId}`}>Open the receipt</Link>
         ),
       });
     }

@@ -57,9 +57,7 @@ export function lineMayBeDecided(
   );
 }
 
-export function newVendorReturnHref(
-  q: { receiptId: string } | { returnLineId: string },
-): string {
+export function newVendorReturnHref(q: { receiptId: string } | { returnLineId: string }): string {
   return 'receiptId' in q
     ? `${RETURNS_PATH}/new-vendor?receiptId=${encodeURIComponent(q.receiptId)}`
     : `${RETURNS_PATH}/new-vendor?returnLineId=${encodeURIComponent(q.returnLineId)}`;

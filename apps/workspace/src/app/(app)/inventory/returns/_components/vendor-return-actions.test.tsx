@@ -53,9 +53,7 @@ function view(can: Partial<StockReturnView['can']>): StockReturnView {
 
 describe('the actions of a vendor return', () => {
   it('shows only the allowed vendor buttons', async () => {
-    const dispatch = renderToStaticMarkup(
-      <VendorReturnActions view={view({ dispatch: true })} />,
-    );
+    const dispatch = renderToStaticMarkup(<VendorReturnActions view={view({ dispatch: true })} />);
     expect(dispatch).toContain('Dispatch to vendor');
     expect(dispatch).not.toContain('Settle');
     expect(dispatch).not.toContain('Cancel');

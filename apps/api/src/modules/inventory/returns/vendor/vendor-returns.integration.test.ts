@@ -162,7 +162,14 @@ describe('vendor returns integration', () => {
       phnSerials: ['R-1', 'R-2'],
       phnUnitPrice: '5000.00',
     });
-    const body = (lines: { receiptLineId: string; locationId: string; quantity: string; serialIds?: string[] }[]) => ({
+    const body = (
+      lines: {
+        receiptLineId: string;
+        locationId: string;
+        quantity: string;
+        serialIds?: string[];
+      }[],
+    ) => ({
       purchaseOrderId: received.purchaseOrderId,
       warehouseId: f.warehouseId,
       reason: 'Wrong colour',
@@ -172,7 +179,9 @@ describe('vendor returns integration', () => {
     expect(
       await failure(
         f.service.create(
-          body([{ receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '11' }]),
+          body([
+            { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '11' },
+          ]),
           randomUUID(),
         ),
       ),
@@ -257,19 +266,19 @@ describe('vendor returns integration', () => {
         kind: 'goods',
         receivedAt: f.today(),
         warehouseId: f.warehouseId,
-        lines: [
-          { poLineId: draftOrder.cabPoLineId, quantity: '1', locationId: f.mainId },
-        ],
+        lines: [{ poLineId: draftOrder.cabPoLineId, quantity: '1', locationId: f.mainId }],
       },
       randomUUID(),
     );
     f.as('procurement');
-    const body = (lines: {
-      receiptLineId: string;
-      locationId: string;
-      quantity: string;
-      serialIds?: string[];
-    }[]) => ({
+    const body = (
+      lines: {
+        receiptLineId: string;
+        locationId: string;
+        quantity: string;
+        serialIds?: string[];
+      }[],
+    ) => ({
       purchaseOrderId: received.purchaseOrderId,
       warehouseId: f.warehouseId,
       reason: 'Wrong colour',
@@ -381,9 +390,7 @@ describe('vendor returns integration', () => {
         purchaseOrderId: received.purchaseOrderId,
         warehouseId: f.warehouseId,
         reason: 'Wrong colour',
-        lines: [
-          { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '8' },
-        ],
+        lines: [{ receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '8' }],
       },
       randomUUID(),
     );
@@ -472,12 +479,16 @@ describe('vendor returns integration', () => {
     );
     expect(serials[0]?.status).toBe('returned_to_vendor');
 
-    expect(dispatched.lines.find((l) => l.receiptLineId === received.cabReceiptLineId)).toMatchObject({
+    expect(
+      dispatched.lines.find((l) => l.receiptLineId === received.cabReceiptLineId),
+    ).toMatchObject({
       valueNpr: '300.00',
       unbilledValueNpr: '300.00',
       billedValueNpr: '0.00',
     });
-    expect(dispatched.lines.find((l) => l.receiptLineId === received.phnReceiptLineId)).toMatchObject({
+    expect(
+      dispatched.lines.find((l) => l.receiptLineId === received.phnReceiptLineId),
+    ).toMatchObject({
       valueNpr: '5000.00',
       unbilledValueNpr: '5000.00',
       billedValueNpr: '0.00',
@@ -596,9 +607,10 @@ describe('vendor returns integration', () => {
     ]);
     const key = randomUUID();
     const first = await dispatchVendorReturn(created.id, created.version, undefined, key);
-    expect(
-      await failure(dispatchVendorReturn(created.id, first.version)),
-    ).toMatchObject({ status: 409, code: 'invalid_transition' });
+    expect(await failure(dispatchVendorReturn(created.id, first.version))).toMatchObject({
+      status: 409,
+      code: 'invalid_transition',
+    });
     const replay = await dispatchVendorReturn(created.id, created.version, undefined, key);
     expect(replay).toEqual(first);
 
@@ -866,9 +878,7 @@ describe('vendor returns integration', () => {
         available: '1.0000',
       }),
     ]);
-    expect(sourceLine.serials).toEqual([
-      { id: r2, serialNo: 'R-2', locationId: f.quarantineId },
-    ]);
+    expect(sourceLine.serials).toEqual([{ id: r2, serialNo: 'R-2', locationId: f.quarantineId }]);
 
     f.as('procurement');
     const baseBody = {

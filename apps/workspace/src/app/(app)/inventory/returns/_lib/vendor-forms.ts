@@ -11,8 +11,7 @@ import { CreateVendorReturnBodySchema, type CreateVendorReturnBody } from '@bos/
 export type VendorReturnFieldErrors = Record<string, string>;
 
 export type ParsedVendorReturn =
-  | { ok: true; body: CreateVendorReturnBody }
-  | { ok: false; fieldErrors: VendorReturnFieldErrors };
+  { ok: true; body: CreateVendorReturnBody } | { ok: false; fieldErrors: VendorReturnFieldErrors };
 
 function text(form: FormData, name: string): string {
   const value = form.get(name);

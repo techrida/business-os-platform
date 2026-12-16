@@ -62,7 +62,11 @@ describe('the vendor return actions', () => {
     );
     expect(api.createVendorReturn).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ purchaseOrderId: PO, warehouseId: WAREHOUSE, reason: 'Wrong colour' }),
+      expect.objectContaining({
+        purchaseOrderId: PO,
+        warehouseId: WAREHOUSE,
+        reason: 'Wrong colour',
+      }),
       KEY,
     );
 

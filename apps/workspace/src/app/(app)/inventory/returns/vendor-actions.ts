@@ -26,7 +26,10 @@ const directCodeError = (err: unknown): string | null => {
   if (!(err instanceof ApiError)) return null;
   const parsed = ErrorBodySchema.safeParse(err.body);
   if (!parsed.success) return null;
-  if (parsed.data.error.code !== 'stock_insufficient' && parsed.data.error.code !== 'item_not_stock') {
+  if (
+    parsed.data.error.code !== 'stock_insufficient' &&
+    parsed.data.error.code !== 'item_not_stock'
+  ) {
     return null;
   }
   return parsed.data.error.message;
@@ -95,8 +98,7 @@ export async function dispatchVendorReturnAction(
     id,
     key,
     'inventory.stock.move',
-    (session) =>
-      dispatchVendorReturn(session, id, { expectedVersion: version, dispatchedOn }, key),
+    (session) => dispatchVendorReturn(session, id, { expectedVersion: version, dispatchedOn }, key),
     'Dispatched to the vendor',
   );
 }

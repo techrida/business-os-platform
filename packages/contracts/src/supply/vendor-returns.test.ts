@@ -24,7 +24,8 @@ describe('vendor return contracts', () => {
     ).toBe(false);
     expect(SettleVendorReturnBodySchema.safeParse({ expectedVersion: 1 }).success).toBe(false);
     expect(
-      SettleVendorReturnBodySchema.safeParse({ creditDocumentId: guid, expectedVersion: 1 }).success,
+      SettleVendorReturnBodySchema.safeParse({ creditDocumentId: guid, expectedVersion: 1 })
+        .success,
     ).toBe(true);
     expect(
       SettleVendorReturnBodySchema.safeParse({ replacementReceiptId: guid, expectedVersion: 1 })
