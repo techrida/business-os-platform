@@ -745,6 +745,11 @@ describe('match, unmatch and exclude', () => {
   it('S3 matches equal amounts, refuses unequal ones and lines already taken', async () => {
     const w = await world();
     const lines = await startScenario(w);
+    const unmatchedUnequalLine = await statementLine(w, w.accounts.main, {
+      date: '2026-08-10',
+      debit: '150.00',
+      description: 'Service charge',
+    });
     const started = await startReconciliation(w, w.accounts.main, '800.00', w.people.accountant1);
     const first = await asUser(w, w.people.accountant1, () =>
       w.service.match(
@@ -769,8 +774,8 @@ describe('match, unmatch and exclude', () => {
         w.service.match(
           started.id,
           {
-            statementLineIds: [lines.stMinusTwoHundred],
-            journalLineIds: [lines.plusThousand],
+            statementLineIds: [unmatchedUnequalLine],
+            journalLineIds: [lines.minusTwoHundred],
             expectedVersion: first.version,
           },
           randomUUID(),
@@ -780,7 +785,7 @@ describe('match, unmatch and exclude', () => {
       status: 422,
       response: {
         code: 'MATCH_AMOUNT_MISMATCH',
-        details: { statementTotal: '-200.00', bookTotal: '1000.00' },
+        details: { statementTotal: '-150.00', bookTotal: '-200.00' },
       },
     });
     await expect(
@@ -1301,6 +1306,16 @@ describe('close check', () => {
     };
     await bookLine(w, w.accounts.main, { date: '2026-08-01', debit: '1000.00' });
     await bookLine(w, w.accounts.payroll, { date: '2026-08-01', debit: '1000.00' });
+    await statementLine(w, w.accounts.main, {
+      date: '2026-08-01',
+      credit: '1000.00',
+      description: 'Opening deposit',
+    });
+    await statementLine(w, w.accounts.payroll, {
+      date: '2026-08-01',
+      credit: '1000.00',
+      description: 'Payroll deposit',
+    });
 
     expect(await bankReconciliationCloseCheckResult(w, period)).toMatchObject({
       key: 'bank_reconciliations',
