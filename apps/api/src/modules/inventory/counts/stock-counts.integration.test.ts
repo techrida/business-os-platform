@@ -226,44 +226,67 @@ describe('stock counts integration', () => {
     );
 
     f.as('accountant');
-    await f.run(
-      (tx) =>
-        f.base.ledger.postIn(
-          tx,
-          f.scopeA,
-          f.base.actor(),
-          { sourceType: 'receipt', sourceId: randomUUID(), occurredOn: f.base.date() },
-          [
-            {
-              sourceLineId: randomUUID(),
-              movementType: 'receipt',
-              itemId: f.items.cab,
-              place: f.main,
-              quantity: '5',
-              valueNpr: '500.00',
-            },
-          ],
-        ),
-      f.scopeA,
-    );
-    const afterReceipt = await f.service.get(submitted.id);
-    const frozenCab = afterReceipt.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    expect(frozenCab).toMatchObject({
-      systemQuantity: '10.0000',
-      varianceQuantity: '-2.0000',
-      varianceValueNpr: '-200.00',
-    });
-    expect(afterReceipt.variance).toMatchObject({
-      quantity: '-3.0000',
-      valueNpr: '-700.00',
-      percent: '23.1',
-    });
+    try {
+      await f.run(
+        (tx) =>
+          f.base.ledger.postIn(
+            tx,
+            f.scopeA,
+            f.base.actor(),
+            { sourceType: 'receipt', sourceId: randomUUID(), occurredOn: f.base.date() },
+            [
+              {
+                sourceLineId: randomUUID(),
+                movementType: 'receipt',
+                itemId: f.items.cab,
+                place: f.main,
+                quantity: '5',
+                valueNpr: '500.00',
+              },
+            ],
+          ),
+        f.scopeA,
+      );
+      const afterReceipt = await f.service.get(submitted.id);
+      const frozenCab = afterReceipt.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+      expect(frozenCab).toMatchObject({
+        systemQuantity: '10.0000',
+        varianceQuantity: '-2.0000',
+        varianceValueNpr: '-200.00',
+      });
+      expect(afterReceipt.variance).toMatchObject({
+        quantity: '-3.0000',
+        valueNpr: '-700.00',
+        percent: '23.1',
+      });
 
-    f.as('counter');
-    const counterView = await f.service.get(submitted.id);
-    const counterCab = counterView.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    expect(counterCab).not.toHaveProperty('varianceValueNpr');
-    expect(counterView.variance).not.toHaveProperty('valueNpr');
+      f.as('counter');
+      const counterView = await f.service.get(submitted.id);
+      const counterCab = counterView.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+      expect(counterCab).not.toHaveProperty('varianceValueNpr');
+      expect(counterView.variance).not.toHaveProperty('valueNpr');
+    } finally {
+      f.as('accountant');
+      await f.run(
+        (tx) =>
+          f.base.ledger.postOut(
+            tx,
+            f.scopeA,
+            f.base.actor(),
+            { sourceType: 'stock_issue', sourceId: randomUUID(), occurredOn: f.base.date() },
+            [
+              {
+                sourceLineId: randomUUID(),
+                movementType: 'issue',
+                itemId: f.items.cab,
+                place: f.main,
+                quantity: '5',
+              },
+            ],
+          ),
+        f.scopeA,
+      );
+    }
   });
 
   it('A6 submit lists missing and unexpected serial units', async () => {
