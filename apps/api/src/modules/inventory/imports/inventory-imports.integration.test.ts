@@ -1,7 +1,7 @@
 // Real database integration tests of inventory CSV imports (P7 unit S38).
 import { randomUUID } from 'node:crypto';
 
-import type { Permission, Scope } from '@bos/contracts';
+import { STOCK_IMPORT_MAX_BYTES, type Permission, type Scope } from '@bos/contracts';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -13,6 +13,7 @@ import { EventsService } from '../../../platform/events/events.service';
 import { CatalogueItemsService } from '../../catalogue/catalogue-items.service';
 import type { CatalogueCaller } from '../../catalogue/catalogue.caller';
 import { NoopStockAvailabilityAdapter } from '../ports/noop-stock-availability.adapter';
+import { InventoryImportsController } from './inventory-imports.controller';
 import {
   closeStockAdjustmentsFixture,
   createStockAdjustmentsFixture,
@@ -163,6 +164,15 @@ const itemCsv = (rows: string[]): string =>
     ...rows,
   ].join('\n');
 
+function csvRequest(contentType: string, body: Buffer) {
+  return {
+    headers: { 'content-type': contentType, 'content-length': String(body.length) },
+    async *[Symbol.asyncIterator]() {
+      yield body;
+    },
+  } as never;
+}
+
 beforeAll(async () => {
   f = await createStockAdjustmentsFixture();
   scope = f.scopeA;
@@ -214,7 +224,12 @@ async function auditCount(action: string, entityId?: string): Promise<number> {
   return Number(result.rows[0]?.count ?? 0);
 }
 
-async function failure(run: () => Promise<unknown>): Promise<{ status: number; code?: string; message?: string }> {
+async function failure(run: () => Promise<unknown>): Promise<{
+  status: number;
+  code?: string;
+  reason?: string;
+  message?: string;
+}> {
   try {
     await run();
   } catch (error) {
@@ -223,7 +238,7 @@ async function failure(run: () => Promise<unknown>): Promise<{ status: number; c
       return {
         status: error.getStatus(),
         ...(typeof body === 'object' && body !== null ? body : { message: String(body) }),
-      } as { status: number; code?: string; message?: string };
+      } as { status: number; code?: string; reason?: string; message?: string };
     }
     throw error;
   }
@@ -436,5 +451,46 @@ describe('inventory imports integration', () => {
       itemCsv(['WARE-01,Warehouse item,stock,none,pcs,HW,,,,,,,']),
       null,
     ))).toMatchObject({ status: 403 });
+  });
+
+  it('A7 refuses unusable files through the controller', async () => {
+    const controller = new InventoryImportsController(imports);
+    expect(await failure(() => controller.previewItems(
+      { fileName: 'bad.csv' },
+      csvRequest('application/json', Buffer.from('{}')),
+    ))).toMatchObject({ status: 415 });
+    expect(await failure(() => controller.previewItems(
+      { fileName: 'large.csv' },
+      csvRequest('text/csv', Buffer.alloc(STOCK_IMPORT_MAX_BYTES + 1)),
+    ))).toMatchObject({ status: 413 });
+    expect(await failure(() => controller.previewItems(
+      { fileName: 'encoding.csv' },
+      csvRequest('text/csv', Buffer.from([0xff, 0xfe, 0x00])),
+    ))).toMatchObject({ status: 400, code: 'bad_request', reason: 'import_file_invalid' });
+
+    const withControl = Buffer.from(itemCsv(['CTRL-01,Control\u0000 item,stock,none,pcs,HW,,,,,,,']));
+    expect(await failure(() => controller.previewItems(
+      { fileName: 'control.csv' },
+      csvRequest('text/csv', withControl),
+    ))).toMatchObject({
+      status: 400,
+      reason: 'import_file_invalid',
+      message: 'The file contains control characters. Re-save it as plain CSV UTF-8.',
+    });
+
+    const manyGroups = [
+      'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
+      ...Array.from({ length: 501 }, (_, index) =>
+        `CAB-01,MAIN,,,,1,${(index + 1).toFixed(2)},billed_before_books`,
+      ),
+    ].join('\n');
+    expect(await failure(() => controller.previewOpeningStock(
+      { fileName: 'many.csv', warehouseId: f.warehouseId },
+      csvRequest('text/csv', Buffer.from(manyGroups)),
+    ))).toMatchObject({
+      status: 400,
+      reason: 'import_file_invalid',
+      message: 'The file makes more than 500 adjustment lines. Split it by location or item.',
+    });
   });
 });
