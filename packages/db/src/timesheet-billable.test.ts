@@ -172,7 +172,7 @@ async function billableFigures(entryId: string) {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  app = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  app = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
 });
 
 afterAll(async () => {
