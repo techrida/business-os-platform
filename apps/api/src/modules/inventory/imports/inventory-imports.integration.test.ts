@@ -399,4 +399,42 @@ describe('inventory imports integration', () => {
     const refusal = await failure(() => imports.preview('opening_stock', 'retired.csv', csv, retiredWarehouseId));
     expect(refusal).toMatchObject({ status: 404, message: 'Warehouse not found' });
   });
+
+  it('A6 grants decide who may run, see and list each kind', async () => {
+    const itemBatch = await imports.preview(
+      'items',
+      'items.csv',
+      itemCsv(['ACCESS-01,Access item,stock,none,pcs,HW,,,,,,,']),
+      null,
+    );
+    const openingCsv = [
+      'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
+      'CAB-01,MAIN,,,,1,10.00,billed_before_books',
+    ].join('\n');
+    const openingBatch = await imports.preview('opening_stock', 'opening.csv', openingCsv, f.warehouseId);
+
+    as('procurement');
+    const procurementBatch = await imports.preview(
+      'items',
+      'procurement.csv',
+      itemCsv(['PROC-01,Procurement item,stock,none,pcs,HW,,,,,,,']),
+      null,
+    );
+    expect(procurementBatch.status).toBe('previewed');
+    expect(await failure(() => imports.preview('opening_stock', 'opening.csv', openingCsv, f.warehouseId)))
+      .toMatchObject({ status: 403 });
+    expect(await failure(() => imports.get(openingBatch.id))).toMatchObject({ status: 403 });
+    const listed = await imports.list({ kind: [], limit: 50, offset: 0 });
+    expect(listed.length).toBeGreaterThanOrEqual(2);
+    expect(listed.every((batch) => batch.kind === 'items')).toBe(true);
+    expect(listed.some((batch) => batch.id === itemBatch.id)).toBe(true);
+
+    as('warehouse');
+    expect(await failure(() => imports.preview(
+      'items',
+      'warehouse.csv',
+      itemCsv(['WARE-01,Warehouse item,stock,none,pcs,HW,,,,,,,']),
+      null,
+    ))).toMatchObject({ status: 403 });
+  });
 });
