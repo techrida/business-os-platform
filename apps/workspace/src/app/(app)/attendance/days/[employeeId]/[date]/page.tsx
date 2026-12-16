@@ -17,7 +17,7 @@ import { loadPeopleViewer } from '@/lib/people-viewer.server';
 import { peopleHubTabs } from '@/lib/people-hubs';
 import { when } from '@/lib/kernel-format';
 
-export async function generateMetadata(): Promise<Metadata> {
+export function generateMetadata(): Metadata {
   return { title: 'Attendance day · Business OS' };
 }
 
