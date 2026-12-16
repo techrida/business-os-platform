@@ -973,4 +973,96 @@ describe('vendor returns integration', () => {
     );
     expect(movements).toEqual([{ movement_type: 'vendor_return', location_id: f.quarantineId }]);
   });
+
+  it('A13 scope and permissions of the view', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    await f.approvedBill({
+      purchaseOrderId: received.purchaseOrderId,
+      poLineId: received.cabPoLineId,
+      quantity: '8',
+    });
+    const draft = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '1' },
+    ]);
+    f.as('procurement');
+    f.useScope(f.scopeB);
+    expect(await failure(f.read.get(draft.id))).toMatchObject({ status: 404, code: 'not_found' });
+    f.useScope(f.scopeA);
+
+    f.as('warehouse');
+    const warehouseView = await f.read.get(draft.id);
+    expect(warehouseView.can).toMatchObject({ dispatch: true, settle: false, cancel: false });
+
+    const billed = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '4' },
+    ]);
+    const dispatched = await dispatchVendorReturn(billed.id, billed.version);
+    f.as('procurement');
+    const procurementView = await f.read.get(billed.id);
+    expect(procurementView.can).toMatchObject({ dispatch: false, settle: true });
+    expect(procurementView.creditPending).toBe(true);
+    for (const line of procurementView.lines) {
+      expect('valueNpr' in line).toBe(false);
+      expect('billedValueNpr' in line).toBe(false);
+      expect('unbilledValueNpr' in line).toBe(false);
+    }
+    void dispatched;
+
+    const order = await f.createGoodsOrder({
+      cabUnitPrice: '100.00',
+      phnUnitPrice: '5000.00',
+    });
+    f.as('procurement');
+    const [srvLine] = await f.run(async (tx) => {
+      const result = await tx.execute<{ id: string }>(sql`
+        INSERT INTO app.purchase_order_lines
+          (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, kind, description, uom,
+           ordered_quantity, unit_price, tax_code_id, gross, tax_amount, line_total, requires_serials, item_id)
+        SELECT tenant_id, organization_id, purchase_order_id, purchase_request_id, 3, 'goods', 'Service',
+               'pcs', 1, 100, tax_code_id, 100, 13, 113, false, ${f.items.srv}
+          FROM app.purchase_order_lines
+         WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+           AND purchase_order_id = ${order.purchaseOrderId} AND line_no = 1
+        RETURNING id
+      `);
+      return result.rows;
+    });
+    f.as('warehouse');
+    const srvReceipt = await f.receipts.create(
+      {
+        purchaseOrderId: order.purchaseOrderId,
+        kind: 'goods',
+        receivedAt: f.today(),
+        lines: [{ poLineId: srvLine!.id, quantity: '1' }],
+      },
+      randomUUID(),
+    );
+    f.as('warehouse');
+    await f.receipts.confirm(srvReceipt.id, randomUUID());
+    f.as('procurement');
+    expect(
+      await failure(
+        f.service.create(
+          {
+            purchaseOrderId: order.purchaseOrderId,
+            warehouseId: f.warehouseId,
+            reason: 'Wrong item',
+            lines: [
+              {
+                receiptLineId: srvReceipt.lines[0]!.id,
+                locationId: f.mainId,
+                quantity: '1',
+              },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, code: 'item_not_stock' });
+  });
 });
