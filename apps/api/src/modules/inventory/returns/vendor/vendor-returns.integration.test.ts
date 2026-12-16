@@ -788,4 +788,48 @@ describe('vendor returns integration', () => {
       replacementReceiptId: todayReceipt.receiptId,
     });
   });
+
+  it('A11 a replaced serial re-enters on the new receipt', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '1',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    const r1 = await f.serialId('R-1');
+    const created = await createVendorReturn(received, [
+      {
+        receiptLineId: received.phnReceiptLineId,
+        locationId: f.mainId,
+        quantity: '1',
+        serialIds: [r1],
+      },
+    ]);
+    const dispatched = await dispatchVendorReturn(created.id, created.version);
+    expect(dispatched.status).toBe('dispatched');
+
+    const replacement = await f.receiveGoods({
+      purchaseOrderId: received.purchaseOrderId,
+      cabQuantity: '1',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1'],
+      phnUnitPrice: '5000.00',
+    });
+    const serial = await rows<{ status: string; location_id: string; receipt_line_id: string }>(
+      sql`SELECT status, location_id, receipt_line_id FROM app.stock_serials WHERE id = ${r1}`,
+    );
+    expect(serial[0]).toEqual({
+      status: 'in_stock',
+      location_id: f.mainId,
+      receipt_line_id: replacement.phnReceiptLineId,
+    });
+
+    f.as('procurement');
+    const settled = await f.service.settle(
+      created.id,
+      { expectedVersion: dispatched.version, replacementReceiptId: replacement.receiptId },
+      randomUUID(),
+    );
+    expect(settled.status).toBe('settled');
+  });
 });
