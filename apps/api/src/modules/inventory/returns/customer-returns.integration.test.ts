@@ -1,0 +1,102 @@
+// Integration tests of the customer return service (P7 unit S34), against the real database.
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import { HttpException } from '@nestjs/common';
+import { sql, type SQL } from 'drizzle-orm';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  closeDispatchedDeliveryFixture,
+  createDispatchedDeliveryFixture,
+  type ReturnsFixture,
+} from './testing/dispatched-delivery-fixture';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let f: ReturnsFixture;
+
+async function failure(promise: Promise<unknown>) {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof HttpException) {
+      const body = error.getResponse() as {
+        code?: string;
+        message?: string;
+        reason?: string;
+      };
+      return {
+        status: error.getStatus(),
+        code: body.code,
+        message: body.message ?? '',
+        reason: body.reason,
+      };
+    }
+    return { message: error instanceof Error ? error.message : String(error) };
+  }
+  throw new Error('expected a failure');
+}
+
+async function rows<T extends Record<string, unknown>>(query: SQL): Promise<T[]> {
+  return f.run(async (tx) => (await tx.execute(query)).rows as T[]);
+}
+
+async function serialId(serialNo: string): Promise<string> {
+  const [row] = await rows<{ id: string }>(sql`
+    SELECT id FROM app.stock_serials
+    WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+      AND serial_no = ${serialNo}
+  `);
+  if (!row) throw new Error(`serial ${serialNo} not found`);
+  return row.id;
+}
+
+beforeEach(async () => {
+  f = await createDispatchedDeliveryFixture();
+  f.as('sales');
+  f.useScope(f.scopeA);
+});
+
+afterAll(async () => {
+  await closeDispatchedDeliveryFixture();
+});
+
+describe('customer returns integration', () => {
+  it('A1 creates a draft return from a dispatched delivery order', async () => {
+    const { deliveryOrderId, cabLineId, phnLineId } = await f.dispatchedDelivery({
+      cabQuantity: '4',
+      phnSerials: ['P-1'],
+    });
+    f.as('sales');
+    const p1 = await serialId('P-1');
+    const view = await f.service.create(
+      {
+        deliveryOrderId,
+        reason: 'Damaged',
+        lines: [
+          { deliveryOrderLineId: cabLineId, quantity: '2' },
+          { deliveryOrderLineId: phnLineId, quantity: '1', serialIds: [p1] },
+        ],
+      },
+      randomUUID(),
+    );
+    expect(view).toMatchObject({
+      status: 'draft',
+      number: null,
+      sourceNumber: 'DO-T-1',
+      partyName: f.customerName,
+      creditPending: false,
+    });
+    expect(view.lines).toHaveLength(2);
+    const cab = view.lines.find((l) => l.deliveryOrderLineId === cabLineId);
+    const phn = view.lines.find((l) => l.deliveryOrderLineId === phnLineId);
+    expect(cab).toMatchObject({ quantity: '2.0000', tracking: 'none' });
+    expect(phn).toMatchObject({
+      quantity: '1.0000',
+      tracking: 'serial',
+      serials: [{ id: p1, serialNo: 'P-1' }],
+    });
+  });
+});
