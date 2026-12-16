@@ -24,7 +24,6 @@ const { initialReviewFormState } = await import('./_lib/state');
 
 const REVIEW = '00000000-0000-4000-8000-0000000000d1';
 const EMP = '00000000-0000-4000-8000-0000000000e1';
-const AT = '2026-12-07T06:00:00.000Z';
 
 const SPEC: PerformanceTemplateSpec = {
   ratingScale: {

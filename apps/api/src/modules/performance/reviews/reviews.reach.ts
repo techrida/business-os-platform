@@ -1,5 +1,5 @@
 import { performanceReviewParts, performanceReviews } from '@bos/db';
-import { and, eq, exists, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { eq, exists, inArray, or, sql, type SQL } from 'drizzle-orm';
 
 export type ReviewListView = 'mine' | 'team' | 'feedback';
 

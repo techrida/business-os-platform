@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReviewProjectOptionDto } from '@bos/contracts';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useState } from 'react';
 
 import { invitePmAction } from '@/app/(app)/performance/reviews/[id]/actions';
 import { initialReviewFormState } from '@/app/(app)/performance/reviews/[id]/_lib/state';
@@ -18,10 +18,12 @@ export interface InvitePmDialogProps {
 export function InvitePmDialog(props: InvitePmDialogProps): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState(invitePmAction, initialReviewFormState);
-
-  useEffect(() => {
-    if (state.count > 0 && state.saved) setOpen(false);
-  }, [state.count, state.saved]);
+  // Close on a successful invite, once per answer, while rendering (never in an effect).
+  const [handled, setHandled] = useState(state);
+  if (handled !== state) {
+    setHandled(state);
+    if (state.saved) setOpen(false);
+  }
 
   const available = props.options.filter((option) => !option.invited);
   if (available.length === 0) return null;

@@ -371,7 +371,7 @@ export function buildServices(
   notifyRows: () => Promise<{ userId: string; dedupeKey: string }[]>;
 } {
   const audit = new AuditService(w.db);
-  const empCaller = caller as unknown as EmployeesCaller;
+  const empCaller: EmployeesCaller = caller;
   const reporting = new ReportingLineService();
   const employeesService = new EmployeesService(
     w.db,

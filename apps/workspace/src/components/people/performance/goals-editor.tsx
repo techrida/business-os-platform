@@ -190,9 +190,7 @@ export function GoalsEditor(props: GoalsEditorProps): React.JSX.Element {
                   <Select
                     {...control}
                     value={row.status}
-                    onChange={(event) =>
-                      update(index, 'status', event.target.value as PerformanceGoalStatus)
-                    }
+                    onChange={(event) => update(index, 'status', event.target.value)}
                   >
                     {GOAL_STATUSES.map((status) => (
                       <option key={status} value={status}>

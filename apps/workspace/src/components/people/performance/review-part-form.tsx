@@ -24,8 +24,6 @@ export interface ReviewPartFormProps {
   editable: boolean;
 }
 
-type Answer = { rating: number | null; text: string | null };
-
 function ratingText(scale: PerformanceTemplateSpec['ratingScale'], value: number | null): string {
   if (value === null) return '-';
   const label = scale.labels.find((item) => item.value === value)?.label;
@@ -44,7 +42,7 @@ export function ReviewPartForm(props: ReviewPartFormProps): React.JSX.Element {
       <>
         {sections.map((section) => {
           const facts: Fact[] = section.questions.map((q) => {
-            const answer = (answers[q.id] ?? null) as Answer | null;
+            const answer = answers[q.id] ?? null;
             const value =
               answer === null
                 ? '-'
@@ -89,7 +87,7 @@ export function ReviewPartForm(props: ReviewPartFormProps): React.JSX.Element {
         <div key={section.id}>
           <h3>{section.title}</h3>
           {section.questions.map((q) => {
-            const answer = (answers[q.id] ?? null) as Answer | null;
+            const answer = answers[q.id] ?? null;
             const name = `q.${q.id}`;
             return (
               <Field key={q.id} label={q.label} optional={!q.required} error={state.errors[name]}>

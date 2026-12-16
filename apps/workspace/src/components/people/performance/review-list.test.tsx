@@ -1,5 +1,4 @@
 import type { PerformanceReviewListItemDto } from '@bos/contracts';
-import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
