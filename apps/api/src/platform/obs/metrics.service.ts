@@ -97,6 +97,20 @@ export class MetricsService {
     registers: [this.registry],
   });
 
+  private readonly serverErrors = new Counter({
+    name: 'http_server_errors_total',
+    help: 'HTTP answers with status 500 or above, by Nest route template.',
+    labelNames: ['route'] as const,
+    registers: [this.registry],
+  });
+
+  private readonly pageErrors = new Counter({
+    name: 'web_page_errors_total',
+    help: 'Error pages shown in the browser, by app.',
+    labelNames: ['app'] as const,
+    registers: [this.registry],
+  });
+
   private readonly txSetup = new Histogram({
     name: 'db_tx_setup_seconds',
     help: 'Time from withTx being called to its settings statement done: pool wait + BEGIN + SET.',
@@ -154,6 +168,15 @@ export class MetricsService {
 
   countDbBusy(kind: DbBusyKind): void {
     this.dbBusy.inc({ kind });
+  }
+
+  /** `route` is the Nest route template, never the raw URL (same rule as observeHttp). */
+  countServerError(route: string): void {
+    this.serverErrors.inc({ route });
+  }
+
+  countPageError(app: string): void {
+    this.pageErrors.inc({ app });
   }
 
   observeTenantLockWait(seconds: number): void {
