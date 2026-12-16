@@ -43,4 +43,27 @@ describe('stock match rules', () => {
     expect(money(down.toStockNpr)).toBe('0.00');
     expect(money(down.toPpvNpr)).toBe('-50.00');
   });
+
+  it('R3 part covered: split by quantity, half-up, summing to the variance', () => {
+    const up = lineVariance({
+      expenseNpr: d('1000.00'),
+      grniClearedNpr: d('900.00'),
+      billedQuantity: d(3),
+      coveredQuantity: d(1),
+      poolValueNpr: d(5000),
+    });
+    expect(money(up.varianceNpr)).toBe('100.00');
+    expect(money(up.toStockNpr)).toBe('33.33');
+    expect(money(up.toPpvNpr)).toBe('66.67');
+    const down = lineVariance({
+      expenseNpr: d('800.00'),
+      grniClearedNpr: d('900.00'),
+      billedQuantity: d(3),
+      coveredQuantity: d(1),
+      poolValueNpr: d(5000),
+    });
+    expect(money(down.varianceNpr)).toBe('-100.00');
+    expect(money(down.toStockNpr)).toBe('-33.33');
+    expect(money(down.toPpvNpr)).toBe('-66.67');
+  });
 });
