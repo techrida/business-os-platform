@@ -515,13 +515,18 @@ export async function createDispatchedDeliveryFixture(): Promise<ReturnsFixture>
     id: users.warehouse,
     correlationId: 'returns-fixture-stock',
   });
+  const asUser = <T>(
+    who: Actor,
+    work: (tx: DbTransaction) => Promise<T>,
+    scope: TxScope = scopeA,
+  ): Promise<T> => withTx(db, scope, who, work);
   const receive = async (input: {
     itemId: string;
     quantity: string;
     valueNpr: string;
     serials?: { serialNo: string; costNpr: string }[];
   }) => {
-    await withTx(db, scopeA, warehouseActor(), (tx) =>
+    await asUser(warehouseActor(), (tx) =>
       ledger.postIn(
         tx,
         scopeA,
