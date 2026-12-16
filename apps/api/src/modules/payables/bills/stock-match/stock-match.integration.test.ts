@@ -335,4 +335,51 @@ describe('stock match integration', () => {
     expect(line.varianceToStockNpr).toBe('200.00');
     expect(line.varianceToPpvNpr).toBe('0.00');
   });
+
+  it('I7 a bill dated before the start date is not a stock line', async () => {
+    const w = await f.newWorld();
+    await w.startValuation('2026-11-01');
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '1',
+      unitPrice: '100.00',
+      receivedAt: '2026-10-20',
+    });
+    const billId = await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-10-25',
+      lines: [
+        {
+          poLineId: r.poLineId,
+          quantity: '1',
+          unitPrice: '100.00',
+          taxCodeId: w.w.taxCodeCreditable,
+          accountId: w.w.expenseAccountId,
+        },
+      ],
+    });
+    const line = await w.lineOf(billId);
+    expect(line.stockMatched).toBe(false);
+
+    const error = await httpErrorOf(
+      w.createBill(
+        {
+          poId: r.poId,
+          invoiceDate: '2026-10-25',
+          lines: [
+            {
+              poLineId: r.poLineId,
+              quantity: '1',
+              unitPrice: '100.00',
+              taxCodeId: w.w.taxCodeCreditable,
+              accountId: null,
+            },
+          ],
+        },
+        { submit: false },
+      ),
+    );
+    expect(error.getStatus()).toBe(422);
+    expect(error.getResponse()).toMatchObject({ code: 'EXPENSE_ACCOUNT_INVALID' });
+  });
 });
