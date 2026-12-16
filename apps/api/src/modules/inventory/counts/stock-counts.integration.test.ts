@@ -121,4 +121,79 @@ describe('stock counts integration', () => {
       visibleCount.lines.find((line) => line.itemCode.startsWith('CAB'))?.systemQuantity,
     ).toBe('10.0000');
   });
+
+  it('A4 entering counts checks serials and the count', async () => {
+    await f.moveSerial('P-3', f.main, f.quarantine);
+    try {
+      const draft = await f.service.create(f.createBody(), randomUUID());
+      const started = await f.service.start(
+        draft.id,
+        { expectedVersion: draft.version },
+        randomUUID(),
+      );
+      const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+      const phnMain = started.lines.find(
+        (line) => line.itemCode.startsWith('PHN') && line.locationId === f.main.locationId,
+      )!;
+      const phnQuarantine = started.lines.find(
+        (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
+      )!;
+
+      f.as('counter');
+      expect(
+        await failure(
+          f.service.putLines(
+            started.id,
+            { lines: [{ lineId: phnMain.id, countedQuantity: '2', serialNos: ['P-1'] }] },
+            randomUUID(),
+          ),
+        ),
+      ).toMatchObject({ status: 422, code: 'serials_required' });
+      expect(
+        await failure(
+          f.service.putLines(
+            started.id,
+            { lines: [{ lineId: cab.id, countedQuantity: '1', serialNos: ['CAB-1'] }] },
+            randomUUID(),
+          ),
+        ),
+      ).toMatchObject({ status: 400, code: 'bad_request' });
+      expect(
+        await failure(
+          f.service.putLines(
+            started.id,
+            {
+              lines: [
+                { lineId: phnMain.id, countedQuantity: '1', serialNos: ['P-1'] },
+                { lineId: phnQuarantine.id, countedQuantity: '1', serialNos: ['p-1'] },
+              ],
+            },
+            randomUUID(),
+          ),
+        ),
+      ).toMatchObject({ status: 400, code: 'bad_request' });
+
+      await f.service.putLines(
+        started.id,
+        {
+          lines: [
+            { lineId: cab.id, countedQuantity: '10' },
+            { lineId: phnMain.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
+          ],
+        },
+        randomUUID(),
+      );
+      expect(
+        await failure(
+          f.service.submit(started.id, { expectedVersion: started.version }, randomUUID()),
+        ),
+      ).toMatchObject({
+        status: 400,
+        code: 'bad_request',
+        message: 'Enter a count for every line before you submit (1 left).',
+      });
+    } finally {
+      await f.moveSerial('P-3', f.quarantine, f.main);
+    }
+  });
 });
