@@ -15,6 +15,7 @@ import {
 import { addDaysToDay, bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { BadRequestException } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
@@ -360,5 +361,15 @@ describe('attendance exceptions W4', () => {
       employee: { id: employeeA2Id },
       workDate: DAY_1,
     });
+  });
+});
+
+describe('attendance exceptions W5', () => {
+  it('W5 a month outside the calendar is a bad request', async () => {
+    const error = await service.list({ period: '2200-01' }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as BadRequestException).getStatus()).toBe(400);
+    expect((error as BadRequestException).getResponse()).toMatchObject({ code: 'bad_request' });
   });
 });
