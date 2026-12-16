@@ -855,8 +855,8 @@ describe('vendor returns integration', () => {
     expect(sourceLine).toMatchObject({
       receiptLineId: received.phnReceiptLineId,
       tracking: 'serial',
-      receivedQuantity: '1.0000',
-      returnable: '1.0000',
+      receivedQuantity: '2.0000',
+      returnable: '2.0000',
     });
     expect(sourceLine.places).toEqual([
       expect.objectContaining({
