@@ -208,8 +208,140 @@ export class InventoryImportsService {
     });
   }
 
-  commit(_batchId: string): Promise<StockImportDetail> {
-    throw new Error('not implemented');
+  async commit(batchId: string): Promise<StockImportDetail> {
+    const { scope, actor, principal } = this.caller.current();
+    const now = this.clock();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const [batch] = await tx
+        .select()
+        .from(stockImportBatches)
+        .where(scoped(scope).where(stockImportBatches, eq(stockImportBatches.id, batchId)))
+        .for('update');
+      if (batch === undefined) throw batchNotFound();
+      this.assertMay(batch.kind);
+      if (batch.status === 'committed') return this.toDetail(tx, batch, principal);
+      if (batch.status === 'discarded') {
+        throw new ConflictException({
+          code: 'invalid_transition',
+          message: 'This import was discarded. Upload the file again.',
+        });
+      }
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`stock-import:${scope.tenantId}:${batch.kind}`}, 0))`,
+      );
+
+      let rows = RowsSchema.parse(batch.rows);
+      let itemLookups: ItemLookups | undefined;
+      let openingLookups: OpeningLookups | undefined;
+      if (batch.kind === 'items') {
+        itemLookups = await this.itemLookups(tx, scope, principal);
+        rows = rows.map((row): StockImportRow => {
+          if (row.status !== 'valid') return row;
+          const checked = checkItemRow(row.values, itemLookups!);
+          return { ...row, status: checked.status, issues: checked.issues, values: checked.values };
+        });
+      } else {
+        openingLookups = await this.openingLookups(
+          tx,
+          scope,
+          batch.warehouseId!,
+          rows.filter((row) => row.status === 'valid').map((row) => row.values),
+        );
+        rows = rows.map((row): StockImportRow => {
+          if (row.status !== 'valid') return row;
+          const checked = checkOpeningRow(row.values, openingLookups!);
+          return { ...row, status: checked.status, issues: checked.issues, values: checked.values };
+        });
+      }
+      if (!rows.some((row) => row.status === 'valid')) {
+        throw new ConflictException({ code: 'invalid_transition', message: 'No row is ready to import.' });
+      }
+
+      let adjustmentId: string | null = null;
+      if (batch.kind === 'items') {
+        const output: StockImportRow[] = [];
+        for (const row of rows) {
+          if (row.status !== 'valid') {
+            output.push(row);
+            continue;
+          }
+          const v = row.values;
+          const itemType = v.item_type as CreateCatalogItemBody['itemType'];
+          const tracking = v.tracking as CreateCatalogItemBody['tracking'];
+          const category = v.category_code ? itemLookups!.categories.get(v.category_code.toLowerCase()) : undefined;
+          const body: CreateCatalogItemBody = {
+            code: v.code!,
+            name: v.name!,
+            itemType,
+            tracking: itemType === 'stock' ? tracking : 'none',
+            unitId: itemLookups!.units.get(v.unit!.toLowerCase())!,
+            ...(category === undefined ? {} : { categoryId: category.id }),
+            ...(v.hs_code ? { hsCode: v.hs_code } : {}),
+            ...(v.brand ? { brand: v.brand } : {}),
+            ...(v.model ? { model: v.model } : {}),
+            ...(v.warranty_months ? { warrantyMonths: Number(v.warranty_months) } : {}),
+            isSold: true,
+            isPurchased: true,
+            ...(v.standard_cost ? { standardCost: v.standard_cost } : {}),
+          };
+          const initialPrice = v.sale_price
+            ? {
+                currency: CurrencySchema.parse(v.sale_currency || 'NPR'),
+                unitPrice: new Dec(v.sale_price).toFixed(2),
+                effectiveFrom: kathmanduDateString(now),
+              }
+            : null;
+          const created = await this.items.createInTx(tx, scope, actor, body, initialPrice);
+          output.push({ ...row, status: 'created', recordId: created.id });
+        }
+        rows = output;
+      } else {
+        const lines = groupOpeningLines(rows, openingLookups!);
+        const adjustment = await this.adjustments.createFromSource(tx, scope, actor, {
+          source: 'import',
+          sourceId: batch.id,
+          reasonCode: 'opening_balance',
+          warehouseId: batch.warehouseId!,
+          note: `Opening stock from ${batch.fileName}`,
+          occurredOn: null,
+          evidenceDocumentIds: [],
+          sodUserIds: [],
+          lines,
+          submit: false,
+        });
+        adjustmentId = adjustment.id;
+        rows = rows.map((row): StockImportRow =>
+          row.status === 'valid' ? { ...row, status: 'created', recordId: adjustment.id } : row,
+        );
+      }
+
+      const counts = countStockStatuses(rows);
+      const [updated] = await tx
+        .update(stockImportBatches)
+        .set({
+          status: 'committed',
+          ...counts,
+          rows,
+          committedBy: actor.id,
+          committedAt: now,
+          adjustmentId,
+        })
+        .where(
+          scoped(scope).where(
+            stockImportBatches,
+            and(eq(stockImportBatches.id, batch.id), eq(stockImportBatches.status, 'previewed')),
+          ),
+        )
+        .returning();
+      if (updated === undefined) throw new Error('stock import: the preview batch changed before commit');
+      await this.audit.record(tx, {
+        action: 'inventory.import.committed',
+        entityType: STOCK_IMPORT_AUDIT_ENTITY,
+        entityId: batch.id,
+        after: { kind: batch.kind, fileName: batch.fileName, ...counts, adjustmentId },
+      });
+      return this.toDetail(tx, updated, principal);
+    });
   }
 
   async discard(batchId: string): Promise<StockImportDetail> {
