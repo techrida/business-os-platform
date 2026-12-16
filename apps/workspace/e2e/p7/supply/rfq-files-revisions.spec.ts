@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { fillDateField } from '../../helpers/date-fields';
+import { pickFromCombobox } from '../../helpers/fixture-flow';
 import { signInAs, type Signed } from '../../helpers/memo-flow';
 import { minimalPdf } from '../../helpers/pdf-fixture';
 import { chooseOption, selectByLabel } from '../../helpers/select';
@@ -56,10 +57,7 @@ test('shares a file and records a revision on an RFQ', async ({ browser, baseURL
         PR_ID,
       );
       await fillDateField(page, 'Quotation deadline', '2030-01-15', '17:00');
-      await page
-        .getByRole('group', { name: /Invited vendors/ })
-        .getByRole('checkbox', { name: VENDOR, exact: true })
-        .check();
+      await pickFromCombobox(page, 'Add a vendor', 'Dev Vendor', VENDOR);
       await page.getByRole('button', { name: 'Open RFQ' }).click();
       await expect(page).toHaveURL(/\/procurement\/rfqs\/[0-9a-f-]{36}\?created=1/);
       // The success toast sits over the page's top-right actions and holds while the pointer is on it, so a click

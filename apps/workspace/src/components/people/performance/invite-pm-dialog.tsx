@@ -25,8 +25,8 @@ export function InvitePmDialog(props: InvitePmDialogProps): React.JSX.Element | 
     if (state.saved) setOpen(false);
   }
 
-  const available = props.options.filter((option) => !option.invited);
-  if (available.length === 0) return null;
+  const availableProjects = props.options.filter((option) => !option.invited);
+  if (availableProjects.length === 0) return null;
 
   return (
     <Dialog
@@ -51,7 +51,7 @@ export function InvitePmDialog(props: InvitePmDialogProps): React.JSX.Element | 
           {(control) => (
             <Select {...control} name="projectId" required>
               <option value="">Choose a project</option>
-              {available.map((option) => (
+              {availableProjects.map((option) => (
                 <option key={option.projectId} value={option.projectId}>
                   {`${option.projectCode} · ${option.projectName} (${option.projectManager.displayName})`}
                 </option>
