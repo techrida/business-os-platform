@@ -3,6 +3,7 @@
 import type { CompanyBankAccount } from '@bos/contracts';
 
 import { TransactionFormDialog } from '@/components/p3/transaction-form-dialog';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Field, Input, Select } from '@/components/ui/field';
 
 import { startReconciliationAction } from '../actions';
@@ -44,7 +45,7 @@ export function StartReconciliationDialog({
             )}
           </Field>
           <Field label="Statement date" error={state.errors?.asOfDate}>
-            {(control) => <Input name="asOfDate" type="date" required {...control} />}
+            {(control) => <DatePicker name="asOfDate" required {...control} />}
           </Field>
           <Field label="Statement balance" error={state.errors?.statementBalance}>
             {(control) => (
