@@ -35,6 +35,7 @@ let f: StockAdjustmentsFixture;
 let imports: InventoryImportsService;
 let scope: StockAdjustmentsFixture['scopeA'];
 let seed: Awaited<ReturnType<typeof setupItems>>;
+let retiredWarehouseId: string;
 let role: ImportRole;
 let grants: Principal['grants'];
 
@@ -86,7 +87,7 @@ const authz = {
 };
 
 async function setupItems() {
-  return f.run(async (tx) => {
+  const created = await f.run(async (tx) => {
     const unit = await tx.execute<{ id: string }>(sql`
       SELECT id FROM app.sales_units WHERE tenant_id = ${scope.tenantId} AND code = 'pcs' LIMIT 1
     `);
@@ -118,6 +119,11 @@ async function setupItems() {
       INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
       VALUES (${scope.tenantId}, ${scope.organizationId}, ${f.warehouseId}, 'QUARANTINE', 'Quarantine', 'quarantine')
     `);
+    const retiredWarehouse = await tx.execute<{ id: string }>(sql`
+      INSERT INTO app.warehouses (tenant_id, organization_id, code, name, status, retired_at)
+      VALUES (${scope.tenantId}, ${scope.organizationId}, 'OLD-W', 'Retired warehouse', 'retired', now())
+      RETURNING id
+    `);
     return {
       unitId: unit.rows[0]!.id,
       categoryId: hw.rows[0]!.id,
@@ -125,8 +131,30 @@ async function setupItems() {
       phn,
       bat,
       mainLocationId: main.rows[0]!.id,
+      retiredWarehouseId: retiredWarehouse.rows[0]!.id,
     };
   });
+  await f.run((tx) =>
+    f.ledger.postIn(
+      tx,
+      scope,
+      f.actor(),
+      { sourceType: 'receipt', sourceId: randomUUID(), occurredOn: f.date() },
+      [
+        {
+          sourceLineId: randomUUID(),
+          movementType: 'receipt',
+          itemId: created.phn,
+          place: { warehouseId: f.warehouseId, locationId: created.mainLocationId, batchId: null },
+          quantity: '1',
+          valueNpr: '500.00',
+          newSerials: [{ serialNo: 'SN-0001', costNpr: '500.00' }],
+        },
+      ],
+    ),
+  );
+  retiredWarehouseId = created.retiredWarehouseId;
+  return created;
 }
 
 const itemCsv = (rows: string[]): string =>
@@ -285,5 +313,65 @@ describe('inventory imports integration', () => {
     const raced = await imports.commit(racePreview.id);
     expect(raced).toMatchObject({ status: 'committed', createdCount: 1, duplicateCount: 1 });
     expect(raced.rows.map((row) => row.status)).toEqual(['duplicate', 'created']);
+  });
+
+  it('A4 opening stock commit creates one draft adjustment that still needs approval', async () => {
+    const csv = [
+      'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
+      'CAB-01,MAIN,,,,10,300.00,billed_before_books',
+      'CAB-01,main,,,,5,300.00,billed_before_books',
+      'CAB-01,MAIN,,,,1,310.00,billed_before_books',
+      'PHN-01,MAIN,,,SN-NEW-1,,500.00,billed_before_books',
+      'PHN-01,MAIN,,,SN-NEW-2,,500.00,billed_before_books',
+    ].join('\n');
+    const preview = await imports.preview('opening_stock', 'opening.csv', csv, f.warehouseId);
+    expect(preview).toMatchObject({ validCount: 5, duplicateCount: 0, errorCount: 0 });
+    const committed = await imports.commit(preview.id);
+    expect(committed).toMatchObject({ status: 'committed', createdCount: 5, adjustmentId: expect.any(String) });
+    expect(committed.rows.every((row) => row.status === 'created' && row.recordId === committed.adjustmentId)).toBe(true);
+    const adjustmentId = committed.adjustmentId!;
+    const adjustment = await f.run((tx) => tx.execute<{
+      source: string;
+      source_id: string;
+      reason_code: string;
+      status: string;
+    }>(sql`
+      SELECT source, source_id, reason_code, status FROM app.stock_adjustments
+      WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND id = ${adjustmentId}
+    `));
+    expect(adjustment.rows[0]).toEqual({
+      source: 'import',
+      source_id: preview.id,
+      reason_code: 'opening_balance',
+      status: 'draft',
+    });
+    const lines = await f.run((tx) => tx.execute<{
+      item_id: string;
+      quantity_delta: string;
+      unit_value_npr: string;
+      opening_case: string;
+    }>(sql`
+      SELECT item_id, quantity_delta::text, unit_value_npr::text, opening_case
+      FROM app.stock_adjustment_lines
+      WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
+        AND stock_adjustment_id = ${adjustmentId}
+      ORDER BY line_no
+    `));
+    expect(lines.rows).toEqual([
+      { item_id: seed.cab, quantity_delta: '15.0000', unit_value_npr: '300.00', opening_case: 'billed_before_books' },
+      { item_id: seed.cab, quantity_delta: '1.0000', unit_value_npr: '310.00', opening_case: 'billed_before_books' },
+      { item_id: seed.phn, quantity_delta: '2.0000', unit_value_npr: '500.00', opening_case: 'billed_before_books' },
+    ]);
+    const movements = await f.run((tx) => tx.execute<{ count: string }>(sql`
+      SELECT count(*)::text AS count FROM app.stock_movements
+      WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND source_id = ${adjustmentId}
+    `));
+    const newSerials = await f.run((tx) => tx.execute<{ count: string }>(sql`
+      SELECT count(*)::text AS count FROM app.stock_serials
+      WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
+        AND lower(serial_no) IN ('sn-new-1', 'sn-new-2')
+    `));
+    expect(movements.rows[0]?.count).toBe('0');
+    expect(newSerials.rows[0]?.count).toBe('0');
   });
 });
