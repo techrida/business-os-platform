@@ -4,6 +4,7 @@
   "e2e/p7/finance/assets.spec.ts": 120,
   "e2e/p7/finance/bank.spec.ts": 150,
   "e2e/p7/finance/books.spec.ts": 180,
+  "e2e/p7/finance/cash-flow.spec.ts": 90,
   "e2e/p7/finance/depreciation.spec.ts": 300,
   "e2e/p7/finance/credit-note.spec.ts": 120,
   "e2e/p7/finance/fx-revaluation.spec.ts": 150,
