@@ -4,6 +4,7 @@ import type {
   EmployeeSalaryDto,
   SalaryStructureDto,
 } from '@bos/contracts';
+import { Dec } from '@bos/money-rules';
 import type { EmployeeSalaryRow, SalaryStructureRow } from '@bos/db';
 
 export type { EmployeeSalaryRow, SalaryStructureRow };
@@ -15,43 +16,105 @@ export interface SalaryIssue {
 
 /** R1: rules of a salary's amounts. First broken rule wins. */
 export function salaryAmountsIssue(
-  _amounts: readonly { componentId: string; amount: string }[],
-  _structureComponentIds: readonly string[],
-  _activeComponentIds: ReadonlySet<string>,
+  amounts: readonly { componentId: string; amount: string }[],
+  structureComponentIds: readonly string[],
+  activeComponentIds: ReadonlySet<string>,
 ): SalaryIssue | null {
-  throw new Error('not implemented');
+  const seen = new Set<string>();
+  for (const { componentId } of amounts) {
+    if (seen.has(componentId)) return { message: 'A component appears twice', componentId };
+    seen.add(componentId);
+  }
+  for (const { componentId } of amounts) {
+    if (!activeComponentIds.has(componentId))
+      return { message: 'This payroll component is not in use', componentId };
+  }
+  const inStructure = new Set(structureComponentIds);
+  for (const { componentId } of amounts) {
+    if (!inStructure.has(componentId))
+      return { message: 'This component is not part of the chosen salary structure', componentId };
+  }
+  for (const { componentId, amount } of amounts) {
+    if (new Dec(amount).isNegative())
+      return { message: 'An amount cannot be below zero', componentId };
+  }
+  return null;
 }
 
 /** R2: rules of a structure's component list. */
 export function structureComponentIssue(
-  _components: readonly { componentId: string; defaultAmount?: string | undefined }[],
-  _activeComponentIds: ReadonlySet<string>,
+  components: readonly { componentId: string; defaultAmount?: string | undefined }[],
+  activeComponentIds: ReadonlySet<string>,
 ): SalaryIssue | null {
-  throw new Error('not implemented');
+  const seen = new Set<string>();
+  for (const { componentId } of components) {
+    if (seen.has(componentId)) return { message: 'A component appears twice', componentId };
+    seen.add(componentId);
+  }
+  for (const { componentId } of components) {
+    if (!activeComponentIds.has(componentId))
+      return { message: 'This payroll component is not in use', componentId };
+  }
+  for (const { componentId, defaultAmount } of components) {
+    if (defaultAmount !== undefined && new Dec(defaultAmount).isNegative())
+      return { message: 'A default amount cannot be below zero', componentId };
+  }
+  return null;
 }
 
-export function salaryChangeTitle(_ref: { displayName: string; employeeNo: string }): string {
-  throw new Error('not implemented');
+export function salaryChangeTitle(ref: { displayName: string; employeeNo: string }): string {
+  return `Salary change: ${ref.displayName} (${ref.employeeNo})`;
 }
 
 export function salaryChangeSnapshot(
-  _ref: { id: string; displayName: string; employeeNo: string },
-  _body: { effectiveFrom: string; structureId: string; reason: string },
-  _structureName: string,
+  ref: { id: string; displayName: string; employeeNo: string },
+  body: { effectiveFrom: string; structureId: string; reason: string },
+  structureName: string,
 ): Record<string, string> {
-  throw new Error('not implemented');
+  return {
+    employeeId: ref.id,
+    employeeName: ref.displayName,
+    employeeNo: ref.employeeNo,
+    effectiveFrom: body.effectiveFrom,
+    structureId: body.structureId,
+    structureName,
+    reason: body.reason,
+  };
 }
 
-export function salaryStructureDto(_row: SalaryStructureRow): SalaryStructureDto {
-  throw new Error('not implemented');
+export function salaryStructureDto(row: SalaryStructureRow): SalaryStructureDto {
+  return {
+    id: row.id,
+    name: row.name,
+    components: row.components,
+    status: row.status,
+    version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
 }
 
 export function employeeSalaryDto(
-  _row: EmployeeSalaryRow,
-  _structureName: string,
-  _requestedByName: string,
+  row: EmployeeSalaryRow,
+  structureName: string,
+  requestedByName: string,
 ): EmployeeSalaryDto {
-  throw new Error('not implemented');
+  return {
+    id: row.id,
+    employeeId: row.employeeId,
+    effectiveFrom: row.effectiveFrom,
+    effectiveTo: row.effectiveTo,
+    structureId: row.structureId,
+    amounts: row.amounts,
+    status: row.status,
+    approvalRequestId: row.approvalRequestId,
+    requestedBy: row.requestedBy,
+    version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    structureName,
+    requestedByName,
+  };
 }
 
 /** Copy of EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC in tools/seed-zitadel/src/workflow-specs.ts; workflow-seed-parity.test.ts pins it. */
