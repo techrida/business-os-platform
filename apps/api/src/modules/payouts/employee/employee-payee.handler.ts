@@ -13,10 +13,34 @@ import type { PayoutPayeeDescriber, PayoutPayeeHandler } from '../payouts.servic
 
 export const EMPLOYEE_PAYOUTS_CLOCK = Symbol('EMPLOYEE_PAYOUTS_CLOCK');
 
+export interface EmployeeSalaryBranch {
+  onConfirmed(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    payout: PayoutRow,
+    lines: PayoutLineRow[],
+  ): Promise<void>;
+  onReversed(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    payout: PayoutRow,
+    lines: PayoutLineRow[],
+    reason: string,
+  ): Promise<void>;
+  lineLabels(
+    tx: DbTransaction,
+    scope: TxScope,
+    lines: readonly PayoutLineRow[],
+  ): Promise<Map<string, string>>;
+}
+
 @Injectable()
 export class EmployeePayeeHandler implements PayoutPayeeHandler {
   readonly payeeKind = 'employee' as const;
   readonly describer: PayoutPayeeDescriber;
+  private salary: EmployeeSalaryBranch | undefined;
 
   constructor(
     private readonly ledger: LedgerService,
@@ -41,6 +65,11 @@ export class EmployeePayeeHandler implements PayoutPayeeHandler {
       },
       lineLabels: async (tx, scope, lines) => {
         const labels = new Map<string, string>();
+        const payslipLines = lines.filter((line) => line.sourceKind === 'payslip');
+        if (payslipLines.length > 0 && this.salary !== undefined) {
+          const salaryLabels = await this.salary.lineLabels(tx, scope, payslipLines);
+          for (const [lineId, label] of salaryLabels) labels.set(lineId, label);
+        }
         for (const line of lines) {
           if (line.sourceKind !== 'people_handoff' || line.handoffId === null) continue;
           try {
@@ -55,6 +84,11 @@ export class EmployeePayeeHandler implements PayoutPayeeHandler {
     };
   }
 
+  setSalaryBranch(branch: EmployeeSalaryBranch): void {
+    if (this.salary !== undefined) throw new Error('salary branch registered twice');
+    this.salary = branch;
+  }
+
   async onConfirmed(
     tx: DbTransaction,
     scope: TxScope,
@@ -62,6 +96,13 @@ export class EmployeePayeeHandler implements PayoutPayeeHandler {
     payout: PayoutRow,
     lines: PayoutLineRow[],
   ): Promise<void> {
+    const kinds = [...new Set(lines.map((line) => line.sourceKind))];
+    if (kinds.length === 1 && kinds[0] === 'payslip') {
+      if (this.salary === undefined) throw new Error('salary payouts need PayrollOutputsModule');
+      await this.salary.onConfirmed(tx, scope, actor, payout, lines);
+      return;
+    }
+    if (kinds.length > 1) throw new Error(`payout ${payout.id} mixes salary and other lines`);
     const collected: { amount: string; kind: PayoutHandoff['kind']; sourceNumber: string }[] = [];
     for (const line of [...lines].sort((a, b) => a.lineNo - b.lineNo)) {
       if (line.sourceKind !== 'people_handoff' || line.handoffId === null) {
@@ -88,6 +129,13 @@ export class EmployeePayeeHandler implements PayoutPayeeHandler {
     lines: PayoutLineRow[],
     reason: string,
   ): Promise<void> {
+    const kinds = [...new Set(lines.map((line) => line.sourceKind))];
+    if (kinds.length === 1 && kinds[0] === 'payslip') {
+      if (this.salary === undefined) throw new Error('salary payouts need PayrollOutputsModule');
+      await this.salary.onReversed(tx, scope, actor, payout, lines, reason);
+      return;
+    }
+    if (kinds.length > 1) throw new Error(`payout ${payout.id} mixes salary and other lines`);
     for (const line of [...lines].sort((a, b) => a.lineNo - b.lineNo)) {
       if (line.sourceKind === 'people_handoff' && line.handoffId !== null) {
         await this.handoffs.reopen(tx, scope, line.handoffId, reason);
@@ -116,6 +164,13 @@ export class EmployeePayeeHandler implements PayoutPayeeHandler {
   }
 
   proofOwner(payout: PayoutRow): PayoutProofOwner {
+    if (payout.payrollRunId !== null) {
+      return {
+        ownerType: 'salary_payout',
+        ownerId: payout.payrollRunId,
+        sharedAcrossPayouts: true,
+      };
+    }
     return {
       ownerType: EMPLOYEE_PAYOUT_OWNER_TYPE,
       ownerId: payout.employeeId!,

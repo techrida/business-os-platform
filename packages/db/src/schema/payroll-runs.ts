@@ -169,9 +169,11 @@ export const payslips = appSchema.table(
     publishedBy: uuid('published_by'),
     unpublishedAt: timestamp('unpublished_at', { withTimezone: true }),
     unpublishReason: text('unpublish_reason'),
+    paidPayoutId: uuid('paid_payout_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
+  // payslips_paid_payout_fk is declared in SQL only (0660): payouts.ts imports this file, so the reverse import would be a cycle.
   (t) => [
     foreignKey({
       name: 'payslips_tenant_org_fk',

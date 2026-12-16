@@ -56,7 +56,7 @@ import { kathmanduDay } from '../../invoices/invoice-support';
 import { LedgerService } from '../../ledger/ledger.service';
 import { PayrollError } from '../config/payroll-components.service';
 import { PayrollInputsPort } from '../../payroll-inputs/payroll-inputs.port';
-import { PayrollCalculator, type FiscalPeriodRow, type PayrollRunRow } from './payroll-calculator';
+import { PayrollCalculator, type FiscalPeriodRow } from './payroll-calculator';
 import {
   canTransition,
   EMPTY_TOTALS,
@@ -65,6 +65,16 @@ import {
 } from './payroll-runs.rules';
 import { PAYROLL_CALCULATE_JOB, PAYROLL_QUEUE, payrollCalculateJobId } from './payroll.constants';
 import { PayrollRunsCaller } from './payroll-runs.caller';
+
+export type PayrollRunRow = typeof payrollRuns.$inferSelect;
+
+export interface PayrollRunLifecycleHook {
+  key: string;
+  /** Inside the lock transaction, after the run is `locked`, its payslips `final` and the register marked consumed. */
+  onLocked(tx: DbTransaction, scope: TxScope, run: PayrollRunRow): Promise<void>;
+  /** Inside the transaction that starts a supersede AND the one that approves it, before any change. Throws to refuse. */
+  beforeSupersede(tx: DbTransaction, scope: TxScope, run: PayrollRunRow): Promise<void>;
+}
 
 export interface PayrollRunPaymentsReader {
   /** Payslips of the run that a confirmed payout paid. F32 sets it; 0 until then. */
@@ -119,6 +129,7 @@ function displayNameOf(preferredName: string | null, legalName: string | null): 
 export class PayrollRunsService {
   private readonly log = new Logger(PayrollRunsService.name);
   private payments: PayrollRunPaymentsReader = DEFAULT_PAYMENTS;
+  private readonly hooks: PayrollRunLifecycleHook[] = [];
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -133,6 +144,13 @@ export class PayrollRunsService {
 
   setPaymentsReader(reader: PayrollRunPaymentsReader): void {
     this.payments = reader;
+  }
+
+  registerLifecycleHook(hook: PayrollRunLifecycleHook): void {
+    if (this.hooks.some((existing) => existing.key === hook.key)) {
+      throw new Error(`payroll run hook ${hook.key} registered twice`);
+    }
+    this.hooks.push(hook);
   }
 
   list(query: PayrollRunListQuery): Promise<{ rows: PayrollRunDto[]; total: number }> {
@@ -680,6 +698,7 @@ export class PayrollRunsService {
       if (!canTransition(run.status, 'supersede')) {
         throw invalidTransition(`A ${run.status} payroll run cannot be superseded`);
       }
+      for (const hook of this.hooks) await hook.beforeSupersede(tx, scope, run);
       if ((await this.payments.paidCount(tx, scope, id)) > 0) {
         throw new PayrollError(
           'payroll_run_paid',
@@ -794,7 +813,7 @@ export class PayrollRunsService {
           .update(payslips)
           .set({ status: 'final', updatedAt: now })
           .where(scoped(scope).where(payslips, eq(payslips.runId, run.id)));
-        await tx
+        const [lockedRun] = await tx
           .update(payrollRuns)
           .set({
             status: 'locked',
@@ -802,7 +821,10 @@ export class PayrollRunsService {
             version: run.version + 1,
             updatedAt: now,
           })
-          .where(scoped(scope).where(payrollRuns, eq(payrollRuns.id, run.id)));
+          .where(scoped(scope).where(payrollRuns, eq(payrollRuns.id, run.id)))
+          .returning();
+        if (lockedRun === undefined) throw new Error(`payroll run ${run.id} was not locked`);
+        for (const hook of this.hooks) await hook.onLocked(tx, scope, lockedRun);
         if (!run.isTrial) {
           const totalsRows = await tx
             .select({
@@ -872,6 +894,7 @@ export class PayrollRunsService {
     }
     if (run.status === 'locked') {
       if (outcome !== 'approved') return;
+      for (const hook of this.hooks) await hook.beforeSupersede(tx, scope, run);
       if (run.approvalRequestId === null) {
         throw new Error(`payroll run ${runId} has no supersede request`);
       }

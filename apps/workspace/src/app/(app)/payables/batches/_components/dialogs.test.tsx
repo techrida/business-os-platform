@@ -48,6 +48,7 @@ const payout = (id: string, over: Partial<Payout> = {}): Payout => ({
   payeeKind: 'vendor',
   vendorId: BATCH,
   employeeId: null,
+  payrollRunId: null,
   direction: 'pay',
   paymentRequestId: BATCH,
   method: 'bank_transfer',

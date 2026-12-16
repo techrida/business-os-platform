@@ -9,11 +9,17 @@ import type { Principal } from '../../platform/authz/principal';
  * `principal` undefined is a server-side read through PayoutReadService (the calling lane checks its own
  * permission). `lineSourceKinds` is not read by the vendor branch; F32 needs it.
  */
-export function redactPayout<T extends { payeeKind: PayoutPayeeKind }>(
+export function redactPayout<
+  T extends { payeeKind: PayoutPayeeKind; payrollRunId?: string | null },
+>(
   principal: Principal | undefined,
   payout: T,
   lineSourceKinds: readonly PayoutLineSourceKind[],
 ): T | null {
+  if (payout.payrollRunId !== undefined && payout.payrollRunId !== null) {
+    if (principal === undefined) return payout;
+    return allAccess(principal, 'payroll.payout.read') ? payout : null;
+  }
   if (payout.payeeKind === 'vendor') {
     if (principal === undefined) return payout;
     return can(principal, 'payables.payout.record').allowed ||
@@ -31,8 +37,15 @@ export function redactPayout<T extends { payeeKind: PayoutPayeeKind }>(
     ) {
       return null;
     }
-    if ([...new Set(lineSourceKinds)].some((kind) => kind !== 'people_handoff')) return null;
-    if (!allAccess(principal, 'expense.read')) return null;
+    for (const kind of new Set(lineSourceKinds)) {
+      if (kind === 'people_handoff') {
+        if (!allAccess(principal, 'expense.read')) return null;
+      } else if (kind === 'payslip') {
+        if (!allAccess(principal, 'payroll.payout.read')) return null;
+      } else {
+        return null;
+      }
+    }
     return payout;
   }
 

@@ -38,6 +38,7 @@ const payout = (direction: 'pay' | 'collect' = 'pay', number: string | null = nu
     payeeKind: 'employee',
     vendorId: null,
     employeeId: randomUUID(),
+    payrollRunId: null,
     paymentRequestId: null,
     direction,
     method: 'bank_transfer',

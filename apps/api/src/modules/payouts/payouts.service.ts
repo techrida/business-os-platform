@@ -528,6 +528,7 @@ export class PayoutsService {
           chequeNo: cheque!.chequeNo,
           amount: cheque!.amount,
           payee_kind: payout.payeeKind,
+          payroll_run_id: payout.payrollRunId,
         },
       });
     }
@@ -544,6 +545,7 @@ export class PayoutsService {
         currency: payout.currency,
         paymentRequestId: request.id,
         payee_kind: payout.payeeKind,
+        payroll_run_id: payout.payrollRunId,
       },
     });
     await this.notify.notifyRole(tx, 'finance', {
@@ -638,6 +640,7 @@ export class PayoutsService {
             paidOn: updated.paidOn,
             bankReference: updated.bankReference,
             payee_kind: row.payeeKind,
+            payroll_run_id: row.payrollRunId,
           },
         });
         return this.detailFor(tx, scope, principal, row.id);
@@ -777,6 +780,7 @@ export class PayoutsService {
         number: issued.number,
         amountNpr: fx.amountNpr,
         payee_kind: row.payeeKind,
+        payroll_run_id: row.payrollRunId,
       },
       ...(soleReason !== null ? { meta: { soleEligibleReason: soleReason } } : {}),
     });
@@ -853,7 +857,12 @@ export class PayoutsService {
       entityType: PAYOUT_AUDIT_ENTITY,
       entityId: row.id,
       before: { status: row.status },
-      after: { status: updated.status, rejectionReason: reason, payee_kind: row.payeeKind },
+      after: {
+        status: updated.status,
+        rejectionReason: reason,
+        payee_kind: row.payeeKind,
+        payroll_run_id: row.payrollRunId,
+      },
     });
     await this.notify.notifyUser(tx, {
       userId: row.recordedBy,
@@ -896,7 +905,11 @@ export class PayoutsService {
           entityType: PAYOUT_AUDIT_ENTITY,
           entityId: row.id,
           before: { status: row.status },
-          after: { status: updated.status, payee_kind: row.payeeKind },
+          after: {
+            status: updated.status,
+            payee_kind: row.payeeKind,
+            payroll_run_id: row.payrollRunId,
+          },
         });
         return this.detailFor(tx, scope, principal, row.id);
       },
@@ -968,7 +981,11 @@ export class PayoutsService {
       entityType: PAYOUT_AUDIT_ENTITY,
       entityId: row.id,
       before: { status: row.status },
-      after: { status: 'reversed', payee_kind: row.payeeKind },
+      after: {
+        status: 'reversed',
+        payee_kind: row.payeeKind,
+        payroll_run_id: row.payrollRunId,
+      },
       meta: { reason },
     });
     return updated;
@@ -1004,7 +1021,12 @@ export class PayoutsService {
           entityType: PAYOUT_AUDIT_ENTITY,
           entityId: row.id,
           before: { status: row.status },
-          after: { status: row.status, documentId: body.documentId, payee_kind: row.payeeKind },
+          after: {
+            status: row.status,
+            documentId: body.documentId,
+            payee_kind: row.payeeKind,
+            payroll_run_id: row.payrollRunId,
+          },
         });
         return this.detailFor(tx, scope, principal, row.id);
       },

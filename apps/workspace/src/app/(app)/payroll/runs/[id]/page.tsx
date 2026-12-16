@@ -80,7 +80,20 @@ export default async function PayrollRunPage({
       title={run !== null ? `Payroll run ${run.periodName} v${run.runVersion}` : 'Payroll run'}
       activeHref="/payroll/runs"
       can={can}
-      actions={canPrepare && run !== null ? <RunActions run={run} /> : undefined}
+      actions={
+        run !== null &&
+        (canPrepare ||
+          (run.status === 'locked' &&
+            (can('payroll.report.read') || can('payroll.payout.read')))) ? (
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            {canPrepare ? <RunActions run={run} /> : null}
+            {run.status === 'locked' &&
+            (can('payroll.report.read') || can('payroll.payout.read')) ? (
+              <Link href={`/payroll/runs/${run.id}/outputs`}>Outputs</Link>
+            ) : null}
+          </div>
+        ) : undefined
+      }
     >
       {!canRead ? (
         <Alert tone="info" role="alert" title="Your roles do not include payroll runs." />

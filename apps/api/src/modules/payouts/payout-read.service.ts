@@ -215,6 +215,7 @@ export class PayoutReadService {
       payeeKind: r.payeeKind,
       vendorId: r.vendorId,
       employeeId: r.employeeId,
+      payrollRunId: r.payrollRunId,
       direction: r.direction,
       paymentRequestId: r.paymentRequestId,
       method: r.method,
@@ -319,6 +320,7 @@ export class PayoutReadService {
       openItemId: line.openItemId,
       handoffId: line.handoffId,
       taxPaymentId: line.taxPaymentId ?? null,
+      payslipId: line.payslipId ?? null,
       amount: line.amount,
       createdAt: iso(line.createdAt),
       label:

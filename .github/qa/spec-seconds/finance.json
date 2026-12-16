@@ -14,6 +14,7 @@
   "e2e/p7/finance/opening-balances.spec.ts": 90,
   "e2e/p7/finance/payout-batches.spec.ts": 150,
   "e2e/p7/finance/payouts.spec.ts": 150,
+  "e2e/p7/finance/payroll-outputs.spec.ts": 30,
   "e2e/p7/finance/payroll-run.spec.ts": 120,
   "e2e/p7/finance/payroll-setup.spec.ts": 90,
   "e2e/p7/finance/payslip.spec.ts": 120,

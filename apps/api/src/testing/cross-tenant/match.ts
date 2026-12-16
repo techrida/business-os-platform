@@ -30,6 +30,10 @@ export const CROSS_TENANT_NOT_RECORDS: Readonly<Record<string, string>> = {
     'tenant and entity isolation is proven by ' +
     'apps/api/src/modules/procurement/reports/procurement-reports.integration.test.ts "reads only the caller ' +
     'entity, never a sibling entity or another tenant" and its export twin',
+  '/v1/payroll/reports':
+    'R-83: :key is one of the six fixed PAYROLL_REPORT_KEYS, the same in every tenant; tenant isolation is ' +
+    'proven by apps/api/src/modules/payroll/outputs/payroll-outputs.integration.test.ts ' +
+    '"P3 a foreign tenant gets no report of this run"',
 };
 
 export interface CoverageProblem {
