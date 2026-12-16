@@ -1291,6 +1291,13 @@
       "breakpoints": true
     },
     {
+      "idx": 470,
+      "version": "7",
+      "when": 1783000001470,
+      "tag": "0470_payroll_inputs",
+      "breakpoints": true
+    },
+    {
       "idx": 520,
       "version": "7",
       "when": 1783000001520,
@@ -1407,6 +1414,13 @@
       "version": "7",
       "when": 1783000001566,
       "tag": "0566_vendor_credit_note_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 570,
+      "version": "7",
+      "when": 1783000001570,
+      "tag": "0570_payroll_config",
       "breakpoints": true
     },
     {
@@ -1911,6 +1925,13 @@
       "version": "7",
       "when": 1783000001965,
       "tag": "0965_contract_signing",
+      "breakpoints": true
+    },
+    {
+      "idx": 970,
+      "version": "7",
+      "when": 1783000001970,
+      "tag": "0970_project_contract_link",
       "breakpoints": true
     },
     {

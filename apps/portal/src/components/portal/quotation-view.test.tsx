@@ -285,6 +285,25 @@ describe('QuotationList markup', () => {
   });
 });
 
+describe('contract signing link (C17)', () => {
+  it('links to the contract the customer must sign', () => {
+    const contractId = '11111111-1111-4111-8111-111111111111';
+    const linked = renderToStaticMarkup(
+      <QuotationView
+        view={sampleView({ contractToSign: { id: contractId, number: 'CON-2083-0004' } })}
+        today={TODAY}
+      />,
+    );
+    expect(linked).toContain(`href="/contracts/${contractId}/sign"`);
+    expect(linked).toContain('Sign the contract');
+
+    const unlinked = renderToStaticMarkup(
+      <QuotationView view={sampleView({ contractToSign: null })} today={TODAY} />,
+    );
+    expect(unlinked).not.toContain('Sign the contract');
+  });
+});
+
 describe('quotation status helpers', () => {
   it('a quotation is valid through its valid-until day, in Kathmandu', () => {
     expect(isPastValidUntil('2026-11-10', '2026-11-10')).toBe(false);

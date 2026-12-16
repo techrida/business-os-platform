@@ -11,11 +11,12 @@ import {
 } from './people';
 
 // Ids later People units have turned on; each unit appends its own (H10 hand-off).
-const P7_NAV = ['people.my-record', 'people.expenses', 'people.employees'];
+const P7_NAV = ['people.my-record', 'people.expenses', 'people.employees', 'people.payroll'];
 const READY_TABS = [
   'people.my-record.work',
   'people.my-record.details',
   'people.my-record.documents',
+  'people.payroll.inputs',
 ];
 // People settings sections their unit has turned on; each later unit appends its id.
 const READY_SETTINGS = [
