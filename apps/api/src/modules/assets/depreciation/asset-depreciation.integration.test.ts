@@ -280,6 +280,13 @@ describe('asset depreciation runs', () => {
     await expect(
       svc.runs.create({ fiscalPeriodId: w.periods[0]!.id, isTrial: false }, randomUUID()),
     ).rejects.toMatchObject({ status: 409, response: { code: 'PERIOD_CLOSED' } });
+    // Keep the last period strictly in the future regardless of the test run date (period 6 starts 2026-12-16).
+    await withTx(h.db, w.scope, w.user, (tx) =>
+      tx
+        .update(fiscalPeriods)
+        .set({ startDate: '2027-07-01', endDate: '2027-07-16' })
+        .where(eq(fiscalPeriods.id, w.periods[5]!.id)),
+    );
     await expect(
       svc.runs.create({ fiscalPeriodId: w.periods[5]!.id, isTrial: false }, randomUUID()),
     ).rejects.toMatchObject({ status: 400 });
