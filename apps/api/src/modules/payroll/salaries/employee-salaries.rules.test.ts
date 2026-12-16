@@ -2,7 +2,12 @@
 // Run with: pnpm --filter @bos/api exec vitest run src/modules/payroll/salaries/employee-salaries.rules.test.ts
 import { describe, expect, it } from 'vitest';
 
-import { salaryAmountsIssue, structureComponentIssue } from './employee-salaries.rules.js';
+import {
+  salaryAmountsIssue,
+  salaryChangeSnapshot,
+  salaryChangeTitle,
+  structureComponentIssue,
+} from './employee-salaries.rules.js';
 
 const BASIC = '11111111-1111-4111-8111-111111111111';
 const ALLOWANCE = '22222222-2222-4222-8222-222222222222';
@@ -93,5 +98,36 @@ describe('salary rules (F29)', () => {
         active,
       ),
     ).toBeNull();
+  });
+
+  it('R3 the approval title and snapshot hold no amount', () => {
+    const ref = { id: BASIC, displayName: 'Rich Moneyworth', employeeNo: 'E-001' };
+    const snapshot = salaryChangeSnapshot(
+      ref,
+      { effectiveFrom: '2026-11-01', structureId: ALLOWANCE, reason: 'Promotion' },
+      'Staff A',
+    );
+    expect(snapshot).toEqual({
+      employeeId: BASIC,
+      employeeName: 'Rich Moneyworth',
+      employeeNo: 'E-001',
+      effectiveFrom: '2026-11-01',
+      structureId: ALLOWANCE,
+      structureName: 'Staff A',
+      reason: 'Promotion',
+    });
+    expect(Object.keys(snapshot).sort()).toEqual(
+      [
+        'employeeId',
+        'employeeName',
+        'employeeNo',
+        'effectiveFrom',
+        'structureId',
+        'structureName',
+        'reason',
+      ].sort(),
+    );
+    expect(salaryChangeTitle(ref)).toBe('Salary change: Rich Moneyworth (E-001)');
+    expect(JSON.stringify(snapshot)).not.toContain('123456.78');
   });
 });
