@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import type { AuditService } from '../../platform/audit/audit.service';
+import { AuditService } from '../../platform/audit/audit.service';
 import type { DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
 import type { AdvancesService } from '../expenses/advances/travel-advances.service';
