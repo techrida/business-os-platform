@@ -729,8 +729,233 @@ export class StockCountsService {
     });
   }
 
-  review(_id: string, _body: StockCountVersionBody, _idempotencyKey: string): Promise<StockCountView> {
-    throw new Error('not implemented');
+  async review(
+    id: string,
+    body: StockCountVersionBody,
+    idempotencyKey: string,
+  ): Promise<StockCountView> {
+    const { scope, actor, principal } = this.caller.current();
+    const now = this.clock();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        {
+          command: 'inventory.count.review',
+          key: idempotencyKey,
+          body: { id, body, organizationId: scope.organizationId },
+        },
+        async (t) => {
+          const row = await this.lockCount(t, scope, id, body.expectedVersion);
+          if (row.status !== 'submitted') {
+            throw conflict(
+              'invalid_transition',
+              `This count cannot do that now: it is ${STOCK_COUNT_STATUS_LABEL[row.status]}.`,
+            );
+          }
+          const lines = await this.loadLines(t, scope, id);
+          const counters = [...new Set(lines.map((line) => line.countedBy).filter((userId) => userId !== null))];
+          if (counters.length === 1 && counters[0] === actor.id) {
+            throw new ForbiddenException({
+              code: 'forbidden',
+              reason: 'separation_of_duties',
+              message: 'Someone other than the only counter must review this count.',
+            });
+          }
+
+          const serialRows = lines.length === 0
+            ? []
+            : await t
+                .select({
+                  lineId: stockCountSerials.stockCountLineId,
+                  serialNo: stockCountSerials.serialNo,
+                  serialId: stockCountSerials.serialId,
+                  matchStatus: stockCountSerials.matchStatus,
+                })
+                .from(stockCountSerials)
+                .where(
+                  and(
+                    eq(stockCountSerials.tenantId, scope.tenantId),
+                    eq(stockCountSerials.organizationId, scope.organizationId),
+                    inArray(stockCountSerials.stockCountLineId, lines.map((line) => line.id)),
+                  ),
+                );
+          const serialsByLine = new Map<string, typeof serialRows>();
+          for (const serial of serialRows) {
+            serialsByLine.set(serial.lineId, [...(serialsByLine.get(serial.lineId) ?? []), serial]);
+          }
+          const varianceLines = lines.filter((line) => {
+            const hasQuantityVariance =
+              line.varianceQuantity !== null && !new Dec(line.varianceQuantity).isZero();
+            const hasSerialVariance =
+              line.tracking === 'serial' &&
+              (serialsByLine.get(line.id) ?? []).some(
+                (serial) => serial.matchStatus === 'missing' || serial.matchStatus === 'unexpected',
+              );
+            return hasQuantityVariance || hasSerialVariance;
+          });
+
+          if (varianceLines.length === 0) {
+            await t
+              .update(stockCounts)
+              .set({
+                status: 'closed',
+                reviewedAt: now,
+                reviewedBy: actor.id,
+                closedAt: now,
+                version: row.version + 1,
+                updatedAt: now,
+              })
+              .where(this.countKey(scope, id));
+            await this.audit.record(t, {
+              action: 'inventory.count.reviewed',
+              entityType: STOCK_COUNT_AUDIT_ENTITY,
+              entityId: id,
+              after: { status: 'closed', number: row.number },
+            });
+            await this.audit.record(t, {
+              action: 'inventory.count.closed',
+              entityType: STOCK_COUNT_AUDIT_ENTITY,
+              entityId: id,
+              after: { status: 'closed', number: row.number },
+            });
+            return { status: 200, response: await this.toView(t, scope, id, principal) };
+          }
+
+          const docs = await this.documents.listForOwner(scope, STOCK_COUNT_OWNER_TYPE, id, t);
+          const documentIds = [...new Set(docs.map((document) => document.documentId))];
+          await assertNotInfected(t, scope, documentIds);
+          const versionsByDocument = new Map<string, DocumentVersionDto[]>();
+          for (const document of docs) {
+            versionsByDocument.set(document.documentId, [
+              ...(versionsByDocument.get(document.documentId) ?? []),
+              document,
+            ]);
+          }
+          const clean = [...versionsByDocument.values()]
+            .map((versions) => newestNonRejected(versions))
+            .filter((version): version is DocumentVersionDto => version?.status === 'clean');
+          if (clean.length === 0) {
+            throw new UnprocessableEntityException({
+              code: 'evidence_required',
+              message: 'Attach the signed count sheet, and wait until it has been checked, before you review a count with differences.',
+            });
+          }
+
+          const knownUnexpected = serialRows.filter(
+            (serial) => serial.matchStatus === 'unexpected' && serial.serialId !== null,
+          );
+          if (knownUnexpected.length > 0) {
+            const statuses = await t
+              .select({ id: stockSerials.id, status: stockSerials.status })
+              .from(stockSerials)
+              .where(
+                and(
+                  eq(stockSerials.tenantId, scope.tenantId),
+                  eq(stockSerials.organizationId, scope.organizationId),
+                  inArray(stockSerials.id, [...new Set(knownUnexpected.map((serial) => serial.serialId!))]),
+                ),
+              );
+            const statusById = new Map(statuses.map((serial) => [serial.id, serial.status]));
+            for (const serial of knownUnexpected) {
+              const status = statusById.get(serial.serialId!);
+              if (status !== undefined && status !== 'removed') {
+                const line = lines.find((candidate) => candidate.id === serial.lineId)!;
+                throw conflict(
+                  'serial_not_available',
+                  `Serial ${serial.serialNo} of ${line.itemCode} is recorded elsewhere. Move or correct it, then review again.`,
+                );
+              }
+            }
+          }
+
+          const itemIds = [...new Set(lines.map((line) => line.itemId))];
+          const pools = itemIds.length === 0
+            ? []
+            : await t
+                .select({ itemId: stockItemCosts.itemId, quantity: stockItemCosts.quantity, valueNpr: stockItemCosts.valueNpr })
+                .from(stockItemCosts)
+                .where(
+                  and(
+                    eq(stockItemCosts.tenantId, scope.tenantId),
+                    eq(stockItemCosts.organizationId, scope.organizationId),
+                    inArray(stockItemCosts.itemId, itemIds),
+                  ),
+                );
+          const poolByItem = new Map(pools.map((pool) => [pool.itemId, pool]));
+          const adjustmentLines: StockAdjustmentLineBody[] = [];
+          for (const line of lines) {
+            const lineSerials = serialsByLine.get(line.id) ?? [];
+            const batch = line.batchId === null ? {} : { batchId: line.batchId };
+            if (line.tracking !== 'serial') {
+              const quantity = new Dec(line.varianceQuantity ?? '0');
+              if (quantity.isZero()) continue;
+              adjustmentLines.push({
+                itemId: line.itemId,
+                locationId: line.locationId,
+                ...batch,
+                quantityDelta: quantity.toFixed(4),
+                ...(quantity.isPositive() ? { unitValueNpr: unitCostOf(poolByItem.get(line.itemId) ?? null) } : {}),
+              });
+              continue;
+            }
+            const missing = lineSerials.filter((serial) => serial.matchStatus === 'missing');
+            if (missing.length > 0) {
+              adjustmentLines.push({
+                itemId: line.itemId,
+                locationId: line.locationId,
+                ...batch,
+                quantityDelta: String(-missing.length),
+                serialNos: missing.map((serial) => serial.serialNo),
+              });
+            }
+            const unexpected = lineSerials.filter((serial) => serial.matchStatus === 'unexpected');
+            if (unexpected.length > 0) {
+              adjustmentLines.push({
+                itemId: line.itemId,
+                locationId: line.locationId,
+                ...batch,
+                quantityDelta: String(unexpected.length),
+                unitValueNpr: unitCostOf(poolByItem.get(line.itemId) ?? null),
+                serialNos: unexpected.map((serial) => serial.serialNo),
+              });
+            }
+          }
+
+          const { id: adjustmentId } = await this.adjustments.createFromSource(t, scope, actor, {
+            source: 'count',
+            sourceId: id,
+            reasonCode: 'count_variance',
+            warehouseId: row.warehouseId,
+            note: `Stock count ${row.number}`,
+            occurredOn: kathmanduDateString(row.submittedAt!),
+            evidenceDocumentIds: clean.map((document) => document.documentId),
+            sodUserIds: counters,
+            lines: adjustmentLines,
+            submit: true,
+          });
+          await t
+            .update(stockCounts)
+            .set({
+              status: 'adjusting',
+              adjustmentId,
+              reviewedAt: now,
+              reviewedBy: actor.id,
+              version: row.version + 1,
+              updatedAt: now,
+            })
+            .where(this.countKey(scope, id));
+          await this.audit.record(t, {
+            action: 'inventory.count.reviewed',
+            entityType: STOCK_COUNT_AUDIT_ENTITY,
+            entityId: id,
+            after: { status: 'adjusting', number: row.number },
+            meta: { adjustmentId },
+          });
+          return { status: 200, response: await this.toView(t, scope, id, principal) };
+        },
+      );
+      return done.response;
+    });
   }
 
   async cancel(
@@ -768,12 +993,41 @@ export class StockCountsService {
     });
   }
 
-  onAdjustmentDecided(
-    _tx: DbTransaction,
-    _scope: TxScope,
-    _adjustment: { id: string; sourceId: string | null; status: 'approved' | 'rejected' },
+  async onAdjustmentDecided(
+    tx: DbTransaction,
+    scope: TxScope,
+    adjustment: { id: string; sourceId: string | null; status: 'approved' | 'rejected' },
   ): Promise<void> {
-    throw new Error('not implemented');
+    if (adjustment.sourceId === null) return;
+    const [row] = await tx
+      .select()
+      .from(stockCounts)
+      .where(this.countKey(scope, adjustment.sourceId))
+      .for('update');
+    if (
+      row === undefined ||
+      row.status !== 'adjusting' ||
+      row.adjustmentId !== adjustment.id
+    ) {
+      return;
+    }
+    const now = this.clock();
+    await tx
+      .update(stockCounts)
+      .set({
+        status: 'closed',
+        closedAt: now,
+        version: row.version + 1,
+        updatedAt: now,
+      })
+      .where(this.countKey(scope, row.id));
+    await this.audit.record(tx, {
+      action: 'inventory.count.closed',
+      entityType: STOCK_COUNT_AUDIT_ENTITY,
+      entityId: row.id,
+      after: { status: 'closed', number: row.number },
+      meta: { adjustmentId: adjustment.id, adjustmentStatus: adjustment.status },
+    });
   }
 
   private async createInTx(
