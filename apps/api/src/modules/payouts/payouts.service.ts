@@ -84,6 +84,7 @@ import { NumberingService } from '../../platform/settings/numbering.service';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { LedgerService } from '../ledger/ledger.service';
 import { checkAdvancePayoutLines } from '../payables/payment-requests/advance.rules';
+import { isSourceReconciled, PAYOUT_SOURCE_TYPES } from '../bank/reconciliations/reconciled-source';
 import { PAYOUT_OWNER_TYPE } from './payout-owner.policy';
 import { PayoutReadService } from './payout-read.service';
 import { redactPayout } from './payout-redaction';
@@ -859,6 +860,16 @@ export class PayoutsService {
     const row = await this.lockPayout(tx, scope, payoutId);
     if (row.status !== 'confirmed') throw invalidTransition(row.status, 'reversed');
     if (row.version !== input.expectedVersion) throw staleVersion();
+    const sourceType = PAYOUT_SOURCE_TYPES[row.payeeKind];
+    if (
+      sourceType !== undefined &&
+      (await isSourceReconciled(tx, scope, { sourceType, sourceId: row.id }))
+    ) {
+      throw new PayoutError(
+        'PAYOUT_IN_RECONCILIATION',
+        'This payment is matched in a submitted or approved bank reconciliation; reopen the reconciliation first',
+      );
+    }
     const reason = input.reason.trim();
     const reverser = userOf(actor);
     await this.lockRequest(tx, scope, row.paymentRequestId ?? '');
