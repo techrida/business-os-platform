@@ -351,4 +351,41 @@ describe('stock valuation activation', () => {
       after: { startDate: '2026-11-01', lineCount: 0, totalValueNpr: '0.00' },
     });
   });
+
+  it('A8 activation refuses without a warehouse and when goods used have no account', async () => {
+    const noWarehouse = await f.newWorld({ warehouse: false });
+    const first = await httpErrorOf(noWarehouse.startValuation('2026-11-01'));
+    expect(first.getStatus()).toBe(409);
+    expect(first.getResponse()).toMatchObject({
+      code: 'conflict',
+      message: 'Add a warehouse before starting stock valuation.',
+    });
+    const firstBooks = await noWarehouse.rows<{ stock_valuation_start_date: string | null }>(
+      sql`SELECT stock_valuation_start_date FROM app.gl_books
+           WHERE tenant_id = ${noWarehouse.scope.tenantId}
+             AND organization_id = ${noWarehouse.scope.organizationId}`,
+    );
+    expect(firstBooks[0]?.stock_valuation_start_date).toBeNull();
+
+    const w = await f.newWorld();
+    await w.receive({
+      item: w.items.CAB,
+      quantity: '1',
+      unitPrice: '100.00',
+      receivedAt: '2026-10-01',
+    });
+    await w.sell(w.items.CAB, '1', '2026-10-10');
+    const second = await httpErrorOf(w.startValuation('2026-11-01'));
+    expect(second.getStatus()).toBe(409);
+    expect(second.getResponse()).toMatchObject({
+      code: 'conflict',
+      message:
+        'Item CAB: goods received before 2026-11-01 and already used are not billed, and no bill names an expense account for this item. Bill one of its receipts before 2026-11-01, or ask Finance for the opening entry.',
+    });
+    const books = await w.rows<{ stock_valuation_start_date: string | null }>(
+      sql`SELECT stock_valuation_start_date FROM app.gl_books
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}`,
+    );
+    expect(books[0]?.stock_valuation_start_date).toBeNull();
+  });
 });
