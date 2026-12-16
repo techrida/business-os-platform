@@ -43,9 +43,11 @@ import {
   runWithRequestStore,
 } from '../../../platform/tenancy/request-context';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { CloseCheckRegistry } from '../../gl/periods/close-check.registry';
 import { BANK_RECONCILIATION_WORKFLOW_SPEC } from './bank-reconciliation.rules';
 import { BankReconciliationReader } from './bank-reconciliation.reader';
 import { BankReconciliationsCaller } from './bank-reconciliations.caller';
+import { BankReconciliationsModule } from './bank-reconciliations.module';
 import { BankReconciliationsService } from './bank-reconciliations.service';
 import { BankReconciliationSubject } from './bank-reconciliation.subject';
 
@@ -63,6 +65,7 @@ interface World {
   caller: BankReconciliationsCaller;
   service: BankReconciliationsService;
   approvals: ApprovalsService;
+  closeChecks: CloseCheckRegistry;
   notify: {
     notifyUser: ReturnType<typeof vi.fn>;
     notifyRole: ReturnType<typeof vi.fn>;
@@ -174,7 +177,9 @@ async function seedWorkflow(w: Pick<World, 'scope'>): Promise<void> {
   }
 }
 
-async function world(options: { onlyFinance1?: boolean } = {}): Promise<World> {
+async function world(
+  options: { onlyFinance1?: boolean; registerModule?: boolean } = {},
+): Promise<World> {
   const tenant = await createTenantWithEntity(rawAppPool);
   const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const roleFor: Record<PersonName, RoleKey> = {
@@ -221,6 +226,7 @@ async function world(options: { onlyFinance1?: boolean } = {}): Promise<World> {
     caller: undefined as unknown as BankReconciliationsCaller,
     service: undefined as unknown as BankReconciliationsService,
     approvals: undefined as unknown as ApprovalsService,
+    closeChecks: new CloseCheckRegistry(),
     notify: {
       notifyUser: vi.fn().mockResolvedValue(undefined),
       notifyRole: vi.fn().mockResolvedValue(undefined),
@@ -280,7 +286,11 @@ async function world(options: { onlyFinance1?: boolean } = {}): Promise<World> {
     w.approvals,
     reader,
   );
-  w.approvals.registerSubject(new BankReconciliationSubject(w.service));
+  if (options.registerModule) {
+    new BankReconciliationsModule(w.approvals, w.service, w.closeChecks).onModuleInit();
+  } else {
+    w.approvals.registerSubject(new BankReconciliationSubject(w.service));
+  }
   return w;
 }
 
@@ -537,18 +547,37 @@ async function startReconciliation(
 }
 
 async function approveWithFinance2(w: World, reconciliationId: string): Promise<void> {
-  const detail = await asUser(w, w.people.finance1, () => w.service.get(reconciliationId));
-  const submitted = await asUser(w, w.people.finance1, () =>
+  await approveWith(w, reconciliationId, w.people.finance1, w.people.finance2);
+}
+
+async function approveWith(
+  w: World,
+  reconciliationId: string,
+  preparer: Person,
+  approver: Person,
+): Promise<void> {
+  const detail = await asUser(w, preparer, () => w.service.get(reconciliationId));
+  const submitted = await asUser(w, preparer, () =>
     w.service.submit(reconciliationId, { expectedVersion: detail.version }, randomUUID()),
   );
   if (!submitted.approvalRequestId) throw new Error('submit did not create an approval request');
-  await asUser(w, w.people.finance2, () =>
+  await asUser(w, approver, () =>
     w.approvals.act(
       submitted.approvalRequestId!,
       { action: 'approve', expectedVersion: 1 },
       randomUUID(),
     ),
   );
+}
+
+async function bankReconciliationCloseCheckResult(
+  w: World,
+  period: { id: string; startDate: string; endDate: string },
+) {
+  const results = await withTx(db, w.scope, systemActor('f19-close-check-test'), (tx) =>
+    w.closeChecks.runAll(tx, w.scope, period),
+  );
+  return results.find((result) => result.key === 'bank_reconciliations');
 }
 
 async function submitWithOneMatch(
@@ -1257,6 +1286,56 @@ describe('reopen', () => {
       response: {
         code: 'PERIOD_CLOSED',
         details: { periodName, accountingDate: '2026-08-31' },
+      },
+    });
+  });
+});
+
+describe('close check', () => {
+  it('C1 counts accounts not reconciled to the period end', async () => {
+    const w = await world({ registerModule: true });
+    const period = {
+      id: randomUUID(),
+      startDate: '2026-07-17',
+      endDate: '2026-08-16',
+    };
+    await bookLine(w, w.accounts.main, { date: '2026-08-01', debit: '1000.00' });
+    await bookLine(w, w.accounts.payroll, { date: '2026-08-01', debit: '1000.00' });
+
+    expect(await bankReconciliationCloseCheckResult(w, period)).toMatchObject({
+      key: 'bank_reconciliations',
+      registered: true,
+      result: {
+        ok: false,
+        blockers: 2,
+        detail: '2 bank accounts are not reconciled to 2026-08-16',
+      },
+    });
+
+    const main = await startReconciliation(
+      w,
+      w.accounts.main,
+      '1000.00',
+      w.people.finance1,
+      '2026-08-16',
+    );
+    await approveWith(w, main.id, w.people.finance1, w.people.finance2);
+    const payroll = await startReconciliation(
+      w,
+      w.accounts.payroll,
+      '1000.00',
+      w.people.founder,
+      '2026-08-20',
+    );
+    await approveWith(w, payroll.id, w.people.founder, w.people.finance1);
+
+    expect(await bankReconciliationCloseCheckResult(w, period)).toMatchObject({
+      key: 'bank_reconciliations',
+      registered: true,
+      result: {
+        ok: true,
+        blockers: 0,
+        detail: 'Every bank account is reconciled',
       },
     });
   });
