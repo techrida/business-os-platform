@@ -69,7 +69,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 40,
     permission: 'attendance.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.leave.mine',
@@ -252,7 +252,7 @@ export const ATTENDANCE_ADMIN_LINKS: readonly PeopleHubTab[] = [
     order: 40,
     permission: 'attendance.read',
     scope: 'all',
-    ready: false,
+    ready: true,
   },
 ];
 

@@ -1277,6 +1277,20 @@
       "breakpoints": true
     },
     {
+      "idx": 465,
+      "version": "7",
+      "when": 1783000001465,
+      "tag": "0465_attendance_periods_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 466,
+      "version": "7",
+      "when": 1783000001466,
+      "tag": "0466_attendance_workflows",
+      "breakpoints": true
+    },
+    {
       "idx": 520,
       "version": "7",
       "when": 1783000001520,
