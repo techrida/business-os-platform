@@ -258,23 +258,25 @@ async function world(
       return { scope: current.scope, actor: current.actor, principal: current.principal };
     },
   };
-  w.caller = caller as BankReconciliationsCaller;
+  w.caller = caller;
   const audit = new AuditService(db);
   const approvalNotify = {
     notifyUser: w.notify.notifyUser,
     notifyRole: w.notify.notifyRole,
   };
   const usersDirectory = {
-    userIdsWithRole: async (_scope: TxScope, role: RoleKey) =>
-      role === 'finance' ? w.financeUsers : role === 'founder' ? [users.founder.userId] : [],
-    emailOf: async () => null,
+    userIdsWithRole: (_scope: TxScope, role: RoleKey) =>
+      Promise.resolve(
+        role === 'finance' ? w.financeUsers : role === 'founder' ? [users.founder.userId] : [],
+      ),
+    emailOf: () => Promise.resolve(null),
   } as unknown as UserDirectory;
   w.approvals = new ApprovalsService(
     db,
     audit,
     approvalNotify,
     usersDirectory,
-    caller as never,
+    caller,
     () => new Date('2026-12-01T00:00:00.000Z'),
   );
   const reader = new BankReconciliationReader();
@@ -1062,13 +1064,13 @@ describe('submit and approve', () => {
       approvedBy: w.people.finance2.userId,
     });
     expect(await auditCount(w, started.id, 'bank.reconciliation.approved')).toBe(1);
-    expect(
-      w.notify.notifyUser.mock.calls.some(
-        ([, notice]) =>
-          notice.userId === w.people.finance1.userId &&
-          notice.title === 'Bank reconciliation approved',
-      ),
-    ).toBe(true);
+    expect(w.notify.notifyUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: w.people.finance1.userId,
+        title: 'Bank reconciliation approved',
+      }),
+    );
   });
 
   it('S10 excludes approved matches from the next reconciliation and retains earlier timing items', async () => {
