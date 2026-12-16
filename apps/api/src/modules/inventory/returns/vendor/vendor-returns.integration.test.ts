@@ -44,6 +44,39 @@ async function rows<T extends Record<string, unknown>>(query: SQL): Promise<T[]>
   return f.run(async (tx) => (await tx.execute(query)).rows as T[]);
 }
 
+type ReturnLineInput = {
+  receiptLineId: string;
+  locationId: string;
+  quantity: string;
+  serialIds?: string[];
+};
+
+async function createVendorReturn(
+  received: { purchaseOrderId: string },
+  lines: ReturnLineInput[],
+  reason = 'Wrong colour',
+) {
+  f.as('procurement');
+  return f.service.create(
+    { purchaseOrderId: received.purchaseOrderId, warehouseId: f.warehouseId, reason, lines },
+    randomUUID(),
+  );
+}
+
+async function dispatchVendorReturn(
+  id: string,
+  version: number,
+  dispatchedOn?: string,
+  key = randomUUID(),
+) {
+  f.as('warehouse');
+  return f.service.dispatch(
+    id,
+    { expectedVersion: version, dispatchedOn: dispatchedOn ?? f.today() },
+    key,
+  );
+}
+
 beforeEach(async () => {
   f = await createReceivedGoodsFixture();
   f.as('procurement');
@@ -387,5 +420,90 @@ describe('vendor returns integration', () => {
       sql`SELECT id FROM app.stock_movements WHERE source_id = ${created.id}`,
     );
     expect(movements).toHaveLength(0);
+  });
+
+  it('A5 dispatch takes stock out at cost, numbers the return and posts once', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    const r1 = await f.serialId('R-1');
+    const created = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '3' },
+      {
+        receiptLineId: received.phnReceiptLineId,
+        locationId: f.mainId,
+        quantity: '1',
+        serialIds: [r1],
+      },
+    ]);
+    const dispatched = await dispatchVendorReturn(created.id, created.version);
+    expect(dispatched.status).toBe('dispatched');
+    expect(dispatched.number?.startsWith('RTV')).toBe(true);
+    expect(dispatched.dispatchedOn).toBe(f.today());
+
+    const movements = await rows<{
+      movement_type: string;
+      item_id: string;
+      quantity: string;
+      value_npr: string;
+      location_id: string;
+    }>(
+      sql`SELECT movement_type, item_id, quantity, value_npr, location_id FROM app.stock_movements
+          WHERE source_type = 'stock_return' AND source_id = ${created.id}`,
+    );
+    expect(movements).toHaveLength(2);
+    expect(movements.find((m) => m.item_id === f.items.cab)).toMatchObject({
+      movement_type: 'vendor_return',
+      quantity: '-3.0000',
+      value_npr: '-300.00',
+      location_id: f.mainId,
+    });
+    expect(movements.find((m) => m.item_id === f.items.phn)).toMatchObject({
+      movement_type: 'vendor_return',
+      quantity: '-1.0000',
+      value_npr: '-5000.00',
+    });
+
+    const serials = await rows<{ status: string }>(
+      sql`SELECT status FROM app.stock_serials WHERE id = ${r1}`,
+    );
+    expect(serials[0]?.status).toBe('returned_to_vendor');
+
+    expect(dispatched.lines.find((l) => l.receiptLineId === received.cabReceiptLineId)).toMatchObject({
+      valueNpr: '300.00',
+      unbilledValueNpr: '300.00',
+      billedValueNpr: '0.00',
+    });
+    expect(dispatched.lines.find((l) => l.receiptLineId === received.phnReceiptLineId)).toMatchObject({
+      valueNpr: '5000.00',
+      unbilledValueNpr: '5000.00',
+      billedValueNpr: '0.00',
+    });
+
+    const returnedEvents = f.posting.events.filter(
+      (e) => e.eventType === 'supply.vendor_return.dispatched',
+    );
+    expect(returnedEvents).toHaveLength(1);
+    expect(returnedEvents[0]).toMatchObject({
+      eventType: 'supply.vendor_return.dispatched',
+      party: { kind: 'vendor', id: f.vendorId },
+      components: [
+        {
+          key: 'unbilled',
+          amount: '5300.00',
+          amountNpr: '5300.00',
+          link: { ownerType: 'catalog_category', ownerId: f.categoryId },
+        },
+      ],
+    });
+    const audit = await f.ownerPool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit.audit_events
+        WHERE entity_id = $1 AND action = 'inventory.return.dispatched'`,
+      [created.id],
+    );
+    expect(audit.rows[0]?.n).toBe(1);
   });
 });
