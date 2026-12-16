@@ -194,7 +194,7 @@ export function sourceEvents(detail: AttendanceDayDetailDto): TimelineEvent[] {
       ...(source.kind === 'correction'
         ? { href: `/attendance/corrections/${source.id}` }
         : source.kind === 'leave'
-          ? { href: `/leave/requests/${source.id}` }
+          ? { href: `/leave/${source.id}` }
           : {}),
     }))
     .sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
