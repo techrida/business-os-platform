@@ -59,10 +59,10 @@ export default async function SalesVatRegisterPage({
     >
       <HubDescription>
         VAT charged on issued tax invoices, with credit notes as negative rows and debit notes as
-        positive rows, by issue date. Drafts, proformas and discarded documents are excluded. Totals
-        are kept per currency, and every row also shows its NPR equivalent at the rate frozen at
-        issue, with one NPR total across currencies for the filing. Dates below use the AD calendar;
-        each result includes its BS date.
+        positive rows, by the VAT month each document counts in. Drafts, proformas and discarded
+        documents are excluded. Totals are kept per currency, and every row also shows its NPR
+        equivalent at the rate frozen at issue, with one NPR total across currencies for the filing.
+        Dates below use the AD calendar; each result includes its BS date.
       </HubDescription>
       {children}
     </HubLayout>

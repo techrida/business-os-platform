@@ -97,6 +97,15 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     ready: true,
   },
   {
+    id: 'finance.tax.vat-return',
+    entry: 'core.tax',
+    label: 'VAT return',
+    href: '/tax/vat',
+    order: 30,
+    permission: 'tax.register.read',
+    ready: true,
+  },
+  {
     id: 'finance.tax.tds',
     entry: 'core.tax',
     label: 'TDS',

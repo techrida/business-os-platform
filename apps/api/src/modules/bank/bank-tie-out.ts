@@ -132,7 +132,9 @@ export class BankTieOut {
         (ledgerByAccount.get(row.glAccountId) ?? new Dec(0)).plus(movement),
       );
       if (
-        !['payment', 'vendor_payment', 'bank_entry', 'employee_payout'].includes(row.sourceType)
+        !['payment', 'vendor_payment', 'bank_entry', 'employee_payout', 'tax_payout'].includes(
+          row.sourceType,
+        )
       ) {
         explainedByAccount.set(
           row.glAccountId,
@@ -209,7 +211,10 @@ export class BankTieOut {
     const paymentByCash = bankAmountByAccount(paymentRows, 'cashAccountId');
     const payPayouts = payoutRows.filter(
       (row) =>
-        row.direction === 'pay' && (row.payeeKind === 'vendor' || row.payeeKind === 'employee'),
+        row.direction === 'pay' &&
+        (row.payeeKind === 'vendor' ||
+          row.payeeKind === 'employee' ||
+          row.payeeKind === 'tax_authority'),
     );
     const employeeRefunds = payoutRows.filter(
       (row) => row.payeeKind === 'employee' && row.direction === 'collect',

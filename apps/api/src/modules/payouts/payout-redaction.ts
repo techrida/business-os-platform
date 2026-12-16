@@ -36,6 +36,19 @@ export function redactPayout<T extends { payeeKind: PayoutPayeeKind }>(
     return payout;
   }
 
+  if (payout.payeeKind === 'tax_authority') {
+    if (principal === undefined) return payout;
+    if (
+      can(principal, 'payables.payout.record').allowed ||
+      can(principal, 'payables.payout.confirm').allowed ||
+      can(principal, 'tax.return.file').allowed ||
+      can(principal, 'tax.register.read').allowed
+    ) {
+      return payout;
+    }
+    return null;
+  }
+
   return null;
 }
 

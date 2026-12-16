@@ -189,9 +189,11 @@ export function PayoutActions(props: {
         idempotencyKey={keys.reverse}
         label="Reverse"
         intro={
-          payout.payeeKind === 'employee'
-            ? 'Reverse this payment, for example after a bounced transfer. The claim goes back to waiting for payment.'
-            : 'Reverse this payment, for example after a bounced cheque. The bills become unpaid again.'
+          payout.payeeKind === 'tax_authority'
+            ? 'Reverse this payment, for example after a bounced transfer. The tax counts as unpaid again.'
+            : payout.payeeKind === 'employee'
+              ? 'Reverse this payment, for example after a bounced transfer. The claim goes back to waiting for payment.'
+              : 'Reverse this payment, for example after a bounced cheque. The bills become unpaid again.'
         }
         action={reversePayoutAction}
         reasonField="required"

@@ -38,8 +38,16 @@ describe('redactPayout', () => {
     expect(redactPayout(principalWith(['payment.read']), vendorPayout, [])).toBeNull();
   });
 
+  it('X1 a tax payout shows to payout and tax holders only', () => {
+    const taxPayout = { ...vendorPayout, payeeKind: 'tax_authority' as const };
+    expect(redactPayout(undefined, taxPayout, [])).toBe(taxPayout);
+    expect(redactPayout(principalWith(['payables.payout.confirm']), taxPayout, [])).toBe(taxPayout);
+    expect(redactPayout(principalWith(['tax.register.read']), taxPayout, [])).toBe(taxPayout);
+    expect(redactPayout(principalWith(['expense.read']), taxPayout, [])).toBeNull();
+  });
+
   it('X2 an unknown payee kind is hidden; a server read sees a vendor payout', () => {
-    const unknown = { ...vendorPayout, payeeKind: 'tax_authority' as never };
+    const unknown = { ...vendorPayout, payeeKind: 'unknown_payee' as never };
     expect(
       redactPayout(
         principalWith(['payables.payout.record', 'payables.payout.confirm']),

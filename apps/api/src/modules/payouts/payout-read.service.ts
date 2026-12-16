@@ -318,6 +318,7 @@ export class PayoutReadService {
       paymentRequestLineId: line.paymentRequestLineId,
       openItemId: line.openItemId,
       handoffId: line.handoffId,
+      taxPaymentId: line.taxPaymentId ?? null,
       amount: line.amount,
       createdAt: iso(line.createdAt),
       label:
