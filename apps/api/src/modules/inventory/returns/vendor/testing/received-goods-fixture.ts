@@ -156,10 +156,7 @@ export interface VendorReturnsFixture {
   run<T>(work: (tx: DbTransaction) => Promise<T>, scope?: TxScope): Promise<T>;
   actor(): Actor;
   today(): string;
-  createGoodsOrder(input: {
-    cabUnitPrice: string;
-    phnUnitPrice: string;
-  }): Promise<{
+  createGoodsOrder(input: { cabUnitPrice: string; phnUnitPrice: string }): Promise<{
     purchaseOrderId: string;
     purchaseOrderNumber: string;
     cabPoLineId: string;
