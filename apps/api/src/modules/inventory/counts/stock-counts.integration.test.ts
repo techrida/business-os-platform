@@ -602,4 +602,93 @@ describe('stock counts integration', () => {
     );
     expect(Number(noAdjustment.rows[0]?.n ?? 0)).toBe(0);
   });
+
+  it('A10 the only counter cannot review; rejection also closes the count', async () => {
+    const selfCountDraft = await f.service.create(f.createBody(), randomUUID());
+    const selfCountStarted = await f.service.start(
+      selfCountDraft.id,
+      { expectedVersion: selfCountDraft.version },
+      randomUUID(),
+    );
+    const selfCab = selfCountStarted.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    const selfPhn = selfCountStarted.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+    f.as('accountant');
+    await f.service.putLines(
+      selfCountStarted.id,
+      {
+        lines: [
+          { lineId: selfCab.id, countedQuantity: '8' },
+          { lineId: selfPhn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
+        ],
+      },
+      randomUUID(),
+    );
+    const selfSubmitted = await f.service.submit(
+      selfCountStarted.id,
+      { expectedVersion: selfCountStarted.version },
+      randomUUID(),
+    );
+    await f.sheet(selfSubmitted.id, 'clean');
+    expect(
+      await failure(
+        f.service.review(
+          selfSubmitted.id,
+          { expectedVersion: selfSubmitted.version },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 403, reason: 'separation_of_duties' });
+
+    const dualCountDraft = await f.service.create(f.createBody(), randomUUID());
+    const dualCountStarted = await f.service.start(
+      dualCountDraft.id,
+      { expectedVersion: dualCountDraft.version },
+      randomUUID(),
+    );
+    const dualCab = dualCountStarted.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    const dualPhn = dualCountStarted.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+    f.as('counter');
+    await f.service.putLines(
+      dualCountStarted.id,
+      { lines: [{ lineId: dualCab.id, countedQuantity: '8' }] },
+      randomUUID(),
+    );
+    f.as('counter2');
+    await f.service.putLines(
+      dualCountStarted.id,
+      { lines: [{ lineId: dualPhn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] }] },
+      randomUUID(),
+    );
+    const dualSubmitted = await f.service.submit(
+      dualCountStarted.id,
+      { expectedVersion: dualCountStarted.version },
+      randomUUID(),
+    );
+    await f.sheet(dualSubmitted.id, 'clean');
+    f.as('accountant');
+    const dualReviewed = await f.service.review(
+      dualSubmitted.id,
+      { expectedVersion: dualSubmitted.version },
+      randomUUID(),
+    );
+    f.as('finance');
+    await f.base.act(dualReviewed.adjustmentId!, 'reject');
+    const rejected = await f.service.get(dualSubmitted.id);
+    expect(rejected).toMatchObject({ status: 'closed', adjustmentId: dualReviewed.adjustmentId });
+    const rejectedAudit = await f.base.ownerPool.query<{
+      meta: { adjustmentId?: string; adjustmentStatus?: string };
+    }>(
+      `SELECT meta FROM audit.audit_events
+       WHERE tenant_id = $1 AND entity_id = $2 AND action = 'inventory.count.closed'`,
+      [f.scopeA.tenantId, dualSubmitted.id],
+    );
+    expect(rejectedAudit.rows).toEqual([
+      expect.objectContaining({
+        meta: expect.objectContaining({
+          adjustmentId: dualReviewed.adjustmentId,
+          adjustmentStatus: 'rejected',
+        }),
+      }),
+    ]);
+  });
 });
