@@ -43,4 +43,21 @@ describe('salary forms (F29)', () => {
     }
   });
 
+  it('W3 a structure form keeps only the checked components', () => {
+    const form = new FormData();
+    form.set('name', 'Staff A');
+    form.set('component:0:componentId', BASIC);
+    form.set('component:0:defaultAmount', '20000.00');
+    form.set('component:1:componentId', ALLOWANCE);
+    form.set('component:2:defaultAmount', '100.00');
+    const parsed = parseStructure(form);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.id).toBeNull();
+      expect(parsed.data.components).toEqual([
+        { componentId: BASIC, defaultAmount: '20000.00' },
+        { componentId: ALLOWANCE },
+      ]);
+    }
+  });
 });
