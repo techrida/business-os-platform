@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { ITEM_IMPORT_COLUMNS } from '@bos/contracts';
+import type { StockImportRow } from '@bos/contracts';
 
 import {
   StockImportFileError,
   buildStockRows,
   checkItemRow,
   checkOpeningRow,
+  countStockStatuses,
+  groupOpeningLines,
+  markRepeats,
   readStockCsv,
 } from './stock-import.rules';
 import type { ItemLookups, OpeningLookups } from './stock-import.rules';
@@ -46,6 +50,13 @@ const openingLookups: OpeningLookups = {
   ]),
   liveSerials: new Set(['item-serial:sn-used']),
 };
+
+const stockRow = (
+  line: number,
+  status: StockImportRow['status'],
+  values: Record<string, string>,
+  issues: StockImportRow['issues'] = [],
+): StockImportRow => ({ line, status, issues, values, recordId: null });
 
 describe('stock import CSV files', () => {
   it('reads the header in any order and refuses bad files', () => {
@@ -357,5 +368,181 @@ describe('stock import CSV files', () => {
       status: 'duplicate',
       issues: [{ column: 'serial_no', message: 'This serial number is already in stock records.' }],
     });
+  });
+
+  it('builds rows and guards text cells from spreadsheet formulas', () => {
+    const built = buildStockRows(
+      'items',
+      [
+        { line: 4, cells: { code: 'CAB-01', name: 'Network cable' } },
+        { line: 5, cells: { code: 'CAB-02', name: '=SUM(1,2)' } },
+        { line: 6, cells: { code: 'CAB-03', name: 'Cable', standard_cost: '-2' } },
+      ],
+      (cells) => ({ status: 'valid', issues: [], values: cells }),
+    );
+    expect(built).toMatchObject([
+      { line: 4, status: 'valid', recordId: null },
+      {
+        line: 5,
+        status: 'error',
+        issues: [
+          {
+            column: 'name',
+            message: 'name starts with =, +, - or @, which a spreadsheet would run as a formula',
+          },
+        ],
+        recordId: null,
+      },
+      { line: 6, status: 'valid', recordId: null },
+    ]);
+  });
+
+  it('marks repeated item codes and serial numbers while leaving other rows alone', () => {
+    const itemRows = markRepeats(
+      'items',
+      [
+        stockRow(2, 'valid', { code: 'CAB-01' }),
+        stockRow(3, 'valid', { code: 'cab-01' }),
+        stockRow(4, 'valid', { code: 'CAB-02' }),
+        stockRow(5, 'duplicate', { code: 'CAB-01' }),
+      ],
+      {},
+    );
+    expect(itemRows).toMatchObject([
+      { line: 2, status: 'valid' },
+      {
+        line: 3,
+        status: 'duplicate',
+        issues: [{ column: 'code', message: 'The same code is on line 2.' }],
+      },
+      { line: 4, status: 'valid' },
+      { line: 5, status: 'duplicate', issues: [] },
+    ]);
+
+    const openingRows = markRepeats(
+      'opening_stock',
+      [
+        stockRow(2, 'valid', { item_code: 'SER-01', serial_no: 'SN-1' }),
+        stockRow(3, 'valid', { item_code: 'ser-01', serial_no: 'sn-1' }),
+        stockRow(4, 'valid', { item_code: 'SER-01', serial_no: 'SN-2' }),
+        stockRow(5, 'valid', { item_code: 'CAB-01', quantity: '1' }),
+      ],
+      { items: openingLookups.items },
+    );
+    expect(openingRows).toMatchObject([
+      { line: 2, status: 'valid' },
+      {
+        line: 3,
+        status: 'duplicate',
+        issues: [{ column: 'serial_no', message: 'The same serial number is on line 2.' }],
+      },
+      { line: 4, status: 'valid' },
+      { line: 5, status: 'valid' },
+    ]);
+  });
+
+  it('counts every stock import row status', () => {
+    expect(
+      countStockStatuses([
+        stockRow(2, 'valid', { code: 'CAB-01' }),
+        stockRow(3, 'valid', { code: 'CAB-02' }),
+        stockRow(4, 'duplicate', { code: 'CAB-01' }),
+        stockRow(5, 'duplicate', { code: 'CAB-03' }),
+        stockRow(6, 'created', { code: 'CAB-03' }),
+        stockRow(7, 'error', { code: '' }),
+      ]),
+    ).toEqual({ rowCount: 6, validCount: 2, createdCount: 1, duplicateCount: 2, errorCount: 1 });
+  });
+
+  it('groups valid opening rows into exact adjustment lines in first-seen order', () => {
+    const rows = [
+      stockRow(2, 'valid', {
+        item_code: 'CAB-01',
+        location_code: 'MAIN',
+        quantity: '1.25',
+        unit_value_npr: '300',
+      }),
+      stockRow(3, 'valid', {
+        item_code: 'CAB-01',
+        location_code: 'MAIN',
+        quantity: '2.75',
+        unit_value_npr: '300.00',
+        opening_case: 'billed_before_books',
+      }),
+      stockRow(4, 'valid', {
+        item_code: 'CAB-01',
+        location_code: 'MAIN-2',
+        quantity: '1',
+        unit_value_npr: '300',
+        opening_case: 'unbilled',
+      }),
+      stockRow(5, 'valid', {
+        item_code: 'BAT-01',
+        location_code: 'MAIN',
+        batch_no: 'LOT-A',
+        expiry_on: '2027-02-03',
+        quantity: '2',
+        unit_value_npr: '50',
+      }),
+      stockRow(6, 'valid', {
+        item_code: 'SER-01',
+        location_code: 'MAIN',
+        serial_no: 'SN-1',
+        unit_value_npr: '10',
+      }),
+      stockRow(7, 'valid', {
+        item_code: 'SER-01',
+        location_code: 'MAIN',
+        serial_no: 'SN-2',
+        unit_value_npr: '10.00',
+      }),
+      stockRow(8, 'error', {
+        item_code: 'CAB-01',
+        location_code: 'MAIN',
+        quantity: '100',
+        unit_value_npr: '10',
+      }),
+    ];
+    const lookups: OpeningLookups = {
+      ...openingLookups,
+      locations: new Map([
+        ...openingLookups.locations,
+        ['main-2', { id: 'location-main-2', kind: 'storage', active: true }],
+      ]),
+    };
+
+    expect(groupOpeningLines(rows, lookups)).toEqual([
+      {
+        itemId: 'item-cab',
+        locationId: 'location-main',
+        quantityDelta: '4.0000',
+        unitValueNpr: '300.00',
+        openingCase: 'billed_before_books',
+      },
+      {
+        itemId: 'item-cab',
+        locationId: 'location-main-2',
+        quantityDelta: '1.0000',
+        unitValueNpr: '300.00',
+        openingCase: 'unbilled',
+      },
+      {
+        itemId: 'item-batch',
+        locationId: 'location-main',
+        batchNo: 'LOT-A',
+        expiryOn: '2027-02-03',
+        quantityDelta: '2.0000',
+        unitValueNpr: '50.00',
+        openingCase: 'billed_before_books',
+      },
+      {
+        itemId: 'item-serial',
+        locationId: 'location-main',
+        quantityDelta: '2.0000',
+        unitValueNpr: '10.00',
+        openingCase: 'billed_before_books',
+        serialNos: ['SN-1', 'SN-2'],
+      },
+    ]);
   });
 });
