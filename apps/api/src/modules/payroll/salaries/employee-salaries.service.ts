@@ -37,6 +37,7 @@ import {
   type DbTransaction,
   type TxScope,
 } from '../../../platform/db/tx';
+import { readTxContext } from '../../../platform/documents/tx-context';
 import { escapeLike } from '../../../platform/list/search-page';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { EmployeesService } from '../../employees/employees.service';
@@ -369,12 +370,107 @@ export class EmployeeSalariesService {
     return { status: 202, response: { id: row!.id } };
   }
 
-  decide(
-    _tx: DbTransaction,
-    _salaryId: string,
-    _outcome: 'approved' | 'returned' | 'rejected',
+  async decide(
+    tx: DbTransaction,
+    salaryId: string,
+    outcome: 'approved' | 'returned' | 'rejected',
   ): Promise<void> {
-    throw new Error('not implemented');
+    const { scope } = await readTxContext(tx);
+    const t = employeeSalaries;
+    const [row] = await tx
+      .select()
+      .from(t)
+      .where(scoped(scope).where(t, eq(t.id, salaryId)))
+      .for('update');
+    if (row === undefined) {
+      throw new ConflictException({
+        code: 'not_found',
+        message: 'The salary change was not found',
+      });
+    }
+    if (outcome === 'approved' && row.status === 'active') return;
+    if (row.status !== 'pending_approval') {
+      throw new ConflictException({
+        code: 'invalid_transition',
+        message: 'The salary change is not waiting for a decision',
+      });
+    }
+    const now = new Date();
+    if (outcome === 'approved') {
+      await this.employeesService.lockEmployee(tx, scope, row.employeeId);
+      if (await this.locked.lockedFrom(tx, scope, row.effectiveFrom)) {
+        throw new PayrollError(
+          'salary_effective_in_locked_run',
+          `A locked payroll run already covers ${row.effectiveFrom} or a later day`,
+          { effectiveFrom: row.effectiveFrom },
+        );
+      }
+      const [current] = await tx
+        .select()
+        .from(t)
+        .where(
+          scoped(scope).where(
+            t,
+            and(
+              eq(t.employeeId, row.employeeId),
+              eq(t.status, 'active'),
+              isNull(t.effectiveTo),
+            ),
+          ),
+        )
+        .for('update');
+      if (current !== undefined) {
+        if (current.effectiveFrom >= row.effectiveFrom) {
+          throw new ConflictException({
+            code: 'invalid_transition',
+            message: 'A later salary is already in force; reject this change',
+          });
+        }
+        await tx
+          .update(t)
+          .set({
+            effectiveTo: row.effectiveFrom,
+            status: 'superseded',
+            version: current.version + 1,
+            updatedAt: now,
+          })
+          .where(scoped(scope).where(t, eq(t.id, current.id)));
+      }
+      await tx
+        .update(t)
+        .set({ status: 'active', version: row.version + 1, updatedAt: now })
+        .where(
+          scoped(scope).where(
+            t,
+            and(eq(t.id, row.id), eq(t.status, 'pending_approval')),
+          ),
+        );
+      await this.audit.record(tx, {
+        action: 'payroll.salary.changed',
+        entityType: 'employee_salaries',
+        entityId: row.id,
+        before: { status: 'pending_approval' },
+        after: { status: 'active', effectiveFrom: row.effectiveFrom },
+        meta: { supersededSalaryId: current?.id ?? null },
+      });
+    } else {
+      await tx
+        .update(t)
+        .set({ status: 'rejected', version: row.version + 1, updatedAt: now })
+        .where(
+          scoped(scope).where(
+            t,
+            and(eq(t.id, row.id), eq(t.status, 'pending_approval')),
+          ),
+        );
+      await this.audit.record(tx, {
+        action: 'payroll.salary.change_rejected',
+        entityType: 'employee_salaries',
+        entityId: row.id,
+        before: { status: 'pending_approval' },
+        after: { status: 'rejected', outcome },
+      });
+    }
   }
 
   /** For F30: the salary in force for one person on one day, or null. Runs in the caller's transaction. */
