@@ -1,6 +1,7 @@
 // Pure rules of stock returns (P7 unit S34; names/supply/api.md 2.7, 3.17): errors, the value that comes back
 // and the decisions allowed on a return line and a return.
 import type { StockReturnView } from '@bos/contracts';
+import { Dec, roundMoney } from '@bos/money-rules';
 import {
   BadRequestException,
   ConflictException,
@@ -15,19 +16,19 @@ export const OVER_RETURN_MESSAGE = 'The return is more than the quantity that wa
 export function notFound(
   what: 'Return' | 'Delivery order' | 'Delivery line' | 'Return line' | 'Location' | 'Credit note',
 ): NotFoundException {
-  throw new Error('not implemented');
+  return new NotFoundException({ code: 'not_found', message: `${what} not found` });
 }
 
 export function invalidTransition(message: string): ConflictException {
-  throw new Error('not implemented');
+  return new ConflictException({ code: 'invalid_transition', message });
 }
 
 export function badRequest(message: string): BadRequestException {
-  throw new Error('not implemented');
+  return new BadRequestException({ code: 'bad_request', message });
 }
 
 export function overReturn(): UnprocessableEntityException {
-  throw new Error('not implemented');
+  return new UnprocessableEntityException({ code: 'over_return', message: OVER_RETURN_MESSAGE });
 }
 
 export interface ReturnValueInput {
@@ -45,8 +46,20 @@ export interface ReturnValueInput {
 }
 /** The value that comes back into stock for one return line, 2 places. */
 export function returnLineValue(input: ReturnValueInput): string {
-  void input;
-  throw new Error('not implemented');
+  if (input.tracking === 'serial') {
+    return input.serialCosts.reduce((sum, cost) => sum.plus(new Dec(cost)), new Dec(0)).toFixed(2);
+  }
+  const returned = new Dec(input.returnedQuantity);
+  const quantity = new Dec(input.quantity);
+  if (returned.plus(quantity).equals(new Dec(input.deliveredQuantity))) {
+    return Dec.max(
+      0,
+      new Dec(input.deliveredCostNpr).minus(new Dec(input.returnedValueNpr)),
+    ).toFixed(2);
+  }
+  return roundMoney(
+    new Dec(input.deliveredCostNpr).times(quantity).div(new Dec(input.deliveredQuantity)),
+  ).toFixed(2);
 }
 
 export interface LineDecisionState {
@@ -58,8 +71,23 @@ export interface LineDecisionState {
 }
 /** 'open' = may be decided; 'decided' = done or waiting elsewhere; 'scrap_open' = its adjustment is still open. */
 export function lineDecision(state: LineDecisionState): 'open' | 'decided' | 'scrap_open' {
-  void state;
-  throw new Error('not implemented');
+  if (state.dispositionAt !== null) return 'decided';
+  if (state.disposition === null) return 'open';
+  if (state.disposition === 'return_to_vendor' && state.dispositionDocumentId === null)
+    return 'open';
+  if (
+    state.disposition === 'scrap' &&
+    (state.adjustmentStatus === 'rejected' || state.adjustmentStatus === 'discarded')
+  ) {
+    return 'open';
+  }
+  if (
+    state.disposition === 'scrap' &&
+    (state.adjustmentStatus === 'draft' || state.adjustmentStatus === 'pending_approval')
+  ) {
+    return 'scrap_open';
+  }
+  return 'decided';
 }
 
 export function customerReturnCan(
@@ -67,8 +95,28 @@ export function customerReturnCan(
   lines: readonly LineDecisionState[],
   grants: { manage: boolean; move: boolean },
 ): StockReturnView['can'] {
-  void view;
-  void lines;
-  void grants;
-  throw new Error('not implemented');
+  if (view.kind === 'vendor') {
+    return {
+      authorise: false,
+      cancel: grants.manage && view.status === 'draft',
+      receive: false,
+      dispose: false,
+      linkCredit: false,
+      dispatch: false,
+      settle: false,
+    };
+  }
+  return {
+    authorise: grants.manage && view.status === 'draft',
+    cancel: grants.manage && (view.status === 'draft' || view.status === 'authorised'),
+    receive: grants.move && view.status === 'authorised',
+    dispose:
+      grants.move && view.status === 'received' && lines.some((l) => lineDecision(l) !== 'decided'),
+    linkCredit:
+      grants.manage &&
+      ['authorised', 'received', 'closed'].includes(view.status) &&
+      view.creditDocumentId === null,
+    dispatch: false,
+    settle: false,
+  };
 }

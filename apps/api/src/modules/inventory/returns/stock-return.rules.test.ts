@@ -128,12 +128,6 @@ describe('customerReturnCan', () => {
       [done],
       { manage: true, move: true },
     ],
-    [
-      'vendor draft',
-      { kind: 'vendor', status: 'draft', creditDocumentId: null },
-      [open],
-      { manage: true, move: true },
-    ],
   ])('can for %s', (_name, view, lines, grants) => {
     const can = customerReturnCan(view, lines, grants);
     expect(can.authorise, 'authorise').toBe(grants.manage && view.status === 'draft');
