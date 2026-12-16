@@ -26,8 +26,15 @@ read_key() {
   value=$({ grep -E "^${key}=" "$file" || true; } | tail -n 1)
   [[ -n "$value" ]] || return 0
   value=${value#"$key="}
-  [[ $value == \'*\' ]] && value=${value#\'} && value=${value%\'}
-  [[ $value == \"*\" ]] && value=${value#\"} && value=${value%\"}
+  # One pair of surrounding quotes: make-prod-env.sh single-quotes the two directory keys, double quotes are common
+  # in hand-edited files.
+  if [[ $value == \'*\' ]]; then
+    value=${value#\'}
+    value=${value%\'}
+  elif [[ $value == \"*\" ]]; then
+    value=${value#\"}
+    value=${value%\"}
+  fi
   printf '%s\n' "$value"
 }
 
