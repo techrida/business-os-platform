@@ -211,6 +211,41 @@ describe('openItem', () => {
     expect(item.vendorPartyId).toBe(w.vendor);
     expect(item.customerPartyId).toBeNull();
   });
+
+  it('accepts only opening receivables and payables on the day before the books start', async () => {
+    const w = await newWorld();
+    const { userId } = await periods(w, ['open', 'open']);
+    await books(w, 'trial', '2026-07-17', userId);
+
+    const receivableInput = receivable(w.customer, 'debit', '100.00', {
+      sourceType: 'opening_receivable',
+      accountingDate: '2026-07-16',
+      documentDate: '2026-06-01',
+    });
+    const payableInput: OpenItemInput = {
+      ...receivable(w.vendor, 'credit', '50.00', {
+        sourceType: 'opening_payable',
+        accountingDate: '2026-07-16',
+        documentDate: '2026-06-01',
+      }),
+      side: 'payable',
+    };
+    expect(await open(w, receivableInput)).toBeTruthy();
+    expect(await open(w, payableInput)).toBeTruthy();
+
+    expect(
+      await codeOf(
+        inTx(w, (tx) =>
+          ledger.openItem(tx, w.scope, actor, {
+            ...receivable(w.customer, 'debit', '75.00', {
+              accountingDate: '2026-07-16',
+              documentDate: '2026-06-01',
+            }),
+          }),
+        ),
+      ),
+    ).toBe('period_not_set_up');
+  });
 });
 
 describe('recordEvent', () => {

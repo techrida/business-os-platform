@@ -144,7 +144,15 @@ export class LedgerService {
     const amount = positiveMoney(input.amount, 'amount');
     const existing = await this.openItemBySource(tx, scope, input);
     if (existing) return this.replayedOpenItem(existing, input, amount);
-    await this.periods.resolve(tx, scope, actor, input.accountingDate);
+    await this.periods.resolve(
+      tx,
+      scope,
+      actor,
+      input.accountingDate,
+      input.sourceType === 'opening_receivable' || input.sourceType === 'opening_payable'
+        ? { opening: true }
+        : undefined,
+    );
     const receivable = input.side === 'receivable';
     const [inserted] = await tx
       .insert(openItems)

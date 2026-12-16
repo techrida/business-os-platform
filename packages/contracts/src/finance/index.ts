@@ -8,3 +8,4 @@ export * from './payables-aging.js';
 export * from './bank.js';
 export * from './assets.js';
 export * from './fx.js';
+export * from './bank-statements.js';

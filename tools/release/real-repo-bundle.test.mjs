@@ -102,9 +102,9 @@ test('the v0.5.1 guide does not order the notification-text procedure that its m
   const manual = section(notes, 'Manual steps');
   assert.match(manual, /needs no new texts/);
   const step = section(notes, 'Upgrade').match(
-    /^5\. If this release changes the ZITADEL image.*$/m,
+    /^6\. If this release changes the ZITADEL image.*$/m,
   )?.[0];
-  assert.ok(step, 'upgrade step 5 covers a ZITADEL image change');
+  assert.ok(step, 'upgrade step 6 covers a ZITADEL image change');
   // The generic step defers to the release's manual steps instead of ordering the procedure on every image change.
   assert.match(step, /"Manual steps"/);
   // Silent manual steps still mean run it: a new language without texts logs its codes.

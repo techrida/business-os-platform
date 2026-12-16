@@ -343,6 +343,19 @@ Same-host rebuild only. Use stopped services, empty recovery volumes for the dat
    $DC --profile core --profile app --profile files up -d --wait --no-deps --force-recreate api worker workspace portal
    ```
 
+## Tokens that expire
+
+Two ZITADEL tokens last a year and are not renewed by an upgrade. Check them once a month, and after every install or upgrade:
+
+   ```bash
+   sudo env BOS_ENV_FILE="$BOS_ENV_FILE" scripts/token-expiry.sh
+   ```
+
+It prints the days left for each and never a token. Exit code 1 means one has fewer than 30 days: renew it as below. Put both expiry dates, minus 30 days, in a calendar.
+
+- Provisioner token (`ZITADEL_PROVISIONER_TOKEN_EXPIRES` in `zitadel-api.env`; the api and worker use it to manage users). A bootstrap-prod run issues a new one when fewer than 30 days are left. Do the bootstrap-prod run of "Known gaps" (steps 1 to 6: reactivate `bos-bootstrap-sa` with a short-lived token, run bootstrap-prod, finalize), then recreate `api` and `worker` so they read the new token: `$DC --profile core --profile app up -d --wait --no-deps --force-recreate api worker`.
+- Login client token (`ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION` in `.env`; the sign-in pages use it). ZITADEL sets it only when it creates the instance, so renewing it is done by hand in the ZITADEL console, through the same private route as "Known gaps" step 1: open the login client machine user, add a personal access token with an expiry a year ahead, and write the token into the login's token file in place of the old one (mode 0600, owned by uid 1001). Then set `ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION` in `$BOS_ENV_FILE` to the new expiry, recreate `zitadel-login`, sign in once to check, and delete the old token in the console. This path has not been rehearsed on a production server yet.
+
 ## Upgrade
 
 Not yet run on a real server. Run every step from the new bundle's directory. Keep the old bundle directory: the rollback uses it.
@@ -381,14 +394,27 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
    )
    ```
 
-4. Deploy. migrate runs first, as a dependency of api and worker. First re-apply the `bos_system` role and grants (an env file made before the role existed needs `BOS_DB_SYSTEM_PASSWORD`: run `scripts/make-prod-env.sh` again, it adds only missing keys):
+4. Apply the migrations and check the database while every writer is still stopped. Until step 5 starts the writers, a rollback (below) loses nothing. First do every manual step below that this release says must run before the migrations (for example creating a database role). If any command here fails, do not go on: roll back.
 
    ```sh
-   bash postgres/provision-system-role.sh && \
-     $DC --profile core --profile app --profile files up -d --wait
+   (
+     set -e
+     $DC --profile core --profile app run --rm --no-deps migrate
+     for check in check-tenancy check-audit check-rls; do
+       $DC --profile core --profile app run --rm --no-deps -T migrate node "node_modules/@bos/db/dist/$check.js"
+     done
+   )
    ```
 
-5. If this release changes the ZITADEL image ("Images" below): the notification texts bootstrap-prod stored are those of the ZITADEL version it ran against, and a language the new version adds has none, so its emails log their codes. "Manual steps" below says whether this release's ZITADEL version needs new texts. Run the notification-text procedure in "Known gaps" once if it says so, or if it does not say. Whatever the image, an install finalized before bootstrap-prod set the texts needs that procedure once.
+5. Start everything. This is the last safe point: from here every write is lost if you roll back (see "Last safe point" under Rollback). Write down the time.
+
+   ```sh
+   $DC --profile core --profile app --profile files up -d --wait
+   ```
+
+   Then install the restore drill timer again (the upgrade replaced the bundle directory it points at): `bash backup/install-drill-timer.sh`.
+
+6. If this release changes the ZITADEL image ("Images" below): the notification texts bootstrap-prod stored are those of the ZITADEL version it ran against, and a language the new version adds has none, so its emails log their codes. "Manual steps" below says whether this release's ZITADEL version needs new texts. Run the notification-text procedure in "Known gaps" once if it says so, or if it does not say. Whatever the image, an install finalized before bootstrap-prod set the texts needs that procedure once.
 
 ## Images
 
@@ -398,8 +424,8 @@ Pinned by digest in `compose/compose.release.yaml`.
 
 ## Database migrations
 
-<!-- Release author: change this line when a migration below drops or rewrites data, and say what to back up first. -->
-Destructive migrations: none
+<!-- Filled from the first line of each unit's manual-step fragment (tools/release/manual-steps/p7). A tag's own manual-steps file must say yes in its text if it adds a destructive migration. -->
+Destructive migrations: {{destructive_migrations}}
 
 {{migrations}}
 
@@ -414,6 +440,20 @@ Destructive migrations: none
 
 
 ## Rollback
+
+### Last safe point
+
+Writers stay stopped from the pre-deploy dumps (Upgrade step 3) until the database checks of Upgrade step 4 pass. Until then a rollback loses nothing. Once Upgrade step 5 starts the writers, a rollback restores the dumps and loses every write made after that moment. Only Kuu decides a rollback after that point; the lead carries it out. After such a rollback, enter again by hand everything done in the lost window:
+
+- documents issued (quotations, invoices, credit and debit notes, purchase orders): each kept its number in the lost database only, so check the numbers handed to customers and vendors against the restored series;
+- payments recorded and payment proofs uploaded;
+- bank actions taken outside Business OS on the strength of a lost record (transfers released, cheques written);
+- approvals given, and emails or webhooks already sent about lost records;
+- users invited or changed, and portal access granted.
+
+`tools/release/rehearse-rollback.sh` practises this rollback on a test stack and measures how long it takes.
+
+### Restore the dumps
 
 Deploy the previous release tag and restore the pre-deploy database dump. Migrations only go forward; rolling the images back without the dump leaves a newer schema.
 

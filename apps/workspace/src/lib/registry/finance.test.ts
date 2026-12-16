@@ -60,6 +60,7 @@ describe('Finance registry rows (F00)', () => {
       'finance.payments.batches',
       'finance.tax.tds',
       'finance.bank.accounts',
+      'finance.bank.statements',
       'finance.bank.unassigned',
       'finance.ledger.journals',
       'finance.ledger.accounts',
