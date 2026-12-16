@@ -8,9 +8,13 @@ import {
   defaultStatePath,
   entityCodeFor,
   parseProvisionArgs,
+  provisionTenant,
   staffOrgName,
   tenantSlug,
   type ProvisionApi,
+  type ProvisionDeps,
+  type ProvisionInput,
+  type ProvisionStep,
   type ProvisionStore,
   type ProvisionState,
   type StateStore,
@@ -263,6 +267,37 @@ function memoryState(): MemoryState {
   };
 }
 
+const BASE_INPUT: ProvisionInput = {
+  name: 'Acme',
+  adminEmail: 'owner@acme.test',
+  adminGivenName: 'Owner',
+  adminFamilyName: 'Admin',
+};
+
+interface SetupOptions {
+  input?: Partial<ProvisionInput>;
+  beforeStep?: (step: ProvisionStep) => void | Promise<void>;
+}
+
+function setup(options: SetupOptions = {}) {
+  const api = fakeApi();
+  const store = fakeStore();
+  const state = memoryState();
+  const logs: string[] = [];
+  const input: ProvisionInput = { ...BASE_INPUT, ...(options.input ?? {}) };
+  const deps: ProvisionDeps = {
+    api,
+    store,
+    state,
+    projectId: 'p1',
+    loginOrigin: 'https://auth.example.com',
+    correlationId: 'corr-1',
+    log: (line) => logs.push(line),
+    ...(options.beforeStep ? { beforeStep: options.beforeStep } : {}),
+  };
+  return { api, store, state, logs, input, deps };
+}
+
 describe('provision-tenant', () => {
   it('the steps are the ledger\'s, in order', () => {
     expect(PROVISION_STEPS).toEqual([
@@ -314,5 +349,39 @@ describe('provision-tenant', () => {
       adminGivenName: undefined,
       adminFamilyName: undefined,
     });
+  });
+
+  it('a first run does every step in order and saves after each', async () => {
+    const { api, store, state, input, deps } = setup();
+    const result = await provisionTenant(deps, input);
+
+    expect(result.ran).toEqual([
+      'tenant',
+      'legal_entity',
+      'zitadel_org',
+      'roles',
+      'number_series',
+      'admin_invite',
+      'smoke',
+    ]);
+    expect(result.organizationId).toBe(store.entities.get(result.tenantId));
+    expect(result.zitadelOrgId).toBe(api.orgs.get('Acme Staff'));
+    expect(state.current()?.steps).toEqual({
+      tenant: 'done',
+      legal_entity: 'done',
+      zitadel_org: 'done',
+      roles: 'done',
+      workflows: 'done',
+      number_series: 'done',
+      tax_codes: 'done',
+      peg_rate: 'done',
+      admin_invite: 'done',
+      smoke: 'done',
+    });
+    expect(state.snapshots[0]?.tenantId).toBe(result.tenantId);
+    expect(state.snapshots[0]?.steps).toEqual({ tenant: 'done' });
+    expect(store.tenantIds.every((id) => id === result.tenantId)).toBe(true);
+    expect(api.invites).toHaveLength(1);
+    expect(api.invites[0]?.loginOrigin).toBe(deps.loginOrigin);
   });
 });
