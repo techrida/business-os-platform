@@ -15,7 +15,8 @@ function hintedKind(req: Request): 'items' | 'opening_stock' {
     if (referer === null) return 'items';
     const from = new URL(referer);
     const current = new URL(req.url);
-    if (from.origin !== current.origin || from.pathname !== '/inventory/items/import') return 'items';
+    if (from.origin !== current.origin || from.pathname !== '/inventory/items/import')
+      return 'items';
     const kind = from.searchParams.get('kind');
     return kind === 'opening_stock' ? 'opening_stock' : 'items';
   } catch {
@@ -57,7 +58,8 @@ export async function POST(req: Request): Promise<Response> {
 
   const fallbackKind = hintedKind(req);
   const contentType = req.headers.get('content-type') ?? '';
-  if (!/^multipart\/form-data\s*;/i.test(contentType)) return back(fallbackKind, 'Send the file as a file upload.');
+  if (!/^multipart\/form-data\s*;/i.test(contentType))
+    return back(fallbackKind, 'Send the file as a file upload.');
   const length = req.headers.get('content-length');
   if (length !== null && Number(length) > MAX_BODY) return back(fallbackKind, TOO_LARGE);
   const raw = await readBounded(req, MAX_BODY);

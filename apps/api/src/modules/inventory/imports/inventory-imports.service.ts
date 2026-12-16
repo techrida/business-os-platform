@@ -66,7 +66,8 @@ export const INVENTORY_IMPORTS_CLOCK = Symbol('INVENTORY_IMPORTS_CLOCK');
 type BatchRow = typeof stockImportBatches.$inferSelect;
 const RowsSchema = z.array(StockImportRowSchema);
 
-const batchNotFound = () => new NotFoundException({ code: 'not_found', message: 'Import not found' });
+const batchNotFound = () =>
+  new NotFoundException({ code: 'not_found', message: 'Import not found' });
 
 function toBatch(row: BatchRow, createdByName: string): StockImportBatch {
   return {
@@ -96,14 +97,19 @@ export class InventoryImportsService {
     private readonly items: CatalogueItemsService,
     private readonly adjustments: StockAdjustmentsService,
     private readonly audit: AuditService,
-    @Optional() @Inject(INVENTORY_IMPORTS_CLOCK) private readonly clock: () => Date = () => new Date(),
+    @Optional()
+    @Inject(INVENTORY_IMPORTS_CLOCK)
+    private readonly clock: () => Date = () => new Date(),
   ) {}
 
   /** Staff need the same write grant as the corresponding hand-created record. */
   private assertMay(kind: StockImportKind): void {
     const { scope, principal } = this.caller.current();
     this.assertStaff(principal);
-    const resource: ResourceRef = { tenantId: scope.tenantId, organizationId: scope.organizationId };
+    const resource: ResourceRef = {
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+    };
     if (kind === 'items') this.authz.assert('catalogue.write', resource);
     else this.authz.assert('inventory.adjustment.request', resource);
   }
@@ -120,7 +126,11 @@ export class InventoryImportsService {
 
   private assertStaff(p: Principal): void {
     if (p.orgKind !== 'staff') {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: 'no_permission',
+      });
     }
   }
 
@@ -133,7 +143,10 @@ export class InventoryImportsService {
     const { scope, actor, principal } = this.caller.current();
     this.assertMay(kind);
     if (Buffer.byteLength(csv, 'utf8') > STOCK_IMPORT_MAX_BYTES) {
-      throw new PayloadTooLargeException({ code: 'payload_too_large', message: 'The file is larger than 2 MB' });
+      throw new PayloadTooLargeException({
+        code: 'payload_too_large',
+        message: 'The file is larger than 2 MB',
+      });
     }
 
     let records: ReturnType<typeof readStockCsv>['records'];
@@ -141,7 +154,11 @@ export class InventoryImportsService {
       records = readStockCsv(kind, csv).records;
     } catch (error) {
       if (error instanceof StockImportFileError) {
-        throw new BadRequestException({ code: 'bad_request', reason: 'import_file_invalid', message: error.message });
+        throw new BadRequestException({
+          code: 'bad_request',
+          reason: 'import_file_invalid',
+          message: error.message,
+        });
       }
       throw error;
     }
@@ -254,7 +271,10 @@ export class InventoryImportsService {
         });
       }
       if (!rows.some((row) => row.status === 'valid')) {
-        throw new ConflictException({ code: 'invalid_transition', message: 'No row is ready to import.' });
+        throw new ConflictException({
+          code: 'invalid_transition',
+          message: 'No row is ready to import.',
+        });
       }
 
       let adjustmentId: string | null = null;
@@ -268,7 +288,9 @@ export class InventoryImportsService {
           const v = row.values;
           const itemType = v.item_type as CreateCatalogItemBody['itemType'];
           const tracking = v.tracking as CreateCatalogItemBody['tracking'];
-          const category = v.category_code ? itemLookups!.categories.get(v.category_code.toLowerCase()) : undefined;
+          const category = v.category_code
+            ? itemLookups!.categories.get(v.category_code.toLowerCase())
+            : undefined;
           const body: CreateCatalogItemBody = {
             code: v.code!,
             name: v.name!,
@@ -333,7 +355,8 @@ export class InventoryImportsService {
           ),
         )
         .returning();
-      if (updated === undefined) throw new Error('stock import: the preview batch changed before commit');
+      if (updated === undefined)
+        throw new Error('stock import: the preview batch changed before commit');
       await this.audit.record(tx, {
         action: 'inventory.import.committed',
         entityType: STOCK_IMPORT_AUDIT_ENTITY,
@@ -357,7 +380,10 @@ export class InventoryImportsService {
       this.assertMay(batch.kind);
       if (batch.status === 'discarded') return this.toDetail(tx, batch, principal);
       if (batch.status === 'committed') {
-        throw new ConflictException({ code: 'invalid_transition', message: 'This import is already done.' });
+        throw new ConflictException({
+          code: 'invalid_transition',
+          message: 'This import is already done.',
+        });
       }
       const [updated] = await tx
         .update(stockImportBatches)
@@ -369,7 +395,8 @@ export class InventoryImportsService {
           ),
         )
         .returning();
-      if (updated === undefined) throw new Error('stock import: the preview batch changed before discard');
+      if (updated === undefined)
+        throw new Error('stock import: the preview batch changed before discard');
       await this.audit.record(tx, {
         action: 'inventory.import.discarded',
         entityType: STOCK_IMPORT_AUDIT_ENTITY,
@@ -405,7 +432,9 @@ export class InventoryImportsService {
   async list(query: ListStockImportsQuery): Promise<StockImportBatch[]> {
     const { scope, actor, principal } = this.caller.current();
     this.assertStaff(principal);
-    const kinds = (query.kind?.length ? query.kind : STOCK_IMPORT_KINDS).filter((kind) => this.mayList(kind));
+    const kinds = (query.kind?.length ? query.kind : STOCK_IMPORT_KINDS).filter((kind) =>
+      this.mayList(kind),
+    );
     if (kinds.length === 0) return [];
     return withTx(
       this.db,
@@ -415,24 +444,40 @@ export class InventoryImportsService {
         const rows = await tx
           .select({ batch: stockImportBatches, displayName: users.displayName, email: users.email })
           .from(stockImportBatches)
-          .leftJoin(users, and(eq(users.tenantId, stockImportBatches.tenantId), eq(users.id, stockImportBatches.createdBy)))
+          .leftJoin(
+            users,
+            and(
+              eq(users.tenantId, stockImportBatches.tenantId),
+              eq(users.id, stockImportBatches.createdBy),
+            ),
+          )
           .where(scoped(scope).where(stockImportBatches, inArray(stockImportBatches.kind, kinds)))
           .orderBy(desc(stockImportBatches.createdAt), desc(stockImportBatches.id))
           .limit(query.limit)
           .offset(query.offset);
-        return rows.map(({ batch, displayName, email }) => toBatch(batch, displayName ?? email ?? 'Unknown user'));
+        return rows.map(({ batch, displayName, email }) =>
+          toBatch(batch, displayName ?? email ?? 'Unknown user'),
+        );
       },
       READ_ONLY,
     );
   }
 
-  private async itemLookups(tx: DbTransaction, scope: TxScope, principal: Principal): Promise<ItemLookups> {
+  private async itemLookups(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal,
+  ): Promise<ItemLookups> {
     const unitRows = await tx
       .select({ id: salesUnits.id, code: salesUnits.code })
       .from(salesUnits)
       .where(eq(salesUnits.tenantId, scope.tenantId));
     const categoryRows = await tx
-      .select({ id: catalogCategories.id, code: catalogCategories.code, status: catalogCategories.status })
+      .select({
+        id: catalogCategories.id,
+        code: catalogCategories.code,
+        status: catalogCategories.status,
+      })
       .from(catalogCategories)
       .where(eq(catalogCategories.tenantId, scope.tenantId));
     const itemRows = await tx
@@ -441,7 +486,12 @@ export class InventoryImportsService {
       .where(eq(catalogItems.tenantId, scope.tenantId));
     return {
       units: new Map(unitRows.map((row) => [row.code.toLowerCase(), row.id])),
-      categories: new Map(categoryRows.map((row) => [row.code.toLowerCase(), { id: row.id, active: row.status === 'active' }])),
+      categories: new Map(
+        categoryRows.map((row) => [
+          row.code.toLowerCase(),
+          { id: row.id, active: row.status === 'active' },
+        ]),
+      ),
       existingCodes: new Set(itemRows.map((row) => row.code)),
       mayPrice: can(principal, 'catalogue.price.write').allowed,
       mayCost: can(principal, 'inventory.cost.read').allowed,
@@ -454,46 +504,96 @@ export class InventoryImportsService {
     warehouseId: string,
     records: readonly Record<string, string>[],
   ): Promise<OpeningLookups> {
-    const itemCodes = [...new Set(records.map((record) => record.item_code?.trim().toLowerCase()).filter((code): code is string => Boolean(code)))];
-    const serialNos = [...new Set(records.map((record) => record.serial_no?.trim().toLowerCase()).filter((serial): serial is string => Boolean(serial)))];
+    const itemCodes = [
+      ...new Set(
+        records
+          .map((record) => record.item_code?.trim().toLowerCase())
+          .filter((code): code is string => Boolean(code)),
+      ),
+    ];
+    const serialNos = [
+      ...new Set(
+        records
+          .map((record) => record.serial_no?.trim().toLowerCase())
+          .filter((serial): serial is string => Boolean(serial)),
+      ),
+    ];
     const itemRows = itemCodes.length
       ? await tx
-          .select({ id: catalogItems.id, code: sql<string>`lower(${catalogItems.code})`, itemType: catalogItems.itemType, tracking: catalogItems.tracking, status: catalogItems.status })
+          .select({
+            id: catalogItems.id,
+            code: sql<string>`lower(${catalogItems.code})`,
+            itemType: catalogItems.itemType,
+            tracking: catalogItems.tracking,
+            status: catalogItems.status,
+          })
           .from(catalogItems)
-          .where(and(eq(catalogItems.tenantId, scope.tenantId), inArray(sql<string>`lower(${catalogItems.code})`, itemCodes)))
+          .where(
+            and(
+              eq(catalogItems.tenantId, scope.tenantId),
+              inArray(sql<string>`lower(${catalogItems.code})`, itemCodes),
+            ),
+          )
       : [];
     const locationRows = await tx
-      .select({ id: warehouseLocations.id, code: sql<string>`lower(${warehouseLocations.code})`, kind: warehouseLocations.kind, status: warehouseLocations.status })
+      .select({
+        id: warehouseLocations.id,
+        code: sql<string>`lower(${warehouseLocations.code})`,
+        kind: warehouseLocations.kind,
+        status: warehouseLocations.status,
+      })
       .from(warehouseLocations)
-      .where(scoped(scope).where(warehouseLocations, eq(warehouseLocations.warehouseId, warehouseId)));
+      .where(
+        scoped(scope).where(warehouseLocations, eq(warehouseLocations.warehouseId, warehouseId)),
+      );
     const itemIds = itemRows.map((item) => item.id);
-    const serialRows = itemIds.length > 0 && serialNos.length > 0
-      ? await tx
-          .select({ itemId: stockSerials.itemId, serialNo: sql<string>`lower(${stockSerials.serialNo})` })
-          .from(stockSerials)
-          .where(and(
-            scoped(scope).where(stockSerials, inArray(stockSerials.itemId, itemIds)),
-            inArray(sql<string>`lower(${stockSerials.serialNo})`, serialNos),
-            notInArray(stockSerials.status, ['removed', 'returned_to_vendor']),
-          ))
-      : [];
+    const serialRows =
+      itemIds.length > 0 && serialNos.length > 0
+        ? await tx
+            .select({
+              itemId: stockSerials.itemId,
+              serialNo: sql<string>`lower(${stockSerials.serialNo})`,
+            })
+            .from(stockSerials)
+            .where(
+              and(
+                scoped(scope).where(stockSerials, inArray(stockSerials.itemId, itemIds)),
+                inArray(sql<string>`lower(${stockSerials.serialNo})`, serialNos),
+                notInArray(stockSerials.status, ['removed', 'returned_to_vendor']),
+              ),
+            )
+        : [];
     return {
-      items: new Map(itemRows.map((item) => [item.code, {
-        id: item.id,
-        itemType: item.itemType,
-        tracking: item.tracking,
-        active: item.status === 'active',
-      }])),
-      locations: new Map(locationRows.map((location) => [location.code, {
-        id: location.id,
-        kind: location.kind,
-        active: location.status === 'active',
-      }])),
+      items: new Map(
+        itemRows.map((item) => [
+          item.code,
+          {
+            id: item.id,
+            itemType: item.itemType,
+            tracking: item.tracking,
+            active: item.status === 'active',
+          },
+        ]),
+      ),
+      locations: new Map(
+        locationRows.map((location) => [
+          location.code,
+          {
+            id: location.id,
+            kind: location.kind,
+            active: location.status === 'active',
+          },
+        ]),
+      ),
       liveSerials: new Set(serialRows.map((serial) => `${serial.itemId}:${serial.serialNo}`)),
     };
   }
 
-  private async toDetail(tx: DbTransaction, row: BatchRow, principal: Principal): Promise<StockImportDetail> {
+  private async toDetail(
+    tx: DbTransaction,
+    row: BatchRow,
+    principal: Principal,
+  ): Promise<StockImportDetail> {
     const [creator] = await tx
       .select({ displayName: users.displayName, email: users.email })
       .from(users)

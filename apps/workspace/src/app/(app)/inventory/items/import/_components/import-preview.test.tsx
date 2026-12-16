@@ -33,7 +33,12 @@ const preview: StockImportDetail = {
     {
       line: 4,
       status: 'error',
-      issues: [{ column: 'opening_case', message: 'Enter this case on the adjustment form: it needs an expense account' }],
+      issues: [
+        {
+          column: 'opening_case',
+          message: 'Enter this case on the adjustment form: it needs an expense account',
+        },
+      ],
       values: {},
       recordId: null,
     },
@@ -47,7 +52,9 @@ describe('ImportPreview', () => {
     expect(html).toContain('3 rows: 2 ready, 0 already exist, 1 need fixing');
     expect(html).toContain('Import 2 rows');
     expect(html).toContain('Discard');
-    expect(html).toContain('opening case: Enter this case on the adjustment form: it needs an expense account');
+    expect(html).toContain(
+      'opening case: Enter this case on the adjustment form: it needs an expense account',
+    );
   });
 
   it('shows the adjustment link without actions after committing opening stock', () => {

@@ -1,7 +1,4 @@
-import {
-  type StockImportBatch,
-  type StockImportKind,
-} from '@bos/contracts';
+import { type StockImportBatch, type StockImportKind } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -23,11 +20,7 @@ import { getPermissionCheck } from '@/lib/live-permissions';
 
 import { ImportPreview } from './_components/import-preview';
 import { ImportUpload } from './_components/import-upload';
-import {
-  IMPORT_PATH,
-  STOCK_IMPORT_STATUS_LABEL,
-  importHref,
-} from './_lib/import-view';
+import { IMPORT_PATH, STOCK_IMPORT_STATUS_LABEL, importHref } from './_lib/import-view';
 import styles from './import.module.css';
 
 export const metadata: Metadata = { title: 'Import items and opening stock · Business OS' };
@@ -54,7 +47,15 @@ function RecentImports({ kind, batches }: { kind: StockImportKind; batches: Stoc
               <Link href={importHref(kind, batch.id)}>{batch.fileName}</Link>
               <time dateTime={batch.createdAt}>{when(batch.createdAt, 'date')}</time>
             </div>
-            <Badge tone={batch.status === 'committed' ? 'success' : batch.status === 'discarded' ? 'neutral' : 'info'}>
+            <Badge
+              tone={
+                batch.status === 'committed'
+                  ? 'success'
+                  : batch.status === 'discarded'
+                    ? 'neutral'
+                    : 'info'
+              }
+            >
               {STOCK_IMPORT_STATUS_LABEL[batch.status]}
             </Badge>
           </li>
@@ -109,9 +110,10 @@ export default async function ItemsImportPage({
     try {
       detail = await getStockImport(session, batchId);
     } catch (error) {
-      detailError = error instanceof ApiError && error.status === 404
-        ? 'This import was not found.'
-        : stockImportFailureMessage(error);
+      detailError =
+        error instanceof ApiError && error.status === 404
+          ? 'This import was not found.'
+          : stockImportFailureMessage(error);
     }
   }
 
@@ -147,19 +149,35 @@ export default async function ItemsImportPage({
       {items.length > 1 ? (
         <TabNav label="Import kind" items={items} activeHref={importHref(selectedKind)} />
       ) : null}
-      {queryError ? <Alert tone="error" role="alert">{queryError}</Alert> : null}
-      {detailError ? <Alert tone="error" role="alert">{detailError}</Alert> : null}
+      {queryError ? (
+        <Alert tone="error" role="alert">
+          {queryError}
+        </Alert>
+      ) : null}
+      {detailError ? (
+        <Alert tone="error" role="alert">
+          {detailError}
+        </Alert>
+      ) : null}
       {detail ? <ImportPreview detail={detail} /> : null}
       {!previewOnly ? (
         <>
-          {warehouseError ? <Alert tone="error" role="alert">{warehouseError}</Alert> : null}
+          {warehouseError ? (
+            <Alert tone="error" role="alert">
+              {warehouseError}
+            </Alert>
+          ) : null}
           {selectedKind === 'opening_stock' && warehouses?.length === 0 ? (
             <Alert tone="info" role="status">
               No active warehouses are available. Add a warehouse before importing opening stock.
             </Alert>
           ) : null}
           <ImportUpload kind={selectedKind} warehouses={warehouses} />
-          {recentError ? <Alert tone="error" role="alert">{recentError}</Alert> : null}
+          {recentError ? (
+            <Alert tone="error" role="alert">
+              {recentError}
+            </Alert>
+          ) : null}
           {!batchId && !recentError && recent.length === 0 ? (
             <EmptyState title="No import yet">Check a file to see what it would create.</EmptyState>
           ) : null}

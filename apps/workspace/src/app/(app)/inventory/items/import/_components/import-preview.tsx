@@ -33,9 +33,10 @@ export function ImportPreview({ detail }: { detail: StockImportDetail }) {
   function run(action: 'commit' | 'discard') {
     setActionError(null);
     setPending(action);
-    const request = action === 'commit'
-      ? commitStockImportAction(detail.id, detail.kind)
-      : discardStockImportAction(detail.id, detail.kind);
+    const request =
+      action === 'commit'
+        ? commitStockImportAction(detail.id, detail.kind)
+        : discardStockImportAction(detail.id, detail.kind);
     void request
       .then((result) => {
         if (result.error) setActionError(result.error);
@@ -45,10 +46,22 @@ export function ImportPreview({ detail }: { detail: StockImportDetail }) {
   }
 
   return (
-    <section className={styles.preview} aria-labelledby="stock-import-preview-title" aria-busy={pending !== null}>
+    <section
+      className={styles.preview}
+      aria-labelledby="stock-import-preview-title"
+      aria-busy={pending !== null}
+    >
       <div className={styles.summary}>
         <h2 id="stock-import-preview-title">{summary}</h2>
-        <Badge tone={detail.status === 'committed' ? 'success' : detail.status === 'discarded' ? 'neutral' : 'info'}>
+        <Badge
+          tone={
+            detail.status === 'committed'
+              ? 'success'
+              : detail.status === 'discarded'
+                ? 'neutral'
+                : 'info'
+          }
+        >
           {STOCK_IMPORT_STATUS_LABEL[detail.status]}
         </Badge>
       </div>
@@ -90,11 +103,7 @@ export function ImportPreview({ detail }: { detail: StockImportDetail }) {
             </Alert>
           ) : null}
           {detail.validCount > 0 ? (
-            <Button
-              type="button"
-              disabled={pending !== null}
-              onClick={() => run('commit')}
-            >
+            <Button type="button" disabled={pending !== null} onClick={() => run('commit')}>
               {pending === 'commit' ? 'Importing…' : `Import ${detail.validCount} rows`}
             </Button>
           ) : null}

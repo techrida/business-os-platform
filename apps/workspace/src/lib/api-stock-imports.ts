@@ -23,7 +23,8 @@ async function parse<T>(res: Response, what: string, schema: z.ZodType<T>): Prom
   }
   if (!res.ok) throw new ApiError(res.status, `${what} failed with ${res.status}`, body);
   const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new ApiError(502, `${what} returned an invalid body`, parsed.error.issues);
+  if (!parsed.success)
+    throw new ApiError(502, `${what} returned an invalid body`, parsed.error.issues);
   return parsed.data;
 }
 
@@ -36,12 +37,13 @@ export async function previewStockImport(
   warehouseId: string | null,
 ): Promise<StockImportDetail> {
   const query = new URLSearchParams({ fileName: fileName.slice(0, 255) });
-  const path = kind === 'items'
-    ? `/v1/inventory/imports/items?${query}`
-    : `/v1/inventory/imports/opening-stock?${new URLSearchParams({
-        fileName: fileName.slice(0, 255),
-        ...(warehouseId ? { warehouseId } : {}),
-      })}`;
+  const path =
+    kind === 'items'
+      ? `/v1/inventory/imports/items?${query}`
+      : `/v1/inventory/imports/opening-stock?${new URLSearchParams({
+          fileName: fileName.slice(0, 255),
+          ...(warehouseId ? { warehouseId } : {}),
+        })}`;
   const res = await apiFetch(session, path, {
     method: 'POST',
     headers: { 'content-type': 'text/csv' },

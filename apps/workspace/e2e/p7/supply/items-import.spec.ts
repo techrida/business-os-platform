@@ -28,11 +28,12 @@ test('an accountant imports items and opening stock from files', async ({ browse
   try {
     await page.goto('/inventory/items');
     await page.getByRole('link', { name: 'Import items', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Import items and opening stock' })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Import kind' }).getByRole('link', { name: 'Items' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Import items and opening stock' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Import kind' }).getByRole('link', { name: 'Items' }),
+    ).toHaveAttribute('aria-current', 'page');
 
     await page.getByLabel('CSV file').setInputFiles({
       name: `items-${tag}.csv`,
@@ -53,7 +54,10 @@ test('an accountant imports items and opening stock from files', async ({ browse
     await expect(page).toHaveURL(/\/inventory\/items\/import\?kind=items&batch=/);
     await expect(page.getByText('Already exists', { exact: true })).toHaveCount(2);
 
-    await page.getByRole('navigation', { name: 'Import kind' }).getByRole('link', { name: 'Opening stock' }).click();
+    await page
+      .getByRole('navigation', { name: 'Import kind' })
+      .getByRole('link', { name: 'Opening stock' })
+      .click();
     await expect(page).toHaveURL(/\/inventory\/items\/import\?kind=opening_stock/);
     const warehouse = selectByLabel(page, 'Warehouse');
     const warehouses = await optionLabels(warehouse);
@@ -62,10 +66,12 @@ test('an accountant imports items and opening stock from files', async ({ browse
     await page.getByLabel('CSV file').setInputFiles({
       name: `opening-${tag}.csv`,
       mimeType: 'text/csv',
-      buffer: Buffer.from([
-        'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
-        `${itemA},MAIN,,,,3,10.00,`,
-      ].join('\n')),
+      buffer: Buffer.from(
+        [
+          'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
+          `${itemA},MAIN,,,,3,10.00,`,
+        ].join('\n'),
+      ),
     });
     await expect(page).toHaveURL(/\/inventory\/items\/import\?kind=opening_stock&batch=/);
     await expect(page.getByText('Ready to import', { exact: true })).toBeVisible();

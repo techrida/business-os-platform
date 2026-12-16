@@ -31,7 +31,9 @@
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-xl);
   background: var(--surface-subtle);
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 
 .dropZone[data-dragging] {

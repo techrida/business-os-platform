@@ -82,7 +82,11 @@ const caller = {
 const authz = {
   assert(permission: Permission): void {
     if (!grants.has(permission)) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: 'no_permission',
+      });
     }
   },
 };
@@ -280,10 +284,12 @@ describe('inventory imports integration', () => {
     expect(first.rows[0]).toMatchObject({ status: 'created', recordId: expect.any(String) });
     const itemId = first.rows[0]!.recordId;
     expect(itemId).toBeTruthy();
-    const item = await f.run((tx) => tx.execute<{ is_sold: boolean; is_purchased: boolean }>(sql`
+    const item = await f.run((tx) =>
+      tx.execute<{ is_sold: boolean; is_purchased: boolean }>(sql`
       SELECT is_sold, is_purchased FROM app.catalog_items
       WHERE tenant_id = ${scope.tenantId} AND id = ${itemId}
-    `));
+    `),
+    );
     expect(item.rows[0]).toEqual({ is_sold: true, is_purchased: true });
     expect(await auditCount('inventory.import.committed', preview.id)).toBe(1);
     expect(await auditCount('catalogue.item.created', itemId!)).toBe(1);
@@ -310,21 +316,27 @@ describe('inventory imports integration', () => {
     expect(preview.validCount).toBe(1);
     const committed = await imports.commit(preview.id);
     const itemId = committed.rows[0]!.recordId!;
-    const prices = await f.run((tx) => tx.execute<{ currency: string; unit_price: string; effective_from: string }>(sql`
+    const prices = await f.run((tx) =>
+      tx.execute<{ currency: string; unit_price: string; effective_from: string }>(sql`
       SELECT currency, unit_price::text, effective_from::text FROM app.catalog_item_prices
       WHERE tenant_id = ${scope.tenantId} AND item_id = ${itemId}
-    `));
-    expect(prices.rows).toEqual([{ currency: 'NPR', unit_price: '450.00', effective_from: '2026-12-16' }]);
+    `),
+    );
+    expect(prices.rows).toEqual([
+      { currency: 'NPR', unit_price: '450.00', effective_from: '2026-12-16' },
+    ]);
 
     const raceCsv = itemCsv([
       'RACE-01,Concurrent item,stock,none,pcs,HW,,,,,,,',
       'SAFE-01,Safe item,stock,none,pcs,HW,,,,,,,',
     ]);
     const racePreview = await imports.preview('items', 'race.csv', raceCsv, null);
-    await f.run((tx) => tx.execute(sql`
+    await f.run((tx) =>
+      tx.execute(sql`
       INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
       VALUES (${scope.tenantId}, 'RACE-01', 'Concurrent item', 'stock', 'none', ${seed.unitId}, ${seed.categoryId})
-    `));
+    `),
+    );
     const raced = await imports.commit(racePreview.id);
     expect(raced).toMatchObject({ status: 'committed', createdCount: 1, duplicateCount: 1 });
     expect(raced.rows.map((row) => row.status)).toEqual(['duplicate', 'created']);
@@ -342,59 +354,92 @@ describe('inventory imports integration', () => {
     const preview = await imports.preview('opening_stock', 'opening.csv', csv, f.warehouseId);
     expect(preview).toMatchObject({ validCount: 5, duplicateCount: 0, errorCount: 0 });
     const committed = await imports.commit(preview.id);
-    expect(committed).toMatchObject({ status: 'committed', createdCount: 5, adjustmentId: expect.any(String) });
-    expect(committed.rows.every((row) => row.status === 'created' && row.recordId === committed.adjustmentId)).toBe(true);
+    expect(committed).toMatchObject({
+      status: 'committed',
+      createdCount: 5,
+      adjustmentId: expect.any(String),
+    });
+    expect(
+      committed.rows.every(
+        (row) => row.status === 'created' && row.recordId === committed.adjustmentId,
+      ),
+    ).toBe(true);
     const adjustmentId = committed.adjustmentId!;
-    const adjustment = await f.run((tx) => tx.execute<{
-      source: string;
-      source_id: string;
-      reason_code: string;
-      status: string;
-    }>(sql`
+    const adjustment = await f.run((tx) =>
+      tx.execute<{
+        source: string;
+        source_id: string;
+        reason_code: string;
+        status: string;
+      }>(sql`
       SELECT source, source_id, reason_code, status FROM app.stock_adjustments
       WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND id = ${adjustmentId}
-    `));
+    `),
+    );
     expect(adjustment.rows[0]).toEqual({
       source: 'import',
       source_id: preview.id,
       reason_code: 'opening_balance',
       status: 'draft',
     });
-    const lines = await f.run((tx) => tx.execute<{
-      item_id: string;
-      quantity_delta: string;
-      unit_value_npr: string;
-      opening_case: string;
-    }>(sql`
+    const lines = await f.run((tx) =>
+      tx.execute<{
+        item_id: string;
+        quantity_delta: string;
+        unit_value_npr: string;
+        opening_case: string;
+      }>(sql`
       SELECT item_id, quantity_delta::text, unit_value_npr::text, opening_case
       FROM app.stock_adjustment_lines
       WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
         AND stock_adjustment_id = ${adjustmentId}
       ORDER BY line_no
-    `));
+    `),
+    );
     expect(lines.rows).toEqual([
-      { item_id: seed.cab, quantity_delta: '15.0000', unit_value_npr: '300.00', opening_case: 'billed_before_books' },
-      { item_id: seed.cab, quantity_delta: '1.0000', unit_value_npr: '310.00', opening_case: 'billed_before_books' },
-      { item_id: seed.phn, quantity_delta: '2.0000', unit_value_npr: '500.00', opening_case: 'billed_before_books' },
+      {
+        item_id: seed.cab,
+        quantity_delta: '15.0000',
+        unit_value_npr: '300.00',
+        opening_case: 'billed_before_books',
+      },
+      {
+        item_id: seed.cab,
+        quantity_delta: '1.0000',
+        unit_value_npr: '310.00',
+        opening_case: 'billed_before_books',
+      },
+      {
+        item_id: seed.phn,
+        quantity_delta: '2.0000',
+        unit_value_npr: '500.00',
+        opening_case: 'billed_before_books',
+      },
     ]);
-    const movements = await f.run((tx) => tx.execute<{ count: string }>(sql`
+    const movements = await f.run((tx) =>
+      tx.execute<{ count: string }>(sql`
       SELECT count(*)::text AS count FROM app.stock_movements
       WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND source_id = ${adjustmentId}
-    `));
-    const newSerials = await f.run((tx) => tx.execute<{ count: string }>(sql`
+    `),
+    );
+    const newSerials = await f.run((tx) =>
+      tx.execute<{ count: string }>(sql`
       SELECT count(*)::text AS count FROM app.stock_serials
       WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
         AND lower(serial_no) IN ('sn-new-1', 'sn-new-2')
-    `));
+    `),
+    );
     expect(movements.rows[0]?.count).toBe('0');
     expect(newSerials.rows[0]?.count).toBe('0');
   });
 
   it('A5 opening stock preview marks known serials and expense cases and writes nothing', async () => {
-    const before = await f.run((tx) => tx.execute<{ count: string }>(sql`
+    const before = await f.run((tx) =>
+      tx.execute<{ count: string }>(sql`
       SELECT count(*)::text AS count FROM app.stock_adjustments
       WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND source = 'import'
-    `));
+    `),
+    );
     const csv = [
       'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
       'PHN-01,MAIN,,,SN-0001,,500.00,billed_before_books',
@@ -404,14 +449,23 @@ describe('inventory imports integration', () => {
     ].join('\n');
     const preview = await imports.preview('opening_stock', 'serials.csv', csv, f.warehouseId);
     expect(preview).toMatchObject({ duplicateCount: 2, errorCount: 1, validCount: 1 });
-    expect(preview.rows.map((row) => row.status)).toEqual(['duplicate', 'valid', 'duplicate', 'error']);
-    const after = await f.run((tx) => tx.execute<{ count: string }>(sql`
+    expect(preview.rows.map((row) => row.status)).toEqual([
+      'duplicate',
+      'valid',
+      'duplicate',
+      'error',
+    ]);
+    const after = await f.run((tx) =>
+      tx.execute<{ count: string }>(sql`
       SELECT count(*)::text AS count FROM app.stock_adjustments
       WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND source = 'import'
-    `));
+    `),
+    );
     expect(after.rows[0]?.count).toBe(before.rows[0]?.count);
 
-    const refusal = await failure(() => imports.preview('opening_stock', 'retired.csv', csv, retiredWarehouseId));
+    const refusal = await failure(() =>
+      imports.preview('opening_stock', 'retired.csv', csv, retiredWarehouseId),
+    );
     expect(refusal).toMatchObject({ status: 404, message: 'Warehouse not found' });
   });
 
@@ -426,7 +480,12 @@ describe('inventory imports integration', () => {
       'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
       'CAB-01,MAIN,,,,1,10.00,billed_before_books',
     ].join('\n');
-    const openingBatch = await imports.preview('opening_stock', 'opening.csv', openingCsv, f.warehouseId);
+    const openingBatch = await imports.preview(
+      'opening_stock',
+      'opening.csv',
+      openingCsv,
+      f.warehouseId,
+    );
 
     as('procurement');
     const procurementBatch = await imports.preview(
@@ -436,8 +495,11 @@ describe('inventory imports integration', () => {
       null,
     );
     expect(procurementBatch.status).toBe('previewed');
-    expect(await failure(() => imports.preview('opening_stock', 'opening.csv', openingCsv, f.warehouseId)))
-      .toMatchObject({ status: 403 });
+    expect(
+      await failure(() =>
+        imports.preview('opening_stock', 'opening.csv', openingCsv, f.warehouseId),
+      ),
+    ).toMatchObject({ status: 403 });
     expect(await failure(() => imports.get(openingBatch.id))).toMatchObject({ status: 403 });
     const listed = await imports.list({ kind: [], limit: 50, offset: 0 });
     expect(listed.length).toBeGreaterThanOrEqual(2);
@@ -445,34 +507,53 @@ describe('inventory imports integration', () => {
     expect(listed.some((batch) => batch.id === itemBatch.id)).toBe(true);
 
     as('warehouse');
-    expect(await failure(() => imports.preview(
-      'items',
-      'warehouse.csv',
-      itemCsv(['WARE-01,Warehouse item,stock,none,pcs,HW,,,,,,,']),
-      null,
-    ))).toMatchObject({ status: 403 });
+    expect(
+      await failure(() =>
+        imports.preview(
+          'items',
+          'warehouse.csv',
+          itemCsv(['WARE-01,Warehouse item,stock,none,pcs,HW,,,,,,,']),
+          null,
+        ),
+      ),
+    ).toMatchObject({ status: 403 });
   });
 
   it('A7 refuses unusable files through the controller', async () => {
     const controller = new InventoryImportsController(imports);
-    expect(await failure(() => controller.previewItems(
-      { fileName: 'bad.csv' },
-      csvRequest('application/json', Buffer.from('{}')),
-    ))).toMatchObject({ status: 415 });
-    expect(await failure(() => controller.previewItems(
-      { fileName: 'large.csv' },
-      csvRequest('text/csv', Buffer.alloc(STOCK_IMPORT_MAX_BYTES + 1)),
-    ))).toMatchObject({ status: 413 });
-    expect(await failure(() => controller.previewItems(
-      { fileName: 'encoding.csv' },
-      csvRequest('text/csv', Buffer.from([0xff, 0xfe, 0x00])),
-    ))).toMatchObject({ status: 400, code: 'bad_request', reason: 'import_file_invalid' });
+    expect(
+      await failure(() =>
+        controller.previewItems(
+          { fileName: 'bad.csv' },
+          csvRequest('application/json', Buffer.from('{}')),
+        ),
+      ),
+    ).toMatchObject({ status: 415 });
+    expect(
+      await failure(() =>
+        controller.previewItems(
+          { fileName: 'large.csv' },
+          csvRequest('text/csv', Buffer.alloc(STOCK_IMPORT_MAX_BYTES + 1)),
+        ),
+      ),
+    ).toMatchObject({ status: 413 });
+    expect(
+      await failure(() =>
+        controller.previewItems(
+          { fileName: 'encoding.csv' },
+          csvRequest('text/csv', Buffer.from([0xff, 0xfe, 0x00])),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request', reason: 'import_file_invalid' });
 
-    const withControl = Buffer.from(itemCsv(['CTRL-01,Control\u0000 item,stock,none,pcs,HW,,,,,,,']));
-    expect(await failure(() => controller.previewItems(
-      { fileName: 'control.csv' },
-      csvRequest('text/csv', withControl),
-    ))).toMatchObject({
+    const withControl = Buffer.from(
+      itemCsv(['CTRL-01,Control\u0000 item,stock,none,pcs,HW,,,,,,,']),
+    );
+    expect(
+      await failure(() =>
+        controller.previewItems({ fileName: 'control.csv' }, csvRequest('text/csv', withControl)),
+      ),
+    ).toMatchObject({
       status: 400,
       reason: 'import_file_invalid',
       message: 'The file contains control characters. Re-save it as plain CSV UTF-8.',
@@ -480,14 +561,19 @@ describe('inventory imports integration', () => {
 
     const manyGroups = [
       'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
-      ...Array.from({ length: 501 }, (_, index) =>
-        `CAB-01,MAIN,,,,1,${(index + 1).toFixed(2)},billed_before_books`,
+      ...Array.from(
+        { length: 501 },
+        (_, index) => `CAB-01,MAIN,,,,1,${(index + 1).toFixed(2)},billed_before_books`,
       ),
     ].join('\n');
-    expect(await failure(() => controller.previewOpeningStock(
-      { fileName: 'many.csv', warehouseId: f.warehouseId },
-      csvRequest('text/csv', Buffer.from(manyGroups)),
-    ))).toMatchObject({
+    expect(
+      await failure(() =>
+        controller.previewOpeningStock(
+          { fileName: 'many.csv', warehouseId: f.warehouseId },
+          csvRequest('text/csv', Buffer.from(manyGroups)),
+        ),
+      ),
+    ).toMatchObject({
       status: 400,
       reason: 'import_file_invalid',
       message: 'The file makes more than 500 adjustment lines. Split it by location or item.',

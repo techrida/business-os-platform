@@ -17,7 +17,10 @@ export async function GET(req: Request): Promise<Response> {
     const can = await getPermissionCheck(session);
     const allowed = kind === 'items' ? can('catalogue.write') : can('inventory.adjustment.request');
     if (!allowed) {
-      return jsonResponse({ error: { message: 'Your roles do not include importing this data.' } }, 403);
+      return jsonResponse(
+        { error: { message: 'Your roles do not include importing this data.' } },
+        403,
+      );
     }
   } catch (error) {
     return errorResponse(error);

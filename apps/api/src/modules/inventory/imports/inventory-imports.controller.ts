@@ -24,13 +24,21 @@ export class InventoryImportsController {
   @HttpCode(201)
   async previewItems(@Query() query: unknown, @Req() req: Request): Promise<StockImportDetail> {
     const { fileName } = parseOr400(PreviewStockImportQuerySchema, query);
-    return this.imports.preview('items', fileName, await readCsvBody(req, STOCK_IMPORT_MAX_BYTES), null);
+    return this.imports.preview(
+      'items',
+      fileName,
+      await readCsvBody(req, STOCK_IMPORT_MAX_BYTES),
+      null,
+    );
   }
 
   @Post('opening-stock')
   @Can('inventory.adjustment.request')
   @HttpCode(201)
-  async previewOpeningStock(@Query() query: unknown, @Req() req: Request): Promise<StockImportDetail> {
+  async previewOpeningStock(
+    @Query() query: unknown,
+    @Req() req: Request,
+  ): Promise<StockImportDetail> {
     const { fileName, warehouseId } = parseOr400(PreviewOpeningStockImportQuerySchema, query);
     return this.imports.preview(
       'opening_stock',
