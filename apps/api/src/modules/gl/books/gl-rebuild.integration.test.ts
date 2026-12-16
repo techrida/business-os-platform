@@ -518,6 +518,68 @@ describe('Books rebuild', () => {
     expect(reversalJournal?.reversesJournalId).toBe(receiptJournal?.id);
   });
 
+  it('R8b an opening event dated the day before the start has one journal in the rebuilt generation', async () => {
+    const w = await h.newWorld();
+    await h.seedBooks(w, { generation: 1, booksStartDate: '2026-07-17' });
+    const sourceId = randomUUID();
+    const event = await withTx(h.db, w.scope, w.user, async (tx) => {
+      const { item } = await h.ledger.openItem(tx, w.scope, w.user, {
+        side: 'receivable',
+        direction: 'debit',
+        partyId: w.customerId,
+        sourceType: 'opening_receivable',
+        sourceId,
+        currency: 'NPR',
+        amount: '100.00',
+        amountNpr: '100.00',
+        fxRate: '1',
+        documentDate: '2026-07-16',
+        accountingDate: '2026-07-16',
+      });
+      return h.ledger.recordPosting(
+        tx,
+        w.scope,
+        w.user,
+        {
+          eventType: 'finance.opening_item.recorded',
+          sourceType: 'opening_receivable',
+          sourceId,
+          accountingDate: '2026-07-16',
+          documentDate: '2026-07-16',
+          currency: 'NPR',
+          fxRate: '1',
+          party: { kind: 'customer', id: w.customerId },
+          components: [
+            {
+              key: 'opening_receivable',
+              amount: '100.00',
+              amountNpr: '100.00',
+              dims: { openItemId: item.id },
+            },
+          ],
+        },
+        { opening: true },
+      );
+    });
+
+    const run = await runGeneration(w, 2);
+    const rows = await withTx(h.db, w.scope, systemActor('books-test'), (tx) =>
+      tx
+        .select({ postingEventId: journals.postingEventId })
+        .from(journals)
+        .where(
+          and(
+            scoped(w.scope).where(journals),
+            eq(journals.generation, 2),
+            eq(journals.postingEventId, event.event.id),
+          ),
+        ),
+    );
+
+    expect(run.status).toBe('clean');
+    expect(rows).toHaveLength(1);
+  });
+
   it('R10 an ignored exception stays ignored in the next generation', async () => {
     const w = await h.newWorld();
     await h.seedBooks(w, { generation: 1, booksStartDate: '2026-01-01' });
