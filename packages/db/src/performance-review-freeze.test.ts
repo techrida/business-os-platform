@@ -325,4 +325,96 @@ describe('performance review finalise guards (0460)', () => {
       client.query('DELETE FROM app.performance_goals WHERE id = $1', [world.goalId]),
     );
   });
+
+  it('D3 only the addendum and the purge pass the frozen parts guard', async () => {
+    const world = await createReviewWorld();
+    await finaliseReview(world);
+
+    const addendumId = await insertRow(world.scope, 'app.performance_review_parts', {
+      review_id: world.reviewId,
+      part_kind: 'addendum',
+      author_employee_id: world.otherEmployeeId,
+      status: 'draft',
+      answers: JSON.stringify({}),
+    });
+    await inTx(world.scope, (client) =>
+      client.query('UPDATE app.performance_review_parts SET answers = $2 WHERE id = $1', [
+        addendumId,
+        JSON.stringify({ overall_rating: { rating: 4, text: null } }),
+      ]),
+    );
+    await inTx(world.scope, (client) =>
+      client.query(
+        `UPDATE app.performance_review_parts
+            SET status = 'submitted', submitted_at = now()
+          WHERE id = $1`,
+        [addendumId],
+      ),
+    );
+    await expectGuardError(world, 'performance_review_parts_finalised_check', (client) =>
+      client.query('UPDATE app.performance_review_parts SET answers = $2 WHERE id = $1', [
+        addendumId,
+        JSON.stringify({ overall_rating: { rating: 5, text: null } }),
+      ]),
+    );
+
+    const { rows: beforePurge } = await owner.query<{ version: number }>(
+      'SELECT version FROM app.performance_review_parts WHERE id = $1',
+      [world.selfPartId],
+    );
+    const originalVersion = beforePurge[0]?.version;
+    expect(originalVersion).toBeTypeOf('number');
+    await inTx(world.scope, (client) =>
+      client.query(
+        `UPDATE app.performance_review_parts
+            SET answers = NULL, answers_purged_at = now(), updated_at = now()
+          WHERE id = $1`,
+        [world.selfPartId],
+      ),
+    );
+    const { rows: purged } = await owner.query<{
+      answers: Record<string, unknown> | null;
+      answers_purged_at: Date | null;
+      version: number;
+    }>(
+      `SELECT answers, answers_purged_at, version
+         FROM app.performance_review_parts
+        WHERE id = $1`,
+      [world.selfPartId],
+    );
+    expect(purged[0]?.answers).toBeNull();
+    expect(purged[0]?.answers_purged_at).not.toBeNull();
+    expect(purged[0]?.version).toBe(originalVersion);
+    await expectGuardError(world, 'performance_review_parts_finalised_check', (client) =>
+      client.query(
+        `UPDATE app.performance_review_parts
+            SET answers = NULL, answers_purged_at = now(), updated_at = now(), version = version + 1
+          WHERE id = $1`,
+        [world.selfPartId],
+      ),
+    );
+    await expectGuardError(world, 'performance_review_parts_finalised_check', (client) =>
+      client.query(
+        'UPDATE app.performance_review_parts SET answers_purged_at = now() WHERE id = $1',
+        [addendumId],
+      ),
+    );
+
+    const secondReviewId = await insertRow(world.scope, 'app.performance_reviews', {
+      cycle_id: world.cycleId,
+      employee_id: world.otherEmployeeId,
+      manager_employee_id: world.employeeId,
+    });
+    const secondGoalId = await insertRow(world.scope, 'app.performance_goals', {
+      review_id: secondReviewId,
+      title: 'Open review goal',
+    });
+    const updatedGoal = await inTx(world.scope, (client) =>
+      client.query<{ title: string }>(
+        'UPDATE app.performance_goals SET title = $2 WHERE id = $1 RETURNING title',
+        [secondGoalId, 'Updated open review goal'],
+      ),
+    );
+    expect(updatedGoal.rows[0]?.title).toBe('Updated open review goal');
+  });
 });
