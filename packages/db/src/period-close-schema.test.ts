@@ -235,7 +235,7 @@ async function insertItem(
 
 async function pgError(
   promise: Promise<unknown>,
-): Promise<{ code?: string; constraint?: string; message: string }> {
+): Promise<{ code: string | undefined; constraint: string | undefined; message: string }> {
   try {
     await promise;
   } catch (error) {
