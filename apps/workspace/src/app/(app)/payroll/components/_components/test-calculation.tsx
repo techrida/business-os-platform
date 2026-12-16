@@ -128,11 +128,13 @@ export function TestCalculation({ components }: { components: PayrollComponentDt
                     </Td>
                   </tr>
                 ))}
-                {[
-                  ['Gross pay', result.gross],
-                  ['Deductions', result.deductions],
-                  ['Net pay', result.net],
-                ].map(([label, amount]) => (
+                {(
+                  [
+                    ['Gross pay', result.gross],
+                    ['Deductions', result.deductions],
+                    ['Net pay', result.net],
+                  ] as [string, string][]
+                ).map(([label, amount]) => (
                   <tr key={label}>
                     <Td colSpan={2}>{label}</Td>
                     <Td align="end">{money(amount, 'NPR')}</Td>
