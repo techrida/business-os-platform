@@ -27,8 +27,11 @@ import {
 } from '../../../test/demo-data/history';
 
 import { seedDemoMilestones, seedDemoPurchaseRequests } from '../../../test/demo-data/lanes';
+import { seedDemoConnection, seedDemoWebhook } from '../../../test/demo-data/integrations';
 import { PURCHASE_REQUEST_WORKFLOW_SPEC } from '../../modules/procurement/requests/purchase-request.rules';
 import { type CoreConfig, FieldKeyring } from '../config/config';
+import { IntegrationSecrets } from '../integrations/integration-secrets';
+import { WebhookSecretBox } from '../webhooks/webhooks.secret';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
 
@@ -418,5 +421,130 @@ describe('lane history (R-26)', () => {
     );
     expect(rows.rows.length).toBeGreaterThanOrEqual(6);
     expect(new Set(rows.rows.map((row) => row.month)).size).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('integration demo rows', () => {
+  it('a webhook with one dead delivery whose secret opens', async () => {
+    const target = await resolveDemoTarget(owner);
+    await seedDemoInvoices(handle, target);
+    await seedDemoWebhook(owner, target, config);
+    const subs = await owner.query<{
+      id: string;
+      name: string;
+      status: string;
+      event_types: string[];
+      secret_ciphertext: Buffer;
+    }>(
+      `SELECT id, name, status, event_types, secret_ciphertext
+       FROM app.webhook_subscriptions
+       WHERE tenant_id = $1 AND name = 'Order system (demo)'`,
+      [tenantId],
+    );
+    expect(subs.rowCount).toBe(1);
+    const subscription = subs.rows[0]!;
+    expect(subscription.name).toBe('Order system (demo)');
+    expect(subscription.status).toBe('active');
+    expect(subscription.event_types).toEqual(['approval.decided']);
+    const opened = new WebhookSecretBox(config).open(
+      subscription.id,
+      subscription.secret_ciphertext,
+    );
+    expect(opened).toMatch(/^[0-9a-f]{64}$/);
+    const deliveries = await owner.query<{
+      event_id: string;
+      subscription_id: string;
+      status: string;
+      attempts: number;
+      event_type: string;
+    }>(
+      `SELECT d.event_id, d.subscription_id, d.status, d.attempts, e.type AS event_type
+       FROM app.webhook_deliveries d
+       JOIN app.domain_events e
+         ON e.tenant_id = d.tenant_id
+        AND e.organization_id = d.organization_id
+        AND e.id = d.event_id
+       WHERE d.tenant_id = $1 AND d.subscription_id = $2`,
+      [tenantId, subscription.id],
+    );
+    expect(deliveries.rowCount).toBe(1);
+    expect(deliveries.rows[0]).toMatchObject({
+      subscription_id: subscription.id,
+      status: 'dead',
+      attempts: 5,
+      event_type: 'approval.decided',
+    });
+  });
+
+  it('a second run keeps the secret and adds no delivery', async () => {
+    const target = await resolveDemoTarget(owner);
+    await seedDemoInvoices(handle, target);
+    await seedDemoWebhook(owner, target, config);
+    const subs = await owner.query<{ id: string; secret_ciphertext: Buffer }>(
+      `SELECT id, secret_ciphertext FROM app.webhook_subscriptions
+       WHERE tenant_id = $1 AND name = 'Order system (demo)'`,
+      [tenantId],
+    );
+    const subscription = subs.rows[0]!;
+    await setupWrite(async (client) => {
+      await client.query(
+        `INSERT INTO app.domain_events
+           (id, tenant_id, organization_id, type, entity_type, entity_id, payload, actor_kind, actor_id, correlation_id, occurred_at)
+         VALUES ($1, $2, $3, 'approval.decided', 'approval_request', $4, '{}'::jsonb, 'system', 'test-setup', 'test-setup', now() + interval '1 hour')`,
+        [randomUUID(), tenantId, organizationId, randomUUID()],
+      );
+    });
+    expect(await seedDemoWebhook(owner, target, config)).toBe(0);
+    const after = await owner.query<{ secret_ciphertext: Buffer }>(
+      'SELECT secret_ciphertext FROM app.webhook_subscriptions WHERE id = $1 AND tenant_id = $2',
+      [subscription.id, tenantId],
+    );
+    expect(after.rows[0]?.secret_ciphertext.equals(subscription.secret_ciphertext)).toBe(true);
+    const count = await owner.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM app.webhook_deliveries WHERE tenant_id = $1 AND subscription_id = $2',
+      [tenantId, subscription.id],
+    );
+    expect(count.rows[0]?.n).toBe(1);
+  });
+
+  it('an active echo connection with one dead call that can be retried', async () => {
+    const target = await resolveDemoTarget(owner);
+    await seedDemoConnection(owner, target, config);
+    const connections = await owner.query<{
+      id: string;
+      adapter_key: string;
+      name: string;
+      status: string;
+      credentials_ciphertext: Buffer | null;
+    }>(
+      `SELECT id, adapter_key, name, status, credentials_ciphertext
+       FROM app.integration_connections
+       WHERE tenant_id = $1`,
+      [tenantId],
+    );
+    expect(connections.rowCount).toBe(1);
+    const connection = connections.rows[0]!;
+    expect(connection).toMatchObject({
+      name: 'Echo test connection',
+      adapter_key: 'echo',
+      status: 'active',
+    });
+    const credentials = new IntegrationSecrets(config).openCredentials(
+      connection.id,
+      connection.credentials_ciphertext!,
+    );
+    expect(credentials).toEqual({ secret: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    const calls = await owner.query<{ status: string; request_summary: unknown }>(
+      `SELECT status, request_summary
+       FROM app.integration_calls
+       WHERE tenant_id = $1 AND connection_id = $2`,
+      [tenantId, connection.id],
+    );
+    expect(calls.rowCount).toBe(1);
+    expect(calls.rows[0]).toEqual({
+      status: 'dead',
+      request_summary: { keys: ['message', 'ref'] },
+    });
+    expect(await seedDemoConnection(owner, target, config)).toBe(0);
   });
 });
