@@ -1695,10 +1695,10 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     expect(changed).toBe(2);
   });
 
-  it('falls back to the tenant of app.organizations when no staff idp_org exists yet', async () => {
+  it('falls back to the only tenant when no staff idp_org exists yet', async () => {
     const { store, calls } = storeOver((call) =>
-      call.text.startsWith('SELECT tenant_id FROM app.organizations')
-        ? { rows: [{ tenant_id: 't-old' }] }
+      call.text.startsWith('SELECT id FROM app.tenants ORDER BY')
+        ? { rows: [{ id: 't-old' }] }
         : fresh(call),
     );
     await store.upsertTenancy(seed, 'corr-9');
