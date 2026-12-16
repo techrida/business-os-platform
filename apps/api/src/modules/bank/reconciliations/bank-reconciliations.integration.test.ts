@@ -505,18 +505,33 @@ async function startScenario(w: World) {
     date: '2026-08-05',
     credit: '200.00',
   });
-  await bookLine(w, w.accounts.main, { date: '2026-08-20', debit: '50.00' });
+  const afterDateBook = await bookLine(w, w.accounts.main, {
+    date: '2026-08-20',
+    debit: '50.00',
+  });
   const stPlusThousand = await statementLine(w, w.accounts.main, {
     date: '2026-08-01',
     credit: '1000.00',
     description: 'Deposit',
   });
-  await statementLine(w, w.accounts.main, {
+  const stMinusTwoHundred = await statementLine(w, w.accounts.main, {
     date: '2026-08-05',
     debit: '200.00',
     description: 'Withdrawal',
   });
-  return { plusThousand, minusTwoHundred, stPlusThousand };
+  return { plusThousand, minusTwoHundred, afterDateBook, stPlusThousand, stMinusTwoHundred };
+}
+
+async function startReconciliation(
+  w: World,
+  accountId: string,
+  statementBalance: string,
+  who: Person,
+  asOfDate = '2026-08-15',
+) {
+  return asUser(w, who, () =>
+    w.service.start(startBody(accountId, asOfDate, statementBalance), randomUUID()),
+  );
 }
 
 async function approveWithFinance2(w: World, reconciliationId: string): Promise<void> {
@@ -610,5 +625,232 @@ describe('start', () => {
     );
     expect(next).toMatchObject({ asOfDate: '2026-08-31', status: 'in_progress' });
     expect(lines.minusTwoHundred).toBeTruthy();
+  });
+});
+
+describe('match, unmatch and exclude', () => {
+  it('S3 matches equal amounts, refuses unequal ones and lines already taken', async () => {
+    const w = await world();
+    const lines = await startScenario(w);
+    const started = await startReconciliation(w, w.accounts.main, '800.00', w.people.accountant1);
+    const first = await asUser(w, w.people.accountant1, () =>
+      w.service.match(
+        started.id,
+        {
+          statementLineIds: [lines.stPlusThousand],
+          journalLineIds: [lines.plusThousand],
+          expectedVersion: started.version,
+        },
+        randomUUID(),
+      ),
+    );
+
+    expect(first.groups).toHaveLength(1);
+    expect(first.version).toBe(started.version + 1);
+    expect(first.statementLines.find((line) => line.id === lines.stPlusThousand)?.matchState).toBe(
+      'matched',
+    );
+    expect(await auditCount(w, started.id, 'bank.reconciliation.matched')).toBe(1);
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.match(
+          started.id,
+          {
+            statementLineIds: [lines.stMinusTwoHundred],
+            journalLineIds: [lines.plusThousand],
+            expectedVersion: first.version,
+          },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 422,
+      response: {
+        code: 'MATCH_AMOUNT_MISMATCH',
+        details: { statementTotal: '-200.00', bookTotal: '1000.00' },
+      },
+    });
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.match(
+          started.id,
+          {
+            statementLineIds: [lines.stPlusThousand],
+            journalLineIds: [lines.plusThousand],
+            expectedVersion: first.version,
+          },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'MATCH_ITEM_TAKEN' } });
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.match(
+          started.id,
+          {
+            statementLineIds: [lines.stMinusTwoHundred],
+            journalLineIds: [lines.afterDateBook],
+            expectedVersion: first.version,
+          },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'MATCH_ITEM_TAKEN' } });
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.match(
+          started.id,
+          {
+            statementLineIds: [lines.stMinusTwoHundred],
+            journalLineIds: [lines.minusTwoHundred],
+            expectedVersion: started.version,
+          },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'conflict' } });
+  });
+
+  it('S4 counts timing items in the difference and suggests their equal matches', async () => {
+    const w = await world();
+    const lines = await startScenario(w);
+    const started = await startReconciliation(w, w.accounts.main, '800.00', w.people.accountant1);
+    const detail = await asUser(w, w.people.accountant1, () => w.service.get(started.id));
+
+    expect(detail.difference).toBe('0.00');
+    expect(detail.suggestions).toEqual(
+      expect.arrayContaining([
+        {
+          statementLineId: lines.stPlusThousand,
+          journalLineIds: [lines.plusThousand],
+          reason: 'amount_date',
+        },
+        {
+          statementLineId: lines.stMinusTwoHundred,
+          journalLineIds: [lines.minusTwoHundred],
+          reason: 'amount_date',
+        },
+      ]),
+    );
+
+    const payrollBookIn = await bookLine(w, w.accounts.payroll, {
+      date: '2026-08-01',
+      debit: '1000.00',
+    });
+    const payrollBookOut = await bookLine(w, w.accounts.payroll, {
+      date: '2026-08-05',
+      credit: '200.00',
+    });
+    await statementLine(w, w.accounts.payroll, {
+      date: '2026-08-01',
+      credit: '1000.00',
+      description: 'Payroll deposit',
+    });
+    await statementLine(w, w.accounts.payroll, {
+      date: '2026-08-05',
+      debit: '200.00',
+      description: 'Payroll withdrawal',
+    });
+    expect(payrollBookIn).toBeTruthy();
+    expect(payrollBookOut).toBeTruthy();
+    const otherAccount = await startReconciliation(
+      w,
+      w.accounts.payroll,
+      '790.00',
+      w.people.founder,
+    );
+    const otherDetail = await asUser(w, w.people.founder, () => w.service.get(otherAccount.id));
+    expect(otherDetail.difference).toBe('-10.00');
+  });
+
+  it('S5 unmatches a group and keeps its items', async () => {
+    const w = await world();
+    const lines = await startScenario(w);
+    const started = await startReconciliation(w, w.accounts.main, '800.00', w.people.accountant1);
+    const matched = await asUser(w, w.people.accountant1, () =>
+      w.service.match(
+        started.id,
+        {
+          statementLineIds: [lines.stPlusThousand],
+          journalLineIds: [lines.plusThousand],
+          expectedVersion: started.version,
+        },
+        randomUUID(),
+      ),
+    );
+    const group = matched.groups[0]!;
+    const unmatched = await asUser(w, w.people.accountant1, () =>
+      w.service.unmatch(
+        started.id,
+        { groupId: group.id, expectedVersion: matched.version },
+        randomUUID(),
+      ),
+    );
+
+    expect(
+      unmatched.statementLines.find((line) => line.id === lines.stPlusThousand)?.matchState,
+    ).toBe('unmatched');
+    const groupRow = await ownerPool.query<{ status: string }>(
+      'SELECT status FROM app.bank_match_groups WHERE id = $1',
+      [group.id],
+    );
+    const itemRows = await ownerPool.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM app.bank_match_items WHERE group_id = $1',
+      [group.id],
+    );
+    expect(groupRow.rows[0]?.status).toBe('unmatched');
+    expect(itemRows.rows[0]?.count).toBe('2');
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.unmatch(
+          started.id,
+          { groupId: group.id, expectedVersion: unmatched.version },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('S6 excludes a statement line with its reason and keeps it in the difference', async () => {
+    const w = await world();
+    const lines = await startScenario(w);
+    const statementLineId = await statementLine(w, w.accounts.main, {
+      date: '2026-08-12',
+      debit: '10.00',
+      description: 'Reversal pending',
+    });
+    const started = await startReconciliation(w, w.accounts.main, '800.00', w.people.accountant1);
+    const before = await asUser(w, w.people.accountant1, () => w.service.get(started.id));
+    const excluded = await asUser(w, w.people.accountant1, () =>
+      w.service.exclude(
+        started.id,
+        {
+          expectedVersion: started.version,
+          statementLineId,
+          reason: 'Bank error, reversed next day',
+        },
+        randomUUID(),
+      ),
+    );
+
+    const line = excluded.statementLines.find((candidate) => candidate.id === statementLineId);
+    expect(line).toMatchObject({
+      matchState: 'excluded',
+      excludedReason: 'Bank error, reversed next day',
+    });
+    expect(excluded.difference).toBe(before.difference);
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.match(
+          started.id,
+          {
+            statementLineIds: [statementLineId],
+            journalLineIds: [lines.plusThousand],
+            expectedVersion: excluded.version,
+          },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'MATCH_ITEM_TAKEN' } });
   });
 });
