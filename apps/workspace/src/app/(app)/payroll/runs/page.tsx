@@ -1,4 +1,9 @@
-import { DEFAULT_ROWS, PAYROLL_RUN_STATUSES, pageWindow, type PayrollRunStatus } from '@bos/contracts';
+import {
+  DEFAULT_ROWS,
+  PAYROLL_RUN_STATUSES,
+  pageWindow,
+  type PayrollRunStatus,
+} from '@bos/contracts';
 import type { Metadata } from 'next';
 
 import { Alert } from '@/components/ui/alert';
@@ -31,7 +36,8 @@ export default async function PayrollRunsPage({
   const canPrepare = canRead && can('payroll.run.prepare');
   const params = await searchParams;
   const status =
-    params.status !== undefined && (PAYROLL_RUN_STATUSES as readonly string[]).includes(params.status)
+    params.status !== undefined &&
+    (PAYROLL_RUN_STATUSES as readonly string[]).includes(params.status)
       ? (params.status as PayrollRunStatus)
       : undefined;
   const requestedPage = Math.max(1, Number(params.page ?? '1') || 1);
