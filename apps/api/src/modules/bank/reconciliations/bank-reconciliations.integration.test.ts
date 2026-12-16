@@ -1110,7 +1110,7 @@ describe('submit and approve', () => {
     await asUser(w, w.people.finance2, () =>
       w.approvals.act(
         submitted.approvalRequestId!,
-        { action: 'return', expectedVersion: 1 },
+        { action: 'return', expectedVersion: 1, comment: 'Please check the statement details.' },
         randomUUID(),
       ),
     );
