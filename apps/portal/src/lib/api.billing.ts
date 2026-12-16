@@ -75,7 +75,7 @@ async function callWithResponse<T>(
   schema: z.ZodType<T>,
   init: RequestInit = { method: 'GET' },
 ): Promise<{ data: T; res: Response }> {
-  const res = await apiFetch(session as Session, path, init);
+  const res = await apiFetch(session, path, init);
   const body = await readBody(res);
   const label = `${init.method ?? 'GET'} ${path}`;
   if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
@@ -288,7 +288,7 @@ export async function uploadPaymentProof(
   if (!UPLOAD_PATH.test(started.uploadPath)) {
     throw new ApiError(502, 'The API returned an upload path in an unexpected form');
   }
-  const res = await apiFetch(session as Session, started.uploadPath, {
+  const res = await apiFetch(session, started.uploadPath, {
     method: 'PUT',
     headers: { 'content-type': file.mime, 'content-length': String(file.size) },
     body: file.body,
@@ -317,7 +317,7 @@ export async function submitPortalPayment(
   idempotencyKey: string,
 ): Promise<void> {
   const checked = PortalSubmitPaymentBodySchema.parse(body);
-  const res = await apiFetch(session as Session, '/v1/portal/payments', {
+  const res = await apiFetch(session, '/v1/portal/payments', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'idempotency-key': idempotencyKey },
     body: JSON.stringify(checked),
@@ -343,7 +343,7 @@ export async function getPortalStatementPdf(
   period: StatementQuery,
 ): Promise<Uint8Array> {
   const path = `/v1/portal/statement.pdf?${new URLSearchParams(period).toString()}`;
-  const res = await apiFetch(session as Session, path);
+  const res = await apiFetch(session, path);
   if (!res.ok)
     throw new ApiError(res.status, `GET ${path} failed with ${res.status}`, await readBody(res));
   return new Uint8Array(await res.arrayBuffer());
