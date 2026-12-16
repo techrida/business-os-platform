@@ -81,7 +81,11 @@ describe('attendance period reopen', () => {
     expect(past.version).toBe(2);
     const fake = {
       key: 'fake',
-      canReopen: vi.fn(() => Promise.resolve({ ok: true as const })),
+      canReopen: vi.fn(
+        async (): Promise<{ ok: true } | { ok: false; code: string; message: string }> => ({
+          ok: true,
+        }),
+      ),
       onReopened: vi.fn(() => Promise.resolve(undefined)),
     };
     world.periods.registerReopenListener(fake);
@@ -243,7 +247,11 @@ describe('attendance period reopen', () => {
 
     const fake = {
       key: 'fake',
-      canReopen: vi.fn(() => Promise.resolve({ ok: true as const })),
+      canReopen: vi.fn(
+        async (): Promise<{ ok: true } | { ok: false; code: string; message: string }> => ({
+          ok: true,
+        }),
+      ),
       onReopened: vi.fn(() => Promise.resolve(undefined)),
     };
     world.periods.registerReopenListener(fake);
