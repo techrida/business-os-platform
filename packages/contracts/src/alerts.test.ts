@@ -26,6 +26,10 @@ describe('ALERT_RULES', () => {
     expect(ALERT_RULES.filter((r) => r === 'restore_drill.failed')).toHaveLength(1);
   });
 
+  it('holds the errors.rate rule once', () => {
+    expect(ALERT_RULES.filter((r) => r === 'errors.rate')).toHaveLength(1);
+  });
+
   it('holds invariants.failed and audit.anchor once, with labels', () => {
     const rules: readonly string[] = ALERT_RULES;
     const labels = ALERT_RULE_LABELS as Record<string, string>;
