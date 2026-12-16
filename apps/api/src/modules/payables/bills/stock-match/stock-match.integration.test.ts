@@ -254,4 +254,32 @@ describe('stock match integration', () => {
     const after = await w.run((tx) => f.stock.coverage(tx, w.scope, [w.items.CAB]));
     expect(after[0]!.poolValueNpr).toBe(before[0]!.poolValueNpr);
   });
+
+  it('I5 void is refused when the revalued stock has left', async () => {
+    const w = await f.newWorld();
+    await w.startValuation('2026-11-01');
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '10',
+      unitPrice: '100.00',
+      receivedAt: '2026-11-02',
+    });
+    const billId = await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-11-03',
+      lines: [
+        { poLineId: r.poLineId, quantity: '10', unitPrice: '110.00', accountId: null },
+      ],
+    });
+    await w.sell(w.items.CAB, '10', '2026-11-04');
+    const error = await httpErrorOf(w.voidBill(billId));
+    expect(error.getStatus()).toBe(409);
+    expect(error.getResponse()).toMatchObject({
+      code: 'conflict',
+      message:
+        'The price difference of this bill went into stock that has since left. Ask Finance to correct the stock value with an adjustment before voiding.',
+    });
+    const bill = (await w.getBill(billId)) as { status: string };
+    expect(bill.status).toBe('approved');
+  });
 });
