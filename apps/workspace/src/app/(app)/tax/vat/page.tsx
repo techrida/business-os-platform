@@ -58,7 +58,7 @@ export default async function VatReturnPage({
   }
   if (years.length === 0) {
     return hub(
-      <EmptyState title="No fiscal year yet." icon="calendar" headingLevel={2}>
+      <EmptyState title="No fiscal year yet." icon="calendar-days" headingLevel={2}>
         Create the fiscal year in Accounting first.
       </EmptyState>,
     );
