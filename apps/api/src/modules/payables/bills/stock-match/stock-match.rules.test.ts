@@ -4,6 +4,7 @@ import { Dec } from '@bos/money-rules';
 
 import { billComponentAmounts } from '../../../gl/loaders/bill-npr';
 import {
+  activationLotSplit,
   allocateOnHand,
   fillLots,
   lineVariance,
@@ -259,5 +260,50 @@ describe('stock match rules', () => {
     const seven = allocateOnHand([a, b], d(7));
     expect(seven.inStock.map(money)).toEqual(['3.00', '2.00']);
     expect(money(seven.uncovered)).toBe('2.00');
+  });
+
+  it('R9 activationLotSplit gives the four positions of a lot', () => {
+    const lot4: ReceiptLot = {
+      receiptLineId: '00000000-0000-4000-8000-000000000041',
+      receiptId: '00000000-0000-4000-8000-000000000042',
+      receivedOn: '2026-11-01',
+      netQuantity: '4',
+      netValueNpr: '400.00',
+    };
+    const first = activationLotSplit({ lot: lot4, billedQuantity: d(1), inStockQuantity: d(2) });
+    expect(money(first.billedInStockNpr)).toBe('0.00');
+    expect(money(first.unbilledInStockNpr)).toBe('200.00');
+    expect(money(first.unbilledUsedNpr)).toBe('100.00');
+    const lot2: ReceiptLot = {
+      receiptLineId: '00000000-0000-4000-8000-000000000043',
+      receiptId: '00000000-0000-4000-8000-000000000044',
+      receivedOn: '2026-11-01',
+      netQuantity: '2',
+      netValueNpr: '200.00',
+    };
+    const second = activationLotSplit({ lot: lot2, billedQuantity: d(1), inStockQuantity: d(2) });
+    expect(money(second.billedInStockNpr)).toBe('100.00');
+    expect(money(second.unbilledInStockNpr)).toBe('100.00');
+    expect(money(second.unbilledUsedNpr)).toBe('0.00');
+    const components = varianceComponents(
+      [
+        {
+          categoryId: '00000000-0000-4000-8000-000000000052',
+          projectId: null,
+          toStockNpr: d('0.00'),
+          toPpvNpr: d('20.00'),
+        },
+        {
+          categoryId: '00000000-0000-4000-8000-000000000051',
+          projectId: null,
+          toStockNpr: d('50.00'),
+          toPpvNpr: d('0.00'),
+        },
+      ],
+      'NPR',
+      '1',
+    );
+    expect(components.map((c) => c.key)).toEqual(['stock_up', 'ppv_loss']);
+    expect(components.map((c) => c.amountNpr)).toEqual(['50.00', '20.00']);
   });
 });
