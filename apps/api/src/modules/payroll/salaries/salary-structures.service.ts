@@ -32,6 +32,18 @@ const isNameTaken = (error: unknown): boolean => {
   return pg?.code === '23505' && pg.constraint === 'salary_structures_tenant_org_name_unique';
 };
 
+function storedComponents(
+  components: SaveSalaryStructureBody['components'],
+): { componentId: string; defaultAmount?: string; formulaOverride?: string }[] {
+  return components.map((component) => ({
+    componentId: component.componentId,
+    ...(component.defaultAmount === undefined ? {} : { defaultAmount: component.defaultAmount }),
+    ...(component.formulaOverride === undefined
+      ? {}
+      : { formulaOverride: component.formulaOverride }),
+  }));
+}
+
 @Injectable()
 export class SalaryStructuresService {
   constructor(
@@ -71,7 +83,7 @@ export class SalaryStructuresService {
         .values({
           ...scope,
           name: body.name,
-          components: body.components,
+          components: storedComponents(body.components),
           status: body.status ?? 'active',
         })
         .returning();
@@ -121,7 +133,7 @@ export class SalaryStructuresService {
         .update(t)
         .set({
           name: body.name,
-          components: body.components,
+          components: storedComponents(body.components),
           status: body.status ?? row.status,
           version: row.version + 1,
           updatedAt: new Date(),

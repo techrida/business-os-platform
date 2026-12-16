@@ -402,12 +402,17 @@ beforeAll(async () => {
   );
   const notify = new NotifyService(db, {} as never, directory, { add: vi.fn() } as never);
   approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now);
-  structuresService = new SalaryStructuresService(db, caller, audit, authz);
+  structuresService = new SalaryStructuresService(
+    db,
+    caller,
+    audit,
+    authz as unknown as AuthzService,
+  );
   salariesService = new EmployeeSalariesService(
     db,
     caller,
     audit,
-    authz,
+    authz as unknown as AuthzService,
     approvals,
     employeesService,
     lockedCheck,
