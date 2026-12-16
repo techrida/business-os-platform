@@ -25,6 +25,7 @@ import {
   type DbHandle,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { kathmanduDateString } from '@bos/locale';
 import { ForbiddenException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
@@ -299,7 +300,7 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
     id: current.userId,
     correlationId: 'stock-adjustment:' + randomUUID(),
   });
-  const date = () => new Date().toISOString().slice(0, 10);
+  const date = () => kathmanduDateString(new Date());
 
   // Entity B, so a test can submit where no workflow is published.
   await run(async (tx) => {
