@@ -81,6 +81,7 @@ describe('V1 sales figures equal the register NPR columns', () => {
     expect(figures.outputVatNpr).toBe('5.20');
   });
 });
+
 describe('V2 purchases split creditable and non-creditable lines and count credit notes negative', () => {
   it('splits creditable and non-creditable lines and counts credit notes negative', () => {
     const figures = vatReturnFigures({
@@ -106,5 +107,48 @@ describe('V2 purchases split creditable and non-creditable lines and count credi
     expect(figures.inputVatNpr).toBe('117.00');
     expect(figures.purchasesExemptNpr).toBe('565.00');
     expect(figures.importsTaxableNpr).toBe('0.00');
+  });
+});
+
+describe('V3 the credit brought forward lowers the amount payable and a credit is carried forward', () => {
+  it('lowers the amount payable, then carries the credit forward', () => {
+    const first = vatReturnFigures({
+      sales: [sales({ vat: '130.00', amountNpr: '1130.00' })],
+      purchases: [
+        purchase([line({ net: '900.00', vat: '117.00' })], { payableTotalNpr: '1017.00' }),
+      ],
+      broughtForwardNpr: '20.00',
+    });
+    expect(first.netPayableNpr).toBe('0.00');
+    expect(first.carryForwardNpr).toBe('7.00');
+
+    const second = vatReturnFigures({
+      sales: [sales({ taxable: '769.23', vat: '100.00', amountNpr: '869.23' })],
+      purchases: [
+        purchase([line({ net: '1153.85', vat: '150.00' })], { payableTotalNpr: '1303.85' }),
+      ],
+      broughtForwardNpr: '0.00',
+    });
+    expect(second.netPayableNpr).toBe('0.00');
+    expect(second.carryForwardNpr).toBe('50.00');
+
+    const third = vatReturnFigures({
+      sales: [sales({ taxable: '1538.46', vat: '200.00', amountNpr: '1738.46' })],
+      purchases: [purchase([line({ net: '384.62', vat: '50.00' })], { payableTotalNpr: '434.62' })],
+      broughtForwardNpr: '30.00',
+    });
+    expect(third.netPayableNpr).toBe('120.00');
+    expect(third.carryForwardNpr).toBe('0.00');
+  });
+});
+
+describe('V4 allocateFifo hands out in order and skips negative dues', () => {
+  it('hands out in order and skips negative dues', () => {
+    expect(allocateFifo('150.00', ['100.00', '-20.00', '80.00', '10.00'])).toEqual([
+      '100.00',
+      '0.00',
+      '50.00',
+      '0.00',
+    ]);
   });
 });
