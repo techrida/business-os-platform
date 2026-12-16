@@ -1,6 +1,7 @@
 // End to end: API-client leads use the real AppModule, machine authentication, tenant DB and limiter.
 import 'reflect-metadata';
 
+import { ErrorBodySchema, PublicLeadCreatedDtoSchema, type LeadIngestBody } from '@bos/contracts';
 import { apiClients, createStaffUser, users } from '@bos/db';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -56,7 +57,7 @@ async function insertClient(
 }
 
 const tokenFor = (userId: string) => t.token(staff, { userId, roles: [] });
-const post = (token: string, key: string, body: unknown) =>
+const post = (token: string, key: string, body: LeadIngestBody) =>
   t
     .http()
     .post('/v1/public/leads')
@@ -114,17 +115,17 @@ describe('public website leads (X-S11)', () => {
     };
     const res = await post(token, 'p1', body);
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ created: true });
-    expect(res.body.id).toEqual(expect.any(String));
+    const created = PublicLeadCreatedDtoSchema.parse(res.body);
+    expect(created.created).toBe(true);
 
     const lead = await ownerPool.query<{ source: string }>(
       'SELECT source FROM app.leads WHERE id = $1',
-      [res.body.id],
+      [created.id],
     );
     expect(lead.rows).toEqual([{ source: 'website' }]);
     const audit = await ownerPool.query<{ actor_kind: string; actor_id: string }>(
       "SELECT actor_kind, actor_id FROM audit.audit_events WHERE entity_id = $1 AND action = 'lead.intake'",
-      [res.body.id],
+      [created.id],
     );
     expect(audit.rows).toEqual([{ actor_kind: 'machine', actor_id: machineUserIds.allowed }]);
   });
@@ -213,7 +214,8 @@ describe('public website leads (X-S11)', () => {
       contactName: 'Y',
     });
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toContain('an email or a phone number is required');
+    const error = ErrorBodySchema.parse(res.body);
+    expect(error.error.message).toContain('an email or a phone number is required');
   });
 
   it("P9 a person's token is refused even with crm.lead.write", async () => {
@@ -224,6 +226,7 @@ describe('public website leads (X-S11)', () => {
       email: 'sita-p9@example.test',
     });
     expect(res.status).toBe(403);
-    expect(res.body).toMatchObject({ error: { code: 'forbidden', reason: 'no_permission' } });
+    const error = ErrorBodySchema.parse(res.body);
+    expect(error.error).toMatchObject({ code: 'forbidden', reason: 'no_permission' });
   });
 });
