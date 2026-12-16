@@ -205,6 +205,12 @@ jobs:
           BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
         run: pnpm exec playwright test --project=dev --workers=1 p5-01-qa-fixtures.spec.ts --output=test-results-fixtures
 
+      - name: Debug print API logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml -f .github/qa/compose.qa.yaml logs --tail=200 api worker 2>&1 | tail -400
+
       - name: Debug upload P5 test results
         if: always() && steps.snapshot.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
