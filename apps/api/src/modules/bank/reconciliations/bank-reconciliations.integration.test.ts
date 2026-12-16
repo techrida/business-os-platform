@@ -531,6 +531,11 @@ async function startScenario(w: World) {
     debit: '200.00',
     description: 'Withdrawal',
   });
+  await statementLine(w, w.accounts.main, {
+    date: '2026-08-20',
+    credit: '50.00',
+    description: 'Late deposit',
+  });
   return { plusThousand, minusTwoHundred, afterDateBook, stPlusThousand, stMinusTwoHundred };
 }
 
@@ -1177,9 +1182,9 @@ describe('reopen', () => {
     );
     expect(reopened).toMatchObject({
       status: 'in_progress',
-      snapshot: null,
       reopenReason: reason,
     });
+    expect((await rawReconciliation(w, started.id))?.snapshot).toBeNull();
     expect(await auditCount(w, started.id, 'bank.reconciliation.reopened')).toBe(1);
     const audit = await ownerPool.query<{ meta: Record<string, unknown> }>(
       'SELECT meta FROM audit.audit_events WHERE tenant_id = $1 AND entity_id = $2 AND action = $3',
