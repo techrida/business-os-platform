@@ -98,7 +98,7 @@ function MatchActionForm({
   }, [label, onError, router, state.done, state.error, state.key]);
 
   return (
-    <form action={action} onSubmit={onClearError} className={styles.actionForm}>
+    <form noValidate action={action} onSubmit={onClearError} className={styles.actionForm}>
       <input type="hidden" name="id" value={reconciliationId} />
       <input type="hidden" name="expectedVersion" value={expectedVersion} />
       <input type="hidden" name="idempotencyKey" value={state.key} />
@@ -151,7 +151,7 @@ function UnmatchActionForm({
   }, [onError, router, state.done, state.error, state.key]);
 
   return (
-    <form action={action} onSubmit={onClearError} className={styles.actionForm}>
+    <form noValidate action={action} onSubmit={onClearError} className={styles.actionForm}>
       <input type="hidden" name="id" value={reconciliationId} />
       <input type="hidden" name="expectedVersion" value={expectedVersion} />
       <input type="hidden" name="groupId" value={groupId} />

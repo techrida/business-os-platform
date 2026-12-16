@@ -39,7 +39,7 @@ export function ReconciliationSubmit({
   }, [router, state.done, state.key]);
 
   return (
-    <form action={action}>
+    <form noValidate action={action}>
       <input type="hidden" name="id" value={reconciliationId} />
       <input type="hidden" name="expectedVersion" value={expectedVersion} />
       <input type="hidden" name="idempotencyKey" value={state.key} />
