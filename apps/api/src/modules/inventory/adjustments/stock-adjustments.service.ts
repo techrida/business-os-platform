@@ -1436,10 +1436,13 @@ export class StockAdjustmentsService {
           ),
         );
     }
-    const inserted = await tx.insert(stockAdjustmentLines).values(rows).returning({
-      id: stockAdjustmentLines.id,
-      lineNo: stockAdjustmentLines.lineNo,
-    });
+    const inserted =
+      rows.length === 0
+        ? []
+        : await tx.insert(stockAdjustmentLines).values(rows).returning({
+            id: stockAdjustmentLines.id,
+            lineNo: stockAdjustmentLines.lineNo,
+          });
     const serialRows = inserted.flatMap((r) =>
       (serialRowsByLine.get(r.lineNo) ?? []).map((s) => ({
         ...scope,
@@ -1481,7 +1484,7 @@ export class StockAdjustmentsService {
       const unit = rows.find((r) => r.serialNo.toLowerCase() === number.toLowerCase());
       if (
         unit === undefined ||
-        unit.status !== 'in_stock' ||
+        !['in_stock', 'quarantine'].includes(unit.status) ||
         unit.locationId !== (line.locationId ?? null) ||
         unit.batchId !== (line.batchId ?? null)
       ) {

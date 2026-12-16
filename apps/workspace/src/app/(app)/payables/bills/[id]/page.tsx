@@ -29,6 +29,7 @@ import {
   DiscardBillDialog,
   VoidDialog,
 } from '../../_components/bill-actions';
+import { StockMatchRows } from './_components/stock-match-rows';
 import { ApprovalHistory, loadApproval } from '../../_components/approval-history';
 import { InvoiceReplacement } from '../../_components/invoice-replacement';
 import { billFailure } from '../../_lib/failure';
@@ -89,7 +90,9 @@ function Lines({
                 <span className={styles.long}>{l.description}</span>
               </Td>
               <Td>
-                {accounts === null ? (
+                {l.stockMatched || l.accountId === null ? (
+                  <span className={styles.long}>Stock receipt</span>
+                ) : accounts === null ? (
                   <span className={styles.quiet}>Not loaded</span>
                 ) : (
                   <span className={styles.long}>
@@ -452,6 +455,7 @@ export default async function BillPage({
           </aside>
           <div className={`${styles.stack} ${styles.billTables}`}>
             <Lines numberSystems={numberSystems} bill={bill} accounts={accounts} />
+            <StockMatchRows bill={bill} numberSystems={numberSystems} />
             <MatchPanel numberSystems={numberSystems} bill={bill} />
           </div>
         </div>
