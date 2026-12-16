@@ -79,4 +79,22 @@ describe('redactPayout', () => {
     expect(redactPayout(recordAndExpense, employeePayout, ['payslip'] as never)).toBeNull();
     expect(redactPayout(recordAndExpense, employeePayout, [])).toBeNull();
   });
+
+  it('X4 a salary payout shows only to payroll holders', () => {
+    const salaryPayout = {
+      ...vendorPayout,
+      payeeKind: 'employee' as const,
+      payrollRunId: '00000000-0000-4000-8000-000000000500',
+    };
+    const recordAndPayroll = principalWith(['payables.payout.record', 'payroll.payout.read']);
+    const recordAndExpense = principalWith(['payables.payout.record', 'expense.read']);
+    const ownPayroll = principalWith(['payables.payout.record', 'payroll.payout.read'], {
+      'payroll.payout.read': 'own',
+    });
+
+    expect(redactPayout(undefined, salaryPayout, ['payslip'])).toBe(salaryPayout);
+    expect(redactPayout(recordAndPayroll, salaryPayout, ['payslip'])).toBe(salaryPayout);
+    expect(redactPayout(recordAndExpense, salaryPayout, ['payslip'])).toBeNull();
+    expect(redactPayout(ownPayroll, salaryPayout, ['payslip'])).toBeNull();
+  });
 });
