@@ -171,6 +171,11 @@ export type IdpOrgSeed =
   | { zitadelOrgId: string; kind: 'customer' | 'vendor'; name: string; party: PartySeed };
 
 export interface TenancySeed {
+  /**
+   * The tenant to write to (provision-tenant). When set, no other tenant is ever looked up. When unset, the staff
+   * IdP org names the tenant; else the only tenant; else a new one. Two or more tenants without either is refused.
+   */
+  tenantId?: string;
   entity: EntitySeed;
   idpOrgs: IdpOrgSeed[];
   /**
@@ -1246,28 +1251,38 @@ export class PgTenancyStore implements TenancyStore {
     let changed = 0;
     try {
       await client.query('BEGIN');
-      // One tenant for the whole dev stack: the staff IdP org's, else the one an entity already
-      // references, else any, else a new one (inserted below, after the seed actor is set).
+      // The tenant: the one given (provision-tenant), else the staff IdP org's, else the only one, else a new one.
       const staffOrg = seed.idpOrgs.find((org) => org.kind === 'staff');
       let tenantId: string | undefined;
-      if (staffOrg) {
-        const fromIdp = await client.query<{ tenant_id: string }>(
-          'SELECT tenant_id FROM app.idp_orgs WHERE zitadel_org_id = $1',
-          [staffOrg.zitadelOrgId],
+      let newTenant: boolean;
+      if (seed.tenantId) {
+        tenantId = seed.tenantId;
+        const existing = await client.query<{ id: string }>(
+          'SELECT id FROM app.tenants WHERE id = $1',
+          [tenantId],
         );
-        tenantId = fromIdp.rows[0]?.tenant_id;
+        newTenant = existing.rows.length === 0;
+      } else {
+        if (staffOrg) {
+          const fromIdp = await client.query<{ tenant_id: string }>(
+            'SELECT tenant_id FROM app.idp_orgs WHERE zitadel_org_id = $1',
+            [staffOrg.zitadelOrgId],
+          );
+          tenantId = fromIdp.rows[0]?.tenant_id;
+        }
+        if (!tenantId) {
+          const tenants = await client.query<{ id: string }>(
+            'SELECT id FROM app.tenants ORDER BY created_at, id LIMIT 2',
+          );
+          if (tenants.rows.length > 1) {
+            throw new Error(
+              'upsertTenancy: more than one tenant exists and neither a tenantId nor a known staff org was given',
+            );
+          }
+          tenantId = tenants.rows[0]?.id;
+        }
+        newTenant = !tenantId;
       }
-      if (!tenantId) {
-        const fromOrgs = await client.query<{ tenant_id: string }>(
-          'SELECT tenant_id FROM app.organizations LIMIT 1',
-        );
-        tenantId = fromOrgs.rows[0]?.tenant_id;
-      }
-      if (!tenantId) {
-        const tenants = await client.query<{ id: string }>('SELECT id FROM app.tenants LIMIT 1');
-        tenantId = tenants.rows[0]?.id;
-      }
-      const newTenant = !tenantId;
       tenantId ??= randomUUID();
       const entity = await client.query<{ id: string }>(
         'SELECT id FROM app.organizations WHERE tenant_id = $1 AND code = $2',
