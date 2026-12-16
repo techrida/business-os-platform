@@ -11,9 +11,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/api-attendance', () => ({ listAttendanceDays: mocks.listAttendanceDays }));
 vi.mock('@/lib/grants', () => ({ grantScope: mocks.grantScope }));
 
-import { monthChoice } from './attendance-views';
+import { monthChoice, registerGrid } from './attendance-views';
 import { MyAttendanceMonth } from './my-attendance-month';
 import { TeamAttendanceTable } from './team-attendance-table';
+import { AttendanceRegister } from './attendance-register';
 
 const E1 = '11111111-1111-4111-8111-111111111111';
 const E2 = '22222222-2222-4222-8222-222222222222';
@@ -108,6 +109,38 @@ describe('attendance view components', () => {
       const empty = await mountForm(<TeamAttendanceTable days={[]} date={day.workDate} />);
       expect(empty.container.textContent).toContain('No attendance recorded yet');
       await empty.unmount();
+    });
+  });
+
+  describe('G4 the register has a cell per employee and day', () => {
+    it('shows linked status cells and an empty-day marker', async () => {
+      const e1 = employee(E1, 'E-001', 'Asha Karki');
+      const e2 = employee(E2, 'E-002', 'Bina Lama');
+      const grid = registerGrid(
+        [
+          dayDto({ employee: e2, workDate: '2026-12-07', status: 'half_day' }),
+          dayDto({ employee: e1, workDate: '2026-12-07', status: 'present' }),
+          dayDto({ employee: e1, workDate: '2026-12-08', status: 'absent' }),
+        ],
+        '2026-12-07',
+        '2026-12-09',
+      );
+      const view = await mountForm(<AttendanceRegister grid={grid} monthLabel="December 2083" />);
+      const headers = [...view.container.querySelectorAll('th')].map((cell) =>
+        cell.textContent?.trim(),
+      );
+      expect(headers).toEqual(['Employee', '1', '2', '3']);
+      const present = view.container.querySelector<HTMLAnchorElement>(
+        'a[aria-label="Asha Karki, 2026-12-07: Present"]',
+      );
+      expect(present?.textContent).toBe('P');
+      const binaRow = [...view.container.querySelectorAll('tbody tr')].find((row) =>
+        row.textContent?.includes('Bina Lama'),
+      );
+      expect(binaRow?.querySelectorAll('td')[2]?.textContent).toBe('—');
+      expect(view.container.textContent).toContain('P Present');
+      expect(view.container.textContent).toContain('HD Half day');
+      await view.unmount();
     });
   });
 });
