@@ -1,19 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { PORTAL_ROLE_KEYS } from '@bos/contracts';
 import pg from 'pg';
 
 import { FIRST_ADMIN_ROLE, STAFF_LOGIN_POLICY } from './bootstrap-prod.js';
 import {
+  API_ENV_FILE,
   FOUNDER_ORG_ROLE,
   PgTenancyStore,
   type PgConnect,
   type TenancyStore,
 } from './index.js';
+import { DevDir, parseEnv } from './outputs.js';
 import { PROJECT_ROLES } from './personas.js';
-import type { ZitadelApi, ZitadelInviteApi } from './zitadel-client.js';
+import {
+  ZitadelClient,
+  createFetchTransport,
+  createInternalHttpTransport,
+  type ZitadelApi,
+  type ZitadelInviteApi,
+} from './zitadel-client.js';
 
 /** The ledger's step names, in run order (names/platform/api.md:1007). */
 export const PROVISION_STEPS = [
@@ -642,6 +651,123 @@ export class PgProvisionStore extends PgTenancyStore implements ProvisionStore {
   }
 }
 
-export async function main(_argv?: readonly string[]): Promise<number> {
-  throw new Error('not implemented');
+const USAGE_LINE =
+  'usage: provision-tenant --name "<company>" --admin-email <address> [--state <file>] [--admin-given-name <text>] [--admin-family-name <text>]';
+
+export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
+  if (argv.includes('--help')) {
+    console.log(USAGE_LINE);
+    return 0;
+  }
+  const args = parseProvisionArgs(argv);
+  if ('error' in args) {
+    console.error(`provision-tenant: ${args.error}`);
+    console.error(USAGE_LINE);
+    return 2;
+  }
+
+  const env = process.env;
+  const runtimeDir = env['BOS_RUNTIME_DIR'];
+  if (!runtimeDir) {
+    console.error('provision-tenant: missing environment variable BOS_RUNTIME_DIR');
+    return 2;
+  }
+  const issuerRaw = env['OIDC_ISSUER'];
+  if (!issuerRaw) {
+    console.error('provision-tenant: missing environment variable OIDC_ISSUER');
+    return 2;
+  }
+  const ownerUrl = env['DATABASE_MIGRATE_URL'];
+  if (!ownerUrl) {
+    console.error('provision-tenant: missing environment variable DATABASE_MIGRATE_URL');
+    return 2;
+  }
+  const appUrl = env['DATABASE_URL'];
+  if (!appUrl) {
+    console.error('provision-tenant: missing environment variable DATABASE_URL');
+    return 2;
+  }
+
+  const files = new DevDir(runtimeDir);
+  const projectId = parseEnv(await files.read('zitadel.env'))['OIDC_AUDIENCE'];
+  if (!projectId) {
+    console.error(
+      'provision-tenant: OIDC_AUDIENCE not found in zitadel.env under BOS_RUNTIME_DIR; run the seed or bootstrap-prod first',
+    );
+    return 2;
+  }
+  const token = parseEnv(await files.read(API_ENV_FILE))['ZITADEL_PROVISIONER_TOKEN'];
+  if (!token) {
+    console.error(
+      `provision-tenant: ZITADEL_PROVISIONER_TOKEN not found in ${API_ENV_FILE} under BOS_RUNTIME_DIR; run the seed or bootstrap-prod first`,
+    );
+    return 2;
+  }
+
+  const issuer = issuerRaw.replace(/\/+$/, '');
+  const hostHeaderEnv = env['ZITADEL_HOST_HEADER'];
+  const hostHeader = hostHeaderEnv || new URL(issuer).hostname;
+  const internalUrl = env['ZITADEL_INTERNAL_URL'];
+  const transport = internalUrl
+    ? createInternalHttpTransport(internalUrl, token, hostHeader)
+    : createFetchTransport((env['ZITADEL_API_URL'] ?? issuer).replace(/\/+$/, ''), token);
+  const api = new ZitadelClient({ transport, baseUrl: issuer });
+  const loginOrigin = hostHeaderEnv ? `https://${hostHeaderEnv}` : new URL(issuer).origin;
+  const statePath = args.statePath ?? defaultStatePath(runtimeDir, args.name);
+  const localPart = args.adminEmail.split('@')[0] ?? '';
+
+  try {
+    let result: ProvisionResult | undefined;
+    await files.withBootstrapLock(async () => {
+      result = await provisionTenant(
+        {
+          api,
+          store: PgProvisionStore.fromUrls(ownerUrl, appUrl),
+          state: fileStateStore(statePath),
+          projectId,
+          loginOrigin,
+          correlationId: `provision-tenant:${randomUUID()}`,
+          log: (line) => console.log(line),
+        },
+        {
+          name: args.name,
+          adminEmail: args.adminEmail,
+          adminGivenName: args.adminGivenName ?? localPart.slice(0, 50),
+          adminFamilyName: args.adminFamilyName ?? 'Admin',
+        },
+      );
+    });
+    if (!result) throw new Error('provision-tenant produced no result');
+    console.log(`tenant ${result.tenantId} ready; invitation sent to ${args.adminEmail}`);
+    return 0;
+  } catch (error) {
+    if (error instanceof ProvisionStepError) {
+      console.error(
+        `provision-tenant failed at step ${error.step}: ${error.reason}. Fix the cause and run the same command again; finished steps are skipped.`,
+      );
+      return 1;
+    }
+    if (error instanceof ProvisionStateMismatchError) {
+      console.error(`provision-tenant: ${error.message}`);
+      return 2;
+    }
+    console.error(
+      `provision-tenant failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return 1;
+  }
+}
+
+const entry = process.argv[1];
+if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
+  main()
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error: unknown) => {
+      console.error(
+        `provision-tenant failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      process.exitCode = 1;
+    });
 }
