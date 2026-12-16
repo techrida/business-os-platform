@@ -12,7 +12,7 @@ export const FINANCE_DOMAIN_EVENTS: readonly DomainEventDefinition[] = [
     description: 'A payment the company made was confirmed by a second person and numbered.',
     payload: z.strictObject({
       payoutId: z.guid(),
-      payeeKind: z.enum(['vendor', 'tax_authority']),
+      payeeKind: z.enum(['vendor', 'tax_authority', 'employee']),
       number: z.string(),
       paidOn: z.string(),
     }),
