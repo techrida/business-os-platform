@@ -4,7 +4,9 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { ModulesContainer } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { CONTRACT_SIGNED_HOOK } from './esign.adapter';
 import { ContractSigningSweeper } from './contract-signing.sweeper';
+import { ContractLinksService } from '../links/contract-links.service';
 
 describe('ContractSigningWorkerModule boot (DI graph)', () => {
   let moduleRef: TestingModule;
@@ -61,5 +63,11 @@ describe('ContractSigningWorkerModule boot (DI graph)', () => {
       .map((module) => module.metatype?.name)
       .sort();
     expect(withControllers).toEqual([]);
+  });
+
+  it('B2 binds the signed-contract hook', () => {
+    expect(moduleRef.get(CONTRACT_SIGNED_HOOK, { strict: false })).toBeInstanceOf(
+      ContractLinksService,
+    );
   });
 });

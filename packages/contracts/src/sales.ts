@@ -8,6 +8,7 @@ import {
 // quotation version plus a billing schedule whose live lines add up to the order total (plan A7).
 import { z } from 'zod';
 
+import { ContractStatusSchema } from './contracts-legal.js';
 import { InvoiceStatusSchema } from './invoicing.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema } from './money.js';
 import {
@@ -295,6 +296,14 @@ export const SalesOrderDetailSchema = z.object({
   deliveryRelease: SalesOrderDeliveryReleaseSchema.nullable().optional(),
   /** Set on a draft order (F1-Q25), null once confirmed. */
   draft: SalesOrderDraftStateSchema.nullable().optional(),
+  /**
+   * The live (not cancelled) contract of the order's quotation (C17), or null when it has none. The API always sends
+   * it; absent reads as null.
+   */
+  contract: z
+    .object({ id: z.guid(), number: z.string().min(1), status: ContractStatusSchema })
+    .nullable()
+    .optional(),
   /** P7 C21: the recurrence of a recurring order, else null. The API always sends it. */
   recurrence: RecurrenceDtoSchema.nullable().optional(),
   /** The T&M budget; null for an order that is not `time_material`. The API always sends it. */

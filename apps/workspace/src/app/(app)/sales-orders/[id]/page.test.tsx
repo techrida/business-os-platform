@@ -62,6 +62,24 @@ beforeEach(() => {
 });
 
 describe('sales order detail', () => {
+  it('hides the contract card without a contract and shows it when linked', async () => {
+    mocks.getSalesOrder.mockResolvedValue({ ...salesOrderDetail(), contract: null });
+    let html = await render();
+    expect(html).not.toMatch(/<h2[^>]*>Contract<\/h2>/);
+
+    mocks.getSalesOrder.mockResolvedValue({
+      ...salesOrderDetail(),
+      contract: {
+        id: IDS.contract,
+        number: 'CON-2083-0004',
+        status: 'active',
+      },
+    });
+    html = await render();
+    expect(html).toMatch(/<h2[^>]*>Contract<\/h2>/);
+    expect(html).toContain(`href="/contracts/${IDS.contract}"`);
+  });
+
   it('shows the number, status, lines, totals and the NPR snapshot from the server', async () => {
     const html = await render();
     expect(html).toContain('SO-2083/84-00001');
