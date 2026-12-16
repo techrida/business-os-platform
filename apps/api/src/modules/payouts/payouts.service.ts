@@ -551,6 +551,12 @@ export class PayoutsService {
         const row = await this.lockPayout(tx, scope, id);
         await this.assertNotInOpenBatch(tx, scope, row);
         if (row.status !== 'recorded') throw invalidTransition(row.status, 'changed');
+        if (row.payeeKind !== 'vendor') {
+          throw conflict(
+            'invalid_transition',
+            'An employee payment cannot be changed; withdraw it and record it again',
+          );
+        }
         if (userOf(actor) !== row.recordedBy) throw notRecorder();
         if (row.version !== body.expectedVersion) throw staleVersion();
         const next = body.payout;
@@ -671,8 +677,10 @@ export class PayoutsService {
 
     // The request lock comes before the proof check: removing a proof holds a share lock on the request, so a removal
     // that is still open is waited for here and then seen by the check.
-    const request = await this.lockRequest(tx, scope, row.paymentRequestId ?? '');
-    if (!isPayable(request.status)) throw notPayable(request.status);
+    if (row.paymentRequestId !== null) {
+      const request = await this.lockRequest(tx, scope, row.paymentRequestId);
+      if (!isPayable(request.status)) throw notPayable(request.status);
+    }
 
     const proofs = await this.proofIds(tx, scope, row.id);
     if (proofs.length === 0 || !(await this.allClean(tx, scope, proofs))) {
@@ -752,7 +760,7 @@ export class PayoutsService {
     await this.notify.notifyUser(tx, {
       userId: row.recordedBy,
       title: `Payment ${issued.number} confirmed`,
-      body: await this.payeeName(tx, scope, row),
+      body: row.payeeKind === 'vendor' ? await this.payeeName(tx, scope, row) : 'Employee payment',
       link: `/payables/payouts/${row.id}`,
       dedupeKey: `payout:${row.id}:confirmed`,
     });
@@ -889,7 +897,9 @@ export class PayoutsService {
     if (row.version !== input.expectedVersion) throw staleVersion();
     const reason = input.reason.trim();
     const reverser = userOf(actor);
-    await this.lockRequest(tx, scope, row.paymentRequestId ?? '');
+    if (row.paymentRequestId !== null) {
+      await this.lockRequest(tx, scope, row.paymentRequestId);
+    }
     const lines = await this.linesOf(tx, scope, row.id);
     await this.handlerFor(row.payeeKind).onReversed(tx, scope, actor, row, lines, reason);
     const now = this.clock();
