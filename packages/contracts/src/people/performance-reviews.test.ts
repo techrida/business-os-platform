@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AcknowledgeReviewBodySchema,
+  ADDENDUM_NOTE_KEY,
+  AddReviewAddendumBodySchema,
+  FinaliseReviewBodySchema,
   ListPerformanceReviewsQuerySchema,
+  ModerateReviewBodySchema,
   PutReviewGoalsBodySchema,
   SaveReviewPartBodySchema,
 } from './performance-reviews.js';
@@ -58,5 +63,21 @@ describe('performance-reviews contracts', () => {
       status: 'not_started',
     });
     expect(validQuery.status).toEqual(['not_started']);
+  });
+
+  it('C2 moderation bodies refuse extra keys and bad shapes', () => {
+    expect(
+      ModerateReviewBodySchema.safeParse({ expectedVersion: 1, status: 'moderated' }).success,
+    ).toBe(false);
+    expect(AcknowledgeReviewBodySchema.safeParse({ expectedVersion: 1 }).success).toBe(false);
+    expect(FinaliseReviewBodySchema.safeParse({ expectedVersion: 1, reason: '' }).success).toBe(
+      false,
+    );
+    expect(AddReviewAddendumBodySchema.safeParse({ answers: {} }).success).toBe(false);
+
+    expect(AcknowledgeReviewBodySchema.safeParse({ expectedVersion: 2, disagrees: true }).success)
+      .toBe(true);
+    expect(ModerateReviewBodySchema.safeParse({ expectedVersion: 1 }).success).toBe(true);
+    expect(ADDENDUM_NOTE_KEY).toBe('_note');
   });
 });
