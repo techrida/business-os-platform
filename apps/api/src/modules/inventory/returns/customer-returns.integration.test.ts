@@ -378,4 +378,30 @@ describe('customer returns integration', () => {
     });
   });
 
+  it('A6 the last partial return takes the remainder of the delivery cost', async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '3', phnSerials: [] });
+    await f.run(async (tx) => {
+      await tx.execute(sql`
+        UPDATE app.delivery_order_lines SET cost_npr = 100.00
+        WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+          AND id = ${d.cabLineId}
+      `);
+    });
+    const first = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '1' },
+    ]);
+    const firstAuth = await authorise(first.id, first.version);
+    const firstRec = await receive(firstAuth.id, firstAuth.version);
+    expect(firstRec.lines[0]?.valueNpr).toBe('33.33');
+    const second = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '2' },
+    ]);
+    const secondAuth = await authorise(second.id, second.version);
+    const secondRec = await receive(secondAuth.id, secondAuth.version);
+    expect(secondRec.lines[0]?.valueNpr).toBe('66.67');
+    expect(
+      Number(firstRec.lines[0]?.valueNpr ?? '0') + Number(secondRec.lines[0]?.valueNpr ?? '0'),
+    ).toBe(100);
+  });
+
 });
