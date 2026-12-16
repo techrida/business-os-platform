@@ -25,7 +25,7 @@ export const PAYROLL_RUN_STATUSES = [
 export const PayrollRunStatusSchema = z.enum(PAYROLL_RUN_STATUSES);
 export type PayrollRunStatus = z.infer<typeof PayrollRunStatusSchema>;
 
-export const PAYSLIP_STATUSES = ['draft', 'final'] as const;
+export const PAYSLIP_STATUSES = ['draft', 'final', 'published', 'unpublished'] as const;
 export const PayslipStatusSchema = z.enum(PAYSLIP_STATUSES);
 export type PayslipStatus = z.infer<typeof PayslipStatusSchema>;
 
@@ -137,6 +137,11 @@ export const PayslipRowDtoSchema = z.strictObject({
   deductions: money,
   net: money,
   status: PayslipStatusSchema,
+  documentId: id.nullable(),
+  publishedAt: instant.nullable(),
+  publishedBy: id.nullable(),
+  unpublishedAt: instant.nullable(),
+  unpublishReason: z.string().nullable(),
   createdAt: instant,
   updatedAt: instant,
   employeeName: z.string(),

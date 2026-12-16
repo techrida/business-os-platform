@@ -227,6 +227,7 @@
   "0641_open_item_opening_source_types.sql": "14d8358d1caf44e10b6790e6d8fc5d961c81bf21d7ed96456f1545260722dbc2",
   "0650_payroll_runs.sql": "77d357b5aa154e2079e3fa4c4625e2695407b981917c8de45ba780f016250784",
   "0651_payroll_run_workflow.sql": "0706c4479ae0fe1e88da190c1deab16c001fc71b65e6c4d1dcdd60d1a2fce7f8",
+  "0655_payslip_publication.sql": "0547db74582d036b1c7b73a8d0addd84c8c4d7d206cc85c2b909dc9c93a3c70a",
   "0700_purchase_request_attachments.sql": "06d898b10fc04f22add673ca9b5f45860a1a6accbc56208fb3a605673f162f54",
   "0701_purchase_request_project_fk.sql": "b74e5fc73b44d765547c98e7d45adbf7432a6561f3f07e5a163a36ee89da933c",
   "0702_emergency_review_workflow_all.sql": "4ba8e999af377db91a8bdd0a4f47d5714f21b78af0a4e4af51fb46b95c89f7b3",
