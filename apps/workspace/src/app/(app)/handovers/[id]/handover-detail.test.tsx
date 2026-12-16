@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { HANDOVER_CHECKLIST_ITEMS, type HandoverDto } from '@bos/contracts';
+import {
+  HANDOVER_CHECKLIST_ITEMS,
+  type HandoverDto,
+  type SalesOrderDetail,
+} from '@bos/contracts';
 import { click, mountForm, settle } from '@/test/form-interactions';
 import { HandoverDetail } from './handover-detail';
 
@@ -37,10 +41,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const mount = (handover = record, isProposedPm = true) =>
+const mount = (
+  handover = record,
+  isProposedPm = true,
+  contract?: SalesOrderDetail['contract'],
+) =>
   mountForm(
     <HandoverDetail
       handover={handover}
+      contract={contract}
       orderReference="SO-001"
       people={[{ id, name: 'Mina', role: 'Project Manager' }]}
       files={[
@@ -76,6 +85,37 @@ async function reason(value: string) {
     return Promise.resolve();
   });
 }
+it('shows the order contract when present', async () => {
+  const contract = {
+    id: '44444444-4444-4444-8444-444444444444',
+    number: 'CON-2083-0004',
+    status: 'active' as const,
+  };
+  const linked = await mount(record, true, contract);
+  try {
+    expect(
+      Array.from(linked.container.querySelectorAll('h2')).some((heading) =>
+        heading.textContent?.includes('Contract'),
+      ),
+    ).toBe(true);
+    expect(
+      linked.container.querySelector(`a[href="/contracts/${contract.id}"]`)?.textContent,
+    ).toBe(contract.number);
+  } finally {
+    await linked.unmount();
+  }
+
+  const unlinked = await mount();
+  try {
+    expect(
+      Array.from(unlinked.container.querySelectorAll('h2')).some((heading) =>
+        heading.textContent?.includes('Contract'),
+      ),
+    ).toBe(false);
+  } finally {
+    await unlinked.unmount();
+  }
+});
 it('requires a nonblank return reason and sends the decision with an idempotency key', async () => {
   const mounted = await mount();
   try {
