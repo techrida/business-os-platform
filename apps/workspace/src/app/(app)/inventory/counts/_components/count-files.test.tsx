@@ -64,7 +64,21 @@ describe('CountFiles', () => {
     expect(mocks.router.refresh).toHaveBeenCalledOnce();
   });
 
-  it('removes a file through the same-origin document route and shows its refusal', async () => {
+  it('removes a file through the generic document route and refreshes on success', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    mounted = await mountForm(<CountFiles countId={COUNT_ID} files={[FILE]} readOnly={false} />);
+    const remove = mounted.container.querySelector<HTMLButtonElement>(
+      `button[aria-label="Remove ${FILE.filename}"]`,
+    );
+    expect(remove).not.toBeNull();
+
+    await click(remove);
+
+    expect(fetchMock).toHaveBeenCalledWith(`/api/documents/${DOCUMENT_ID}`, { method: 'DELETE' });
+    expect(mocks.router.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('shows a refusal from the generic document route and keeps the file listed', async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({ error: { message: 'This count no longer accepts files.' } }, { status: 409 }),
     );
@@ -72,11 +86,13 @@ describe('CountFiles', () => {
     const remove = mounted.container.querySelector<HTMLButtonElement>(
       `button[aria-label="Remove ${FILE.filename}"]`,
     );
+    expect(remove).not.toBeNull();
     await click(remove);
     expect(fetchMock).toHaveBeenCalledWith(`/api/documents/${DOCUMENT_ID}`, { method: 'DELETE' });
     expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain(
       'This count no longer accepts files.',
     );
+    expect(mounted.container.textContent).toContain(FILE.filename);
     expect(mocks.router.refresh).not.toHaveBeenCalled();
   });
 
