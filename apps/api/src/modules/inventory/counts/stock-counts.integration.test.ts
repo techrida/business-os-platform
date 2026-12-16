@@ -89,4 +89,36 @@ describe('stock counts integration', () => {
       ),
     ).toMatchObject({ status: 409, code: 'conflict' });
   });
+
+  it("A3 a blind count's view has no system quantity while counting", async () => {
+    const blindDraft = await f.service.create(f.createBody({ blind: true }), randomUUID());
+    const blindCount = await f.service.start(
+      blindDraft.id,
+      { expectedVersion: blindDraft.version },
+      randomUUID(),
+    );
+    f.as('counter');
+    const blindView = await f.service.get(blindCount.id);
+    const hiddenKeys = [
+      'systemQuantity',
+      'varianceQuantity',
+      'varianceValueNpr',
+      'missingSerialNos',
+      'unexpectedSerialNos',
+    ];
+    for (const line of blindView.lines) {
+      expect(hiddenKeys.filter((key) => key in line)).toEqual([]);
+    }
+
+    f.as('accountant');
+    const visibleDraft = await f.service.create(f.createBody({ blind: false }), randomUUID());
+    const visibleCount = await f.service.start(
+      visibleDraft.id,
+      { expectedVersion: visibleDraft.version },
+      randomUUID(),
+    );
+    expect(
+      visibleCount.lines.find((line) => line.itemCode.startsWith('CAB'))?.systemQuantity,
+    ).toBe('10.0000');
+  });
 });
