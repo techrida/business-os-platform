@@ -31,6 +31,7 @@ export const PAYOUT_LINE_SOURCE_KINDS = [
   'advance',
   'people_handoff',
   'tax_liability',
+  'payslip',
 ] as const;
 export const PayoutLineSourceKindSchema = z.enum(PAYOUT_LINE_SOURCE_KINDS);
 export type PayoutLineSourceKind = z.infer<typeof PayoutLineSourceKindSchema>;
@@ -113,6 +114,7 @@ export const PayoutLineDtoSchema = z.object({
   openItemId: id.nullable(),
   handoffId: id.nullable(),
   taxPaymentId: id.nullable(),
+  payslipId: id.nullable(),
   amount: DecimalString,
   createdAt: instant,
   label: z.string(),
@@ -127,6 +129,7 @@ export const PayoutDtoSchema = z.object({
   payeeKind: PayoutPayeeKindSchema,
   vendorId: id.nullable(),
   employeeId: id.nullable(),
+  payrollRunId: id.nullable(),
   direction: PayoutDirectionSchema,
   paymentRequestId: id.nullable(),
   method: PaymentMethodSchema,
