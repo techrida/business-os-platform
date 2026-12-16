@@ -178,4 +178,44 @@ describe('tax_returns and tax_payments rows and checks', () => {
     ).rejects.toMatchObject(CHECK('tax_returns_delete_check'));
   });
 
+  it('D3 tax payments are append-only and positive', async () => {
+    const scope = await newScope();
+    const createPayment = (amount: string) =>
+      inTx(scope, async (client) => {
+        const payout = await client.query<{ id: string }>(
+          `INSERT INTO app.payouts
+             (tenant_id, organization_id, payee_kind, method, from_bank_account_id, currency, amount,
+              paid_on, recorded_by)
+           VALUES ($1, $2, 'tax_authority', 'bank_transfer', $3, 'NPR', 10.00, '2026-11-20', $4)
+           RETURNING id`,
+          [scope.tenantId, scope.organizationId, scope.bankAccountId, scope.userId],
+        );
+        const payoutId = payout.rows[0]!.id;
+        const payment = await client.query<{ id: string }>(
+          `INSERT INTO app.tax_payments
+             (tenant_id, organization_id, kind, fiscal_period_id, amount, payout_id, created_by)
+           VALUES ($1, $2, 'vat', $3, $4, $5, $6) RETURNING id`,
+          [scope.tenantId, scope.organizationId, scope.periodId, amount, payoutId, scope.userId],
+        );
+        const id = payment.rows[0]!.id;
+        await client.query(
+          `INSERT INTO app.payout_lines
+             (tenant_id, organization_id, payout_id, line_no, source_kind, tax_payment_id, amount)
+           VALUES ($1, $2, $3, 1, 'tax_liability', $4, $5)`,
+          [scope.tenantId, scope.organizationId, payoutId, id, amount],
+        );
+        return id;
+      });
+    await expect(createPayment('0.00')).rejects.toMatchObject(CHECK('tax_payments_amount_check'));
+    const paymentId = await createPayment('10.00');
+    await expect(
+      inTx(scope, (c) =>
+        c.query(`UPDATE app.tax_payments SET amount = 20.00 WHERE id = $1`, [paymentId]),
+      ),
+    ).rejects.toMatchObject(CHECK('tax_payments_append_only'));
+    await expect(
+      inTx(scope, (c) => c.query(`DELETE FROM app.tax_payments WHERE id = $1`, [paymentId])),
+    ).rejects.toMatchObject(CHECK('tax_payments_append_only'));
+  });
+
 });
