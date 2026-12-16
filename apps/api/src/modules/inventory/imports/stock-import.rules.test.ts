@@ -2,7 +2,33 @@ import { describe, expect, it } from 'vitest';
 
 import { ITEM_IMPORT_COLUMNS } from '@bos/contracts';
 
-import { StockImportFileError, buildStockRows, readStockCsv } from './stock-import.rules';
+import {
+  StockImportFileError,
+  buildStockRows,
+  checkItemRow,
+  readStockCsv,
+} from './stock-import.rules';
+import type { ItemLookups } from './stock-import.rules';
+
+const itemLookups: ItemLookups = {
+  units: new Map([['pcs', 'unit-pcs']]),
+  categories: new Map([
+    ['parts', { id: 'category-parts', active: true }],
+    ['retired', { id: 'category-retired', active: false }],
+  ]),
+  existingCodes: new Set(),
+  mayPrice: true,
+  mayCost: true,
+};
+
+const validItemCells = {
+  code: 'CAB-01',
+  name: 'Network cable',
+  item_type: 'stock',
+  tracking: 'none',
+  unit: 'pcs',
+  category_code: 'parts',
+};
 
 describe('stock import CSV files', () => {
   it('reads the header in any order and refuses bad files', () => {
@@ -76,5 +102,82 @@ describe('stock import CSV files', () => {
         message: 'name starts with =, +, - or @, which a spreadsheet would run as a formula',
       },
     ]);
+  });
+
+  it('validates catalogue item rows, permissions, and duplicate codes', () => {
+    const valid = checkItemRow(validItemCells, itemLookups);
+    expect(valid).toMatchObject({ status: 'valid', issues: [] });
+    expect(valid.values).toMatchObject(validItemCells);
+
+    const duplicate = checkItemRow(validItemCells, {
+      ...itemLookups,
+      existingCodes: new Set(['cab-01']),
+    });
+    expect(duplicate).toMatchObject({
+      status: 'duplicate',
+      issues: [
+        {
+          column: 'code',
+          message: 'An item with this code already exists. It is left as it is.',
+        },
+      ],
+    });
+
+    const rejected = checkItemRow(
+      {
+        ...validItemCells,
+        code: 'C'.repeat(41),
+        name: 'N'.repeat(201),
+        item_type: 'plant',
+        tracking: 'lot',
+        unit: 'unknown',
+        category_code: 'retired',
+        hs_code: '123',
+        warranty_months: '241',
+        sale_price: '-1',
+        sale_currency: 'XYZ',
+        standard_cost: '1.001',
+        brand: 'B'.repeat(121),
+      },
+      { ...itemLookups, mayPrice: false, mayCost: false },
+    );
+    expect(rejected.status).toBe('error');
+    expect(rejected.issues).toEqual([
+      { column: 'code', message: 'Keep the code to 40 characters or fewer.' },
+      { column: 'name', message: 'Keep the name to 200 characters or fewer.' },
+      { column: 'item_type', message: 'Use stock, non_stock or service.' },
+      { column: 'tracking', message: 'Use none, serial or batch.' },
+      { column: 'unit', message: 'No unit with this code.' },
+      { column: 'category_code', message: 'That category is retired' },
+      { column: 'hs_code', message: 'Enter 4 to 10 digits.' },
+      {
+        column: 'warranty_months',
+        message: 'Enter a whole number of months from 0 to 240.',
+      },
+      { column: 'sale_price', message: 'Enter an amount with at most 2 decimals.' },
+      {
+        column: 'sale_price',
+        message: 'Your roles do not include setting item prices. Leave sale_price empty.',
+      },
+      { column: 'sale_currency', message: 'Use a currency code such as NPR.' },
+      { column: 'standard_cost', message: 'Enter an amount with at most 2 decimals.' },
+      {
+        column: 'standard_cost',
+        message: 'Your roles do not include item costs. Leave standard_cost empty.',
+      },
+    ]);
+    expect(rejected.values.code).toBe('C'.repeat(40));
+    expect(rejected.values.name).toBe('N'.repeat(200));
+    expect(rejected.values.brand).toBe('B'.repeat(120));
+
+    expect(checkItemRow({ ...validItemCells, category_code: '' }, itemLookups)).toMatchObject({
+      status: 'error',
+      issues: [
+        {
+          column: 'item_type',
+          message: 'Choose a category for a stock item.',
+        },
+      ],
+    });
   });
 });
