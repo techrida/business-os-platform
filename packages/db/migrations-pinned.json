@@ -208,6 +208,8 @@
   "0586_deposit_and_cash_links.sql": "2d78fcb4b3abf617e2ac7e4b18ab20f3a947b7cfb5fb4cd6539e0ffa667a4cb4",
   "0587_payroll_bank_account_mark.sql": "dbf9faf03dadff150654749cc57b56dc546fd87bc1e71d13454a3147c0b747b8",
   "0590_fixed_assets.sql": "cd4ebb42ac0d5f6d864167c10b18f77dbb8b71b1f61fbc3c70f1d1700029069a",
+  "0595_salaries.sql": "83ffc7debee3fe4070951ff09fc90bc48fe81764c1110937be73a29ee8b21850",
+  "0596_employee_salary_change_workflow.sql": "e96836858781b1052d5b90d95bc625b8f8e975177676e0c6cc326bcb4baa3014",
   "0600_manual_journals.sql": "4324ef535c00575de3cdeada82ca2cf705754e271e5f15926012ec7f105d7408",
   "0601_gl_manual_journal_workflow.sql": "98fbd8295dbab40403876c03eb3b3ab0349ce8e0a028289d31b6a81cb3eed740",
   "0610_bank_statements.sql": "516db3ae1d68c4bf476de0cb6470a8b20b148e3854549e9be939ed22e959885a",
