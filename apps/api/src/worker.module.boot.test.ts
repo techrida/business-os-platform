@@ -80,11 +80,11 @@ import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-lo
 import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
 import { LeaveCoreModule } from './modules/leave/leave.core.module';
-import {
-  LockedByDefaultRunStatus,
-  PAYROLL_RUN_STATUS_PORT,
-} from './modules/payroll-inputs/payroll-run-status.port';
+import { PAYROLL_RUN_STATUS_PORT } from './modules/payroll-inputs/payroll-run-status.port';
 import { PayrollInputsPort } from './modules/payroll-inputs/payroll-inputs.port';
+import { PayrollCalculateProcessor } from './modules/payroll/runs/payroll-calculate.processor';
+import { PayrollCalculator } from './modules/payroll/runs/payroll-calculator';
+import { PayrollRunStatusService } from './modules/payroll/runs/payroll-run-status.service';
 import { PayrollRegistersService } from './modules/payroll-inputs/registers.service';
 import { LeaveEvidenceRetentionHandler } from './modules/leave/requests/leave-requests.retention';
 import { LeaveRequestsService } from './modules/leave/requests/leave-requests.service';
@@ -553,8 +553,20 @@ describe('WorkerModule boot (DI graph)', () => {
   it('W11 the worker resolves the real payroll-input ports', () => {
     expect(moduleRef.get(PayrollInputsPort, { strict: false })).toBeInstanceOf(PayrollInputsPort);
     expect(moduleRef.get(PAYROLL_RUN_STATUS_PORT, { strict: false })).toBeInstanceOf(
-      LockedByDefaultRunStatus,
+      PayrollRunStatusService,
     );
     expect(() => moduleRef.get(PayrollRegistersService, { strict: false })).toThrow();
+  });
+
+  // P7 F30 (R-10, R-12): the worker resolves the payroll calculator, its processor and People's real ports.
+  it('K1 resolves the payroll calculator, its processor and the real People ports', () => {
+    expect(moduleRef.get(PayrollCalculator, { strict: false })).toBeInstanceOf(PayrollCalculator);
+    expect(moduleRef.get(PayrollCalculateProcessor, { strict: false })).toBeInstanceOf(
+      PayrollCalculateProcessor,
+    );
+    expect(moduleRef.get(PayrollInputsPort, { strict: false })).toBeInstanceOf(PayrollInputsPort);
+    expect(moduleRef.get(PAYROLL_RUN_STATUS_PORT, { strict: false })).toBeInstanceOf(
+      PayrollRunStatusService,
+    );
   });
 });
