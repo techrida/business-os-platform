@@ -256,6 +256,25 @@ test('the upgrade dumps stop the app writers, run under set -e and umask 077, an
   assert.ok(publishAt > listAt, 'the checked dump is then renamed to its final name');
 });
 
+test('RELEASE.md says how to check the two year-long tokens and how to renew each', () => {
+  const t = section('Tokens that expire');
+  for (const s of [
+    'scripts/token-expiry.sh',
+    'ZITADEL_PROVISIONER_TOKEN_EXPIRES',
+    'ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION',
+    'force-recreate api worker',
+    'zitadel-login',
+    'calendar',
+  ]) {
+    assert.ok(t.includes(s), `the section names ${s}`);
+  }
+  // The check comes before the upgrade, so an operator reads it on the way in.
+  const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
+  const at = notes.indexOf('\n## Tokens that expire\n');
+  const upgrade = notes.indexOf('\n## Upgrade\n');
+  assert.ok(at >= 0 && at < upgrade, 'the section sits before "## Upgrade"');
+});
+
 test('the rollback reads both whole dumps back with pg_restore -f /dev/null before the first dropdb, and stops on any error', () => {
   const rb = section('Rollback');
   const dropAt = rb.indexOf('dropdb');
