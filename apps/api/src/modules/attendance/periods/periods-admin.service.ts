@@ -1,21 +1,25 @@
-import type {
-  AttendancePeriodDto,
-  ListAttendancePeriodsQuery,
-  PeriodReopenRequestBody,
-  PeopleVersionBodySchema,
+import {
+  PeriodReopenFactsSchema,
+  PeriodReopenSnapshotSchema,
+  type AttendancePeriodDto,
+  type ListAttendancePeriodsQuery,
+  type PeriodReopenRequestBody,
+  type PeopleVersionBodySchema,
 } from '@bos/contracts';
 import { attendanceDays, attendancePeriods, scoped } from '@bos/db';
 import { bsMonthOfDay, bsMonthRange, kathmanduDateString } from '@bos/locale';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Optional } from '@nestjs/common';
 import { and, desc, eq, gte, lte } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
+import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db } from '../../../platform/db/db.module';
-import { updateVersioned } from '../../../platform/db/idempotency';
+import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { nameIn, personNameMap } from '../../../platform/users/person-names';
+import { PAYROLL_PERIOD_REOPEN_DOCUMENT_TYPE } from '../../access-settings/access-catalogue';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { AttendanceCaller } from '../attendance.caller';
 import { AttendanceDaysReadService } from '../days/attendance-days-read.service';
@@ -25,11 +29,14 @@ import {
   BS_YEAR_MIN,
   badPeriodYear,
   forbidden,
+  noReopenApprover,
   periodAlreadyLocked,
   periodDaysQueued,
   periodLabel,
   periodNotEnded,
   periodNotFound,
+  periodNotLocked,
+  reopenAlreadyRequested,
 } from './periods.rules';
 import { AttendancePeriodsService, type AttendancePeriodRow } from './periods.service';
 
@@ -141,11 +148,70 @@ export class AttendancePeriodsAdminService {
     body: PeriodReopenRequestBody,
     idempotencyKey: string,
   ): Promise<AttendancePeriodDto> {
-    void id;
-    void body;
-    void idempotencyKey;
-    await Promise.resolve();
-    throw new Error('not implemented');
+    const { scope, actor, principal } = this.caller.current();
+    const permission =
+      body.scope === 'period_and_register' ? 'attendance.period.lock' : 'payroll_input.lock';
+    if (!can(principal, permission).allowed) throw forbidden();
+    return await withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        {
+          command: PERIOD_REOPEN_COMMAND,
+          key: idempotencyKey,
+          body: { id, ...body },
+        },
+        async () => ({
+          status: 200,
+          response: await this.requestReopenInTx(tx, scope, principal, id, body),
+        }),
+      );
+      return done.response;
+    });
+  }
+
+  private async requestReopenInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal,
+    id: string,
+    body: PeriodReopenRequestBody,
+  ): Promise<AttendancePeriodDto> {
+    const [row] = await tx
+      .select()
+      .from(attendancePeriods)
+      .where(scoped(scope).where(attendancePeriods, eq(attendancePeriods.id, id)))
+      .for('update');
+    if (row === undefined) throw periodNotFound();
+    if (row.status !== 'locked') throw periodNotLocked();
+    if (row.reopenRequestId !== null) throw reopenAlreadyRequested();
+    for (const listener of this.periods.listeners()) {
+      const result = await listener.canReopen(tx, scope, id, body.scope);
+      if (!result.ok) throw new ConflictException({ code: result.code, message: result.message });
+    }
+    const label = periodLabel(row.bsYear, row.bsMonth);
+    const request = await this.approvals.submit(tx, {
+      documentType: PAYROLL_PERIOD_REOPEN_DOCUMENT_TYPE,
+      documentId: id,
+      documentNumber: label,
+      title: `Reopen attendance period ${label}`,
+      snapshot: PeriodReopenSnapshotSchema.parse({
+        periodLabel: label,
+        periodStart: row.periodStart,
+        periodEnd: row.periodEnd,
+        scope: body.scope,
+        reason: body.reason,
+      }),
+      facts: PeriodReopenFactsSchema.parse({ scope: body.scope }),
+      requesterUserId: principal.userId,
+      submittedByUserId: principal.userId,
+      sodUserIds: [principal.userId],
+    });
+    if (request.status === 'blocked') throw noReopenApprover();
+    const next = await updateVersioned(tx, attendancePeriods, id, body.expectedVersion, {
+      reopenRequestId: request.requestId,
+      updatedAt: new Date(),
+    });
+    return await this.toDto(tx, scope, next);
   }
 
   async toDto(
