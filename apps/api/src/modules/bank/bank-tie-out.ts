@@ -131,7 +131,11 @@ export class BankTieOut {
         row.glAccountId,
         (ledgerByAccount.get(row.glAccountId) ?? new Dec(0)).plus(movement),
       );
-      if (!['payment', 'vendor_payment', 'bank_entry'].includes(row.sourceType)) {
+      if (
+        !['payment', 'vendor_payment', 'bank_entry', 'employee_payout', 'tax_payout'].includes(
+          row.sourceType,
+        )
+      ) {
         explainedByAccount.set(
           row.glAccountId,
           (explainedByAccount.get(row.glAccountId) ?? new Dec(0)).plus(movement),
@@ -184,6 +188,8 @@ export class BankTieOut {
           bankAccountId: payouts.fromBankAccountId,
           cashAccountId: payouts.fromCashAccountId,
           amountNpr: payouts.amountNpr,
+          payeeKind: payouts.payeeKind,
+          direction: payouts.direction,
         })
         .from(payouts)
         .where(scoped(scope).where(payouts, and(eq(payouts.status, 'confirmed'), payoutsFilter))),
@@ -203,8 +209,20 @@ export class BankTieOut {
 
     const paymentByBank = bankAmountByAccount(paymentRows, 'bankAccountId');
     const paymentByCash = bankAmountByAccount(paymentRows, 'cashAccountId');
-    const payoutByBank = bankAmountByAccount(payoutRows, 'bankAccountId');
-    const payoutByCash = bankAmountByAccount(payoutRows, 'cashAccountId');
+    const payPayouts = payoutRows.filter(
+      (row) =>
+        row.direction === 'pay' &&
+        (row.payeeKind === 'vendor' ||
+          row.payeeKind === 'employee' ||
+          row.payeeKind === 'tax_authority'),
+    );
+    const employeeRefunds = payoutRows.filter(
+      (row) => row.payeeKind === 'employee' && row.direction === 'collect',
+    );
+    const payoutByBank = bankAmountByAccount(payPayouts, 'bankAccountId');
+    const payoutByCash = bankAmountByAccount(payPayouts, 'cashAccountId');
+    const refundByBank = bankAmountByAccount(employeeRefunds, 'bankAccountId');
+    const refundByCash = bankAmountByAccount(employeeRefunds, 'cashAccountId');
     const entryFromBank = new Map<string, Dec>();
     const entryFromCash = new Map<string, Dec>();
     const entryToBank = new Map<string, Dec>();
@@ -231,12 +249,14 @@ export class BankTieOut {
             return sum
               .plus(paymentByBank.get(owner.ownerId) ?? 0)
               .minus(payoutByBank.get(owner.ownerId) ?? 0)
+              .plus(refundByBank.get(owner.ownerId) ?? 0)
               .plus(entryToBank.get(owner.ownerId) ?? 0)
               .minus(entryFromBank.get(owner.ownerId) ?? 0);
           }
           return sum
             .plus(paymentByCash.get(owner.ownerId) ?? 0)
             .minus(payoutByCash.get(owner.ownerId) ?? 0)
+            .plus(refundByCash.get(owner.ownerId) ?? 0)
             .plus(entryToCash.get(owner.ownerId) ?? 0)
             .minus(entryFromCash.get(owner.ownerId) ?? 0);
         }, new Dec(0));

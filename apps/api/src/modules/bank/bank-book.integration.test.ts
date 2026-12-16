@@ -3,6 +3,9 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import {
+  bankMatchGroups,
+  bankMatchItems,
+  bankReconciliations,
   cashAccounts,
   companyBankAccounts,
   createCompanyBankAccount,
@@ -87,9 +90,9 @@ async function post(
     date: string;
     memo?: string;
   }[],
-) {
+): Promise<string[]> {
   const transactionKey = randomUUID();
-  await withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
+  return withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
     const [event] = await tx
       .insert(postingEvents)
       .values({
@@ -116,22 +119,26 @@ async function post(
         totalNpr: lines.find((line) => line.side === 'debit')!.amount,
       })
       .returning({ id: journals.id });
-    await tx.insert(journalLines).values(
-      lines.map((line, index) => ({
-        ...world.scope,
-        journalId: journal!.id,
-        lineNo: index + 1,
-        glAccountId: line.glAccountId,
-        debitNpr: line.side === 'debit' ? line.amount : '0.00',
-        creditNpr: line.side === 'credit' ? line.amount : '0.00',
-        currency: 'NPR',
-        amount: line.amount,
-        fxRate: '1',
-        accountingDate: line.date,
-        generation: 1,
-        memo: line.memo ?? null,
-      })),
-    );
+    const insertedLines = await tx
+      .insert(journalLines)
+      .values(
+        lines.map((line, index) => ({
+          ...world.scope,
+          journalId: journal!.id,
+          lineNo: index + 1,
+          glAccountId: line.glAccountId,
+          debitNpr: line.side === 'debit' ? line.amount : '0.00',
+          creditNpr: line.side === 'credit' ? line.amount : '0.00',
+          currency: 'NPR',
+          amount: line.amount,
+          fxRate: '1',
+          accountingDate: line.date,
+          generation: 1,
+          memo: line.memo ?? null,
+        })),
+      )
+      .returning({ id: journalLines.id });
+    return insertedLines.map((line) => line.id);
   });
 }
 
@@ -176,8 +183,18 @@ describe('bank book', () => {
     const bank = listed.find((row) => row.id === world.bankAccounts.primary);
     const cash = listed.find((row) => row.id === cashId);
     const unlinked = listed.find((row) => row.id === world.bankAccounts.secondary);
-    expect(bank).toMatchObject({ kind: 'bank', bookBalance: '-300.00', linked: true });
-    expect(cash).toMatchObject({ kind: 'cash', bookBalance: '300.00', linked: true });
+    expect(bank).toMatchObject({
+      kind: 'bank',
+      bookBalance: '-300.00',
+      lastReconciledOn: null,
+      linked: true,
+    });
+    expect(cash).toMatchObject({
+      kind: 'cash',
+      bookBalance: '300.00',
+      lastReconciledOn: null,
+      linked: true,
+    });
     expect(unlinked).toMatchObject({ linked: false, bookBalance: '0.00' });
     expect(listed.findIndex((row) => row.kind === 'bank')).toBeLessThan(
       listed.findIndex((row) => row.id === cashId),
@@ -301,5 +318,59 @@ describe('bank book', () => {
       status: 400,
       response: { code: 'bad_request' },
     });
+  });
+
+  it('B7 reports approved reconciliation dates and matched book lines', async () => {
+    const account = await createCompanyBankAccount(world.appPool, {
+      ...world.scope,
+      name: `F19 reconciled bank ${randomUUID().slice(0, 6)}`,
+      last4: randomUUID().replaceAll('-', '').slice(0, 4).toUpperCase(),
+    });
+    const glId = await addGlAccount('F19 reconciled bank ledger');
+    const contra = await addGlAccount('F19 reconciled bank contra');
+    await link('bank', account.id, glId);
+    const [bankLineId] = await post([
+      { glAccountId: glId, side: 'debit', amount: '1000.00', date: '2026-08-31' },
+      { glAccountId: contra, side: 'credit', amount: '1000.00', date: '2026-08-31' },
+    ]);
+    if (bankLineId === undefined) throw new Error('Expected reconciled bank line fixture');
+    await withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
+      const [reconciliation] = await tx
+        .insert(bankReconciliations)
+        .values({
+          ...world.scope,
+          bankAccountId: account.id,
+          asOfDate: '2026-08-31',
+          statementBalance: '1000.00',
+          bookBalance: '1000.00',
+          status: 'approved',
+          preparedBy: world.users.accountant,
+          approvedAt: new Date(),
+          snapshot: {},
+        })
+        .returning({ id: bankReconciliations.id });
+      if (reconciliation === undefined) throw new Error('Expected approved reconciliation fixture');
+      const [group] = await tx
+        .insert(bankMatchGroups)
+        .values({
+          ...world.scope,
+          reconciliationId: reconciliation.id,
+          status: 'matched',
+          createdBy: world.users.finance,
+        })
+        .returning({ id: bankMatchGroups.id });
+      if (group === undefined) throw new Error('Expected matched group fixture');
+      await tx.insert(bankMatchItems).values({
+        ...world.scope,
+        groupId: group.id,
+        journalLineId: bankLineId,
+      });
+    });
+
+    const result = await book.book(account.id, query({ from: '2026-08-01', to: '2026-08-31' }));
+    expect(result.book.lines).toMatchObject([{ journalLineId: bankLineId, reconciled: true }]);
+    expect(result.book.account.lastReconciledOn).toBe('2026-08-31');
+    const cashId = await createCashAccount(`F19 cash ${randomUUID().slice(0, 8)}`);
+    expect((await book.accounts()).find((row) => row.id === cashId)?.lastReconciledOn).toBeNull();
   });
 });

@@ -1097,6 +1097,7 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
             lineNo: i + 1,
             description: `Bill line ${i + 1}`,
             accountId: line.accountId === undefined ? w.expenseAccountId : line.accountId,
+            stockMatched: line.accountId === null,
             costCenterId: line.costCenterId ?? null,
             projectId: line.projectId ?? null,
             quantity: '1.0000',

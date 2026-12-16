@@ -45,7 +45,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import Decimal from 'decimal.js';
-import { and, asc, desc, eq, inArray, ne, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService } from '../../../platform/authz/authz.service';
@@ -1305,6 +1305,15 @@ export class ReceiptsService {
             eq(receipts.id, receiptLines.receiptId),
           ),
         )
+        .leftJoin(
+          stockSerials,
+          and(
+            eq(stockSerials.tenantId, receiptSerials.tenantId),
+            eq(stockSerials.organizationId, receiptSerials.organizationId),
+            eq(stockSerials.receiptLineId, receiptSerials.receiptLineId),
+            sql`lower(${stockSerials.serialNo}) = lower(${receiptSerials.serialNo})`,
+          ),
+        )
         .where(
           scoped(scope).where(
             receiptSerials,
@@ -1313,6 +1322,10 @@ export class ReceiptsService {
               ne(receipts.status, 'reversed'),
               ne(receipts.status, 'discarded'),
               inArray(receiptSerials.serialNo, serialNos),
+              or(
+                isNull(stockSerials.id),
+                notInArray(stockSerials.status, ['removed', 'returned_to_vendor']),
+              ),
             ),
           ),
         )

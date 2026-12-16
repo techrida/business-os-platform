@@ -222,6 +222,37 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
       ],
     },
   ],
+  stock_adjustment: [
+    { key: 'totalValueNpr', label: 'Adjustment value (NPR)', kind: 'money' },
+    { key: 'needsManagement', label: 'Needs Management', kind: 'boolean' },
+    {
+      key: 'reasonCode',
+      label: 'Reason',
+      kind: 'choice',
+      options: [
+        { value: 'damage', label: 'Damage' },
+        { value: 'loss', label: 'Loss' },
+        { value: 'found', label: 'Found' },
+        { value: 'count_variance', label: 'Count variance' },
+        { value: 'opening_balance', label: 'Opening balance' },
+        { value: 'scrap', label: 'Scrap' },
+        { value: 'correction', label: 'Correction' },
+        { value: 'landed_cost', label: 'Landed cost' },
+      ],
+    },
+    {
+      key: 'source',
+      label: 'Source',
+      kind: 'choice',
+      options: [
+        { value: 'manual', label: 'Entered by hand' },
+        { value: 'count', label: 'Stock count' },
+        { value: 'return', label: 'Customer return' },
+        { value: 'import', label: 'Opening stock import' },
+        { value: 'activation', label: 'Stock valuation start' },
+      ],
+    },
+  ],
   expense_claim: [
     { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
     { key: 'amountNpr', label: 'Total amount (NPR)', kind: 'money' },
@@ -297,5 +328,40 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     },
     { key: 'overPolicy', label: 'Over a policy limit', kind: 'boolean' },
     { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+  ],
+  attendance_correction: [
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+    { key: 'lockedPeriod', label: 'The period is locked', kind: 'boolean' },
+  ],
+  payroll_period_reopen: [
+    {
+      key: 'scope',
+      label: 'What is reopened',
+      kind: 'choice',
+      options: [
+        { value: 'period_and_register', label: 'Attendance period and register' },
+        { value: 'register_only', label: 'Register only' },
+      ],
+    },
+  ],
+  payroll_run: [
+    {
+      key: 'action',
+      label: 'Action',
+      kind: 'choice',
+      options: [
+        { value: 'lock', label: 'Lock the run' },
+        { value: 'supersede', label: 'Replace a locked run' },
+      ],
+    },
+    {
+      key: 'kind',
+      label: 'Run kind',
+      kind: 'choice',
+      options: [
+        { value: 'regular', label: 'Regular' },
+        { value: 'off_cycle', label: 'Off-cycle' },
+      ],
+    },
   ],
 };

@@ -260,6 +260,38 @@ export function templateLines(kind: ReportLayoutKind): StmtLine[] {
         line(5, 'Total liabilities and equity', 'subtotal', { lines: [2, 3, 4] }, 1),
       ];
     case 'cash_flow':
-      return [];
+      return [
+        line(1, 'Net profit', 'accounts', { types: ['income', 'expense'] }, -1),
+        line(
+          2,
+          'Changes in operating balances',
+          'accounts',
+          { types: ['asset', 'liability', 'equity'], cashFlowTag: 'operating' },
+          -1,
+        ),
+        line(3, 'Cash from operations', 'subtotal', { lines: [1, 2] }, 1),
+        line(
+          4,
+          'Cash from investing',
+          'accounts',
+          { types: ['asset', 'liability', 'equity'], cashFlowTag: 'investing' },
+          -1,
+        ),
+        line(
+          5,
+          'Cash from financing',
+          'accounts',
+          { types: ['asset', 'liability', 'equity'], cashFlowTag: 'financing' },
+          -1,
+        ),
+        line(6, 'Net change in cash', 'subtotal', { lines: [3, 4, 5] }, 1),
+        line(
+          7,
+          'Change in bank and cash',
+          'accounts',
+          { types: ['asset', 'liability', 'equity'], cashFlowTag: 'cash' },
+          1,
+        ),
+      ];
   }
 }

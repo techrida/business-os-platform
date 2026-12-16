@@ -133,3 +133,36 @@ test('the customer signs with the emailed code and can download the contract', a
     await customer.close();
   }
 });
+
+test('the signed contract is listed for the customer', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const id = requireFixture();
+  const customer = await browser.newContext({
+    storageState: process.env.PORTAL_E2E_CUSTOMER_ADMIN_STATE!,
+    baseURL: process.env.PORTAL_E2E_BASE_URL!,
+  });
+  try {
+    const page = await customer.newPage();
+    await page.goto('/contracts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Contracts' })).toBeVisible();
+
+    const contractLink = page
+      .getByRole('table', { name: 'Your contracts' })
+      .getByRole('link', { name: 'CON-QA-SIGN-1', exact: true });
+    await expect(contractLink).toHaveAttribute('href', `/contracts/${id}`);
+    await contractLink.click();
+
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'CON-QA-SIGN-1', exact: true }),
+    ).toBeVisible();
+    const signers = page.getByRole('region', { name: 'Signers', exact: true });
+    await expect(signers).toBeVisible();
+    const customerSigner = signers.getByRole('listitem').filter({ hasText: 'Your company' });
+    await expect(customerSigner).toContainText('Signed');
+
+    const nav = page.getByRole('navigation', { name: 'Customer portal', exact: true });
+    await expect(nav.getByRole('link', { name: 'Contracts', exact: true })).toBeVisible();
+  } finally {
+    await customer.close();
+  }
+});

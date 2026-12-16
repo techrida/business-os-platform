@@ -51,6 +51,7 @@ describe('period rules', () => {
         status: 'open',
         closedAt: null,
         closedBy: null,
+        closingJournalId: null,
         createdBy: null,
         version: 1,
         createdAt: now,

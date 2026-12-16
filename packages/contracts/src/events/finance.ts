@@ -12,7 +12,7 @@ export const FINANCE_DOMAIN_EVENTS: readonly DomainEventDefinition[] = [
     description: 'A payment the company made was confirmed by a second person and numbered.',
     payload: z.strictObject({
       payoutId: z.guid(),
-      payeeKind: z.enum(['vendor', 'tax_authority']),
+      payeeKind: z.enum(['vendor', 'tax_authority', 'employee']),
       number: z.string(),
       paidOn: z.string(),
     }),
@@ -25,6 +25,15 @@ export const FINANCE_DOMAIN_EVENTS: readonly DomainEventDefinition[] = [
     entityType: 'fiscal_periods',
     description: 'An accounting period was hard closed.',
     payload: z.strictObject({ periodId: z.guid(), name: z.string(), endDate: z.string() }),
+    webhook: false,
+  },
+  {
+    type: 'payslip.published',
+    version: 1,
+    owner: 'finance',
+    entityType: 'payslips',
+    description: 'A payslip was published to its employee.',
+    payload: z.strictObject({ payslipId: z.guid(), periodName: z.string() }),
     webhook: false,
   },
 ];

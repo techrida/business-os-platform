@@ -2,7 +2,13 @@ import { z } from 'zod';
 
 import { limitOffset, multi } from '../list-query.js';
 import { AttendanceCheckinDtoSchema } from './attendance-checkins.js';
-import { EmployeeRefDtoSchema, peopleDate, peopleDateTime, peopleId } from './common.js';
+import {
+  BsMonthKeySchema,
+  EmployeeRefDtoSchema,
+  peopleDate,
+  peopleDateTime,
+  peopleId,
+} from './common.js';
 
 export const ATTENDANCE_DAY_KINDS = ['workday', 'weekend', 'holiday'] as const;
 export const AttendanceDayKindSchema = z.enum(ATTENDANCE_DAY_KINDS);
@@ -123,3 +129,30 @@ export type RecalculateAttendanceBody = z.infer<typeof RecalculateAttendanceBody
 
 export const RecalculateAttendanceResultSchema = z.strictObject({ queued: z.number().int() });
 export type RecalculateAttendanceResult = z.infer<typeof RecalculateAttendanceResultSchema>;
+
+/** The kinds of the exception report, in the order the report lists them (names/people/api.md 11c). */
+export const ATTENDANCE_EXCEPTION_KINDS = [
+  'missing_checkout',
+  'late_beyond_grace',
+  'absent_without_leave',
+  'unmapped_punches',
+  'punch_after_lock',
+  'photo_missing',
+] as const;
+export const AttendanceExceptionKindSchema = z.enum(ATTENDANCE_EXCEPTION_KINDS);
+export type AttendanceExceptionKind = z.infer<typeof AttendanceExceptionKindSchema>;
+
+export const ListAttendanceExceptionsQuerySchema = z.strictObject({
+  period: BsMonthKeySchema,
+  kind: multi(AttendanceExceptionKindSchema),
+});
+export type ListAttendanceExceptionsQuery = z.infer<typeof ListAttendanceExceptionsQuerySchema>;
+
+export const AttendanceExceptionDtoSchema = z.strictObject({
+  kind: AttendanceExceptionKindSchema,
+  employee: EmployeeRefDtoSchema.nullable(),
+  workDate: peopleDate.nullable(),
+  detail: z.string(),
+  link: z.string(),
+});
+export type AttendanceExceptionDto = z.infer<typeof AttendanceExceptionDtoSchema>;

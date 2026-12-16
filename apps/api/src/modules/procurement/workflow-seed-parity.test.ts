@@ -4,6 +4,7 @@
 import {
   ASSET_DEPRECIATION_RUN_DOCUMENT_TYPE,
   ASSET_DISPOSAL_DOCUMENT_TYPE,
+  EMPLOYEE_SALARY_CHANGE_DOCUMENT_TYPE,
   GL_CONFIG_CHANGE_DOCUMENT_TYPE,
   GL_MANUAL_JOURNAL_DOCUMENT_TYPE,
   GL_PERIOD_REOPEN_DOCUMENT_TYPE,
@@ -13,9 +14,11 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  BANK_RECONCILIATION_WORKFLOW_SPEC as SEEDED_BANK_RECONCILIATION_SPEC,
   ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC as SEEDED_ASSET_DEPRECIATION_RUN_SPEC,
   ASSET_DISPOSAL_WORKFLOW_SPEC as SEEDED_ASSET_DISPOSAL_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC as SEEDED_CHANGE_REQUEST_SPEC,
+  EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC as SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC as SEEDED_EMERGENCY_REVIEW_SPEC,
   GL_CONFIG_CHANGE_WORKFLOW_SPEC as SEEDED_GL_CONFIG_CHANGE_SPEC,
   GL_MANUAL_JOURNAL_WORKFLOW_SPEC as SEEDED_GL_MANUAL_JOURNAL_SPEC,
@@ -29,6 +32,7 @@ import {
   PROJECT_BUDGET_WORKFLOW_SPEC as SEEDED_PROJECT_BUDGET_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC as SEEDED_PROJECT_CANCELLATION_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC as SEEDED_PURCHASE_REQUEST_SPEC,
+  STOCK_ADJUSTMENT_WORKFLOW_SPEC as SEEDED_STOCK_ADJUSTMENT_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC as SEEDED_TIMESHEET_ENTRY_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC as SEEDED_UAT_WAIVER_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC as SEEDED_VENDOR_BILL_SPEC,
@@ -39,8 +43,10 @@ import {
   ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
   ASSET_DISPOSAL_WORKFLOW_SPEC,
 } from '../assets/depreciation/asset-depreciation-rules';
+import { BANK_RECONCILIATION_WORKFLOW_SPEC } from '../bank/reconciliations/bank-reconciliation.rules';
 import { P5_WORKFLOW_SEEDS } from '../access-settings/access-catalogue';
 import { GL_CONFIG_CHANGE_WORKFLOW_SPEC } from '../gl/accounts/gl-accounts.rules';
+import { EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC } from '../payroll/salaries/employee-salaries.rules';
 import { GL_MANUAL_JOURNAL_WORKFLOW_SPEC } from '../gl/manual-journals/gl-manual-journals.rules.js';
 import { GL_PERIOD_REOPEN_WORKFLOW_SPEC } from '../gl/periods/gl-periods.rules';
 import { GL_RULE_SET_WORKFLOW_SPEC } from '../gl/rules/gl-rules.rules';
@@ -55,6 +61,8 @@ import {
   PAYMENT_REQUEST_DOCUMENT_TYPE,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
 } from '../payables/payment-requests/payment-request.rules';
+import { STOCK_ADJUSTMENT_DOCUMENT_TYPE } from '@bos/contracts';
+import { STOCK_ADJUSTMENT_WORKFLOW_SPEC } from '../inventory/adjustments/stock-adjustment.rules';
 import {
   EMERGENCY_REVIEW_DOCUMENT_TYPE,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
@@ -159,6 +167,16 @@ describe('seed workflow parity', () => {
     );
   });
 
+  it('seeds stock_adjustment with exactly the spec the API publishes', () => {
+    expect(SEEDED_STOCK_ADJUSTMENT_SPEC).toStrictEqual(STOCK_ADJUSTMENT_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_STOCK_ADJUSTMENT_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(STOCK_ADJUSTMENT_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_STOCK_ADJUSTMENT_SPEC).documentType).toBe(
+      STOCK_ADJUSTMENT_DOCUMENT_TYPE,
+    );
+  });
+
   it('seeds vendor_bill with exactly the spec the API publishes', () => {
     expect(SEEDED_VENDOR_BILL_SPEC).toStrictEqual(VENDOR_BILL_WORKFLOW_SPEC);
     expect(WorkflowSpecSchema.parse(SEEDED_VENDOR_BILL_SPEC)).toStrictEqual(
@@ -248,5 +266,25 @@ describe('seed workflow parity', () => {
       // What the seed stores is the parsed form, so the engine must not add a default the literal lacks.
       expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
     }
+  });
+
+  it('seeds bank_reconciliation with exactly the spec the API publishes', () => {
+    expect(SEEDED_BANK_RECONCILIATION_SPEC).toStrictEqual(BANK_RECONCILIATION_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_BANK_RECONCILIATION_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(BANK_RECONCILIATION_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(BANK_RECONCILIATION_WORKFLOW_SPEC).documentType).toBe(
+      'bank_reconciliation',
+    );
+  });
+
+  it('seeds employee_salary_change with exactly the spec the API publishes', () => {
+    expect(SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC).toStrictEqual(EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC).documentType).toBe(
+      EMPLOYEE_SALARY_CHANGE_DOCUMENT_TYPE,
+    );
   });
 });

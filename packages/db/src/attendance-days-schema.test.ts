@@ -107,6 +107,8 @@ describe('attendance_days (0455)', () => {
         ...config.foreignKeys.map((fk) => fk.getName()),
         ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
         ...config.checks.map((c) => c.name),
+        // H22 migration 0465 adds the FK to attendance_periods in SQL only (the Drizzle table has no FK).
+        'attendance_days_period_fk',
       ].sort(),
     );
     const indexes = await owner.query<{ indexname: string }>(

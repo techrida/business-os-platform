@@ -14,12 +14,15 @@ import { describe, expect, it } from 'vitest';
 import {
   ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
   ASSET_DISPOSAL_WORKFLOW_SPEC,
+  BANK_RECONCILIATION_WORKFLOW_SPEC,
+  EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC,
   GL_CONFIG_CHANGE_WORKFLOW_SPEC,
   GL_MANUAL_JOURNAL_WORKFLOW_SPEC,
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC,
   FX_RATE_CORRECTION_WORKFLOW_SPEC,
   FX_REVALUATION_WORKFLOW_SPEC,
+  PAYROLL_RUN_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 const SQL = readFileSync(
@@ -206,6 +209,78 @@ describe('migration 0626 against the seed', () => {
         key: 'asset_disposal',
         name: 'Asset disposal',
         spec: ASSET_DISPOSAL_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+const SQL_0636 = readFileSync(
+  new URL('../../../packages/db/migrations/0636_bank_reconciliation_workflow.sql', import.meta.url),
+  'utf8',
+);
+
+describe('migration 0636 against the seed', () => {
+  it('P1 seeds the same bank_reconciliation workflow spec, key and name as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0636);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'bank_reconciliation',
+        name: 'Bank reconciliation approval',
+        spec: BANK_RECONCILIATION_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+const SQL_0596 = readFileSync(
+  new URL(
+    '../../../packages/db/migrations/0596_employee_salary_change_workflow.sql',
+    import.meta.url,
+  ),
+  'utf8',
+);
+
+describe('migration 0596 against the seed', () => {
+  it('seeds the same employee_salary_change workflow spec, key and name as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0596);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'employee_salary_change',
+        name: 'Salary change',
+        spec: EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+const SQL_0651 = readFileSync(
+  new URL('../../../packages/db/migrations/0651_payroll_run_workflow.sql', import.meta.url),
+  'utf8',
+);
+
+describe('migration 0651 against the seed', () => {
+  it('seeds the same payroll_run workflow spec, key and name as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0651);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'payroll_run',
+        name: 'Payroll run',
+        spec: PAYROLL_RUN_WORKFLOW_SPEC,
       },
     ]);
     for (const { key, spec } of workflows) {

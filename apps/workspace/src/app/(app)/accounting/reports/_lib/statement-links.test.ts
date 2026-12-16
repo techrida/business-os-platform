@@ -1,7 +1,7 @@
 import type { FiscalYearDto, StatementDto } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { resolvePeriod, statementCsv } from './statement-links';
+import { resolvePeriod, statementCsv, STATEMENT_LINKS } from './statement-links';
 
 const YEARS: FiscalYearDto[] = [
   {
@@ -12,6 +12,7 @@ const YEARS: FiscalYearDto[] = [
     status: 'open',
     closedAt: null,
     closedBy: null,
+    closingJournalId: null,
     createdBy: null,
     version: 1,
     createdAt: '2025-07-16T00:00:00Z',
@@ -80,6 +81,19 @@ const STATEMENT: StatementDto = {
 };
 
 describe('statement links and CSV', () => {
+  it('includes the cash-flow and project-profitability hub links with definitions', () => {
+    expect(STATEMENT_LINKS).toContainEqual({
+      href: '/accounting/reports/cash-flow',
+      title: 'Cash flow',
+      definition: 'Cash in and cash out of a period.',
+    });
+    expect(STATEMENT_LINKS).toContainEqual({
+      href: '/accounting/reports/projects',
+      title: 'Project profitability',
+      definition: 'Income and cost of each project.',
+    });
+  });
+
   it('resolves a period id and a date range to statement dates', () => {
     expect(resolvePeriod('11111111-1111-4111-8111-111111111111', YEARS, '2025-08-01')).toEqual({
       from: '2025-07-17',

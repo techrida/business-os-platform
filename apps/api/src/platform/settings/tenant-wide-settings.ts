@@ -22,7 +22,6 @@ const TENANT_WIDE: ReadonlySet<SettingKey> = new Set<SettingKey>([
   'alerts.muted_rules',
   'alerts.bot_avatar_url',
   'documents.scan_enabled',
-  'documents.upload_budget_mb_per_day',
 ]);
 
 /** Where `key` is stored for a request acting in `scope`. */

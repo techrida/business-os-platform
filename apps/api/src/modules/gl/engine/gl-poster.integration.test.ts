@@ -1423,3 +1423,157 @@ describe('a late refusal keeps a newer diagnosis', () => {
     });
   });
 });
+
+describe('year end journals', () => {
+  const YEAR_END_DATE = '2027-07-16';
+  const YEAR_CLOSE_RULES: RuleInput[] = [
+    {
+      eventType: 'finance.year.closed',
+      componentKey: 'income_close',
+      lineNo: 1,
+      side: 'debit',
+      accountSource: 'link',
+      linkPurpose: 'self',
+    },
+    {
+      eventType: 'finance.year.closed',
+      componentKey: 'income_close',
+      lineNo: 2,
+      side: 'credit',
+      roleKey: 'retained_earnings',
+    },
+    {
+      eventType: 'finance.year.closed',
+      componentKey: 'expense_close',
+      lineNo: 1,
+      side: 'debit',
+      roleKey: 'retained_earnings',
+    },
+    {
+      eventType: 'finance.year.closed',
+      componentKey: 'expense_close',
+      lineNo: 2,
+      side: 'credit',
+      accountSource: 'link',
+      linkPurpose: 'self',
+    },
+  ];
+
+  async function yearEndSetup() {
+    const w = await newWorld();
+    await seedRuleSet(w, [...STANDARD_RULES, ...YEAR_CLOSE_RULES]);
+    const income = await insertAccount(w, '4100', { type: 'income', normalSide: 'credit' });
+    const retained = await insertAccount(w, '3100', { type: 'equity', normalSide: 'credit' });
+    await setRole(w, 'retained_earnings', retained);
+    const periodId = await insertPeriod(w, {
+      name: 'Asar 2083',
+      start: '2027-06-17',
+      end: YEAR_END_DATE,
+    });
+    const yearId = await seedTx(w, async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(sql`
+        SELECT id FROM app.fiscal_years
+        WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}`);
+      return rows[0]!.id;
+    });
+    const closeId = randomUUID();
+    await seedTx(w, (tx) =>
+      tx.execute(sql`
+        INSERT INTO app.fiscal_year_closes (id, tenant_id, organization_id, fiscal_year_id, revision, closed_by)
+        VALUES (${closeId}, ${w.scope.tenantId}, ${w.scope.organizationId}, ${yearId}, 1, ${w.user.id})`),
+    );
+    return { w, income, retained, periodId, yearId, closeId };
+  }
+
+  function closeEvent(income: string, closeId: string): PostingEventV2 {
+    return {
+      eventType: 'finance.year.closed',
+      sourceType: 'fiscal_year_close',
+      sourceId: closeId,
+      accountingDate: YEAR_END_DATE,
+      documentDate: YEAR_END_DATE,
+      documentNumber: 'Year close 2083/84',
+      currency: 'NPR',
+      fxRate: '1',
+      components: [
+        {
+          key: 'income_close',
+          amount: '500.00',
+          amountNpr: '500.00',
+          link: { ownerType: 'gl_account', ownerId: income },
+        },
+      ],
+    };
+  }
+
+  it('a year close event posts into a hard-closed month as a closing journal and sets the year closing journal', async () => {
+    const { w, income, retained, periodId, yearId, closeId } = await yearEndSetup();
+    const eventId = await recordV2(w, closeEvent(income, closeId));
+    await setPeriodStatus(w, periodId, 'hard_closed');
+
+    expect(await poster.postOne(w.scope, eventId)).toBe('posted');
+    const [journal] = await journalsOf(w, eventId);
+    expect(journal?.journalType).toBe('closing');
+    expect(journal?.reversesJournalId).toBeNull();
+    const lines = await linesOf(w, journal!.id);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ glAccountId: income, debitNpr: '500.00', creditNpr: '0.00' });
+    expect(lines[1]).toMatchObject({
+      glAccountId: retained,
+      debitNpr: '0.00',
+      creditNpr: '500.00',
+    });
+    const closing = await seedTx(w, async (tx) => {
+      const { rows } = await tx.execute<{ closing_journal_id: string | null }>(sql`
+        SELECT closing_journal_id FROM app.fiscal_years WHERE id = ${yearId}`);
+      return rows[0]?.closing_journal_id ?? null;
+    });
+    expect(closing).toBe(journal!.id);
+  });
+
+  it('the year reopen event posts the swapped lines as a closing journal', async () => {
+    const { w, income, retained, periodId, closeId } = await yearEndSetup();
+    const ordinary = await recordV2(
+      w,
+      testEvent(w, { accountingDate: YEAR_END_DATE, documentDate: YEAR_END_DATE }),
+    );
+    const closedId = await recordV2(w, closeEvent(income, closeId));
+    await setPeriodStatus(w, periodId, 'hard_closed');
+    expect(await poster.postOne(w.scope, closedId)).toBe('posted');
+    const [closedJournal] = await journalsOf(w, closedId);
+    const closedLines = await linesOf(w, closedJournal!.id);
+
+    const reopenId = await recordV2(w, {
+      eventType: 'finance.year.reopened',
+      sourceType: 'fiscal_year_close',
+      sourceId: closeId,
+      accountingDate: YEAR_END_DATE,
+      documentDate: YEAR_END_DATE,
+      documentNumber: 'Year reopen 2083/84',
+      currency: 'NPR',
+      fxRate: '1',
+      components: [],
+      reverses: {
+        sourceType: 'fiscal_year_close',
+        sourceId: closeId,
+        eventType: 'finance.year.closed',
+      },
+    });
+    expect(await poster.postOne(w.scope, reopenId)).toBe('posted');
+    const [reopenJournal] = await journalsOf(w, reopenId);
+    expect(reopenJournal?.journalType).toBe('closing');
+    expect(reopenJournal?.reversesJournalId).toBeNull();
+    const reopenLines = await linesOf(w, reopenJournal!.id);
+    expect(reopenLines).toHaveLength(2);
+    for (const line of reopenLines) {
+      const original = closedLines.find((l) => l.glAccountId === line.glAccountId);
+      expect(original).toBeDefined();
+      expect(line.debitNpr).toBe(original!.creditNpr);
+      expect(line.creditNpr).toBe(original!.debitNpr);
+    }
+    expect(reopenLines.map((l) => l.glAccountId).sort()).toEqual([income, retained].sort());
+
+    expect(await poster.postOne(w.scope, ordinary)).toBe('exception');
+    expect((await exceptionsOf(w, ordinary))[0]).toMatchObject({ code: 'PERIOD_CLOSED' });
+  });
+});

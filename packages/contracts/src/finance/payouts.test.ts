@@ -60,6 +60,6 @@ describe('payout contracts', () => {
       paidOn: '2026-12-01',
     };
     expect(entry?.payload.safeParse(sample).success).toBe(true);
-    expect(entry?.payload.safeParse({ ...sample, payeeKind: 'employee' }).success).toBe(false);
+    expect(entry?.payload.safeParse({ ...sample, payeeKind: 'employee' }).success).toBe(true);
   });
 });

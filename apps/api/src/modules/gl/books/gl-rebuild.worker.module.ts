@@ -11,6 +11,7 @@ import { GL_REBUILD_QUEUE } from './gl-rebuild.constants';
 import { GlRebuildProcessor, GlRebuildScheduler } from './gl-rebuild.processor';
 import { GlRebuildService } from './gl-rebuild.service';
 import { GlTieOutService } from './gl-tie-out.service';
+import { PayrollTieOutModule } from '../../payroll/outputs/payroll-tie-out.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { GlTieOutService } from './gl-tie-out.service';
     NotifyModule,
     GlEngineModule,
     GlLoadersModule,
+    PayrollTieOutModule,
     BullModule.registerQueue({ name: GL_REBUILD_QUEUE }),
   ],
   providers: [
