@@ -1,11 +1,10 @@
-import { randomUUID } from 'node:crypto';
-
 import {
   POSTED_BILL_STATUSES,
   SUPPLY_BILL_VARIANCE_POSTED,
   SUPPLY_BILL_VARIANCE_REVERSED,
   type PostingComponent,
   type PostingEventV2,
+  type StockAdjustmentLineBody,
 } from '@bos/contracts';
 import {
   catalogItems,
@@ -18,10 +17,11 @@ import {
   taxCodes,
   vendorBillLines,
   vendorBills,
+  warehouses,
 } from '@bos/db';
 import { allocateLargestRemainder, Dec } from '@bos/money-rules';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Actor, DbTransaction, TxScope } from '../../../../platform/db/tx';
@@ -34,6 +34,8 @@ import { StockLedgerService } from '../../../inventory/stock/stock-ledger.servic
 import { BILL_AUDIT_ENTITY } from '../vendor-bill.rules';
 import { stockLineIdsOf } from './stock-match-valuation.source';
 import {
+  activationLotSplit,
+  allocateOnHand,
   fillLots,
   lineVariance,
   varianceComponents,
@@ -502,15 +504,360 @@ export class StockMatchService implements StockValuationSource {
     actor: Actor,
     startDate: string,
   ): Promise<{ adjustmentId: string }> {
-    void tx;
-    void scope;
-    void actor;
-    void startDate;
-    return { adjustmentId: randomUUID() };
+    const [warehouse] = await tx
+      .select({ id: warehouses.id })
+      .from(warehouses)
+      .where(scoped(scope).where(warehouses, eq(warehouses.status, 'active')))
+      .orderBy(sql`lower(${warehouses.code})`)
+      .limit(1);
+    if (warehouse === undefined) {
+      throw new ConflictException({
+        code: 'conflict',
+        message: 'Add a warehouse before starting stock valuation.',
+      });
+    }
+
+    const movementRows = await tx
+      .select({
+        itemId: stockMovements.itemId,
+        quantity: sql<string>`sum(${stockMovements.quantity})::text`,
+        valueNpr: sql<string>`sum(${stockMovements.valueNpr})::text`,
+      })
+      .from(stockMovements)
+      .where(
+        scoped(scope).where(stockMovements, lt(stockMovements.occurredOn, startDate)),
+      )
+      .groupBy(stockMovements.itemId);
+    const onHand = new Map<string, { quantity: Dec; valueNpr: Dec }>();
+    for (const row of movementRows) {
+      onHand.set(row.itemId, {
+        quantity: new Dec(row.quantity),
+        valueNpr: new Dec(row.valueNpr),
+      });
+    }
+
+    const stockPostedLines = await tx
+      .selectDistinct({ poLineId: receiptLines.poLineId })
+      .from(receiptLines)
+      .where(
+        scoped(scope).where(
+          receiptLines,
+          and(
+            sql`${receiptLines.quantity} > 0`,
+            eq(receiptLines.stockPosted, true),
+          ),
+        ),
+      );
+    const candidatePoLines = stockPostedLines.map((row) => row.poLineId);
+    const lotsBefore = await this.lotsOf(tx, scope, candidatePoLines, startDate);
+    const poLineIds = [...lotsBefore.keys()];
+    const poItem = new Map<string, string>();
+    if (poLineIds.length > 0) {
+      const poRows = await tx
+        .select({ id: purchaseOrderLines.id, itemId: purchaseOrderLines.itemId })
+        .from(purchaseOrderLines)
+        .where(scoped(scope).where(purchaseOrderLines, inArray(purchaseOrderLines.id, poLineIds)));
+      for (const row of poRows) {
+        if (row.itemId !== null) poItem.set(row.id, row.itemId);
+      }
+    }
+    const itemLots = new Map<string, { poLineId: string; lot: ReceiptLot }[]>();
+    for (const [poLineId, lots] of lotsBefore) {
+      const itemId = poItem.get(poLineId);
+      if (itemId === undefined) continue;
+      const list = itemLots.get(itemId) ?? [];
+      for (const lot of lots) list.push({ poLineId, lot });
+      itemLots.set(itemId, list);
+    }
+    for (const list of itemLots.values()) {
+      list.sort((a, b) =>
+        a.lot.receivedOn < b.lot.receivedOn ? -1 : a.lot.receivedOn > b.lot.receivedOn ? 1 : 0,
+      );
+    }
+
+    const itemIds = new Set<string>();
+    for (const [itemId, hand] of onHand) {
+      if (hand.quantity.greaterThan(0) || hand.valueNpr.greaterThan(0)) itemIds.add(itemId);
+    }
+    for (const itemId of itemLots.keys()) itemIds.add(itemId);
+    if (itemIds.size === 0) {
+      const { id } = await this.adjustments.createFromSource(tx, scope, actor, {
+        source: 'activation',
+        sourceId: null,
+        reasonCode: 'opening_balance',
+        warehouseId: warehouse.id,
+        note: `Stock valuation start on ${startDate}`,
+        occurredOn: startDate,
+        evidenceDocumentIds: [],
+        sodUserIds: [],
+        lines: [],
+        submit: false,
+      });
+      await this.audit.record(tx, {
+        action: 'inventory.stock.valuation_started',
+        entityType: 'stock_adjustments',
+        entityId: id,
+        after: { startDate, lineCount: 0, totalValueNpr: '0.00' },
+      });
+      return { adjustmentId: id };
+    }
+    const catalogRows = await tx
+      .select({ id: catalogItems.id, code: catalogItems.code })
+      .from(catalogItems)
+      .where(
+        and(
+          eq(catalogItems.tenantId, scope.tenantId),
+          inArray(catalogItems.id, [...itemIds]),
+        ),
+      )
+      .orderBy(sql`lower(${catalogItems.code})`);
+    const codeOfItem = new Map(catalogRows.map((row) => [row.id, row.code]));
+
+    const billedByPoLot = new Map<string, Map<string, Dec>>();
+    const accountByPoLine = new Map<string, string | null>();
+    for (const poLineId of poLineIds) {
+      const lots = (lotsBefore.get(poLineId) ?? []).map((lot) => lot.receiptLineId);
+      const billed = await this.billedQuantity(tx, scope, poLineId, lots, {
+        dateBefore: startDate,
+      });
+      const parts = fillLots(lotsBefore.get(poLineId) ?? [], new Dec(0), billed).parts;
+      billedByPoLot.set(
+        poLineId,
+        new Map(parts.map((part) => [part.receiptLineId, part.quantity])),
+      );
+      accountByPoLine.set(
+        poLineId,
+        await this.newestAccount(tx, scope, { poLineId, dateBefore: startDate }),
+      );
+    }
+    const itemFallbackAccount = new Map<string, string | null>();
+
+    const lines: StockAdjustmentLineBody[] = [];
+    let totalValue = new Dec(0);
+    const orderedItemIds = [...itemIds].sort((a, b) => {
+      const ca = codeOfItem.get(a) ?? '';
+      const cb = codeOfItem.get(b) ?? '';
+      return ca < cb ? -1 : ca > cb ? 1 : 0;
+    });
+    for (const itemId of orderedItemIds) {
+      const code = codeOfItem.get(itemId) ?? itemId;
+      const hand = onHand.get(itemId) ?? { quantity: new Dec(0), valueNpr: new Dec(0) };
+      const lots = itemLots.get(itemId) ?? [];
+      const { inStock } = allocateOnHand(
+        lots.map((entry) => entry.lot),
+        hand.quantity,
+      );
+      const case1 = new Map<string, Dec>();
+      const case1Contribs: { account: string | null; amount: Dec }[] = [];
+      let sumCase1Nonnull = new Dec(0);
+      let sumCase3 = new Dec(0);
+      const case4 = new Map<string, Dec>();
+      let fallbackResolved = false;
+      for (let i = 0; i < lots.length; i += 1) {
+        const entry = lots[i]!;
+        const billed = billedByPoLot.get(entry.poLineId)?.get(entry.lot.receiptLineId) ?? new Dec(0);
+        const split = activationLotSplit({
+          lot: entry.lot,
+          billedQuantity: billed,
+          inStockQuantity: inStock[i] ?? new Dec(0),
+        });
+        const account = accountByPoLine.get(entry.poLineId) ?? null;
+        if (split.billedInStockNpr.greaterThan(0)) {
+          case1Contribs.push({ account, amount: split.billedInStockNpr });
+          if (account !== null) {
+            case1.set(account, (case1.get(account) ?? new Dec(0)).plus(split.billedInStockNpr));
+            sumCase1Nonnull = sumCase1Nonnull.plus(split.billedInStockNpr);
+          }
+        }
+        if (split.unbilledInStockNpr.greaterThan(0)) {
+          sumCase3 = sumCase3.plus(split.unbilledInStockNpr);
+        }
+        if (split.unbilledUsedNpr.greaterThan(0)) {
+          let resolved = account;
+          if (resolved === null) {
+            if (!fallbackResolved) {
+              itemFallbackAccount.set(
+                itemId,
+                await this.newestAccount(tx, scope, { itemId }),
+              );
+              fallbackResolved = true;
+            }
+            resolved = itemFallbackAccount.get(itemId) ?? null;
+          }
+          if (resolved === null) {
+            throw new ConflictException({
+              code: 'conflict',
+              message: `Item ${code}: goods received before ${startDate} and already used are not billed, and no bill names an expense account for this item. Bill one of its receipts before ${startDate}, or ask Finance for the opening entry.`,
+            });
+          }
+          case4.set(resolved, (case4.get(resolved) ?? new Dec(0)).plus(split.unbilledUsedNpr));
+        }
+      }
+      let remainder = hand.valueNpr.minus(sumCase1Nonnull).minus(sumCase3);
+      let case2 = new Dec(0);
+      if (remainder.greaterThanOrEqualTo(0)) {
+        case2 = remainder;
+      } else {
+        let deficit = remainder.negated();
+        for (let i = case1Contribs.length - 1; i >= 0 && deficit.greaterThan(0); i -= 1) {
+          const contrib = case1Contribs[i]!;
+          if (contrib.account === null) continue;
+          const available = case1.get(contrib.account) ?? new Dec(0);
+          const take = Dec.min(available, deficit);
+          if (take.greaterThan(0)) {
+            const left = available.minus(take);
+            if (left.isZero()) case1.delete(contrib.account);
+            else case1.set(contrib.account, left);
+            sumCase1Nonnull = sumCase1Nonnull.minus(take);
+            deficit = deficit.minus(take);
+          }
+        }
+        if (deficit.greaterThan(0)) {
+          throw new ConflictException({
+            code: 'conflict',
+            message: `Item ${code}: the stock value before ${startDate} (${hand.valueNpr.toFixed(2)}) is less than its receipts not yet billed (${sumCase3.toFixed(2)}). Correct the stock value with an adjustment dated before ${startDate}, then start again.`,
+          });
+        }
+        remainder = hand.valueNpr.minus(sumCase1Nonnull).minus(sumCase3);
+        case2 = remainder.greaterThan(0) ? remainder : new Dec(0);
+      }
+      const pushLine = (line: {
+        value: Dec;
+        openingCase: 'billed_expensed' | 'billed_before_books' | 'unbilled' | 'unbilled_used';
+        expenseAccountId?: string;
+      }) => {
+        if (!line.value.greaterThan(0)) return;
+        totalValue = totalValue.plus(line.value);
+        lines.push({
+          itemId,
+          quantityDelta: '0',
+          valueNpr: line.value.toFixed(2),
+          openingCase: line.openingCase,
+          ...(line.expenseAccountId === undefined
+            ? {}
+            : { expenseAccountId: line.expenseAccountId }),
+        });
+      };
+      for (const account of [...case1.keys()].sort()) {
+        pushLine({
+          value: case1.get(account)!,
+          openingCase: 'billed_expensed',
+          expenseAccountId: account,
+        });
+      }
+      pushLine({ value: case2, openingCase: 'billed_before_books' });
+      pushLine({ value: sumCase3, openingCase: 'unbilled' });
+      for (const account of [...case4.keys()].sort()) {
+        pushLine({
+          value: case4.get(account)!,
+          openingCase: 'unbilled_used',
+          expenseAccountId: account,
+        });
+      }
+    }
+
+    const { id } = await this.adjustments.createFromSource(tx, scope, actor, {
+      source: 'activation',
+      sourceId: null,
+      reasonCode: 'opening_balance',
+      warehouseId: warehouse.id,
+      note: `Stock valuation start on ${startDate}`,
+      occurredOn: startDate,
+      evidenceDocumentIds: [],
+      sodUserIds: [],
+      lines,
+      submit: false,
+    });
+    await this.audit.record(tx, {
+      action: 'inventory.stock.valuation_started',
+      entityType: 'stock_adjustments',
+      entityId: id,
+      after: { startDate, lineCount: lines.length, totalValueNpr: totalValue.toFixed(2) },
+    });
+    return { adjustmentId: id };
   }
 
   stockBillLineIds(tx: DbTransaction, scope: TxScope, vendorBillId: string): Promise<string[]> {
     return stockLineIdsOf(tx, scope, vendorBillId);
+  }
+
+  private async newestAccount(
+    tx: DbTransaction,
+    scope: TxScope,
+    filter:
+      | { poLineId: string; dateBefore?: string }
+      | { itemId: string; dateBefore?: string },
+  ): Promise<string | null> {
+    if ('poLineId' in filter) {
+      const rows = await tx
+        .select({ accountId: vendorBillLines.accountId })
+        .from(vendorBillLines)
+        .innerJoin(
+          vendorBills,
+          and(
+            eq(vendorBills.tenantId, vendorBillLines.tenantId),
+            eq(vendorBills.organizationId, vendorBillLines.organizationId),
+            eq(vendorBills.id, vendorBillLines.vendorBillId),
+          ),
+        )
+        .where(
+          and(
+            scoped(scope).where(vendorBillLines),
+            inArray(vendorBills.status, [...POSTED_BILL_STATUSES]),
+            eq(vendorBills.kind, 'bill'),
+            isNotNull(vendorBillLines.accountId),
+            eq(vendorBillLines.poLineId, filter.poLineId),
+            ...(filter.dateBefore === undefined
+              ? []
+              : [lt(vendorBills.invoiceDate, filter.dateBefore)]),
+          ),
+        )
+        .orderBy(
+          desc(vendorBills.invoiceDate),
+          desc(vendorBills.createdAt),
+          desc(vendorBillLines.lineNo),
+        )
+        .limit(1);
+      return rows[0]?.accountId ?? null;
+    }
+    const rows = await tx
+      .select({ accountId: vendorBillLines.accountId })
+      .from(vendorBillLines)
+      .innerJoin(
+        vendorBills,
+        and(
+          eq(vendorBills.tenantId, vendorBillLines.tenantId),
+          eq(vendorBills.organizationId, vendorBillLines.organizationId),
+          eq(vendorBills.id, vendorBillLines.vendorBillId),
+        ),
+      )
+      .innerJoin(
+        purchaseOrderLines,
+        and(
+          eq(purchaseOrderLines.tenantId, vendorBillLines.tenantId),
+          eq(purchaseOrderLines.organizationId, vendorBillLines.organizationId),
+          eq(purchaseOrderLines.id, vendorBillLines.poLineId),
+        ),
+      )
+      .where(
+        and(
+          scoped(scope).where(vendorBillLines),
+          inArray(vendorBills.status, [...POSTED_BILL_STATUSES]),
+          eq(vendorBills.kind, 'bill'),
+          isNotNull(vendorBillLines.accountId),
+          eq(purchaseOrderLines.itemId, filter.itemId),
+          ...(filter.dateBefore === undefined
+            ? []
+            : [lt(vendorBills.invoiceDate, filter.dateBefore)]),
+        ),
+      )
+      .orderBy(
+        desc(vendorBills.invoiceDate),
+        desc(vendorBills.createdAt),
+        desc(vendorBillLines.lineNo),
+      )
+      .limit(1);
+    return rows[0]?.accountId ?? null;
   }
 
   private async lineCosts(

@@ -476,10 +476,36 @@ export async function createS27Fixture(): Promise<S27Fixture> {
       }));
     };
     world.approveAdjustment = async (id: string) => {
+      const requestId = randomUUID();
       await run(async (tx) => {
+        const workflow = await tx.execute<{ definition_id: string; version_id: string }>(sql`
+          SELECT d.id AS definition_id, v.id AS version_id
+            FROM app.workflow_definitions d
+            JOIN app.workflow_versions v
+              ON v.definition_id = d.id AND v.tenant_id = d.tenant_id
+             AND v.organization_id = d.organization_id
+           WHERE d.tenant_id = ${scope.tenantId} AND d.organization_id = ${scope.organizationId}
+           LIMIT 1`);
+        const row = workflow.rows[0];
+        if (row === undefined) throw new Error('stock-match fixture: no workflow to attach');
+        await tx.execute(sql`
+          INSERT INTO app.approval_requests
+            (id, tenant_id, organization_id, definition_id, workflow_version_id, document_type,
+             document_id, document_number, title, snapshot, snapshot_sha256, facts, requester_user_id,
+             sod_user_ids, status, current_seq, version, decided_at)
+          VALUES (${requestId}, ${scope.tenantId}, ${scope.organizationId}, ${row.definition_id},
+                  ${row.version_id}, 'stock_adjustment', ${id}, ${`ADJ-${id.slice(0, 8)}`},
+                  'Stock valuation start', '{}'::jsonb, decode(repeat('ab', 32), 'hex'),
+                  '{}'::jsonb, ${users.acct}, '{}'::uuid[], 'approved', 1, 1, now())`);
         await tx
           .update(stockAdjustments)
-          .set({ status: 'pending_approval' })
+          .set({
+            status: 'pending_approval',
+            approvalRequestId: requestId,
+            number: `ADJ-${id.slice(0, 8)}`,
+            numberSeq: 1,
+            fiscalYear: '2083/84',
+          })
           .where(
             and(
               eq(stockAdjustments.tenantId, scope.tenantId),

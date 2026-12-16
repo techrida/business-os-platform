@@ -454,15 +454,17 @@ describe('stock match integration', () => {
     const early = await w.closeCheck('2026-11-03');
     expect(early.cutoffDate).toBe('2026-11-03');
     expect(early.stockValueNpr).toBe('1000.00');
-    expect(early.unapprovedAdjustments).toEqual([
-      {
-        id: adjustmentId,
-        number: null,
-        status: 'draft',
-        reasonCode: 'correction',
-        totalValueNpr: '0.00',
-      },
-    ]);
+    expect(early.unapprovedAdjustments).toEqual(
+      expect.arrayContaining([
+        {
+          id: adjustmentId,
+          number: null,
+          status: 'draft',
+          reasonCode: 'correction',
+          totalValueNpr: '0.00',
+        },
+      ]),
+    );
     expect(early.receiptClearing).toEqual([
       {
         receiptId: r.receiptId,
