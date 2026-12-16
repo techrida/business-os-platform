@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Permission, Scope } from '@bos/contracts';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -185,6 +185,22 @@ async function auditCount(action: string, entityId?: string): Promise<number> {
   return Number(result.rows[0]?.count ?? 0);
 }
 
+async function failure(run: () => Promise<unknown>): Promise<{ status: number; code?: string; message?: string }> {
+  try {
+    await run();
+  } catch (error) {
+    if (error instanceof HttpException) {
+      const body = error.getResponse();
+      return {
+        status: error.getStatus(),
+        ...(typeof body === 'object' && body !== null ? body : { message: String(body) }),
+      } as { status: number; code?: string; message?: string };
+    }
+    throw error;
+  }
+  throw new Error('expected a refusal');
+}
+
 describe('inventory imports integration', () => {
   it('A1 item preview lists row errors and writes nothing', async () => {
     const before = await countItems();
@@ -210,5 +226,30 @@ describe('inventory imports integration', () => {
     });
     expect(await countItems()).toBe(before);
     expect(await auditCount('inventory.import.previewed', detail.id)).toBe(1);
+  });
+
+  it('A2 item commit creates the valid rows and a second import of the same file skips them', async () => {
+    const csv = itemCsv(['NEW-02,New cable,stock,none,pcs,HW,,,,,,,']);
+    const preview = await imports.preview('items', 'items.csv', csv, null);
+    const first = await imports.commit(preview.id);
+    expect(first).toMatchObject({ status: 'committed', createdCount: 1, validCount: 0 });
+    expect(first.rows[0]).toMatchObject({ status: 'created', recordId: expect.any(String) });
+    const itemId = first.rows[0]!.recordId;
+    expect(itemId).toBeTruthy();
+    const item = await f.run((tx) => tx.execute<{ is_sold: boolean; is_purchased: boolean }>(sql`
+      SELECT is_sold, is_purchased FROM app.catalog_items
+      WHERE tenant_id = ${scope.tenantId} AND id = ${itemId}
+    `));
+    expect(item.rows[0]).toEqual({ is_sold: true, is_purchased: true });
+    expect(await auditCount('inventory.import.committed', preview.id)).toBe(1);
+    expect(await auditCount('catalogue.item.created', itemId!)).toBe(1);
+
+    expect(await imports.commit(preview.id)).toEqual(first);
+    const repeated = await imports.preview('items', 'items.csv', csv, null);
+    expect(repeated).toMatchObject({ validCount: 0, duplicateCount: 1 });
+    expect(await failure(() => imports.commit(repeated.id))).toMatchObject({
+      status: 409,
+      message: 'No row is ready to import.',
+    });
   });
 });
