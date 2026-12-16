@@ -265,7 +265,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll/reports',
     order: 50,
     permission: 'payroll.report.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.my-record.payslips',

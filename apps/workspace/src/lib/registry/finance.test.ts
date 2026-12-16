@@ -39,6 +39,7 @@ const READY_TABS = new Set<string>([
   'finance.payroll.setup',
   'finance.payroll.runs',
   'finance.payroll.payslips',
+  'finance.payroll.reports',
   'finance.my-record.payslips',
 ]);
 
