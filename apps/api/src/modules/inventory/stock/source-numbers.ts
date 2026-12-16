@@ -6,6 +6,7 @@ import {
   receipts,
   stockAdjustments,
   stockIssues,
+  stockReturns,
   stockTransfers,
   vendorBills,
 } from '@bos/db';
@@ -135,6 +136,25 @@ export async function stockAdjustmentNumbers(
   return new Map(rows.flatMap((r) => (r.number === null ? [] : [[r.id, r.number] as const])));
 }
 
+export async function stockReturnNumbers(
+  tx: DbTransaction,
+  scope: TxScope,
+  sourceIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (sourceIds.length === 0) return new Map();
+  const rows = await tx
+    .select({ id: stockReturns.id, number: stockReturns.number })
+    .from(stockReturns)
+    .where(
+      and(
+        eq(stockReturns.tenantId, scope.tenantId),
+        eq(stockReturns.organizationId, scope.organizationId),
+        inArray(stockReturns.id, [...sourceIds]),
+      ),
+    );
+  return new Map(rows.flatMap((r) => (r.number === null ? [] : [[r.id, r.number] as const])));
+}
+
 export const SOURCE_NUMBER_READERS: Partial<Record<StockMovementSourceType, SourceNumberReader>> = {
   receipt: receiptNumbers,
   delivery_order: deliveryOrderNumbers,
@@ -142,6 +162,7 @@ export const SOURCE_NUMBER_READERS: Partial<Record<StockMovementSourceType, Sour
   stock_issue: stockIssueNumbers,
   vendor_bill: vendorBillNumbers,
   stock_adjustment: stockAdjustmentNumbers,
+  stock_return: stockReturnNumbers,
 };
 
 /** Numbers for many (sourceType, sourceId) pairs: one reader call per type; a type without a reader gives no entry. Key `<sourceType>:<sourceId>`. */
