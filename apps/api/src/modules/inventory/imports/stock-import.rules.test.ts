@@ -6,9 +6,10 @@ import {
   StockImportFileError,
   buildStockRows,
   checkItemRow,
+  checkOpeningRow,
   readStockCsv,
 } from './stock-import.rules';
-import type { ItemLookups } from './stock-import.rules';
+import type { ItemLookups, OpeningLookups } from './stock-import.rules';
 
 const itemLookups: ItemLookups = {
   units: new Map([['pcs', 'unit-pcs']]),
@@ -28,6 +29,22 @@ const validItemCells = {
   tracking: 'none',
   unit: 'pcs',
   category_code: 'parts',
+};
+
+const openingLookups: OpeningLookups = {
+  items: new Map([
+    ['cab-01', { id: 'item-cab', itemType: 'stock', tracking: 'none', active: true }],
+    ['ser-01', { id: 'item-serial', itemType: 'stock', tracking: 'serial', active: true }],
+    ['bat-01', { id: 'item-batch', itemType: 'stock', tracking: 'batch', active: true }],
+    ['retired', { id: 'item-retired', itemType: 'stock', tracking: 'none', active: false }],
+    ['service', { id: 'item-service', itemType: 'service', tracking: 'none', active: true }],
+  ]),
+  locations: new Map([
+    ['main', { id: 'location-main', kind: 'storage', active: true }],
+    ['quarantine', { id: 'location-quarantine', kind: 'quarantine', active: true }],
+    ['retired', { id: 'location-retired', kind: 'storage', active: false }],
+  ]),
+  liveSerials: new Set(['item-serial:sn-used']),
 };
 
 describe('stock import CSV files', () => {
@@ -178,6 +195,167 @@ describe('stock import CSV files', () => {
           message: 'Choose a category for a stock item.',
         },
       ],
+    });
+  });
+
+  it('validates opening stock rows, tracking fields, values, and live serials', () => {
+    const valid = checkOpeningRow(
+      {
+        item_code: 'CAB-01',
+        location_code: 'MAIN',
+        quantity: '2.5000',
+        unit_value_npr: '300.00',
+      },
+      openingLookups,
+    );
+    expect(valid).toMatchObject({ status: 'valid', issues: [] });
+
+    const invalidCases = [
+      {
+        cells: { item_code: 'missing', location_code: 'main', quantity: '1', unit_value_npr: '0' },
+        issues: [{ column: 'item_code', message: 'No item with this code.' }],
+      },
+      {
+        cells: { item_code: 'retired', location_code: 'main', quantity: '1', unit_value_npr: '0' },
+        issues: [{ column: 'item_code', message: 'This item is retired' }],
+      },
+      {
+        cells: { item_code: 'service', location_code: 'main', quantity: '1', unit_value_npr: '0' },
+        issues: [{ column: 'item_code', message: 'Only stock items have stock.' }],
+      },
+      {
+        cells: {
+          item_code: 'cab-01',
+          location_code: 'missing',
+          quantity: '1',
+          unit_value_npr: '0',
+        },
+        issues: [
+          {
+            column: 'location_code',
+            message: 'No location with this code in the chosen warehouse.',
+          },
+        ],
+      },
+      {
+        cells: {
+          item_code: 'cab-01',
+          location_code: 'quarantine',
+          quantity: '1',
+          unit_value_npr: '0',
+        },
+        issues: [
+          { column: 'location_code', message: 'Opening stock goes into a storage location.' },
+        ],
+      },
+      {
+        cells: { item_code: 'bat-01', location_code: 'main', quantity: '1', unit_value_npr: '0' },
+        issues: [{ column: 'batch_no', message: 'Enter the batch number.' }],
+      },
+      {
+        cells: {
+          item_code: 'cab-01',
+          location_code: 'main',
+          batch_no: 'LOT-1',
+          quantity: '1',
+          unit_value_npr: '0',
+        },
+        issues: [{ column: 'batch_no', message: 'This item has no batches.' }],
+      },
+      {
+        cells: {
+          item_code: 'bat-01',
+          location_code: 'main',
+          batch_no: 'LOT-1',
+          expiry_on: '2026-13-40',
+          quantity: '1',
+          unit_value_npr: '0',
+        },
+        issues: [{ column: 'expiry_on', message: 'Enter the date as YYYY-MM-DD.' }],
+      },
+      {
+        cells: { item_code: 'ser-01', location_code: 'main', quantity: '2', unit_value_npr: '0' },
+        issues: [
+          { column: 'serial_no', message: 'Enter the serial number.' },
+          {
+            column: 'quantity',
+            message: 'A serial item has one row per unit: leave quantity empty or enter 1.',
+          },
+        ],
+      },
+      {
+        cells: {
+          item_code: 'cab-01',
+          location_code: 'main',
+          serial_no: 'SN-1',
+          quantity: '1',
+          unit_value_npr: '0',
+        },
+        issues: [{ column: 'serial_no', message: 'This item has no serial numbers.' }],
+      },
+      {
+        cells: {
+          item_code: 'cab-01',
+          location_code: 'main',
+          quantity: '1.12345',
+          unit_value_npr: '0',
+        },
+        issues: [
+          {
+            column: 'quantity',
+            message: 'Enter a quantity above 0 with at most 4 decimals.',
+          },
+        ],
+      },
+      {
+        cells: { item_code: 'cab-01', location_code: 'main', quantity: '1', unit_value_npr: '-1' },
+        issues: [
+          {
+            column: 'unit_value_npr',
+            message: 'Enter the unit value in NPR with at most 2 decimals.',
+          },
+        ],
+      },
+      {
+        cells: {
+          item_code: 'cab-01',
+          location_code: 'main',
+          quantity: '1',
+          unit_value_npr: '0',
+          opening_case: 'billed_expensed',
+        },
+        issues: [
+          {
+            column: 'opening_case',
+            message: 'Enter this case on the adjustment form: it needs an expense account',
+          },
+        ],
+      },
+    ];
+
+    for (const testCase of invalidCases) {
+      expect(
+        checkOpeningRow(testCase.cells, openingLookups),
+        testCase.cells.item_code,
+      ).toMatchObject({
+        status: 'error',
+        issues: testCase.issues,
+      });
+    }
+
+    expect(
+      checkOpeningRow(
+        {
+          item_code: 'ser-01',
+          location_code: 'main',
+          serial_no: 'SN-USED',
+          unit_value_npr: '10.00',
+        },
+        openingLookups,
+      ),
+    ).toMatchObject({
+      status: 'duplicate',
+      issues: [{ column: 'serial_no', message: 'This serial number is already in stock records.' }],
     });
   });
 });
