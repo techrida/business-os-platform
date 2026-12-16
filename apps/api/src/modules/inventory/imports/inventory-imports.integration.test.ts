@@ -493,4 +493,29 @@ describe('inventory imports integration', () => {
       message: 'The file makes more than 500 adjustment lines. Split it by location or item.',
     });
   });
+
+  it('A8 discard and the batch states', async () => {
+    const csv = itemCsv(['DISCARD-01,Discard me,stock,none,pcs,HW,,,,,,,']);
+    const preview = await imports.preview('items', 'discard.csv', csv, null);
+    const discarded = await imports.discard(preview.id);
+    expect(discarded.status).toBe('discarded');
+    expect(await auditCount('inventory.import.discarded', preview.id)).toBe(1);
+    expect(await failure(() => imports.commit(preview.id))).toMatchObject({
+      status: 409,
+      message: 'This import was discarded. Upload the file again.',
+    });
+    expect(await imports.discard(preview.id)).toEqual(discarded);
+
+    const committedPreview = await imports.preview(
+      'items',
+      'committed.csv',
+      itemCsv(['COMMIT-01,Commit me,stock,none,pcs,HW,,,,,,,']),
+      null,
+    );
+    await imports.commit(committedPreview.id);
+    expect(await failure(() => imports.discard(committedPreview.id))).toMatchObject({
+      status: 409,
+      message: 'This import is already done.',
+    });
+  });
 });
