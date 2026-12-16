@@ -2,16 +2,21 @@ import 'reflect-metadata';
 
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import type { RecordEmployeePayoutBody, RoleKey } from '@bos/contracts';
+import type { Permission, RecordEmployeePayoutBody, RoleKey, Scope } from '@bos/contracts';
 import {
   createCompanyBankAccount,
+  createParty,
   documentVersions,
   documents,
   expensePaymentHandoffs,
+  paymentRequests,
   payoutLines,
   payoutProofs,
   postingEvents,
   payouts,
+  vendorAccounts,
+  vendorBankAccounts,
+  vendors,
 } from '@bos/db';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { and, count, eq } from 'drizzle-orm';
@@ -19,8 +24,10 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
+import { peopleEventsVisibleTo } from '../../../platform/audit/people-redaction';
 import type { AuthzService } from '../../../platform/authz/authz.service';
 import { can } from '../../../platform/authz/can';
+import type { Principal } from '../../../platform/authz/principal';
 import { FieldKeyring } from '../../../platform/config/config';
 import { FieldCipher } from '../../../platform/crypto/field-cipher';
 import type { Db } from '../../../platform/db/db.module';
@@ -110,8 +117,8 @@ afterAll(async () => {
   await h?.done();
 });
 
-function employeePayoutServicesAs(userId: string, role: RoleKey) {
-  const principal = h.principalFor(userId, role);
+function employeePayoutServicesAs(userId: string, role: RoleKey, principalOverride?: Principal) {
+  const principal = principalOverride ?? h.principalFor(userId, role);
   const caller = {
     current: () => ({
       scope: h.scope,
@@ -167,6 +174,14 @@ function employeePayoutServicesAs(userId: string, role: RoleKey) {
     ),
     payouts: payoutsService,
   };
+}
+
+function principalWithGrants(
+  userId: string,
+  role: RoleKey,
+  grants: readonly (readonly [Permission, Scope])[],
+): Principal {
+  return { ...h.principalFor(userId, role), grants: new Map<Permission, Scope>(grants) };
 }
 
 function employeePayoutsAs(userId: string, role: RoleKey): EmployeePayoutsService {
@@ -238,6 +253,121 @@ async function proofForEmployee(employeeId: string): Promise<string> {
     }),
   );
   return document.id;
+}
+
+let vendorPanSeq = 0;
+async function vendorPayoutFixture(status: 'recorded' | 'confirmed' = 'recorded') {
+  const { partyId } = await createParty(h.world.appPool, {
+    tenantId: h.scope.tenantId,
+    kind: 'vendor',
+    organizationId: h.scope.organizationId,
+  });
+  const legalName = `F16 vendor ${partyId.slice(0, 8)}`;
+  const pan = String(800_000_000 + (vendorPanSeq += 1));
+
+  await h.read(async (tx) => {
+    await tx.insert(vendors).values({
+      id: partyId,
+      tenantId: h.scope.tenantId,
+      legalName,
+      pan,
+      status: 'approved',
+      createdBy: h.U.accountant,
+      approvedBy: h.U.finance,
+    });
+    await tx.insert(vendorAccounts).values({ ...h.scope, vendorId: partyId, active: true });
+  });
+
+  const [bank] = await h.read((tx) =>
+    tx
+      .insert(vendorBankAccounts)
+      .values({
+        tenantId: h.scope.tenantId,
+        vendorId: partyId,
+        bankName: 'Test Bank',
+        accountName: legalName,
+        accountNumberEnc: Buffer.from([0]),
+        accountFingerprint: `f16-${randomUUID()}`,
+        last4: '4321',
+        status: 'proposed',
+        proposedBy: h.U.accountant,
+        proposedVia: 'staff',
+      })
+      .returning({ id: vendorBankAccounts.id }),
+  );
+  if (!bank) throw new Error('Expected an inserted vendor bank account.');
+
+  const [request] = await h.read((tx) =>
+    tx
+      .insert(paymentRequests)
+      .values({
+        ...h.scope,
+        vendorId: partyId,
+        paymentType: 'settlement',
+        currency: 'NPR',
+        totalAmount: '250.00',
+        fromBankAccountId: nprBankAccountId,
+        vendorBankAccountId: bank.id,
+        bankLast4: '4321',
+        status: 'approved',
+        requestedBy: h.U.accountant,
+      })
+      .returning({ id: paymentRequests.id }),
+  );
+  if (!request) throw new Error('Expected an inserted payment request.');
+
+  const seq = 90_000 + vendorPanSeq;
+  const result = await h.read(async (tx) => {
+    const [payout] = await tx
+      .insert(payouts)
+      .values({
+        ...h.scope,
+        payeeKind: 'vendor',
+        vendorId: partyId,
+        paymentRequestId: request.id,
+        direction: 'pay',
+        method: 'bank_transfer',
+        fromBankAccountId: nprBankAccountId,
+        currency: 'NPR',
+        amount: '250.00',
+        paidOn: TEST_DAY,
+        bankReference: `F16-VENDOR-${randomUUID()}`,
+        status: 'recorded',
+        recordedBy: h.U.accountant,
+      })
+      .returning({ id: payouts.id });
+    if (!payout) throw new Error('Expected an inserted vendor payout.');
+
+    const [line] = await tx
+      .insert(payoutLines)
+      .values({
+        ...h.scope,
+        payoutId: payout.id,
+        lineNo: 1,
+        sourceKind: 'advance',
+        amount: '250.00',
+      })
+      .returning({ id: payoutLines.id });
+    if (!line) throw new Error('Expected an inserted vendor payout line.');
+    if (status === 'confirmed') {
+      await tx
+        .update(payouts)
+        .set({
+          status: 'confirmed',
+          number: `PV-F16-${String(seq).padStart(5, '0')}`,
+          seq,
+          fiscalYear: '2083/84',
+          confirmedBy: h.U.finance,
+          confirmedAt: fixedNow(),
+          fxRate: '1.000000',
+          amountNpr: '250.00',
+        })
+        .where(eq(payouts.id, payout.id));
+    }
+    return { payoutId: payout.id, lineId: line.id };
+  });
+
+  return { ...result, vendorId: partyId, legalName };
 }
 
 const bodyFor = (
@@ -599,5 +729,107 @@ describe('EmployeePayoutsService reject and withdraw release', () => {
       ),
     ).toMatchObject([{ status: 'open' }]);
     expect(await postingEventsFor(second.id)).toHaveLength(0);
+  });
+});
+
+describe('EmployeePayoutsService privacy', () => {
+  it('I7 two recorders racing for one handoff produce one payout', async () => {
+    const handoffId = await openHandoff(h.E.employee);
+    const before = await payoutCount();
+    const first = employeePayoutsAs(h.U.accountant, 'accountant');
+    const second = employeePayoutsAs(h.U.accountant2, 'accountant');
+    const results = await Promise.allSettled([
+      first.record(
+        bodyFor([handoffId], { proofDocumentIds: [await proofForEmployee(h.E.employee)] }),
+        randomUUID(),
+      ),
+      second.record(
+        bodyFor([handoffId], { proofDocumentIds: [await proofForEmployee(h.E.employee)] }),
+        randomUUID(),
+      ),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((result) => result.status === 'rejected');
+    expect(rejected?.status).toBe('rejected');
+    if (rejected?.status === 'rejected') {
+      expect(rejected.reason).toBeInstanceOf(HttpException);
+      if (rejected.reason instanceof HttpException) {
+        expect(rejected.reason.getStatus()).toBe(409);
+        expect(['HANDOFF_NOT_OPEN', 'handoff_already_picked']).toContain(
+          responseOf(rejected.reason).code,
+        );
+      }
+    }
+    expect(await payoutCount()).toBe(before + 1);
+  });
+
+  it('I8 a caller without expense.read at all cannot see or confirm an employee payout', async () => {
+    const vendor = await vendorPayoutFixture();
+    const handoffId = await openHandoff(h.E.employee);
+    const recorded = await employeePayoutsAs(h.U.accountant, 'accountant').record(
+      bodyFor([handoffId], { proofDocumentIds: [await proofForEmployee(h.E.employee)] }),
+      randomUUID(),
+    );
+    const principal = principalWithGrants(h.U.finance, 'finance', [
+      ['payables.payout.confirm', 'all'],
+      ['expense.read', 'own'],
+    ]);
+    const restricted = employeePayoutServicesAs(h.U.finance, 'finance', principal).payouts;
+
+    const listed = await restricted.list({ limit: 100, offset: 0 });
+    expect(listed.rows.map((row) => row.id)).toEqual([vendor.payoutId]);
+
+    const detailError = await httpErrorOf(restricted.get(recorded.id));
+    expect(detailError.getStatus()).toBe(404);
+    const confirmError = await httpErrorOf(
+      restricted.confirmCommand(recorded.id, { expectedVersion: 1 }, randomUUID()),
+    );
+    expect(confirmError.getStatus()).toBe(404);
+    expect(
+      await h.read((tx) => tx.select().from(payouts).where(eq(payouts.id, recorded.id))),
+    ).toMatchObject([{ status: 'recorded' }]);
+  });
+
+  it('I9 an audit-only reader sees vendor payout rows but not employee payout rows', async () => {
+    const vendor = await vendorPayoutFixture('confirmed');
+    const { handoff } = await approvedClaimHandoff();
+    const recorded = await employeePayoutsAs(h.U.accountant, 'accountant').record(
+      bodyFor([handoff.id], {
+        bankReference: 'TRX-I9',
+        proofDocumentIds: [await proofForEmployee(h.E.employee)],
+      }),
+      randomUUID(),
+    );
+    const confirmed = await employeePayoutServicesAs(h.U.finance, 'finance').payouts.confirmCommand(
+      recorded.id,
+      { expectedVersion: 1 },
+      randomUUID(),
+    );
+    expect(confirmed.status).toBe('confirmed');
+    const [employeeLine] = await h.read((tx) =>
+      tx
+        .select({ id: payoutLines.id })
+        .from(payoutLines)
+        .where(eq(payoutLines.payoutId, recorded.id)),
+    );
+    if (!employeeLine) throw new Error('Expected the employee payout line.');
+
+    const payoutEvents = await h.audit.list(h.scope, { entityType: 'payouts', limit: 500 });
+    const lineEvents = await h.audit.list(h.scope, { entityType: 'payout_lines', limit: 500 });
+    const auditOnly = principalWithGrants(h.U.management, 'management', [['audit.read', 'all']]);
+    const peopleReader = principalWithGrants(h.U.management, 'management', [
+      ['audit.read', 'all'],
+      ['expense.read', 'all'],
+    ]);
+    const visiblePayouts = peopleEventsVisibleTo(auditOnly, payoutEvents);
+    const visibleLines = peopleEventsVisibleTo(auditOnly, lineEvents);
+
+    expect(visiblePayouts.some((event) => event.entityId === vendor.payoutId)).toBe(true);
+    expect(visiblePayouts.some((event) => event.entityId === recorded.id)).toBe(false);
+    expect(visibleLines.some((event) => event.entityId === vendor.lineId)).toBe(true);
+    expect(visibleLines.some((event) => event.entityId === employeeLine.id)).toBe(false);
+    expect(peopleEventsVisibleTo(peopleReader, payoutEvents)).toEqual(payoutEvents);
+    expect(peopleEventsVisibleTo(peopleReader, lineEvents)).toEqual(lineEvents);
   });
 });
