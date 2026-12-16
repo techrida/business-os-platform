@@ -5,3 +5,7 @@ export * from './calendar/working-days.js';
 export * from './leave/accrual.js';
 export * from './attendance/types.js';
 export * from './attendance/calc.js';
+export * from './register/types.js';
+export * from './register/build.js';
+export * from './register/digest.js';
+export * from './register/adjustment.js';
