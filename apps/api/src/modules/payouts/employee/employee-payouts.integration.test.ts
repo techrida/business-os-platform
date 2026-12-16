@@ -8,12 +8,14 @@ import {
   createParty,
   documentVersions,
   documents,
+  employees,
   expensePaymentHandoffs,
   paymentRequests,
   payoutLines,
   payoutProofs,
   postingEvents,
   payouts,
+  scoped,
   vendorAccounts,
   vendorBankAccounts,
   vendors,
@@ -30,6 +32,7 @@ import type { Principal } from '../../../platform/authz/principal';
 import { FieldKeyring } from '../../../platform/config/config';
 import { FieldCipher } from '../../../platform/crypto/field-cipher';
 import type { Db } from '../../../platform/db/db.module';
+import { systemActor, withTx } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { EventsService } from '../../../platform/events/events.service';
 import { NotifyService } from '../../../platform/notify/notify.service';
@@ -38,6 +41,7 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { EmployeeBankAccountsService } from '../../employees/employee-bank-accounts.service';
 import { buildServices, fakeCaller, HR_GRANTS } from '../../employees/structure/test/harness';
+import { BankTieOut } from '../../bank/bank-tie-out';
 import {
   claimHandoffs,
   httpErrorOf,
@@ -45,9 +49,11 @@ import {
   type ExpenseApprovalHarness,
 } from '../../expenses/test/approval-harness';
 import { LedgerService } from '../../ledger/ledger.service';
+import { createLoaderHarness, type LoaderHarness, type World } from '../../gl/loaders/test/harness';
 import { PayoutReadService } from '../payout-read.service';
 import { PayoutsService } from '../payouts.service';
 import { EmployeePayeeHandler } from './employee-payee.handler';
+import { employeePostingEvent } from './employee-payout.rules';
 import { EmployeePayoutsService } from './employee-payouts.service';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
@@ -889,5 +895,115 @@ describe('EmployeePayoutsService proofs', () => {
         tx.select().from(payoutProofs).where(eq(payoutProofs.documentId, freshProofDocumentId)),
       ),
     ).toMatchObject([{ payoutId: second.id, documentId: freshProofDocumentId }]);
+  });
+});
+
+let bankTieOutHarness: LoaderHarness;
+let bankTieOutWorld: World;
+
+describe('bank tie-out', () => {
+  beforeAll(async () => {
+    bankTieOutHarness = await createLoaderHarness(drizzle);
+    bankTieOutWorld = await bankTieOutHarness.newWorld();
+    await bankTieOutHarness.seedBooks(bankTieOutWorld);
+    bankTieOutHarness.tieOutRegistry.register(new BankTieOut().check());
+  }, 180_000);
+
+  afterAll(async () => {
+    await bankTieOutHarness?.stop();
+  }, 180_000);
+
+  it('I11 T9 counts a confirmed employee payment once', async () => {
+    const employeeId = randomUUID();
+    const handoffId = randomUUID();
+    const payoutId = randomUUID();
+    const paidOn = '2026-12-16';
+
+    const eventId = await withTx(
+      bankTieOutHarness.db,
+      bankTieOutWorld.scope,
+      systemActor('f16-bank-tie-out-test'),
+      async (tx) => {
+        await tx.insert(employees).values({
+          ...bankTieOutWorld.scope,
+          id: employeeId,
+          employeeNo: `F16-${employeeId.slice(0, 8)}`,
+          legalName: 'T9 Test Employee',
+          status: 'active',
+        });
+        await tx.insert(expensePaymentHandoffs).values({
+          ...bankTieOutWorld.scope,
+          id: handoffId,
+          kind: 'expense_reimbursement',
+          sourceType: 'expense_claim',
+          sourceId: randomUUID(),
+          employeeId,
+          direction: 'pay_employee',
+          amountNpr: '1500.00',
+          status: 'done',
+          financeRefId: payoutId,
+          doneAt: new Date(),
+        });
+        await tx.insert(payouts).values({
+          ...bankTieOutWorld.scope,
+          id: payoutId,
+          payeeKind: 'employee',
+          employeeId,
+          paymentRequestId: null,
+          direction: 'pay',
+          method: 'bank_transfer',
+          fromBankAccountId: bankTieOutWorld.bankAccountId,
+          fromCashAccountId: null,
+          payeeBankLast4: '4321',
+          currency: 'NPR',
+          amount: '1500.00',
+          paidOn,
+          bankReference: 'T9-F16',
+          status: 'recorded',
+          recordedBy: bankTieOutWorld.user.id,
+        });
+        await tx.insert(payoutLines).values({
+          ...bankTieOutWorld.scope,
+          payoutId,
+          lineNo: 1,
+          sourceKind: 'people_handoff',
+          handoffId,
+          amount: '1500.00',
+        });
+        const [payout] = await tx
+          .update(payouts)
+          .set({
+            number: 'PV-F16-T9',
+            seq: 1,
+            fiscalYear: '2083/84',
+            status: 'confirmed',
+            confirmedBy: bankTieOutWorld.verifierUserId,
+            confirmedAt: new Date(),
+            fxRate: '1',
+            amountNpr: '1500.00',
+          })
+          .where(scoped(bankTieOutWorld.scope).where(payouts, eq(payouts.id, payoutId)))
+          .returning();
+        const result = await bankTieOutHarness.ledger.recordPosting(
+          tx,
+          bankTieOutWorld.scope,
+          bankTieOutWorld.user,
+          employeePostingEvent(payout!, [
+            { amount: '1500.00', kind: 'expense_reimbursement', sourceNumber: 'EC-F16-T9' },
+          ]),
+        );
+        return result.event.id;
+      },
+    );
+
+    const posted = await bankTieOutHarness.postAll(bankTieOutWorld);
+    expect(posted[eventId]).toBe('posted');
+
+    const tieOut = (await bankTieOutHarness.tieOuts(bankTieOutWorld, paidOn)).find(
+      (row) => row.key === 'T9',
+    );
+    expect(tieOut?.left).toBe('-1500.00');
+    expect(tieOut?.right).toBe('-1500.00');
+    expect(tieOut?.difference).toBe('0.00');
   });
 });
