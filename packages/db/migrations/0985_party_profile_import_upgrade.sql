@@ -1,10 +1,11 @@
--- 0985_party_profile_import_upgrade: optional customer address, optional draft vendor PAN, company website and
+-- 0985_party_profile_import_upgrade: optional customer address, optional draft vendor PAN/VAT, company website and
 -- multiple emails per contact (business-card party/import upgrade).
 --
 --   * customers.address_line / address_city become nullable and are held together by customers_address_check, as
 --     vendors already do. country stays NOT NULL DEFAULT 'NP'.
 --   * vendors.pan stays NULL only while the vendor is a draft; a domestic vendor needs nine digits whenever it has
---     a PAN, and a PAN once its status leaves draft. A foreign vendor keeps its loose tax id.
+--     a PAN/VAT number, and one once its status leaves draft. A foreign vendor keeps its loose tax id. The import's
+--     pan_vat_no column is the shared PAN/VAT number for every party type, not a vendor-only field.
 --   * customers.website and vendors.website are nullable text.
 --   * customer_contact_emails and vendor_contact_emails mirror the contact phone tables: one row per email, at most
 --     one primary, unique per contact. The contact's existing email_norm is copied in as its primary email; the

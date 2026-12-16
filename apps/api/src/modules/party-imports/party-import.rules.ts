@@ -317,7 +317,8 @@ export function checkLine(cells: Record<string, string>): CheckedLine {
     out.industry = text('industry', 100, false);
   }
 
-  // PAN/VAT: one shared column; Nepal rows need nine digits when present, foreign rows keep the loose shape.
+  // pan_vat_no is the single shared tax-number column for every party type: a Nepal row's PAN/VAT is nine digits
+  // when present; a foreign party keeps the loose tax-id shape. It is never treated as vendor-only.
   const rawPan = get('pan_vat_no');
   if (rawPan === '') {
     out.pan_vat_no = '';
@@ -329,12 +330,7 @@ export function checkLine(cells: Record<string, string>): CheckedLine {
     const pan = normalizePan(rawPan);
     if (countryValid && country === 'NP' && pan.length !== 9)
       issues.push(
-        issue(
-          'pan_vat_no',
-          partyType === 'vendor'
-            ? 'a PAN for a vendor in Nepal must be exactly 9 digits'
-            : 'a PAN for a customer in Nepal must be exactly 9 digits',
-        ),
+        issue('pan_vat_no', 'a PAN/VAT number for a party in Nepal must be exactly 9 digits'),
       );
     else out.pan_vat_no = pan;
   }

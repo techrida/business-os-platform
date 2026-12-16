@@ -65,6 +65,8 @@ it('shows the one master schema, both template links, the upload form and recent
     'All columns: party_type, legal_name, website, pan_vat_no, industry, kind, vat_registered, address_line, address_city, country, default_currency, contact_name, contact_title, contact_emails, contact_phones, contact_phone_labels, contact_country, contact_is_primary',
   );
   expect(html).toContain('party_type (customer or vendor) and legal_name');
+  expect(html).toContain('pan_vat_no is the single shared PAN/VAT column for every party type');
+  expect(html).not.toContain('optional for customers and draft vendors');
   expect(html).toContain('industry is customer-only');
   expect(html).toContain('kind and vat_registered for vendors only');
   expect(html).toContain('people.csv');

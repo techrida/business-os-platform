@@ -253,7 +253,7 @@ export function checkPartyImportPlace(
   return { issues, values };
 }
 
-/** The PAN rule shared by both party types: a Nepal row's PAN/VAT is 9 digits when present; foreign rows are loose. */
+/** The shared PAN/VAT rule for any party type: a Nepal row's number is 9 digits when present; foreign rows are loose. */
 export function partyImportPanProblem(country: string, pan: string): string | null {
   return nepalPanProblem(country, pan);
 }

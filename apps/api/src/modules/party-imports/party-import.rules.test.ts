@@ -220,13 +220,13 @@ describe('checkLine (master schema)', () => {
     ).toEqual(['country']);
   });
 
-  it('validates the shared PAN column for both types: Nepal 9 digits, foreign loose', () => {
+  it('validates the shared PAN/VAT column for every party type: Nepal 9 digits, foreign loose, same wording', () => {
     for (const party_type of ['customer', 'vendor'] as const) {
-      expect(
-        checkLine(masterRow({ party_type, pan_vat_no: '12345', country: 'NP' })).issues.map(
-          (i) => i.column,
-        ),
-      ).toEqual(['pan_vat_no']);
+      const short = checkLine(masterRow({ party_type, pan_vat_no: '12345', country: 'NP' }));
+      expect(short.issues.map((i) => i.column)).toEqual(['pan_vat_no']);
+      expect(short.issues[0]!.message).toBe(
+        'a PAN/VAT number for a party in Nepal must be exactly 9 digits',
+      );
       expect(
         checkLine(masterRow({ party_type, pan_vat_no: '123456789', country: 'NP' })).issues,
       ).toEqual([]);
