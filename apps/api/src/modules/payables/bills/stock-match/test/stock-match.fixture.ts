@@ -64,8 +64,10 @@ import { StockLedgerService } from '../../../../inventory/stock/stock-ledger.ser
 import { StockReceivingAdapter } from '../../../../inventory/stock/receiving.adapter';
 import { LedgerService } from '../../../../ledger/ledger.service';
 import { ReceiptsService } from '../../../../procurement/receipts/receipts.service';
-import { VendorBillSubject } from '../../vendor-bill.subject';
+import { MatchExceptionSubject, VendorBillSubject } from '../../vendor-bill.subject';
 import {
+  MATCH_EXCEPTION_DOCUMENT_TYPE,
+  MATCH_EXCEPTION_WORKFLOW_SPEC,
   VENDOR_BILL_DOCUMENT_TYPE,
   VENDOR_BILL_WORKFLOW_SPEC,
 } from '../../vendor-bill.rules';
@@ -141,6 +143,8 @@ export interface S27World {
   ): Promise<{ billId: string; requestId: string | null; status: string }>;
   approveBillRequest(requestId: string): Promise<void>;
   bill(input: BillInput): Promise<string>;
+  approveException(billId: string): Promise<void>;
+  submitBill(billId: string): Promise<string>;
   voidBill(billId: string, reason?: string): Promise<unknown>;
   getBill(billId: string): Promise<unknown>;
   sell(item: string, quantity: string, on: string): Promise<void>;
@@ -272,6 +276,7 @@ export async function createS27Fixture(): Promise<S27Fixture> {
   const creditNotes = new VendorCreditNotesService(ledger);
   const subject = new VendorBillSubject(audit, () => NOW, ledger, creditNotes, stockMatch);
   approvals.registerSubject(subject);
+  approvals.registerSubject(new MatchExceptionSubject(audit));
   const bills = new VendorBillsService(
     db,
     approvals,
@@ -652,6 +657,28 @@ export async function createS27Fixture(): Promise<S27Fixture> {
       await world.approveBillRequest(created.requestId);
       return created.billId;
     };
+    world.approveException = async (billId) => {
+      setActive('acct', 'accountant');
+      const exception = await bills.requestException(
+        billId,
+        { reason: 'S27 test over-bill' },
+        randomUUID(),
+      );
+      const reqId = exception.approvalRequestId;
+      if (reqId === null) throw new Error('match exception returned no request');
+      setActive('fin', 'finance');
+      await approvals.act(
+        reqId,
+        { action: 'approve', expectedVersion: await versionOf(reqId) },
+        randomUUID(),
+      );
+    };
+    world.submitBill = async (billId) => {
+      setActive('acct', 'accountant');
+      const submitted = await bills.submit(billId, randomUUID());
+      if (submitted.approvalRequestId === null) throw new Error('submit returned no request');
+      return submitted.approvalRequestId;
+    };
     world.voidBill = async (billId, reason = 'S27 test void') => {
       setActive('acct', 'accountant');
       return bills.void(billId, { reason }, randomUUID());
@@ -782,6 +809,12 @@ export async function createS27Fixture(): Promise<S27Fixture> {
       spec: VENDOR_BILL_WORKFLOW_SPEC,
     });
     await publisher.publish(VENDOR_BILL_DOCUMENT_TYPE, 1, SKIP_LIVE_PUBLISHER_CHECK);
+    await admin.createWorkflow({
+      key: MATCH_EXCEPTION_DOCUMENT_TYPE,
+      name: 'Match exception',
+      spec: MATCH_EXCEPTION_WORKFLOW_SPEC,
+    });
+    await publisher.publish(MATCH_EXCEPTION_DOCUMENT_TYPE, 1, SKIP_LIVE_PUBLISHER_CHECK);
     return world;
   };
 

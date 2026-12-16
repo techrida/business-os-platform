@@ -282,4 +282,57 @@ describe('stock match integration', () => {
     const bill = (await w.getBill(billId)) as { status: string };
     expect(bill.status).toBe('approved');
   });
+
+  it('I6 a replayed approval and a second bill clear nothing twice', async () => {
+    const w = await f.newWorld();
+    await w.startValuation('2026-11-01');
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '10',
+      unitPrice: '100.00',
+      receivedAt: '2026-11-02',
+    });
+    await w.sell(w.items.CAB, '4', '2026-11-03');
+    const billId = await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-11-04',
+      lines: [
+        { poLineId: r.poLineId, quantity: '10', unitPrice: '110.00', accountId: null },
+      ],
+    });
+    await w.run((tx) => f.subject.onDecided(tx, billId, 'approved'));
+    const revaluations = await w.rows<{ id: string }>(
+      sql`SELECT id FROM app.stock_movements
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND source_type = 'vendor_bill' AND source_id = ${billId}
+             AND movement_type = 'revaluation'`,
+    );
+    expect(revaluations).toHaveLength(1);
+    const events = await w.rows<{ id: string }>(
+      sql`SELECT id FROM app.posting_events
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND source_type = 'vendor_bill' AND source_id = ${billId}
+             AND event = 'supply.bill_variance.posted'`,
+    );
+    expect(events).toHaveLength(1);
+
+    const second = await w.createBill(
+      {
+        poId: r.poId,
+        invoiceDate: '2026-11-05',
+        lines: [
+          { poLineId: r.poLineId, quantity: '2', unitPrice: '100.00', accountId: null },
+        ],
+      },
+      { submit: false },
+    );
+    expect(second.status).toBe('variance');
+    await w.approveException(second.billId);
+    const reqId = await w.submitBill(second.billId);
+    await w.approveBillRequest(reqId);
+    const line = await w.lineOf(second.billId);
+    expect(line.grniClearedNpr).toBe('0.00');
+    expect(line.varianceToStockNpr).toBe('200.00');
+    expect(line.varianceToPpvNpr).toBe('0.00');
+  });
 });
