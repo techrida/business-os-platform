@@ -2,9 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import {
   createPerformanceTemplate,
+  inviteProjectManager,
+  listPerformanceReviews,
   movePerformanceCycle,
   publishPerformanceTemplateVersion,
   putCycleParticipants,
+  saveReviewPart,
+  submitReviewPart,
 } from './api-performance';
 import { __resetEnvForTests } from './env';
 import type { Session } from './session';
@@ -182,4 +186,88 @@ it('F1 calls the routes with the right method, path and body', async () => {
     body: '{"expectedVersion":4}',
   });
   expect(moved.status).toBe('manager_review');
+});
+
+const REVIEW = '00000000-0000-4000-8000-0000000000d1';
+const EMPLOYEE = {
+  id: '00000000-0000-4000-8000-0000000000e1',
+  employeeNo: 'EMP-1',
+  displayName: 'Anita Break',
+  userId: USER,
+};
+
+const listItem = {
+  id: REVIEW,
+  cycleId: CYCLE,
+  cycleName: 'Annual review 2026',
+  employee: EMPLOYEE,
+  manager: null,
+  status: 'not_started',
+  dueOn: null,
+  myTurn: true,
+};
+
+const reviewDto = {
+  id: REVIEW,
+  cycleId: CYCLE,
+  cycleName: 'Annual review 2026',
+  cycleStatus: 'self_review',
+  employee: EMPLOYEE,
+  manager: null,
+  status: 'not_started',
+  spec: SPEC,
+  parts: [],
+  goals: [],
+  attachmentDocumentIds: [],
+  releasedAt: null,
+  acknowledgedAt: null,
+  acknowledgementComment: null,
+  employeeDisagrees: false,
+  finalisedAt: null,
+  contentSha256: null,
+  version: 1,
+};
+
+it('F1 calls the review routes with the right method, path and body', async () => {
+  fetchMock.mockResolvedValueOnce(json([listItem]));
+  fetchMock.mockResolvedValueOnce(json(reviewDto));
+  fetchMock.mockResolvedValueOnce(json({ ...reviewDto, version: 3 }));
+  fetchMock.mockResolvedValueOnce(json(reviewDto));
+
+  const listed = await listPerformanceReviews(session, {
+    view: 'team',
+    status: ['not_started', 'self_submitted'],
+  });
+  await saveReviewPart(session, 'r1', 'self', {
+    answers: { q1: { rating: 4, text: null } },
+  });
+  await submitReviewPart(session, 'r1', 'manager', { expectedVersion: 2 });
+  await inviteProjectManager(session, 'r1', { projectId: 'p1' });
+
+  expect(listed.items).toHaveLength(1);
+  expect(listed.total).toBe(1);
+  expect(call(0)).toEqual({
+    path: '/v1/performance/reviews',
+    method: 'GET',
+    body: undefined,
+  });
+  const [url] = fetchMock.mock.calls[0] ?? [];
+  const href = url instanceof Request ? url.url : url instanceof URL ? url.href : (url ?? '');
+  expect(new URL(href).search).toBe('?view=team&status=not_started&status=self_submitted');
+  expect(new URL(href).pathname).toBe('/v1/performance/reviews');
+  expect(call(1)).toEqual({
+    path: '/v1/performance/reviews/r1/parts/self',
+    method: 'PUT',
+    body: JSON.stringify({ answers: { q1: { rating: 4, text: null } } }),
+  });
+  expect(call(2)).toEqual({
+    path: '/v1/performance/reviews/r1/parts/manager/submit',
+    method: 'POST',
+    body: '{"expectedVersion":2}',
+  });
+  expect(call(3)).toEqual({
+    path: '/v1/performance/reviews/r1/invite-pm',
+    method: 'POST',
+    body: '{"projectId":"p1"}',
+  });
 });
