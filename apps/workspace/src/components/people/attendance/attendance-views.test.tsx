@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { AttendanceDayDto } from '@bos/contracts';
+import type { AttendanceDayDetailDto, AttendanceDayDto } from '@bos/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mountForm } from '@/test/form-interactions';
@@ -15,6 +15,7 @@ import { monthChoice, registerGrid } from './attendance-views';
 import { MyAttendanceMonth } from './my-attendance-month';
 import { TeamAttendanceTable } from './team-attendance-table';
 import { AttendanceRegister } from './attendance-register';
+import { DayDetail } from './day-detail';
 
 const E1 = '11111111-1111-4111-8111-111111111111';
 const E2 = '22222222-2222-4222-8222-222222222222';
@@ -48,6 +49,58 @@ function dayDto(overrides: Partial<AttendanceDayDto> = {}): AttendanceDayDto {
     updatedAt: '2026-12-07T12:00:00.000Z',
     employee: rowEmployee,
     locked: false,
+    ...overrides,
+  };
+}
+
+function detailDto(overrides: Partial<AttendanceDayDetailDto> = {}): AttendanceDayDetailDto {
+  const day = dayDto();
+  return {
+    ...day,
+    sources: [
+      {
+        kind: 'device_punch',
+        id: '55555555-5555-4555-8555-555555555555',
+        at: '2026-12-07T03:00:00.000Z',
+        direction: 'in',
+        label: 'Device punch',
+      },
+      {
+        kind: 'web_checkin',
+        id: '66666666-6666-4666-8666-666666666666',
+        at: '2026-12-07T03:20:00.000Z',
+        direction: 'in',
+        label: 'Web check-in',
+      },
+    ],
+    checkins: [
+      {
+        id: '77777777-7777-4777-8777-777777777777',
+        employeeId: E1,
+        direction: 'in',
+        serverTime: '2026-12-07T03:20:00.000Z',
+        workDate: '2026-12-07',
+        workMode: 'office',
+        locationStatus: 'captured',
+        photoStatus: 'not_collected',
+        note: null,
+      },
+    ],
+    rawPunches: [
+      {
+        id: '88888888-8888-4888-8888-888888888888',
+        punchedAt: '2026-12-07T03:00:00.000Z',
+        deviceName: 'Front door',
+        punchType: 'in',
+      },
+    ],
+    corrections: [
+      {
+        id: '99999999-9999-4999-8999-999999999999',
+        number: 'ATC-2083-0001',
+        status: 'approved',
+      },
+    ],
     ...overrides,
   };
 }
@@ -141,6 +194,38 @@ describe('attendance view components', () => {
       expect(view.container.textContent).toContain('P Present');
       expect(view.container.textContent).toContain('HD Half day');
       await view.unmount();
+    });
+  });
+
+  describe('G5 the day page shows punches, check-ins, raw punches and corrections', () => {
+    it('renders the source details and only shows coordinates supplied by the API', async () => {
+      const day = detailDto();
+      const view = await mountForm(<DayDetail day={day} />);
+      expect(view.container.querySelector('ol[aria-label="Punches of this day"]')?.children.length).toBe(2);
+      const locationCell = [...view.container.querySelectorAll('td')].find((cell) =>
+        cell.textContent?.startsWith('Location captured'),
+      );
+      expect(locationCell?.textContent).toBe('Location captured');
+      expect(view.container.textContent).toContain('Front door');
+      expect(view.container.querySelector('a[href="/attendance/corrections/99999999-9999-4999-8999-999999999999"]')?.textContent)
+        .toBe('ATC-2083-0001 (approved)');
+      expect(view.container.querySelectorAll('img')).toHaveLength(0);
+      await view.unmount();
+
+      const withCoordinates = detailDto();
+      delete withCoordinates.rawPunches;
+      withCoordinates.checkins = withCoordinates.checkins.map((checkin) => ({
+        ...checkin,
+        latitude: 27.7,
+        longitude: 85.3,
+      }));
+      const second = await mountForm(<DayDetail day={withCoordinates} />);
+      const coordinateCell = [...second.container.querySelectorAll('td')].find((cell) =>
+        cell.textContent?.startsWith('Location captured'),
+      );
+      expect(coordinateCell?.textContent).toBe('Location captured (27.70000, 85.30000)');
+      expect(second.container.textContent).not.toContain('Device punches');
+      await second.unmount();
     });
   });
 });
