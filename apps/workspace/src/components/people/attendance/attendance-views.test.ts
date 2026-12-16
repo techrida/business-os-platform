@@ -177,7 +177,7 @@ describe('Attendance view helpers', () => {
       at: `${today}T00:00:00+05:45`,
       actor: null,
       title: 'Leave approved',
-      href: `/leave/requests/${leaveId}`,
+      href: `/leave/${leaveId}`,
     });
   });
 });
