@@ -1,0 +1,48 @@
+import type { ReviewAnswers } from '@bos/contracts';
+
+export interface ReviewHashInput {
+  review: {
+    id: string;
+    cycleId: string;
+    employeeId: string;
+    managerEmployeeId: string | null;
+    managerRating: string | null;
+    finalRating: string | null;
+    moderationNote: string | null;
+    moderatedAt: string | null;
+    releasedAt: string | null;
+    acknowledgedAt: string | null;
+    acknowledgementComment: string | null;
+    employeeDisagrees: boolean;
+    finaliseReason: string | null;
+  };
+  parts: {
+    id: string;
+    partKind: 'self' | 'manager' | 'pm_feedback' | 'addendum';
+    authorEmployeeId: string;
+    projectId: string | null;
+    answers: ReviewAnswers | null;
+    submittedAt: string | null;
+  }[];
+  goals: {
+    id: string;
+    title: string;
+    measure: string | null;
+    target: string | null;
+    weight: string | null;
+    status: 'proposed' | 'agreed' | 'dropped';
+    selfScore: string | null;
+    managerScore: string | null;
+    sortOrder: number;
+  }[];
+}
+
+/** The input with parts and goals sorted by id (ascending, plain string order). Pure; does not change the input. */
+export function normaliseReviewHashInput(input: ReviewHashInput): ReviewHashInput {
+  throw new Error('not implemented');
+}
+
+/** SHA-256, lower-case hex (64 characters), of canonicalJson(normaliseReviewHashInput(input)). */
+export function reviewContentSha256(input: ReviewHashInput): string {
+  throw new Error('not implemented');
+}
