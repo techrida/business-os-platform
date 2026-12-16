@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { BadRequestException } from '@nestjs/common';
 import type { InventoryReportName, ReportColumn, SupplyReportColumn } from '@bos/contracts';
 
 export const INVENTORY_EXPORT_MAX_ROWS = 10_000;
@@ -187,55 +188,111 @@ export const INVENTORY_REPORTS: readonly InventoryReportMeta[] = [
   },
 ];
 
-export function reportMeta(_name: InventoryReportName): InventoryReportMeta {
-  throw new Error('not implemented');
+export function reportMeta(name: InventoryReportName): InventoryReportMeta {
+  const meta = INVENTORY_REPORTS.find((entry) => entry.name === name);
+  if (!meta) throw new Error(`Unknown inventory report: ${name}`);
+  return meta;
 }
 
 export function visibleColumns(
-  _meta: InventoryReportMeta,
-  _showCost: boolean,
+  meta: InventoryReportMeta,
+  showCost: boolean,
 ): SupplyReportColumn[] {
-  throw new Error('not implemented');
+  return meta.columns
+    .filter((column) => showCost || !column.cost)
+    .map(({ key, label, kind }) => ({ key, label, kind }));
 }
 
 export function onlyVisible(
-  _rows: readonly ReportRow[],
-  _columns: readonly SupplyReportColumn[],
+  rows: readonly ReportRow[],
+  columns: readonly SupplyReportColumn[],
 ): ReportRow[] {
-  throw new Error('not implemented');
+  const keys = columns.flatMap((column) =>
+    column.kind === 'link' ? [column.key, `${column.key}Href`] : [column.key],
+  );
+  return rows.map((row) =>
+    Object.fromEntries(keys.map((key) => [key, row[key] ?? null])),
+  );
 }
 
-export function statusText(_status: string): string {
-  throw new Error('not implemented');
+/** `partially_received` -> `Partially received`. */
+export function statusText(status: string): string {
+  return status === '' ? '' : status.charAt(0).toUpperCase() + status.slice(1).replaceAll('_', ' ');
 }
 
-export function money2(_value: Decimal.Value): string {
-  throw new Error('not implemented');
+/** 2 places, half up. */
+export function money2(value: Decimal.Value): string {
+  return new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
 }
 
-export function percent1(_part: Decimal.Value, _whole: Decimal.Value): string | null {
-  throw new Error('not implemented');
+/** (part / whole) x 100 to 1 place, half up; null when whole is 0. */
+export function percent1(part: Decimal.Value, whole: Decimal.Value): string | null {
+  const denominator = new Decimal(whole);
+  if (denominator.isZero()) return null;
+  return new Decimal(part)
+    .div(denominator)
+    .times(100)
+    .toDecimalPlaces(1, Decimal.ROUND_HALF_UP)
+    .toFixed(1);
 }
 
-export function quantityText(_value: Decimal.Value): string {
-  throw new Error('not implemented');
+/** At most four decimal places, without trailing zeros. */
+export function quantityText(value: Decimal.Value): string {
+  return new Decimal(value).toDecimalPlaces(4).toString();
 }
 
-export function toReportColumns(_columns: readonly SupplyReportColumn[]): ReportColumn[] {
-  throw new Error('not implemented');
+/** Supply column kinds as Commercial's: quantity -> number, link -> text. */
+export function toReportColumns(columns: readonly SupplyReportColumn[]): ReportColumn[] {
+  return columns.map((column) => ({
+    key: column.key,
+    label: column.label,
+    kind: column.kind === 'quantity' ? 'number' : column.kind === 'link' ? 'text' : column.kind,
+  }));
+}
+
+const BOM = String.fromCodePoint(0xfeff);
+
+/** A CSV value a spreadsheet would run as a formula gets a leading apostrophe. */
+function csvCell(value: string | null | undefined): string {
+  let text = value ?? '';
+  if (/^[\t\r]/.test(text) || (!/^-?\d+(?:\.\d+)?$/.test(text) && /^\s*[=+@-]/.test(text)))
+    text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
 }
 
 export function reportCsv(
-  _columns: readonly SupplyReportColumn[],
-  _rows: readonly ReportRow[],
+  columns: readonly SupplyReportColumn[],
+  rows: readonly ReportRow[],
 ): string {
-  throw new Error('not implemented');
+  const lines = [
+    columns.map((column) => column.label),
+    ...rows.map((row) => columns.map((column) => row[column.key] ?? '')),
+  ];
+  return `${BOM}${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
-export function assertExportSize(_total: number, _max?: number): void {
-  throw new Error('not implemented');
+/** Throws 400 bad_request when an export would hold more than `max` rows. */
+export function assertExportSize(total: number, max = INVENTORY_EXPORT_MAX_ROWS): void {
+  if (total <= max) return;
+  throw new BadRequestException({
+    code: 'bad_request',
+    message: 'This export has more than 10,000 rows. Narrow the dates or filters and try again.',
+  });
 }
 
-export function allocateValue(_valueNpr: string, _quantities: readonly string[]): string[] {
-  throw new Error('not implemented');
+export function allocateValue(valueNpr: string, quantities: readonly string[]): string[] {
+  if (quantities.length === 0) return [];
+
+  const value = new Decimal(valueNpr);
+  const total = quantities.reduce((sum, quantity) => sum.plus(quantity), new Decimal(0));
+  let allocated = new Decimal(0);
+
+  return quantities.map((quantity, index) => {
+    if (index === quantities.length - 1) return money2(value.minus(allocated));
+    if (total.isZero()) return '0.00';
+
+    const share = new Decimal(money2(value.mul(quantity).div(total)));
+    allocated = allocated.plus(share);
+    return share.toFixed(2);
+  });
 }
