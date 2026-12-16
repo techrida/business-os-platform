@@ -675,10 +675,89 @@ export class VendorReturnsService {
   }
 
   settle(id: string, body: SettleVendorReturnBody, key: string): Promise<StockReturnView> {
-    void id;
-    void body;
-    void key;
-    throw new Error('not implemented');
+    return this.command(
+      'inventory.return.settle',
+      key,
+      id,
+      body,
+      200,
+      async (tx, scope, actor) => {
+        const s = scoped(scope);
+        const row = await this.lockReturn(tx, scope, id, body.expectedVersion);
+        if (row.kind !== 'vendor' || row.status !== 'dispatched') {
+          throw invalidTransition('This return cannot be settled now.');
+        }
+
+        if (body.creditDocumentId !== undefined) {
+          const [credit] = await tx
+            .select({
+              id: vendorBills.id,
+              kind: vendorBills.kind,
+              vendorId: vendorBills.vendorId,
+              status: vendorBills.status,
+            })
+            .from(vendorBills)
+            .where(s.where(vendorBills, eq(vendorBills.id, body.creditDocumentId)));
+          if (!credit) throw notFound('Credit note');
+          if (
+            credit.kind !== 'vendor_credit_note' ||
+            credit.vendorId !== row.partyId ||
+            ['voided', 'rejected', 'discarded'].includes(credit.status)
+          ) {
+            throw badRequest(
+              'Choose a credit note of this vendor that is not voided, rejected or discarded.',
+            );
+          }
+        }
+
+        if (body.replacementReceiptId !== undefined) {
+          const [replacement] = await tx
+            .select({
+              id: receipts.id,
+              purchaseOrderId: receipts.purchaseOrderId,
+              kind: receipts.kind,
+              status: receipts.status,
+              reversesReceiptId: receipts.reversesReceiptId,
+              receivedAt: receipts.receivedAt,
+            })
+            .from(receipts)
+            .where(s.where(receipts, eq(receipts.id, body.replacementReceiptId)));
+          if (!replacement) throw notFound('Replacement receipt');
+          if (
+            replacement.purchaseOrderId !== row.purchaseOrderId ||
+            replacement.kind !== 'goods' ||
+            replacement.status !== 'confirmed' ||
+            replacement.reversesReceiptId !== null ||
+            row.dispatchedOn === null ||
+            replacement.receivedAt < row.dispatchedOn
+          ) {
+            throw badRequest(
+              'Choose a confirmed goods receipt of this order received on or after the dispatch date.',
+            );
+          }
+        }
+
+        const now = this.clock();
+        await this.bump(tx, scope, id, {
+          status: 'settled',
+          settledAt: now,
+          settledBy: actor.id,
+          creditDocumentId: body.creditDocumentId ?? null,
+          replacementReceiptId: body.replacementReceiptId ?? null,
+        });
+        await this.audit.record(tx, {
+          action: 'inventory.return.settled',
+          entityType: STOCK_RETURN_AUDIT_ENTITY,
+          entityId: id,
+          after: { status: 'settled' },
+          meta: {
+            creditDocumentId: body.creditDocumentId ?? null,
+            replacementReceiptId: body.replacementReceiptId ?? null,
+          },
+        });
+        return this.read.view(tx, scope, id, this.read.opts());
+      },
+    );
   }
 
   // ------------------------------------------------------------------------------------------- helpers
