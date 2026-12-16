@@ -137,6 +137,14 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         expectedVersion: 1,
         creditDocumentId: '11111111-1111-4111-8111-111111111111',
       },
+      'POST /v1/inventory/returns/:id/dispatch': {
+        expectedVersion: 1,
+        dispatchedOn: '2026-01-01',
+      },
+      'POST /v1/inventory/returns/:id/settle': {
+        expectedVersion: 1,
+        replacementReceiptId: '11111111-1111-4111-8111-111111111111',
+      },
     },
   },
 ];
