@@ -323,4 +323,40 @@ describe('stock counts integration', () => {
       ['Z-7', 'unexpected', null],
     ]);
   });
+
+  it('A7 review with variance needs a clean count sheet', async () => {
+    const draft = await f.service.create(f.createBody(), randomUUID());
+    const started = await f.service.start(
+      draft.id,
+      { expectedVersion: draft.version },
+      randomUUID(),
+    );
+    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+    f.as('counter');
+    await f.service.putLines(
+      started.id,
+      {
+        lines: [
+          { lineId: cab.id, countedQuantity: '8' },
+          { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
+        ],
+      },
+      randomUUID(),
+    );
+    const submitted = await f.service.submit(
+      started.id,
+      { expectedVersion: started.version },
+      randomUUID(),
+    );
+
+    f.as('accountant');
+    const review = (version = submitted.version) =>
+      f.service.review(submitted.id, { expectedVersion: version }, randomUUID());
+    expect(await failure(review())).toMatchObject({ status: 422, code: 'evidence_required' });
+    await f.sheet(submitted.id, 'awaiting_content');
+    expect(await failure(review())).toMatchObject({ status: 422, code: 'evidence_required' });
+    await f.sheet(submitted.id, 'infected');
+    expect(await failure(review())).toMatchObject({ status: 409, code: 'document_infected' });
+  });
 });
