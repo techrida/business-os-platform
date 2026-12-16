@@ -613,7 +613,6 @@ export async function createDispatchedDeliveryFixture(): Promise<ReturnsFixture>
             itemId: items.cab,
             place: main,
             quantity: input.cabQuantity,
-            fromReservation: true,
           },
           ...(phnCount > 0
             ? [
