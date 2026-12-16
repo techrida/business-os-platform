@@ -284,7 +284,7 @@ describe('HTTP latency middleware (real Nest app)', () => {
   async function start(): Promise<{
     app: INestApplication;
     metrics: MetricsService;
-    watch: ServerErrorWatch | undefined;
+    watch: ServerErrorWatch;
   }> {
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -303,16 +303,10 @@ describe('HTTP latency middleware (real Nest app)', () => {
     }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
-    let watch: ServerErrorWatch | undefined;
-    try {
-      watch = moduleRef.get(ServerErrorWatch, { strict: false });
-    } catch {
-      // The observability module provides the watch in the implementation step.
-    }
     return {
       app,
       metrics: moduleRef.get(MetricsService),
-      watch,
+      watch: moduleRef.get(ServerErrorWatch, { strict: false }),
     };
   }
 
@@ -355,7 +349,7 @@ describe('HTTP latency middleware (real Nest app)', () => {
   it('counts a 500 by its route template and records its correlation id', async () => {
     const started = await start();
     expect(started.watch).toBeDefined();
-    const record = vi.spyOn(started.watch as ServerErrorWatch, 'record');
+    const record = vi.spyOn(started.watch, 'record');
     await request(started.app.getHttpServer() as Server)
       .get('/boom/555')
       .expect(500);

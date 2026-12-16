@@ -27,6 +27,9 @@ export type VitalsBatch = z.infer<typeof VitalsBatchSchema>;
 /** Longest path a page error report carries. Same limit as a vitals route. */
 export const PAGE_ERROR_ROUTE_MAX = 200;
 
+/** The digest shape the API accepts: what Next.js puts on a server render error. */
+export const PAGE_ERROR_DIGEST_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+
 /**
  * One crash of a staff page, sent by the error page. Body of `POST /telemetry/errors` (workspace) and
  * `POST /v1/telemetry/errors` (API). It never carries the error message or a stack: only the reference the
@@ -37,10 +40,7 @@ export const PageErrorReportSchema = z
     /** The reference the error page shows; the API writes it into its log line. */
     correlationId: CorrelationIdSchema,
     /** Next.js digest of a server render error; null for an error thrown in the browser. */
-    digest: z
-      .string()
-      .regex(/^[A-Za-z0-9-]{1,64}$/)
-      .nullable(),
+    digest: z.string().regex(PAGE_ERROR_DIGEST_PATTERN).nullable(),
     /** `location.pathname`, never the query string. */
     route: z
       .string()

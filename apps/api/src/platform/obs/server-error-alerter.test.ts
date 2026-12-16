@@ -10,7 +10,13 @@ const actor = { kind: 'system' as const, id: 'system:errors', correlationId: 'co
 function tenantRunner() {
   return {
     forEachTenant: vi.fn(
-      async (_job: string, fn: (scope: typeof scopeA, actor: typeof actor) => Promise<void>) => {
+      async (
+        _job: string,
+        fn: (tenantScope: typeof scopeA, jobActor: typeof actor) => Promise<void>,
+      ): Promise<{
+        tenants: number;
+        failed: readonly { tenantId: string; message: string }[];
+      }> => {
         await fn(scopeA, actor);
         await fn(scopeB, actor);
         return { tenants: 2, failed: [] };
@@ -98,5 +104,34 @@ describe('ServerErrorAlerter', () => {
     await alerter.send({ count: 6, route: '/v1/a', correlationId: 'corr-0001', atMs: 0 });
 
     expect(retryAfter).toHaveBeenCalledWith(60_000);
+  });
+
+  it('a second burst in the same hour sweeps no tenants again', async () => {
+    const watch = new ServerErrorWatch();
+    const tenants = tenantRunner();
+    const alerts = { raise: vi.fn().mockResolvedValue({ sent: true }) };
+    const alerter = new ServerErrorAlerter(watch, tenants as never, alerts as never);
+
+    await alerter.send({ count: 6, route: '/v1/a', correlationId: 'corr-0001', atMs: 3_600_000 });
+    await alerter.send({ count: 7, route: '/v1/a', correlationId: 'corr-0002', atMs: 3_600_200 });
+    await alerter.send({ count: 6, route: '/v1/a', correlationId: 'corr-0003', atMs: 7_200_000 });
+
+    expect(tenants.forEachTenant).toHaveBeenCalledTimes(2);
+  });
+
+  it('a sweep with a failed tenant does not mark the hour as sent', async () => {
+    const watch = new ServerErrorWatch();
+    const tenants = tenantRunner();
+    tenants.forEachTenant.mockResolvedValueOnce({
+      tenants: 2,
+      failed: [{ tenantId: 'tenant-b', message: 'private failure detail' }],
+    });
+    const alerts = { raise: vi.fn().mockResolvedValue({ sent: true }) };
+    const alerter = new ServerErrorAlerter(watch, tenants as never, alerts as never);
+
+    await alerter.send({ count: 6, route: '/v1/a', correlationId: 'corr-0001', atMs: 3_600_000 });
+    await alerter.send({ count: 6, route: '/v1/a', correlationId: 'corr-0002', atMs: 3_600_200 });
+
+    expect(tenants.forEachTenant).toHaveBeenCalledTimes(2);
   });
 });

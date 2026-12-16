@@ -1,4 +1,4 @@
-import type { PageErrorReport } from '@bos/contracts';
+import { PAGE_ERROR_DIGEST_PATTERN, type PageErrorReport } from '@bos/contracts';
 
 /** Where the error page sends its report (the workspace route of `app/telemetry/errors`). */
 export const PAGE_ERROR_ENDPOINT = '/telemetry/errors';
@@ -7,7 +7,7 @@ export const PAGE_ERROR_ENDPOINT = '/telemetry/errors';
 export function digestOf(error: unknown): string | null {
   if (typeof error !== 'object' || error === null || !('digest' in error)) return null;
   const digest = (error as { digest?: unknown }).digest;
-  return typeof digest === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(digest) ? digest : null;
+  return typeof digest === 'string' && PAGE_ERROR_DIGEST_PATTERN.test(digest) ? digest : null;
 }
 
 /** Sends one report. Best effort: never throws, never shows anything. */

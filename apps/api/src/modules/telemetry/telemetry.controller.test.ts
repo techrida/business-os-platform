@@ -134,11 +134,11 @@ describe('TelemetryController.pageError', () => {
     expect(countPageError).toHaveBeenCalledExactlyOnceWith('workspace');
   });
 
-  it('logs only the reference, digest and path', () => {
-    const warn = vi.spyOn(Logger.prototype, 'warn');
+  it('logs only the reference, digest and path at error level so LOG_LEVEL=error keeps it', () => {
+    const error = vi.spyOn(Logger.prototype, 'error');
     controller.pageError('120', good);
 
-    expect(warn).toHaveBeenCalledExactlyOnceWith({
+    expect(error).toHaveBeenCalledExactlyOnceWith({
       msg: 'page error',
       event: 'web.page_error',
       app: 'workspace',
@@ -155,6 +155,18 @@ describe('TelemetryController.pageError', () => {
       controller.pageError(undefined, { ...good, route: '/' + 'a'.repeat(1100) }),
     ).toThrow(PayloadTooLargeException);
     expect(countPageError).not.toHaveBeenCalled();
+  });
+
+  it('refuses received bytes over 1024 even when the header is absent and the parsed body is small', () => {
+    const raw = Buffer.concat([Buffer.from(JSON.stringify(good)), Buffer.alloc(1500, 0x20)]);
+
+    expect(() => controller.pageError(undefined, good, { rawBody: raw } as never)).toThrow(
+      PayloadTooLargeException,
+    );
+    expect(countPageError).not.toHaveBeenCalled();
+
+    const exact = Buffer.from(JSON.stringify(good));
+    expect(() => controller.pageError(undefined, good, { rawBody: exact } as never)).not.toThrow();
   });
 
   it('refuses an invalid report naming fields only', () => {

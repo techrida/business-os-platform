@@ -35,7 +35,7 @@ export class ServerErrorWatch {
 
   record(route: string, correlationId: string | null, nowMs = Date.now()): void {
     this.times.push(nowMs);
-    while (this.times.length > 0 && this.times[0] <= nowMs - ERROR_RATE_WINDOW_MS) {
+    while (this.times.length > 0 && (this.times[0] ?? nowMs) <= nowMs - ERROR_RATE_WINDOW_MS) {
       this.times.shift();
     }
     while (this.times.length > ERROR_WINDOW_MAX) this.times.shift();

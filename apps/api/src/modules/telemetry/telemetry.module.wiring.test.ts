@@ -14,7 +14,7 @@ import { TelemetryModule } from './telemetry.module';
 
 const scope = { tenantId: 'tenant-a', organizationId: 'org-a' };
 const tenants = {
-  forEachTenant: vi.fn(async (_job: string, fn: (scope: typeof scope) => Promise<void>) => {
+  forEachTenant: vi.fn(async (_job: string, fn: (tenantScope: typeof scope) => Promise<void>) => {
     await fn(scope);
     return { tenants: 1, failed: [] };
   }),

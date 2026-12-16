@@ -8,7 +8,10 @@ import {
   Logger,
   PayloadTooLargeException,
   Post,
+  Req,
+  type RawBodyRequest,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { PinoLogger } from 'nestjs-pino';
 
 import { AnyAuthenticated } from '../../platform/authz/decorators';
@@ -45,11 +48,20 @@ interface PageErrorEvent {
 
 function logPageError(fallback: Logger, event: PageErrorEvent): void {
   const root: PinoLogger['logger'] | undefined = PinoLogger.root;
+  // Error level on purpose: LOG_LEVEL=error is a supported deployment setting, and the reference the
+  // person sees must still match a line in the log.
   if (root === undefined) {
-    fallback.warn({ msg: 'page error', ...event });
+    fallback.error({ msg: 'page error', ...event });
     return;
   }
-  root.warn({ context: 'TelemetryController', ...event }, 'page error');
+  root.error({ context: 'TelemetryController', ...event }, 'page error');
+}
+
+/** Bytes actually received when Nest kept the raw body, else the re-serialised parsed body. */
+function receivedBytes(req: RawBodyRequest<Request> | undefined, body: unknown): number {
+  const raw = req?.rawBody;
+  if (raw !== undefined) return raw.byteLength;
+  return Buffer.byteLength(JSON.stringify(body) ?? '', 'utf8');
 }
 
 // Any signed-in user's browser reports its own Web Vitals.
@@ -65,15 +77,15 @@ export class TelemetryController {
   vitals(
     @Headers('content-length') contentLength: string | undefined,
     @Body() body: unknown,
+    @Req() req?: RawBodyRequest<Request>,
   ): void {
     // Two checks on purpose. The header lets us refuse early without trusting the parsed body, but a
-    // client can lie in it (or use chunked encoding, which has none), so the parsed body is measured too.
+    // client can lie in it (or use chunked encoding, which has none), so the received bytes are measured too.
     const declared = contentLength === undefined ? Number.NaN : Number(contentLength);
     if (declared > MAX_VITALS_BODY_BYTES) {
       throw new PayloadTooLargeException('Request body too large');
     }
-    const serialized = JSON.stringify(body) ?? '';
-    if (Buffer.byteLength(serialized, 'utf8') > MAX_VITALS_BODY_BYTES) {
+    if (receivedBytes(req, body) > MAX_VITALS_BODY_BYTES) {
       throw new PayloadTooLargeException('Request body too large');
     }
 
@@ -97,13 +109,13 @@ export class TelemetryController {
   pageError(
     @Headers('content-length') contentLength: string | undefined,
     @Body() body: unknown,
+    @Req() req?: RawBodyRequest<Request>,
   ): void {
     const declared = contentLength === undefined ? Number.NaN : Number(contentLength);
     if (declared > MAX_PAGE_ERROR_BODY_BYTES) {
       throw new PayloadTooLargeException('Request body too large');
     }
-    const serialized = JSON.stringify(body) ?? '';
-    if (Buffer.byteLength(serialized, 'utf8') > MAX_PAGE_ERROR_BODY_BYTES) {
+    if (receivedBytes(req, body) > MAX_PAGE_ERROR_BODY_BYTES) {
       throw new PayloadTooLargeException('Request body too large');
     }
 

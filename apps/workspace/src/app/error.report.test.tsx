@@ -12,7 +12,7 @@ describe('root error reporting', () => {
   });
 
   it('shows a reference and reports it with the digest and the path, never the message', async () => {
-    const beacon = vi.fn(() => true);
+    const beacon = vi.fn((_url: string, _data?: BodyInit | null) => true);
     Object.defineProperty(navigator, 'sendBeacon', {
       value: beacon,
       configurable: true,
@@ -27,7 +27,9 @@ describe('root error reporting', () => {
     );
     try {
       expect(beacon).toHaveBeenCalledTimes(1);
-      const [endpoint, body] = beacon.mock.calls[0] ?? [];
+      const call = beacon.mock.calls[0];
+      if (call === undefined) throw new Error('expected one sendBeacon call');
+      const [endpoint, body] = call;
       expect(endpoint).toBe('/telemetry/errors');
       expect(body).toBeInstanceOf(Blob);
       const report = JSON.parse(await (body as Blob).text()) as {
@@ -48,7 +50,7 @@ describe('root error reporting', () => {
   });
 
   it('a session store outage sends nothing and shows no reference', async () => {
-    const beacon = vi.fn(() => true);
+    const beacon = vi.fn((_url: string, _data?: BodyInit | null) => true);
     Object.defineProperty(navigator, 'sendBeacon', {
       value: beacon,
       configurable: true,

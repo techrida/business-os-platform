@@ -8,8 +8,9 @@ import { AlertSettingsService } from './alerts-settings.service';
 import { AlertsController } from './alerts.controller';
 import { DISCORD_OUTBOUND, DiscordSender } from './discord.sender';
 
-// The Settings > Alerts routes. Kept apart from AlertsModule (X-G04) so the API process does not open the alert
-// dedupe store's Valkey connection: the routes need only the settings, the audit trail and the Discord sender.
+// The Settings > Alerts routes. Kept apart from AlertsModule (X-G04) so these routes do not pull in the alert store:
+// they need only the settings, the audit trail and the Discord sender. (X-G14 does import AlertsModule in the API
+// process, from TelemetryModule, for the errors.rate alerter, because the API is where the 500s happen.)
 @Module({
   imports: [SettingsModule, AuditModule],
   controllers: [AlertsController],
