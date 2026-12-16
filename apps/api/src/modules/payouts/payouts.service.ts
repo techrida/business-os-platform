@@ -277,6 +277,26 @@ export class PayoutsService {
           .orderBy(desc(payouts.paidOn), desc(payouts.createdAt), desc(payouts.id))
           .limit(query.limit)
           .offset(query.offset);
+        const lineKindsByPayout = new Map<string, PayoutLineRow['sourceKind'][]>();
+        if (rows.length > 0) {
+          const lineKinds = await tx
+            .select({ payoutId: payoutLines.payoutId, sourceKind: payoutLines.sourceKind })
+            .from(payoutLines)
+            .where(
+              scoped(scope).where(
+                payoutLines,
+                inArray(
+                  payoutLines.payoutId,
+                  rows.map((r) => r.payout.id),
+                ),
+              ),
+            );
+          for (const line of lineKinds) {
+            const kinds = lineKindsByPayout.get(line.payoutId) ?? [];
+            kinds.push(line.sourceKind);
+            lineKindsByPayout.set(line.payoutId, kinds);
+          }
+        }
         const dtos = await this.read.toDto(
           tx,
           scope,
@@ -284,7 +304,7 @@ export class PayoutsService {
         );
         return {
           rows: dtos
-            .map((dto) => redactPayout(principal, dto, []))
+            .map((dto) => redactPayout(principal, dto, lineKindsByPayout.get(dto.id) ?? []))
             .filter((dto): dto is PayoutDto => dto !== null),
           total,
         };
@@ -506,6 +526,7 @@ export class PayoutsService {
           direction: 'issued',
           chequeNo: cheque!.chequeNo,
           amount: cheque!.amount,
+          payee_kind: payout.payeeKind,
         },
       });
     }
@@ -521,6 +542,7 @@ export class PayoutsService {
         amount: payout.amount,
         currency: payout.currency,
         paymentRequestId: request.id,
+        payee_kind: payout.payeeKind,
       },
     });
     await this.notify.notifyRole(tx, 'finance', {
@@ -549,6 +571,7 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
+        await this.assertMaySee(tx, scope, principal, row);
         await this.assertNotInOpenBatch(tx, scope, row);
         if (row.status !== 'recorded') throw invalidTransition(row.status, 'changed');
         if (row.payeeKind !== 'vendor') {
@@ -611,6 +634,7 @@ export class PayoutsService {
             amount: updated.amount,
             paidOn: updated.paidOn,
             bankReference: updated.bankReference,
+            payee_kind: row.payeeKind,
           },
         });
         return this.detailFor(tx, scope, principal, row.id);
@@ -635,6 +659,7 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const existing = await this.lockPayout(tx, scope, id);
+        await this.assertMaySee(tx, scope, principal, existing);
         await this.assertNotInOpenBatch(tx, scope, existing);
         const row = await this.confirm(tx, scope, actor, id, body);
         return this.detailFor(tx, scope, principal, row.id);
@@ -744,7 +769,12 @@ export class PayoutsService {
       entityType: PAYOUT_AUDIT_ENTITY,
       entityId: row.id,
       before: { status: row.status },
-      after: { status: 'confirmed', number: issued.number, amountNpr: fx.amountNpr },
+      after: {
+        status: 'confirmed',
+        number: issued.number,
+        amountNpr: fx.amountNpr,
+        payee_kind: row.payeeKind,
+      },
       ...(soleReason !== null ? { meta: { soleEligibleReason: soleReason } } : {}),
     });
     await this.events.publish(tx, {
@@ -784,6 +814,7 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
+        await this.assertMaySee(tx, scope, principal, row);
         await this.assertNotInOpenBatch(tx, scope, row);
         await this.rejectInTx(tx, scope, actor, id, body);
         return this.detailFor(tx, scope, principal, row.id);
@@ -814,7 +845,7 @@ export class PayoutsService {
       entityType: PAYOUT_AUDIT_ENTITY,
       entityId: row.id,
       before: { status: row.status },
-      after: { status: updated.status, rejectionReason: reason },
+      after: { status: updated.status, rejectionReason: reason, payee_kind: row.payeeKind },
     });
     await this.notify.notifyUser(tx, {
       userId: row.recordedBy,
@@ -841,6 +872,7 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
+        await this.assertMaySee(tx, scope, principal, row);
         await this.assertNotInOpenBatch(tx, scope, row);
         if (row.status !== 'recorded') throw invalidTransition(row.status, 'withdrawn');
         if (row.version !== body.expectedVersion) throw staleVersion();
@@ -856,7 +888,7 @@ export class PayoutsService {
           entityType: PAYOUT_AUDIT_ENTITY,
           entityId: row.id,
           before: { status: row.status },
-          after: { status: updated.status },
+          after: { status: updated.status, payee_kind: row.payeeKind },
         });
         return this.detailFor(tx, scope, principal, row.id);
       },
@@ -879,6 +911,9 @@ export class PayoutsService {
       body,
       idempotencyKey,
       async (tx) => {
+        const existing = await this.lockPayout(tx, scope, id);
+        await this.assertMaySee(tx, scope, principal, existing);
+        await this.assertNotInOpenBatch(tx, scope, existing);
         const row = await this.reverse(tx, scope, actor, id, body);
         return this.detailFor(tx, scope, principal, row.id);
       },
@@ -915,7 +950,7 @@ export class PayoutsService {
       entityType: PAYOUT_AUDIT_ENTITY,
       entityId: row.id,
       before: { status: row.status },
-      after: { status: 'reversed' },
+      after: { status: 'reversed', payee_kind: row.payeeKind },
       meta: { reason },
     });
     return updated;
@@ -938,6 +973,7 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
+        await this.assertMaySee(tx, scope, principal, row);
         if (row.status !== 'recorded') {
           throw conflict(
             'invalid_transition',
@@ -950,7 +986,7 @@ export class PayoutsService {
           entityType: PAYOUT_AUDIT_ENTITY,
           entityId: row.id,
           before: { status: row.status },
-          after: { status: row.status, documentId: body.documentId },
+          after: { status: row.status, documentId: body.documentId, payee_kind: row.payeeKind },
         });
         return this.detailFor(tx, scope, principal, row.id);
       },
@@ -1097,6 +1133,27 @@ export class PayoutsService {
         'invalid_transition',
         `This payment is in batch ${batch.number}. Confirm or cancel the batch first.`,
       );
+    }
+  }
+
+  private async assertMaySee(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal | undefined,
+    row: PayoutRow,
+  ): Promise<void> {
+    const lineKinds = await tx
+      .selectDistinct({ sourceKind: payoutLines.sourceKind })
+      .from(payoutLines)
+      .where(scoped(scope).where(payoutLines, eq(payoutLines.payoutId, row.id)));
+    if (
+      redactPayout(
+        principal,
+        row,
+        lineKinds.map((line) => line.sourceKind),
+      ) === null
+    ) {
+      throw notFound();
     }
   }
 
