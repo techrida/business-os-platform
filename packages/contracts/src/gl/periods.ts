@@ -43,6 +43,8 @@ export const FiscalYearDtoSchema = z.strictObject({
   status: FiscalYearStatusSchema,
   closedAt: instant.nullable(),
   closedBy: z.guid().nullable(),
+  /** The journal of the current year close (F25); null while the year is open or before the poster has booked it. */
+  closingJournalId: z.guid().nullable(),
   createdBy: z.guid().nullable(),
   version: z.number().int(),
   createdAt: instant,

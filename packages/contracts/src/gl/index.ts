@@ -11,3 +11,4 @@ export * from './journals.js';
 export * from './manual-journals.js';
 export * from './opening.js';
 export * from './reports.js';
+export * from './close.js';
