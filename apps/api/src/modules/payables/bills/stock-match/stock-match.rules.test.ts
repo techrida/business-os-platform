@@ -160,4 +160,47 @@ describe('stock match rules', () => {
       },
     ]);
   });
+
+  it('R6 the variance base is net plus VAT that cannot be claimed', () => {
+    const amountsFor = (creditable: boolean) =>
+      billComponentAmounts({
+        currency: 'NPR',
+        fxRate: '1.000000',
+        payableTotalNpr: '1130.00',
+        tdsTotal: '0.00',
+        lines: [
+          {
+            lineId: 'line-1',
+            accountId: null,
+            projectId: null,
+            costCenterId: null,
+            taxCodeId: 'tax-1',
+            withholdingCodeId: null,
+            net: '1000.00',
+            vat: '130.00',
+            creditable,
+            tds: '0.00',
+          },
+        ],
+      })[0]!;
+    const nonCreditable = amountsFor(false);
+    expect(money(nonCreditable.expenseNpr)).toBe('1130.00');
+    const charged = lineVariance({
+      expenseNpr: nonCreditable.expenseNpr,
+      grniClearedNpr: d('1000.00'),
+      billedQuantity: d(10),
+      coveredQuantity: d(10),
+      poolValueNpr: d(5000),
+    });
+    expect(money(charged.varianceNpr)).toBe('130.00');
+    const creditable = amountsFor(true);
+    const noVariance = lineVariance({
+      expenseNpr: creditable.expenseNpr,
+      grniClearedNpr: d('1000.00'),
+      billedQuantity: d(10),
+      coveredQuantity: d(10),
+      poolValueNpr: d(5000),
+    });
+    expect(money(noVariance.varianceNpr)).toBe('0.00');
+  });
 });
