@@ -536,3 +536,68 @@ describe('access', () => {
     expect(await countRows('employee_salaries', scopeA.tenantId)).toBe(before.salaries);
   });
 });
+
+// ------------------------------------------------------------------------------------------------ structures
+
+describe('structures', () => {
+  it('I2 creates a structure and refuses the same name in another case', async () => {
+    as(usersA.finance1);
+    const res = await request(baseUrl)
+      .post('/v1/payroll/structures')
+      .set('Idempotency-Key', randomUUID())
+      .send({ name: 'Staff A', components: [{ componentId: componentsA.basic, defaultAmount: '20000.00' }] });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const created = structureOf(res.body);
+    expect(created).toMatchObject({ name: 'Staff A', status: 'active', version: 1 });
+    staffAId = created.id;
+
+    const duplicate = await request(baseUrl)
+      .post('/v1/payroll/structures')
+      .set('Idempotency-Key', randomUUID())
+      .send({ name: 'staff a', components: [] });
+    expect(duplicate.status, JSON.stringify(duplicate.body)).toBe(409);
+    expect(errorOf(duplicate.body).code).toBe('salary_structure_name_taken');
+
+    as(financeB);
+    const otherEntity = await request(baseUrl)
+      .post('/v1/payroll/structures')
+      .set('Idempotency-Key', randomUUID())
+      .send({ name: 'Staff A', components: [] });
+    expect(otherEntity.status, JSON.stringify(otherEntity.body)).toBe(201);
+  });
+
+  it('I3 edits with the current version and refuses a stale one or a retired component', async () => {
+    const name = `Grade B ${randomUUID().slice(0, 6)}`;
+    const structure = await makeStructure(name);
+    as(usersA.finance1);
+    const edit = await request(baseUrl)
+      .patch(`/v1/payroll/structures/${structure.id}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        expectedVersion: 1,
+        name,
+        components: [
+          { componentId: componentsA.basic, defaultAmount: '21000.00' },
+          { componentId: componentsA.allowance },
+        ],
+      });
+    expect(edit.status, JSON.stringify(edit.body)).toBe(200);
+    expect(structureOf(edit.body).version).toBe(2);
+
+    const stale = await request(baseUrl)
+      .patch(`/v1/payroll/structures/${structure.id}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ expectedVersion: 1, name, components: [{ componentId: componentsA.basic }] });
+    expect(stale.status, JSON.stringify(stale.body)).toBe(409);
+    expect(errorOf(stale.body).code).toBe('conflict');
+
+    const retired = await request(baseUrl)
+      .patch(`/v1/payroll/structures/${structure.id}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ expectedVersion: 2, name, components: [{ componentId: componentsA.old }] });
+    expect(retired.status, JSON.stringify(retired.body)).toBe(422);
+    const error = errorOf(retired.body);
+    expect(error.code).toBe('salary_amounts_invalid');
+    expect(error.details?.componentId).toBe(componentsA.old);
+  });
+});
