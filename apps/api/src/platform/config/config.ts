@@ -481,7 +481,7 @@ interface KeyringIssue {
  * named, so a rotation is an explicit choice and never silently moves the fingerprint key.
  * Messages name the entry by position only and never quote any part of the value.
  */
-function parseFieldKeyring(
+export function parseFieldKeyring(
   raw: string,
   activeKid: string | undefined,
   fpKid: string | undefined,
