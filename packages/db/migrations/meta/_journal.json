@@ -1585,6 +1585,13 @@
       "breakpoints": true
     },
     {
+      "idx": 645,
+      "version": "7",
+      "when": 1783000001645,
+      "tag": "0645_period_close",
+      "breakpoints": true
+    },
+    {
       "idx": 650,
       "version": "7",
       "when": 1783000001650,

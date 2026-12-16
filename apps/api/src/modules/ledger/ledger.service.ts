@@ -12,7 +12,12 @@ import {
   postingEvents,
   type POSTING_EVENT_SOURCE_TYPES,
 } from '@bos/db';
-import { PostingEventV2Schema, type PostingEventV2, postingEventType } from '@bos/contracts';
+import {
+  PostingEventV2Schema,
+  type PostingEventV2,
+  postingEventType,
+  YEAR_CLOSE_EVENT_TYPES,
+} from '@bos/contracts';
 import { allocationFx, Dec } from '@bos/money-rules';
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
@@ -517,7 +522,11 @@ export class LedgerService {
       reversesEventId = original.id;
     }
 
-    const decision = await this.periods.resolve(tx, scope, actor, input.accountingDate, options);
+    // The year end is dated the last day of a year whose months are all hard closed; trigger J4 lets its
+    // 'closing' journal in, so the period check does not apply (F25).
+    const decision = (YEAR_CLOSE_EVENT_TYPES as readonly string[]).includes(input.eventType)
+      ? { accountingDate: input.accountingDate }
+      : await this.periods.resolve(tx, scope, actor, input.accountingDate, options);
 
     let inserted: PostingEventRow | undefined;
     try {

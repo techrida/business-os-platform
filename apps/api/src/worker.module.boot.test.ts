@@ -131,6 +131,11 @@ import {
 } from './modules/me/sign-in-log-prune.sweeper';
 import { RemindersWorkerModule } from './modules/receivables/reminders/reminders.worker.module';
 import { BillingDatesWorkerModule } from './modules/sales-orders/billing-dates.worker.module';
+import {
+  FinanceRemindersProcessor,
+  FinanceRemindersScheduler,
+  FinanceRemindersSweeper,
+} from './modules/gl/close/finance-reminders.sweeper';
 import { OutboxDrainer } from './platform/notify/outbox.drainer';
 import { OutboxDrainScheduler, OutboxProcessor } from './platform/notify/outbox.processor';
 import {
@@ -581,6 +586,19 @@ describe('WorkerModule boot (DI graph)', () => {
     );
     expect(moduleRef.get(PayslipRenderProcessor, { strict: false })).toBeInstanceOf(
       PayslipRenderProcessor,
+    );
+  });
+
+  // P7 F31: the daily finance reminders resolve in the worker.
+  it('resolves the finance reminders sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(FinanceRemindersSweeper, { strict: false })).toBeInstanceOf(
+      FinanceRemindersSweeper,
+    );
+    expect(moduleRef.get(FinanceRemindersProcessor, { strict: false })).toBeInstanceOf(
+      FinanceRemindersProcessor,
+    );
+    expect(moduleRef.get(FinanceRemindersScheduler, { strict: false })).toBeInstanceOf(
+      FinanceRemindersScheduler,
     );
   });
 });

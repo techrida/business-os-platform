@@ -12,6 +12,7 @@ const YEARS: FiscalYearDto[] = [
     status: 'open',
     closedAt: null,
     closedBy: null,
+    closingJournalId: null,
     createdBy: null,
     version: 1,
     createdAt: '2025-07-16T00:00:00Z',

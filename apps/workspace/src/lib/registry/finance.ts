@@ -220,7 +220,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/close',
     order: 20,
     permission: ['gl.period.close', 'gl.report.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.close.revaluation',

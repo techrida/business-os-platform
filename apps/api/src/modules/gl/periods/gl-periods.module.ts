@@ -15,7 +15,7 @@ import { GlPeriodsService } from './gl-periods.service';
   imports: [AuditModule, ApprovalsModule, GlEngineModule],
   controllers: [GlPeriodsController],
   providers: [GlPeriodsCaller, GlPeriodsService, CloseCheckRegistry],
-  exports: [CloseCheckRegistry],
+  exports: [CloseCheckRegistry, GlPeriodsService],
 })
 export class GlPeriodsModule implements OnModuleInit {
   constructor(

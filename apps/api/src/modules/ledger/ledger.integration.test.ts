@@ -1315,6 +1315,60 @@ describe('recordPosting and the period of its accounting date', () => {
     expect(moved.event.payload.accountingDate).toBe('2026-07-20');
   });
 
+  it('year end events are recorded in a hard-closed month without moving the date', async () => {
+    const w = await newWorld();
+    await periods(w, ['hard_closed', 'open']);
+    await policy(w, 'first_open_period');
+    const accountId = randomUUID();
+    const yearEnd: PostingEventV2 = {
+      eventType: 'finance.year.closed',
+      sourceType: 'fiscal_year_close',
+      sourceId: randomUUID(),
+      accountingDate: '2026-08-16',
+      documentDate: '2026-08-16',
+      documentNumber: 'Year close 2083/84',
+      currency: 'NPR',
+      fxRate: '1',
+      components: [
+        {
+          key: 'income_close',
+          amount: '100.00',
+          amountNpr: '100.00',
+          link: { ownerType: 'gl_account', ownerId: accountId },
+        },
+      ],
+    };
+    const result = await record(w, yearEnd);
+    expect(result.created).toBe(true);
+    expect(result.accountingDate).toBe('2026-08-16');
+    expect(result.event.accountingDate).toBe('2026-08-16');
+
+    const manual = await record(
+      w,
+      v2({
+        eventType: 'finance.manual_journal.posted',
+        sourceType: 'manual_journal',
+        accountingDate: '2026-07-20',
+        documentDate: '2026-07-20',
+        components: [
+          {
+            key: 'debit_line',
+            amount: '100.00',
+            amountNpr: '100.00',
+            link: { ownerType: 'gl_account', ownerId: accountId },
+          },
+          {
+            key: 'credit_line',
+            amount: '100.00',
+            amountNpr: '100.00',
+            link: { ownerType: 'gl_account', ownerId: accountId },
+          },
+        ],
+      }),
+    );
+    expect(manual.accountingDate).toBe('2026-08-17');
+  });
+
   it('refuses a closed period under policy refuse, and when no period is open', async () => {
     const w1 = await newWorld();
     await periods(w1, ['soft_closed', 'open']);

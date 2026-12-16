@@ -53,6 +53,7 @@ export function fiscalYearDto(row: FiscalYearRow, periods: FiscalPeriodDto[]): F
     status: row.status,
     closedAt: row.closedAt?.toISOString() ?? null,
     closedBy: row.closedBy,
+    closingJournalId: row.closingJournalId,
     createdBy: row.createdBy,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
