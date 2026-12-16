@@ -7,6 +7,11 @@ import { click, mountForm } from '@/test/form-interactions';
 import { MatchBoard } from './match-board';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('../../../reconciliations/actions', () => ({
+  excludeStatementLineAction: vi.fn(),
+  matchReconciliationAction: vi.fn(),
+  unmatchReconciliationAction: vi.fn(),
+}));
 
 const RECONCILIATION_ID = '11111111-1111-4111-8111-111111111111';
 const ACCOUNT_ID = '22222222-2222-4222-8222-222222222222';
@@ -83,7 +88,7 @@ it('enables Match only for equal totals and hides edits when read only', async (
   const rec = reconciliation();
   mounted = await mountForm(<MatchBoard rec={rec} canEdit idempotencyKey="idempotency-key" />);
   const checkboxes = () =>
-    Array.from(mounted!.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    Array.from(mounted!.container.querySelectorAll<HTMLElement>('[role="checkbox"]'));
   const matchButton = () =>
     Array.from(mounted!.container.querySelectorAll<HTMLButtonElement>('button')).find(
       (button) => button.textContent?.trim() === 'Match',
@@ -114,7 +119,7 @@ it('enables Match only for equal totals and hides edits when read only', async (
   mounted = await mountForm(
     <MatchBoard rec={readOnly} canEdit={false} idempotencyKey="idempotency-key" />,
   );
-  expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(mounted.container.querySelector('[role="checkbox"]')).toBeNull();
   const buttons = Array.from(mounted.container.querySelectorAll('button')).map((button) =>
     button.textContent?.trim(),
   );
