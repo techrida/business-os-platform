@@ -1932,6 +1932,19 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     expect(calls.some((c) => c.text.startsWith('SELECT tenant_id FROM app.idp_orgs'))).toBe(false);
     expect(calls.some((c) => c.text.startsWith('SELECT id FROM app.tenants ORDER BY'))).toBe(false);
   });
+
+  it('upsertTenancy refuses to guess between two tenants', async () => {
+    const { store, calls } = storeOver((call) =>
+      call.text.startsWith('SELECT id FROM app.tenants ORDER BY')
+        ? { rows: [{ id: 't-1' }, { id: 't-2' }] }
+        : fresh(call),
+    );
+    await expect(store.upsertTenancy({ ...seed, idpOrgs: [] }, 'corr-9')).rejects.toThrow(
+      'more than one tenant exists',
+    );
+    expect(calls.at(-1)?.text).toBe('ROLLBACK');
+    expect(calls.some((c) => c.text.startsWith('INSERT'))).toBe(false);
+  });
 });
 
 describe('seedKernelRows: P3 invoice approval workflows and grants', () => {
