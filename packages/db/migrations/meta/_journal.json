@@ -1410,6 +1410,13 @@
       "breakpoints": true
     },
     {
+      "idx": 570,
+      "version": "7",
+      "when": 1783000001570,
+      "tag": "0570_payroll_config",
+      "breakpoints": true
+    },
+    {
       "idx": 575,
       "version": "7",
       "when": 1783000001575,

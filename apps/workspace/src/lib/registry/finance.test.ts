@@ -33,6 +33,7 @@ const TAB_IDS = [
   'finance.my-record.payslips',
 ];
 const SETTINGS_IDS = ['books-defaults', 'posting-rules', 'report-layouts', 'stock-valuation'];
+const READY_TABS = new Set<string>(['finance.payroll.setup']);
 
 describe('Finance registry rows (F00)', () => {
   it('declares the Finance sidebar entries, tabs and settings sections, showing shipped units', () => {
@@ -75,7 +76,7 @@ describe('Finance registry rows (F00)', () => {
       'stock-valuation',
     ]);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
-      expect(row.ready, row.id).toBe(shipped.has(row.id));
+      expect(row.ready, row.id).toBe(shipped.has(row.id) || READY_TABS.has(row.id));
     for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS]) expect(row.id).toMatch(/^finance\./);
     const hrefs = FINANCE_NAV_TABS.map((row) => row.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);

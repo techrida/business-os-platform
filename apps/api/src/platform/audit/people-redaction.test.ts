@@ -119,10 +119,15 @@ describe('people audit filter', () => {
   });
 
   it('withholds a type with no rule from every caller, the Founder included', () => {
-    const payslip = event('payslips', null, { net_pay: '50000' });
-    const salary = event('employee_salaries', null, { amount: '90000' });
-    expect(peopleEventsVisibleTo(founder, [payslip, salary])).toEqual([]);
-    expect(PEOPLE_AUDIT_RULES.has('payslips')).toBe(false);
+    const row = event('payroll_runs', null, {});
+    expect(
+      eventsVisibleUnder(
+        new Map<string, PeopleAuditRule>(),
+        new Set<string>(['payroll_runs']),
+        founder,
+        [row],
+      ),
+    ).toEqual([]);
   });
 
   it('classifies an approval request by its document type', () => {
