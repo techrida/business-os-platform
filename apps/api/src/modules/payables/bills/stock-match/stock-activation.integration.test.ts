@@ -67,4 +67,64 @@ describe('stock valuation activation', () => {
       equity: '0.00',
     });
   });
+
+  it('A2 case 1 with a lot partly billed before the start date', async () => {
+    const w = await f.newWorld();
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '2',
+      unitPrice: '100.00',
+      receivedAt: '2026-10-01',
+    });
+    await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-10-02',
+      lines: [
+        {
+          poLineId: r.poLineId,
+          quantity: '1',
+          unitPrice: '100.00',
+          accountId: w.w.expenseAccountId,
+        },
+      ],
+    });
+    await w.startValuation('2026-11-01');
+    const adjustmentId = await w.activationId();
+    const lines = await w.activationLines(adjustmentId);
+    expect(lines).toEqual([
+      {
+        itemId: w.items.CAB,
+        quantityDelta: '0.0000',
+        valueNpr: '100.00',
+        openingCase: 'billed_expensed',
+        expenseAccountId: w.w.expenseAccountId,
+      },
+      {
+        itemId: w.items.CAB,
+        quantityDelta: '0.0000',
+        valueNpr: '100.00',
+        openingCase: 'unbilled',
+        expenseAccountId: null,
+      },
+    ]);
+    await w.approveAdjustment(adjustmentId);
+    await w.sell(w.items.CAB, '2', '2026-11-05');
+    expect(await w.balances()).toEqual({
+      inventory: '0.00',
+      grni: '100.00',
+      expense: '200.00',
+      equity: '0.00',
+    });
+
+    await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-11-06',
+      lines: [
+        { poLineId: r.poLineId, quantity: '1', unitPrice: '100.00', accountId: null },
+      ],
+    });
+    const after = await w.balances();
+    expect(after.grni).toBe('0.00');
+    expect(after.expense).toBe('200.00');
+  });
 });
