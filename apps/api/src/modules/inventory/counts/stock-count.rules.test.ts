@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeLineVariance, countVariance, matchSerials } from './stock-count.rules';
+import { computeLineVariance, countVariance, matchSerials, unitCostOf } from './stock-count.rules';
 
 describe('stock count rules', () => {
   it('matchSerials finds matched, missing and unexpected units ignoring case', () => {
@@ -58,5 +58,11 @@ describe('stock count rules', () => {
     expect(
       countVariance([{ systemQuantity: '0', varianceQuantity: '1', varianceValueNpr: '500.00' }]),
     ).toEqual({ quantity: '1.0000', valueNpr: '500.00', percent: '100.0' });
+  });
+
+  it('unitCostOf rounds and handles an empty pool', () => {
+    expect(unitCostOf({ quantity: '3', valueNpr: '100.00' })).toBe('33.33');
+    expect(unitCostOf(null)).toBe('0.00');
+    expect(unitCostOf({ quantity: '0', valueNpr: '0' })).toBe('0.00');
   });
 });
