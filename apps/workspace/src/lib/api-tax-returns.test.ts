@@ -69,6 +69,7 @@ const payout = {
   employeeId: null,
   direction: 'pay',
   paymentRequestId: null,
+  payrollRunId: null,
   method: 'bank_transfer',
   fromBankAccountId: ID,
   fromCashAccountId: null,
