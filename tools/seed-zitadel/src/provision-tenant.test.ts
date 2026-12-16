@@ -56,10 +56,7 @@ function fakeApi(): FakeApi {
       throw new Error(`fake ${method} failed`);
     }
   };
-  const userInfo = (
-    user: { id: string; verified: boolean },
-    username: string,
-  ): UserInfo => ({
+  const userInfo = (user: { id: string; verified: boolean }, username: string): UserInfo => ({
     id: user.id,
     preferredLoginName: username,
     hasSecret: false,
@@ -78,43 +75,47 @@ function fakeApi(): FakeApi {
     failOnce(method) {
       failures.add(method);
     },
-    async findOrgByName(name) {
-      return api.orgs.get(name);
+    findOrgByName(name) {
+      return Promise.resolve(api.orgs.get(name));
     },
-    async createOrg(name) {
+    createOrg(name) {
       runFail('createOrg');
       const id = `org-${String(++orgSeq)}`;
       api.orgs.set(name, id);
       api.writes += 1;
-      return id;
+      return Promise.resolve(id);
     },
-    async listProjectGrants(_projectId): Promise<GrantInfo[]> {
-      return [...api.grants.entries()].map(([grantedOrgId, roleKeys]) => ({
-        grantedOrgId,
-        roleKeys: [...roleKeys],
-      }));
+    listProjectGrants(_projectId): Promise<GrantInfo[]> {
+      return Promise.resolve(
+        [...api.grants.entries()].map(([grantedOrgId, roleKeys]) => ({
+          grantedOrgId,
+          roleKeys: [...roleKeys],
+        })),
+      );
     },
-    async createProjectGrant(_projectId, orgId, roleKeys) {
+    createProjectGrant(_projectId, orgId, roleKeys) {
       runFail('createProjectGrant');
       api.grants.set(orgId, [...roleKeys]);
       api.writes += 1;
+      return Promise.resolve();
     },
-    async updateProjectGrant(_projectId, orgId, roleKeys) {
+    updateProjectGrant(_projectId, orgId, roleKeys) {
       runFail('updateProjectGrant');
       api.grants.set(orgId, [...roleKeys]);
       api.writes += 1;
+      return Promise.resolve();
     },
-    async ensureOrgLoginPolicy(orgId, patch) {
+    ensureOrgLoginPolicy(orgId, patch) {
       runFail('ensureOrgLoginPolicy');
       api.policies.set(orgId, { ...patch });
       api.writes += 1;
-      return true;
+      return Promise.resolve(true);
     },
-    async findUser(orgId, username) {
+    findUser(orgId, username) {
       const user = api.users.get(key(orgId, username));
-      return user ? userInfo(user, username) : undefined;
+      return Promise.resolve(user ? userInfo(user, username) : undefined);
     },
-    async createHumanUser(spec: HumanSpec) {
+    createHumanUser(spec: HumanSpec) {
       runFail('createHumanUser');
       const user = {
         id: `user-${String(++userSeq)}`,
@@ -123,44 +124,48 @@ function fakeApi(): FakeApi {
       };
       api.users.set(key(spec.orgId, spec.username), user);
       api.writes += 1;
-      return userInfo(user, spec.username);
+      return Promise.resolve(userInfo(user, spec.username));
     },
-    async createInvitedHuman(spec) {
+    createInvitedHuman(spec) {
       runFail('createInvitedHuman');
       const user = { id: `user-${String(++userSeq)}`, verified: false };
       api.users.set(key(spec.orgId, spec.email), user);
       api.writes += 1;
-      return user.id;
+      return Promise.resolve(user.id);
     },
-    async findAuthorization(userId, _projectId): Promise<AuthorizationInfo | undefined> {
+    findAuthorization(userId, _projectId): Promise<AuthorizationInfo | undefined> {
       const auth = api.auths.get(userId);
-      return auth ? { id: auth.id, roleKeys: [...auth.roleKeys] } : undefined;
+      return Promise.resolve(auth ? { id: auth.id, roleKeys: [...auth.roleKeys] } : undefined);
     },
-    async createAuthorization(userId, _projectId, _orgId, roleKeys) {
+    createAuthorization(userId, _projectId, _orgId, roleKeys) {
       runFail('createAuthorization');
       api.auths.set(userId, { id: `auth-${String(++authSeq)}`, roleKeys: [...roleKeys] });
       api.writes += 1;
+      return Promise.resolve();
     },
-    async updateAuthorization(authorizationId, roleKeys) {
+    updateAuthorization(authorizationId, roleKeys) {
       runFail('updateAuthorization');
       for (const auth of api.auths.values()) {
         if (auth.id === authorizationId) auth.roleKeys = [...roleKeys];
       }
       api.writes += 1;
+      return Promise.resolve();
     },
-    async listOrgMemberRoles(orgId, userId) {
+    listOrgMemberRoles(orgId, userId) {
       const roles = api.members.get(key(orgId, userId));
-      return roles ? [...roles] : undefined;
+      return Promise.resolve(roles ? [...roles] : undefined);
     },
-    async addOrgMember(orgId, userId, roles) {
+    addOrgMember(orgId, userId, roles) {
       runFail('addOrgMember');
       api.members.set(key(orgId, userId), [...roles]);
       api.writes += 1;
+      return Promise.resolve();
     },
-    async sendInviteCode(userId, loginOrigin) {
+    sendInviteCode(userId, loginOrigin) {
       runFail('sendInviteCode');
       api.invites.push({ userId, loginOrigin });
       api.writes += 1;
+      return Promise.resolve();
     },
   };
   return api;
@@ -192,8 +197,8 @@ function fakeStore(): FakeStore {
     smokeProblems: [],
     writes: 0,
     tenantIds: [],
-    async upsertTenancy(seed, _correlationId) {
-      if (!seed.tenantId) throw new Error('fake store: tenantId required');
+    upsertTenancy(seed, _correlationId) {
+      if (!seed.tenantId) return Promise.reject(new Error('fake store: tenantId required'));
       let added = 0;
       store.tenantIds.push(seed.tenantId);
       if (!store.tenants.has(seed.tenantId)) {
@@ -211,36 +216,36 @@ function fakeStore(): FakeStore {
         }
       }
       if (added > 0) store.writes += 1;
-      return added;
+      return Promise.resolve(added);
     },
-    async seedKernel(zitadelOrgId, _correlationId) {
+    seedKernel(zitadelOrgId, _correlationId) {
       const org = store.idpOrgs.get(zitadelOrgId);
-      if (!org) throw new Error(`fake store: unknown org ${zitadelOrgId}`);
-      if (store.kernel.has(org.tenantId)) return 0;
+      if (!org) return Promise.reject(new Error(`fake store: unknown org ${zitadelOrgId}`));
+      if (store.kernel.has(org.tenantId)) return Promise.resolve(0);
       store.kernel.add(org.tenantId);
       store.writes += 1;
-      return 1;
+      return Promise.resolve(1);
     },
-    async idpOrgOwner(zitadelOrgId) {
-      return store.idpOrgs.get(zitadelOrgId);
+    idpOrgOwner(zitadelOrgId) {
+      return Promise.resolve(store.idpOrgs.get(zitadelOrgId));
     },
-    async staffOrgOf(tenantId) {
+    staffOrgOf(tenantId) {
       for (const [zitadelOrgId, org] of store.idpOrgs) {
-        if (org.tenantId === tenantId && org.kind === 'staff') return zitadelOrgId;
+        if (org.tenantId === tenantId && org.kind === 'staff') return Promise.resolve(zitadelOrgId);
       }
-      return undefined;
+      return Promise.resolve(undefined);
     },
-    async defaultEntityId(tenantId) {
-      return store.entities.get(tenantId);
+    defaultEntityId(tenantId) {
+      return Promise.resolve(store.entities.get(tenantId));
     },
-    async smoke(_tenantId) {
-      return [...store.smokeProblems];
+    smoke(_tenantId) {
+      return Promise.resolve([...store.smokeProblems]);
     },
-    async recordProvisioned(tenantId, organizationId, after, correlationId) {
-      if (store.events.some((event) => event.tenantId === tenantId)) return false;
+    recordProvisioned(tenantId, organizationId, after, correlationId) {
+      if (store.events.some((event) => event.tenantId === tenantId)) return Promise.resolve(false);
       store.events.push({ tenantId, organizationId, after, correlationId });
       store.writes += 1;
-      return true;
+      return Promise.resolve(true);
     },
   };
   return store;
@@ -303,7 +308,7 @@ function setup(options: SetupOptions = {}) {
 }
 
 describe('provision-tenant', () => {
-  it('the steps are the ledger\'s, in order', () => {
+  it("the steps are the ledger's, in order", () => {
     expect(PROVISION_STEPS).toEqual([
       'tenant',
       'legal_entity',
@@ -464,13 +469,7 @@ describe('provision-tenant', () => {
 
     const second = await provisionTenant(ctx.deps, ctx.input);
 
-    expect(second.ran).toEqual([
-      'zitadel_org',
-      'roles',
-      'number_series',
-      'admin_invite',
-      'smoke',
-    ]);
+    expect(second.ran).toEqual(['zitadel_org', 'roles', 'number_series', 'admin_invite', 'smoke']);
     expect(ctx.api.orgs.size).toBe(1);
     expect(ctx.api.grants.size).toBe(1);
   });

@@ -80,43 +80,47 @@ function fakeApi(): FakeApi {
     failOnce(method) {
       failures.add(method);
     },
-    async findOrgByName(name) {
-      return api.orgs.get(name);
+    findOrgByName(name) {
+      return Promise.resolve(api.orgs.get(name));
     },
-    async createOrg(name) {
+    createOrg(name) {
       runFail('createOrg');
       const id = `org-${String(++orgSeq)}`;
       api.orgs.set(name, id);
       api.writes += 1;
-      return id;
+      return Promise.resolve(id);
     },
-    async listProjectGrants(_projectId): Promise<GrantInfo[]> {
-      return [...api.grants.entries()].map(([grantedOrgId, roleKeys]) => ({
-        grantedOrgId,
-        roleKeys: [...roleKeys],
-      }));
+    listProjectGrants(_projectId): Promise<GrantInfo[]> {
+      return Promise.resolve(
+        [...api.grants.entries()].map(([grantedOrgId, roleKeys]) => ({
+          grantedOrgId,
+          roleKeys: [...roleKeys],
+        })),
+      );
     },
-    async createProjectGrant(_projectId, orgId, roleKeys) {
+    createProjectGrant(_projectId, orgId, roleKeys) {
       runFail('createProjectGrant');
       api.grants.set(orgId, [...roleKeys]);
       api.writes += 1;
+      return Promise.resolve();
     },
-    async updateProjectGrant(_projectId, orgId, roleKeys) {
+    updateProjectGrant(_projectId, orgId, roleKeys) {
       runFail('updateProjectGrant');
       api.grants.set(orgId, [...roleKeys]);
       api.writes += 1;
+      return Promise.resolve();
     },
-    async ensureOrgLoginPolicy(orgId, patch) {
+    ensureOrgLoginPolicy(orgId, patch) {
       runFail('ensureOrgLoginPolicy');
       api.policies.set(orgId, { ...patch });
       api.writes += 1;
-      return true;
+      return Promise.resolve(true);
     },
-    async findUser(orgId, username) {
+    findUser(orgId, username) {
       const user = api.users.get(key(orgId, username));
-      return user ? userInfo(user, username) : undefined;
+      return Promise.resolve(user ? userInfo(user, username) : undefined);
     },
-    async createHumanUser(spec: HumanSpec) {
+    createHumanUser(spec: HumanSpec) {
       runFail('createHumanUser');
       const user = {
         id: `user-${String(++userSeq)}`,
@@ -125,44 +129,48 @@ function fakeApi(): FakeApi {
       };
       api.users.set(key(spec.orgId, spec.username), user);
       api.writes += 1;
-      return userInfo(user, spec.username);
+      return Promise.resolve(userInfo(user, spec.username));
     },
-    async createInvitedHuman(spec) {
+    createInvitedHuman(spec) {
       runFail('createInvitedHuman');
       const user = { id: `user-${String(++userSeq)}`, verified: false };
       api.users.set(key(spec.orgId, spec.email), user);
       api.writes += 1;
-      return user.id;
+      return Promise.resolve(user.id);
     },
-    async findAuthorization(userId, _projectId): Promise<AuthorizationInfo | undefined> {
+    findAuthorization(userId, _projectId): Promise<AuthorizationInfo | undefined> {
       const auth = api.auths.get(userId);
-      return auth ? { id: auth.id, roleKeys: [...auth.roleKeys] } : undefined;
+      return Promise.resolve(auth ? { id: auth.id, roleKeys: [...auth.roleKeys] } : undefined);
     },
-    async createAuthorization(userId, _projectId, _orgId, roleKeys) {
+    createAuthorization(userId, _projectId, _orgId, roleKeys) {
       runFail('createAuthorization');
       api.auths.set(userId, { id: `auth-${String(++authSeq)}`, roleKeys: [...roleKeys] });
       api.writes += 1;
+      return Promise.resolve();
     },
-    async updateAuthorization(authorizationId, roleKeys) {
+    updateAuthorization(authorizationId, roleKeys) {
       runFail('updateAuthorization');
       for (const auth of api.auths.values()) {
         if (auth.id === authorizationId) auth.roleKeys = [...roleKeys];
       }
       api.writes += 1;
+      return Promise.resolve();
     },
-    async listOrgMemberRoles(orgId, userId) {
+    listOrgMemberRoles(orgId, userId) {
       const roles = api.members.get(key(orgId, userId));
-      return roles ? [...roles] : undefined;
+      return Promise.resolve(roles ? [...roles] : undefined);
     },
-    async addOrgMember(orgId, userId, roles) {
+    addOrgMember(orgId, userId, roles) {
       runFail('addOrgMember');
       api.members.set(key(orgId, userId), [...roles]);
       api.writes += 1;
+      return Promise.resolve();
     },
-    async sendInviteCode(userId, loginOrigin) {
+    sendInviteCode(userId, loginOrigin) {
       runFail('sendInviteCode');
       api.invites.push({ userId, loginOrigin });
       api.writes += 1;
+      return Promise.resolve();
     },
   };
   return api;
@@ -246,40 +254,48 @@ afterAll(async () => {
 }, 60_000);
 
 describe('PgProvisionStore (provision-tenant.pg.test.ts)', () => {
-  it('upsertTenancy creates the given tenant beside an existing one', async () => {
-    const tenantB = randomUUID();
-    const changed = await store.upsertTenancy(
-      {
-        tenantId: tenantB,
-        entity: { code: 'PB', name: 'Pg B', legalName: 'Pg B' },
-        idpOrgs: [],
-      },
-      `pg-test-${randomUUID()}`,
-    );
-
-    expect(changed).toBeGreaterThan(0);
-    const tenants = await owner.query<{ id: string }>('SELECT id FROM app.tenants ORDER BY id');
-    expect(tenants.rows.map((row) => row.id)).toEqual(
-      expect.arrayContaining([tenantA.tenantId, tenantB]),
-    );
-    const entity = await owner.query<{ code: string }>(
-      'SELECT code FROM app.organizations WHERE tenant_id = $1 AND is_default',
-      [tenantB],
-    );
-    expect(entity.rows[0]?.code).toBe('PB');
-  }, TEST_TIMEOUT);
-
-  it('a second tenant without a tenant id is refused', async () => {
-    const before = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM app.tenants');
-    await expect(
-      store.upsertTenancy(
-        { entity: { code: 'PC', name: 'Pg C', legalName: 'Pg C' }, idpOrgs: [] },
+  it(
+    'upsertTenancy creates the given tenant beside an existing one',
+    async () => {
+      const tenantB = randomUUID();
+      const changed = await store.upsertTenancy(
+        {
+          tenantId: tenantB,
+          entity: { code: 'PB', name: 'Pg B', legalName: 'Pg B' },
+          idpOrgs: [],
+        },
         `pg-test-${randomUUID()}`,
-      ),
-    ).rejects.toThrow('more than one tenant exists');
-    const after = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM app.tenants');
-    expect(after.rows[0]?.n).toBe(before.rows[0]?.n);
-  }, TEST_TIMEOUT);
+      );
+
+      expect(changed).toBeGreaterThan(0);
+      const tenants = await owner.query<{ id: string }>('SELECT id FROM app.tenants ORDER BY id');
+      expect(tenants.rows.map((row) => row.id)).toEqual(
+        expect.arrayContaining([tenantA.tenantId, tenantB]),
+      );
+      const entity = await owner.query<{ code: string }>(
+        'SELECT code FROM app.organizations WHERE tenant_id = $1 AND is_default',
+        [tenantB],
+      );
+      expect(entity.rows[0]?.code).toBe('PB');
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    'a second tenant without a tenant id is refused',
+    async () => {
+      const before = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM app.tenants');
+      await expect(
+        store.upsertTenancy(
+          { entity: { code: 'PC', name: 'Pg C', legalName: 'Pg C' }, idpOrgs: [] },
+          `pg-test-${randomUUID()}`,
+        ),
+      ).rejects.toThrow('more than one tenant exists');
+      const after = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM app.tenants');
+      expect(after.rows[0]?.n).toBe(before.rows[0]?.n);
+    },
+    TEST_TIMEOUT,
+  );
 });
 
 describe('provisionTenant against Postgres', () => {
@@ -321,114 +337,130 @@ describe('provisionTenant against Postgres', () => {
     expect(zitadelOrgB).toBeTruthy();
   });
 
-  it('the first tenant\'s kernel and the new tenant\'s kernel match', async () => {
-    const defaultEntity = await owner.query<{ code: string }>(
-      'SELECT code FROM app.organizations WHERE tenant_id = $1 AND is_default',
-      [tenantB],
-    );
-    expect(defaultEntity.rows[0]?.code).toBe('PT');
-
-    const rolePermissions = async (tenantId: string) =>
-      (
-        await owner.query<{ role_key: string; permission: string; scope: string }>(
-          'SELECT role_key, permission, scope FROM app.role_permissions WHERE tenant_id = $1 ORDER BY role_key, permission, scope',
-          [tenantId],
-        )
-      ).rows.map((row) => `${row.role_key}|${row.permission}|${row.scope}`);
-    const workflows = async (tenantId: string) =>
-      (
-        await owner.query<{ key: string }>(
-          'SELECT key FROM app.workflow_definitions WHERE tenant_id = $1 ORDER BY key',
-          [tenantId],
-        )
-      ).rows.map((row) => row.key);
-    const taxCodes = async (tenantId: string) =>
-      (
-        await owner.query<{ code: string }>(
-          'SELECT code FROM app.tax_codes WHERE tenant_id = $1 ORDER BY code',
-          [tenantId],
-        )
-      ).rows.map((row) => row.code);
-
-    const permissionsB = await rolePermissions(tenantB);
-    expect(permissionsB.length).toBeGreaterThan(0);
-    expect(permissionsB).toEqual(await rolePermissions(tenantA.tenantId));
-    expect(await workflows(tenantB)).toEqual(await workflows(tenantA.tenantId));
-    const codesB = await taxCodes(tenantB);
-    expect(codesB.length).toBeGreaterThan(0);
-    expect(codesB).toEqual(await taxCodes(tenantA.tenantId));
-  }, TEST_TIMEOUT);
-
-  it('the new tenant passes the isolation check and is audited once', async () => {
-    expect(await store.smoke(tenantB)).toEqual([]);
-    const events = await owner.query<{ action: string; actor_kind: string; actor_id: string }>(
-      `SELECT action, actor_kind, actor_id FROM audit.audit_events WHERE tenant_id = $1 AND action = 'tenant.provisioned'`,
-      [tenantB],
-    );
-    expect(events.rows).toHaveLength(1);
-    expect(events.rows[0]).toMatchObject({
-      action: 'tenant.provisioned',
-      actor_kind: 'system',
-      actor_id: 'system:provision-tenant',
-    });
-    const auditCount = async (): Promise<number> => {
-      const result = await owner.query<{ n: number }>(
-        'SELECT count(*)::int AS n FROM audit.audit_events WHERE tenant_id = $1',
+  it(
+    "the first tenant's kernel and the new tenant's kernel match",
+    async () => {
+      const defaultEntity = await owner.query<{ code: string }>(
+        'SELECT code FROM app.organizations WHERE tenant_id = $1 AND is_default',
         [tenantB],
       );
-      return result.rows[0]?.n ?? 0;
-    };
-    const before = await auditCount();
-    const second = await provisionTenant(deps, input);
-    expect(second.ran).toEqual([]);
-    expect(await auditCount()).toBe(before);
-  }, TEST_TIMEOUT);
+      expect(defaultEntity.rows[0]?.code).toBe('PT');
 
-  it('the isolation check finds leaks when RLS is not in play', async () => {
-    const leaking = PgProvisionStore.fromUrls(testDb.ownerUrl, testDb.ownerUrl);
-    const problems = await leaking.smoke(tenantB);
-    expect(problems.some((problem) => problem.includes('rows of another tenant'))).toBe(true);
-  }, TEST_TIMEOUT);
+      const rolePermissions = async (tenantId: string) =>
+        (
+          await owner.query<{ role_key: string; permission: string; scope: string }>(
+            'SELECT role_key, permission, scope FROM app.role_permissions WHERE tenant_id = $1 ORDER BY role_key, permission, scope',
+            [tenantId],
+          )
+        ).rows.map((row) => `${row.role_key}|${row.permission}|${row.scope}`);
+      const workflows = async (tenantId: string) =>
+        (
+          await owner.query<{ key: string }>(
+            'SELECT key FROM app.workflow_definitions WHERE tenant_id = $1 ORDER BY key',
+            [tenantId],
+          )
+        ).rows.map((row) => row.key);
+      const taxCodes = async (tenantId: string) =>
+        (
+          await owner.query<{ code: string }>(
+            'SELECT code FROM app.tax_codes WHERE tenant_id = $1 ORDER BY code',
+            [tenantId],
+          )
+        ).rows.map((row) => row.code);
 
-  it('a failure inside the kernel step leaves no half-seeded tenant', async () => {
-    const localState = memoryState();
-    const localInput: ProvisionInput = {
-      name: 'Pg Three',
-      adminEmail: 'owner3@pg.test',
-      adminGivenName: 'Owner',
-      adminFamilyName: 'Admin',
-    };
-    const localDeps: ProvisionDeps = {
-      api,
-      store,
-      state: localState,
-      projectId: 'p1',
-      loginOrigin: 'https://auth.example.com',
-      correlationId: `pg-test-${randomUUID()}`,
-      log: () => {},
-      beforeStep: (step) => {
-        if (step === 'number_series') throw new Error('forced');
-      },
-    };
-    let error: unknown;
-    try {
-      await provisionTenant(localDeps, localInput);
-    } catch (caught) {
-      error = caught;
-    }
-    expect(error).toBeInstanceOf(ProvisionStepError);
-    const tenantC = localState.current()?.tenantId;
-    if (!tenantC) throw new Error('the failed run did not record a tenant id');
-    const afterFailure = await kernelCounts(owner, tenantC);
-    expect(afterFailure.rolePermissions).toBeGreaterThan(0);
-    expect(afterFailure.workflows).toBeGreaterThan(0);
-    expect(afterFailure.taxCodes).toBeGreaterThan(0);
+      const permissionsB = await rolePermissions(tenantB);
+      expect(permissionsB.length).toBeGreaterThan(0);
+      expect(permissionsB).toEqual(await rolePermissions(tenantA.tenantId));
+      expect(await workflows(tenantB)).toEqual(await workflows(tenantA.tenantId));
+      const codesB = await taxCodes(tenantB);
+      expect(codesB.length).toBeGreaterThan(0);
+      expect(codesB).toEqual(await taxCodes(tenantA.tenantId));
+    },
+    TEST_TIMEOUT,
+  );
 
-    const { beforeStep: _beforeStep, ...retryDeps } = localDeps;
-    const second = await provisionTenant(retryDeps, localInput);
-    expect(second.tenantId).toBe(tenantC);
-    const afterRetry = await kernelCounts(owner, tenantC);
-    expect(afterRetry).toEqual(afterFailure);
-    expect(afterRetry).toEqual(await kernelCounts(owner, tenantB));
-  }, TEST_TIMEOUT);
+  it(
+    'the new tenant passes the isolation check and is audited once',
+    async () => {
+      expect(await store.smoke(tenantB)).toEqual([]);
+      const events = await owner.query<{ action: string; actor_kind: string; actor_id: string }>(
+        `SELECT action, actor_kind, actor_id FROM audit.audit_events WHERE tenant_id = $1 AND action = 'tenant.provisioned'`,
+        [tenantB],
+      );
+      expect(events.rows).toHaveLength(1);
+      expect(events.rows[0]).toMatchObject({
+        action: 'tenant.provisioned',
+        actor_kind: 'system',
+        actor_id: 'system:provision-tenant',
+      });
+      const auditCount = async (): Promise<number> => {
+        const result = await owner.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM audit.audit_events WHERE tenant_id = $1',
+          [tenantB],
+        );
+        return result.rows[0]?.n ?? 0;
+      };
+      const before = await auditCount();
+      const second = await provisionTenant(deps, input);
+      expect(second.ran).toEqual([]);
+      expect(await auditCount()).toBe(before);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    'the isolation check finds leaks when RLS is not in play',
+    async () => {
+      const leaking = PgProvisionStore.fromUrls(testDb.ownerUrl, testDb.ownerUrl);
+      const problems = await leaking.smoke(tenantB);
+      expect(problems.some((problem) => problem.includes('rows of another tenant'))).toBe(true);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    'a failure inside the kernel step leaves no half-seeded tenant',
+    async () => {
+      const localState = memoryState();
+      const localInput: ProvisionInput = {
+        name: 'Pg Three',
+        adminEmail: 'owner3@pg.test',
+        adminGivenName: 'Owner',
+        adminFamilyName: 'Admin',
+      };
+      const localDeps: ProvisionDeps = {
+        api,
+        store,
+        state: localState,
+        projectId: 'p1',
+        loginOrigin: 'https://auth.example.com',
+        correlationId: `pg-test-${randomUUID()}`,
+        log: () => {},
+        beforeStep: (step) => {
+          if (step === 'number_series') throw new Error('forced');
+        },
+      };
+      let error: unknown;
+      try {
+        await provisionTenant(localDeps, localInput);
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toBeInstanceOf(ProvisionStepError);
+      const tenantC = localState.current()?.tenantId;
+      if (!tenantC) throw new Error('the failed run did not record a tenant id');
+      const afterFailure = await kernelCounts(owner, tenantC);
+      expect(afterFailure.rolePermissions).toBeGreaterThan(0);
+      expect(afterFailure.workflows).toBeGreaterThan(0);
+      expect(afterFailure.taxCodes).toBeGreaterThan(0);
+
+      const { beforeStep: _beforeStep, ...retryDeps } = localDeps;
+      const second = await provisionTenant(retryDeps, localInput);
+      expect(second.tenantId).toBe(tenantC);
+      const afterRetry = await kernelCounts(owner, tenantC);
+      expect(afterRetry).toEqual(afterFailure);
+      expect(afterRetry).toEqual(await kernelCounts(owner, tenantB));
+    },
+    TEST_TIMEOUT,
+  );
 });

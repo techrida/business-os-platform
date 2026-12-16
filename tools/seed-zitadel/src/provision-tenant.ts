@@ -195,11 +195,7 @@ export function parseProvisionArgs(argv: readonly string[]): ProvisionArgs | { e
 }
 
 type ValueFlag =
-  | '--name'
-  | '--admin-email'
-  | '--state'
-  | '--admin-given-name'
-  | '--admin-family-name';
+  '--name' | '--admin-email' | '--state' | '--admin-given-name' | '--admin-family-name';
 
 const VALUE_FLAGS: readonly ValueFlag[] = [
   '--name',
@@ -387,9 +383,7 @@ export async function provisionTenant(
           (candidate) => candidate.grantedOrgId === zitadelOrgId,
         );
         if (!grant) {
-          await deps.api.createProjectGrant(deps.projectId, zitadelOrgId, [
-            ...TENANT_STAFF_ROLES,
-          ]);
+          await deps.api.createProjectGrant(deps.projectId, zitadelOrgId, [...TENANT_STAFF_ROLES]);
         } else if (TENANT_STAFF_ROLES.some((role) => !grant.roleKeys.includes(role))) {
           const union = [...new Set([...grant.roleKeys, ...TENANT_STAFF_ROLES])].sort();
           await deps.api.updateProjectGrant(deps.projectId, zitadelOrgId, union);
@@ -491,9 +485,7 @@ export class PgProvisionStore extends PgTenancyStore implements ProvisionStore {
     return new PgProvisionStore(connectTo(ownerUrl), connectTo(appUrl));
   }
 
-  async idpOrgOwner(
-    zitadelOrgId: string,
-  ): Promise<{ tenantId: string; kind: string } | undefined> {
+  async idpOrgOwner(zitadelOrgId: string): Promise<{ tenantId: string; kind: string } | undefined> {
     const { client, close } = await this.open();
     try {
       const result = await client.query<{ tenant_id: string; kind: string }>(
