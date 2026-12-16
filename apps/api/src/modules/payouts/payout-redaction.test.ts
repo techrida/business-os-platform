@@ -36,15 +36,35 @@ describe('redactPayout', () => {
   });
 
   it('X2 an unknown payee kind is hidden; a server read sees a vendor payout', () => {
-    const employee = { ...vendorPayout, payeeKind: 'employee' as never };
+    const unknown = { ...vendorPayout, payeeKind: 'tax_authority' as never };
     expect(
       redactPayout(
         principalWith(['payables.payout.record', 'payables.payout.confirm']),
-        employee,
+        unknown,
         [],
       ),
     ).toBeNull();
-    expect(redactPayout(undefined, employee, [])).toBeNull();
+    expect(redactPayout(undefined, unknown, [])).toBeNull();
     expect(redactPayout(undefined, vendorPayout, ['payment_request_line'])).toBe(vendorPayout);
+  });
+
+  it('X3 an employee payout shows only to payout holders with expense read at all', () => {
+    const employeePayout = { ...vendorPayout, payeeKind: 'employee' as const };
+    const recordAndExpense = principalWith(['payables.payout.record', 'expense.read']);
+    const confirmAndExpense = principalWith(['payables.payout.confirm', 'expense.read']);
+    const ownExpense = principalWith(['payables.payout.record', 'expense.read']);
+    ownExpense.grants.set('expense.read', 'own');
+
+    expect(redactPayout(undefined, employeePayout, [])).toBe(employeePayout);
+    expect(redactPayout(recordAndExpense, employeePayout, ['people_handoff'])).toBe(employeePayout);
+    expect(redactPayout(confirmAndExpense, employeePayout, ['people_handoff'])).toBe(
+      employeePayout,
+    );
+    expect(redactPayout(ownExpense, employeePayout, ['people_handoff'])).toBeNull();
+    expect(
+      redactPayout(principalWith(['expense.read']), employeePayout, ['people_handoff']),
+    ).toBeNull();
+    expect(redactPayout(recordAndExpense, employeePayout, ['payslip'] as never)).toBeNull();
+    expect(redactPayout(recordAndExpense, employeePayout, [])).toBeNull();
   });
 });
