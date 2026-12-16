@@ -16,8 +16,8 @@ import { hasGrant } from '@/lib/grants';
 import { loadPeopleViewer } from '@/lib/people-viewer.server';
 
 import { monthChoice, recentMonths } from '@/components/people/attendance/attendance-views';
-import { section } from '../settings/section';
-import { SectionError } from '../settings/ui';
+import { section } from '../../settings/section';
+import { SectionError } from '../../settings/ui';
 
 export const metadata: Metadata = { title: 'Attendance exceptions · Business OS' };
 

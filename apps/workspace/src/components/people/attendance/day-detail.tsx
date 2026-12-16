@@ -79,11 +79,10 @@ export function DayDetail({ day }: DayDetailProps): React.JSX.Element {
             </thead>
             <tbody>
               {day.checkins.map((checkin) => {
-                const hasCoordinates =
-                  checkin.latitude !== undefined &&
-                  checkin.latitude !== null &&
-                  checkin.longitude !== undefined &&
-                  checkin.longitude !== null;
+                const coordinates =
+                  typeof checkin.latitude === 'number' && typeof checkin.longitude === 'number'
+                    ? ` (${checkin.latitude.toFixed(5)}, ${checkin.longitude.toFixed(5)})`
+                    : '';
                 return (
                   <tr key={checkin.id}>
                     <Td>{formatCheckinTime(checkin.serverTime)}</Td>
@@ -91,9 +90,7 @@ export function DayDetail({ day }: DayDetailProps): React.JSX.Element {
                     <Td>{CHECKIN_WORK_MODE_LABELS[checkin.workMode]}</Td>
                     <Td>
                       {CHECKIN_LOCATION_STATUS_LABELS[checkin.locationStatus]}
-                      {hasCoordinates
-                        ? ` (${checkin.latitude.toFixed(5)}, ${checkin.longitude.toFixed(5)})`
-                        : ''}
+                      {coordinates}
                     </Td>
                     <Td>{CHECKIN_PHOTO_STATUS_LABELS[checkin.photoStatus]}</Td>
                     <Td>{checkin.note ?? '—'}</Td>
