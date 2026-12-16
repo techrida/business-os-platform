@@ -1585,6 +1585,13 @@
       "breakpoints": true
     },
     {
+      "idx": 655,
+      "version": "7",
+      "when": 1783000001655,
+      "tag": "0655_payslip_publication",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
