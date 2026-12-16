@@ -148,9 +148,7 @@ export class PayrollOutputsService {
           inArray(payouts.status, [...LIVE_PAYOUT_STATUSES]),
         ),
       );
-    return new Set(
-      rows.map((row) => row.payslipId).filter((id): id is string => id !== null),
-    );
+    return new Set(rows.map((row) => row.payslipId).filter((id): id is string => id !== null));
   }
 
   private async outputsOf(
@@ -174,9 +172,7 @@ export class PayrollOutputsService {
         new Dec(slip.net).gt(0) &&
         !live.has(slip.id),
     );
-    const payableNet = payable
-      .reduce((sum, slip) => sum.plus(slip.net), new Dec(0))
-      .toFixed(2);
+    const payableNet = payable.reduce((sum, slip) => sum.plus(slip.net), new Dec(0)).toFixed(2);
     const recordedRows = await tx
       .select({ id: payouts.id })
       .from(payouts)
@@ -707,7 +703,10 @@ export class PayrollOutputsService {
                 })
                 .from(payrollComponents)
                 .where(
-                  scoped(scope).where(payrollComponents, inArray(payrollComponents.id, componentIds)),
+                  scoped(scope).where(
+                    payrollComponents,
+                    inArray(payrollComponents.id, componentIds),
+                  ),
                 );
         const exampleRows =
           versionIds.length === 0
@@ -735,9 +734,7 @@ export class PayrollOutputsService {
         }
         const paidPayoutIds = [
           ...new Set(
-            slips
-              .map((slip) => slip.paidPayoutId)
-              .filter((id): id is string => id !== null),
+            slips.map((slip) => slip.paidPayoutId).filter((id): id is string => id !== null),
           ),
         ];
         const payoutNumbers = new Map<string, string | null>();
@@ -795,8 +792,10 @@ export class PayrollOutputsService {
           }
         }
         return dto;
+        // READ_ONLY is lazy audit locking, not SQL READ ONLY. An export only appends its audit event; the append
+        // takes the chain lock. Business rows are never written or locked on this GET (F12 coordinator ruling).
       },
-      query.export === '1' ? undefined : READ_ONLY,
+      READ_ONLY,
     );
   }
 }
