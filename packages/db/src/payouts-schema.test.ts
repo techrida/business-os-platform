@@ -38,7 +38,11 @@ const SQL_0615 = readFileSync(
   new URL('../migrations/0615_tax_returns.sql', import.meta.url),
   'utf8',
 ).replaceAll('\r\n', '\n');
-const SQL_TEXT = `${SQL_0525}\n${SQL_0560}\n${SQL_0586}\n${SQL_0605}\n${SQL_0615}`;
+const SQL_0660 = readFileSync(
+  new URL('../migrations/0660_payslip_payout_links.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_TEXT = `${SQL_0525}\n${SQL_0560}\n${SQL_0586}\n${SQL_0605}\n${SQL_0615}\n${SQL_0660}`;
 const PAYOUT_ADVANCE_SQL_TEXT = readFileSync(
   new URL('../migrations/0555_payout_advance_lines.sql', import.meta.url),
   'utf8',
@@ -228,7 +232,7 @@ describe('0525_payouts and src/schema/payouts.ts', () => {
     expect(checkList('payouts_payee_kind_check', 'payee_kind', SQL_0615)).toEqual([
       ...PAYOUT_PAYEE_KINDS,
     ]);
-    expect(checkList('payout_lines_source_kind_check', 'source_kind', SQL_0615)).toEqual([
+    expect(checkList('payout_lines_source_kind_check', 'source_kind', SQL_0660)).toEqual([
       ...PAYOUT_LINE_SOURCE_KINDS,
     ]);
     expect(

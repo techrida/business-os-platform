@@ -24,6 +24,10 @@ const SQL_TEXT_0655 = readFileSync(
   new URL('../migrations/0655_payslip_publication.sql', import.meta.url),
   'utf8',
 );
+const SQL_TEXT_0660 = readFileSync(
+  new URL('../migrations/0660_payslip_payout_links.sql', import.meta.url),
+  'utf8',
+);
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -141,6 +145,10 @@ const DRIZZLE: Record<string, PgTable> = {
   payroll_exceptions: payrollExceptions,
 };
 
+// payslips_paid_payout_fk is declared in SQL only (0660): payouts.ts imports this file, so the reverse import would
+// be a cycle.
+const SQL_ONLY_CONSTRAINTS = ['payslips_paid_payout_fk'];
+
 const CONSTRAINT_NAMES = [
   'payroll_runs_tenant_id_tenants_id_fk',
   'payroll_runs_tenant_org_fk',
@@ -245,7 +253,7 @@ describe('0650_payroll_runs and src/schema/payroll-runs.ts', () => {
   // 0655_payslip_publication (F31) widens app.payslips; apply its alterations so this D1 pin covers the current schema.
   const payslipsShape = parsed.get('payslips');
   if (payslipsShape === undefined) throw new Error('0650 does not create app.payslips');
-  for (const alter of SQL_TEXT_0655.matchAll(
+  for (const alter of `${SQL_TEXT_0655}\n${SQL_TEXT_0660}`.matchAll(
     /^ALTER TABLE "app"\."payslips" (ADD COLUMN|ADD CONSTRAINT|DROP CONSTRAINT) (.+);$/gm,
   )) {
     const op = alter[1];
@@ -257,6 +265,7 @@ describe('0650_payroll_runs and src/schema/payroll-runs.ts', () => {
     } else if (op === 'ADD CONSTRAINT') {
       const constraint = /^"(\w+)" (.*)$/.exec(rest);
       if (!constraint) throw new Error(`unparsed constraint: ${rest}`);
+      if (SQL_ONLY_CONSTRAINTS.includes(constraint[1] ?? '')) continue;
       const kind = kindOf(constraint[2] ?? '');
       payslipsShape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
     } else {
