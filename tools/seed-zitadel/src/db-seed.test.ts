@@ -1945,6 +1945,19 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     expect(calls.at(-1)?.text).toBe('ROLLBACK');
     expect(calls.some((c) => c.text.startsWith('INSERT'))).toBe(false);
   });
+
+  it('upsertTenancy keeps the one-tenant path', async () => {
+    const { store, calls } = storeOver((call) =>
+      call.text.startsWith('SELECT id FROM app.tenants ORDER BY')
+        ? { rows: [{ id: 't-1' }] }
+        : fresh(call),
+    );
+    await store.upsertTenancy({ ...seed, idpOrgs: [] }, 'corr-9');
+
+    const [entity] = inserts(calls, 'organizations');
+    expect(entity?.values[1]).toBe('t-1');
+    expect(calls.some((c) => c.text.startsWith('INSERT INTO app.tenants'))).toBe(false);
+  });
 });
 
 describe('seedKernelRows: P3 invoice approval workflows and grants', () => {
