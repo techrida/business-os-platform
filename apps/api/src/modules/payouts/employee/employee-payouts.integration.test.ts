@@ -10,10 +10,11 @@ import {
   expensePaymentHandoffs,
   payoutLines,
   payoutProofs,
+  postingEvents,
   payouts,
 } from '@bos/db';
 import { ForbiddenException, HttpException } from '@nestjs/common';
-import { count, eq } from 'drizzle-orm';
+import { and, count, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -109,7 +110,7 @@ afterAll(async () => {
   await h?.done();
 });
 
-function employeePayoutsAs(userId: string, role: RoleKey): EmployeePayoutsService {
+function employeePayoutServicesAs(userId: string, role: RoleKey) {
   const principal = h.principalFor(userId, role);
   const caller = {
     current: () => ({
@@ -152,17 +153,24 @@ function employeePayoutsAs(userId: string, role: RoleKey): EmployeePayoutsServic
   payoutsService.registerPayeeHandler(
     new EmployeePayeeHandler(ledger, h.payout, employeeServices.employees, fixedNow),
   );
-  return new EmployeePayoutsService(
-    db,
-    caller as unknown as EmployeePayoutsCaller,
-    h.audit,
-    documentsService,
-    notify,
-    h.payout as ExpensePayoutPort,
-    employeeBankAccounts,
-    payoutsService,
-    payoutRead,
-  );
+  return {
+    employeePayouts: new EmployeePayoutsService(
+      db,
+      caller as unknown as EmployeePayoutsCaller,
+      h.audit,
+      documentsService,
+      notify,
+      h.payout as ExpensePayoutPort,
+      employeeBankAccounts,
+      payoutsService,
+      payoutRead,
+    ),
+    payouts: payoutsService,
+  };
+}
+
+function employeePayoutsAs(userId: string, role: RoleKey): EmployeePayoutsService {
+  return employeePayoutServicesAs(userId, role).employeePayouts;
 }
 
 async function approvedClaimHandoff() {
@@ -250,7 +258,7 @@ const payoutCount = async () =>
   });
 
 const responseOf = (error: Error) =>
-  error instanceof HttpException ? (error.getResponse() as { code?: string }) : {};
+  error instanceof HttpException ? (error.getResponse() as { code?: string; reason?: string }) : {};
 
 describe('EmployeePayoutsService list and record', () => {
   it('I1 lists open reimbursements with name, amount and last four; leaves payroll recoveries out', async () => {
@@ -380,5 +388,168 @@ describe('EmployeePayoutsService list and record', () => {
     expect(currencyError.getStatus()).toBe(409);
     expect(responseOf(currencyError)).toMatchObject({ code: 'PAYOUT_ACCOUNT_CURRENCY' });
     expect(await payoutCount()).toBe(before);
+  });
+});
+
+const postingEventsFor = (sourceId: string) =>
+  h.read((tx) =>
+    tx
+      .select()
+      .from(postingEvents)
+      .where(
+        and(eq(postingEvents.sourceType, 'employee_payout'), eq(postingEvents.sourceId, sourceId)),
+      ),
+  );
+
+describe('EmployeePayoutsService confirm, reverse and pay again', () => {
+  it('I4 a second person confirms; People claim shows paid and one posting event is written', async () => {
+    const { claim, handoff } = await approvedClaimHandoff();
+    const recorder = employeePayoutServicesAs(h.U.accountant, 'accountant');
+    const recorded = await recorder.employeePayouts.record(
+      bodyFor([handoff.id], {
+        bankReference: 'TRX-I4',
+        proofDocumentIds: [await proofForEmployee(h.E.employee)],
+      }),
+      randomUUID(),
+    );
+
+    const recorderConfirm = await httpErrorOf(
+      recorder.payouts.confirmCommand(recorded.id, { expectedVersion: 1 }, randomUUID()),
+    );
+    expect(recorderConfirm.getStatus()).toBe(403);
+    expect(responseOf(recorderConfirm)).toMatchObject({ reason: 'separation_of_duties' });
+    expect(
+      await h.read((tx) => tx.select().from(payouts).where(eq(payouts.id, recorded.id))),
+    ).toMatchObject([{ status: 'recorded' }]);
+
+    const confirmer = employeePayoutServicesAs(h.U.finance, 'finance').payouts;
+    const confirmKey = randomUUID();
+    const confirmed = await confirmer.confirmCommand(
+      recorded.id,
+      { expectedVersion: 1 },
+      confirmKey,
+    );
+    const replay = await confirmer.confirmCommand(recorded.id, { expectedVersion: 1 }, confirmKey);
+
+    expect(confirmed).toMatchObject({
+      status: 'confirmed',
+      confirmedBy: h.U.finance,
+      amountNpr: '1500.00',
+    });
+    expect(confirmed.number).toMatch(/^PV-.+-\d{5}$/);
+    expect(replay).toEqual(confirmed);
+    expect(await h.row(claim.id)).toMatchObject({ status: 'paid' });
+    expect(
+      await h.read((tx) =>
+        tx.select().from(expensePaymentHandoffs).where(eq(expensePaymentHandoffs.id, handoff.id)),
+      ),
+    ).toMatchObject([{ status: 'done', financeRefId: recorded.id, financeReference: 'TRX-I4' }]);
+
+    const events = await postingEventsFor(recorded.id);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      event: 'finance.employee_payout.confirmed',
+      sourceType: 'employee_payout',
+      payload: {
+        party: { kind: 'employee', id: h.E.employee },
+        components: [
+          {
+            key: 'reimbursement',
+            amount: '1500.00',
+            amountNpr: '1500.00',
+            link: { ownerType: 'company_bank_account', ownerId: nprBankAccountId },
+            dims: { employeeId: h.E.employee },
+          },
+        ],
+      },
+    });
+  });
+
+  it('I5 reverses a bounced payment, reopens the handoff and pays it again idempotently', async () => {
+    const { handoff } = await approvedClaimHandoff();
+    const recorder = employeePayoutServicesAs(h.U.accountant, 'accountant');
+    const confirmer = employeePayoutServicesAs(h.U.finance, 'finance').payouts;
+    const firstRecordKey = randomUUID();
+    const first = await recorder.employeePayouts.record(
+      bodyFor([handoff.id], {
+        bankReference: 'TRX-I5-1',
+        proofDocumentIds: [await proofForEmployee(h.E.employee)],
+      }),
+      firstRecordKey,
+    );
+    const firstReplay = await recorder.employeePayouts.record(
+      bodyFor([handoff.id], {
+        bankReference: 'TRX-I5-1',
+        proofDocumentIds: [first.proofDocumentIds[0]!],
+      }),
+      firstRecordKey,
+    );
+    expect(firstReplay.id).toBe(first.id);
+
+    const firstConfirmKey = randomUUID();
+    const confirmed = await confirmer.confirmCommand(
+      first.id,
+      { expectedVersion: 1 },
+      firstConfirmKey,
+    );
+    expect(
+      await confirmer.confirmCommand(first.id, { expectedVersion: 1 }, firstConfirmKey),
+    ).toEqual(confirmed);
+
+    const reversalKey = randomUUID();
+    const reverseBody = { expectedVersion: confirmed.version, reason: 'Bounced' };
+    const reversed = await confirmer.reverseCommand(first.id, reverseBody, reversalKey);
+    expect(await confirmer.reverseCommand(first.id, reverseBody, reversalKey)).toEqual(reversed);
+    expect(reversed.status).toBe('reversed');
+    expect(
+      await h.read((tx) =>
+        tx.select().from(expensePaymentHandoffs).where(eq(expensePaymentHandoffs.id, handoff.id)),
+      ),
+    ).toMatchObject([{ status: 'open', reopenCount: 1 }]);
+
+    const firstEvents = await postingEventsFor(first.id);
+    expect(firstEvents).toHaveLength(2);
+    expect(firstEvents.map((event) => event.event).sort()).toEqual([
+      'finance.employee_payout.confirmed',
+      'finance.employee_payout.reversed',
+    ]);
+    expect(
+      firstEvents.find((event) => event.event === 'finance.employee_payout.reversed')?.payload,
+    ).toMatchObject({
+      reverses: {
+        sourceType: 'employee_payout',
+        sourceId: first.id,
+        eventType: 'finance.employee_payout.confirmed',
+      },
+    });
+
+    const secondRecordKey = randomUUID();
+    const secondBody = bodyFor([handoff.id], {
+      bankReference: 'TRX-I5-2',
+      proofDocumentIds: [await proofForEmployee(h.E.employee)],
+    });
+    const second = await recorder.employeePayouts.record(secondBody, secondRecordKey);
+    expect(await recorder.employeePayouts.record(secondBody, secondRecordKey)).toMatchObject({
+      id: second.id,
+    });
+    const secondConfirmKey = randomUUID();
+    const confirmedAgain = await confirmer.confirmCommand(
+      second.id,
+      { expectedVersion: 1 },
+      secondConfirmKey,
+    );
+    expect(
+      await confirmer.confirmCommand(second.id, { expectedVersion: 1 }, secondConfirmKey),
+    ).toEqual(confirmedAgain);
+    expect(confirmedAgain.status).toBe('confirmed');
+    expect(
+      await h.read((tx) =>
+        tx.select().from(expensePaymentHandoffs).where(eq(expensePaymentHandoffs.id, handoff.id)),
+      ),
+    ).toMatchObject([{ status: 'done', reopenCount: 1, financeRefId: second.id }]);
+    expect(await postingEventsFor(second.id)).toHaveLength(1);
+    expect(
+      (await postingEventsFor(first.id)).length + (await postingEventsFor(second.id)).length,
+    ).toBe(3);
   });
 });
