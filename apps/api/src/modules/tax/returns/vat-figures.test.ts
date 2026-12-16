@@ -81,3 +81,30 @@ describe('V1 sales figures equal the register NPR columns', () => {
     expect(figures.outputVatNpr).toBe('5.20');
   });
 });
+describe('V2 purchases split creditable and non-creditable lines and count credit notes negative', () => {
+  it('splits creditable and non-creditable lines and counts credit notes negative', () => {
+    const figures = vatReturnFigures({
+      sales: [],
+      purchases: [
+        purchase([
+          line(),
+          line({
+            lineId: '33333333-3333-4333-8333-333333333333',
+            net: '500.00',
+            vat: '65.00',
+            creditable: false,
+          }),
+        ]),
+        purchase([line({ net: '100.00', vat: '13.00' })], {
+          kind: 'vendor_credit_note',
+          payableTotalNpr: '113.00',
+        }),
+      ],
+      broughtForwardNpr: '0.00',
+    });
+    expect(figures.purchasesTaxableNpr).toBe('900.00');
+    expect(figures.inputVatNpr).toBe('117.00');
+    expect(figures.purchasesExemptNpr).toBe('565.00');
+    expect(figures.importsTaxableNpr).toBe('0.00');
+  });
+});
