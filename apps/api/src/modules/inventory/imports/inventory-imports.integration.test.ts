@@ -518,4 +518,29 @@ describe('inventory imports integration', () => {
       message: 'This import is already done.',
     });
   });
+
+  it('A9 scope and cost redaction', async () => {
+    const entityA = scope;
+    scope = f.scopeB;
+    const entityBBatch = await imports.preview(
+      'items',
+      'entity-b.csv',
+      itemCsv(['ENTITY-B-01,Entity B item,stock,none,pcs,HW,,,,,,,']),
+      null,
+    );
+    scope = entityA;
+    expect(await failure(() => imports.get(entityBBatch.id))).toMatchObject({
+      status: 404,
+      message: 'Import not found',
+    });
+
+    const openingCsv = [
+      'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
+      'CAB-01,MAIN,,,,1,123.45,billed_before_books',
+    ].join('\n');
+    const opening = await imports.preview('opening_stock', 'cost.csv', openingCsv, f.warehouseId);
+    grants = new Map([['inventory.adjustment.request', 'all']]);
+    const readWithoutCost = await imports.get(opening.id);
+    expect(readWithoutCost.rows.every((row) => !('unit_value_npr' in row.values))).toBe(true);
+  });
 });
