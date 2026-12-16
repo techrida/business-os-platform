@@ -36,7 +36,7 @@ function parse<T>(
   return { ok: false, errors };
 }
 
-function parseTarget(form: FormData, messages: Record<string, string>) {
+function parseTarget(form: FormData) {
   const keyParsed = PeriodCloseItemKeySchema.safeParse(text(form, 'key'));
   if (!keyParsed.success) {
     return { ok: false as const, errors: { key: 'Choose a checklist item.' } };
@@ -56,7 +56,7 @@ function parseTarget(form: FormData, messages: Record<string, string>) {
 }
 
 export function parseSignForm(form: FormData) {
-  const target = parseTarget(form, {});
+  const target = parseTarget(form);
   if (!target.ok) return target;
   const rawNote = text(form, 'note').trim();
   const noteMessages = { note: 'Keep the note under 500 characters.' };
@@ -73,7 +73,7 @@ export function parseSignForm(form: FormData) {
 }
 
 export function parseWaiveForm(form: FormData) {
-  const target = parseTarget(form, {});
+  const target = parseTarget(form);
   if (!target.ok) return target;
   const noteMessages = { note: 'Give the reason for the waiver, up to 500 characters.' };
   const parsed = parse(

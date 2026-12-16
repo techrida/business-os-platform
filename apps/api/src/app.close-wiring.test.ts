@@ -38,13 +38,14 @@ describe('AppModule: the close checklist hook and the inventory check are wired'
 
   it('installs the close checklist hook and the inventory check', () => {
     const close = moduleRef.get(GlCloseService, { strict: false });
-    const periods = moduleRef.get(GlPeriodsService, { strict: false }) as unknown as {
-      closeHook: unknown;
-    };
+    const periods = moduleRef.get<GlPeriodsService, { closeHook: unknown }>(GlPeriodsService, {
+      strict: false,
+    });
     expect(periods.closeHook).toBe(close);
-    const registry = moduleRef.get(CloseCheckRegistry, { strict: false }) as unknown as {
-      checks: Map<string, unknown>;
-    };
+    const registry = moduleRef.get<CloseCheckRegistry, { checks: Map<string, unknown> }>(
+      CloseCheckRegistry,
+      { strict: false },
+    );
     expect(registry.checks.has('inventory')).toBe(true);
   });
 });

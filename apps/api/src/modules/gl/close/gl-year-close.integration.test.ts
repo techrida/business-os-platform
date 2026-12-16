@@ -615,7 +615,7 @@ describe('year close', () => {
 
   it('Y4: an approved reopen of a month reverses the year close', async () => {
     const w = await newWorld();
-    const { year, periodsList, income, expense } = await setupProfitableYear(w);
+    const { year, income, expense } = await setupProfitableYear(w);
     await closeYear(w, year.version);
     const closedEvents = await postingEventOf(w, 'finance.year.closed');
     const closedEventId = closedEvents[0]!.id;
@@ -656,7 +656,7 @@ describe('year close', () => {
 
   it('Y5: closing again after a reopen books a new close for revision 2', async () => {
     const w = await newWorld();
-    const { year, periodsList } = await setupProfitableYear(w);
+    const { year } = await setupProfitableYear(w);
     await closeYear(w, year.version);
     const closedEvents = await postingEventOf(w, 'finance.year.closed');
     const firstEventId = closedEvents[0]!.id;

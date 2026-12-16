@@ -73,7 +73,7 @@ const current: {
   world: World | null;
   userId: string;
   role: RoleKey;
-  grants?: Map<Permission, Scope>;
+  grants?: Map<Permission, Scope> | undefined;
 } = { world: null, userId: '', role: 'finance' };
 
 function as(
@@ -512,7 +512,7 @@ describe('C1: the first read creates eleven items and stores each check result',
     expect(dto.canHardClose).toBe(false);
 
     // A holder of only gl.report.read may read.
-    as(w, w.finance1, 'finance', new Map([['gl.report.read', 'all']]) as Map<Permission, Scope>);
+    as(w, w.finance1, 'finance', new Map([['gl.report.read', 'all']]));
     await expect(checklist(app, soft.id)).resolves.toBeDefined();
 
     // A user with neither key gets 403.
@@ -567,7 +567,7 @@ describe('main checklist flows', () => {
     await setBooksLive(w);
     const soft = await softCloseM1(mainApp, w);
     as(w, w.finance1);
-    let dto = await checklist(mainApp, soft.id);
+    const dto = await checklist(mainApp, soft.id);
     let bank = dto.items.find((item) => item.key === 'bank_reconciliations')!;
     mainBankAnswer = { ok: false, blockers: 3, detail: 'bad' };
     const refused = await httpErrorOf(() =>

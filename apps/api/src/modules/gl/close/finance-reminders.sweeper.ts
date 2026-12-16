@@ -4,7 +4,6 @@ import {
   fiscalPeriods,
   glBooks,
   organizations,
-  postingExceptions,
   scoped,
 } from '@bos/db';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';

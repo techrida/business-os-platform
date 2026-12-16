@@ -1,4 +1,4 @@
-import { type CloseCheckResult, type PeriodCloseItemKey } from '@bos/contracts';
+import { type CloseCheckResult } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -37,9 +37,9 @@ describe('labels, waivers and readiness', () => {
     [
       'waivers',
       () => {
-        expect(isWaivable('posting_exceptions' as PeriodCloseItemKey)).toBe(false);
-        expect(isWaivable('unposted_events' as PeriodCloseItemKey)).toBe(false);
-        expect(isWaivable('inventory' as PeriodCloseItemKey)).toBe(true);
+        expect(isWaivable('posting_exceptions')).toBe(false);
+        expect(isWaivable('unposted_events')).toBe(false);
+        expect(isWaivable('inventory')).toBe(true);
       },
     ],
     [

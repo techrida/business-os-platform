@@ -20,7 +20,7 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
 import { RoleCache } from '../../../platform/authz/role-cache';
 import { DB } from '../../../platform/db/db.module';
-import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { systemActor, withTx } from '../../../platform/db/tx';
 import { EventsService } from '../../../platform/events/events.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { LedgerService } from '../../ledger/ledger.service';
