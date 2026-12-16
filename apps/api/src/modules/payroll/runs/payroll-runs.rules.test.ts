@@ -92,4 +92,5 @@ describe('payroll run rules (F30)', () => {
     expect(components[4]).toEqual({ key: 'net_pay', amount: '70000.00', amountNpr: '70000.00' });
     for (const component of components) expect(component.dims).toBeUndefined();
   });
+
 });
