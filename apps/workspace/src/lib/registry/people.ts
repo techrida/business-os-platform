@@ -75,7 +75,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     label: 'Payroll',
     href: '/payroll-inputs',
     icon: 'banknote',
-    phase: 'later',
+    phase: 'P7',
   },
 ];
 export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
