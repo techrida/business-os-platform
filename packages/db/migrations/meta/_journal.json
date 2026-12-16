@@ -1781,6 +1781,13 @@
       "breakpoints": true
     },
     {
+      "idx": 795,
+      "version": "7",
+      "when": 1783000001795,
+      "tag": "0795_stock_counts",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
