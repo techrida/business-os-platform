@@ -4,6 +4,7 @@ import { Dec } from '@bos/money-rules';
 
 import { billComponentAmounts } from '../../../gl/loaders/bill-npr';
 import {
+  allocateOnHand,
   fillLots,
   lineVariance,
   varianceComponents,
@@ -235,5 +236,28 @@ describe('stock match rules', () => {
     const extra = fillLots(lots, d(5), d(1));
     expect(extra.parts).toEqual([]);
     expect(money(extra.beyond)).toBe('1.00');
+  });
+
+  it('R8 allocateOnHand fills newest lots first', () => {
+    const a: ReceiptLot = {
+      receiptLineId: '00000000-0000-4000-8000-000000000031',
+      receiptId: '00000000-0000-4000-8000-000000000032',
+      receivedOn: '2026-11-01',
+      netQuantity: '3',
+      netValueNpr: '300.00',
+    };
+    const b: ReceiptLot = {
+      receiptLineId: '00000000-0000-4000-8000-000000000033',
+      receiptId: '00000000-0000-4000-8000-000000000034',
+      receivedOn: '2026-11-02',
+      netQuantity: '2',
+      netValueNpr: '200.00',
+    };
+    const four = allocateOnHand([a, b], d(4));
+    expect(four.inStock.map(money)).toEqual(['2.00', '2.00']);
+    expect(money(four.uncovered)).toBe('0.00');
+    const seven = allocateOnHand([a, b], d(7));
+    expect(seven.inStock.map(money)).toEqual(['3.00', '2.00']);
+    expect(money(seven.uncovered)).toBe('2.00');
   });
 });
