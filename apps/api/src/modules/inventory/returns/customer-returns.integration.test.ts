@@ -3,10 +3,17 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { HttpException } from '@nestjs/common';
+import { ConflictException, HttpException } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
+
+import { SUPPLY_CUSTOMER_RETURN_RECEIVED } from '@bos/contracts';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loadDeliveryOrderView } from '../deliveries/delivery-orders.read';
+import {
+  insertConfirmedSalesOrder,
+  insertDeliveryOrderLine,
+} from '../deliveries/testing/delivery-order-fixture';
 import {
   closeDispatchedDeliveryFixture,
   createDispatchedDeliveryFixture,
@@ -51,6 +58,47 @@ async function serialId(serialNo: string): Promise<string> {
   `);
   if (!row) throw new Error(`serial ${serialNo} not found`);
   return row.id;
+}
+
+
+async function createReturn(
+  deliveryOrderId: string,
+  lines: { deliveryOrderLineId: string; quantity: string; serialIds?: string[] }[],
+  reason = 'Damaged',
+) {
+  f.as('sales');
+  return f.service.create({ deliveryOrderId, reason, lines }, randomUUID());
+}
+
+async function authorise(id: string, version: number) {
+  f.as('sales');
+  return f.service.authorise(id, { expectedVersion: version }, randomUUID());
+}
+
+async function receive(id: string, version: number, key = randomUUID()) {
+  f.as('warehouse');
+  return f.service.receive(id, { expectedVersion: version, receivedOn: f.today() }, key);
+}
+
+async function disposeLine(
+  id: string,
+  lineId: string,
+  body: {
+    disposition: 'restock' | 'scrap' | 'return_to_vendor';
+    toLocationId?: string;
+    expectedVersion: number;
+  },
+) {
+  f.as('warehouse');
+  return f.service.dispose(id, lineId, body, randomUUID());
+}
+
+async function submitAdjustment(id: string) {
+  f.as('accountant');
+  const fileId = await f.cleanFile(id);
+  await f.adjustments.linkFile(id, { documentId: fileId }, randomUUID());
+  const draft = await f.adjustments.get(id);
+  await f.adjustments.submit(id, { expectedVersion: draft.version }, randomUUID());
 }
 
 beforeEach(async () => {
@@ -99,4 +147,59 @@ describe('customer returns integration', () => {
       serials: [{ id: p1, serialNo: 'P-1' }],
     });
   });
+  it('A2 refuses more than delivered, counting other live returns', async () => {
+    const { deliveryOrderId, cabLineId } = await f.dispatchedDelivery({
+      cabQuantity: '4',
+      phnSerials: [],
+    });
+    expect(
+      await failure(
+        f.service.create(
+          {
+            deliveryOrderId,
+            reason: 'Damaged',
+            lines: [{ deliveryOrderLineId: cabLineId, quantity: '5' }],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, code: 'over_return' });
+    const first = await f.service.create(
+      {
+        deliveryOrderId,
+        reason: 'Damaged',
+        lines: [{ deliveryOrderLineId: cabLineId, quantity: '3' }],
+      },
+      randomUUID(),
+    );
+    expect(
+      await failure(
+        f.service.create(
+          {
+            deliveryOrderId,
+            reason: 'Damaged',
+            lines: [{ deliveryOrderLineId: cabLineId, quantity: '2' }],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, code: 'over_return' });
+    f.as('sales');
+    const cancelled = await f.service.cancel(
+      first.id,
+      { expectedVersion: first.version, reason: 'Mistake' },
+      randomUUID(),
+    );
+    expect(cancelled.status).toBe('cancelled');
+    const second = await f.service.create(
+      {
+        deliveryOrderId,
+        reason: 'Damaged',
+        lines: [{ deliveryOrderLineId: cabLineId, quantity: '2' }],
+      },
+      randomUUID(),
+    );
+    expect(second.status).toBe('draft');
+  });
+
 });
