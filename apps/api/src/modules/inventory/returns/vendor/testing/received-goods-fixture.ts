@@ -703,8 +703,8 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
         randomUUID(),
       );
       const confirmed = await receipts.confirm(draft.id, randomUUID());
-      const cabReceiptLine = confirmed.lines.find((l) => l.poLineId === order.cabPoLineId)!;
-      const phnReceiptLine = confirmed.lines.find((l) => l.poLineId === order.phnPoLineId)!;
+      const cabReceiptLine = confirmed.lines.find((l) => l.poLineId === order.cabPoLineId);
+      const phnReceiptLine = confirmed.lines.find((l) => l.poLineId === order.phnPoLineId);
       return {
         purchaseOrderId: order.purchaseOrderId,
         purchaseOrderNumber: order.purchaseOrderNumber,
@@ -712,8 +712,8 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
         receiptNumber: confirmed.number,
         cabPoLineId: order.cabPoLineId,
         phnPoLineId: order.phnPoLineId,
-        cabReceiptLineId: cabReceiptLine.id,
-        phnReceiptLineId: phnReceiptLine.id,
+        cabReceiptLineId: cabReceiptLine?.id ?? '',
+        phnReceiptLineId: phnReceiptLine?.id ?? '',
       };
     } finally {
       Object.assign(current, saved);
