@@ -583,4 +583,32 @@ describe('vendor returns integration', () => {
       billedValueNpr: '100.00',
     });
   });
+
+  it('A8 a second dispatch changes nothing; the key replays', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    const created = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '2' },
+    ]);
+    const key = randomUUID();
+    const first = await dispatchVendorReturn(created.id, created.version, undefined, key);
+    expect(
+      await failure(dispatchVendorReturn(created.id, first.version)),
+    ).toMatchObject({ status: 409, code: 'invalid_transition' });
+    const replay = await dispatchVendorReturn(created.id, created.version, undefined, key);
+    expect(replay).toEqual(first);
+
+    expect(
+      f.posting.events.filter((e) => e.eventType === 'supply.vendor_return.dispatched'),
+    ).toHaveLength(1);
+    const movements = await rows<{ id: string }>(
+      sql`SELECT id FROM app.stock_movements
+          WHERE source_type = 'stock_return' AND source_id = ${created.id}`,
+    );
+    expect(movements).toHaveLength(1);
+  });
 });
