@@ -125,7 +125,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/returns',
     order: 40,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.stock-tasks.issues',

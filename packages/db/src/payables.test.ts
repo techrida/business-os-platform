@@ -28,6 +28,7 @@ import {
   createCompanyBankAccount,
   createCostCenter,
   createDepartment,
+  createExpenseAccount,
   createParty,
   createStaffUser,
   createTenantWithEntity,
@@ -80,6 +81,7 @@ interface Scope {
   otherUserId: string;
   departmentId: string;
   taxCodeId: string;
+  expenseAccountId: string;
 }
 
 /** Runs fn in one transaction as bos_app, with `organizationId` as the acting entity (like withTx). */
@@ -125,7 +127,16 @@ async function newScope(): Promise<Scope> {
      VALUES ($1, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2024-01-01') RETURNING id`,
     [tenantId],
   );
-  return { tenantId, organizationId, userId, otherUserId: other.userId, departmentId, taxCodeId };
+  const expenseAccountId = (await createExpenseAccount(app, { tenantId, organizationId })).id;
+  return {
+    tenantId,
+    organizationId,
+    userId,
+    otherUserId: other.userId,
+    departmentId,
+    taxCodeId,
+    expenseAccountId,
+  };
 }
 
 /** A second legal entity of the scope's tenant, with its own department. */
@@ -346,8 +357,8 @@ function insertBillLine(
       options.poLineId ?? null,
       options.receiptLineId ?? null,
       options.lineNo ?? 1,
-      // No account: vendor_bill_lines_account_fk (0537) needs an expense account, and none is under test here.
-      null,
+      // A non-stock line books to an expense account; S27 refuses a null account unless stock_matched is true.
+      scope.expenseAccountId,
       String(q),
       (q * 100).toFixed(2),
       scope.taxCodeId,

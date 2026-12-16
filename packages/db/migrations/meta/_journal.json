@@ -1599,6 +1599,13 @@
       "breakpoints": true
     },
     {
+      "idx": 655,
+      "version": "7",
+      "when": 1783000001655,
+      "tag": "0655_payslip_publication",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
@@ -1785,6 +1792,20 @@
       "version": "7",
       "when": 1783000001800,
       "tag": "0800_stock_import_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 805,
+      "version": "7",
+      "when": 1783000001805,
+      "tag": "0805_vendor_bill_line_stock_match",
+      "breakpoints": true
+    },
+    {
+      "idx": 810,
+      "version": "7",
+      "when": 1783000001810,
+      "tag": "0810_stock_returns",
       "breakpoints": true
     },
     {

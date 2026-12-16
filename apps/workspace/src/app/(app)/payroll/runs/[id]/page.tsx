@@ -28,6 +28,7 @@ import { loadRecordApproval } from '@/lib/record-approval.server';
 import { payrollRunFailure } from '../_lib/failure';
 import { RunActions } from './_components/run-actions';
 import { RunExceptions } from './_components/run-exceptions';
+import { PublishPanel } from './_components/publish-panel';
 import { RunPayslips } from './_components/run-payslips';
 import { RunSummary } from './_components/run-summary';
 
@@ -107,6 +108,14 @@ export default async function PayrollRunPage({
           <RunSummary run={run} />
           <RunExceptions exceptions={exceptions} />
           <RunPayslips rows={payslips.rows} selected={selected} runId={run.id} />
+          {run.status === 'locked' ? (
+            <PublishPanel
+              run={run}
+              canPublish={can('payroll.payslip.publish')}
+              publishKey={randomUUID()}
+              unpublishKey={randomUUID()}
+            />
+          ) : null}
           {approval !== null ? (
             <RecordApprovalPanel
               approval={approval.approval}

@@ -18,6 +18,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { approvalRequests } from './approvals.js';
+import { documents } from './documents.js';
 import { fiscalPeriods } from './gl-periods.js';
 import { users } from './identity.js';
 import { payrollComponents, payrollComponentVersions } from './payroll.js';
@@ -36,7 +37,7 @@ export const PAYROLL_RUN_STATUS_VALUES = [
   'superseded',
   'cancelled',
 ] as const;
-export const PAYSLIP_STATUS_VALUES = ['draft', 'final'] as const;
+export const PAYSLIP_STATUS_VALUES = ['draft', 'final', 'published', 'unpublished'] as const;
 export const PAYROLL_EXCEPTION_CODE_VALUES = [
   'NO_SALARY',
   'NEGATIVE_NET',
@@ -162,6 +163,12 @@ export const payslips = appSchema.table(
     /** Redacted in audit rows. Never written to open_items. */
     net: money('net').notNull(),
     status: text('status', { enum: PAYSLIP_STATUS_VALUES }).notNull().default('draft'),
+    /** The generated PDF (document owner type `payslip`); null until the render job stores it. */
+    documentId: uuid('document_id'),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    publishedBy: uuid('published_by'),
+    unpublishedAt: timestamp('unpublished_at', { withTimezone: true }),
+    unpublishReason: text('unpublish_reason'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -182,7 +189,28 @@ export const payslips = appSchema.table(
       columns: [t.tenantId, t.organizationId, t.employeeId],
       foreignColumns: [employees.tenantId, employees.organizationId, employees.id],
     }),
-    check('payslips_status_check', sql`${t.status} in ('draft', 'final')`),
+    check(
+      'payslips_status_check',
+      sql`${t.status} in ('draft', 'final', 'published', 'unpublished')`,
+    ),
+    foreignKey({
+      name: 'payslips_document_fk',
+      columns: [t.tenantId, t.organizationId, t.documentId],
+      foreignColumns: [documents.tenantId, documents.organizationId, documents.id],
+    }),
+    foreignKey({
+      name: 'payslips_published_by_user_fk',
+      columns: [t.tenantId, t.publishedBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    check(
+      'payslips_published_check',
+      sql`${t.status} <> 'published' OR (${t.publishedAt} IS NOT NULL AND ${t.publishedBy} IS NOT NULL)`,
+    ),
+    check(
+      'payslips_unpublished_check',
+      sql`${t.status} <> 'unpublished' OR (${t.unpublishedAt} IS NOT NULL AND ${t.unpublishReason} IS NOT NULL)`,
+    ),
     unique('payslips_tenant_run_employee_unique').on(t.tenantId, t.runId, t.employeeId),
     check('payslips_amounts_check', sql`${t.net} = ${t.gross} - ${t.deductions}`),
     index('payslips_tenant_org_employee_idx').on(t.tenantId, t.organizationId, t.employeeId),
