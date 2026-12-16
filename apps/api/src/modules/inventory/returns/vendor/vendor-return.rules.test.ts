@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { vendorLineValue, vendorReturnCan, type VendorLineValueInput } from './vendor-return.rules';
+import {
+  splitBilled,
+  vendorLineValue,
+  vendorReturnCan,
+  type VendorLineValueInput,
+} from './vendor-return.rules';
 
 describe('vendorLineValue', () => {
   it.each<[string, VendorLineValueInput, string | null]>([
@@ -67,5 +72,32 @@ describe('vendorLineValue', () => {
       dispatch: false,
       settle: true,
     });
+  });
+});
+
+describe('splitBilled', () => {
+  it.each<[string, { valueNpr: string; quantity: string; openUnbilledQuantity: string }, string, string]>([
+    ['all unbilled', { valueNpr: '300.00', quantity: '3', openUnbilledQuantity: '3' }, '300.00', '0.00'],
+    ['none unbilled', { valueNpr: '300.00', quantity: '3', openUnbilledQuantity: '0' }, '0.00', '300.00'],
+    [
+      'part unbilled',
+      { valueNpr: '300.00', quantity: '3', openUnbilledQuantity: '1' },
+      '100.00',
+      '200.00',
+    ],
+    [
+      'rounded unbilled part',
+      { valueNpr: '100.00', quantity: '3', openUnbilledQuantity: '1' },
+      '33.33',
+      '66.67',
+    ],
+    [
+      'negative open reads as zero',
+      { valueNpr: '300.00', quantity: '3', openUnbilledQuantity: '-2' },
+      '0.00',
+      '300.00',
+    ],
+  ])('splitBilled takes the unbilled part first: %s', (_name, input, unbilled, billed) => {
+    expect(splitBilled(input)).toMatchObject({ unbilledNpr: unbilled, billedNpr: billed });
   });
 });
