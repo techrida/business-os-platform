@@ -28,8 +28,8 @@ const head = (status: PayslipOwnerHead['status']): PayslipOwnerHead => ({
 
 describe('PayslipDocumentOwnerPolicy', () => {
   it('U1 only the render job stores a payslip file and no route reads it', async () => {
-    const load = vi.fn(
-      (): Promise<PayslipOwnerHead | undefined> => Promise.resolve(head('published')),
+    const load = vi.fn((): Promise<PayslipOwnerHead | undefined> =>
+      Promise.resolve(head('published')),
     );
     const api = policy(load, 'api');
     expect(await api.resource(SCOPE, PAYSLIP)).toBeNull();
@@ -47,10 +47,7 @@ describe('PayslipDocumentOwnerPolicy', () => {
     expect(await worker.allowsSystemActor(SCOPE, PAYSLIP, RENDERER)).toBe(true);
     expect(load).toHaveBeenCalledWith(SCOPE, PAYSLIP, undefined);
 
-    const otherJob = policy(
-      () => Promise.resolve(head('published')),
-      'worker',
-    );
+    const otherJob = policy(() => Promise.resolve(head('published')), 'worker');
     expect(
       await otherJob.allowsSystemActor(SCOPE, PAYSLIP, {
         kind: 'system',

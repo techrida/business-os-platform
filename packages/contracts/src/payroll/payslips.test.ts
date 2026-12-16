@@ -3,7 +3,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { FINANCE_DOMAIN_EVENTS } from '../events/finance.js';
-import { MyPayslipDtoSchema, PublishPayslipsBodySchema, UnpublishPayslipsBodySchema } from './payslips.js';
+import {
+  MyPayslipDtoSchema,
+  PublishPayslipsBodySchema,
+  UnpublishPayslipsBodySchema,
+} from './payslips.js';
 import { PAYSLIP_STATUSES } from './runs.js';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -19,11 +23,12 @@ describe('payslip publication contracts (F31)', () => {
       PublishPayslipsBodySchema.safeParse({ expectedVersion: 1, notify: true, extra: 1 }).success,
     ).toBe(false);
 
+    expect(UnpublishPayslipsBodySchema.safeParse({ expectedVersion: 1, reason: '' }).success).toBe(
+      false,
+    );
     expect(
-      UnpublishPayslipsBodySchema.safeParse({ expectedVersion: 1, reason: '' }).success,
-    ).toBe(false);
-    expect(
-      UnpublishPayslipsBodySchema.safeParse({ expectedVersion: 1, reason: 'x'.repeat(501) }).success,
+      UnpublishPayslipsBodySchema.safeParse({ expectedVersion: 1, reason: 'x'.repeat(501) })
+        .success,
     ).toBe(false);
     expect(
       UnpublishPayslipsBodySchema.safeParse({ expectedVersion: 1, reason: 'Wrong', payslipIds: [] })

@@ -161,12 +161,8 @@ async function loadView(
     periodStart: row.periodStart,
     periodEnd: row.periodEnd,
     earnings: lines.filter((l) => l.kind === 'earning').map(line),
-    deductions: lines
-      .filter((l) => l.kind === 'deduction' || l.kind === 'recovery')
-      .map(line),
-    employerContributions: lines
-      .filter((l) => l.kind === 'employer_contribution')
-      .map(line),
+    deductions: lines.filter((l) => l.kind === 'deduction' || l.kind === 'recovery').map(line),
+    employerContributions: lines.filter((l) => l.kind === 'employer_contribution').map(line),
     gross: row.gross,
     totalDeductions: row.deductions,
     net: row.net,
@@ -267,17 +263,12 @@ export class PayslipRenderSweeper {
               .where(
                 scoped(scope).where(
                   payslips,
-                  and(
-                    eq(payslips.id, payslipId),
-                    eq(payslips.documentId, created!.documentId),
-                  ),
+                  and(eq(payslips.id, payslipId), eq(payslips.documentId, created!.documentId)),
                 ),
               );
           });
         } catch {
-          this.logger.error(
-            `payslip render: could not clear the document: payslip=${payslipId}`,
-          );
+          this.logger.error(`payslip render: could not clear the document: payslip=${payslipId}`);
         }
       }
       return 'failed';

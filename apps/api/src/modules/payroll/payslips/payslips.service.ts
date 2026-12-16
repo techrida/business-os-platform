@@ -42,11 +42,7 @@ import { NotifyService } from '../../../platform/notify/notify.service';
 import { PayrollError } from '../config/payroll-components.service';
 import { PayrollRunsService } from '../runs/payroll-runs.service';
 import { PayslipRenderNudge } from './payslip-render.nudge';
-import {
-  MY_PAYSLIPS_PATH,
-  PAYSLIP_OWNER_TYPE,
-  payslipPublishedDedupe,
-} from './payslips.constants';
+import { MY_PAYSLIPS_PATH, PAYSLIP_OWNER_TYPE, payslipPublishedDedupe } from './payslips.constants';
 
 /** F32 sets this to read `paid_payout_id`; until then nothing is paid. */
 export interface PayslipPaidReader {
@@ -81,7 +77,8 @@ const forbidden = (reason: 'no_permission' | 'inactive_user') =>
 
 const notFound = (message: string) => new NotFoundException({ code: 'not_found', message });
 
-const invalidTransition = (message: string) => new ConflictException({ code: 'invalid_transition', message });
+const invalidTransition = (message: string) =>
+  new ConflictException({ code: 'invalid_transition', message });
 
 const staleRun = () =>
   new ConflictException({
@@ -214,10 +211,7 @@ export class PayslipsService {
     const { scope, actor, principal: p } = this.caller.current();
     this.requireUser(actor);
     if (p.orgKind !== 'staff' || p.status !== 'active') throw forbidden('no_permission');
-    if (
-      !can(p, 'payroll.payslip.publish').allowed &&
-      !can(p, 'payroll.run.read').allowed
-    ) {
+    if (!can(p, 'payroll.payslip.publish').allowed && !can(p, 'payroll.run.read').allowed) {
       throw forbidden('no_permission');
     }
     return await withTx(
@@ -399,7 +393,10 @@ export class PayslipsService {
     if (found === null) throw notFound('Payslip not found');
     const { documentId } = found;
     if (documentId === null) {
-      throw new PayrollError('payslip_document_pending', 'The payslip file is still being prepared');
+      throw new PayrollError(
+        'payslip_document_pending',
+        'The payslip file is still being prepared',
+      );
     }
     let link: { url: string; expiresAt: string };
     try {
@@ -499,10 +496,7 @@ export class PayslipsService {
       .where(
         scoped(scope).where(
           payrollExceptions,
-          and(
-            eq(payrollExceptions.runId, run.id),
-            eq(payrollExceptions.code, 'EXAMPLE_CONFIG'),
-          ),
+          and(eq(payrollExceptions.runId, run.id), eq(payrollExceptions.code, 'EXAMPLE_CONFIG')),
         ),
       )
       .limit(1);

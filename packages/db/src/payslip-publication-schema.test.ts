@@ -315,7 +315,11 @@ describe('0650 + 0655 and src/schema/payroll-runs.ts', () => {
       insertPayslip({ status: 'published', publishedAt: null, publishedBy: userId }),
     ).rejects.toMatchObject({ code: '23514', constraint: 'payslips_published_check' });
     await expect(
-      insertPayslip({ status: 'published', publishedAt: new Date().toISOString(), publishedBy: null }),
+      insertPayslip({
+        status: 'published',
+        publishedAt: new Date().toISOString(),
+        publishedBy: null,
+      }),
     ).rejects.toMatchObject({ code: '23514', constraint: 'payslips_published_check' });
     await expect(
       insertPayslip({
@@ -350,8 +354,9 @@ describe('0650 + 0655 and src/schema/payroll-runs.ts', () => {
         [other.tenantId, other.organizationId, randomUUID()],
       ),
     );
-    await expect(
-      insertPayslip({ documentId: foreignDoc.rows[0]!.id }),
-    ).rejects.toMatchObject({ code: '23503', constraint: 'payslips_document_fk' });
+    await expect(insertPayslip({ documentId: foreignDoc.rows[0]!.id })).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'payslips_document_fk',
+    });
   });
 });

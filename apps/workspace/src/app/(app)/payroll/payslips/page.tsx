@@ -1,4 +1,9 @@
-import { PAYSLIP_STATUSES, pageWindow, type PayslipRowDto, type PayslipStatus } from '@bos/contracts';
+import {
+  PAYSLIP_STATUSES,
+  pageWindow,
+  type PayslipRowDto,
+  type PayslipStatus,
+} from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -30,8 +35,7 @@ export default async function PayslipsPage({
   const canRead = can('payroll.payslip.publish') || can('payroll.run.read');
   const params = await searchParams;
   const status =
-    params.status !== undefined &&
-    (PAYSLIP_STATUSES as readonly string[]).includes(params.status)
+    params.status !== undefined && (PAYSLIP_STATUSES as readonly string[]).includes(params.status)
       ? (params.status as PayslipStatus)
       : undefined;
   const q = params.q;

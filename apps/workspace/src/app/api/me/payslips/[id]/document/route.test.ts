@@ -84,7 +84,10 @@ describe('GET /api/me/payslips/:id/document (F31)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     mocks.peekSession.mockRejectedValueOnce(new Error('token secret must not be logged'));
     mocks.apiFetch.mockResolvedValueOnce(
-      new Response(new Uint8Array([4]), { status: 200, headers: { 'content-type': 'application/pdf' } }),
+      new Response(new Uint8Array([4]), {
+        status: 200,
+        headers: { 'content-type': 'application/pdf' },
+      }),
     );
     const noToken = await call(ID);
     expect(noToken.status).toBe(200);

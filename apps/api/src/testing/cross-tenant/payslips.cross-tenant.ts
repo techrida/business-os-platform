@@ -20,7 +20,8 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         organizationId: ctx.tenantA.organizationId,
       };
       const filesRoot = ctx.filesRoot;
-      if (filesRoot === undefined) throw new Error('cross-tenant payslip builder: filesRoot is not set');
+      if (filesRoot === undefined)
+        throw new Error('cross-tenant payslip builder: filesRoot is not set');
       return inBuilderTx(ctx, scope, async (client) => {
         const suffix = randomUUID().slice(0, 8);
         const dayOffset = randomInt(0, 20_000);
@@ -64,7 +65,13 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
            SELECT $1, $2, $3, 1, 2083, 1, $4, d, d + 30
              FROM (SELECT DATE '2200-01-01' + $5::int AS d) AS pick
            RETURNING id`,
-          [scope.tenantId, scope.organizationId, fy.rows[0]!.id, `XT payslip period ${suffix}`, dayOffset],
+          [
+            scope.tenantId,
+            scope.organizationId,
+            fy.rows[0]!.id,
+            `XT payslip period ${suffix}`,
+            dayOffset,
+          ],
         );
         const ap = await client.query<{ id: string }>(
           `INSERT INTO app.attendance_periods

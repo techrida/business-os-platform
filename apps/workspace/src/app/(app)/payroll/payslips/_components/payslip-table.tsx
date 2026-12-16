@@ -6,13 +6,15 @@ import { Badge } from '@/components/ui/badge';
 import { Table, Td, Th } from '@/components/ui/table';
 import { money } from '@/lib/kernel-format';
 
-const STATUS: Record<PayslipStatus, { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' }> =
-  {
-    draft: { label: 'Draft', tone: 'neutral' },
-    final: { label: 'Final', tone: 'info' },
-    published: { label: 'Published', tone: 'success' },
-    unpublished: { label: 'Unpublished', tone: 'warning' },
-  };
+const STATUS: Record<
+  PayslipStatus,
+  { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' }
+> = {
+  draft: { label: 'Draft', tone: 'neutral' },
+  final: { label: 'Final', tone: 'info' },
+  published: { label: 'Published', tone: 'success' },
+  unpublished: { label: 'Unpublished', tone: 'warning' },
+};
 
 export function PayslipTable({ rows }: { rows: readonly PayslipRowDto[] }) {
   return (
@@ -42,9 +44,7 @@ export function PayslipTable({ rows }: { rows: readonly PayslipRowDto[] }) {
                 <Badge tone={badge.tone}>{badge.label}</Badge>
               </Td>
               <Td>
-                {row.publishedAt === null
-                  ? '-'
-                  : kathmanduDateString(new Date(row.publishedAt))}
+                {row.publishedAt === null ? '-' : kathmanduDateString(new Date(row.publishedAt))}
               </Td>
             </tr>
           );

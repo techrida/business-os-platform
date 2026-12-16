@@ -267,7 +267,14 @@ async function seedCompany(options: {
          (tenant_id, organization_id, fiscal_period_id, run_version, kind, is_trial,
           input_register_id, input_register_version, status, prepared_by, locked_at, version)
        VALUES ($1, $2, $3, 1, 'regular', $4, $5, 1, 'locked', $6, now(), 3) RETURNING id`,
-      [scope.tenantId, scope.organizationId, fp.id, options.trialRun === true, reg.id, users.finance1.id],
+      [
+        scope.tenantId,
+        scope.organizationId,
+        fp.id,
+        options.trialRun === true,
+        reg.id,
+        users.finance1.id,
+      ],
     );
     const component = async (code: string, name: string, kind: string, sort: number) => {
       const comp = await q<{ id: string }>(
@@ -551,9 +558,7 @@ describe('payslips publication and lists (F31)', () => {
             f.registerId,
             status,
             f.users.finance1.id,
-            status === 'locked' || status === 'superseded'
-              ? new Date().toISOString()
-              : null,
+            status === 'locked' || status === 'superseded' ? new Date().toISOString() : null,
           ],
         ),
       );
@@ -663,7 +668,10 @@ describe('payslips publication and lists (F31)', () => {
     }
 
     expect(queueAddBulk).toHaveBeenCalledTimes(1);
-    const jobs = queueAddBulk.mock.calls[0]![0] as { opts: { jobId: string }; data: { payslipId: string } }[];
+    const jobs = queueAddBulk.mock.calls[0]![0] as {
+      opts: { jobId: string };
+      data: { payslipId: string };
+    }[];
     expect(jobs).toHaveLength(3);
     const payIds = new Set([f.payslips.a, f.payslips.b, f.payslips.c]);
     for (const job of jobs) {
@@ -690,7 +698,11 @@ describe('payslips publication and lists (F31)', () => {
   });
 
   it('I3 trial books cannot publish', async () => {
-    const cases: { name: string; make: () => Promise<Fixture>; extra?: (f: Fixture) => Promise<void> }[] = [
+    const cases: {
+      name: string;
+      make: () => Promise<Fixture>;
+      extra?: (f: Fixture) => Promise<void>;
+    }[] = [
       {
         name: 'a trial run of company T',
         make: () => seedCompany({ books: 'trial', example: true, trialRun: true }),
@@ -784,7 +796,6 @@ describe('payslips publication and lists (F31)', () => {
     expect(await countRows(f.scope, 'app.notifications')).toBe(noticesBefore);
     expect(queueAddBulk).toHaveBeenCalledTimes(1);
   });
-
 
   it('I6 unpublish hides a payslip at once', async () => {
     const f = await seedCompany({ books: 'live' });

@@ -85,7 +85,10 @@ import { PayrollInputsPort } from './modules/payroll-inputs/payroll-inputs.port'
 import { PayrollCalculateProcessor } from './modules/payroll/runs/payroll-calculate.processor';
 import { PayrollCalculator } from './modules/payroll/runs/payroll-calculator';
 import { PayrollRunStatusService } from './modules/payroll/runs/payroll-run-status.service';
-import { PayslipRenderProcessor, PayslipRenderSweeper } from './modules/payroll/payslips/payslip-render.sweeper';
+import {
+  PayslipRenderProcessor,
+  PayslipRenderSweeper,
+} from './modules/payroll/payslips/payslip-render.sweeper';
 import { PayrollRegistersService } from './modules/payroll-inputs/registers.service';
 import { LeaveEvidenceRetentionHandler } from './modules/leave/requests/leave-requests.retention';
 import { LeaveRequestsService } from './modules/leave/requests/leave-requests.service';

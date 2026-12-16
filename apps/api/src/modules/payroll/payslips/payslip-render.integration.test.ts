@@ -291,9 +291,7 @@ beforeAll(async () => {
     { assert: vi.fn() },
     { record: vi.fn().mockResolvedValue(undefined) },
   );
-  workerDocs.registerOwner(
-    new PayslipDocumentOwnerPolicy(drizzlePayslipHeadLoader(db), 'worker'),
-  );
+  workerDocs.registerOwner(new PayslipDocumentOwnerPolicy(drizzlePayslipHeadLoader(db), 'worker'));
   const tenants = new TenantRunner(db, drizzle({ client: ownerPool }));
   sweeper = new PayslipRenderSweeper(tenants, workerDocs, renderer);
   void PAYSLIP_RENDER_PDF;
@@ -362,10 +360,7 @@ describe('payslip render sweeper (F31)', () => {
 
   it('R3 a stuck payslip file is replaced after ten minutes', async () => {
     const f = await seedCompanyL('Ashwin 2082');
-    const insertAwaitingDoc = async (
-      payslipId: string,
-      ageMinutes: number,
-    ): Promise<string> => {
+    const insertAwaitingDoc = async (payslipId: string, ageMinutes: number): Promise<string> => {
       const client = await ownerPool.connect();
       try {
         await client.query('BEGIN');

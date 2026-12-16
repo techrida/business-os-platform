@@ -69,9 +69,7 @@ export function PublishPanel(props: {
                   <input type="hidden" name="expectedVersion" value={run.version} />
                   <input type="hidden" name="idempotency-key" value={unpublishKey} />
                   <Field label="Reason" error={state.errors?.reason}>
-                    {(control) => (
-                      <Textarea {...control} name="reason" rows={3} maxLength={500} />
-                    )}
+                    {(control) => <Textarea {...control} name="reason" rows={3} maxLength={500} />}
                   </Field>
                 </>
               )}

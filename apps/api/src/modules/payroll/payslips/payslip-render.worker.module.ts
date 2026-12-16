@@ -14,10 +14,7 @@ import {
 } from '../../../platform/documents/documents.ports';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { SignedLinks } from '../../../platform/documents/signed-link';
-import {
-  DiskStorageAdapter,
-  STORAGE_ADAPTER,
-} from '../../../platform/documents/storage.adapter';
+import { DiskStorageAdapter, STORAGE_ADAPTER } from '../../../platform/documents/storage.adapter';
 import { GotenbergClient } from '../../quotations/render/gotenberg.client';
 import { drizzlePayslipHeadLoader, PayslipDocumentOwnerPolicy } from './payslip-owner.policy';
 import {
