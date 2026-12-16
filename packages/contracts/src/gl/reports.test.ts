@@ -17,6 +17,11 @@ import {
   REPORT_LAYOUT_KINDS,
   REPORT_LAYOUT_LINE_KINDS,
   REPORT_LAYOUT_STATUSES,
+  CashFlowExportBodySchema,
+  ProjectProfitabilityDtoSchema,
+  ProjectProfitabilityExportBodySchema,
+  ProjectProfitabilityQuerySchema,
+  ProjectProfitabilityRowDtoSchema,
   SaveReportLayoutBodySchema,
   StatementQuerySchema,
 } from './reports.js';
@@ -86,5 +91,49 @@ describe('statement and report layout contracts', () => {
     expect(REPORT_LAYOUT_KINDS).toEqual(DB_REPORT_LAYOUT_KINDS);
     expect(REPORT_LAYOUT_STATUSES).toEqual(DB_REPORT_LAYOUT_STATUSES);
     expect(REPORT_LAYOUT_LINE_KINDS).toEqual(DB_REPORT_LAYOUT_LINE_KINDS);
+  });
+
+  it('parses the project profitability query and row strictly', () => {
+    const query = {
+      from: '2025-07-17',
+      to: '2025-08-16',
+      projectId: 'f87370bf-1e03-48a0-9c2c-902772a41311',
+    };
+    expect(ProjectProfitabilityQuerySchema.safeParse(query).success).toBe(true);
+    expect(ProjectProfitabilityQuerySchema.safeParse({ ...query, export: '1' }).success).toBe(
+      false,
+    );
+    expect(ProjectProfitabilityQuerySchema.safeParse({ ...query, extra: true }).success).toBe(
+      false,
+    );
+    expect(ProjectProfitabilityExportBodySchema.safeParse(query).success).toBe(true);
+    expect(CashFlowExportBodySchema.safeParse({ from: query.from, to: query.to }).success).toBe(
+      true,
+    );
+
+    const row = {
+      projectId: query.projectId,
+      projectName: 'No activity',
+      revenueNpr: '0.00',
+      directCostNpr: '50.00',
+      marginNpr: '-50.00',
+      marginPct: null,
+      timesheetCost: null,
+    };
+    expect(ProjectProfitabilityRowDtoSchema.safeParse({ ...row, extra: true }).success).toBe(false);
+    expect(
+      ProjectProfitabilityDtoSchema.safeParse({
+        from: query.from,
+        to: query.to,
+        booksState: 'live',
+        unpostedEvents: 0,
+        reviewed: true,
+        timesheetCostVisible: false,
+        rows: [row],
+        totalRevenueNpr: '0.00',
+        totalDirectCostNpr: '50.00',
+        totalMarginNpr: '-50.00',
+      }).success,
+    ).toBe(true);
   });
 });
