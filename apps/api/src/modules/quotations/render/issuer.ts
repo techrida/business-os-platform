@@ -74,6 +74,9 @@ export type DocumentLogoResolver = (
   background?: LogoBackground,
 ) => Promise<string | null>;
 
+/** Turns the signature document the profile references into a data URL; null when it has no usable bytes. */
+export type DocumentSignatureResolver = (documentId: string) => Promise<string | null>;
+
 /**
  * The background a logo will print on, and the company's optional logos for dark and for light backgrounds. With it
  * the resolver answers the logo that stays readable there (see document-logo.resolver.ts); without it, the primary.
@@ -87,6 +90,10 @@ export interface LogoBackground {
 
 /** Resolves nothing: until the documents-backed resolver is wired, a snapshot uses the legacy logo, if any. */
 export const NO_DOCUMENT_LOGO_RESOLVER: DocumentLogoResolver = () => Promise.resolve(null);
+
+/** Resolves no signature: a caller without the documents-backed resolver prints none. */
+export const NO_DOCUMENT_SIGNATURE_RESOLVER: DocumentSignatureResolver = () =>
+  Promise.resolve(null);
 
 /** The resolver failed for a logo the profile does reference: freezing without it would print a logo-less document. */
 export class DocumentLogoUnavailableError extends Error {
@@ -126,19 +133,33 @@ async function resolveSnapshotLogo(
     : { logo: resolved, chosenFor: backgroundColour };
 }
 
+/** The signature bytes to freeze, or none. A resolver failure carries no data from its cause. */
+async function resolveSnapshotSignature(
+  profile: CompanyProfile,
+  resolveSignature: DocumentSignatureResolver,
+): Promise<string | null> {
+  if (profile.signatureDocumentId === null) return null;
+  try {
+    return await resolveSignature(profile.signatureDocumentId);
+  } catch {
+    throw new DocumentLogoUnavailableError();
+  }
+}
+
 /**
  * The look of the document, as it stands in settings now: layout and colour, the company profile, the number
  * system. The first render of a version stores the result on the version (quotation_versions.document_style),
  * so a later settings change never alters a document that was already issued. The profile's PAN/VAT number
- * falls back to the entity's own setting, and its logo is frozen as bytes (see resolveSnapshotLogo). An invalid
- * value is an error, not a default: the result is stored for good, so a hand-edited bad row must not freeze a
- * wrong look onto an approved quotation.
+ * falls back to the entity's own setting, and its logo and signature are frozen as bytes (see the snapshot resolvers).
+ * An invalid value is an error, not a default: the result is stored for good, so a hand-edited bad row must not freeze
+ * a wrong look onto an approved quotation.
  */
 export async function buildDocumentStyleSnapshot(
   settings: IssuerSettings,
   scope: TxScope,
   capturedAt: Date,
   resolveLogo: DocumentLogoResolver = NO_DOCUMENT_LOGO_RESOLVER,
+  resolveSignature: DocumentSignatureResolver = NO_DOCUMENT_SIGNATURE_RESOLVER,
 ): Promise<DocumentStyleSnapshot> {
   const [style, profile, numberSystems, dateFormat, entityPan] = await Promise.all([
     settings.get(scope, 'document.style'),
@@ -158,6 +179,7 @@ export async function buildDocumentStyleSnapshot(
     resolveLogo,
     logoBackgroundHex(parsedStyle.success ? parsedStyle.data : DEFAULT_DOCUMENT_STYLE),
   );
+  const signature = await resolveSnapshotSignature(rawProfile.data, resolveSignature);
   const parsed = DocumentStyleSnapshotSchema.safeParse({
     style,
     profile: snapshotProfileFrom(
@@ -166,6 +188,7 @@ export async function buildDocumentStyleSnapshot(
         panVatNo: rawProfile.data.panVatNo ?? (pan.success ? pan.data : null),
       },
       logo,
+      signature,
     ),
     numberSystems,
     dateFormat,

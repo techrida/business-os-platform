@@ -149,6 +149,22 @@ describe('UserMirror.reconcile', () => {
     expect(await mirror.reconcile()).toEqual({ scanned: 4, changed: 0 });
   });
 
+  it('a second Management user who never signed in holds the role after one reconcile pass', async () => {
+    zitadel.users.set('m1', zUser('m1'));
+    zitadel.users.set('m2', zUser('m2'));
+    zitadel.grants.set('m1', ['management']);
+    zitadel.grants.set('m2', ['management']);
+
+    await mirror.reconcile();
+
+    const byZ = (z: string) => store.users.find((u) => u.zitadelUserId === z);
+    expect((await mirror.userIdsWithRole(scope, 'management')).sort()).toEqual(
+      [byZ('m1')?.id, byZ('m2')?.id].sort(),
+    );
+    expect(byZ('m1')?.status).toBe('active');
+    expect(byZ('m2')?.status).toBe('active');
+  });
+
   it('deactivates nobody when the listing fails or resumes mid-org', async () => {
     zitadel.users.set('x', zUser('x'));
     await mirror.syncUser('x');
