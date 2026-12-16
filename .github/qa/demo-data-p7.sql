@@ -47,16 +47,16 @@ BEGIN
     ON CONFLICT DO NOTHING;
   INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no, description,
       uom, quantity, estimated_unit_price, estimated_amount)
-    VALUES (v_pr_line, v_tenant, v_org, v_pr, 1, 'Advance billable goods', 'pcs', 1, 9999.99, 9999.99)
-    ON CONFLICT DO NOTHING;
+    SELECT v_pr_line, v_tenant, v_org, v_pr, 1, 'Advance billable goods', 'pcs', 1, 9999.99, 9999.99
+    WHERE NOT EXISTS (SELECT 1 FROM app.purchase_request_lines WHERE id = v_pr_line);
   INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no, description,
       uom, quantity, estimated_unit_price, estimated_amount)
-    VALUES (v_pr_line_2, v_tenant, v_org, v_pr, 2, 'Advance billable goods', 'pcs', 1, 7699.12, 7699.12)
-    ON CONFLICT DO NOTHING;
+    SELECT v_pr_line_2, v_tenant, v_org, v_pr, 2, 'Advance billable goods', 'pcs', 1, 7699.12, 7699.12
+    WHERE NOT EXISTS (SELECT 1 FROM app.purchase_request_lines WHERE id = v_pr_line_2);
   INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no, description,
       uom, quantity, estimated_unit_price, estimated_amount)
-    VALUES (v_pr_line_3, v_tenant, v_org, v_pr, 3, 'Remaining order goods', 'pcs', 1, 70796.46, 70796.46)
-    ON CONFLICT DO NOTHING;
+    SELECT v_pr_line_3, v_tenant, v_org, v_pr, 3, 'Remaining order goods', 'pcs', 1, 70796.46, 70796.46
+    WHERE NOT EXISTS (SELECT 1 FROM app.purchase_request_lines WHERE id = v_pr_line_3);
   UPDATE app.purchase_requests SET status = 'approved', fx_rate = 1, estimated_total = 88495.57,
       estimated_total_npr = 88495.57, number = 'PR-QA-P7-F13-ADV'
     WHERE id = v_pr AND organization_id = v_org;
