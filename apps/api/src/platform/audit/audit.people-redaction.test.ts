@@ -132,13 +132,14 @@ describe('GET /v1/audit People rows (P7, H01)', () => {
     expect(listWithApprovalTypes).toHaveBeenCalledTimes(1);
   });
 
-  it('the Founder gets People rows but not payroll rows', async () => {
+  it('the Founder gets People rows and payroll rows', async () => {
     principal = staff([...PERMISSIONS]);
     const { items } = await controller.list({});
     expect(typesOf(items)).toEqual([
       'employees',
       'leave_requests',
       'approval_requests',
+      'payslips',
       'quotation_lines',
       'approval_actions',
       'approval_steps',

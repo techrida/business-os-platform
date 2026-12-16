@@ -115,7 +115,12 @@ function typeImages(type: string): {
   after: Record<string, unknown>;
 } {
   const rowTest = PEOPLE_AUDIT_RULES.get(type)?.rowTest;
-  const extra = rowTest === undefined ? {} : { [rowTest.column]: rowTest.value };
+  const extra =
+    type === 'posting_events'
+      ? { source_type: 'salary_payout', payload: { components: [{ key: 'salary' }] } }
+      : rowTest === undefined
+        ? {}
+        : { [rowTest.column]: rowTest.value };
   return { before: { secret: `B-${type}`, ...extra }, after: { secret: `A-${type}`, ...extra } };
 }
 

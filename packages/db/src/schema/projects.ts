@@ -9,6 +9,7 @@
 // does not express) and timesheet_entries_work_item_fk, which 0225 adds in SQL
 // with the work items (src/schema/pm.ts imports this file). The sales_orders key the two customer-bound foreign keys
 // point at (sales_orders_tenant_org_id_customer_unique) is added by 0224 in SQL only, like 0021's FK onto 0020.
+// projects_contract_fk (projects -> contracts, 0970) is not modelled either: src/schema/contracts.ts imports this file.
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -196,6 +197,8 @@ export const projects = appSchema.table(
     salesOrderId: uuid('sales_order_id'),
     quotationId: uuid('quotation_id'),
     handoverId: uuid('handover_id'),
+    /** The signed contract of the sales order (C17, 0970). Its foreign key projects_contract_fk is SQL only. */
+    contractId: uuid('contract_id'),
     projectManagerUserId: uuid('project_manager_user_id').notNull(),
     departmentId: uuid('department_id'),
     scope: text('scope').notNull().default(''),

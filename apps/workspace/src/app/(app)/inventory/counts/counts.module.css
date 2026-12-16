@@ -1,0 +1,148 @@
+.heading {
+  margin: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3, 12px);
+  align-items: flex-end;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-5, 24px);
+}
+
+.scopeOptions {
+  display: grid;
+  gap: var(--space-3, 12px);
+}
+
+.choice {
+  display: flex;
+  gap: var(--space-2, 8px);
+  align-items: center;
+}
+
+.locations {
+  display: grid;
+  gap: var(--space-3, 12px);
+  margin-top: var(--space-3, 12px);
+}
+
+.locationRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2, 8px);
+  align-items: center;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  align-items: center;
+}
+
+.lineList {
+  display: grid;
+  gap: var(--space-3, 12px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lineCard {
+  display: grid;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: var(--space-4, 16px);
+}
+
+.lineDetails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px) var(--space-4, 16px);
+  color: var(--text-muted);
+}
+
+.lineFacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: var(--space-2, 8px) var(--space-4, 16px);
+}
+
+.lineFacts dt {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.lineFacts dd {
+  margin: 0;
+}
+
+.serials {
+  margin: var(--space-2, 8px) 0 0;
+  padding-left: var(--space-4, 16px);
+}
+
+.stickySave {
+  position: sticky;
+  z-index: 2;
+  bottom: var(--space-3, 12px);
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3, 12px);
+  background: color-mix(in srgb, var(--surface, #fff) 92%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+}
+
+.fileList {
+  display: grid;
+  gap: var(--space-2, 8px);
+  margin: 0 0 var(--space-3, 12px);
+  padding: 0;
+  list-style: none;
+}
+
+.fileRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px) var(--space-3, 12px);
+}
+
+.dropZone {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2, 8px);
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  padding: var(--space-5, 24px);
+  text-align: center;
+}
+
+.dropZone:focus-visible,
+.dragging {
+  outline: 3px solid var(--focus-ring, #3467eb);
+  outline-offset: 2px;
+}
+
+.readOnlyMessage {
+  color: var(--text-muted);
+}
+
+@media (max-width: 600px) {
+  .lineCard {
+    padding: var(--space-3, 12px);
+  }
+
+  .stickySave {
+    bottom: var(--space-2, 8px);
+  }
+}

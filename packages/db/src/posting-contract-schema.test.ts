@@ -124,11 +124,26 @@ describe('0350_posting_contract and src/schema/gl-periods.ts, gl-books.ts', () =
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
 
+  // Later migrations edit these 0350 tables; the Drizzle file describes all of them. 0645 (F25) adds
+  // fiscal_years.closing_journal_id with its foreign key (period-close-schema.test.ts proves that half).
+  const LATER: Record<string, { columns: string[]; constraints: string[] }> = {
+    fiscal_years: {
+      columns: ['closing_journal_id'],
+      constraints: ['fiscal_years_closing_journal_fk'],
+    },
+  };
+
   it.each(Object.keys(DRIZZLE))('%s: same columns, constraints and indexes', (name) => {
     const table = DRIZZLE[name];
     if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
     expect(getTableConfig(table).schema).toBe('app');
-    const sqlShape = parsed.get(name) ?? { columns: [], constraints: [], indexes: [] };
+    const base = parsed.get(name) ?? { columns: [], constraints: [], indexes: [] };
+    const later = LATER[name] ?? { columns: [], constraints: [] };
+    const sqlShape = {
+      columns: [...base.columns, ...later.columns],
+      constraints: [...base.constraints, ...later.constraints],
+      indexes: base.indexes,
+    };
     expect(sorted(drizzleShape(table))).toEqual(sorted(sqlShape));
   });
 

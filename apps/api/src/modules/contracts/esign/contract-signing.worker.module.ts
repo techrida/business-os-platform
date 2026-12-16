@@ -18,6 +18,7 @@ import { NotifyModule } from '../../../platform/notify/notify.module';
 import { gatedPdfRenderer, RENDER_GATE, RenderGate } from '../../../platform/render/render-gate';
 import { GotenbergClient } from '../../quotations/render/gotenberg.client';
 import { ContractVersionOwnerPolicy } from '../contract-document.policy';
+import { ContractLinksService } from '../links/contract-links.service';
 import {
   CONTRACT_SIGNING_CLOCK,
   CONTRACT_SIGNING_PDF,
@@ -26,6 +27,7 @@ import {
   ContractSigningScheduler,
   ContractSigningSweeper,
 } from './contract-signing.sweeper';
+import { CONTRACT_SIGNED_HOOK } from './esign.adapter';
 import { InAppESign } from './in-app-esign';
 import { ContractSignerOwnerPolicy } from './signer-owner.policy';
 
@@ -85,6 +87,8 @@ import { ContractSignerOwnerPolicy } from './signer-owner.policy';
     },
     { provide: CONTRACT_SIGNING_CLOCK, useValue: () => new Date() },
     InAppESign,
+    ContractLinksService,
+    { provide: CONTRACT_SIGNED_HOOK, useExisting: ContractLinksService },
     ContractSigningSweeper,
     ContractSigningProcessor,
     ContractSigningScheduler,

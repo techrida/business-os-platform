@@ -8,6 +8,8 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join as joinPath, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -66,6 +68,8 @@ let appPool: Pool;
 let ctx: CrossTenantContext;
 let routes: RouteInfo[];
 let builders: { file: string; builder: CrossTenantBuilder }[];
+let filesRoot = '';
+let previousFilesRoot: string | undefined;
 let bearerA: string;
 let bearerB: string;
 let portalBearerA: string;
@@ -163,18 +167,24 @@ async function sendAs(
       : route.method === 'POST'
         ? http.post(path).send(body as object)
         : route.method === 'PUT' &&
-            route.template.endsWith('/signature-image/:docId/versions/:verId/content')
+            route.template.endsWith('/proof-files/:docId/versions/:verId/content')
           ? http
               .put(path)
-              .set('content-type', 'image/png')
-              .send(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-          : route.method === 'PUT'
-            ? http.put(path).send(body as object)
-            : route.method === 'PATCH'
-              ? http.patch(path).send(body as object)
-              : route.method === 'DELETE'
-                ? http.delete(path).query(body as object)
-                : undefined;
+              .set('content-type', 'application/pdf')
+              .send(Buffer.from('%PDF-1.4\n% cross-tenant proof fixture\n'))
+          : route.method === 'PUT' &&
+              route.template.endsWith('/signature-image/:docId/versions/:verId/content')
+            ? http
+                .put(path)
+                .set('content-type', 'image/png')
+                .send(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+            : route.method === 'PUT'
+              ? http.put(path).send(body as object)
+              : route.method === 'PATCH'
+                ? http.patch(path).send(body as object)
+                : route.method === 'DELETE'
+                  ? http.delete(path).query(body as object)
+                  : undefined;
   if (req === undefined)
     throw new Error(`cross-tenant suite cannot send ${route.method} yet; extend sendAs()`);
   return await req
@@ -271,6 +281,11 @@ beforeAll(async () => {
     return found;
   };
 
+  // The files root of this e2e run is a fresh temp directory, set before startApp so Config reads it.
+  previousFilesRoot = process.env.FILES_ROOT;
+  filesRoot = await mkdtemp(joinPath(tmpdir(), 'bos-e2e-cross-tenant-'));
+  process.env.FILES_ROOT = filesRoot;
+
   ctx = {
     ownerPool,
     tenantA: a,
@@ -279,6 +294,7 @@ beforeAll(async () => {
     userB,
     portalA: { ...portalUserA, ...partyA },
     portalB: { ...portalUserB, ...partyB },
+    filesRoot,
   };
 
   // DiscoveryService lives in DiscoveryModule, which AppModule does not import: wrap it.
@@ -329,6 +345,9 @@ afterAll(async () => {
   await t?.close();
   await appPool?.end();
   await ownerPool?.end();
+  if (previousFilesRoot === undefined) delete process.env.FILES_ROOT;
+  else process.env.FILES_ROOT = previousFilesRoot;
+  if (filesRoot !== '') await rm(filesRoot, { recursive: true, force: true });
 });
 
 interface Mismatch {

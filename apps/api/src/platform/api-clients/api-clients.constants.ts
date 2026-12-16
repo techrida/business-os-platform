@@ -16,4 +16,5 @@ export const rateMinuteKey = (tenantId: string, apiClientId: string): string =>
   `t:${tenantId}:api-rl:${apiClientId}:m`;
 export const rateDayKey = (tenantId: string, apiClientId: string): string =>
   `t:${tenantId}:api-rl:${apiClientId}:d`;
-export const uploadDayKey = (tenantId: string): string => `t:${tenantId}:upload-mb:d`;
+export const uploadDayKey = (tenantId: string, organizationId: string): string =>
+  `t:${tenantId}:o:${organizationId}:upload-mb:d`;

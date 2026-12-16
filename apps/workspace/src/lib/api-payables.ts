@@ -63,7 +63,12 @@ export const BillLineSchema = z.object({
   poLineId: z.guid().nullable(),
   receiptLineId: z.guid().nullable(),
   description: Text,
-  accountId: z.guid(),
+  accountId: z.guid().nullable(),
+  stockMatched: z.boolean().default(false),
+  stockMatch: z
+    .object({ grniClearedNpr: Text, varianceToStockNpr: Text, varianceToPpvNpr: Text })
+    .nullable()
+    .default(null),
   quantity: Text,
   unitPrice: Text,
   netAmount: Text,

@@ -19,6 +19,16 @@ export const STATEMENT_LINKS: readonly StatementLink[] = [
     title: 'Balance sheet',
     definition: 'Assets, liabilities and equity on a date.',
   },
+  {
+    href: '/accounting/reports/cash-flow',
+    title: 'Cash flow',
+    definition: 'Cash in and cash out of a period.',
+  },
+  {
+    href: '/accounting/reports/projects',
+    title: 'Project profitability',
+    definition: 'Income and cost of each project.',
+  },
 ];
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

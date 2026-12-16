@@ -21,10 +21,12 @@ import {
   DEV_FOREIGN_CUSTOMER_NAME_NORM,
 } from './demo-names.js';
 import {
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC,
   LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
@@ -50,14 +52,17 @@ import {
   PAYROLL_RUN_WORKFLOW_SPEC,
   TRAVEL_ADVANCE_WORKFLOW_SPEC,
   CONTRACT_VERSION_WORKFLOW_SPEC,
+  STOCK_ADJUSTMENT_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 // The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
 export {
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC,
   LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
   TRAVEL_ADVANCE_WORKFLOW_SPEC,
@@ -1273,6 +1278,7 @@ export async function seedKernelRows(
   const poAmendmentSpec = WorkflowSpecSchema.parse(PO_AMENDMENT_WORKFLOW_SPEC);
   const poVendorChangeSpec = WorkflowSpecSchema.parse(PO_VENDOR_CHANGE_WORKFLOW_SPEC);
   const emergencyReviewSpec = WorkflowSpecSchema.parse(EMERGENCY_REVIEW_WORKFLOW_SPEC);
+  const stockAdjustmentSpec = WorkflowSpecSchema.parse(STOCK_ADJUSTMENT_WORKFLOW_SPEC);
   const vendorBillSpec = WorkflowSpecSchema.parse(VENDOR_BILL_WORKFLOW_SPEC);
   const matchExceptionSpec = WorkflowSpecSchema.parse(MATCH_EXCEPTION_WORKFLOW_SPEC);
   const paymentRequestSpec = WorkflowSpecSchema.parse(PAYMENT_REQUEST_WORKFLOW_SPEC);
@@ -1283,6 +1289,8 @@ export async function seedKernelRows(
   const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
   const expenseClaimSpec = WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC);
   const leaveRequestSpec = WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC);
+  const attendanceCorrectionSpec = WorkflowSpecSchema.parse(ATTENDANCE_CORRECTION_WORKFLOW_SPEC);
+  const payrollPeriodReopenSpec = WorkflowSpecSchema.parse(PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC);
   const travelAdvanceSpec = WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC);
   const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
@@ -1355,6 +1363,13 @@ export async function seedKernelRows(
       name: 'Emergency purchase review',
       documentType: 'emergency_review',
       spec: emergencyReviewSpec,
+    });
+    // Finance approves every stock adjustment; Management too while no limit is set (unit S32).
+    changed += await seedWorkflow(client, scope, {
+      key: 'stock_adjustment',
+      name: 'Stock adjustment',
+      documentType: 'stock_adjustment',
+      spec: stockAdjustmentSpec,
     });
     // A vendor bill goes Accountant then Finance; a bill outside the match tolerance goes to Finance first (AD5).
     changed += await seedWorkflow(client, scope, {
@@ -1478,6 +1493,20 @@ export async function seedKernelRows(
       name: 'Leave request',
       documentType: 'leave_request',
       spec: leaveRequestSpec,
+    });
+    // P7 H22: line manager, then HR (Management too for a locked period). Migration 0466 adds the same v1 to older entities.
+    changed += await seedWorkflow(client, scope, {
+      key: 'attendance_correction',
+      name: 'Attendance correction',
+      documentType: 'attendance_correction',
+      spec: attendanceCorrectionSpec,
+    });
+    // P7 H22: Finance, then Management, two different people.
+    changed += await seedWorkflow(client, scope, {
+      key: 'payroll_period_reopen',
+      name: 'Payroll period reopening',
+      documentType: 'payroll_period_reopen',
+      spec: payrollPeriodReopenSpec,
     });
     // P7 H16: line manager, Accountant, Finance; Management and Founder above the bands. Migration 0451 adds the
     // same v1 to entities that existed before it.

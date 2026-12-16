@@ -239,6 +239,8 @@ const WRITE_SQL =
 const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
   // AttendanceDaysService.queueRange writes through enqueueAttendanceRecalc (insert/delete of queue rows).
   { file: 'modules/attendance/days/attendance-days.service.ts', fn: 'queueRange' },
+  // AttendancePeriodsAdminService.ensure creates missing period rows through ensurePeriod (insert on conflict do nothing).
+  { file: 'modules/attendance/periods/periods-admin.service.ts', fn: 'ensure' },
   // Runs whatever statement the structure tests hand it, often an UPDATE or INSERT (H03 test harness).
   { file: 'modules/employees/structure/test/harness.ts', fn: 'exec' },
   // SettingsService.set appends a versioned setting row.
@@ -255,6 +257,14 @@ const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
   { file: 'modules/gl/journals/gl-journals.service.ts', fn: 'exportLedger' },
   // Trial-balance export appends its audit record through read(..., true), so it also keeps the write transaction.
   { file: 'modules/gl/reports/trial-balance.service.ts', fn: 'exportTrialBalance' },
+  // Payroll outputs fixture transactions write through calculator.calculate and SettingsService.set, which the
+  // heuristic does not see (F32).
+  { file: 'modules/payroll/outputs/payroll-outputs.fixture.ts', fn: 'createPayrollOutputsFixture' },
+  // Stock-match fixture transactions write through the adjustment and bill services, which the heuristic cannot see.
+  {
+    file: 'modules/payables/bills/stock-match/test/stock-match.fixture.ts',
+    fn: 'configureOtherLanesFixture',
+  },
 ];
 
 /** `file:line (fn)` of each withTx call with a callback that shows no sign of a write and no options argument. */

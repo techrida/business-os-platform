@@ -37,8 +37,13 @@ describe('Supply registry (S00)', () => {
       },
     ]);
     for (const entry of SUPPLY_NAV) {
-      // Items, Stock and Delivery orders ship with their P7 pages.
-      const shipped = ['supply.items', 'supply.stock', 'supply.delivery-orders'].includes(entry.id);
+      // Items, Stock, Delivery orders and Stock tasks ship with their P7 pages.
+      const shipped = [
+        'supply.items',
+        'supply.stock',
+        'supply.delivery-orders',
+        'supply.stock-tasks',
+      ].includes(entry.id);
       expect(entry.phase, entry.id).toBe(shipped ? 'P7' : 'later');
       expect(entry.group, entry.id).toBe('inventory');
     }
@@ -107,6 +112,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/adjustments',
         10,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock-tasks.counts',
@@ -115,6 +121,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/counts',
         20,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock-tasks.transfers',
@@ -132,6 +139,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/returns',
         40,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock-tasks.issues',
@@ -224,6 +232,8 @@ describe('Supply registry (S00)', () => {
         order: 310,
       },
     ]);
-    expect(SUPPLY_INBOX_TYPES).toEqual([]);
+    expect(SUPPLY_INBOX_TYPES).toEqual([
+      { documentType: 'stock_adjustment', label: 'Stock adjustment', chip: 'Stock' },
+    ]);
   });
 });

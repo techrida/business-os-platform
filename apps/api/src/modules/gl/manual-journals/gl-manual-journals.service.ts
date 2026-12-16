@@ -499,13 +499,19 @@ export class GlManualJournalsService {
 
     const now = new Date();
     if (outcome === 'approved') {
-      await this.assertPeriodOpen(tx, scope, actor, row.accountingDate);
+      await this.assertPeriodOpen(tx, scope, actor, row.accountingDate, row.kind);
       const lines = await tx
         .select()
         .from(manualJournalLines)
         .where(scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, id)))
         .orderBy(asc(manualJournalLines.lineNo));
-      await this.ledger.recordPosting(tx, scope, actor, manualJournalPostingEvent(row, lines));
+      await this.ledger.recordPosting(
+        tx,
+        scope,
+        actor,
+        manualJournalPostingEvent(row, lines),
+        row.kind === 'opening' ? { opening: true } : undefined,
+      );
       await tx
         .update(manualJournals)
         .set({ status: 'posted', postedAt: now, version: row.version + 1, updatedAt: now })
@@ -915,8 +921,15 @@ export class GlManualJournalsService {
     scope: TxScope,
     actor: Actor,
     accountingDate: string,
+    kind: ManualJournalRow['kind'],
   ): Promise<void> {
-    const decision = await this.periods.resolve(tx, scope, actor, accountingDate);
+    const decision = await this.periods.resolve(
+      tx,
+      scope,
+      actor,
+      accountingDate,
+      kind === 'opening' ? { opening: true } : undefined,
+    );
     if (!decision.moved) return;
     const [period] = await tx
       .select({ name: fiscalPeriods.name })
@@ -1014,7 +1027,7 @@ export class GlManualJournalsService {
     if (books === undefined || books.state === 'setup') {
       throw new GlBooksError('books_not_started', 'The books have not been started yet');
     }
-    await this.assertPeriodOpen(tx, scope, actor, row.accountingDate);
+    await this.assertPeriodOpen(tx, scope, actor, row.accountingDate, row.kind);
 
     const numberParts =
       row.number === null

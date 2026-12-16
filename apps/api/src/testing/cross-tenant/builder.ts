@@ -15,6 +15,8 @@ export interface CrossTenantContext {
   portalB: { userId: string; partyId: string; idpOrgId: string };
   /** `app.users.id` of a staff user of tenant B who holds the founder role. */
   userB?: string;
+  /** Temporary FILES_ROOT of this e2e run (set before startApp), for a builder that seeds a clean file. */
+  filesRoot?: string;
 }
 
 export interface CrossTenantBuilder {

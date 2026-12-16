@@ -363,6 +363,7 @@ export class DeliveryOrdersService {
       mayPrepare: can(principal, 'inventory.delivery.prepare').allowed,
       mayDispatch: can(principal, 'inventory.delivery.dispatch').allowed,
       mayAcknowledge: can(principal, 'inventory.delivery.acknowledge').allowed,
+      mayReturn: can(principal, 'inventory.return.manage').allowed,
     };
   }
 

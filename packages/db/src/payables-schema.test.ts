@@ -49,6 +49,7 @@ const SQL_TEXT = [
   migration('../migrations/0537_vendor_bill_line_account_fk.sql'),
   TAX_PERIOD_BILLS,
   migration('../migrations/0566_vendor_credit_note_link.sql'),
+  migration('../migrations/0805_vendor_bill_line_stock_match.sql'),
 ].join('\n');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';

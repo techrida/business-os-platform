@@ -700,6 +700,76 @@ describe('X3 Sales own', () => {
   });
 });
 
+describe('contract link (C17)', () => {
+  it("the project made at accept carries the order's contract", async () => {
+    const { h, salesOrderId, customerPartyId } = await submitted();
+    const contractId = await seedOrderContract(salesOrderId, customerPartyId, 'active');
+
+    f.as('pm');
+    const accepted = await svc.decide(
+      h.id,
+      { decision: 'accept', expectedVersion: h.version },
+      randomUUID(),
+    );
+    if (accepted.projectId === null) throw new Error('no project');
+
+    const project = await ownerPool.query<{ contract_id: string | null }>(
+      'SELECT contract_id FROM app.projects WHERE id = $1',
+      [accepted.projectId],
+    );
+    expect(project.rows[0]?.contract_id).toBe(contractId);
+
+    const contract = await ownerPool.query<{ project_id: string | null }>(
+      'SELECT project_id FROM app.contracts WHERE id = $1',
+      [contractId],
+    );
+    expect(contract.rows[0]?.project_id).toBe(accepted.projectId);
+
+    const audit = (await auditOf(h.id)).find((row) => row.action === 'project.handover.accepted');
+    expect(audit?.meta).toMatchObject({ contractId });
+  });
+
+  it('a project without an order contract keeps null', async () => {
+    const withoutContract = await submitted();
+    f.as('pm');
+    const acceptedWithout = await svc.decide(
+      withoutContract.h.id,
+      { decision: 'accept', expectedVersion: withoutContract.h.version },
+      randomUUID(),
+    );
+    if (acceptedWithout.projectId === null) throw new Error('no project');
+    const noContractProject = await ownerPool.query<{ contract_id: string | null }>(
+      'SELECT contract_id FROM app.projects WHERE id = $1',
+      [acceptedWithout.projectId],
+    );
+    expect(noContractProject.rows[0]?.contract_id).toBeNull();
+    const cancelled = await submitted();
+    await seedOrderContract(cancelled.salesOrderId, cancelled.customerPartyId, 'cancelled');
+    f.as('pm');
+    const acceptedWithCancelled = await svc.decide(
+      cancelled.h.id,
+      { decision: 'accept', expectedVersion: cancelled.h.version },
+      randomUUID(),
+    );
+    if (acceptedWithCancelled.projectId === null) throw new Error('no project');
+    const cancelledProject = await ownerPool.query<{ contract_id: string | null }>(
+      'SELECT contract_id FROM app.projects WHERE id = $1',
+      [acceptedWithCancelled.projectId],
+    );
+    expect(cancelledProject.rows[0]?.contract_id).toBeNull();
+    const cancelledAudit = (await auditOf(cancelled.h.id)).find(
+      (row) => row.action === 'project.handover.accepted',
+    );
+    const noContractAudit = (await auditOf(withoutContract.h.id)).find(
+      (row) => row.action === 'project.handover.accepted',
+    );
+    expect([cancelledAudit?.meta, noContractAudit?.meta]).toEqual([
+      expect.objectContaining({ contractId: null }),
+      expect.objectContaining({ contractId: null }),
+    ]);
+  });
+});
+
 /** Makes `userId` the creator of the order and the owner of its quotation, and checks both landed. */
 async function setOrderCreatorAndQuotationOwner(
   salesOrderId: string,
@@ -731,4 +801,26 @@ async function moveQuotation(quotationId: string, ownerUserId: string): Promise<
       sql`UPDATE app.quotations SET owner_user_id = ${ownerUserId} WHERE id = ${quotationId}`,
     ),
   );
+}
+
+let contractSequence = 0;
+
+async function seedOrderContract(
+  salesOrderId: string,
+  customerPartyId: string,
+  status: 'active' | 'cancelled',
+): Promise<string> {
+  const id = randomUUID();
+  const sequence = ++contractSequence;
+  await f.systemTx((tx) =>
+    tx.execute(sql`
+      INSERT INTO app.contracts
+        (id, tenant_id, organization_id, number, seq, fiscal_year, contract_type, customer_party_id,
+         sales_order_id, title, status, owner_user_id, created_by)
+      VALUES (${id}, ${f.scope.tenantId}, ${f.scope.organizationId}, ${`CON-C17-${sequence}`}, ${sequence},
+              '2083/84', 'nda', ${customerPartyId}, ${salesOrderId}, 'Support terms', ${status},
+              ${f.users.sales}, ${f.users.sales})
+    `),
+  );
+  return id;
 }

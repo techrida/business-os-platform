@@ -33,6 +33,7 @@ import { ContractSubmitService } from './contract-submit.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsCaller, CONTRACTS_CLOCK, ContractsService } from './contracts.service';
 import { InAppESign } from './esign/in-app-esign';
+import { CONTRACT_SIGNED_HOOK } from './esign/esign.adapter';
 import { SignatureRequestsController } from './esign/signature-requests.controller';
 import { SignatureRequestsService } from './esign/signature-requests.service';
 import { ContractSignerOwnerPolicy } from './esign/signer-owner.policy';
@@ -41,6 +42,7 @@ import { PortalContractSignService } from './esign/portal-contract-sign.service'
 import { SIGNING_CODE_MAILER, signingCodeMailerFactory } from './esign/signing-code';
 import { PortalContractsController } from './links/portal-contracts.controller';
 import { PortalContractsService } from './links/portal-contracts.service';
+import { ContractLinksService } from './links/contract-links.service';
 import { PortalCaller } from '../portal/portal.caller';
 
 @Module({
@@ -67,6 +69,8 @@ import { PortalCaller } from '../portal/portal.caller';
     ContractsService,
     InAppESign,
     SignatureRequestsService,
+    ContractLinksService,
+    { provide: CONTRACT_SIGNED_HOOK, useExisting: ContractLinksService },
     PortalContractSignService,
     PortalContractsService,
     PortalCaller,

@@ -7,6 +7,7 @@ import type {
   PayoutBatchDto,
   PayoutBatchListQuery,
   PayoutDto,
+  PayoutLineSourceKind,
 } from '@bos/contracts';
 import {
   companyBankAccounts,
@@ -912,6 +913,20 @@ export class PayoutBatchesService {
     }));
   }
 
+  async detailInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal | undefined,
+    batchId: string,
+  ): Promise<PayoutBatchDetailDto> {
+    const [row] = await tx
+      .select()
+      .from(payoutBatches)
+      .where(scoped(scope).where(payoutBatches, eq(payoutBatches.id, batchId)));
+    if (row === undefined) throw notFound();
+    return this.detailOf(tx, scope, principal, row);
+  }
+
   private async detailOf(
     tx: DbTransaction,
     scope: TxScope,
@@ -921,8 +936,22 @@ export class PayoutBatchesService {
     const [dto] = await this.toDtos(tx, scope, principal, [row]);
     if (dto === undefined) throw new Error(`payout batch ${row.id} failed to serialize`);
     const ordered = fileOrder(await this.batchPayouts(tx, scope, row.id, false));
+    const orderedIds = ordered.map((payout) => payout.id);
+    const kindRows =
+      orderedIds.length === 0
+        ? []
+        : await tx
+            .select({ payoutId: payoutLines.payoutId, sourceKind: payoutLines.sourceKind })
+            .from(payoutLines)
+            .where(scoped(scope).where(payoutLines, inArray(payoutLines.payoutId, orderedIds)));
+    const kindsByPayout = new Map<string, PayoutLineSourceKind[]>();
+    for (const kindRow of kindRows) {
+      const list = kindsByPayout.get(kindRow.payoutId) ?? [];
+      list.push(kindRow.sourceKind);
+      kindsByPayout.set(kindRow.payoutId, list);
+    }
     const payoutDtos = (await this.payoutRead.toDto(tx, scope, ordered))
-      .map((d) => redactPayout(principal, d, []))
+      .map((d) => redactPayout(principal, d, kindsByPayout.get(d.id) ?? []))
       .filter((d): d is PayoutDto => d !== null);
     const recordedIds = ordered.filter((p) => p.status === 'recorded').map((p) => p.id);
     const payoutIdsWithoutProof =

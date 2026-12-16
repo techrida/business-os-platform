@@ -6,6 +6,7 @@ import type { PeopleViewer } from '@/lib/people-hubs';
 import type { Session } from '@/lib/session';
 
 import { EmployeeDocumentsTab } from './documents/employee-documents-tab';
+import { EmployeeAttendanceTab } from './attendance/employee-attendance-tab';
 import { EmployeeLeaveTab } from './leave/employee-leave-tab';
 
 export type EmployeeTabId =
@@ -27,4 +28,5 @@ export type EmployeeTabPanel = (props: EmployeeTabPanelProps) => Promise<ReactNo
 export const EMPLOYEE_TAB_PANELS: Partial<Record<EmployeeTabId, EmployeeTabPanel>> = {
   documents: EmployeeDocumentsTab,
   leave: EmployeeLeaveTab,
+  attendance: EmployeeAttendanceTab,
 };

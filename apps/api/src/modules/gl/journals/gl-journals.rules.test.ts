@@ -6,6 +6,8 @@ describe('journal display rules', () => {
   it('links known sources and leaves unsupported sources unlinked', () => {
     expect(journalSourceHref('tax_invoice', 'id')).toBe('/invoices/id');
     expect(journalSourceHref('vendor_payment', 'id')).toBe('/payables/payouts/id');
+    expect(journalSourceHref('tax_payout', 'x')).toBe('/payables/payouts/x');
+    expect(journalSourceHref('tax_return', 'x')).toBeNull();
     expect(journalSourceHref('allocation', 'id')).toBeNull();
   });
 

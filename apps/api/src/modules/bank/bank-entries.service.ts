@@ -18,6 +18,7 @@ import {
   ConflictException,
   ForbiddenException,
   HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
@@ -40,6 +41,7 @@ import { NumberingService } from '../../platform/settings/numbering.service';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { hiddenBankAccountIds } from './bank-access';
 import { BankCaller } from './bank.caller';
+import { isSourceReconciled } from './reconciliations/reconciled-source';
 import {
   BANK_ENTRY_KIND_LABELS,
   entryAccountsViolation,
@@ -63,6 +65,7 @@ export const BANK_ERROR_CODES = {
   DEPOSIT_ALREADY_ASSIGNED: 409,
   DEPOSIT_ACCOUNT_CURRENCY: 409,
   BANK_ACCOUNT_INVALID: 422,
+  BANK_ENTRY_IN_RECONCILIATION: HttpStatus.CONFLICT,
 } as const;
 export type BankErrorCode = keyof typeof BANK_ERROR_CODES;
 
@@ -306,6 +309,11 @@ export class BankEntriesService {
       if (row.status !== 'confirmed')
         this.invalidTransition(`A ${row.status} bank entry cannot be reversed`);
       if (row.version !== body.expectedVersion) throw this.conflict();
+      if (await isSourceReconciled(tx, scope, { sourceType: 'bank_entry', sourceId: row.id }))
+        throw new BankError(
+          'BANK_ENTRY_IN_RECONCILIATION',
+          'This bank entry is matched in a submitted or approved bank reconciliation; reopen the reconciliation first',
+        );
       const reason = body.reason.trim();
       const today = kathmanduDay(this.clock());
       await this.ledger.recordPosting(tx, scope, actor, {

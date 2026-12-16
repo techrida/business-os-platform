@@ -27,6 +27,62 @@ export interface PeopleAuditRule {
    * other rows of the type are not People rows and pass unchanged. Used by F16.
    */
   rowTest?: { column: string; value: string };
+  /**
+   * When set, a row whose audited row (`after`, else `before`) passes `isSalary` is a salary row: only a holder of
+   * `readPermission` at `all` sees it, whatever rowTest says. Checked before rowTest. Used by F32.
+   */
+  salaryTest?: {
+    readPermission: Permission;
+    isSalary: (row: Readonly<Record<string, unknown>>) => boolean;
+  };
+}
+
+/** A column-marker test: the row is a salary row when `column` is neither undefined nor null. */
+export function hasValue(column: string): (row: Readonly<Record<string, unknown>>) => boolean {
+  return (row) => row[column] !== undefined && row[column] !== null;
+}
+
+export const SALARY_POSTING_COMPONENT_KEYS: ReadonlySet<string> = new Set(['salary']);
+export const SALARY_POSTING_SOURCE_TYPES: ReadonlySet<string> = new Set([
+  'salary_payout',
+  'payroll_run',
+]);
+export const SALARY_POSTING_REVERSAL_SOURCE_TYPES: ReadonlySet<string> = new Set([
+  'employee_payout',
+]);
+
+/** R-14. True when the posting_events image is salary-marked; fails closed for employee payout reversals. */
+export function isSalaryPostingEvent(row: Readonly<Record<string, unknown>>): boolean {
+  if (
+    typeof row['source_type'] === 'string' &&
+    SALARY_POSTING_SOURCE_TYPES.has(row['source_type'])
+  ) {
+    return true;
+  }
+  const payload = row['payload'];
+  if (isObject(payload)) {
+    const components = payload['components'];
+    if (
+      Array.isArray(components) &&
+      components.some(
+        (component) =>
+          isObject(component) &&
+          typeof component['key'] === 'string' &&
+          SALARY_POSTING_COMPONENT_KEYS.has(component['key']),
+      )
+    ) {
+      return true;
+    }
+  }
+  if (
+    row['reverses_event_id'] !== undefined &&
+    row['reverses_event_id'] !== null &&
+    typeof row['source_type'] === 'string' &&
+    SALARY_POSTING_REVERSAL_SOURCE_TYPES.has(row['source_type'])
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /** Whose People rows a caller may see beyond an `all` grant (P7, H04). Loaded per request by loadPeopleAuditReach. */
@@ -130,6 +186,45 @@ export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
   ['expense_claim', { readPermission: 'expense.read' }],
   ['travel_advance', { readPermission: 'expense.read' }],
   ['payroll_period_reopen', { readPermission: 'payroll_input.read' }],
+  // Finance's payroll record types (F28): each follows the read permission of its API (names/finance/api.md 4.22). No own reach.
+  ['payroll_components', { readPermission: 'payroll.run.read' }],
+  ['payroll_component_versions', { readPermission: 'payroll.run.read' }],
+  ['payroll_tables', { readPermission: 'payroll.run.read' }],
+  ['salary_structures', { readPermission: 'payroll.salary.read' }],
+  ['employee_salaries', { readPermission: 'payroll.salary.read' }],
+  ['payroll_runs', { readPermission: 'payroll.run.read' }],
+  ['payroll_exceptions', { readPermission: 'payroll.run.read' }],
+  ['payslips', { readPermission: 'payroll.run.read' }],
+  ['payslip_lines', { readPermission: 'payroll.run.read' }],
+  [
+    'payouts',
+    {
+      readPermission: 'expense.read',
+      rowTest: { column: 'payee_kind', value: 'employee' },
+      salaryTest: {
+        readPermission: 'payroll.payout.read',
+        isSalary: hasValue('payroll_run_id'),
+      },
+    },
+  ],
+  [
+    'payout_lines',
+    {
+      readPermission: 'expense.read',
+      rowTest: { column: 'source_kind', value: 'people_handoff' },
+      salaryTest: { readPermission: 'payroll.payout.read', isSalary: hasValue('payslip_id') },
+    },
+  ],
+  [
+    'posting_events',
+    {
+      readPermission: 'payroll.payout.read',
+      salaryTest: {
+        readPermission: 'payroll.payout.read',
+        isSalary: isSalaryPostingEvent,
+      },
+    },
+  ],
 ]);
 
 /** Every People and payroll record type (packages/contracts/src/people/access.ts). */
@@ -315,7 +410,19 @@ export function eventsVisibleUnder<E extends AuditEventDto>(
     return recordTypesOfEvent.every((type) => {
       const rule = rules.get(type);
       if (rule === undefined) return !recordTypes.has(type);
-      const { rowTest } = rule;
+      const { rowTest, salaryTest } = rule;
+      if (salaryTest !== undefined) {
+        const row = isObject(event.after)
+          ? event.after
+          : isObject(event.before)
+            ? event.before
+            : undefined;
+        if (row === undefined && rowTest === undefined) return false;
+        if (row !== undefined && salaryTest.isSalary(row)) {
+          return mayReadAll(principal, salaryTest.readPermission);
+        }
+        if (rowTest === undefined) return true;
+      }
       if (
         rowTest !== undefined &&
         !imagesOf(event).some((image) => image[rowTest.column] === rowTest.value)
