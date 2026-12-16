@@ -138,7 +138,8 @@ export const VendorBillLineBodySchema = z.strictObject({
   /** Links the line to the order and receipt it is matched against. Both are optional for a non-PO bill. */
   poLineId: z.guid().optional(),
   receiptLineId: z.guid().optional(),
-  accountId: z.guid(),
+  /** Required, except on a line billing goods from a stock receipt once stock valuation has started (P7 unit S27). */
+  accountId: z.guid().optional(),
   costCenterId: z.guid().optional(),
   projectId: z.guid().optional(),
   quantity: QuantityString,

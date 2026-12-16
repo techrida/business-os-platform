@@ -167,15 +167,23 @@ async function seedBill(pool: Pool, scope: Scope & { idpOrgId: string }) {
     return { taxCodeId: tax.rows[0]!.id, billId: bill.rows[0]!.id };
   });
   let lineNo = 0;
-  const line = (accountId: string | null) =>
+  const line = (accountId: string | null, stockMatched = false) =>
     inTx(pool, scope, async (c) => {
       lineNo += 1;
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO app.vendor_bill_lines
-           (tenant_id, organization_id, vendor_bill_id, line_no, description, account_id, quantity, unit_price,
-            net_amount, tax_code_id, vat_amount)
-         VALUES ($1, $2, $3, $4, 'Consulting', $5, 1, 100.00, 100.00, $6, 13.00) RETURNING id`,
-        [scope.tenantId, scope.organizationId, ids.billId, lineNo, accountId, ids.taxCodeId],
+           (tenant_id, organization_id, vendor_bill_id, line_no, description, account_id, stock_matched,
+            quantity, unit_price, net_amount, tax_code_id, vat_amount)
+         VALUES ($1, $2, $3, $4, 'Consulting', $5, $6, 1, 100.00, 100.00, $7, 13.00) RETURNING id`,
+        [
+          scope.tenantId,
+          scope.organizationId,
+          ids.billId,
+          lineNo,
+          accountId,
+          stockMatched,
+          ids.taxCodeId,
+        ],
       );
       return rows[0]!.id;
     });
@@ -266,11 +274,15 @@ describe('0535 and src/schema/gl-config.ts', () => {
     await expect(insert('applied', new Date().toISOString())).resolves.toBeDefined();
   });
 
-  it('vendor_bill_lines.account_id is optional and must name an expense account of the entity', async () => {
+  it('vendor_bill_lines.account_id is optional only on a stock line and must name an expense account of the entity', async () => {
     const scope = await createTenantWithEntity(app);
     const bill = await seedBill(app, scope);
     const own = await createExpenseAccount(app, scope);
-    await expect(bill.line(null)).resolves.toBeDefined();
+    await expect(bill.line(null)).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'vendor_bill_lines_stock_account_check',
+    });
+    await expect(bill.line(null, true)).resolves.toBeDefined();
     await expect(bill.line(own.id)).resolves.toBeDefined();
     await expect(bill.line(randomUUID())).rejects.toMatchObject({
       code: '23503',
