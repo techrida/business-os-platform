@@ -127,4 +127,53 @@ describe('stock valuation activation', () => {
     expect(after.grni).toBe('0.00');
     expect(after.expense).toBe('200.00');
   });
+
+  it('A3 case 2: stock billed before the books begin credits opening equity', async () => {
+    const w = await f.newWorld();
+    await w.run((tx) =>
+      f.stock.postIn(
+        tx,
+        w.scope,
+        w.actorOf('founder'),
+        {
+          sourceType: 'stock_adjustment',
+          sourceId: randomUUID(),
+          occurredOn: '2026-09-30',
+        },
+        [
+          {
+            sourceLineId: randomUUID(),
+            movementType: 'adjustment_in',
+            itemId: w.items.CAB,
+            place: {
+              warehouseId: w.warehouseId,
+              locationId: w.mainLocationId,
+              batchId: null,
+            },
+            quantity: '1',
+            valueNpr: '100.00',
+          },
+        ],
+      ),
+    );
+    await w.startValuation('2026-11-01');
+    const adjustmentId = await w.activationId();
+    const lines = await w.activationLines(adjustmentId);
+    expect(lines).toEqual([
+      {
+        itemId: w.items.CAB,
+        quantityDelta: '0.0000',
+        valueNpr: '100.00',
+        openingCase: 'billed_before_books',
+        expenseAccountId: null,
+      },
+    ]);
+    await w.approveAdjustment(adjustmentId);
+    expect(await w.balances()).toEqual({
+      inventory: '100.00',
+      grni: '0.00',
+      expense: '0.00',
+      equity: '100.00',
+    });
+  });
 });
