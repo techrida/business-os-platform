@@ -35,7 +35,9 @@ export function RunPayslips({
               {rows.map((row) => (
                 <tr key={row.id}>
                   <Td>
-                    <Link href={`/payroll/runs/${runId}?payslip=${row.id}`}>{row.employeeName}</Link>
+                    <Link href={`/payroll/runs/${runId}?payslip=${row.id}`}>
+                      {row.employeeName}
+                    </Link>
                   </Td>
                   <Td>{row.employeeCode}</Td>
                   <Td align="end">{row.gross}</Td>

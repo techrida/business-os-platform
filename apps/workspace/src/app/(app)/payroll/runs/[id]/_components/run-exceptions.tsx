@@ -9,10 +9,7 @@ export function RunExceptions({ exceptions }: { exceptions: readonly PayrollExce
   const blockers = exceptions.filter((row) => !row.resolved && row.severity === 'blocks').length;
   const warnings = exceptions.filter((row) => !row.resolved && row.severity === 'warns').length;
   return (
-    <Panel
-      title="Problems"
-      description={`${blockers} stop the run, ${warnings} are warnings`}
-    >
+    <Panel title="Problems" description={`${blockers} stop the run, ${warnings} are warnings`}>
       {exceptions.length === 0 ? (
         <EmptyState title="No problems found." />
       ) : (
