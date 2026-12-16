@@ -205,6 +205,15 @@ jobs:
           BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
         run: pnpm exec playwright test --project=dev --workers=1 p5-01-qa-fixtures.spec.ts --output=test-results-fixtures
 
+      - name: Debug upload P5 test results
+        if: always() && steps.snapshot.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: debug-p5-test-results
+          path: apps/workspace/test-results-fixtures
+          retention-days: 1
+          if-no-files-found: ignore
+
       - uses: ./.github/actions/qa-timings
         if: github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-')
         with:
