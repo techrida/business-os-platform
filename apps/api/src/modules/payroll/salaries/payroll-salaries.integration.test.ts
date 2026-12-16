@@ -896,3 +896,150 @@ describe('approval', () => {
     expect(await inForce('2026-07-31')).toBeNull();
   });
 });
+
+// -------------------------------------------------------------------------------- no amount leaves the salary tables
+
+describe('no amount leaves the salary tables', () => {
+  it('L1 audit rows of a salary change hold no amount', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade L1 ${randomUUID().slice(0, 6)}`);
+    const first = await approvedChange(employeeId, structure.id, '2026-08-01');
+    const second = await approvedChange(employeeId, structure.id, '2026-11-01');
+    const { rows } = await ownerPool.query<{
+      before_text: string | null;
+      after_text: string | null;
+      meta_text: string | null;
+    }>(
+      `SELECT before::text AS before_text, after::text AS after_text, meta::text AS meta_text
+         FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_type = 'employee_salaries' AND entity_id = ANY($2::text[])`,
+      [scopeA.tenantId, [first.id, second.id]],
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.before_text ?? '').not.toContain(AMOUNT);
+      expect(row.after_text ?? '').not.toContain(AMOUNT);
+      expect(row.meta_text ?? '').not.toContain(AMOUNT);
+    }
+  });
+
+  it('L2 the approval request holds no amount', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade L2 ${randomUUID().slice(0, 6)}`);
+    const asked = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-11-01',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Promotion',
+    });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    const salary = salaryOf(asked.body);
+    const { rows } = await ownerPool.query<{
+      title: string;
+      snapshot_text: string;
+      facts_text: string;
+      snapshot: Record<string, unknown>;
+    }>(
+      `SELECT title, snapshot::text AS snapshot_text, facts::text AS facts_text, snapshot
+         FROM app.approval_requests WHERE id = $1`,
+      [salary.approvalRequestId],
+    );
+    expect(rows).toHaveLength(1);
+    const request = rows[0]!;
+    expect(request.title).not.toContain(AMOUNT);
+    expect(request.snapshot_text).not.toContain(AMOUNT);
+    expect(request.facts_text).not.toContain(AMOUNT);
+    expect(Object.keys(request.snapshot).sort()).toEqual(
+      [
+        'employeeId',
+        'employeeName',
+        'employeeNo',
+        'effectiveFrom',
+        'structureId',
+        'structureName',
+        'reason',
+      ].sort(),
+    );
+  });
+
+  it('L3 notifications about the change hold no amount', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade L3 ${randomUUID().slice(0, 6)}`);
+    await approvedChange(employeeId, structure.id, '2026-08-01');
+    await approvedChange(employeeId, structure.id, '2026-11-01');
+    const { rows } = await ownerPool.query<{ title: string; body: string; link: string }>(
+      'SELECT title, body, link FROM app.notifications WHERE tenant_id = $1',
+      [scopeA.tenantId],
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.title).not.toContain(AMOUNT);
+      expect(row.body).not.toContain(AMOUNT);
+      expect(row.link).not.toContain(AMOUNT);
+    }
+  });
+
+  it('L4 the idempotency store holds only the id of a salary change', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade L4 ${randomUUID().slice(0, 6)}`);
+    const key = randomUUID();
+    const asked = await askChange(
+      usersA.finance1,
+      employeeId,
+      {
+        effectiveFrom: '2026-11-01',
+        structureId: structure.id,
+        amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+        reason: 'Promotion',
+      },
+      key,
+    );
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    const salary = salaryOf(asked.body);
+    const { rows } = await ownerPool.query<{ response: unknown }>(
+      `SELECT response FROM app.idempotency_keys
+        WHERE tenant_id = $1 AND command = 'payroll.salary.change' AND key = $2`,
+      [scopeA.tenantId, key],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.response).toEqual({ id: salary.id });
+  });
+
+  it('L5 the salary list holds no amount', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade L5 ${randomUUID().slice(0, 6)}`);
+    await approvedChange(employeeId, structure.id, '2026-08-01');
+    as(usersA.finance1);
+    const res = await request(baseUrl).get('/v1/payroll/employees').query({ limit: 100 });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(JSON.stringify(res.body)).not.toContain(AMOUNT);
+    expect(Array.isArray(res.body)).toBe(true);
+    const rows = res.body as PayrollEmployeeRowDto[];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      PayrollEmployeeRowDtoSchema.parse(row);
+      expect(Object.keys(row).sort()).toEqual(
+        [
+          'employeeId',
+          'employeeName',
+          'employeeCode',
+          'structureName',
+          'effectiveFrom',
+          'pendingChange',
+        ].sort(),
+      );
+    }
+  });
+
+  it('L6 audit rows of a structure hold the component count, not the default amounts', async () => {
+    expect(staffAId).not.toBeNull();
+    const { rows } = await ownerPool.query<{ after: unknown }>(
+      `SELECT after FROM audit.audit_events
+        WHERE tenant_id = $1 AND action = 'payroll.structure.saved'
+          AND entity_type = 'salary_structures' AND entity_id = $2`,
+      [scopeA.tenantId, staffAId!],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.after).toEqual({ name: 'Staff A', status: 'active', components: 1 });
+  });
+});
