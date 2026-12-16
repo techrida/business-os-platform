@@ -46,9 +46,7 @@ beforeEach(() => {
 describe('portal contracts page', () => {
   it('says when there are no contracts', async () => {
     m.listPortalContracts.mockResolvedValue({ items: [], total: 0 });
-    const html = renderToStaticMarkup(
-      await ContractsPage({ searchParams: Promise.resolve({}) }),
-    );
+    const html = renderToStaticMarkup(await ContractsPage({ searchParams: Promise.resolve({}) }));
 
     expect(html).toMatch(/<h1[^>]*>Contracts<\/h1>/);
     expect(html).toContain('No contracts yet.');

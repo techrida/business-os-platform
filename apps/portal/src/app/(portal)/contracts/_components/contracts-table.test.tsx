@@ -34,8 +34,9 @@ describe('ContractsTable', () => {
       />,
     );
 
-    const headers = Array.from(html.matchAll(/<th scope="col">([^<]+)<\/th>/g), (match) =>
-      match[1],
+    const headers = Array.from(
+      html.matchAll(/<th scope="col">([^<]+)<\/th>/g),
+      (match) => match[1],
     );
     expect(headers).toEqual(['Number', 'Title', 'Status', 'Sent', 'Signed']);
     expect(html).toContain('Waiting for signature');
