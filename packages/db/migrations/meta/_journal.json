@@ -1459,6 +1459,13 @@
       "breakpoints": true
     },
     {
+      "idx": 595,
+      "version": "7",
+      "when": 1783000001595,
+      "tag": "0595_salaries",
+      "breakpoints": true
+    },
+    {
       "idx": 600,
       "version": "7",
       "when": 1783000001600,
