@@ -1121,6 +1121,7 @@ export class ProjectsLifecycleService {
         salesOrderId: input.salesOrderId ?? null,
         quotationId: input.quotationId ?? null,
         handoverId: input.handoverId ?? null,
+        contractId: input.contractId ?? null,
         manualReason: input.manualReason ?? null,
         projectManagerUserId: input.projectManagerUserId,
         departmentId: input.departmentId ?? null,
