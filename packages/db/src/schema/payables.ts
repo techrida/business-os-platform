@@ -425,6 +425,12 @@ export const vendorBillLines = appSchema.table(
     vatAmount: money('vat_amount').notNull(),
     withholdingCodeId: uuid('withholding_code_id'),
     tdsAmount: money('tds_amount').notNull().default('0'),
+    /** A line billing goods from a stock receipt, dated on or after the stock valuation start date (P7 unit S27). */
+    stockMatched: boolean('stock_matched').notNull().default(false),
+    /** Set at approval on a stock line: receipt value cleared, and the difference split into stock and PPV. */
+    grniClearedNpr: money('grni_cleared_npr'),
+    varianceToStockNpr: money('variance_to_stock_npr'),
+    varianceToPpvNpr: money('variance_to_ppv_npr'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -517,6 +523,14 @@ export const vendorBillLines = appSchema.table(
     check(
       'vendor_bill_lines_receipt_link_check',
       sql`${t.receiptLineId} IS NULL OR ${t.poLineId} IS NOT NULL`,
+    ),
+    check(
+      'vendor_bill_lines_stock_match_check',
+      sql`${t.stockMatched} = true OR (${t.grniClearedNpr} IS NULL AND ${t.varianceToStockNpr} IS NULL AND ${t.varianceToPpvNpr} IS NULL)`,
+    ),
+    check(
+      'vendor_bill_lines_stock_account_check',
+      sql`${t.stockMatched} = true OR ${t.accountId} IS NOT NULL`,
     ),
   ],
 );
