@@ -9,6 +9,7 @@ import type {
   UnmatchBody,
   VersionBody,
 } from '@bos/contracts';
+import { BANK_RECONCILIATION_DOCUMENT_TYPE } from '@bos/contracts';
 import {
   bankMatchGroups,
   bankMatchItems,
@@ -36,6 +37,7 @@ import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
+import { readTxContext } from '../../../platform/documents/tx-context';
 import {
   READ_ONLY,
   withTx,
@@ -49,6 +51,7 @@ import {
   reconciliationDto,
   statementSigned,
   type BankReconciliationRow,
+  type BankReconciliationSnapshot,
 } from './bank-reconciliation.rules';
 import { BankReconciliationReader } from './bank-reconciliation.reader';
 import { BankReconciliationsCaller } from './bank-reconciliations.caller';
@@ -60,6 +63,7 @@ export const BANK_RECONCILIATION_ERROR_CODES = {
   MATCH_AMOUNT_MISMATCH: HttpStatus.UNPROCESSABLE_ENTITY,
   RECONCILIATION_NOT_BALANCED: HttpStatus.CONFLICT,
   RECONCILIATION_LATER_EXISTS: HttpStatus.CONFLICT,
+  NO_ELIGIBLE_APPROVER: HttpStatus.UNPROCESSABLE_ENTITY,
 } as const;
 
 export type BankReconciliationErrorCode = keyof typeof BANK_RECONCILIATION_ERROR_CODES;
@@ -78,6 +82,8 @@ export class BankReconciliationError extends HttpException {
 }
 
 export const BANK_RECONCILIATION_AUDIT_ENTITY = 'bank_reconciliations';
+
+class NoEligibleApprover extends Error {}
 
 type CommandWork<T> = (
   tx: DbTransaction,
@@ -575,8 +581,81 @@ export class BankReconciliationsService {
     );
   }
 
-  submit(_id: string, _body: VersionBody, _key: string): Promise<BankReconciliationDetailDto> {
-    throw new Error('not implemented');
+  async submit(id: string, body: VersionBody, key: string): Promise<BankReconciliationDetailDto> {
+    try {
+      return await this.command(
+        'bank.reconciliation.submit',
+        key,
+        id,
+        body,
+        200,
+        async (tx, scope, actor, principal) => {
+          const rec = await this.lockReconciliation(tx, scope, id);
+          const account = await this.reader.account(tx, scope, rec.bankAccountId);
+          this.assertPayrollAccess(principal, account, 'Reconciliation not found');
+          if (account === undefined) throw this.notFound('Reconciliation not found');
+          this.assertVersion(rec, body.expectedVersion);
+          this.assertInProgress(rec, 'submitted');
+          const difference = await this.reader.difference(tx, scope, rec);
+          if (difference.difference !== '0.00') {
+            throw new BankReconciliationError(
+              'RECONCILIATION_NOT_BALANCED',
+              'The difference must be 0.00 to submit',
+              { difference: difference.difference },
+            );
+          }
+          const timingStatement = difference.open.statement.filter(
+            (line) => !difference.open.matchedStatementIds.has(line.id),
+          );
+          const timingBook = difference.open.book.filter(
+            (line) => !difference.open.matchedJournalIds.has(line.journalLineId),
+          );
+          const approval = await this.approvals.submit(tx, {
+            documentType: BANK_RECONCILIATION_DOCUMENT_TYPE,
+            documentId: rec.id,
+            title: `Bank reconciliation: ${account.name} to ${rec.asOfDate}`,
+            snapshot: {
+              bankAccountName: account.name,
+              asOfDate: rec.asOfDate,
+              statementBalance: rec.statementBalance,
+              bookBalance: difference.bookBalance,
+              difference: difference.difference,
+              timingStatementLines: timingStatement.length,
+              timingBookLines: timingBook.length,
+            },
+            facts: {},
+            requesterUserId: actor.id,
+            submittedByUserId: actor.id,
+            sodUserIds: [...new Set([rec.preparedBy, actor.id])],
+          });
+          if (approval.status === 'blocked') throw new NoEligibleApprover();
+          const updated = await this.updateVersion(tx, scope, rec, body.expectedVersion, {
+            status: 'pending_approval',
+            approvalRequestId: approval.requestId,
+            bookBalance: difference.bookBalance,
+          });
+          await this.audit.record(tx, {
+            action: 'bank.reconciliation.submitted',
+            entityType: BANK_RECONCILIATION_AUDIT_ENTITY,
+            entityId: rec.id,
+            after: {
+              status: 'pending_approval',
+              approvalRequestId: approval.requestId,
+              bookBalance: difference.bookBalance,
+            },
+          });
+          return this.reader.detail(tx, scope, principal, updated);
+        },
+      );
+    } catch (error) {
+      if (error instanceof NoEligibleApprover) {
+        throw new BankReconciliationError(
+          'NO_ELIGIBLE_APPROVER',
+          'No other Finance person can approve this reconciliation. Ask an administrator to add one.',
+        );
+      }
+      throw error;
+    }
   }
 
   reopen(
@@ -587,12 +666,75 @@ export class BankReconciliationsService {
     throw new Error('not implemented');
   }
 
-  applyApproved(_tx: DbTransaction, _reconciliationId: string): Promise<void> {
-    throw new Error('not implemented');
+  async applyApproved(tx: DbTransaction, reconciliationId: string): Promise<void> {
+    const context = await readTxContext(tx);
+    const rec = await this.lockReconciliation(tx, context.scope, reconciliationId);
+    if (rec.status !== 'pending_approval') return;
+    const difference = await this.reader.difference(tx, context.scope, rec);
+    if (difference.difference !== '0.00') {
+      throw new BankReconciliationError(
+        'RECONCILIATION_NOT_BALANCED',
+        'The difference must be 0.00 to submit',
+        { difference: difference.difference },
+      );
+    }
+    const snapshot: BankReconciliationSnapshot = {
+      statementBalance: rec.statementBalance,
+      bookBalance: difference.bookBalance,
+      difference: difference.difference,
+      startDate: await this.reader.startDate(tx, context.scope, rec.bankAccountId),
+      groups: difference.open.groups,
+      timingStatementLineIds: difference.open.statement
+        .filter((line) => !difference.open.matchedStatementIds.has(line.id))
+        .map((line) => line.id),
+      timingJournalLineIds: difference.open.book
+        .filter((line) => !difference.open.matchedJournalIds.has(line.journalLineId))
+        .map((line) => line.journalLineId),
+      approvedBy: context.actorId,
+    };
+    const updated = await this.updateVersion(tx, context.scope, rec, rec.version, {
+      status: 'approved',
+      approvedAt: new Date(),
+      snapshot: snapshot as unknown as Record<string, unknown>,
+      bookBalance: difference.bookBalance,
+    });
+    await this.audit.record(tx, {
+      action: 'bank.reconciliation.approved',
+      entityType: BANK_RECONCILIATION_AUDIT_ENTITY,
+      entityId: rec.id,
+      after: { status: 'approved' },
+    });
+    await this.notify.notifyUser(tx, {
+      userId: rec.preparedBy,
+      title: 'Bank reconciliation approved',
+      body: `${difference.account.name} to ${rec.asOfDate}`,
+      link: `/accounting/bank/${rec.bankAccountId}/reconcile/${rec.id}`,
+      dedupeKey: `bank.reconciliation:${rec.id}:${updated.version}:decided`,
+    });
   }
 
-  markReturned(_tx: DbTransaction, _reconciliationId: string): Promise<void> {
-    throw new Error('not implemented');
+  async markReturned(tx: DbTransaction, reconciliationId: string): Promise<void> {
+    const context = await readTxContext(tx);
+    const rec = await this.lockReconciliation(tx, context.scope, reconciliationId);
+    if (rec.status !== 'pending_approval') return;
+    const account = await this.reader.account(tx, context.scope, rec.bankAccountId);
+    const updated = await this.updateVersion(tx, context.scope, rec, rec.version, {
+      status: 'in_progress',
+    });
+    await this.audit.record(tx, {
+      action: 'bank.reconciliation.returned',
+      entityType: BANK_RECONCILIATION_AUDIT_ENTITY,
+      entityId: rec.id,
+      before: { status: 'pending_approval' },
+      after: { status: 'in_progress' },
+    });
+    await this.notify.notifyUser(tx, {
+      userId: rec.preparedBy,
+      title: 'Bank reconciliation returned',
+      body: `${account?.name ?? 'Bank account'} to ${rec.asOfDate}`,
+      link: `/accounting/bank/${rec.bankAccountId}/reconcile/${rec.id}`,
+      dedupeKey: `bank.reconciliation:${rec.id}:${updated.version}:decided`,
+    });
   }
 
   private command<T>(

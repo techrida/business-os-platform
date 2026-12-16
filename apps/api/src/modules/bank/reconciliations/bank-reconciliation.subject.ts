@@ -10,14 +10,15 @@ export class BankReconciliationSubject implements ApprovalSubject {
   constructor(private readonly service: BankReconciliationsService) {}
 
   onDecided(
-    _tx: DbTransaction,
-    _documentId: string,
-    _outcome: 'approved' | 'returned' | 'rejected',
+    tx: DbTransaction,
+    documentId: string,
+    outcome: 'approved' | 'returned' | 'rejected',
   ): Promise<void> {
-    throw new Error('not implemented');
+    if (outcome === 'approved') return this.service.applyApproved(tx, documentId);
+    return this.service.markReturned(tx, documentId);
   }
 
   onCancelled(_tx: DbTransaction, _documentId: string, _reason: string): Promise<void> {
-    throw new Error('not implemented');
+    return Promise.resolve();
   }
 }
