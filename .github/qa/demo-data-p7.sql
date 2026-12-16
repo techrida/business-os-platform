@@ -336,7 +336,7 @@ BEGIN
     WHERE tenant_id = v_tenant AND lower(email) = 'procurement@dev.bos.test';
   SELECT c.id INTO v_customer
     FROM app.customers c JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id
-   WHERE c.tenant_id = v_tenant ORDER BY p.legal_name LIMIT 1;
+   WHERE c.tenant_id = v_tenant ORDER BY p.name, p.code, c.id LIMIT 1;
   SELECT id INTO v_tax FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13';
   SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant AND code = 'pcs';
   SELECT id INTO v_cable FROM app.catalog_items WHERE tenant_id = v_tenant AND code = 'QA-S26-CABLE';
