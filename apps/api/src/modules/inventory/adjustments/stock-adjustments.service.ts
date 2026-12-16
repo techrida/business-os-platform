@@ -1436,10 +1436,13 @@ export class StockAdjustmentsService {
           ),
         );
     }
-    const inserted = await tx.insert(stockAdjustmentLines).values(rows).returning({
-      id: stockAdjustmentLines.id,
-      lineNo: stockAdjustmentLines.lineNo,
-    });
+    const inserted =
+      rows.length === 0
+        ? []
+        : await tx.insert(stockAdjustmentLines).values(rows).returning({
+            id: stockAdjustmentLines.id,
+            lineNo: stockAdjustmentLines.lineNo,
+          });
     const serialRows = inserted.flatMap((r) =>
       (serialRowsByLine.get(r.lineNo) ?? []).map((s) => ({
         ...scope,

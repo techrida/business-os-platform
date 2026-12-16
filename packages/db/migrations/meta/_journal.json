@@ -1788,6 +1788,13 @@
       "breakpoints": true
     },
     {
+      "idx": 805,
+      "version": "7",
+      "when": 1783000001805,
+      "tag": "0805_vendor_bill_line_stock_match",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
