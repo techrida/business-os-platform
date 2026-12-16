@@ -2,7 +2,9 @@
 // Run with: pnpm --filter @bos/api exec vitest run src/modules/payroll/runs/payroll-runs.rules.test.ts
 import { describe, expect, it } from 'vitest';
 
-import { configHash, lockedEventComponents, runTotals } from './payroll-runs.rules';
+import type { PayrollRunStatus } from '@bos/contracts';
+
+import { canTransition, configHash, lockedEventComponents, runTotals } from './payroll-runs.rules';
 
 describe('payroll run rules (F30)', () => {
   it('U1 totals and config hash', () => {
@@ -93,4 +95,46 @@ describe('payroll run rules (F30)', () => {
     for (const component of components) expect(component.dims).toBeUndefined();
   });
 
+  type Command = 'calculate' | 'submit' | 'cancel' | 'supersede' | 'approve' | 'return';
+  const statuses: readonly PayrollRunStatus[] = [
+    'draft',
+    'calculated',
+    'pending_approval',
+    'locked',
+    'superseded',
+    'cancelled',
+  ];
+  const commands: readonly Command[] = [
+    'calculate',
+    'submit',
+    'cancel',
+    'supersede',
+    'approve',
+    'return',
+  ];
+  const allowed: readonly [PayrollRunStatus, Command][] = [
+    ['draft', 'calculate'],
+    ['calculated', 'calculate'],
+    ['calculated', 'submit'],
+    ['draft', 'cancel'],
+    ['calculated', 'cancel'],
+    ['locked', 'supersede'],
+    ['pending_approval', 'approve'],
+    ['pending_approval', 'return'],
+  ];
+  const allowedSet = new Set(allowed.map(([status, command]) => `${status}:${command}`));
+
+  it.each(allowed)('U3 allows %s to %s', (status, command) => {
+    expect(canTransition(status, command)).toBe(true);
+  });
+
+  it.each(
+    statuses.flatMap((status) =>
+      commands
+        .filter((command) => !allowedSet.has(`${status}:${command}`))
+        .map((command) => [status, command] as const),
+    ),
+  )('U3 refuses %s to %s', (status, command) => {
+    expect(canTransition(status, command)).toBe(false);
+  });
 });
