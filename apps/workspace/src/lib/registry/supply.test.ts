@@ -121,6 +121,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/counts',
         20,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock-tasks.transfers',
