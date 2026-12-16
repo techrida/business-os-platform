@@ -1,5 +1,6 @@
-// 0650_payroll_runs + 0655_payslip_publication and src/schema/payroll-runs.ts (P7 unit F31). D1: the Drizzle table
-// describes the SQL after both migrations. D2: the publication checks, the widened status check and the document FK.
+// 0650_payroll_runs + 0655_payslip_publication + 0660_payslip_payout_links and src/schema/payroll-runs.ts (P7 unit
+// F31, widened by F32). D1: the Drizzle table describes the SQL after the three migrations. D2: the publication
+// checks, the widened status check and the document FK.
 // Run with: pnpm --filter @bos/db exec vitest run src/payslip-publication-schema.test.ts
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -20,6 +21,13 @@ const SQL_0655 = readFileSync(
   new URL('../migrations/0655_payslip_publication.sql', import.meta.url),
   'utf8',
 );
+const SQL_0660 = readFileSync(
+  new URL('../migrations/0660_payslip_payout_links.sql', import.meta.url),
+  'utf8',
+);
+// payslips_paid_payout_fk is declared in SQL only (0660): payouts.ts imports payroll-runs.ts, so the reverse import
+// would be a cycle.
+const SQL_ONLY_CONSTRAINTS = ['payslips_paid_payout_fk'];
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -83,7 +91,7 @@ function payslipsShape(): Shape {
     const parts = (m[2] ?? '').split(/,(?![^(]*\))/);
     shape.names.index.push(`${m[1] ?? ''} (${indexColumns(parts)})`);
   }
-  for (const alter of SQL_0655.matchAll(
+  for (const alter of `${SQL_0655}\n${SQL_0660}`.matchAll(
     /^ALTER TABLE "app"\."payslips" (ADD COLUMN|ADD CONSTRAINT|DROP CONSTRAINT) (.+);$/gm,
   )) {
     const op = alter[1];
@@ -95,6 +103,7 @@ function payslipsShape(): Shape {
     } else if (op === 'ADD CONSTRAINT') {
       const name = /^"(\w+)" (.*)$/.exec(rest);
       if (!name) throw new Error(`unparsed constraint: ${rest}`);
+      if (SQL_ONLY_CONSTRAINTS.includes(name[1] ?? '')) continue;
       const kind = kindOf(name[2] ?? '');
       shape.names[kind].push(sqlEntry(kind, name[1] ?? '', name[2] ?? ''));
     } else {
@@ -192,8 +201,8 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-describe('0650 + 0655 and src/schema/payroll-runs.ts', () => {
-  it('D1 payslips in Drizzle matches 0650 and 0655', () => {
+describe('0650 + 0655 + 0660 and src/schema/payroll-runs.ts', () => {
+  it('D1 payslips in Drizzle matches 0650, 0655 and 0660', () => {
     const sql = payslipsShape();
     expect(sorted(drizzleShape(payslips))).toEqual(sorted(sql));
     for (const name of [
