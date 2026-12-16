@@ -190,8 +190,8 @@ describe('People access lists', () => {
     }
   });
 
-  it('PEOPLE_AUDIT_RECORD_TYPES has 65 distinct types', () => {
-    expect(PEOPLE_AUDIT_RECORD_TYPES).toHaveLength(65);
-    expect(new Set(PEOPLE_AUDIT_RECORD_TYPES).size).toBe(65);
+  it('PEOPLE_AUDIT_RECORD_TYPES has 66 distinct types', () => {
+    expect(PEOPLE_AUDIT_RECORD_TYPES).toHaveLength(66);
+    expect(new Set(PEOPLE_AUDIT_RECORD_TYPES).size).toBe(66);
   });
 });

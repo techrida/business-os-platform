@@ -210,4 +210,5 @@ export const PEOPLE_AUDIT_RECORD_TYPES: readonly string[] = [
   // Finance's employee-payout rows (F16): only rows that match the rule's rowTest are People rows.
   'payouts',
   'payout_lines',
+  'posting_events',
 ];
