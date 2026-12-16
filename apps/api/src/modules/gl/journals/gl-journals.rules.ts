@@ -9,6 +9,7 @@ export const JOURNAL_SOURCE_HREFS: Readonly<Record<string, (sourceId: string) =>
   vendor_debit_note: (id) => `/payables/bills/${id}`,
   vendor_credit_note: (id) => `/payables/bills/${id}`,
   vendor_payment: (id) => `/payables/payouts/${id}`,
+  tax_payout: (id) => `/payables/payouts/${id}`,
 };
 
 export function journalSourceHref(sourceType: string, sourceId: string): string | null {
