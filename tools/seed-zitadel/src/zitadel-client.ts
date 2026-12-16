@@ -56,6 +56,7 @@ export const ENDPOINTS = {
 
   listUsers: '/zitadel.user.v2.UserService/ListUsers',
   createUser: '/zitadel.user.v2.UserService/CreateUser',
+  createInviteCode: '/zitadel.user.v2.UserService/CreateInviteCode',
   setPassword: '/zitadel.user.v2.UserService/SetPassword',
   addSecret: '/zitadel.user.v2.UserService/AddSecret',
 
@@ -667,6 +668,19 @@ export interface ZitadelLoginV2Api {
   ensureLoginV2(baseUri: string): Promise<boolean>;
 }
 
+/** Tenant provisioning (provision-tenant.ts): a human invited by email, the way the API invites users. */
+export interface ZitadelInviteApi {
+  /** Creates a human with an unverified email and no password; returns the ZITADEL user id. Username = email. */
+  createInvitedHuman(spec: {
+    orgId: string;
+    email: string;
+    givenName: string;
+    familyName: string;
+  }): Promise<string>;
+  /** Asks ZITADEL to mail the invitation; the link opens the Login V2 verify page under `loginOrigin`. */
+  sendInviteCode(userId: string, loginOrigin: string): Promise<void>;
+}
+
 /** Production bootstrap: the sender of ZITADEL's own mail. */
 export interface ZitadelSmtpSenderApi {
   /**
@@ -1082,7 +1096,8 @@ export class ZitadelClient
     ZitadelMessageTextApi,
     ZitadelBrandingApi,
     ZitadelLoginV2Api,
-    ZitadelSmtpSenderApi
+    ZitadelSmtpSenderApi,
+    ZitadelInviteApi
 {
   private readonly transport: Transport;
   private readonly baseUrl: string;
@@ -1398,6 +1413,44 @@ export class ZitadelClient
         return { id: created.id, preferredLoginName: spec.username, hasSecret: false };
       await new Promise((resolve) => setTimeout(resolve, 300));
     }
+  }
+
+  async createInvitedHuman(spec: {
+    orgId: string;
+    email: string;
+    givenName: string;
+    familyName: string;
+  }): Promise<string> {
+    const created = parse(
+      IdOnly,
+      await this.transport.post(ENDPOINTS.createUser, {
+        organizationId: spec.orgId,
+        username: spec.email,
+        human: {
+          profile: {
+            givenName: spec.givenName,
+            familyName: spec.familyName,
+            displayName: `${spec.givenName} ${spec.familyName}`,
+          },
+          email: { email: spec.email, isVerified: false },
+        },
+      }),
+      'CreateUser(human, invited)',
+    );
+    return created.id;
+  }
+
+  async sendInviteCode(userId: string, loginOrigin: string): Promise<void> {
+    const urlTemplate =
+      loginOrigin.replace(/\/+$/, '') +
+      '/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true';
+    await this.transport.post(ENDPOINTS.createInviteCode, {
+      userId,
+      sendCode: {
+        applicationName: 'Business OS',
+        ...(urlTemplate.length <= 200 ? { urlTemplate } : {}),
+      },
+    });
   }
 
   async createMachineUser(spec: MachineSpec): Promise<UserInfo> {
