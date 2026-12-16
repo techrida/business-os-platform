@@ -76,6 +76,11 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
+if ! docker compose version >/dev/null 2>&1; then
+  echo "Docker Compose v2 is not available. Install the docker-compose-v2 plugin (or Docker Desktop on Windows) and retry." >&2
+  exit 1
+fi
+
 # 2. Per-machine questions (with sensible defaults).
 if [[ -z "$PROJECT_NAME" ]]; then
   PROJECT_NAME="$(bos_ask_value "Docker Compose project name" "bos")"
@@ -110,10 +115,11 @@ bash "$REPO_ROOT/infra/scripts/make-dev-env.sh"
 bos_check_port_conflicts "$PROJECT_NAME"
 
 # If containerized app services from this project are running, stop them so Caddy routes cleanly to host dev servers.
-running_apps="$(bos_dc "$REPO_ROOT" --profile app ps -q 2>/dev/null || true)"
+app_services=(api worker workspace portal)
+running_apps="$(bos_dc "$REPO_ROOT" --profile app ps -q "${app_services[@]}" 2>/dev/null || true)"
 if [[ -n "$running_apps" ]]; then
   echo "Stopping existing containerized app services in project '$PROJECT_NAME'..."
-  bos_dc "$REPO_ROOT" --profile app stop >/dev/null
+  bos_dc "$REPO_ROOT" --profile app stop "${app_services[@]}" >/dev/null
 fi
 
 # 4. Install dependencies and build packages + devtools Next.js builds.
@@ -127,12 +133,14 @@ node "$REPO_ROOT/apps/workspace/scripts/check-no-dev-routes.mjs" --profile dev "
 # 5. Start Docker infrastructure (core + optional files), export CA, migrate, seed, verify.
 bos_caddy_upstream_host_defaults
 profiles=(--profile core)
+wait_timeout=300
 if [[ "$WITH_CLAMAV" -eq 1 ]]; then
   profiles+=(--profile files)
+  wait_timeout=600
 fi
 
 echo "==> Starting Docker infrastructure (${profiles[*]}, project=$PROJECT_NAME)..."
-bos_dc "$REPO_ROOT" "${profiles[@]}" up -d --wait --wait-timeout 300
+bos_dc "$REPO_ROOT" "${profiles[@]}" up -d --wait --wait-timeout "$wait_timeout"
 # Recreate Caddy in case a previous containerized run pointed upstreams at container hostnames.
 bos_dc "$REPO_ROOT" --profile core up -d --force-recreate --no-deps caddy >/dev/null
 

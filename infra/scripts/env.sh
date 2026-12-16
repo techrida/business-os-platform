@@ -8,7 +8,9 @@ else
 fi
 if [ -x "$HOME/.local/share/fnm/fnm" ]; then
   export PATH="$HOME/.local/share/fnm:$PATH"
-  eval "$(fnm env --shell bash)" && fnm use --silent-if-unchanged 24 >/dev/null 2>&1
+  if eval "$(fnm env --shell bash)"; then
+    fnm use --silent-if-unchanged 24 >/dev/null 2>&1 || true
+  fi
 elif [ -x "$HOME/.local/node/bin/node" ]; then
   export PATH="$HOME/.local/node/bin:$PATH"
 fi
