@@ -189,6 +189,7 @@ beforeAll(async () => {
         punchedAt: new Date(`${DAY_1}T03:00:00.000Z`),
         batchId,
         payloadHash: randomUUID(),
+        receivedAt: new Date(`${DAY_1}T03:00:00.000Z`),
       },
       {
         tenantId: world.scopeA1.tenantId,
@@ -198,6 +199,7 @@ beforeAll(async () => {
         punchedAt: new Date(`${DAY_1}T12:00:00.000Z`),
         batchId,
         payloadHash: randomUUID(),
+        receivedAt: new Date(`${DAY_1}T12:00:00.000Z`),
       },
       {
         tenantId: world.scopeA1.tenantId,
@@ -268,7 +270,6 @@ describe('attendance exceptions W1', () => {
   it('W1 the report lists the six kinds in order', async () => {
     const rows = await service.list({ period: PERIOD });
 
-    expect(rows).toHaveLength(6);
     expect(rows.map((row) => row.kind)).toEqual([
       'missing_checkout',
       'late_beyond_grace',
@@ -277,6 +278,7 @@ describe('attendance exceptions W1', () => {
       'punch_after_lock',
       'photo_missing',
     ]);
+    expect(rows).toHaveLength(6);
     expect(rows[0]).toMatchObject({
       employee: {
         id: employeeE1Id,
