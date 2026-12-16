@@ -1,7 +1,11 @@
 // Period close checklist and year end (P7 unit F25). Routes: names/finance/api.md section 4.10.
 import { z } from 'zod';
 
-import { CloseCheckResultSchema, FiscalPeriodDtoSchema, PeriodCloseItemKeySchema } from './periods.js';
+import {
+  CloseCheckResultSchema,
+  FiscalPeriodDtoSchema,
+  PeriodCloseItemKeySchema,
+} from './periods.js';
 
 const ver = z.number().int().min(1);
 const instant = z.iso.datetime({ offset: true });
@@ -59,7 +63,10 @@ export const CloseChecklistDtoSchema = z.strictObject({
 });
 export type CloseChecklistDto = z.infer<typeof CloseChecklistDtoSchema>;
 
-export const SignCloseItemBodySchema = z.strictObject({ expectedVersion: ver, note: note.optional() });
+export const SignCloseItemBodySchema = z.strictObject({
+  expectedVersion: ver,
+  note: note.optional(),
+});
 export type SignCloseItemBody = z.infer<typeof SignCloseItemBodySchema>;
 
 export const WaiveCloseItemBodySchema = z.strictObject({ expectedVersion: ver, note });
