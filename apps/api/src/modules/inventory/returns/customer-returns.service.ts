@@ -14,13 +14,16 @@ import {
   deliveryOrderLines,
   deliveryOrderSerials,
   deliveryOrders,
+  invoices,
   scoped,
+  stockAdjustments,
   stockReturnLines,
   stockReturnSerials,
   stockReturns,
   stockSerials,
   warehouseLocations,
 } from '@bos/db';
+import { kathmanduDateString } from '@bos/locale';
 import { Dec } from '@bos/money-rules';
 import {
   ConflictException,
@@ -29,7 +32,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db } from '../../../platform/db/db.module';
@@ -44,6 +47,7 @@ import {
   STOCK_RETURN_AUDIT_ENTITY,
   badRequest,
   invalidTransition,
+  lineDecision,
   notFound,
   overReturn,
   returnLineValue,
@@ -476,44 +480,321 @@ export class CustomerReturnsService {
     body: DisposeStockReturnLineBody,
     key: string,
   ): Promise<StockReturnView> {
-    void id;
-    void lineId;
-    void body;
-    void key;
-    throw new Error('not implemented');
+    return this.command(
+      'inventory.return.dispose',
+      key,
+      id,
+      body,
+      200,
+      async (tx, scope, actor) => {
+        const s = scoped(scope);
+        const row = await this.lockReturn(tx, scope, id, body.expectedVersion);
+        if (row.kind !== 'customer' || row.status !== 'received') {
+          throw invalidTransition('This return cannot be decided now.');
+        }
+        const [line] = await tx
+          .select()
+          .from(stockReturnLines)
+          .where(
+            s.where(
+              stockReturnLines,
+              and(eq(stockReturnLines.id, lineId), eq(stockReturnLines.stockReturnId, id)),
+            ),
+          )
+          .for('update');
+        if (!line) throw notFound('Return line');
+        let adjustmentStatus:
+          'draft' | 'pending_approval' | 'approved' | 'rejected' | 'discarded' | null = null;
+        if (line.disposition === 'scrap' && line.dispositionDocumentId) {
+          const [adj] = await tx
+            .select({ status: stockAdjustments.status })
+            .from(stockAdjustments)
+            .where(s.where(stockAdjustments, eq(stockAdjustments.id, line.dispositionDocumentId)));
+          adjustmentStatus = adj?.status ?? null;
+        }
+        const state = lineDecision({
+          disposition: line.disposition,
+          dispositionDocumentId: line.dispositionDocumentId,
+          dispositionAt: line.dispositionAt,
+          adjustmentStatus,
+        });
+        if (state === 'decided') {
+          throw invalidTransition('This line has already been decided.');
+        }
+        if (state === 'scrap_open') {
+          throw invalidTransition('The scrap adjustment of this line is still open.');
+        }
+        if (body.toLocationId !== undefined && body.disposition !== 'restock') {
+          throw badRequest('A location is only for Restock.');
+        }
+        const [item] = await tx
+          .select({ tracking: catalogItems.tracking })
+          .from(catalogItems)
+          .where(and(eq(catalogItems.tenantId, scope.tenantId), eq(catalogItems.id, line.itemId)));
+        const tracking = item?.tracking ?? 'none';
+        const serialRows =
+          tracking === 'serial'
+            ? await tx
+                .select({ id: stockSerials.id, serialNo: stockSerials.serialNo })
+                .from(stockReturnSerials)
+                .innerJoin(
+                  stockSerials,
+                  and(
+                    eq(stockSerials.tenantId, stockReturnSerials.tenantId),
+                    eq(stockSerials.organizationId, stockReturnSerials.organizationId),
+                    eq(stockSerials.id, stockReturnSerials.serialId),
+                  ),
+                )
+                .where(
+                  s.where(stockReturnSerials, eq(stockReturnSerials.stockReturnLineId, line.id)),
+                )
+                .orderBy(asc(sql`lower(${stockSerials.serialNo})`))
+            : [];
+        const now = this.clock();
+        const today = kathmanduDateString(now);
+        let documentId: string | null = null;
+        if (body.disposition === 'restock') {
+          if (!body.toLocationId) throw badRequest('Choose the location to restock into.');
+          const [loc] = await tx
+            .select()
+            .from(warehouseLocations)
+            .where(s.where(warehouseLocations, eq(warehouseLocations.id, body.toLocationId)));
+          if (!loc || loc.warehouseId !== row.warehouseId) throw notFound('Location');
+          if (loc.kind !== 'storage' || loc.status !== 'active') {
+            throw badRequest('Stock can be restocked only into a storage location.');
+          }
+          if (!line.locationId) {
+            throw new Error('customer return: the line has no location to move from');
+          }
+          await this.stock.move(
+            tx,
+            scope,
+            actor,
+            { sourceType: 'stock_return', sourceId: id, occurredOn: today },
+            [
+              {
+                sourceLineId: line.id,
+                itemId: line.itemId,
+                from: {
+                  warehouseId: row.warehouseId,
+                  locationId: line.locationId,
+                  batchId: line.batchId,
+                },
+                to: {
+                  warehouseId: row.warehouseId,
+                  locationId: body.toLocationId,
+                  batchId: line.batchId,
+                },
+                quantity: line.quantity,
+                ...(tracking === 'serial' ? { serialIds: serialRows.map((x) => x.id) } : {}),
+              },
+            ],
+          );
+          await tx
+            .update(stockReturnLines)
+            .set({
+              disposition: 'restock',
+              dispositionDocumentId: null,
+              dispositionAt: now,
+              updatedAt: now,
+            })
+            .where(s.where(stockReturnLines, eq(stockReturnLines.id, line.id)));
+        } else if (body.disposition === 'scrap') {
+          if (!line.locationId) {
+            throw new Error('customer return: the line has no location to scrap from');
+          }
+          const created = await this.adjustments.createFromSource(tx, scope, actor, {
+            source: 'return',
+            sourceId: id,
+            reasonCode: 'scrap',
+            warehouseId: row.warehouseId,
+            note: `Scrap from customer return ${row.number ?? ''}, line ${line.lineNo}`,
+            occurredOn: null,
+            evidenceDocumentIds: [],
+            sodUserIds: [],
+            lines: [
+              {
+                itemId: line.itemId,
+                locationId: line.locationId,
+                ...(line.batchId ? { batchId: line.batchId } : {}),
+                quantityDelta: new Dec(line.quantity).negated().toFixed(4),
+                ...(tracking === 'serial' ? { serialNos: serialRows.map((x) => x.serialNo) } : {}),
+              },
+            ],
+            submit: false,
+          });
+          documentId = created.id;
+          await tx
+            .update(stockReturnLines)
+            .set({
+              disposition: 'scrap',
+              dispositionDocumentId: created.id,
+              dispositionAt: null,
+              updatedAt: now,
+            })
+            .where(s.where(stockReturnLines, eq(stockReturnLines.id, line.id)));
+        } else {
+          await tx
+            .update(stockReturnLines)
+            .set({
+              disposition: 'return_to_vendor',
+              dispositionDocumentId: null,
+              dispositionAt: null,
+              updatedAt: now,
+            })
+            .where(s.where(stockReturnLines, eq(stockReturnLines.id, line.id)));
+        }
+        await this.bump(tx, scope, id, {});
+        await this.audit.record(tx, {
+          action: 'inventory.return.line_decided',
+          entityType: STOCK_RETURN_AUDIT_ENTITY,
+          entityId: id,
+          meta: { lineId, disposition: body.disposition, documentId },
+        });
+        await this.closeIfDone(tx, scope, id, now);
+        return this.read.view(tx, scope, id, this.read.opts());
+      },
+    );
   }
 
   linkCredit(id: string, body: LinkStockReturnCreditBody, key: string): Promise<StockReturnView> {
-    void id;
-    void body;
-    void key;
-    throw new Error('not implemented');
+    return this.command('inventory.return.credit', key, id, body, 200, async (tx, scope) => {
+      const s = scoped(scope);
+      const row = await this.lockReturn(tx, scope, id, body.expectedVersion);
+      if (row.kind !== 'customer' || !['authorised', 'received', 'closed'].includes(row.status)) {
+        throw invalidTransition('This return cannot be linked to a credit note now.');
+      }
+      if (row.creditDocumentId !== null) {
+        throw new ConflictException({
+          code: 'conflict',
+          message: 'A credit note is already linked to this return.',
+        });
+      }
+      const [invoice] = await tx
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(
+          s.where(
+            invoices,
+            and(
+              eq(invoices.id, body.creditDocumentId),
+              eq(invoices.kind, 'credit_note'),
+              eq(invoices.customerPartyId, row.partyId),
+              ne(invoices.status, 'discarded'),
+            ),
+          ),
+        );
+      if (!invoice) throw notFound('Credit note');
+      await this.bump(tx, scope, id, { creditDocumentId: body.creditDocumentId });
+      await this.audit.record(tx, {
+        action: 'inventory.return.credit_linked',
+        entityType: STOCK_RETURN_AUDIT_ENTITY,
+        entityId: id,
+        meta: { creditDocumentId: body.creditDocumentId },
+      });
+      return this.read.view(tx, scope, id, this.read.opts());
+    });
   }
 
   /** The decided handler for adjustments with source 'return' (registered by ReturnsModule). */
-  onScrapDecided(
+  async onScrapDecided(
     tx: DbTransaction,
     scope: TxScope,
     adjustment: { id: string; sourceId: string | null; status: 'approved' | 'rejected' },
   ): Promise<void> {
-    void tx;
-    void scope;
-    void adjustment;
-    throw new Error('not implemented');
+    const s = scoped(scope);
+    const [line] = await tx
+      .select()
+      .from(stockReturnLines)
+      .where(
+        s.where(
+          stockReturnLines,
+          and(
+            eq(stockReturnLines.dispositionDocumentId, adjustment.id),
+            eq(stockReturnLines.disposition, 'scrap'),
+          ),
+        ),
+      )
+      .for('update');
+    if (!line) return;
+    const now = this.clock();
+    if (adjustment.status === 'approved') {
+      await tx
+        .update(stockReturnLines)
+        .set({ dispositionAt: now, updatedAt: now })
+        .where(s.where(stockReturnLines, eq(stockReturnLines.id, line.id)));
+      await this.bump(tx, scope, line.stockReturnId, {});
+      await this.closeIfDone(tx, scope, line.stockReturnId, now);
+    } else {
+      await tx
+        .update(stockReturnLines)
+        .set({ disposition: null, dispositionDocumentId: null, updatedAt: now })
+        .where(s.where(stockReturnLines, eq(stockReturnLines.id, line.id)));
+      await this.bump(tx, scope, line.stockReturnId, {});
+    }
+    await this.audit.record(tx, {
+      action: 'inventory.return.line_decided',
+      entityType: STOCK_RETURN_AUDIT_ENTITY,
+      entityId: line.stockReturnId,
+      meta: { lineId: line.id, disposition: 'scrap', outcome: adjustment.status },
+    });
   }
 
   /** For S35: a vendor return was opened from a customer-return line with disposition return_to_vendor. */
-  completeVendorDisposition(
+  async completeVendorDisposition(
     tx: DbTransaction,
     scope: TxScope,
     lineId: string,
     vendorReturnId: string,
   ): Promise<void> {
-    void tx;
-    void scope;
-    void lineId;
-    void vendorReturnId;
-    throw new Error('not implemented');
+    const s = scoped(scope);
+    const [line] = await tx
+      .select()
+      .from(stockReturnLines)
+      .where(s.where(stockReturnLines, eq(stockReturnLines.id, lineId)))
+      .for('update');
+    if (!line) throw notFound('Return line');
+    if (line.disposition !== 'return_to_vendor' || line.dispositionDocumentId !== null) {
+      throw invalidTransition('This line has already been decided.');
+    }
+    const now = this.clock();
+    await tx
+      .update(stockReturnLines)
+      .set({ dispositionDocumentId: vendorReturnId, dispositionAt: now, updatedAt: now })
+      .where(s.where(stockReturnLines, eq(stockReturnLines.id, lineId)));
+    await this.bump(tx, scope, line.stockReturnId, {});
+    await this.closeIfDone(tx, scope, line.stockReturnId, now);
+  }
+
+  private async closeIfDone(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+    now: Date,
+  ): Promise<void> {
+    const s = scoped(scope);
+    const [remaining] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(stockReturnLines)
+      .where(
+        s.where(
+          stockReturnLines,
+          and(eq(stockReturnLines.stockReturnId, id), isNull(stockReturnLines.dispositionAt)),
+        ),
+      );
+    if (Number(remaining?.n ?? 0) > 0) return;
+    const [head] = await tx
+      .select({ status: stockReturns.status })
+      .from(stockReturns)
+      .where(s.where(stockReturns, eq(stockReturns.id, id)));
+    if (head?.status !== 'received') return;
+    await this.bump(tx, scope, id, { status: 'closed', closedAt: now });
+    await this.audit.record(tx, {
+      action: 'inventory.return.closed',
+      entityType: STOCK_RETURN_AUDIT_ENTITY,
+      entityId: id,
+      after: { status: 'closed' },
+    });
   }
 
   // ------------------------------------------------------------------------------------------- helpers
