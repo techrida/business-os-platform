@@ -22,7 +22,7 @@ export function PayoutTable(props: {
       <thead>
         <tr>
           <Th>Number</Th>
-          <Th>Vendor</Th>
+          <Th>Payee</Th>
           <Th>Paid on</Th>
           <Th>Reference</Th>
           <Th align="end">Amount</Th>

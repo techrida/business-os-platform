@@ -67,7 +67,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/employees',
     order: 30,
     permission: 'payables.payout.record',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payments.due',

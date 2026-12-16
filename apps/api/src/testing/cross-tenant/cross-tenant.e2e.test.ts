@@ -163,18 +163,24 @@ async function sendAs(
       : route.method === 'POST'
         ? http.post(path).send(body as object)
         : route.method === 'PUT' &&
-            route.template.endsWith('/signature-image/:docId/versions/:verId/content')
+            route.template.endsWith('/proof-files/:docId/versions/:verId/content')
           ? http
               .put(path)
-              .set('content-type', 'image/png')
-              .send(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-          : route.method === 'PUT'
-            ? http.put(path).send(body as object)
-            : route.method === 'PATCH'
-              ? http.patch(path).send(body as object)
-              : route.method === 'DELETE'
-                ? http.delete(path).query(body as object)
-                : undefined;
+              .set('content-type', 'application/pdf')
+              .send(Buffer.from('%PDF-1.4\n% cross-tenant proof fixture\n'))
+          : route.method === 'PUT' &&
+              route.template.endsWith('/signature-image/:docId/versions/:verId/content')
+            ? http
+                .put(path)
+                .set('content-type', 'image/png')
+                .send(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+            : route.method === 'PUT'
+              ? http.put(path).send(body as object)
+              : route.method === 'PATCH'
+                ? http.patch(path).send(body as object)
+                : route.method === 'DELETE'
+                  ? http.delete(path).query(body as object)
+                  : undefined;
   if (req === undefined)
     throw new Error(`cross-tenant suite cannot send ${route.method} yet; extend sendAs()`);
   return await req

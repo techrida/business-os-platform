@@ -212,6 +212,7 @@
   "0596_employee_salary_change_workflow.sql": "e96836858781b1052d5b90d95bc625b8f8e975177676e0c6cc326bcb4baa3014",
   "0600_manual_journals.sql": "4324ef535c00575de3cdeada82ca2cf705754e271e5f15926012ec7f105d7408",
   "0601_gl_manual_journal_workflow.sql": "98fbd8295dbab40403876c03eb3b3ab0349ce8e0a028289d31b6a81cb3eed740",
+  "0605_employee_payouts.sql": "3d8c43c8a757b5e979ae30a2befcf627b7af1c373703b2e62ac98a8b85351247",
   "0610_bank_statements.sql": "516db3ae1d68c4bf476de0cb6470a8b20b148e3854549e9be939ed22e959885a",
   "0620_fx_rate_revisions.sql": "8069d45358265109ed77e5768fabf824b2ed67e3bce5bbae79716b880ba739c9",
   "0621_fx_revaluation.sql": "8e64993cc66f542f568c1460fb7521dcfccf26448e767dffcd4f47910487bf5e",
