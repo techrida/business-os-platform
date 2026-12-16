@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { timeAction } from '../helpers/flow-timing';
-import { approveInboxRequest } from '../helpers/fixture-flow';
+import { approveInboxRequest, pickFromCombobox } from '../helpers/fixture-flow';
 import { signInAs, type Signed } from '../helpers/memo-flow';
 import { chooseOption, selectByName } from '../helpers/select';
 import { fillDateField } from '../helpers/date-fields';
@@ -27,6 +27,7 @@ const enabled = process.env.BOS_E2E_P4_EXIT === '1';
 const departmentId = process.env.BOS_E2E_DEPARTMENT_ID ?? '';
 const costCenterId = process.env.BOS_E2E_COST_CENTER_ID ?? '';
 const vendorIds = (process.env.BOS_E2E_P4_EXIT_VENDOR_IDS ?? '').split(',').filter(Boolean);
+const vendors = ['Dev Vendor Co', 'Dev Vendor Two Co', 'Mumbai Industrial Supplies'] as const;
 const prId = process.env.BOS_E2E_P4_EXIT_PR_ID ?? '';
 const rfqId = process.env.BOS_E2E_P4_EXIT_RFQ_ID ?? '';
 const poId = process.env.BOS_E2E_P4_EXIT_PO_ID ?? '';
@@ -107,16 +108,18 @@ test('procurement raises a PR, its department head alone approves, then three ve
       await page.getByRole('link', { name: 'Start RFQ', exact: true }).click();
       await page.waitForLoadState('networkidle');
       await fillDateField(page, 'Quotation deadline', '2030-12-01', '17:00');
-      // The checkboxes are the app's own control (the form input is hidden; the button carries the vendor id as its
-      // value). The list offers every approved vendor of the entity, and the demo seed adds one more (X-U08), so the
-      // three seeded ids are checked by id, and only those three.
-      const group = page.getByRole('group', { name: /Invited vendors/ });
-      for (const id of vendorIds) {
-        const box = group.locator(`button[role="checkbox"][value="${id}"]`);
-        await expect(box).toHaveCount(1);
-        await box.check();
+      for (const vendor of vendors) {
+        await pickFromCombobox(page, 'Add a vendor', vendor.split(' ')[0] ?? vendor, vendor);
       }
-      await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(vendorIds.length);
+      const chosenVendorIds = page.locator('input[name="vendorIds"]');
+      await expect(chosenVendorIds).toHaveCount(vendorIds.length);
+      await expect
+        .poll(() =>
+          chosenVendorIds.evaluateAll((inputs) =>
+            inputs.map((input) => (input as HTMLInputElement).value),
+          ),
+        )
+        .toEqual(vendorIds);
       await page.getByRole('button', { name: 'Open RFQ', exact: true }).click();
       await expect(page).toHaveURL(/\/procurement\/rfqs\/[0-9a-f-]{36}\?created=1$/);
       await expect(page.getByText('Invited vendors (3)', { exact: true })).toBeVisible();

@@ -94,7 +94,10 @@ async function openRfq(page: Page, requestId: string, vendors: readonly string[]
   await page.getByRole('link', { name: 'Start RFQ', exact: true }).click();
   await page.waitForLoadState('networkidle');
   await fillDateField(page, 'Quotation deadline', '2030-12-01', '17:00');
-  for (const name of vendors) await page.getByRole('checkbox', { name: new RegExp(name) }).check();
+  for (const name of vendors) {
+    await pickFromCombobox(page, 'Add a vendor', name.split(' ')[0] ?? name, name);
+  }
+  await expect(page.locator('input[name="vendorIds"]')).toHaveCount(vendors.length);
   await page.getByRole('button', { name: 'Open RFQ', exact: true }).click();
   await expect(page).toHaveURL(/\/procurement\/rfqs\/[0-9a-f-]{36}\?created=1$/);
   await expect(

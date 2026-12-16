@@ -8,6 +8,7 @@ import {
   toggleOptions,
 } from '../helpers/multi-select';
 import { fillDateField } from '../helpers/date-fields';
+import { pickFromCombobox } from '../helpers/fixture-flow';
 
 /**
  * The P4 RFQ screens, against the real stack. Not run by the unit that wrote it: it needs the
@@ -68,11 +69,7 @@ test('an RFQ is opened from an approved request', async ({ browser, baseURL }) =
         PR_ID,
       );
       await fillDateField(page, 'Quotation deadline', '2030-01-15', '17:00');
-      await page
-        .getByRole('group', { name: /Invited vendors/ })
-        .getByRole('checkbox')
-        .first()
-        .check();
+      await pickFromCombobox(page, 'Add a vendor', 'Dev Vendor', 'Dev Vendor Co');
       await page.getByRole('button', { name: 'Open RFQ' }).click();
     });
 
