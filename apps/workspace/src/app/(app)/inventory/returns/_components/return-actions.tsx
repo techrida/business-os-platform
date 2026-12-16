@@ -17,6 +17,7 @@ import {
   receiveReturnAction,
   type ReturnActionState,
 } from '../actions';
+import { VendorReturnActions, type SettleOptions } from './vendor-return-actions';
 
 const newKey = () => globalThis.crypto.randomUUID();
 
@@ -38,7 +39,20 @@ function Problem({ state, onReload }: { state: ReturnActionState | null; onReloa
   );
 }
 
-export function ReturnActions({ view }: { view: StockReturnView }): JSX.Element {
+export function ReturnActions({
+  view,
+  settleOptions,
+}: {
+  view: StockReturnView;
+  settleOptions?: SettleOptions | null;
+}): JSX.Element {
+  if (view.kind === 'vendor') {
+    return <VendorReturnActions view={view} settleOptions={settleOptions ?? null} />;
+  }
+  return <CustomerReturnActions view={view} />;
+}
+
+function CustomerReturnActions({ view }: { view: StockReturnView }): JSX.Element {
   const router = useRouter();
   const [authoriseProblem, setAuthoriseProblem] = useState<ReturnActionState | null>(null);
   const [receiveOpen, setReceiveOpen] = useState(false);
