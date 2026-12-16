@@ -1,0 +1,280 @@
+import { describe, expect, it } from 'vitest';
+
+import { PORTAL_ROLE_KEYS } from '@bos/contracts';
+
+import {
+  PROVISION_STEPS,
+  TENANT_STAFF_ROLES,
+  type ProvisionApi,
+  type ProvisionStore,
+  type ProvisionState,
+  type StateStore,
+} from './provision-tenant.js';
+import type {
+  AuthorizationInfo,
+  GrantInfo,
+  HumanSpec,
+  OrgLoginPolicyPatch,
+  UserInfo,
+} from './zitadel-client.js';
+
+interface FakeApi extends ProvisionApi {
+  orgs: Map<string, string>;
+  grants: Map<string, string[]>;
+  users: Map<string, { id: string; verified: boolean; password?: string }>;
+  auths: Map<string, { id: string; roleKeys: string[] }>;
+  members: Map<string, string[]>;
+  policies: Map<string, Readonly<OrgLoginPolicyPatch>>;
+  invites: { userId: string; loginOrigin: string }[];
+  writes: number;
+  failOnce(method: keyof ProvisionApi): void;
+}
+
+const key = (left: string, right: string): string => `${left}\u0000${right}`;
+
+function fakeApi(): FakeApi {
+  let orgSeq = 0;
+  let userSeq = 0;
+  let authSeq = 0;
+  const failures = new Set<keyof ProvisionApi>();
+  const runFail = (method: keyof ProvisionApi): void => {
+    if (failures.has(method)) {
+      failures.delete(method);
+      throw new Error(`fake ${method} failed`);
+    }
+  };
+  const userInfo = (
+    user: { id: string; verified: boolean },
+    username: string,
+  ): UserInfo => ({
+    id: user.id,
+    preferredLoginName: username,
+    hasSecret: false,
+    kind: 'human',
+    emailVerified: user.verified,
+  });
+  const api: FakeApi = {
+    orgs: new Map<string, string>(),
+    grants: new Map<string, string[]>(),
+    users: new Map<string, { id: string; verified: boolean; password?: string }>(),
+    auths: new Map<string, { id: string; roleKeys: string[] }>(),
+    members: new Map<string, string[]>(),
+    policies: new Map<string, Readonly<OrgLoginPolicyPatch>>(),
+    invites: [],
+    writes: 0,
+    failOnce(method) {
+      failures.add(method);
+    },
+    async findOrgByName(name) {
+      return api.orgs.get(name);
+    },
+    async createOrg(name) {
+      runFail('createOrg');
+      const id = `org-${String(++orgSeq)}`;
+      api.orgs.set(name, id);
+      api.writes += 1;
+      return id;
+    },
+    async listProjectGrants(_projectId): Promise<GrantInfo[]> {
+      return [...api.grants.entries()].map(([grantedOrgId, roleKeys]) => ({
+        grantedOrgId,
+        roleKeys: [...roleKeys],
+      }));
+    },
+    async createProjectGrant(_projectId, orgId, roleKeys) {
+      runFail('createProjectGrant');
+      api.grants.set(orgId, [...roleKeys]);
+      api.writes += 1;
+    },
+    async updateProjectGrant(_projectId, orgId, roleKeys) {
+      runFail('updateProjectGrant');
+      api.grants.set(orgId, [...roleKeys]);
+      api.writes += 1;
+    },
+    async ensureOrgLoginPolicy(orgId, patch) {
+      runFail('ensureOrgLoginPolicy');
+      api.policies.set(orgId, { ...patch });
+      api.writes += 1;
+      return true;
+    },
+    async findUser(orgId, username) {
+      const user = api.users.get(key(orgId, username));
+      return user ? userInfo(user, username) : undefined;
+    },
+    async createHumanUser(spec: HumanSpec) {
+      runFail('createHumanUser');
+      const user = {
+        id: `user-${String(++userSeq)}`,
+        verified: true,
+        password: spec.password,
+      };
+      api.users.set(key(spec.orgId, spec.username), user);
+      api.writes += 1;
+      return userInfo(user, spec.username);
+    },
+    async createInvitedHuman(spec) {
+      runFail('createInvitedHuman');
+      const user = { id: `user-${String(++userSeq)}`, verified: false };
+      api.users.set(key(spec.orgId, spec.email), user);
+      api.writes += 1;
+      return user.id;
+    },
+    async findAuthorization(userId, _projectId): Promise<AuthorizationInfo | undefined> {
+      const auth = api.auths.get(userId);
+      return auth ? { id: auth.id, roleKeys: [...auth.roleKeys] } : undefined;
+    },
+    async createAuthorization(userId, _projectId, _orgId, roleKeys) {
+      runFail('createAuthorization');
+      api.auths.set(userId, { id: `auth-${String(++authSeq)}`, roleKeys: [...roleKeys] });
+      api.writes += 1;
+    },
+    async updateAuthorization(authorizationId, roleKeys) {
+      runFail('updateAuthorization');
+      for (const auth of api.auths.values()) {
+        if (auth.id === authorizationId) auth.roleKeys = [...roleKeys];
+      }
+      api.writes += 1;
+    },
+    async listOrgMemberRoles(orgId, userId) {
+      const roles = api.members.get(key(orgId, userId));
+      return roles ? [...roles] : undefined;
+    },
+    async addOrgMember(orgId, userId, roles) {
+      runFail('addOrgMember');
+      api.members.set(key(orgId, userId), [...roles]);
+      api.writes += 1;
+    },
+    async sendInviteCode(userId, loginOrigin) {
+      runFail('sendInviteCode');
+      api.invites.push({ userId, loginOrigin });
+      api.writes += 1;
+    },
+  };
+  return api;
+}
+
+interface FakeStore extends ProvisionStore {
+  tenants: Set<string>;
+  entities: Map<string, string>;
+  idpOrgs: Map<string, { tenantId: string; kind: string }>;
+  kernel: Set<string>;
+  events: {
+    tenantId: string;
+    organizationId: string;
+    after: Readonly<Record<string, string>>;
+    correlationId: string;
+  }[];
+  smokeProblems: string[];
+  writes: number;
+  tenantIds: string[];
+}
+
+function fakeStore(): FakeStore {
+  const store: FakeStore = {
+    tenants: new Set<string>(),
+    entities: new Map<string, string>(),
+    idpOrgs: new Map<string, { tenantId: string; kind: string }>(),
+    kernel: new Set<string>(),
+    events: [],
+    smokeProblems: [],
+    writes: 0,
+    tenantIds: [],
+    async upsertTenancy(seed, _correlationId) {
+      if (!seed.tenantId) throw new Error('fake store: tenantId required');
+      let added = 0;
+      store.tenantIds.push(seed.tenantId);
+      if (!store.tenants.has(seed.tenantId)) {
+        store.tenants.add(seed.tenantId);
+        added += 1;
+      }
+      if (!store.entities.has(seed.tenantId)) {
+        store.entities.set(seed.tenantId, `entity-${seed.tenantId}`);
+        added += 1;
+      }
+      for (const org of seed.idpOrgs) {
+        if (!store.idpOrgs.has(org.zitadelOrgId)) {
+          store.idpOrgs.set(org.zitadelOrgId, { tenantId: seed.tenantId, kind: org.kind });
+          added += 1;
+        }
+      }
+      if (added > 0) store.writes += 1;
+      return added;
+    },
+    async seedKernel(zitadelOrgId, _correlationId) {
+      const org = store.idpOrgs.get(zitadelOrgId);
+      if (!org) throw new Error(`fake store: unknown org ${zitadelOrgId}`);
+      if (store.kernel.has(org.tenantId)) return 0;
+      store.kernel.add(org.tenantId);
+      store.writes += 1;
+      return 1;
+    },
+    async idpOrgOwner(zitadelOrgId) {
+      return store.idpOrgs.get(zitadelOrgId);
+    },
+    async staffOrgOf(tenantId) {
+      for (const [zitadelOrgId, org] of store.idpOrgs) {
+        if (org.tenantId === tenantId && org.kind === 'staff') return zitadelOrgId;
+      }
+      return undefined;
+    },
+    async defaultEntityId(tenantId) {
+      return store.entities.get(tenantId);
+    },
+    async smoke(_tenantId) {
+      return [...store.smokeProblems];
+    },
+    async recordProvisioned(tenantId, organizationId, after, correlationId) {
+      if (store.events.some((event) => event.tenantId === tenantId)) return false;
+      store.events.push({ tenantId, organizationId, after, correlationId });
+      store.writes += 1;
+      return true;
+    },
+  };
+  return store;
+}
+
+interface MemoryState extends StateStore {
+  snapshots: ProvisionState[];
+  current(): ProvisionState | undefined;
+}
+
+function memoryState(): MemoryState {
+  let value: ProvisionState | undefined;
+  const snapshots: ProvisionState[] = [];
+  return {
+    snapshots,
+    read() {
+      return Promise.resolve(value === undefined ? undefined : structuredClone(value));
+    },
+    write(state) {
+      const copy = structuredClone(state);
+      snapshots.push(copy);
+      value = structuredClone(copy);
+      return Promise.resolve();
+    },
+    current() {
+      return value === undefined ? undefined : structuredClone(value);
+    },
+  };
+}
+
+describe('provision-tenant', () => {
+  it('the steps are the ledger\'s, in order', () => {
+    expect(PROVISION_STEPS).toEqual([
+      'tenant',
+      'legal_entity',
+      'zitadel_org',
+      'roles',
+      'workflows',
+      'number_series',
+      'tax_codes',
+      'peg_rate',
+      'admin_invite',
+      'smoke',
+    ]);
+    expect(TENANT_STAFF_ROLES).toContain('founder');
+    for (const role of PORTAL_ROLE_KEYS) {
+      expect(TENANT_STAFF_ROLES).not.toContain(role);
+    }
+  });
+});
