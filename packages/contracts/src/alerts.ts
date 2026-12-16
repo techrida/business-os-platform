@@ -22,6 +22,8 @@ export const ALERT_RULES = [
   'invariants.failed',
   // X-G13: the nightly copy of the audit chain tip (not a failure; mute it to stop the copies).
   'audit.anchor',
+  // X-G14: more than 5 server errors in 5 minutes (raised by the API process).
+  'errors.rate',
 ] as const;
 
 export type AlertRule = (typeof ALERT_RULES)[number];
@@ -44,6 +46,7 @@ export const ALERT_RULE_LABELS: Record<AlertRule, string> = {
   'restore_drill.failed': 'The weekly restore drill failed or did not run',
   'invariants.failed': 'A nightly data check failed',
   'audit.anchor': 'Daily copy of the audit chain tip',
+  'errors.rate': 'Many server errors',
 };
 
 /** The longest webhook address the page accepts. Sealed and base64-encoded it stays under the 2000 of the setting. */

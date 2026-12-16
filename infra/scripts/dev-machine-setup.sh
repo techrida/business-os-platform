@@ -12,7 +12,14 @@ if [[ "${1:-}" != "--no-docker" ]] && ! command -v /usr/bin/docker >/dev/null; t
   echo "docker installed; open a new shell for the docker group to apply"
 fi
 
-command -v unzip >/dev/null || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unzip; }
+missing_pkgs=()
+command -v unzip >/dev/null || missing_pkgs+=(unzip)
+command -v curl >/dev/null || missing_pkgs+=(curl)
+command -v jq >/dev/null || missing_pkgs+=(jq)
+if [ "${#missing_pkgs[@]}" -gt 0 ]; then
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing_pkgs[@]}"
+fi
 
 if ! command -v fnm >/dev/null && [[ ! -x "$HOME/.local/share/fnm/fnm" ]]; then
   # Pinned release, checked against a recorded SHA-256 (the installer is not piped into a shell). Bump both together; Dependabot cannot.

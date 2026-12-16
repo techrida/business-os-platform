@@ -39,7 +39,7 @@ async function callWithResponse<T>(
   schema: z.ZodType<T>,
   init: RequestInit = { method: 'GET' },
 ): Promise<{ data: T; response: Response }> {
-  const response = await apiFetch(session as Session, path, init);
+  const response = await apiFetch(session, path, init);
   const body = await readBody(response);
   if (!response.ok) throw new ApiError(response.status, 'Portal contract request failed', body);
   const parsed = schema.safeParse(body);
@@ -98,11 +98,9 @@ export async function recordPortalContractViewed(
   session: Pick<Session, 'accessToken'>,
   id: string,
 ): Promise<void> {
-  const response = await apiFetch(
-    session as Session,
-    '/v1/portal/contracts/' + segment(id) + '/viewed',
-    { method: 'POST' },
-  );
+  const response = await apiFetch(session, '/v1/portal/contracts/' + segment(id) + '/viewed', {
+    method: 'POST',
+  });
   if (!response.ok)
     throw new ApiError(response.status, 'Could not record contract view', await readBody(response));
 }
@@ -160,7 +158,7 @@ export async function uploadSignatureImage(
     /^\/v1\/portal\/contracts\/[0-9a-f-]{36}\/signature-image\/[0-9a-f-]{36}\/versions\/[0-9a-f-]{36}\/content$/i;
   if (!uploadPath.test(start.uploadPath))
     throw new ApiError(502, 'The API returned an unexpected signature upload path');
-  const response = await apiFetch(session as Session, start.uploadPath, {
+  const response = await apiFetch(session, start.uploadPath, {
     method: 'PUT',
     headers: { 'content-type': 'image/png', 'content-length': String(file.size) },
     body: file.body,

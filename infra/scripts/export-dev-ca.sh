@@ -9,11 +9,12 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 out=".dev/caddy-root.crt"
 src="/data/caddy/pki/authorities/local/root.crt"
 
+project="${COMPOSE_PROJECT_NAME:-bos}"
 cid="$(docker ps -q \
-  --filter "label=com.docker.compose.project=bos" \
+  --filter "label=com.docker.compose.project=${project}" \
   --filter "label=com.docker.compose.service=caddy" | head -n 1)"
 if [[ -z "$cid" ]]; then
-  echo "export-dev-ca: the caddy container of project 'bos' is not running. Run: pnpm stack:up" >&2
+  echo "export-dev-ca: the caddy container of project '$project' is not running. Run: pnpm stack:up" >&2
   exit 1
 fi
 

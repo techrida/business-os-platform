@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 
-import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
+import { BadRequestException, Logger, PayloadTooLargeException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MetricsService } from '../../platform/obs/metrics.service';
@@ -108,5 +108,75 @@ describe('TelemetryController.vitals', () => {
     } catch (e) {
       expect((e as BadRequestException).message).toBe('Invalid vitals sample: name');
     }
+  });
+});
+
+describe('TelemetryController.pageError', () => {
+  const countPageError = vi.fn();
+  let controller: TelemetryController;
+  const good = {
+    correlationId: '2b1f6c1e-4b8a-4d0e-9f0a-3c2d1e0f9a8b',
+    digest: '1234567890',
+    route: '/invoices',
+  };
+
+  beforeEach(() => {
+    countPageError.mockReset();
+    controller = new TelemetryController({
+      observeWebVitalLcp: vi.fn(),
+      countPageError,
+    } as unknown as MetricsService);
+  });
+
+  it('counts a valid report under the workspace app', () => {
+    controller.pageError('120', good);
+
+    expect(countPageError).toHaveBeenCalledExactlyOnceWith('workspace');
+  });
+
+  it('logs only the reference, digest and path at error level so LOG_LEVEL=error keeps it', () => {
+    const error = vi.spyOn(Logger.prototype, 'error');
+    controller.pageError('120', good);
+
+    expect(error).toHaveBeenCalledExactlyOnceWith({
+      msg: 'page error',
+      event: 'web.page_error',
+      app: 'workspace',
+      route: '/invoices',
+      digest: '1234567890',
+      correlationId: good.correlationId,
+    });
+    expect(countPageError).toHaveBeenCalledExactlyOnceWith('workspace');
+  });
+
+  it('refuses a body over 1024 bytes', () => {
+    expect(() => controller.pageError('1025', good)).toThrow(PayloadTooLargeException);
+    expect(() =>
+      controller.pageError(undefined, { ...good, route: '/' + 'a'.repeat(1100) }),
+    ).toThrow(PayloadTooLargeException);
+    expect(countPageError).not.toHaveBeenCalled();
+  });
+
+  it('refuses received bytes over 1024 even when the header is absent and the parsed body is small', () => {
+    const raw = Buffer.concat([Buffer.from(JSON.stringify(good)), Buffer.alloc(1500, 0x20)]);
+
+    expect(() => controller.pageError(undefined, good, { rawBody: raw } as never)).toThrow(
+      PayloadTooLargeException,
+    );
+    expect(countPageError).not.toHaveBeenCalled();
+
+    const exact = Buffer.from(JSON.stringify(good));
+    expect(() => controller.pageError(undefined, good, { rawBody: exact } as never)).not.toThrow();
+  });
+
+  it('refuses an invalid report naming fields only', () => {
+    try {
+      controller.pageError('80', { ...good, route: '/x?q=secret' });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as BadRequestException).message).toBe('Invalid page error report: route');
+      expect((error as Error).message).not.toContain('secret');
+    }
+    expect(countPageError).not.toHaveBeenCalled();
   });
 });
