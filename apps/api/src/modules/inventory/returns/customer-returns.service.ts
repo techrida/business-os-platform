@@ -19,6 +19,7 @@ import {
   stockReturnSerials,
   stockReturns,
   stockSerials,
+  warehouseLocations,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import {
@@ -45,7 +46,9 @@ import {
   invalidTransition,
   notFound,
   overReturn,
+  returnLineValue,
 } from './stock-return.rules';
+import { buildCustomerReturnPostingEvent } from './stock-return.posting';
 import { StockReturnsCaller } from './stock-returns.caller';
 import { StockReturnsReadService } from './stock-returns-read.service';
 
@@ -247,10 +250,224 @@ export class CustomerReturnsService {
   }
 
   receive(id: string, body: ReceiveCustomerReturnBody, key: string): Promise<StockReturnView> {
-    void id;
-    void body;
-    void key;
-    throw new Error('not implemented');
+    return this.command(
+      'inventory.return.receive',
+      key,
+      id,
+      body,
+      200,
+      async (tx, scope, actor) => {
+        const s = scoped(scope);
+        const row = await this.lockReturn(tx, scope, id, body.expectedVersion);
+        if (row.kind !== 'customer' || row.status !== 'authorised') {
+          throw invalidTransition('This return cannot be received now.');
+        }
+        const [quarantine] = await tx
+          .select({ id: warehouseLocations.id })
+          .from(warehouseLocations)
+          .where(
+            s.where(
+              warehouseLocations,
+              and(
+                eq(warehouseLocations.warehouseId, row.warehouseId),
+                eq(warehouseLocations.kind, 'quarantine'),
+                eq(warehouseLocations.status, 'active'),
+              ),
+            ),
+          );
+        if (!quarantine) throw invalidTransition('This warehouse has no quarantine location.');
+
+        const lines = await tx
+          .select({
+            id: stockReturnLines.id,
+            quantity: stockReturnLines.quantity,
+            itemId: stockReturnLines.itemId,
+            batchId: stockReturnLines.batchId,
+            deliveryOrderLineId: stockReturnLines.deliveryOrderLineId,
+            deliveredQuantity: deliveryOrderLines.quantity,
+            deliveredCostNpr: deliveryOrderLines.costNpr,
+            tracking: catalogItems.tracking,
+            categoryId: catalogItems.categoryId,
+          })
+          .from(stockReturnLines)
+          .innerJoin(
+            deliveryOrderLines,
+            and(
+              eq(deliveryOrderLines.tenantId, stockReturnLines.tenantId),
+              eq(deliveryOrderLines.organizationId, stockReturnLines.organizationId),
+              eq(deliveryOrderLines.id, stockReturnLines.deliveryOrderLineId),
+            ),
+          )
+          .innerJoin(
+            catalogItems,
+            and(
+              eq(catalogItems.tenantId, stockReturnLines.tenantId),
+              eq(catalogItems.id, stockReturnLines.itemId),
+            ),
+          )
+          .where(s.where(stockReturnLines, eq(stockReturnLines.stockReturnId, id)))
+          .orderBy(asc(stockReturnLines.lineNo));
+        const lineIds = lines.map((l) => l.id);
+        const serialRows =
+          lineIds.length === 0
+            ? []
+            : await tx
+                .select({
+                  lineId: stockReturnSerials.stockReturnLineId,
+                  serialId: stockReturnSerials.serialId,
+                  costNpr: stockSerials.costNpr,
+                })
+                .from(stockReturnSerials)
+                .innerJoin(
+                  stockSerials,
+                  and(
+                    eq(stockSerials.tenantId, stockReturnSerials.tenantId),
+                    eq(stockSerials.organizationId, stockReturnSerials.organizationId),
+                    eq(stockSerials.id, stockReturnSerials.serialId),
+                  ),
+                )
+                .where(
+                  s.where(
+                    stockReturnSerials,
+                    inArray(stockReturnSerials.stockReturnLineId, lineIds),
+                  ),
+                );
+        const serialsByLine = new Map<string, { serialId: string; costNpr: string }[]>();
+        for (const serial of serialRows) {
+          const list = serialsByLine.get(serial.lineId) ?? [];
+          list.push({ serialId: serial.serialId, costNpr: serial.costNpr });
+          serialsByLine.set(serial.lineId, list);
+        }
+
+        const deliveryLineIds = [
+          ...new Set(lines.flatMap((l) => (l.deliveryOrderLineId ? [l.deliveryOrderLineId] : []))),
+        ];
+        const alreadyRows =
+          deliveryLineIds.length === 0
+            ? []
+            : await tx
+                .select({
+                  deliveryOrderLineId: stockReturnLines.deliveryOrderLineId,
+                  quantity: sql<string>`sum(${stockReturnLines.quantity})`,
+                  valueNpr: sql<string>`coalesce(sum(${stockReturnLines.valueNpr}), 0)`,
+                })
+                .from(stockReturnLines)
+                .innerJoin(
+                  stockReturns,
+                  and(
+                    eq(stockReturns.tenantId, stockReturnLines.tenantId),
+                    eq(stockReturns.organizationId, stockReturnLines.organizationId),
+                    eq(stockReturns.id, stockReturnLines.stockReturnId),
+                  ),
+                )
+                .where(
+                  and(
+                    eq(stockReturnLines.tenantId, scope.tenantId),
+                    eq(stockReturnLines.organizationId, scope.organizationId),
+                    inArray(stockReturnLines.deliveryOrderLineId, deliveryLineIds),
+                    eq(stockReturns.kind, 'customer'),
+                    inArray(stockReturns.status, ['received', 'closed']),
+                    ne(stockReturnLines.stockReturnId, id),
+                  ),
+                )
+                .groupBy(stockReturnLines.deliveryOrderLineId);
+        const already = new Map(
+          alreadyRows.flatMap((r) =>
+            r.deliveryOrderLineId === null
+              ? []
+              : [[r.deliveryOrderLineId, { quantity: r.quantity, valueNpr: r.valueNpr }] as const],
+          ),
+        );
+
+        const values = new Map<string, string>();
+        const stockLines = [];
+        for (const line of lines) {
+          if (line.deliveredCostNpr === null) {
+            throw new Error('customer return: the delivery line has no cost; was it dispatched?');
+          }
+          if (line.categoryId === null) {
+            throw new Error(`customer return line ${line.id}: its item has no category`);
+          }
+          const serials = serialsByLine.get(line.id) ?? [];
+          const prior = line.deliveryOrderLineId
+            ? (already.get(line.deliveryOrderLineId) ?? { quantity: '0', valueNpr: '0.00' })
+            : { quantity: '0', valueNpr: '0.00' };
+          const value = returnLineValue({
+            tracking: line.tracking,
+            quantity: line.quantity,
+            deliveredQuantity: line.deliveredQuantity,
+            deliveredCostNpr: line.deliveredCostNpr,
+            returnedQuantity: prior.quantity,
+            returnedValueNpr: prior.valueNpr,
+            serialCosts: serials.map((x) => x.costNpr),
+          });
+          values.set(line.id, value);
+          stockLines.push({
+            sourceLineId: line.id,
+            movementType: 'customer_return' as const,
+            itemId: line.itemId,
+            place: {
+              warehouseId: row.warehouseId,
+              locationId: quarantine.id,
+              batchId: line.batchId,
+            },
+            quantity: line.quantity,
+            valueNpr: value,
+            ...(line.tracking === 'serial'
+              ? { returningSerialIds: serials.map((x) => x.serialId) }
+              : {}),
+          });
+        }
+
+        await this.stock.postIn(
+          tx,
+          scope,
+          actor,
+          { sourceType: 'stock_return', sourceId: id, occurredOn: body.receivedOn },
+          stockLines,
+        );
+        const now = this.clock();
+        for (const line of lines) {
+          await tx
+            .update(stockReturnLines)
+            .set({ valueNpr: values.get(line.id), locationId: quarantine.id, updatedAt: now })
+            .where(s.where(stockReturnLines, eq(stockReturnLines.id, line.id)));
+        }
+        const projectId = row.deliveryOrderId
+          ? ((
+              await tx
+                .select({ projectId: deliveryOrders.projectId })
+                .from(deliveryOrders)
+                .where(s.where(deliveryOrders, eq(deliveryOrders.id, row.deliveryOrderId)))
+            )[0]?.projectId ?? null)
+          : null;
+        const event = buildCustomerReturnPostingEvent({
+          returnId: id,
+          number: row.number ?? '',
+          receivedOn: body.receivedOn,
+          customerPartyId: row.partyId,
+          projectId,
+          lines: lines.map((l) => ({
+            valueNpr: values.get(l.id)!,
+            categoryId: l.categoryId!,
+          })),
+        });
+        if (event !== null) await this.posting.post(tx, scope, actor, event);
+        await this.bump(tx, scope, id, {
+          status: 'received',
+          receivedOn: body.receivedOn,
+          receivedAt: now,
+          receivedBy: actor.id,
+        });
+        await this.audit.record(tx, {
+          action: 'inventory.return.received',
+          entityType: STOCK_RETURN_AUDIT_ENTITY,
+          entityId: id,
+          after: { status: 'received', receivedOn: body.receivedOn },
+        });
+        return this.read.view(tx, scope, id, this.read.opts());
+      },
+    );
   }
 
   dispose(
