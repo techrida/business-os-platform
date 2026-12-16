@@ -343,4 +343,5 @@ export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_manual_journal', label: 'Manual journal', chip: 'Ledger' },
   { documentType: 'asset_depreciation_run', label: 'Depreciation run', chip: 'Assets' },
   { documentType: 'asset_disposal', label: 'Asset disposal', chip: 'Assets' },
+  { documentType: 'employee_salary_change', label: 'Salary change', chip: 'Payroll' },
 ];

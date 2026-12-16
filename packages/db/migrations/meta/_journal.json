@@ -1466,6 +1466,20 @@
       "breakpoints": true
     },
     {
+      "idx": 595,
+      "version": "7",
+      "when": 1783000001595,
+      "tag": "0595_salaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 596,
+      "version": "7",
+      "when": 1783000001596,
+      "tag": "0596_employee_salary_change_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 600,
       "version": "7",
       "when": 1783000001600,
