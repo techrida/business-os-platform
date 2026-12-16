@@ -17,7 +17,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     href: '/attendance',
     icon: 'list-checks',
     permission: 'attendance.read',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.leave',
