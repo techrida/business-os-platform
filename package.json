@@ -11,6 +11,9 @@
   },
   "scripts": {
     "build": "pnpm -r --if-present run build",
+    "build:devtools": "bash infra/scripts/build-devtools.sh",
+    "build:prod": "bash infra/scripts/build-prod.sh",
+    "dev:run": "bash infra/scripts/run-dev.sh",
     "typecheck": "pnpm -r --if-present run typecheck",
     "lint": "node tools/lint.mjs",
     "test": "pnpm -r --if-present run test",
