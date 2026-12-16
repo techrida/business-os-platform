@@ -9,6 +9,7 @@
   "e2e/p7/finance/fx-revaluation.spec.ts": 150,
   "e2e/p7/finance/manual-journal.spec.ts": 60,
   "e2e/p7/finance/payouts.spec.ts": 150,
+  "e2e/p7/finance/payroll-setup.spec.ts": 90,
   "e2e/p7/finance/stock-valuation.spec.ts": 30,
   "e2e/p7/finance/payout-batches.spec.ts": 150,
   "e2e/p7/finance/posting-rules.spec.ts": 90,
