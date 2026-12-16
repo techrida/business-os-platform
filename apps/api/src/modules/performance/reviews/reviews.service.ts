@@ -32,7 +32,6 @@ import { displayNameOf } from '../../employees/employees.rules';
 import { EmployeesService } from '../../employees/employees.service';
 import { ReportingLineService } from '../../employees/structure/reporting-line.service';
 import { PerformanceCaller } from '../performance.caller';
-import { PERFORMANCE_REVIEW_OWNER_TYPE } from './performance-review-document.policy';
 import { canSubmitPart, type PartGate } from './review-rules';
 import {
   canReadReview,
@@ -48,6 +47,9 @@ import { reviewReachWhere } from './reviews.reach';
 
 /** Injection token for a test clock (pattern apps/api/src/modules/timesheets/cost-rates.service.ts:58-59). */
 export const PERFORMANCE_REVIEWS_CLOCK = Symbol('PERFORMANCE_REVIEWS_CLOCK');
+
+/** Document owner type of a review. Declared here, not in the policy: the policy injects this service. */
+export const PERFORMANCE_REVIEW_OWNER_TYPE = 'performance_review';
 
 export type ReviewRow = typeof performanceReviews.$inferSelect;
 export type EmployeeRow = typeof employees.$inferSelect;

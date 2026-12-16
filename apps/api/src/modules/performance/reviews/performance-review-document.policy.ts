@@ -10,9 +10,13 @@ import type {
 import { currentPrincipal } from '../../../platform/tenancy/request-context';
 import { REVIEW_OPEN_STATUSES } from './review-rules';
 import { seesAttachments, type ReviewViewer } from './review-visibility';
-import { PerformanceReviewsService, type ReviewBundle } from './reviews.service';
+import {
+  PERFORMANCE_REVIEW_OWNER_TYPE,
+  PerformanceReviewsService,
+  type ReviewBundle,
+} from './reviews.service';
 
-export const PERFORMANCE_REVIEW_OWNER_TYPE = 'performance_review';
+export { PERFORMANCE_REVIEW_OWNER_TYPE };
 
 const NOBODY: ReviewViewer = {
   employeeId: null,

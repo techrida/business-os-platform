@@ -5,6 +5,14 @@ import type {
   ReviewProjectOptionDto,
 } from '@bos/contracts';
 import {
+  InviteProjectManagerBodySchema,
+  ListPerformanceReviewsQuerySchema,
+  PerformancePartKindSchema,
+  PutReviewGoalsBodySchema,
+  SaveReviewPartBodySchema,
+  SubmitReviewPartBodySchema,
+} from '@bos/contracts';
+import {
   Body,
   Controller,
   Get,
@@ -31,78 +39,83 @@ export class PerformanceReviewsController {
     private readonly reviews: PerformanceReviewsService,
     private readonly parts: PerformanceReviewPartsService,
     private readonly goals: PerformanceGoalsService,
-  ) {
-    void this.reviews;
-    void this.parts;
-    void this.goals;
-    void setTotalCount;
-    void parseOr400;
-  }
+  ) {}
 
   @Get()
   @Can('performance.read')
-  list(
-    @Query() _query: unknown,
-    @Res({ passthrough: true }) _res: Response,
+  async list(
+    @Query() query: unknown,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<PerformanceReviewListItemDto[]> {
-    throw new Error('not implemented');
+    const parsed = parseOr400(ListPerformanceReviewsQuerySchema, query);
+    const { items, total } = await this.reviews.list(parsed);
+    setTotalCount(res, total);
+    return items;
   }
 
   @Get(':id')
   @Can('performance.read')
-  get(@Param('id', ParseUUIDPipe) _id: string): Promise<PerformanceReviewDto> {
-    throw new Error('not implemented');
+  get(@Param('id', ParseUUIDPipe) id: string): Promise<PerformanceReviewDto> {
+    return this.reviews.get(id);
   }
 
   @Put(':id/parts/:kind')
   @Can('performance.respond')
   savePart(
-    @Param('id', ParseUUIDPipe) _id: string,
-    @Param('kind') _kind: string,
-    @Body() _body: unknown,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('kind') kind: string,
+    @Body() body: unknown,
   ): Promise<PerformanceReviewDto> {
-    throw new Error('not implemented');
+    return this.parts.save(
+      id,
+      parseOr400(PerformancePartKindSchema, kind),
+      parseOr400(SaveReviewPartBodySchema, body),
+    );
   }
 
   @Post(':id/parts/:kind/submit')
   @HttpCode(200)
   @Can('performance.respond')
   submitPart(
-    @Param('id', ParseUUIDPipe) _id: string,
-    @Param('kind') _kind: string,
-    @Body() _body: unknown,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('kind') kind: string,
+    @Body() body: unknown,
   ): Promise<PerformanceReviewDto> {
-    throw new Error('not implemented');
+    return this.parts.submit(
+      id,
+      parseOr400(PerformancePartKindSchema, kind),
+      parseOr400(SubmitReviewPartBodySchema, body),
+    );
   }
 
   @Get(':id/goals')
   @Can('performance.read')
-  listGoals(@Param('id', ParseUUIDPipe) _id: string): Promise<PerformanceGoalDto[]> {
-    throw new Error('not implemented');
+  listGoals(@Param('id', ParseUUIDPipe) id: string): Promise<PerformanceGoalDto[]> {
+    return this.goals.list(id);
   }
 
   @Put(':id/goals')
   @Can('performance.respond')
   putGoals(
-    @Param('id', ParseUUIDPipe) _id: string,
-    @Body() _body: unknown,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
   ): Promise<PerformanceGoalDto[]> {
-    throw new Error('not implemented');
+    return this.goals.put(id, parseOr400(PutReviewGoalsBodySchema, body));
   }
 
   @Post(':id/invite-pm')
   @HttpCode(200)
   @Can('performance.respond')
   invitePm(
-    @Param('id', ParseUUIDPipe) _id: string,
-    @Body() _body: unknown,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
   ): Promise<PerformanceReviewDto> {
-    throw new Error('not implemented');
+    return this.parts.invite(id, parseOr400(InviteProjectManagerBodySchema, body));
   }
 
   @Get(':id/projects')
   @Can('performance.respond')
-  projectOptions(@Param('id', ParseUUIDPipe) _id: string): Promise<ReviewProjectOptionDto[]> {
-    throw new Error('not implemented');
+  projectOptions(@Param('id', ParseUUIDPipe) id: string): Promise<ReviewProjectOptionDto[]> {
+    return this.parts.projectOptions(id);
   }
 }
