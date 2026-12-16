@@ -771,3 +771,128 @@ describe('change requests', () => {
     expect(await salaryCount(employeeId)).toBe(1);
   });
 });
+
+// ------------------------------------------------------------------------------------------------ approval
+
+describe('approval', () => {
+  it('I7 sends the change to Finance, then the Founder, and keeps the requester out', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade I7 ${randomUUID().slice(0, 6)}`);
+    const asked = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-11-01',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Promotion',
+    });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    const salary = salaryOf(asked.body);
+    const requestId = salary.approvalRequestId!;
+    const { rows: steps } = await ownerPool.query<{ seq: number; role_key: string }>(
+      'SELECT seq, role_key FROM app.approval_steps WHERE request_id = $1 ORDER BY seq',
+      [requestId],
+    );
+    expect(steps.map((s) => s.role_key)).toEqual(['finance', 'founder']);
+
+    const refused = await httpErrorOf(actOn(usersA.finance1, requestId, 'approve'));
+    expect(refused.getStatus()).toBe(403);
+    const history = await historyOfEmployee(usersA.finance1, employeeId);
+    expect(history.pending?.status).toBe('pending_approval');
+  });
+
+  it('I8 an approved change is active and ends the earlier salary the day it starts', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade I8 ${randomUUID().slice(0, 6)}`);
+    const first = await approvedChange(employeeId, structure.id, '2026-08-01');
+    const asked = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-11-01',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Promotion',
+    });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    const second = salaryOf(asked.body);
+    await approve(usersA.finance2, second.approvalRequestId!);
+    await approve(usersA.founder1, second.approvalRequestId!);
+
+    const history = await historyOfEmployee(usersA.finance1, employeeId);
+    expect(history.current).toMatchObject({ id: second.id, status: 'active', effectiveTo: null });
+    expect(history.history.find((row) => row.id === first.id)).toMatchObject({
+      status: 'superseded',
+      effectiveTo: '2026-11-01',
+    });
+    const { rows } = await ownerPool.query<{ meta: { supersededSalaryId?: string } | null }>(
+      'SELECT meta FROM audit.audit_events WHERE tenant_id = $1 AND action = $2 AND entity_id = $3',
+      [scopeA.tenantId, 'payroll.salary.changed', second.id],
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.some((row) => row.meta?.supersededSalaryId === first.id)).toBe(true);
+  });
+
+  it('I9 a rejected change is rejected and the current salary stays', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade I9 ${randomUUID().slice(0, 6)}`);
+    const current0 = await approvedChange(employeeId, structure.id, '2026-08-01');
+    const asked = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-11-01',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Promotion',
+    });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    const second = salaryOf(asked.body);
+    await approve(usersA.finance2, second.approvalRequestId!);
+    await actOn(usersA.founder1, second.approvalRequestId!, 'reject', 'Not now');
+
+    const history = await historyOfEmployee(usersA.finance1, employeeId);
+    expect(history.current).toMatchObject({
+      id: current0.id,
+      status: 'active',
+      effectiveTo: null,
+    });
+    expect(history.history.find((row) => row.id === second.id)?.status).toBe('rejected');
+    const { rows } = await ownerPool.query<{ action: string }>(
+      'SELECT action FROM audit.audit_events WHERE tenant_id = $1 AND action = $2 AND entity_id = $3',
+      [scopeA.tenantId, 'payroll.salary.change_rejected', second.id],
+    );
+    expect(rows.length).toBeGreaterThan(0);
+  });
+
+  it('I10 a returned change is rejected too', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade I10 ${randomUUID().slice(0, 6)}`);
+    const asked = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-11-01',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Promotion',
+    });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    const first = salaryOf(asked.body);
+    await actOn(usersA.finance2, first.approvalRequestId!, 'return', 'Please fix the date');
+    const history = await historyOfEmployee(usersA.finance1, employeeId);
+    expect(history.pending).toBeNull();
+    expect(history.history.find((row) => row.id === first.id)?.status).toBe('rejected');
+
+    const again = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-12-01',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Promotion again',
+    });
+    expect(again.status, JSON.stringify(again.body)).toBe(202);
+  });
+
+  it('I11 the salary in force follows the dates', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade I11 ${randomUUID().slice(0, 6)}`);
+    const first = await approvedChange(employeeId, structure.id, '2026-08-01');
+    const second = await approvedChange(employeeId, structure.id, '2026-11-01');
+    const inForce = (day: string) =>
+      withTx(db, scopeA, systemActor('test'), (tx) =>
+        salariesService.salaryInForce(tx, scopeA, employeeId, day),
+      );
+    expect((await inForce('2026-10-31'))?.salaryId).toBe(first.id);
+    expect((await inForce('2026-11-01'))?.salaryId).toBe(second.id);
+    expect(await inForce('2026-07-31')).toBeNull();
+  });
+});
