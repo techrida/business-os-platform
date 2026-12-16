@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 import type { Principal } from '../../platform/authz/can';
 import { redactPayout } from './payout-redaction';
 
-function principalWith(permissions: readonly Permission[]): Principal {
+function principalWith(
+  permissions: readonly Permission[],
+  scopeOverrides: Partial<Record<Permission, Scope>> = {},
+): Principal {
   return {
     userId: '00000000-0000-4000-8000-000000000003',
     zitadelUserId: 'z-user',
@@ -17,7 +20,7 @@ function principalWith(permissions: readonly Permission[]): Principal {
     roles: [],
     departmentId: null,
     status: 'active',
-    grants: new Map<Permission, Scope>(permissions.map((p) => [p, 'all'])),
+    grants: new Map<Permission, Scope>(permissions.map((p) => [p, scopeOverrides[p] ?? 'all'])),
   };
 }
 
@@ -52,8 +55,9 @@ describe('redactPayout', () => {
     const employeePayout = { ...vendorPayout, payeeKind: 'employee' as const };
     const recordAndExpense = principalWith(['payables.payout.record', 'expense.read']);
     const confirmAndExpense = principalWith(['payables.payout.confirm', 'expense.read']);
-    const ownExpense = principalWith(['payables.payout.record', 'expense.read']);
-    ownExpense.grants.set('expense.read', 'own');
+    const ownExpense = principalWith(['payables.payout.record', 'expense.read'], {
+      'expense.read': 'own',
+    });
 
     expect(redactPayout(undefined, employeePayout, [])).toBe(employeePayout);
     expect(redactPayout(recordAndExpense, employeePayout, ['people_handoff'])).toBe(employeePayout);
