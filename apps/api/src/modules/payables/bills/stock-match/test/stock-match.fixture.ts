@@ -53,7 +53,6 @@ import {
   type World,
 } from '../../../../gl/loaders/test/harness';
 import {
-  CATEGORY_ID,
   configureOtherLanesFixture,
   linkAccount,
 } from '../../../../gl/templates/test/other-lanes-fixture';
@@ -153,6 +152,10 @@ export interface S27World {
   run<T>(work: (tx: DbTransaction) => Promise<T>, actor?: Actor): Promise<T>;
   actorOf(key: UserKey): Actor;
   rows<T extends Record<string, unknown>>(query: ReturnType<typeof sql>): Promise<T[]>;
+  ownerRows<T extends Record<string, unknown>>(
+    text: string,
+    params?: unknown[],
+  ): Promise<T[]>;
   lineOf(billId: string, lineNo?: number): Promise<typeof vendorBillLines.$inferSelect>;
 }
 
@@ -316,9 +319,10 @@ export async function createS27Fixture(): Promise<S27Fixture> {
     const w = await h.newWorld();
     await h.seedBooks(w);
     const scope = w.scope;
+    const categoryId = randomUUID();
     if (linksEnabled) {
-      await linkAccount(w, 'catalog_category', CATEGORY_ID, 'inventory', 'INV-1');
-      await linkAccount(w, 'catalog_category', CATEGORY_ID, 'cogs', 'COGS-1');
+      await linkAccount(w, 'catalog_category', categoryId, 'inventory', 'INV-1');
+      await linkAccount(w, 'catalog_category', categoryId, 'cogs', 'COGS-1');
     }
     const users = {} as Record<UserKey, string>;
     const roleOf: Record<UserKey, RoleKey> = {
@@ -365,17 +369,17 @@ export async function createS27Fixture(): Promise<S27Fixture> {
       if (itemsEnabled) {
         await tx.execute(sql`
           INSERT INTO app.catalog_categories (id, tenant_id, code, name)
-          VALUES (${CATEGORY_ID}::uuid, ${scope.tenantId}, 'HW', 'Hardware')`);
+          VALUES (${categoryId}::uuid, ${scope.tenantId}, 'HW', 'Hardware')`);
         const cab = await tx.execute<{ id: string }>(sql`
           INSERT INTO app.catalog_items
             (tenant_id, code, name, item_type, tracking, unit_id, category_id)
-          VALUES (${scope.tenantId}, 'CAB', 'Cable', 'stock', 'none', ${unitId}, ${CATEGORY_ID}::uuid)
+          VALUES (${scope.tenantId}, 'CAB', 'Cable', 'stock', 'none', ${unitId}, ${categoryId}::uuid)
           RETURNING id`);
         cabId = cab.rows[0]!.id;
         const phn = await tx.execute<{ id: string }>(sql`
           INSERT INTO app.catalog_items
             (tenant_id, code, name, item_type, tracking, unit_id, category_id)
-          VALUES (${scope.tenantId}, 'PHN', 'Phone', 'stock', 'serial', ${unitId}, ${CATEGORY_ID}::uuid)
+          VALUES (${scope.tenantId}, 'PHN', 'Phone', 'stock', 'serial', ${unitId}, ${categoryId}::uuid)
           RETURNING id`);
         phnId = phn.rows[0]!.id;
       }
@@ -396,7 +400,7 @@ export async function createS27Fixture(): Promise<S27Fixture> {
       await settings.set(tx, 'procurement.match.price_npr', '1000000.00');
     });
 
-    const world = { h, w, scope, users, categoryId: CATEGORY_ID, items: { CAB: cabId, PHN: phnId }, warehouseId, mainLocationId, departmentId, costCenterId } as S27World;
+    const world = { h, w, scope, users, categoryId, items: { CAB: cabId, PHN: phnId }, warehouseId, mainLocationId, departmentId, costCenterId } as S27World;
 
     const setActive = (key: UserKey, role: RoleKey) => {
       active = { world, userId: users[key], role };
@@ -413,6 +417,13 @@ export async function createS27Fixture(): Promise<S27Fixture> {
     world.run = run;
     world.rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => {
       const result = await run((tx) => tx.execute(query));
+      return result.rows as T[];
+    };
+    world.ownerRows = async <T extends Record<string, unknown>>(
+      text: string,
+      params: unknown[] = [],
+    ) => {
+      const result = await h.ownerPool.query(text, params);
       return result.rows as T[];
     };
 
@@ -709,13 +720,14 @@ export async function createS27Fixture(): Promise<S27Fixture> {
         );
         const value = posted
           .reduce((sum, movement) => sum.plus(movement.valueNpr), new Dec(0))
+          .abs()
           .toFixed(2);
         const components: PostingComponent[] = [
           {
             key: 'cogs',
             amount: value,
             amountNpr: value,
-            link: { ownerType: 'catalog_category', ownerId: CATEGORY_ID },
+            link: { ownerType: 'catalog_category', ownerId: categoryId },
           },
         ];
         const event: PostingEventV2 = {

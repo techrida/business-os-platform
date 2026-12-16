@@ -1,6 +1,9 @@
 // Integration tests of bills against stock receipts (P7 unit S27), against the real database and real services.
 import 'reflect-metadata';
 
+import { randomUUID } from 'node:crypto';
+
+import { stockAdjustments } from '@bos/db';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -127,15 +130,16 @@ describe('stock match integration', () => {
       },
     ]);
 
-    const audits = await w.rows<{
+    const audits = await w.ownerRows<{
       action: string;
       entity_type: string;
       entity_id: string;
       meta: Record<string, string>;
     }>(
-      sql`SELECT action, entity_type, entity_id, meta FROM audit.audit_events
-           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
-             AND action = 'payables.bill.stock_matched' AND entity_id = ${billId}`,
+      `SELECT action, entity_type, entity_id, meta FROM audit.audit_events
+        WHERE tenant_id = $1 AND organization_id = $2
+          AND action = 'payables.bill.stock_matched' AND entity_id = $3`,
+      [w.scope.tenantId, w.scope.organizationId, billId],
     );
     expect(audits).toHaveLength(1);
     expect(audits[0]).toMatchObject({
@@ -191,10 +195,11 @@ describe('stock match integration', () => {
              AND event = 'supply.bill_variance.posted'`,
     );
     expect(events).toHaveLength(0);
-    const audits = await w.rows<{ id: string }>(
-      sql`SELECT id FROM audit.audit_events
-           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
-             AND action = 'payables.bill.stock_matched' AND entity_id = ${billId}`,
+    const audits = await w.ownerRows<{ id: string }>(
+      `SELECT id FROM audit.audit_events
+        WHERE tenant_id = $1 AND organization_id = $2
+          AND action = 'payables.bill.stock_matched' AND entity_id = $3`,
+      [w.scope.tenantId, w.scope.organizationId, billId],
     );
     expect(audits).toHaveLength(0);
   });
