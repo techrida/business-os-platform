@@ -24,6 +24,7 @@ import { documents } from './documents.js';
 import { users } from './identity.js';
 import { openItems } from './ledger.js';
 import { paymentRequestLines, paymentRequests } from './payables.js';
+import { payoutBatches } from './payout-batches.js';
 import { appSchema, organizations, tenants } from './platform.js';
 import { vendorAccounts } from './vendors.js';
 
@@ -36,7 +37,7 @@ export const PAYOUT_STATUSES = [
   'withdrawn',
   'reversed',
 ] as const;
-export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item'] as const;
+export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item', 'advance'] as const;
 const PAYOUT_CURRENCIES = ['NPR', 'INR', 'USD'] as const;
 
 const money = (name: string) => numeric(name, { precision: 18, scale: 2 });
@@ -57,11 +58,14 @@ export const payouts = appSchema.table(
     paymentRequestId: uuid('payment_request_id'),
     method: text('method', { enum: PAYOUT_METHODS }).notNull(),
     fromBankAccountId: uuid('from_bank_account_id'),
+    /** 0586 (F17); payouts_from_cash_account_fk and payouts_cheque_fk are SQL only (bank.ts imports this file). */
+    fromCashAccountId: uuid('from_cash_account_id'),
     payeeBankLast4: text('payee_bank_last4'),
     currency: char('currency', { length: 3, enum: PAYOUT_CURRENCIES }).notNull(),
     amount: money('amount').notNull(),
     paidOn: date('paid_on', { mode: 'string' }).notNull(),
     bankReference: text('bank_reference'),
+    chequeId: uuid('cheque_id'),
     status: text('status', { enum: PAYOUT_STATUSES }).notNull().default('recorded'),
     recordedBy: uuid('recorded_by').notNull(),
     confirmedBy: uuid('confirmed_by'),
@@ -75,6 +79,7 @@ export const payouts = appSchema.table(
     fxSource: text('fx_source'),
     fxDate: date('fx_date', { mode: 'string' }),
     amountNpr: money('amount_npr'),
+    batchId: uuid('batch_id'),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -135,6 +140,11 @@ export const payouts = appSchema.table(
       columns: [t.tenantId, t.reversedBy],
       foreignColumns: [users.tenantId, users.id],
     }),
+    foreignKey({
+      name: 'payouts_batch_fk',
+      columns: [t.tenantId, t.organizationId, t.batchId],
+      foreignColumns: [payoutBatches.tenantId, payoutBatches.organizationId, payoutBatches.id],
+    }),
     index('payouts_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('payouts_tenant_org_payment_request_idx').on(
       t.tenantId,
@@ -142,6 +152,7 @@ export const payouts = appSchema.table(
       t.paymentRequestId,
     ),
     index('payouts_tenant_org_vendor_idx').on(t.tenantId, t.organizationId, t.vendorId),
+    index('payouts_tenant_org_batch_idx').on(t.tenantId, t.organizationId, t.batchId),
     check('payouts_payee_kind_check', sql`${t.payeeKind} in ('vendor')`),
     check(
       'payouts_method_check',
@@ -158,7 +169,10 @@ export const payouts = appSchema.table(
       'payouts_payee_check',
       sql`${t.payeeKind} = 'vendor' AND ${t.vendorId} IS NOT NULL AND ${t.paymentRequestId} IS NOT NULL`,
     ),
-    check('payouts_from_account_check', sql`${t.fromBankAccountId} IS NOT NULL`),
+    check(
+      'payouts_from_account_check',
+      sql`num_nonnulls(${t.fromBankAccountId}, ${t.fromCashAccountId}) = 1`,
+    ),
     check(
       'payouts_payee_bank_last4_check',
       sql`${t.payeeBankLast4} IS NULL OR ${t.payeeBankLast4} ~ '^[A-Za-z0-9]{4}$'`,
@@ -258,7 +272,7 @@ export const payoutLines = appSchema.table(
     ),
     check(
       'payout_lines_source_kind_check',
-      sql`${t.sourceKind} in ('payment_request_line', 'open_item')`,
+      sql`${t.sourceKind} in ('payment_request_line', 'open_item', 'advance')`,
     ),
     check('payout_lines_line_no_check', sql`${t.lineNo} >= 1`),
     check('payout_lines_amount_check', sql`${t.amount} > 0`),

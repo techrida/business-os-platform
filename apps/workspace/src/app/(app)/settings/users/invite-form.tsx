@@ -41,9 +41,11 @@ const LEVELS = [
 export function InviteForm({
   departments = null,
   initial = {},
+  canCreateEmployee = false,
 }: {
   departments?: readonly { id: string; name: string }[] | null;
   initial?: InvitePrefill;
+  canCreateEmployee?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(inviteUserAction, IDLE);
   const fields = state.fields ?? {};
@@ -69,6 +71,14 @@ export function InviteForm({
       />
 
       <FormStatus state={state} pending={pending} />
+      {state.status === 'ok' && state.createdId && canCreateEmployee ? (
+        <LinkButton
+          href={`/people/new?userId=${encodeURIComponent(state.createdId)}`}
+          variant="secondary"
+        >
+          Create employee record
+        </LinkButton>
+      ) : null}
 
       <Panel
         className={styles.sectionPanel ?? ''}

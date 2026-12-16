@@ -25,7 +25,7 @@ export const PAYOUT_PAYEE_KINDS = ['vendor'] as const;
 export const PayoutPayeeKindSchema = z.enum(PAYOUT_PAYEE_KINDS);
 export type PayoutPayeeKind = z.infer<typeof PayoutPayeeKindSchema>;
 
-export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item'] as const;
+export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item', 'advance'] as const;
 export const PayoutLineSourceKindSchema = z.enum(PAYOUT_LINE_SOURCE_KINDS);
 export type PayoutLineSourceKind = z.infer<typeof PayoutLineSourceKindSchema>;
 
@@ -34,6 +34,7 @@ export const PayoutListQuerySchema = z.strictObject({
   payeeKind: PayoutPayeeKindSchema.optional(),
   vendorId: id.optional(),
   paymentRequestId: id.optional(),
+  batchId: id.optional(),
   from: date.optional(),
   to: date.optional(),
   q: searchParam,
@@ -53,8 +54,11 @@ export const RecordPayoutBodySchema = z.strictObject({
   paymentRequestId: id,
   method: PaymentMethodSchema,
   fromBankAccountId: id.optional(),
+  fromCashAccountId: id.optional(),
   paidOn: date,
   bankReference: text(80).optional(),
+  chequeNo: text(40).optional(),
+  chequeDate: date.optional(),
   lines: z.array(PayoutLineInputSchema).min(1),
   proofDocumentIds: z.array(id).max(5).optional(),
   fxRate: RateString.optional(),
@@ -113,11 +117,13 @@ export const PayoutDtoSchema = z.object({
   paymentRequestId: id.nullable(),
   method: PaymentMethodSchema,
   fromBankAccountId: id.nullable(),
+  fromCashAccountId: id.nullable(),
   payeeBankLast4: z.string().nullable(),
   currency: CurrencySchema,
   amount: DecimalString,
   paidOn: date,
   bankReference: z.string().nullable(),
+  chequeId: id.nullable(),
   status: PayoutStatusSchema,
   recordedBy: id,
   confirmedBy: id.nullable(),
@@ -139,6 +145,7 @@ export const PayoutDtoSchema = z.object({
   recordedByName: z.string(),
   confirmedByName: z.string().nullable(),
   paymentRequestNumber: z.string().nullable(),
+  batchId: id.nullable(),
   batchNumber: z.string().nullable(),
 });
 export type PayoutDto = z.infer<typeof PayoutDtoSchema>;
@@ -149,3 +156,43 @@ export const PayoutDetailDtoSchema = PayoutDtoSchema.extend({
   requestOutstanding: DecimalString.nullable(),
 });
 export type PayoutDetailDto = z.infer<typeof PayoutDetailDtoSchema>;
+
+export const VendorAdvanceDtoSchema = z.object({
+  openItemId: id,
+  payoutId: id,
+  payoutNumber: z.string(),
+  paidOn: date,
+  currency: CurrencySchema,
+  amount: DecimalString,
+  outstanding: DecimalString,
+  purchaseOrderId: id.nullable(),
+  purchaseOrderNumber: z.string().nullable(),
+});
+export type VendorAdvanceDto = z.infer<typeof VendorAdvanceDtoSchema>;
+
+export const VendorAdvanceListQuerySchema = z.strictObject({
+  vendorId: id.optional(),
+  openOnly: z.enum(['true', 'false']).optional(),
+  ...limitOffset({ max: 100, fallback: 25 }),
+});
+export type VendorAdvanceListQuery = z.infer<typeof VendorAdvanceListQuerySchema>;
+
+export const ApplyVendorAdvanceBodySchema = z.strictObject({
+  billOpenItemId: id,
+  amount: PositiveDecimalString,
+});
+export type ApplyVendorAdvanceBody = z.infer<typeof ApplyVendorAdvanceBodySchema>;
+
+/** A purchase order an advance can be requested against, with what is left to advance (server-computed). */
+export const AdvanceOrderOptionDtoSchema = z.object({
+  id,
+  number: z.string(),
+  vendorId: id,
+  vendorName: z.string(),
+  currency: CurrencySchema,
+  approvedTotal: DecimalString,
+  advancePercent: z.string(),
+  advanceLimit: DecimalString,
+  advanceLeft: DecimalString,
+});
+export type AdvanceOrderOptionDto = z.infer<typeof AdvanceOrderOptionDtoSchema>;

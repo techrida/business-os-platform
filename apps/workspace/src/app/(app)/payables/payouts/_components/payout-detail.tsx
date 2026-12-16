@@ -38,6 +38,17 @@ export function PayoutDetail(props: {
     { key: 'reference', label: 'Reference', value: payout.bankReference ?? '-' },
     { key: 'amount', label: 'Amount', value: money(payout.amount) },
   ];
+  if (payout.batchId !== null && payout.batchNumber !== null) {
+    facts.splice(6, 0, {
+      key: 'batch',
+      label: 'Batch',
+      value: (
+        <Link href={`/payables/batches/${encodeURIComponent(payout.batchId)}`}>
+          {payout.batchNumber}
+        </Link>
+      ),
+    });
+  }
   if (payout.amountNpr !== null && payout.currency !== 'NPR')
     facts.push({ key: 'npr', label: 'Amount in NPR', value: money(payout.amountNpr, 'NPR') });
   facts.push({ key: 'recordedBy', label: 'Recorded by', value: payout.recordedByName });

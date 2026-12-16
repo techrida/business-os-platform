@@ -323,6 +323,18 @@ export const journals = appSchema.table(
       t.generation,
       t.accountingDate,
     ),
+    index('journals_tenant_org_generation_type_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.generation,
+      t.journalType,
+    ),
+    index('journals_tenant_org_source_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.sourceType,
+      t.sourceId,
+    ),
     check(
       'journals_journal_type_check',
       sql`${t.journalType} in ('system', 'manual', 'opening', 'reversal', 'revaluation', 'depreciation', 'payroll', 'closing')`,

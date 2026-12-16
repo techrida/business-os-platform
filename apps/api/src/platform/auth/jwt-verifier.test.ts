@@ -11,6 +11,7 @@ import {
 } from 'jose';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { MetricsService } from '../obs/metrics.service';
 import { ORG_ID_CLAIM } from './claims';
 import { AuthUnavailableError, JwtVerifier } from './jwt-verifier';
 
@@ -97,6 +98,145 @@ const newVerifier = (
 
 const httpError = (status: number): Promise<Response> =>
   Promise.resolve(new Response('error', { status }));
+
+describe('JwtVerifier: a short identity provider outage (U2-19)', () => {
+  const start = Date.UTC(2026, 11, 15, 0, 0, 0);
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('accepts a valid token with the last good key set when the key endpoint fails after the 10-minute cache', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    let jwksUp = true;
+    stubIdp({
+      jwks: () =>
+        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
+    });
+    const verifier = newVerifier();
+    await verifier.verify(await sign(claims()));
+
+    jwksUp = false;
+    vi.setSystemTime(start + 11 * 60_000);
+    await expect(verifier.verify(await sign(claims()))).resolves.toMatchObject({ sub: 'user-1' });
+  });
+
+  it('answers 503 once the last good key set is over 1 hour old', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    let jwksUp = true;
+    stubIdp({
+      jwks: () =>
+        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
+    });
+    const verifier = newVerifier();
+    await verifier.verify(await sign(claims()));
+
+    jwksUp = false;
+    vi.setSystemTime(start + 11 * 60_000);
+    await expect(verifier.verify(await sign(claims()))).resolves.toMatchObject({ sub: 'user-1' });
+    vi.setSystemTime(start + 60 * 60_000);
+    await expect(verifier.verify(await sign(claims()))).resolves.toMatchObject({ sub: 'user-1' });
+    vi.setSystemTime(start + 61 * 60_000);
+    await expect(verifier.verify(await sign(claims()))).rejects.toBeInstanceOf(
+      AuthUnavailableError,
+    );
+  });
+
+  it('still refuses a forged signature with the stale key set, as a token error', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    let jwksUp = true;
+    stubIdp({
+      jwks: () =>
+        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
+    });
+    const verifier = newVerifier();
+    await verifier.verify(await sign(claims()));
+
+    jwksUp = false;
+    vi.setSystemTime(start + 11 * 60_000);
+    await expect(verifier.verify(await sign(claims(), attacker.privateKey))).rejects.toBeInstanceOf(
+      errors.JWSSignatureVerificationFailed,
+    );
+  });
+
+  it('refuses a token whose key id the stale set lacks (fails closed)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    let jwksUp = true;
+    stubIdp({
+      jwks: () =>
+        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
+    });
+    const verifier = newVerifier();
+    await verifier.verify(await sign(claims()));
+
+    jwksUp = false;
+    vi.setSystemTime(start + 11 * 60_000);
+    await expect(
+      verifier.verify(await sign(claims(), attacker.privateKey, 'rotated-kid')),
+    ).rejects.toBeInstanceOf(AuthUnavailableError);
+  });
+
+  it('does not call the key endpoint again for 30 s after a failure', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    let jwksUp = true;
+    const fetchMock = stubIdp({
+      jwks: () =>
+        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
+    });
+    const verifier = newVerifier();
+    await verifier.verify(await sign(claims()));
+
+    jwksUp = false;
+    vi.setSystemTime(start + 11 * 60_000);
+    await verifier.verify(await sign(claims()));
+    const callsAfterFailure = fetchMock.mock.calls.filter(([input]) => urlOf(input) === JWKS_URI);
+
+    vi.setSystemTime(start + 11 * 60_000 + 10_000);
+    await verifier.verify(await sign(claims()));
+    expect(fetchMock.mock.calls.filter(([input]) => urlOf(input) === JWKS_URI)).toHaveLength(
+      callsAfterFailure.length,
+    );
+
+    vi.setSystemTime(start + 11 * 60_000 + 31_000);
+    await verifier.verify(await sign(claims()));
+    expect(fetchMock.mock.calls.filter(([input]) => urlOf(input) === JWKS_URI)).toHaveLength(
+      callsAfterFailure.length + 1,
+    );
+  });
+
+  it('reports the stale age on auth_jwks_stale_seconds and 0 again after recovery', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(start);
+    let jwksUp = true;
+    const fetchMock = stubIdp({
+      jwks: () =>
+        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
+    });
+    const metrics = new MetricsService();
+    const verifier = new JwtVerifier(
+      { issuer: ISSUER, audience: AUDIENCE, allowedAzp: [CLIENT_ID, K6_CLIENT_ID] },
+      metrics,
+    );
+    await verifier.verify(await sign(claims()));
+
+    jwksUp = false;
+    vi.setSystemTime(start + 11 * 60_000);
+    await verifier.verify(await sign(claims()));
+    const staleGauge = metrics.registry.getSingleMetric('auth_jwks_stale_seconds');
+    expect((await staleGauge!.get()).values[0]!.value).toBe(660);
+
+    jwksUp = true;
+    vi.setSystemTime(start + 12 * 60_000);
+    await verifier.verify(await sign(claims()));
+    expect((await staleGauge!.get()).values[0]!.value).toBe(0);
+    expect(fetchMock.mock.calls.filter(([input]) => urlOf(input) === JWKS_URI)).toHaveLength(3);
+  });
+});
 
 describe('JwtVerifier.verify: token checks (each must reject as a token error, not 503)', () => {
   it('accepts a valid RS256 token from the trusted issuer', async () => {

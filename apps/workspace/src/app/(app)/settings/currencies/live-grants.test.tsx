@@ -29,12 +29,14 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   getMe: (session: { accessToken: string }) => getMe(session.accessToken),
 }));
 const api = vi.hoisted(() => ({ getSetting: vi.fn(), addFxRate: vi.fn(), listFxRates: vi.fn() }));
+const fx = vi.hoisted(() => ({ listFxRateCorrections: vi.fn(), correctFxRate: vi.fn() }));
 vi.mock('@/lib/api-admin', () => ({
   getSetting: api.getSetting,
   putSetting: vi.fn(),
   listFxRates: api.listFxRates,
   addFxRate: api.addFxRate,
 }));
+vi.mock('@/lib/api-fx', () => fx);
 
 const { default: CurrenciesPage } = await import('./page');
 const { addFxRateAction } = await import('./actions');
@@ -67,6 +69,7 @@ const rateForm = () => {
 beforeEach(() => {
   vi.clearAllMocks();
   api.listFxRates.mockResolvedValue([]);
+  fx.listFxRateCorrections.mockResolvedValue({ items: [], total: 0 });
   api.addFxRate.mockResolvedValue({});
   api.getSetting.mockImplementation((_s: Session, key: SettingKey) =>
     Promise.resolve({ key, value: SETTING_DEFAULTS[key], version: null }),

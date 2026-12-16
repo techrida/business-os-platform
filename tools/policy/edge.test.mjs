@@ -96,6 +96,10 @@ test('prod requires SMTP_URL for the api and the worker', () => {
   }
 });
 
+test('the Caddyfile sets no Permissions-Policy, so the workspace header reaches the phone', () => {
+  assert.equal(caddyfile.includes('Permissions-Policy'), false);
+});
+
 test('the documented prod start command starts ClamAV and names the metrics profile', () => {
   const header = prod.split('\n').slice(0, 6).join('\n');
   assert.match(header, /--profile files/);

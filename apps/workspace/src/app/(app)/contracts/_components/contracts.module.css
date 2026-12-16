@@ -91,3 +91,37 @@
   align-items: center;
   gap: 8px;
 }
+
+.signingStack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.eventList {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eventItem {
+  display: grid;
+  grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+@media (max-width: 480px) {
+  .eventItem {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

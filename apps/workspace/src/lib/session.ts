@@ -28,6 +28,7 @@ const store = createSessionStore<Session>({
 });
 
 export type { GetSessionOptions, Session } from '@bos/bff-core';
+export type { SessionTimes } from '@bos/bff-core';
 export {
   ABSOLUTE_SECONDS,
   everyReachableForm,
@@ -38,6 +39,7 @@ export {
   PRIVILEGED_IDLE_SECONDS,
   PRIVILEGED_ROLES,
   safeReturnTo,
+  sessionRef,
   signInPath,
   VALKEY_CLIENT_OPTIONS,
   whenReady,
@@ -52,5 +54,6 @@ export const {
   clearSessionCookie,
   destroySession,
   peekSession,
+  sessionTimes,
   getSession,
 } = store;

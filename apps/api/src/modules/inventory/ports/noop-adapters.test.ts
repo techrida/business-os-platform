@@ -53,6 +53,8 @@ describe('default inventory adapters (P7)', () => {
         vendorId: 'v1',
         currency: 'NPR',
         fxRate: '1',
+        fxSource: null,
+        fxDate: null,
         lines: [],
       }),
     ).resolves.toBeUndefined();
@@ -62,6 +64,8 @@ describe('default inventory adapters (P7)', () => {
         receiptNumber: 'GRN-2',
         reversesReceiptId: 'r1',
         occurredOn: '2026-12-05',
+        vendorId: 'v1',
+        forwardPosted: false,
         lines: [],
       }),
     ).resolves.toBeUndefined();

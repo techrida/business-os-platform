@@ -9,8 +9,10 @@ import { Page, PageHeader } from '@/components/ui/page';
 import { Panel } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
 import { listCompanyBankAccounts, listExpenseAccounts } from '@/lib/api-company-accounts';
+import { listBankAccounts, listCashAccounts } from '@/lib/api-bank';
 import { currencyChoices } from '@/lib/enabled-currencies';
 import { loadEnabledCurrencies } from '@/lib/enabled-currencies.server';
+import { getGrants, hasGrant } from '@/lib/grants';
 
 import { BackToSettings } from '../_components/back-link';
 import styles from '../_components/settings.module.css';
@@ -26,6 +28,8 @@ import {
   RetireButton,
 } from './account-forms';
 import local from './company-accounts.module.css';
+import { CashAccountsManager } from './cash-accounts-manager';
+import { PayrollAccountSwitch } from './payroll-account-switch';
 
 export const metadata: Metadata = { title: 'Bank and expense accounts · Business OS' };
 
@@ -40,7 +44,15 @@ function StatusBadge({ status }: { status: 'active' | 'retired' }) {
   );
 }
 
-function BankTable({ rows, caption }: { rows: readonly CompanyBankAccount[]; caption: string }) {
+function BankTable({
+  rows,
+  caption,
+  payrollMarks,
+}: {
+  rows: readonly CompanyBankAccount[];
+  caption: string;
+  payrollMarks?: ReadonlyMap<string, boolean>;
+}) {
   return (
     <Table caption={caption} className={admin.local ?? ''}>
       <thead>
@@ -50,6 +62,7 @@ function BankTable({ rows, caption }: { rows: readonly CompanyBankAccount[]; cap
           <Th>Account ending</Th>
           <Th>Currency</Th>
           <Th>Status</Th>
+          {payrollMarks !== undefined ? <Th>Payroll account</Th> : null}
           <Th align="end">
             <span className="sr-only">Actions</span>
           </Th>
@@ -71,6 +84,19 @@ function BankTable({ rows, caption }: { rows: readonly CompanyBankAccount[]; cap
               <Td>
                 <StatusBadge status={row.status} />
               </Td>
+              {payrollMarks !== undefined ? (
+                <Td>
+                  {retired ? (
+                    '-'
+                  ) : (
+                    <PayrollAccountSwitch
+                      id={row.id}
+                      name={row.name}
+                      isPayrollAccount={payrollMarks.get(row.id) ?? false}
+                    />
+                  )}
+                </Td>
+              ) : null}
               <Td align="end">
                 <div className={local.rowActions}>
                   {retired ? (
@@ -140,13 +166,27 @@ const byCode = (a: { code: string }, b: { code: string }) =>
 
 export default async function CompanyAccountsPage() {
   const session = await requireSection('company-accounts');
+  const grants = await getGrants(session);
   // Lists include retired rows so they can be shown and reactivated. Each list fails on its own.
-  const [banks, expenses, enabled] = await Promise.all([
+  const [banks, expenses, enabled, cashAccounts, payrollAccounts] = await Promise.all([
     section('view bank accounts', () => listCompanyBankAccounts(session, { includeRetired: true })),
     section('view expense accounts', () => listExpenseAccounts(session, { includeRetired: true })),
     loadEnabledCurrencies(session),
+    hasGrant(grants, 'bank.read')
+      ? section('view cash accounts', () => listCashAccounts(session))
+      : null,
+    hasGrant(grants, 'payroll.payout.read')
+      ? section('view payroll marks', () => listBankAccounts(session))
+      : null,
   ]);
   const currencies = currencyChoices(enabled);
+  const payrollMarks: ReadonlyMap<string, boolean> | undefined = payrollAccounts?.ok
+    ? new Map<string, boolean>(
+        payrollAccounts.data
+          .filter((account) => account.kind === 'bank')
+          .map((account) => [account.id, account.isPayrollAccount]),
+      )
+    : undefined;
 
   const activeBanks = banks.ok ? banks.data.filter((a) => a.status === 'active').sort(byName) : [];
   const retiredBanks = banks.ok
@@ -176,8 +216,15 @@ export default async function CompanyAccountsPage() {
           ) : (
             <>
               <AddBankAccountForm currencies={currencies} idempotencyKey={randomUUID()} />
+              {payrollAccounts !== null && payrollAccounts !== undefined && !payrollAccounts.ok ? (
+                <SectionError message={payrollAccounts.message} />
+              ) : null}
               {activeBanks.length > 0 ? (
-                <BankTable rows={activeBanks} caption="Company bank accounts in use" />
+                <BankTable
+                  rows={activeBanks}
+                  caption="Company bank accounts in use"
+                  {...(payrollMarks === undefined ? {} : { payrollMarks })}
+                />
               ) : (
                 <EmptyState
                   title={
@@ -231,6 +278,23 @@ export default async function CompanyAccountsPage() {
             </>
           )}
         </Panel>
+
+        {hasGrant(grants, 'bank.read') ? (
+          <Panel
+            title="Cash accounts"
+            description="Petty cash and other cash the company holds. Retire a box you no longer use; it must be empty first."
+          >
+            {cashAccounts === null ? null : !cashAccounts.ok ? (
+              <SectionError message={cashAccounts.message} />
+            ) : (
+              <CashAccountsManager
+                accounts={cashAccounts.data}
+                currencies={currencies}
+                idempotencyKey={randomUUID()}
+              />
+            )}
+          </Panel>
+        ) : null}
       </div>
     </Page>
   );

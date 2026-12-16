@@ -16,7 +16,7 @@ import type { Actor, TxScope } from '../../../platform/db/tx';
 import { describe, expect, it, vi } from 'vitest';
 
 import { GotenbergError } from './gotenberg.client';
-import type { DocumentLogoResolver } from './issuer';
+import type { DocumentLogoResolver, DocumentSignatureResolver } from './issuer';
 import { renderQuotationHtml } from './quotation-html';
 import { MAX_RENDER_ATTEMPTS } from './render-retry';
 import {
@@ -135,6 +135,8 @@ function setup(
     styles?: Record<string, unknown>;
     /** What the logo resolver answers for the profile's logo document; default: no bytes (null). */
     logo?: DocumentLogoResolver;
+    /** What the signature resolver answers for the profile's signature document; default: no bytes (null). */
+    signature?: DocumentSignatureResolver;
     /** The attempts markFailed reports after counting the failure; default 1 (tries left). */
     attemptsAfterFailure?: number;
     /** Claims left by a worker that died, as the store finds them; default none. */
@@ -257,7 +259,13 @@ function setup(
   };
   // A watched resolver per scope, standing in for DocumentLogoResolverFactory.
   const resolveLogo = vi.fn<DocumentLogoResolver>(opts.logo ?? (() => Promise.resolve(null)));
-  const logos = { forScope: vi.fn((_scope: TxScope) => resolveLogo) };
+  const resolveSignature = vi.fn<DocumentSignatureResolver>(
+    opts.signature ?? (() => Promise.resolve(null)),
+  );
+  const logos = {
+    forScope: vi.fn((_scope: TxScope) => resolveLogo),
+    signatureForScope: vi.fn((_scope: TxScope) => resolveSignature),
+  };
   const audit = {
     record: vi.fn((_tx: DbTransaction, _e: unknown) => {
       calls.push('audit');
@@ -287,6 +295,7 @@ function setup(
     templates,
     logos,
     resolveLogo,
+    resolveSignature,
   };
 }
 
@@ -665,6 +674,8 @@ describe('QuotationRenderSweeper', () => {
       const LOGO_DOC = '11111111-1111-4111-8111-111111111111';
       const LOGO_A = 'data:image/png;base64,QUFBQQ==';
       const LOGO_B = 'data:image/jpeg;base64,QkJCQg==';
+      const SIG_DOC = '22222222-2222-4222-8222-222222222222';
+      const SIG = 'data:image/png;base64,U0lH';
       const withLogo = (settingValues: Record<string, unknown>) => {
         settingValues['entity.profile'] = {
           ...DOCUMENT_SETTING_DEFAULTS['entity.profile'],
@@ -699,6 +710,27 @@ describe('QuotationRenderSweeper', () => {
         );
         expect(styles.get(c.versionId)).toMatchObject({ profile: { logoDataUrl: LOGO_A } });
         expect(htmlToPdf.mock.calls[0]?.[0]).toContain(LOGO_A);
+      });
+
+      it("freezes the signature with the style, read in the version's own scope, and renders it", async () => {
+        vi.mocked(renderQuotationHtml).mockClear();
+        const c = candidate(1);
+        const { sweeper, settingValues, styles, logos, resolveSignature, htmlToPdf } = setup({
+          candidates: [c],
+          signature: () => Promise.resolve(SIG),
+        });
+        settingValues['entity.profile'] = {
+          ...DOCUMENT_SETTING_DEFAULTS['entity.profile'],
+          signatureDocumentId: SIG_DOC,
+        };
+        await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1 });
+        expect(logos.signatureForScope).toHaveBeenCalledWith({
+          tenantId: c.tenantId,
+          organizationId: c.organizationId,
+        });
+        expect(resolveSignature).toHaveBeenCalledWith(SIG_DOC);
+        expect(styles.get(c.versionId)).toMatchObject({ profile: { signatureDataUrl: SIG } });
+        expect(htmlToPdf.mock.calls[0]?.[0]).toContain(SIG);
       });
 
       it('keeps the bytes a sent version froze when the logo changes afterwards', async () => {

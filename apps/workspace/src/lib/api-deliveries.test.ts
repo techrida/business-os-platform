@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getDeliveryOrder,
+  getDeliveryHold,
   getDeliveryPlan,
+  issueDeliveryNoteLink,
+  dispatchDeliveryOrder,
+  acknowledgeDeliveryOrder,
   listDeliveryOrders,
   reserveDeliveryOrder,
 } from './api-deliveries';
@@ -166,6 +170,48 @@ describe('W1 builds the delivery order requests', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'idempotency-key': KEY },
       body: JSON.stringify(body),
+    });
+  });
+
+  it('reads the hold and the generated delivery note with typed GET calls', async () => {
+    const gate = {
+      held: false,
+      kind: 'manual',
+      reason: 'Released for delivery',
+      releasedBy: ID,
+      releasedAt: '2026-12-05T10:00:00.000Z',
+    } as const;
+    mocks.apiFetch.mockImplementation(() => answer(gate));
+    expect(await getDeliveryHold(session, ID)).toEqual(gate);
+    expect(mocks.apiFetch).toHaveBeenLastCalledWith(session, `${BASE}/${ID}/hold`, undefined);
+
+    const signedLink = { url: '/v1/files/one-time-token', expiresAt: '2026-12-05T10:01:00.000Z' };
+    mocks.apiFetch.mockImplementation(() => answer(signedLink));
+    expect(await issueDeliveryNoteLink(session, ID)).toEqual(signedLink);
+    expect(mocks.apiFetch).toHaveBeenLastCalledWith(session, `${BASE}/${ID}/pdf`, undefined);
+  });
+
+  it('dispatches and acknowledges with an idempotency key and JSON body', async () => {
+    const dispatch = { expectedVersion: 1, dispatchedOn: '2026-12-05', carrierNote: 'Van 3' };
+    mocks.apiFetch.mockImplementation(() => answer(viewBody));
+    expect(await dispatchDeliveryOrder(session, ID, dispatch, KEY)).toEqual(viewBody);
+    expect(mocks.apiFetch).toHaveBeenLastCalledWith(session, `${BASE}/${ID}/dispatch`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'idempotency-key': KEY },
+      body: JSON.stringify(dispatch),
+    });
+
+    const acknowledgement = {
+      expectedVersion: 2,
+      receivedByName: 'QA Receiver',
+      ackDocumentId: ITEM,
+    };
+    mocks.apiFetch.mockImplementation(() => answer(viewBody));
+    expect(await acknowledgeDeliveryOrder(session, ID, acknowledgement, KEY)).toEqual(viewBody);
+    expect(mocks.apiFetch).toHaveBeenLastCalledWith(session, `${BASE}/${ID}/acknowledge`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'idempotency-key': KEY },
+      body: JSON.stringify(acknowledgement),
     });
   });
 });

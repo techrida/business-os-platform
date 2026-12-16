@@ -1,5 +1,15 @@
-// Finance module of modules/payouts (P7). Created empty by F00 and listed in AppModule; F13 fills it.
+// Finance module for vendor advances.
 import { Module } from '@nestjs/common';
 
-@Module({})
+import { AuditModule } from '../../platform/audit/audit.module';
+import { LedgerModule } from '../ledger/ledger.module';
+import { VendorAdvancesController } from './advance.controller';
+import { PayoutAdvanceCaller } from './advance.caller';
+import { PayoutAdvanceService } from './advance.service';
+
+@Module({
+  imports: [AuditModule, LedgerModule],
+  controllers: [VendorAdvancesController],
+  providers: [PayoutAdvanceService, PayoutAdvanceCaller],
+})
 export class PayoutAdvanceModule {}

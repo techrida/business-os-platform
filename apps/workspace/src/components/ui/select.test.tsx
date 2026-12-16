@@ -543,3 +543,20 @@ it('supports Home, End and typeahead keyboard navigation', async () => {
   await press(document.activeElement!, 'Enter');
   expect(submitted(mounted.container)).toEqual({ kind: 'b' });
 });
+
+it('blocks an empty form when a required Select has more than 300 choices', async () => {
+  const many = [
+    { value: '', label: 'Choose a city' },
+    ...Array.from({ length: 301 }, (_, i) => ({ value: `c${i}`, label: `City ${i}` })),
+  ];
+  mounted = await mountForm(
+    <form>
+      <Select name="cityId" aria-label="City" required options={many} />
+    </form>,
+  );
+  const form = mounted.container.querySelector('form')!;
+  expect(form.checkValidity()).toBe(false);
+  await choose(mounted.container, 'cityId', 'City 300');
+  expect(form.checkValidity()).toBe(true);
+  expect(new FormData(form).get('cityId')).toBe('c300');
+});

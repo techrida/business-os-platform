@@ -80,8 +80,7 @@ export function ProjectMilestones({
           {!completed &&
             canSignOff &&
             item.requiresCustomerSignOff &&
-            item.status !== 'accepted' &&
-            item.status !== 'cancelled' && (
+            item.status === 'delivered' && (
               <div>
                 <Button size="small" onClick={() => setSelected(item.id)}>
                   Sign off

@@ -39,7 +39,12 @@ export const RECEIVABLE_SOURCE_TYPES = [
   'payment',
 ] as const;
 /** Source documents of a payable item (P4). */
-export const PAYABLE_SOURCE_TYPES = ['vendor_bill', 'vendor_payment', 'vendor_debit_note'] as const;
+export const PAYABLE_SOURCE_TYPES = [
+  'vendor_bill',
+  'vendor_payment',
+  'vendor_debit_note',
+  'vendor_credit_note',
+] as const;
 export const OPEN_ITEM_SOURCE_TYPES = [
   ...RECEIVABLE_SOURCE_TYPES,
   ...PAYABLE_SOURCE_TYPES,
@@ -193,7 +198,7 @@ export const openItems = appSchema.table(
     ),
     check(
       'open_items_source_type_check',
-      sql`${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment', 'vendor_bill', 'vendor_payment', 'vendor_debit_note')`,
+      sql`${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment', 'vendor_bill', 'vendor_payment', 'vendor_debit_note', 'vendor_credit_note')`,
     ),
     check(
       'open_items_source_side_check',

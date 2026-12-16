@@ -1,6 +1,5 @@
 // ApprovalsService.act holds the tenant audit lock before onDecided locks the project.
-// A concurrent project writer takes these locks in the opposite order. act has no 40P01 retry:
-// dbBusyKindOf(error) === 'deadlock' identifies the rolled-back decision.
+// A concurrent project writer takes these locks in the opposite order. act retries a decision that loses the deadlock (ACT_TX_TRIES, X-C02).
 import type { ReferenceName } from '@bos/contracts';
 import { projectChangeRequests, projects, scoped } from '@bos/db';
 import { eq } from 'drizzle-orm';

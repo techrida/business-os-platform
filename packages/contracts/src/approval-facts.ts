@@ -222,4 +222,80 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
       ],
     },
   ],
+  expense_claim: [
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+    { key: 'amountNpr', label: 'Total amount (NPR)', kind: 'money' },
+    {
+      key: 'band',
+      label: 'Approval band',
+      kind: 'choice',
+      options: [
+        { value: 'none', label: 'Below the Management band' },
+        { value: 'management', label: 'Management band' },
+        { value: 'founder', label: 'Founder band' },
+      ],
+    },
+    { key: 'overPolicy', label: 'Over a policy limit', kind: 'boolean' },
+  ],
+  leave_request: [
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+    { key: 'days', label: 'Days of leave', kind: 'number' },
+    { key: 'paid', label: 'Paid leave', kind: 'boolean' },
+  ],
+  asset_depreciation_run: [{ key: 'amountNpr', label: 'Depreciation total (NPR)', kind: 'money' }],
+  asset_disposal: [
+    { key: 'amountNpr', label: 'Asset cost (NPR)', kind: 'money' },
+    {
+      key: 'kind',
+      label: 'Disposal type',
+      kind: 'choice',
+      options: [
+        { value: 'sale', label: 'Sale' },
+        { value: 'scrap', label: 'Scrap' },
+        { value: 'loss', label: 'Loss' },
+      ],
+    },
+  ],
+  fx_rate_correction: [
+    {
+      key: 'currency',
+      label: 'Currency',
+      kind: 'choice',
+      options: [
+        { value: 'INR', label: 'INR' },
+        { value: 'USD', label: 'USD' },
+      ],
+    },
+  ],
+  fx_revaluation: [{ key: 'amountNpr', label: 'Gains and losses together (NPR)', kind: 'money' }],
+  gl_manual_journal: [
+    AMOUNT_NPR,
+    {
+      key: 'kind',
+      label: 'Kind of journal',
+      kind: 'choice',
+      options: [
+        { value: 'adjustment', label: 'Adjustment' },
+        { value: 'accrual', label: 'Accrual' },
+        { value: 'reclass', label: 'Reclassification' },
+        { value: 'opening', label: 'Opening balances' },
+      ],
+    },
+    RAISED_BY_FOUNDER,
+  ],
+  travel_advance: [
+    { key: 'amountNpr', label: 'Total amount (NPR)', kind: 'money' },
+    {
+      key: 'band',
+      label: 'Approval band',
+      kind: 'choice',
+      options: [
+        { value: 'none', label: 'Below the Management band' },
+        { value: 'management', label: 'Management band' },
+        { value: 'founder', label: 'Founder band' },
+      ],
+    },
+    { key: 'overPolicy', label: 'Over a policy limit', kind: 'boolean' },
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+  ],
 };

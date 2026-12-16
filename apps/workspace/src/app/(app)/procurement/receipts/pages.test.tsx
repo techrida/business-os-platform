@@ -34,10 +34,14 @@ const api = vi.hoisted(() => ({
   listReceivedOrders: vi.fn(),
   listRequestedOrders: vi.fn(),
   listReceipts: vi.fn(),
+  listPoDeliveryNotices: vi.fn(),
   getReceipt: vi.fn(),
   getPoProgress: vi.fn(),
 }));
 vi.mock('@/lib/api-purchase-orders', () => api);
+vi.mock('@/lib/api-delivery-notices', () => ({
+  listPoDeliveryNotices: api.listPoDeliveryNotices,
+}));
 
 const { default: ReceiptsPage } = await import('./page');
 const { default: NewReceiptPage } = await import('./new/page');
@@ -49,6 +53,8 @@ const SERVICE = '22222222-2222-4222-8222-222222222223';
 const RECEIPT = '33333333-3333-4333-8333-333333333333';
 const REVERSAL = '44444444-4444-4444-8444-444444444444';
 const USER = '55555555-5555-4555-8555-555555555555';
+const NOTICE = '66666666-6666-4666-8666-666666666666';
+const LOCATION = '77777777-7777-4777-8777-777777777777';
 
 const apiError = (status: number, code = 'x', extra: Record<string, unknown> = {}) =>
   new ApiError(status, 'x', {
@@ -141,6 +147,7 @@ beforeEach(() => {
   api.getPoProgress.mockResolvedValue(progress());
   api.listReceipts.mockResolvedValue([receipt()]);
   api.getReceipt.mockResolvedValue(receipt());
+  api.listPoDeliveryNotices.mockResolvedValue([]);
 });
 
 describe('the receipts of one purchase order', () => {
@@ -395,6 +402,48 @@ describe('the new receipt form', () => {
     expect(api.getReceipt).not.toHaveBeenCalled();
   });
 
+  it('shows stock fields and prefills an open delivery notice', async () => {
+    api.getPoProgress.mockResolvedValue(
+      progress({}, [
+        progressLine({
+          stockItem: true,
+          itemId: USER,
+          itemCode: 'LAP-1',
+          itemTracking: 'serial',
+        }),
+      ]),
+    );
+    api.listPoDeliveryNotices.mockResolvedValue([
+      {
+        id: NOTICE,
+        purchaseOrderId: PO,
+        purchaseOrderNumber: 'PO-2082-0001',
+        vendorReference: 'CH-1',
+        dispatchedOn: '2026-11-08',
+        expectedOn: null,
+        status: 'submitted',
+        receiptId: null,
+        documents: [],
+        lines: [{ poLineId: SERIAL, lineNo: 1, description: 'Laptop', quantity: '2.0000' }],
+        createdAt: '2026-11-08T05:45:00.000Z',
+      },
+    ]);
+    const out = await newPage({ po: PO, notice: NOTICE });
+    expect(out).toContain('Warehouse');
+    expect(out).toContain('Location');
+    expect(out).toContain('Started from delivery notice CH-1');
+    expect(out).toContain(`name="deliveryNoticeId" value="${NOTICE}"`);
+    expect(out).toContain('value="2"');
+    expect(api.listPoDeliveryNotices).toHaveBeenCalledWith(expect.anything(), PO);
+
+    api.listPoDeliveryNotices.mockRejectedValue(new Error('offline'));
+    const unavailable = await newPage({ po: PO, notice: NOTICE });
+    expect(unavailable).toContain(
+      'That delivery notice is no longer open, so this receipt is not linked to it.',
+    );
+    expect(unavailable).not.toContain(`name="deliveryNoticeId" value="${NOTICE}"`);
+  });
+
   it('offers no receipt form when the order says the person may receive neither kind on it', async () => {
     session.roles = ['procurement'];
     // A service line: the old screen offered it to anyone.
@@ -499,6 +548,45 @@ describe('one receipt', () => {
     expect(out).toContain('Laptop');
     expect(out).toContain('PO-2082-0001');
     expect(out).toContain('Boxes sealed');
+  });
+
+  it('shows the warehouse, stock status and batch details for receipt lines', async () => {
+    api.getReceipt.mockResolvedValue(
+      receipt({
+        warehouseId: USER,
+        warehouseCode: 'W1',
+        deliveryNoticeId: NOTICE,
+        location: 'Rack B2',
+        lines: [
+          {
+            ...receipt().lines[0],
+            locationId: LOCATION,
+            locationCode: 'MAIN',
+            stockPosted: true,
+            batches: [{ batchNo: 'B-1', quantity: '2.0000', expiryOn: '2027-06-30' }],
+          },
+          {
+            ...receipt().lines[0],
+            id: '88888888-8888-4888-8888-888888888888',
+            lineNo: 2,
+            locationId: LOCATION,
+            locationCode: 'MAIN',
+            stockPosted: false,
+            serials: [],
+          },
+        ],
+      }),
+    );
+    const out = await detail();
+    expect(out).toContain('Warehouse');
+    expect(out).toContain('W1');
+    expect(out).toContain('Storage note');
+    expect(out).toContain('Rack B2');
+    expect(out).toContain('Started from');
+    expect(out).toContain('In stock');
+    expect(out).toContain('On confirm');
+    expect(out).toContain('B-1: 2');
+    expect(out).toContain('expires');
   });
 
   it('keeps Confirm from a person who cannot receive goods, and says who can', async () => {

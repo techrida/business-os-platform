@@ -68,8 +68,14 @@ const nextConfig: NextConfig = {
   // `pnpm typecheck` still checks every test with the full tsconfig.json.
   typescript: { tsconfigPath: 'tsconfig.build.json' },
 
-  // Next transpiles both workspace packages; @bos/pdf-viewer ships TypeScript source and CSS without a dist build.
-  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer', '@bos/pm-core', '@bos/dev-accounts'],
+  // Next transpiles workspace packages; @bos/pdf-viewer and @bos/signature-pad ship TypeScript source and CSS without a dist build.
+  transpilePackages: [
+    '@bos/bff-core',
+    '@bos/pdf-viewer',
+    '@bos/signature-pad',
+    '@bos/pm-core',
+    '@bos/dev-accounts',
+  ],
 
   // The memo PDF (src/lib/memo-pdf.ts) uses pdfkit, which reads its own data files at runtime, so it stays an
   // external package instead of being bundled. The fonts it embeds are read from assets/fonts at request time,
@@ -185,6 +191,13 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'Content-Security-Policy', value: contentSecurityPolicy },
+        ],
+      },
+      {
+        // Web check-in (People H18): the selfie camera and the location are used on this page only.
+        source: '/attendance/check-in',
+        headers: [
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self)' },
         ],
       },
       {

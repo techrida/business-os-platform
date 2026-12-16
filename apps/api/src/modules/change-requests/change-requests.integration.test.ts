@@ -21,6 +21,7 @@ import {
   CHANGE_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
 } from '../access-settings/access-catalogue';
+import { ACT_TX_TRIES } from '../approvals/requests.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { ProjectBudgetSubject } from '../projects/project-budget.subject';
 import { createProjectsFixture, type ProjectsFixture } from '../projects/test/projects.fixture';
@@ -176,12 +177,30 @@ it('lets a cost reader clear the cost and margin explicitly', async () => {
     internalCostImpactNpr: '50.00',
     marginImpactPct: '1.5',
   });
-  expect(set).toMatchObject({ internalCostImpactNpr: '50.00', marginImpactPct: '1.5000' });
+  expect(set).toMatchObject({ internalCostImpactNpr: '50.00', marginImpactPct: '50.0000' });
   await assess(set, '100.00', { internalCostImpactNpr: null, marginImpactPct: null });
   expect(await svc.get(cr.id)).toMatchObject({
     internalCostImpactNpr: null,
     marginImpactPct: null,
   });
+});
+it('ignores a typed margin and recomputes it when the price changes', async () => {
+  const cr = await create();
+  f.as('pmo');
+  const assessed = await assess(cr, '100.00', {
+    internalCostImpactNpr: '50.00',
+    marginImpactPct: '1.5',
+  });
+  expect(assessed.marginImpactPct).toBe('50.0000');
+
+  f.as('pm');
+  const repriced = await assess(assessed, '200.00');
+  expect(repriced).not.toHaveProperty('marginImpactPct');
+
+  f.as('pmo');
+  expect((await svc.get(cr.id)).marginImpactPct).toBe('75.0000');
+  f.as('pm');
+  expect(await svc.get(cr.id)).not.toHaveProperty('marginImpactPct');
 });
 it('holds the attachment decision stable until the document transaction commits', async () => {
   const cr = await create();
@@ -342,7 +361,7 @@ it('enforces separation of duties and filters cost in CR and approval reads', as
       (await svc.list(cr.projectId)).items[0],
       (await f.approvals.get(routed.approvalRequestId!)).snapshot,
     ]) {
-      expect(dto).toMatchObject({ internalCostImpactNpr: '50.00', marginImpactPct: '1.5000' });
+      expect(dto).toMatchObject({ internalCostImpactNpr: '50.00', marginImpactPct: '-400.0000' });
     }
   } finally {
     f.approverRoles.finance!.pop();
@@ -365,13 +384,13 @@ it('redacts cost when withdrawing', async () => {
   const cr = await assess(await create(), '10.00');
   hidden(await svc.withdraw(cr.id, { expectedVersion: cr.version, reason: 'Cancelled' }));
 });
-it('rolls the approval and CR back together on 40P01 in onDecided', async () => {
+it('rolls the approval and CR back together after deadlock retries are exhausted in onDecided', async () => {
   const cr = await submit(await assess(await create(), '10.00'));
   f.as('finance');
   const original = ChangeRequestApprovalSubject.prototype.onDecided;
   const hook = vi
     .spyOn(ChangeRequestApprovalSubject.prototype, 'onDecided')
-    .mockImplementationOnce(async function (this: ChangeRequestApprovalSubject, tx, id, outcome) {
+    .mockImplementation(async function (this: ChangeRequestApprovalSubject, tx, id, outcome) {
       await original.call(this, tx, id, outcome);
       await tx.execute(
         sql`DO $$ BEGIN RAISE EXCEPTION 'injected deadlock' USING ERRCODE='40P01'; END $$`,
@@ -380,7 +399,7 @@ it('rolls the approval and CR back together on 40P01 in onDecided', async () => 
   try {
     const error = await act(cr, 'approve').catch((e: unknown) => e);
     expect(dbBusyKindOf(error)).toBe('deadlock');
-    expect(hook).toHaveBeenCalledTimes(1);
+    expect(hook).toHaveBeenCalledTimes(ACT_TX_TRIES);
     expect((await svc.get(cr.id)).status).toBe('pending_internal_approval');
     expect((await f.approvals.get(cr.approvalRequestId!)).status).toBe('pending');
   } finally {
@@ -396,13 +415,19 @@ it('rejects duplicate registrations for both module ports', () => {
   ).toThrow(/subject "change_request" is already registered/);
 });
 it.each([
-  { amount: '100.00', mode: 'appended', total: '1243.00' },
-  { amount: '-100.00', mode: 'reduced_planned_lines', total: '1017.00' },
-  { amount: '-100.00', mode: 'credit_note_required', total: '1130.00' },
-  { amount: '-600.00', mode: 'credit_note_required', total: '1130.00', billed: true },
+  { amount: '100.00', mode: 'appended', total: '1243.00', margin: '50.0000' },
+  { amount: '-100.00', mode: 'reduced_planned_lines', total: '1017.00', margin: '50.0000' },
+  { amount: '-100.00', mode: 'credit_note_required', total: '1130.00', margin: '50.0000' },
+  {
+    amount: '-600.00',
+    mode: 'credit_note_required',
+    total: '1130.00',
+    margin: '91.6667',
+    billed: true,
+  },
 ])(
   'preserves assessed cost through a PM timeline edit and applies the budget and order ($mode, $amount)',
-  async ({ amount, mode, total, ...seed }) => {
+  async ({ amount, mode, total, margin, ...seed }) => {
     const order = await f.seedConfirmedSalesOrder();
     const { projectId } = await f.seedProject('active', order);
     await f.projectTx(async (tx) => {
@@ -449,7 +474,7 @@ it.each([
     f.as('finance');
     await act(routed, 'approve');
     const pending = await svc.get(cr.id);
-    expect(pending).toMatchObject({ internalCostImpactNpr: cost, marginImpactPct: '1.5000' });
+    expect(pending).toMatchObject({ internalCostImpactNpr: cost, marginImpactPct: margin });
     const decide = (customerPartyId: string) =>
       f.projectTx((tx, actor) =>
         svc.recordCustomerCrDecision(tx, f.scope, actor, {

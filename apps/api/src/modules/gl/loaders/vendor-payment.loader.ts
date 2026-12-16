@@ -50,14 +50,18 @@ export class VendorPaymentPostingLoader implements PostingLoader {
         ),
       );
     if (!item) return null;
+    const link =
+      payout.fromBankAccountId !== null
+        ? { ownerType: 'company_bank_account', ownerId: payout.fromBankAccountId }
+        : payout.fromCashAccountId !== null
+          ? { ownerType: 'cash_account', ownerId: payout.fromCashAccountId }
+          : undefined;
     const components: PostingEventV2['components'] = [
       {
         key: 'paid',
         amount: money2(payout.amount),
         amountNpr: money2(payout.amountNpr),
-        ...(payout.fromBankAccountId === null
-          ? {}
-          : { link: { ownerType: 'company_bank_account', ownerId: payout.fromBankAccountId } }),
+        ...(link === undefined ? {} : { link }),
         dims: { openItemId: item.id },
         sourceMoney: {
           currency: payout.currency,

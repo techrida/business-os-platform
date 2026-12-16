@@ -88,6 +88,8 @@ const sample = (currency: 'USD' | 'NPR', over: Partial<CustomerQuotationView> = 
 // A 1x1 transparent PNG: passes LogoDataUrlSchema.
 const LOGO =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+const SIG = LOGO;
+const SIG_SVG = 'data:image/svg+xml;base64,PHN2Zz4=';
 
 const PROFILE: SnapshotCompanyProfile = {
   displayName: 'Techrida',
@@ -374,6 +376,35 @@ describe('renderQuotationHtml', () => {
       snapshot: { ...bad, style: { ...bad.style, layout: 'constructor' as DocumentLayout } },
     });
     expect(html).toContain('<body class="layout-banded">');
+  });
+
+  it('prints a valid signature above the signature line and allows data images', () => {
+    const html = renderQuotationHtml(sample('NPR'), {
+      snapshot: snapshot('banded', '#1d4ed8', {
+        profile: { ...PROFILE, signatureDataUrl: SIG },
+      }),
+    });
+    expect(html).toContain(
+      `<div class="sign-line"><img class="sign-image" src="${SIG}" alt=""></div>`,
+    );
+    expect(html).toContain('img-src data:');
+  });
+
+  it('prints no signature image for an invalid value or none', () => {
+    const invalid = renderQuotationHtml(sample('NPR'), {
+      snapshot: snapshot('banded', '#1d4ed8', {
+        profile: { ...PROFILE, signatureDataUrl: SIG_SVG },
+      }),
+    });
+    const none = renderQuotationHtml(sample('NPR'), {
+      snapshot: snapshot('banded', '#1d4ed8', { profile: PROFILE }),
+    });
+
+    for (const html of [invalid, none]) {
+      expect(html).not.toContain('sign-image');
+      expect(html).not.toContain('img-src');
+      expect(html).toContain('<div class="sign-line"></div>');
+    }
   });
 });
 

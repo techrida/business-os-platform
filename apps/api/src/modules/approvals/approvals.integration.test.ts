@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_NUMBER_SYSTEMS,
   PERMISSIONS,
   WorkflowSpecSchema,
   type Permission,
@@ -25,13 +26,15 @@ import {
 } from '@bos/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Client, Pool } from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
+import { dbBusyKindOf } from '../../platform/db/busy';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
+import { BADGE_CHANNEL, badgeKey } from '../../platform/notify/badge-channel';
 import { buildLink, renderEmail } from '../../platform/notify/templates';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { UserMirror } from '../../platform/users/user-mirror';
@@ -43,10 +46,12 @@ import { AdminWorkflowsController } from './admin-workflows.controller';
 import { SKIP_LIVE_PUBLISHER_CHECK } from '../../../test/support/second-person';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import type { ApprovalEmailTemplate, Caller } from './ports';
-import { ApprovalsService, type SubmitInput } from './requests.service';
+import { ACT_TX_TRIES, ApprovalsService, type SubmitInput } from './requests.service';
 import { ApprovalsSlaService } from './sla.processor';
+import { READINESS_REASONS } from './readiness';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { FakeSignOutMarks } from '../../platform/users/users.fakes';
+import { lockAccessRevision } from '../access-settings/access-revision';
 
 const WORKSPACE_URL = 'http://workspace.test';
 // The ids come from the @bos/db fixtures in beforeAll (they pick their own uuids).
@@ -309,6 +314,145 @@ const countActions = async (requestId: string, action: string) =>
   (await db.select().from(approvalActions).where(eq(approvalActions.requestId, requestId))).filter(
     (a) => a.action === action,
   ).length;
+
+describe('act retries a decision that loses a deadlock (X-C02)', () => {
+  const deadlockOnce = vi.fn(() => Promise.resolve());
+  const afterDecided = vi.fn(() => Promise.resolve());
+  const deadlock = () => Object.assign(new Error('deadlock detected'), { code: '40P01' });
+
+  beforeAll(async () => {
+    me = U.founder;
+    await admin.createWorkflow({
+      key: 'xc02_deadlock',
+      name: 'X-C02 deadlock',
+      spec: { documentType: 'xc02_deadlock', steps: [seedSpec.steps[0]!] },
+    });
+    await publishSeconded('xc02_deadlock', 1);
+    service.registerSubject({
+      documentType: 'xc02_deadlock',
+      onDecided: deadlockOnce,
+      afterDecided,
+    });
+  });
+
+  afterEach(() => deadlockOnce.mockReset());
+
+  it('a decision that loses one deadlock is retried and commits once', async () => {
+    deadlockOnce.mockRejectedValueOnce(deadlock()).mockResolvedValue(undefined);
+    const { requestId } = await submit({ documentType: 'xc02_deadlock' });
+
+    const result = await act(U.acc, requestId, { action: 'approve', expectedVersion: 1 });
+
+    expect(result.status).toBe('approved');
+    expect(deadlockOnce).toHaveBeenCalledTimes(2);
+    expect(afterDecided).toHaveBeenCalledTimes(1);
+    const actions = await db
+      .select()
+      .from(approvalActions)
+      .where(eq(approvalActions.requestId, requestId));
+    expect(actions.map((row) => row.action).sort()).toEqual(['approve', 'submit']);
+    const [request] = await db
+      .select({ status: approvalRequests.status, version: approvalRequests.version })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId));
+    expect(request).toMatchObject({ status: 'approved', version: 2 });
+  });
+
+  it('does not retry another database error', async () => {
+    deadlockOnce.mockRejectedValueOnce(Object.assign(new Error('lock timeout'), { code: '55P03' }));
+    const { requestId } = await submit({ documentType: 'xc02_deadlock' });
+
+    await expect(act(U.acc, requestId, { action: 'approve', expectedVersion: 1 })).rejects.toThrow(
+      'lock timeout',
+    );
+
+    expect(deadlockOnce).toHaveBeenCalledTimes(1);
+    const [request] = await db
+      .select({ status: approvalRequests.status, version: approvalRequests.version })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId));
+    expect(request).toMatchObject({ status: 'pending', version: 1 });
+  });
+
+  it('gives up after three deadlocks and leaves the request pending', async () => {
+    deadlockOnce.mockRejectedValue(deadlock());
+    const { requestId } = await submit({ documentType: 'xc02_deadlock' });
+    let caught: unknown;
+    try {
+      await act(U.acc, requestId, { action: 'approve', expectedVersion: 1 });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(dbBusyKindOf(caught)).toBe('deadlock');
+    expect(deadlockOnce).toHaveBeenCalledTimes(ACT_TX_TRIES);
+    expect(afterDecided).not.toHaveBeenCalled();
+    const [request] = await db
+      .select({ status: approvalRequests.status, version: approvalRequests.version })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId));
+    expect(request).toMatchObject({ status: 'pending', version: 1 });
+    expect(await countActions(requestId, 'approve')).toBe(0);
+  });
+});
+
+describe("reasons use the entity's number system (X-C02)", () => {
+  let settings: SettingsService;
+  const setNumberSystems = (value: unknown) =>
+    withTx(db, scope, systemActor('test'), (tx) =>
+      settings.set(tx, 'format.number_systems', value),
+    );
+
+  beforeAll(async () => {
+    settings = new SettingsService(db);
+    me = U.founder;
+    await admin.createWorkflow({
+      key: 'xc02_reason',
+      name: 'X-C02 reason',
+      spec: {
+        documentType: 'xc02_reason',
+        steps: [seedSpec.steps[0]!],
+        rules: [
+          {
+            id: 'big',
+            when: { field: 'amountNpr', op: 'gt', value: '100000' },
+            add: { id: 'mgmt', kind: 'role', role: 'management', reason: 'Management' },
+            position: 'end',
+            reason: 'Commitment of NPR {amountNpr} is above NPR 100,000.00',
+          },
+        ],
+      },
+    });
+    await publishSeconded('xc02_reason', 1);
+    service.registerSubject({ documentType: 'xc02_reason', onDecided });
+  });
+
+  afterAll(async () => {
+    await setNumberSystems(DEFAULT_NUMBER_SYSTEMS);
+  });
+
+  it('stores reasons using the current entity number system', async () => {
+    const reasonOf = async () => {
+      const { requestId } = await submit({
+        documentType: 'xc02_reason',
+        facts: { amountNpr: '1250000.00' },
+      });
+      const [step] = await db
+        .select({ reason: approvalSteps.reason })
+        .from(approvalSteps)
+        .where(and(eq(approvalSteps.requestId, requestId), eq(approvalSteps.seq, 2)));
+      return step?.reason;
+    };
+
+    expect(await reasonOf()).toBe('Commitment of NPR 12,50,000.00 is above NPR 1,00,000.00');
+    await setNumberSystems({
+      NPR: 'international',
+      INR: 'south_asian',
+      USD: 'international',
+    });
+    expect(await reasonOf()).toBe('Commitment of NPR 1,250,000.00 is above NPR 100,000.00');
+  });
+});
 
 describe('assignment people lookup', () => {
   it('paginates only active staff in the caller tenant/entity and accepts the selected assignments', async () => {
@@ -1175,6 +1319,40 @@ describe('admin: the small-team rule for publishing a workflow (F1-Q11 a)', () =
     await expect(
       bare.publish('small_team', 1, SKIP_LIVE_PUBLISHER_CHECK, { reason: 'Nobody else' }),
     ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("a sole Founder's publish waits for a first sign-in that holds the access lock, then sees the new publisher", async () => {
+    const {
+      s,
+      rest: [mgmt],
+      routes,
+      draft,
+    } = await smallTeam(['founder'], ['management']);
+    await withTx(db, s, systemActor('test-seed'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.users SET status = 'invited' WHERE tenant_id = ${s.tenantId}::uuid AND id = ${mgmt}::uuid`,
+      ),
+    );
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const signIn = withTx(db, s, systemActor('test'), async (tx) => {
+      await lockAccessRevision(tx, s.tenantId);
+      await tx.execute(
+        sql`UPDATE app.users SET status = 'active' WHERE tenant_id = ${s.tenantId}::uuid AND id = ${mgmt}::uuid`,
+      );
+      await gate;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    let settled = false;
+    const publishing = routes
+      .publish('small_team', 1, { reason: 'Nobody else yet' })
+      .finally(() => (settled = true));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(settled).toBe(false);
+    release();
+    await signIn;
+    await expect(publishing).rejects.toMatchObject({ status: 403 });
+    expect((await draft())?.versions[0]?.status).toBe('draft');
   });
 });
 
@@ -3586,5 +3764,167 @@ describe('tenant-wide same-person approval policy', () => {
     } finally {
       await setPolicy(true);
     }
+  });
+});
+
+describe('X-C36 readiness: who can approve today', () => {
+  let readinessScope: typeof scope;
+  let founderUserId: string;
+  let financeUserId: string;
+  let readinessAdmin: ApprovalsAdminService;
+
+  const expected = [
+    { documentType: 'small_ready', stepId: 'fin', reason: READINESS_REASONS.oneApprover },
+    { documentType: 'small_ready', stepId: 'mgmt', reason: READINESS_REASONS.noApprover },
+    { documentType: 'small_ready', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
+  ];
+
+  beforeEach(async () => {
+    const tenant = await createTenantWithEntity(ownerPool);
+    readinessScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+    founderUserId = (
+      await createStaffUser(ownerPool, {
+        ...readinessScope,
+        idpOrgId: tenant.idpOrgId,
+        roleKeys: ['founder'],
+      })
+    ).userId;
+    financeUserId = (
+      await createStaffUser(ownerPool, {
+        ...readinessScope,
+        idpOrgId: tenant.idpOrgId,
+        roleKeys: ['finance'],
+      })
+    ).userId;
+    callerScope = readinessScope;
+    me = founderUserId;
+    tokenRoles = ['founder'];
+    realDirectory = true;
+    readinessAdmin = new ApprovalsAdminService(
+      db,
+      audit,
+      caller,
+      clock,
+      undefined,
+      new RoleCache(db),
+      service,
+    );
+    const routes = new AdminWorkflowsController(readinessAdmin, db, new RoleCache(db));
+    await readinessAdmin.createWorkflow({
+      key: 'small_ready',
+      name: 'Small ready',
+      spec: {
+        documentType: 'small_ready',
+        steps: [
+          { id: 'fin', kind: 'role', role: 'finance', reason: 'Finance signs' },
+          { id: 'mgmt', kind: 'role', role: 'management', reason: 'Management signs' },
+          { id: 'fdr', kind: 'role', role: 'founder', reason: 'Founder signs' },
+        ],
+      },
+    });
+    await routes.publish('small_ready', 1, { reason: 'Single Founder company' });
+  });
+
+  it('a Founder and one Finance member: the check lists the Management step and both single-person steps', async () => {
+    await readinessAdmin.createWorkflow({
+      key: 'draft_only',
+      name: 'Draft only',
+      spec: {
+        documentType: 'draft_only',
+        steps: [{ id: 'draft', kind: 'role', role: 'finance', reason: 'Draft step' }],
+      },
+    });
+
+    await expect(readinessAdmin.readiness()).resolves.toEqual({ blocked: expected });
+  });
+
+  it('a delegation from the Finance member covers the Finance step', async () => {
+    await readinessAdmin.createDelegation({
+      fromUserId: financeUserId,
+      toUserId: founderUserId,
+      startsAt: new Date(clock().getTime() - 86_400_000),
+      endsAt: new Date(clock().getTime() + 7 * 86_400_000),
+      documentType: null,
+      reason: 'Covering leave',
+    });
+
+    await expect(readinessAdmin.readiness()).resolves.toEqual({
+      blocked: expected.filter((item) => item.stepId !== 'fin'),
+    });
+  });
+});
+
+describe('X-C35 badge announce after an approval action', () => {
+  async function withBadgeListener(run: (payloads: string[]) => Promise<void>) {
+    const client = new Client({ connectionString: testDb.appUrl });
+    const payloads: string[] = [];
+    let connected = false;
+    client.on('notification', (notification) => {
+      if (typeof notification.payload === 'string') payloads.push(notification.payload);
+    });
+
+    try {
+      await client.connect();
+      connected = true;
+      await client.query(`LISTEN ${BADGE_CHANNEL}`);
+      await run(payloads);
+    } finally {
+      if (connected) await client.end();
+    }
+  }
+
+  it("an approval announces the approver's badge on commit", async () => {
+    await withBadgeListener(async (payloads) => {
+      const { requestId } = await submit();
+      payloads.length = 0;
+
+      await act(U.acc, requestId, { action: 'approve', expectedVersion: 1 });
+      await vi.waitFor(() => expect(payloads).toContain(badgeKey(scope.tenantId, U.acc)), {
+        timeout: 2_000,
+        interval: 50,
+      });
+    });
+  });
+
+  it('a submit announces its requester, and a cancel by a user announces that user', async () => {
+    await withBadgeListener(async (payloads) => {
+      const { requestId } = await submit();
+      const requesterKey = badgeKey(scope.tenantId, U.requester);
+      await vi.waitFor(() => expect(payloads).toContain(requesterKey), {
+        timeout: 2_000,
+        interval: 50,
+      });
+
+      payloads.length = 0;
+      await withTx(db, scope, systemActor('test'), (tx) =>
+        service.cancel(tx, requestId, 'Withdrawn by requester', {
+          kind: 'user',
+          id: U.requester,
+          correlationId: 'test-corr',
+        }),
+      );
+      await vi.waitFor(() => expect(payloads).toContain(requesterKey), {
+        timeout: 2_000,
+        interval: 50,
+      });
+    });
+  });
+
+  it('a rolled-back action announces nothing', async () => {
+    await withBadgeListener(async (payloads) => {
+      const { requestId } = await submit();
+      const requesterKey = badgeKey(scope.tenantId, U.requester);
+      await vi.waitFor(() => expect(payloads).toContain(requesterKey), {
+        timeout: 2_000,
+        interval: 50,
+      });
+      payloads.length = 0;
+
+      await expect(
+        act(U.acc, requestId, { action: 'approve', expectedVersion: 99 }),
+      ).rejects.toThrow();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(payloads).toEqual([]);
+    });
   });
 });

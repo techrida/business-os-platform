@@ -7,13 +7,22 @@ import { ApiError } from '@/lib/api';
 import { CONTRACT_ID, contractOf, versionOf } from '../_components/fixture';
 import ContractPage from './page';
 
-const mocks = vi.hoisted(() => ({ getContract: vi.fn(), notFound: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  getContract: vi.fn(),
+  getSignerCandidates: vi.fn(),
+  getSetting: vi.fn(),
+  notFound: vi.fn(),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({}) }));
 vi.mock('@/lib/live-permissions', () => ({
   getPermissionCheck: () => Promise.resolve(() => true),
 }));
-vi.mock('@/lib/api-contracts', () => ({ getContract: mocks.getContract }));
+vi.mock('@/lib/api-contracts', () => ({
+  getContract: mocks.getContract,
+  getSignerCandidates: mocks.getSignerCandidates,
+}));
+vi.mock('@/lib/api-admin', () => ({ getSetting: mocks.getSetting }));
 vi.mock('@/lib/display-settings', () => ({
   getNumberSystems: () => Promise.resolve(DEFAULT_NUMBER_SYSTEMS),
 }));
@@ -50,6 +59,8 @@ beforeEach(() => {
     throw new Error('not found');
   });
   mocks.getContract.mockReset().mockResolvedValue(contractOf());
+  mocks.getSignerCandidates.mockReset().mockResolvedValue({ customer: [], company: [] });
+  mocks.getSetting.mockReset().mockResolvedValue({ value: true });
 });
 
 it('shows the contract cards, approval when submitted and comments', async () => {

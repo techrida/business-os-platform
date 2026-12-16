@@ -44,7 +44,7 @@ describe('Supply registry (S00)', () => {
     }
   });
 
-  it('declares the twelve tabs and S20–S24 screens ready', () => {
+  it('declares the thirteen tabs and S20–S30 screens ready', () => {
     const tab = (
       id: string,
       entry: string,
@@ -89,6 +89,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/reorder',
         40,
         'inventory.reorder.manage',
+        true,
       ),
       tab(
         'supply.delivery-orders.all',
@@ -122,6 +123,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/transfers',
         30,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock-tasks.returns',
@@ -138,6 +140,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/issues',
         50,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.items.items',
@@ -189,12 +192,36 @@ describe('Supply registry (S00)', () => {
     ]);
     expect(SUPPLY_QUICK_ACTIONS).toEqual([
       {
+        key: 'supply.new-issue',
+        label: 'Issue stock',
+        href: '/inventory/issues/new',
+        icon: 'briefcase',
+        permission: 'inventory.stock.move',
+        order: 330,
+      },
+      {
         key: 'supply.new-delivery-order',
         label: 'New delivery order',
         href: '/inventory/deliveries/new',
         icon: 'briefcase',
         permission: 'inventory.delivery.prepare',
         order: 320,
+      },
+      {
+        key: 'supply.new-transfer',
+        label: 'Move stock',
+        href: '/inventory/transfers/new',
+        icon: 'briefcase',
+        permission: 'inventory.stock.move',
+        order: 340,
+      },
+      {
+        key: 'supply.receive-goods',
+        label: 'Receive goods',
+        href: '/procurement/receipts',
+        icon: 'receipt',
+        permission: 'procurement.receipt.confirm',
+        order: 310,
       },
     ]);
     expect(SUPPLY_INBOX_TYPES).toEqual([]);
