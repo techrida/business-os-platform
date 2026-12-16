@@ -1,0 +1,118 @@
+// Record builder of the cross-tenant suite for payroll runs (P7 F30): one run with one payslip of tenant A, plus
+// the path parameters of the payslip route. Every build uses its own fiscal year, period, register and numbers.
+import { randomInt, randomUUID } from 'node:crypto';
+
+import { inBuilderTx, type CrossTenantBuilder, type CrossTenantContext } from './builder';
+
+type Scope = { tenantId: string; organizationId: string };
+
+async function buildRun(ctx: CrossTenantContext): Promise<{ id: string; payslipId: string }> {
+  const scope: Scope = {
+    tenantId: ctx.tenantA.tenantId,
+    organizationId: ctx.tenantA.organizationId,
+  };
+  return inBuilderTx(ctx, scope, async (client) => {
+    const suffix = randomUUID().slice(0, 8);
+    const dayOffset = randomInt(0, 20_000);
+    const year = 3000 + randomInt(0, 6000);
+    const month = randomInt(1, 13);
+    const fy = await client.query<{ id: string }>(
+      `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
+       VALUES ($1, $2, $3, DATE '2200-01-01' + $4::int, DATE '2200-01-01' + $4::int + 365)
+       RETURNING id`,
+      [
+        scope.tenantId,
+        scope.organizationId,
+        `${year}/${String(month).padStart(2, '0')}`,
+        dayOffset,
+      ],
+    );
+    const fp = await client.query<{ id: string }>(
+      `INSERT INTO app.fiscal_periods
+         (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
+       SELECT $1, $2, $3, 1, 2083, 1, $4, d, d + 30
+         FROM (SELECT DATE '2200-01-01' + $5::int AS d) AS pick
+       RETURNING id`,
+      [scope.tenantId, scope.organizationId, fy.rows[0]!.id, `XT period ${suffix}`, dayOffset],
+    );
+    const ap = await client.query<{ id: string }>(
+      `INSERT INTO app.attendance_periods
+         (tenant_id, organization_id, period_start, period_end, bs_year, bs_month, status, locked_at, locked_by)
+       SELECT $1, $2, d, d + 30, $3, $4, 'locked', now(), $5
+         FROM (SELECT DATE '2200-01-01' + $6::int AS d) AS pick
+       RETURNING id`,
+      [
+        scope.tenantId,
+        scope.organizationId,
+        randomInt(3000, 9000),
+        randomInt(1, 13),
+        ctx.userA,
+        dayOffset,
+      ],
+    );
+    const reg = await client.query<{ id: string }>(
+      `INSERT INTO app.payroll_input_registers
+         (tenant_id, organization_id, period_id, version_no, status, locked_at, locked_by, source_digest, built_by)
+       VALUES ($1, $2, $3, 1, 'locked', now(), $4, 'cross-tenant', $4) RETURNING id`,
+      [scope.tenantId, scope.organizationId, ap.rows[0]!.id, ctx.userA],
+    );
+    const emp = await client.query<{ id: string }>(
+      `INSERT INTO app.employees (tenant_id, organization_id, employee_no, legal_name, status, created_by)
+       VALUES ($1, $2, $3, 'Cross tenant payroll run fixture', 'active', $4) RETURNING id`,
+      [scope.tenantId, scope.organizationId, `XT-${suffix}`, ctx.userA],
+    );
+    const comp = await client.query<{ id: string }>(
+      `INSERT INTO app.payroll_components (tenant_id, organization_id, code, name, kind, calc, sort)
+       VALUES ($1, $2, $3, 'Cross tenant basic', 'earning', 'fixed', 1) RETURNING id`,
+      [scope.tenantId, scope.organizationId, `XT_${suffix.toUpperCase()}`],
+    );
+    const ver = await client.query<{ id: string }>(
+      `INSERT INTO app.payroll_component_versions
+         (tenant_id, organization_id, component_id, effective_from, is_example, created_by)
+       VALUES ($1, $2, $3, '2000-01-01', false, $4) RETURNING id`,
+      [scope.tenantId, scope.organizationId, comp.rows[0]!.id, ctx.userA],
+    );
+    const run = await client.query<{ id: string }>(
+      `INSERT INTO app.payroll_runs
+         (tenant_id, organization_id, fiscal_period_id, run_version, kind, is_trial,
+          input_register_id, input_register_version, status, prepared_by)
+       VALUES ($1, $2, $3, 1, 'regular', false, $4, 1, 'draft', $5) RETURNING id`,
+      [scope.tenantId, scope.organizationId, fp.rows[0]!.id, reg.rows[0]!.id, ctx.userA],
+    );
+    const payslip = await client.query<{ id: string }>(
+      `INSERT INTO app.payslips (tenant_id, organization_id, run_id, employee_id, gross, deductions, net)
+       VALUES ($1, $2, $3, $4, 100.00, 0.00, 100.00) RETURNING id`,
+      [scope.tenantId, scope.organizationId, run.rows[0]!.id, emp.rows[0]!.id],
+    );
+    await client.query(
+      `INSERT INTO app.payslip_lines
+         (tenant_id, organization_id, payslip_id, component_id, component_version_id, inputs, amount)
+       VALUES ($1, $2, $3, $4, $5, '{}'::jsonb, 100.00)`,
+      [
+        scope.tenantId,
+        scope.organizationId,
+        payslip.rows[0]!.id,
+        comp.rows[0]!.id,
+        ver.rows[0]!.id,
+      ],
+    );
+    return { id: run.rows[0]!.id, payslipId: payslip.rows[0]!.id };
+  });
+}
+
+export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
+  {
+    families: ['/v1/payroll/runs', '/v1/payroll/runs/:id/payslips'],
+    build: buildRun,
+    controlRoute: 'GET /v1/payroll/runs/:id',
+    bodies: {
+      'POST /v1/payroll/runs/:id/calculate': { expectedVersion: 1 },
+      'POST /v1/payroll/runs/:id/submit': { expectedVersion: 1 },
+      'POST /v1/payroll/runs/:id/cancel': { expectedVersion: 1, reason: 'Cross tenant probe' },
+      'POST /v1/payroll/runs/:id/supersede': {
+        expectedVersion: 1,
+        reason: 'Cross tenant probe',
+      },
+    },
+  },
+];
