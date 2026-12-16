@@ -24,7 +24,11 @@ import {
 import { SignedLinks, type LinkStore } from '../../../platform/documents/signed-link';
 import { DiskStorageAdapter } from '../../../platform/documents/storage.adapter';
 import { NotifyService } from '../../../platform/notify/notify.service';
-import { seedQuotationFixture } from '../../quotations/drafting/quotation.fixture';
+import {
+  seedQuotationFixture,
+  type QuotationFixture,
+  type QuotationFixtureDb,
+} from '../../quotations/drafting/quotation.fixture';
 import {
   CONTRACT_VERSION_OWNER_TYPE,
   ContractVersionOwnerPolicy,
@@ -52,8 +56,8 @@ let testDb: TestDatabase;
 let pool: Pool;
 let ownerPool: Pool;
 let systemPool: Pool;
-let db: Awaited<ReturnType<typeof drizzle>>;
-let fixture: Awaited<ReturnType<typeof seedQuotationFixture>>;
+let db: QuotationFixtureDb;
+let fixture: QuotationFixture;
 let scope: TxScope;
 let audit: AuditService;
 let tenants: TenantRunner;
@@ -171,7 +175,7 @@ describe('contract date job', () => {
   });
 
   it('sends no notice beyond 30 days or after the end', async () => {
-    await seedContract({
+    const far = await seedContract({
       status: 'active',
       effectiveTo: addDays(kathmanduDateString(NOW), 31),
     });
@@ -183,9 +187,11 @@ describe('contract date job', () => {
     await expect(runDates()).resolves.toMatchObject({ endNotices: 0 });
 
     const bells = await ownerPool.query<{ count: string }>(
-      "SELECT count(*)::text AS count FROM app.notifications WHERE dedupe_key LIKE 'contract.ending:%'",
+      'SELECT count(*)::text AS count FROM app.notifications WHERE dedupe_key IN ($1, $2)',
+      [`contract.ending:${far.contractId}`, `contract.ending:${expired.contractId}`],
     );
     expect(Number(bells.rows[0]?.count)).toBe(0);
+    expect(await endNoticeSentAt(far.contractId)).toBeNull();
     expect(await endNoticeSentAt(expired.contractId)).toBeNull();
   });
 
