@@ -1,123 +1,384 @@
 import 'reflect-metadata';
 
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
-import { employees, expensePaymentHandoffs, payoutLines, payouts, scoped } from '@bos/db';
-import { eq } from 'drizzle-orm';
+import type { RecordEmployeePayoutBody, RoleKey } from '@bos/contracts';
+import {
+  createCompanyBankAccount,
+  documentVersions,
+  documents,
+  expensePaymentHandoffs,
+  payoutLines,
+  payoutProofs,
+  payouts,
+} from '@bos/db';
+import { ForbiddenException, HttpException } from '@nestjs/common';
+import { count, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { systemActor, withTx } from '../../../platform/db/tx';
-import { BankTieOut } from '../../bank/bank-tie-out';
-import { createLoaderHarness, type LoaderHarness, type World } from '../../gl/loaders/test/harness';
-import { employeePostingEvent } from './employee-payout.rules';
+import { AuditService } from '../../../platform/audit/audit.service';
+import type { AuthzService } from '../../../platform/authz/authz.service';
+import { can } from '../../../platform/authz/can';
+import { FieldKeyring } from '../../../platform/config/config';
+import { FieldCipher } from '../../../platform/crypto/field-cipher';
+import type { Db } from '../../../platform/db/db.module';
+import { DocumentsService } from '../../../platform/documents/documents.service';
+import { EventsService } from '../../../platform/events/events.service';
+import { NotifyService } from '../../../platform/notify/notify.service';
+import { MoneyService } from '../../../platform/settings/money.service';
+import { NumberingService } from '../../../platform/settings/numbering.service';
+import { SettingsService } from '../../../platform/settings/settings.service';
+import { EmployeeBankAccountsService } from '../../employees/employee-bank-accounts.service';
+import { buildServices, fakeCaller, HR_GRANTS } from '../../employees/structure/test/harness';
+import {
+  claimHandoffs,
+  httpErrorOf,
+  setUp,
+  type ExpenseApprovalHarness,
+} from '../../expenses/test/approval-harness';
+import { ExpensePayoutPort } from '../../expenses/handoffs/expense-payout.port';
+import { LedgerService } from '../../ledger/ledger.service';
+import { PayoutReadService } from '../payout-read.service';
+import { PayoutsService } from '../payouts.service';
+import { EmployeePayeeHandler } from './employee-payee.handler';
+import { EmployeePayoutsCaller } from './employee-payouts.caller';
+import { EmployeePayoutsService } from './employee-payouts.service';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
 
-let h: LoaderHarness;
-let world: World;
+const BANK_NUMBER = '001234567890';
+const TEST_DAY = '2026-12-07';
+const fixedNow = () => new Date('2026-12-07T06:00:00Z');
+const ledger = new LedgerService();
 
-describe('bank tie-out', () => {
-  beforeAll(async () => {
-    h = await createLoaderHarness(drizzle);
-    world = await h.newWorld();
-    await h.seedBooks(world);
-    h.tieOutRegistry.register(new BankTieOut().check());
-  }, 180_000);
+let h: ExpenseApprovalHarness;
+let db: Db;
+let nprBankAccountId: string;
+let usdBankAccountId: string;
+let employeeBankAccounts: EmployeeBankAccountsService;
+let employeeServices: ReturnType<typeof buildServices>;
+let cipher: FieldCipher;
 
-  afterAll(async () => {
-    await h?.stop();
-  }, 180_000);
+beforeAll(async () => {
+  h = await setUp((options) => drizzle(options), { captureNotifications: true });
+  db = h.db;
 
-  it('T9 counts a confirmed employee payment once', async () => {
-    const employeeId = randomUUID();
-    const handoffId = randomUUID();
-    const payoutId = randomUUID();
-    const paidOn = '2026-12-16';
+  nprBankAccountId = (
+    await createCompanyBankAccount(h.world.appPool, {
+      ...h.scope,
+      name: 'Operating',
+      last4: 'OPA1',
+    })
+  ).id;
+  usdBankAccountId = (
+    await createCompanyBankAccount(h.world.appPool, {
+      ...h.scope,
+      name: 'Foreign currency',
+      currency: 'USD',
+      last4: 'US12',
+    })
+  ).id;
 
-    const eventId = await withTx(
-      h.db,
-      world.scope,
-      systemActor('f16-bank-tie-out-test'),
-      async (tx) => {
-        await tx.insert(employees).values({
-          ...world.scope,
-          id: employeeId,
-          employeeNo: `F16-${employeeId.slice(0, 8)}`,
-          legalName: 'T9 Test Employee',
-          status: 'active',
-        });
-        await tx.insert(expensePaymentHandoffs).values({
-          ...world.scope,
-          id: handoffId,
-          kind: 'expense_reimbursement',
-          sourceType: 'expense_claim',
-          sourceId: randomUUID(),
-          employeeId,
-          direction: 'pay_employee',
-          amountNpr: '1500.00',
-          status: 'done',
-          financeRefId: payoutId,
-          doneAt: new Date(),
-        });
-        await tx.insert(payouts).values({
-          ...world.scope,
-          id: payoutId,
-          payeeKind: 'employee',
-          employeeId,
-          paymentRequestId: null,
-          direction: 'pay',
-          method: 'bank_transfer',
-          fromBankAccountId: world.bankAccountId,
-          fromCashAccountId: null,
-          payeeBankLast4: '4321',
-          currency: 'NPR',
-          amount: '1500.00',
-          paidOn,
-          bankReference: 'T9-F16',
-          status: 'recorded',
-          recordedBy: world.user.id,
-        });
-        await tx.insert(payoutLines).values({
-          ...world.scope,
-          payoutId,
-          lineNo: 1,
-          sourceKind: 'people_handoff',
-          handoffId,
-          amount: '1500.00',
-        });
-        const [payout] = await tx
-          .update(payouts)
-          .set({
-            number: 'PV-F16-T9',
-            seq: 1,
-            fiscalYear: '2083/84',
-            status: 'confirmed',
-            confirmedBy: world.verifierUserId,
-            confirmedAt: new Date(),
-            fxRate: '1',
-            amountNpr: '1500.00',
-          })
-          .where(scoped(world.scope).where(payouts, eq(payouts.id, payoutId)))
-          .returning();
-        const result = await h.ledger.recordPosting(
-          tx,
-          world.scope,
-          world.user,
-          employeePostingEvent(payout!, [
-            { amount: '1500.00', kind: 'expense_reimbursement', sourceNumber: 'EC-F16-T9' },
-          ]),
-        );
-        return result.event.id;
-      },
+  const hrCaller = fakeCaller(h.world, HR_GRANTS);
+  employeeServices = buildServices(h.world, hrCaller);
+  cipher = new FieldCipher(
+    new FieldKeyring('f16-test', 'f16-test', new Map([['f16-test', randomBytes(32)]])),
+  );
+  employeeBankAccounts = new EmployeeBankAccountsService(
+    db,
+    hrCaller,
+    cipher,
+    h.audit,
+    employeeServices.employees,
+  );
+  await employeeBankAccounts.create(
+    h.E.employee,
+    {
+      bankName: 'Nabil Bank',
+      branch: 'Thamel',
+      accountName: 'Anita Break',
+      accountNumber: BANK_NUMBER,
+      isPrimary: true,
+    },
+    randomUUID(),
+  );
+});
+
+afterAll(async () => {
+  await h?.done();
+});
+
+function employeePayoutsAs(userId: string, role: RoleKey): EmployeePayoutsService {
+  const principal = h.principalFor(userId, role);
+  const caller = {
+    current: () => ({
+      scope: h.scope,
+      actor: { kind: 'user' as const, id: userId, correlationId: `f16:${randomUUID()}` },
+      principal,
+    }),
+  };
+  const authz = {
+    assert: (action: Parameters<typeof can>[1], ref?: Parameters<typeof can>[2]) => {
+      const decision = can(principal, action, ref);
+      if (!decision.allowed) {
+        throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden' });
+      }
+    },
+  };
+  const documentsService = new DocumentsService(
+    db,
+    {} as never,
+    {} as never,
+    {} as never,
+    authz as AuthzService,
+    h.audit,
+  );
+  const payoutRead = new PayoutReadService(db);
+  const notify = h.notify as unknown as NotifyService;
+  const payoutsService = new PayoutsService(
+    db,
+    h.audit,
+    authz as AuthzService,
+    caller as never,
+    documentsService,
+    new EventsService(),
+    ledger,
+    new MoneyService(db, { get: () => Promise.resolve(7) } as unknown as SettingsService),
+    notify,
+    new NumberingService(),
+    payoutRead,
+  );
+  payoutsService.registerPayeeHandler(
+    new EmployeePayeeHandler(ledger, h.payout, employeeServices.employees, fixedNow),
+  );
+  return new EmployeePayoutsService(
+    db,
+    caller as unknown as EmployeePayoutsCaller,
+    h.audit,
+    documentsService,
+    notify,
+    h.payout as ExpensePayoutPort,
+    employeeBankAccounts,
+    payoutsService,
+    payoutRead,
+  );
+}
+
+async function approvedClaimHandoff() {
+  const claim = await h.submittedClaim();
+  if (!claim.approvalRequestId) throw new Error('Expected the claim approval request.');
+  await h.decideAll(claim.approvalRequestId);
+  const [handoff] = await claimHandoffs(h, claim.id);
+  if (!handoff) throw new Error('Expected the approved claim handoff.');
+  return { claim, handoff };
+}
+
+async function openHandoff(
+  employeeId: string,
+  kind:
+    | 'expense_reimbursement'
+    | 'advance_disbursement'
+    | 'advance_refund_due'
+    | 'advance_payroll_recovery' = 'expense_reimbursement',
+  amountNpr = '250.00',
+): Promise<string> {
+  const [row] = await h.read((tx) =>
+    tx
+      .insert(expensePaymentHandoffs)
+      .values({
+        ...h.scope,
+        kind,
+        sourceType: kind === 'expense_reimbursement' ? 'expense_claim' : 'travel_advance',
+        sourceId: randomUUID(),
+        employeeId,
+        direction:
+          kind === 'advance_refund_due' || kind === 'advance_payroll_recovery'
+            ? 'collect_from_employee'
+            : 'pay_employee',
+        amountNpr,
+        status: 'open',
+      })
+      .returning({ id: expensePaymentHandoffs.id }),
+  );
+  if (!row) throw new Error('Expected an inserted handoff.');
+  return row.id;
+}
+
+async function proofForEmployee(employeeId: string): Promise<string> {
+  const [document] = await h.read((tx) =>
+    tx
+      .insert(documents)
+      .values({
+        ...h.scope,
+        ownerType: 'employee_payout',
+        ownerId: employeeId,
+      })
+      .returning({ id: documents.id }),
+  );
+  if (!document) throw new Error('Expected an inserted proof document.');
+  await h.read((tx) =>
+    tx.insert(documentVersions).values({
+      ...h.scope,
+      documentId: document.id,
+      version: 1,
+      filename: 'transfer.pdf',
+      declaredMime: 'application/pdf',
+      sizeBytes: 1024,
+      storageKey: `${h.scope.tenantId}/${randomUUID()}`,
+      status: 'clean',
+    }),
+  );
+  return document.id;
+}
+
+const bodyFor = (
+  handoffIds: string[],
+  over: Partial<RecordEmployeePayoutBody> = {},
+): RecordEmployeePayoutBody => ({
+  handoffIds,
+  method: 'bank_transfer',
+  fromBankAccountId: nprBankAccountId,
+  paidOn: TEST_DAY,
+  ...over,
+});
+
+const payoutCount = async () =>
+  h.read(async (tx) => {
+    const [row] = await tx.select({ total: count() }).from(payouts);
+    return row?.total ?? 0;
+  });
+
+const responseOf = (error: Error) =>
+  error instanceof HttpException ? (error.getResponse() as { code?: string }) : {};
+
+describe('EmployeePayoutsService list and record', () => {
+  it('I1 lists open reimbursements with name, amount and last four; leaves payroll recoveries out', async () => {
+    const { claim } = await approvedClaimHandoff();
+    const recoveryId = await openHandoff(h.E.employee, 'advance_payroll_recovery', '88.00');
+    const { handoff: completed } = await approvedClaimHandoff();
+    await h.read((tx) => h.payout.markPicked(tx, h.scope, completed.id, randomUUID()));
+    await h.read((tx) =>
+      h.payout.markDone(tx, h.scope, completed.id, { reference: 'DONE-1', doneAt: fixedNow() }),
     );
 
-    const posted = await h.postAll(world);
-    expect(posted[eventId]).toBe('posted');
+    const result = await employeePayoutsAs(h.U.accountant, 'accountant').list({
+      limit: 200,
+      offset: 0,
+    });
 
-    const tieOut = (await h.tieOuts(world, paidOn)).find((row) => row.key === 'T9');
-    expect(tieOut?.left).toBe('-1500.00');
-    expect(tieOut?.right).toBe('-1500.00');
-    expect(tieOut?.difference).toBe('0.00');
+    expect(result.total).toBe(1);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      kind: 'expense_reimbursement',
+      sourceNumber: claim.number,
+      employeeId: h.E.employee,
+      employeeName: 'Anita Break',
+      direction: 'pay',
+      amountNpr: '1500.00',
+      status: 'open',
+      payoutId: null,
+      bankLast4: '7890',
+    });
+    expect(result.rows[0]?.handoffId).not.toBe(recoveryId);
+    expect(JSON.stringify(result.rows)).not.toContain(BANK_NUMBER);
+
+    const denied = await httpErrorOf(
+      employeePayoutsAs(h.U.employee, 'operations_officer').list({ limit: 200, offset: 0 }),
+    );
+    expect(denied.getStatus()).toBe(403);
+    expect(responseOf(denied)).toMatchObject({ code: 'forbidden' });
+  });
+
+  it('I2 records one payment for the employee and marks the handoff picked; the same key returns the same payment', async () => {
+    const { handoff } = await approvedClaimHandoff();
+    const proofDocumentId = await proofForEmployee(h.E.employee);
+    const service = employeePayoutsAs(h.U.accountant, 'accountant');
+    const body = bodyFor([handoff.id], {
+      bankReference: 'TRX-1',
+      proofDocumentIds: [proofDocumentId],
+    });
+    const key = randomUUID();
+
+    const first = await service.record(body, key);
+    const replay = await service.record(body, key);
+
+    expect(first).toMatchObject({
+      payeeKind: 'employee',
+      employeeId: h.E.employee,
+      direction: 'pay',
+      payeeBankLast4: '7890',
+      amount: '1500.00',
+      status: 'recorded',
+      proofDocumentIds: [proofDocumentId],
+    });
+    expect(first.id).toBe(replay.id);
+    expect(
+      await h.read((tx) => tx.select().from(payouts).where(eq(payouts.id, first.id))),
+    ).toHaveLength(1);
+    expect(
+      await h.read((tx) => tx.select().from(payoutLines).where(eq(payoutLines.payoutId, first.id))),
+    ).toMatchObject([{ sourceKind: 'people_handoff', handoffId: handoff.id }]);
+    expect(
+      await h.read((tx) =>
+        tx.select().from(expensePaymentHandoffs).where(eq(expensePaymentHandoffs.id, handoff.id)),
+      ),
+    ).toMatchObject([{ status: 'picked', financeRefId: first.id }]);
+    expect(
+      await h.read((tx) =>
+        tx.select().from(payoutProofs).where(eq(payoutProofs.payoutId, first.id)),
+      ),
+    ).toMatchObject([{ documentId: proofDocumentId }]);
+  });
+
+  it('I3 refuses a picked item, mixed employees or directions, a missing employee account and a USD account', async () => {
+    const service = employeePayoutsAs(h.U.accountant, 'accountant');
+
+    const pickedId = await openHandoff(h.E.employee);
+    const pickedPayout = await service.record(bodyFor([pickedId]), randomUUID());
+    let before = await payoutCount();
+    const pickedError = await httpErrorOf(service.record(bodyFor([pickedId]), randomUUID()));
+    expect(pickedError.getStatus()).toBe(409);
+    expect(responseOf(pickedError)).toMatchObject({ code: 'HANDOFF_NOT_OPEN' });
+    expect(await payoutCount()).toBe(before);
+    expect(pickedPayout.status).toBe('recorded');
+
+    const reimbursement = await openHandoff(h.E.employee);
+    const refundDue = await openHandoff(h.E.employee, 'advance_refund_due');
+    before = await payoutCount();
+    const directionError = await httpErrorOf(
+      service.record(bodyFor([reimbursement, refundDue]), randomUUID()),
+    );
+    expect(directionError.getStatus()).toBe(422);
+    expect(responseOf(directionError)).toMatchObject({ code: 'PAYOUT_LINES_INVALID' });
+    expect(await payoutCount()).toBe(before);
+
+    const anotherEmployee = await openHandoff(h.E.other);
+    const employeeError = await httpErrorOf(
+      service.record(bodyFor([reimbursement, anotherEmployee]), randomUUID()),
+    );
+    expect(employeeError.getStatus()).toBe(422);
+    expect(responseOf(employeeError)).toMatchObject({ code: 'PAYOUT_LINES_INVALID' });
+    expect(await payoutCount()).toBe(before);
+
+    const noBank = await openHandoff(h.E.other);
+    const missingAccountError = await httpErrorOf(service.record(bodyFor([noBank]), randomUUID()));
+    expect(missingAccountError.getStatus()).toBe(409);
+    expect(responseOf(missingAccountError)).toMatchObject({
+      code: 'EMPLOYEE_BANK_ACCOUNT_MISSING',
+    });
+    expect(await payoutCount()).toBe(before);
+
+    const cashPayout = await service.record(bodyFor([noBank], { method: 'cash' }), randomUUID());
+    expect(cashPayout.status).toBe('recorded');
+    before = await payoutCount();
+
+    const usdHandoff = await openHandoff(h.E.employee);
+    const currencyError = await httpErrorOf(
+      service.record(bodyFor([usdHandoff], { fromBankAccountId: usdBankAccountId }), randomUUID()),
+    );
+    expect(currencyError.getStatus()).toBe(409);
+    expect(responseOf(currencyError)).toMatchObject({ code: 'PAYOUT_ACCOUNT_CURRENCY' });
+    expect(await payoutCount()).toBe(before);
   });
 });
