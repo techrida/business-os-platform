@@ -186,6 +186,7 @@ describe('payroll register build', () => {
   it('P5 money and adjustment lines', () => {
     const { lines } = buildRegisterLines(
       inputWith({
+        employees: [],
         recoveries: [{ handoffId: 'h1', employeeId: 'e2', amountNpr: '5000.00' }],
         manualInputs: [
           { id: 'm1', employeeId: 'e1', kind: 'deduction', amountNpr: '250.00' },
