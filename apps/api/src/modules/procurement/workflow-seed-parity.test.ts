@@ -254,9 +254,7 @@ describe('seed workflow parity', () => {
   });
 
   it('seeds employee_salary_change with exactly the spec the API publishes', () => {
-    expect(SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC).toStrictEqual(
-      EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC,
-    );
+    expect(SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC).toStrictEqual(EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC);
     expect(WorkflowSpecSchema.parse(SEEDED_EMPLOYEE_SALARY_CHANGE_SPEC)).toStrictEqual(
       WorkflowSpecSchema.parse(EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC),
     );

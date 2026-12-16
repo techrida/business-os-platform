@@ -22,7 +22,12 @@ import { employees } from './people.js';
 import { appSchema, organizations, tenants } from './platform.js';
 
 export const SALARY_STRUCTURE_STATUSES = ['active', 'retired'] as const;
-export const EMPLOYEE_SALARY_STATUSES = ['pending_approval', 'active', 'rejected', 'superseded'] as const;
+export const EMPLOYEE_SALARY_STATUSES = [
+  'pending_approval',
+  'active',
+  'rejected',
+  'superseded',
+] as const;
 
 export interface SalaryStructureComponent {
   componentId: string;
@@ -44,7 +49,10 @@ export const salaryStructures = appSchema.table(
       .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
     name: text('name').notNull(),
-    components: jsonb('components').$type<SalaryStructureComponent[]>().notNull().default(sql`'[]'::jsonb`),
+    components: jsonb('components')
+      .$type<SalaryStructureComponent[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     status: text('status', { enum: SALARY_STRUCTURE_STATUSES }).notNull().default('active'),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -52,7 +60,11 @@ export const salaryStructures = appSchema.table(
   },
   (t) => [
     unique('salary_structures_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
-    uniqueIndex('salary_structures_tenant_org_name_unique').on(t.tenantId, t.organizationId, sql`lower(${t.name})`),
+    uniqueIndex('salary_structures_tenant_org_name_unique').on(
+      t.tenantId,
+      t.organizationId,
+      sql`lower(${t.name})`,
+    ),
     foreignKey({
       name: 'salary_structures_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
@@ -78,7 +90,9 @@ export const employeeSalaries = appSchema.table(
     effectiveTo: date('effective_to', { mode: 'string' }),
     structureId: uuid('structure_id').notNull(),
     amounts: jsonb('amounts').$type<SalaryAmount[]>().notNull(),
-    status: text('status', { enum: EMPLOYEE_SALARY_STATUSES }).notNull().default('pending_approval'),
+    status: text('status', { enum: EMPLOYEE_SALARY_STATUSES })
+      .notNull()
+      .default('pending_approval'),
     approvalRequestId: uuid('approval_request_id'),
     requestedBy: uuid('requested_by').notNull(),
     version: integer('version').notNull().default(1),
@@ -100,22 +114,41 @@ export const employeeSalaries = appSchema.table(
     foreignKey({
       name: 'employee_salaries_structure_fk',
       columns: [t.tenantId, t.organizationId, t.structureId],
-      foreignColumns: [salaryStructures.tenantId, salaryStructures.organizationId, salaryStructures.id],
+      foreignColumns: [
+        salaryStructures.tenantId,
+        salaryStructures.organizationId,
+        salaryStructures.id,
+      ],
     }),
     foreignKey({
       name: 'employee_salaries_approval_request_fk',
       columns: [t.tenantId, t.organizationId, t.approvalRequestId],
-      foreignColumns: [approvalRequests.tenantId, approvalRequests.organizationId, approvalRequests.id],
+      foreignColumns: [
+        approvalRequests.tenantId,
+        approvalRequests.organizationId,
+        approvalRequests.id,
+      ],
     }),
     foreignKey({
       name: 'employee_salaries_requested_by_user_fk',
       columns: [t.tenantId, t.requestedBy],
       foreignColumns: [users.tenantId, users.id],
     }),
-    check('employee_salaries_status_check', sql`${t.status} in ('pending_approval', 'active', 'rejected', 'superseded')`),
+    check(
+      'employee_salaries_status_check',
+      sql`${t.status} in ('pending_approval', 'active', 'rejected', 'superseded')`,
+    ),
     check('employee_salaries_version_check', sql`${t.version} >= 1`),
-    check('employee_salaries_period_check', sql`${t.effectiveTo} IS NULL OR ${t.effectiveTo} > ${t.effectiveFrom}`),
+    check(
+      'employee_salaries_period_check',
+      sql`${t.effectiveTo} IS NULL OR ${t.effectiveTo} > ${t.effectiveFrom}`,
+    ),
     check('employee_salaries_amounts_check', sql`jsonb_typeof(${t.amounts}) = 'array'`),
-    index('employee_salaries_tenant_org_employee_idx').on(t.tenantId, t.organizationId, t.employeeId, t.effectiveFrom),
+    index('employee_salaries_tenant_org_employee_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.employeeId,
+      t.effectiveFrom,
+    ),
   ],
 );

@@ -1,13 +1,11 @@
 // Pure rules of salary structures and employee salaries (P7 F29): amount checks, the approval title and snapshot a
 // requester's approvers read, DTO mapping and the API copy of the seed workflow spec.
-import type {
-  EmployeeSalaryDto,
-  SalaryStructureDto,
-} from '@bos/contracts';
+import type { EmployeeSalaryDto, SalaryStructureDto } from '@bos/contracts';
 import { Dec } from '@bos/money-rules';
-import type { EmployeeSalaryRow, SalaryStructureRow } from '@bos/db';
+import type { employeeSalaries, salaryStructures } from '@bos/db';
 
-export type { EmployeeSalaryRow, SalaryStructureRow };
+export type SalaryStructureRow = typeof salaryStructures.$inferSelect;
+export type EmployeeSalaryRow = typeof employeeSalaries.$inferSelect;
 
 export interface SalaryIssue {
   message: string;

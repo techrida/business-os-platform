@@ -8,7 +8,12 @@ export const SALARY_STRUCTURE_STATUSES = ['active', 'retired'] as const;
 export const SalaryStructureStatusSchema = z.enum(SALARY_STRUCTURE_STATUSES);
 export type SalaryStructureStatus = z.infer<typeof SalaryStructureStatusSchema>;
 
-export const EMPLOYEE_SALARY_STATUSES = ['pending_approval', 'active', 'rejected', 'superseded'] as const;
+export const EMPLOYEE_SALARY_STATUSES = [
+  'pending_approval',
+  'active',
+  'rejected',
+  'superseded',
+] as const;
 export const EmployeeSalaryStatusSchema = z.enum(EMPLOYEE_SALARY_STATUSES);
 export type EmployeeSalaryStatus = z.infer<typeof EmployeeSalaryStatusSchema>;
 

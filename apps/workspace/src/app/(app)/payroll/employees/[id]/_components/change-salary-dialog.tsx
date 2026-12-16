@@ -145,9 +145,7 @@ export function ChangeSalaryDialog({
             hint="Say why. Do not write amounts here."
             error={state.errors?.reason}
           >
-            {(control) => (
-              <Textarea {...control} name="reason" rows={3} maxLength={500} />
-            )}
+            {(control) => <Textarea {...control} name="reason" rows={3} maxLength={500} />}
           </Field>
         </>
       )}

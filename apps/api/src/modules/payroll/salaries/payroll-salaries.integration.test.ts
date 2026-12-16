@@ -25,7 +25,6 @@ import {
   type RoleKey,
   type SalaryStructureDto,
   type Scope,
-  type WorkflowSpec,
 } from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
@@ -177,14 +176,12 @@ async function httpErrorOf(promise: Promise<unknown>): Promise<HttpException> {
   throw new Error('expected the call to fail');
 }
 
-let userSeq = 0;
 async function makeUser(
   tenant: { tenantId: string; idpOrgId: string },
   scope: TxScope,
   role: RoleKey,
   grants: Map<Permission, Scope> = grantsOf(role),
 ): Promise<User> {
-  userSeq += 1;
   const { userId } = await createStaffUser(appPool, {
     tenantId: tenant.tenantId,
     organizationId: scope.organizationId,
@@ -236,7 +233,7 @@ async function publishSalaryWorkflow(user: User): Promise<void> {
   await admin.createWorkflow({
     key: DOCUMENT_TYPE,
     name: 'Salary change',
-    spec: EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC as WorkflowSpec,
+    spec: EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC,
   });
   await publisher.publish(DOCUMENT_TYPE, 1, SKIP_LIVE_PUBLISHER_CHECK);
 }
@@ -399,23 +396,18 @@ beforeAll(async () => {
   lockedCheck = new PayrollLockedCheck();
   employeesService = new EmployeesService(
     db,
-    caller as never,
+    caller,
     audit,
-    new StructureReadService(db, caller as never, new ReportingLineService()),
+    new StructureReadService(db, caller, new ReportingLineService()),
   );
-  const notify = new NotifyService(
-    db,
-    {} as never,
-    directory as never,
-    { add: vi.fn() } as never,
-  );
-  approvals = new ApprovalsService(db, audit, notify, directory as never, caller as never, () => now);
-  structuresService = new SalaryStructuresService(db, caller as never, audit, authz as never);
+  const notify = new NotifyService(db, {} as never, directory, { add: vi.fn() } as never);
+  approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now);
+  structuresService = new SalaryStructuresService(db, caller, audit, authz);
   salariesService = new EmployeeSalariesService(
     db,
-    caller as never,
+    caller,
     audit,
-    authz as never,
+    authz,
     approvals,
     employeesService,
     lockedCheck,
@@ -460,9 +452,11 @@ beforeEach(() => {
 });
 
 function fakeLockedRun(lastDay: string): void {
-  (lockedCheck as unknown as { register: (c: (t: unknown, s: unknown, from: string) => Promise<boolean>) => void }).register(
-    (_t, _s, fromDate) => Promise.resolve(fromDate <= lastDay),
-  );
+  (
+    lockedCheck as unknown as {
+      register: (c: (t: unknown, s: unknown, from: string) => Promise<boolean>) => void;
+    }
+  ).register((_t, _s, fromDate) => Promise.resolve(fromDate <= lastDay));
 }
 
 // ------------------------------------------------------------------------------------------------ access
@@ -544,7 +538,10 @@ describe('structures', () => {
     const res = await request(baseUrl)
       .post('/v1/payroll/structures')
       .set('Idempotency-Key', randomUUID())
-      .send({ name: 'Staff A', components: [{ componentId: componentsA.basic, defaultAmount: '20000.00' }] });
+      .send({
+        name: 'Staff A',
+        components: [{ componentId: componentsA.basic, defaultAmount: '20000.00' }],
+      });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const created = structureOf(res.body);
     expect(created).toMatchObject({ name: 'Staff A', status: 'active', version: 1 });

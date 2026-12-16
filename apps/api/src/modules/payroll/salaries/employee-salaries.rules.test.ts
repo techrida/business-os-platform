@@ -18,35 +18,36 @@ const structure = [BASIC, ALLOWANCE];
 
 describe('salary rules (F29)', () => {
   it('R1 salary amounts: duplicate, retired, outside the structure, negative', () => {
-    const cases: [string, { componentId: string; amount: string }[], string, string | undefined][] = [
+    const cases: [string, { componentId: string; amount: string }[], string, string | undefined][] =
       [
-        'duplicate',
         [
-          { componentId: BASIC, amount: '1.00' },
-          { componentId: BASIC, amount: '2.00' },
+          'duplicate',
+          [
+            { componentId: BASIC, amount: '1.00' },
+            { componentId: BASIC, amount: '2.00' },
+          ],
+          'A component appears twice',
+          BASIC,
         ],
-        'A component appears twice',
-        BASIC,
-      ],
-      [
-        'retired',
-        [{ componentId: OLD, amount: '1.00' }],
-        'This payroll component is not in use',
-        OLD,
-      ],
-      [
-        'outside the structure',
-        [{ componentId: OUTSIDE, amount: '1.00' }],
-        'This component is not part of the chosen salary structure',
-        OUTSIDE,
-      ],
-      [
-        'negative',
-        [{ componentId: BASIC, amount: '-0.01' }],
-        'An amount cannot be below zero',
-        BASIC,
-      ],
-    ];
+        [
+          'retired',
+          [{ componentId: OLD, amount: '1.00' }],
+          'This payroll component is not in use',
+          OLD,
+        ],
+        [
+          'outside the structure',
+          [{ componentId: OUTSIDE, amount: '1.00' }],
+          'This component is not part of the chosen salary structure',
+          OUTSIDE,
+        ],
+        [
+          'negative',
+          [{ componentId: BASIC, amount: '-0.01' }],
+          'An amount cannot be below zero',
+          BASIC,
+        ],
+      ];
     for (const [label, amounts, message, componentId] of cases) {
       expect(salaryAmountsIssue(amounts, structure, active), label).toEqual({
         message,
@@ -73,12 +74,7 @@ describe('salary rules (F29)', () => {
         'A component appears twice',
         BASIC,
       ],
-      [
-        'retired',
-        [{ componentId: OLD }],
-        'This payroll component is not in use',
-        OLD,
-      ],
+      ['retired', [{ componentId: OLD }], 'This payroll component is not in use', OLD],
       [
         'negative default',
         [{ componentId: BASIC, defaultAmount: '-1.00' }],
@@ -91,10 +87,7 @@ describe('salary rules (F29)', () => {
     }
     expect(
       structureComponentIssue(
-        [
-          { componentId: BASIC, defaultAmount: '20000.00' },
-          { componentId: ALLOWANCE },
-        ],
+        [{ componentId: BASIC, defaultAmount: '20000.00' }, { componentId: ALLOWANCE }],
         active,
       ),
     ).toBeNull();

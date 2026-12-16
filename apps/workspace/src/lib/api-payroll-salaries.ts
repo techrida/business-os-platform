@@ -31,7 +31,12 @@ export function createSalaryStructure(
   body: SaveSalaryStructureBody,
   idempotencyKey: string,
 ): Promise<SalaryStructureDto> {
-  return call(session, structures, SalaryStructureDtoSchema, jsonInit('POST', body, idempotencyKey));
+  return call(
+    session,
+    structures,
+    SalaryStructureDtoSchema,
+    jsonInit('POST', body, idempotencyKey),
+  );
 }
 
 export function updateSalaryStructure(
@@ -68,11 +73,7 @@ export function getEmployeeSalary(
   session: Session,
   employeeId: string,
 ): Promise<EmployeeSalaryHistoryDto> {
-  return call(
-    session,
-    `${employees}/${seg(employeeId)}/salary`,
-    EmployeeSalaryHistoryDtoSchema,
-  );
+  return call(session, `${employees}/${seg(employeeId)}/salary`, EmployeeSalaryHistoryDtoSchema);
 }
 
 export function changeEmployeeSalary(

@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type {
-  EmployeeSalaryHistoryDto,
-  SalaryStructureDto,
-} from '@bos/contracts';
+import type { EmployeeSalaryHistoryDto, SalaryStructureDto } from '@bos/contracts';
 import { notFound } from 'next/navigation';
 
 import { isGuid } from '@/components/p2/customers/format';
@@ -12,10 +9,7 @@ import { HubLayout } from '@/components/ui/hub-layout';
 import { RecordApprovalPanel } from '@/components/ui/record-approval-panel';
 import { ApiError } from '@/lib/api';
 import { listPayrollComponents } from '@/lib/api-payroll';
-import {
-  getEmployeeSalary,
-  listSalaryStructures,
-} from '@/lib/api-payroll-salaries';
+import { getEmployeeSalary, listSalaryStructures } from '@/lib/api-payroll-salaries';
 import { requireStaffSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
 import { loadRecordApproval } from '@/lib/record-approval.server';
@@ -27,11 +21,7 @@ import { SalaryHistory } from './_components/salary-history';
 
 export const dynamic = 'force-dynamic';
 
-export default async function EmployeeSalaryPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function EmployeeSalaryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isGuid(id)) notFound();
   const session = await requireStaffSession(`/payroll/employees/${id}`);

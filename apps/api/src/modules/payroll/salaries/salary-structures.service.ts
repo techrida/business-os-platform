@@ -157,9 +157,7 @@ export class SalaryStructuresService {
       .select({ id: payrollComponents.id, status: payrollComponents.status })
       .from(payrollComponents)
       .where(scoped(scope).where(payrollComponents, inArray(payrollComponents.id, ids)));
-    const activeIds = new Set(
-      rows.filter((row) => row.status === 'active').map((row) => row.id),
-    );
+    const activeIds = new Set(rows.filter((row) => row.status === 'active').map((row) => row.id));
     const issue = structureComponentIssue(components, activeIds);
     if (issue !== null) {
       throw new PayrollError(
@@ -180,10 +178,7 @@ export class SalaryStructuresService {
     const where =
       excludeId === null
         ? scoped(scope).where(t, sql`lower(${t.name}) = lower(${name})`)
-        : scoped(scope).where(
-            t,
-            and(sql`lower(${t.name}) = lower(${name})`, ne(t.id, excludeId)),
-          );
+        : scoped(scope).where(t, and(sql`lower(${t.name}) = lower(${name})`, ne(t.id, excludeId)));
     const [taken] = await tx.select({ id: t.id }).from(t).where(where).limit(1);
     if (taken !== undefined) throw nameTaken(name);
   }

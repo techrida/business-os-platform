@@ -43,7 +43,9 @@ test('a salary change waits for Finance and the Founder', async ({ browser, base
 
     await test.step('the Founder creates a salary structure', async () => {
       await page.goto('/payroll/structures');
-      await expect(page.getByRole('heading', { level: 1, name: 'Salary structures' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Salary structures' }),
+      ).toBeVisible();
       await page.getByRole('button', { name: 'New structure', exact: true }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
@@ -69,7 +71,9 @@ test('a salary change waits for Finance and the Founder', async ({ browser, base
         .getByRole('table', { name: 'Salaries' })
         .locator('tbody a[href^="/payroll/employees/"]');
       await expect(links.first()).toBeVisible();
-      const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute('href') ?? ''));
+      const hrefs = await links.evaluateAll((els) =>
+        els.map((el) => el.getAttribute('href') ?? ''),
+      );
       let opened = false;
       for (const href of hrefs) {
         await page.goto(href);
@@ -111,7 +115,9 @@ test('a salary change waits for Finance and the Founder', async ({ browser, base
   try {
     const { page } = sales;
     await page.goto('/payroll/employees');
-    await expect(page.getByText('Your roles do not include salaries.', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Your roles do not include salaries.', { exact: true }),
+    ).toBeVisible();
   } finally {
     await sales.context.close();
   }

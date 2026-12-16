@@ -24,7 +24,20 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, gt, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService } from '../../../platform/authz/authz.service';
@@ -174,9 +187,7 @@ export class EmployeeSalariesService {
         const current =
           rows.find((row) => row.status === 'active' && row.effectiveTo === null) ?? null;
         const pending = rows.find((row) => row.status === 'pending_approval') ?? null;
-        const history = rows.filter(
-          (row) => row.id !== current?.id && row.id !== pending?.id,
-        );
+        const history = rows.filter((row) => row.id !== current?.id && row.id !== pending?.id);
         return { employeeId, employeeName: ref.displayName, current, pending, history };
       },
       READ_ONLY,
@@ -207,8 +218,7 @@ export class EmployeeSalariesService {
       if (error instanceof NoEligibleApprover) {
         throw new UnprocessableEntityException({
           code: 'NO_ELIGIBLE_APPROVER',
-          message:
-            'This salary change cannot be sent for approval: nobody else may approve it',
+          message: 'This salary change cannot be sent for approval: nobody else may approve it',
         });
       }
       throw error;
@@ -243,10 +253,7 @@ export class EmployeeSalariesService {
       .select({ id: t.id })
       .from(t)
       .where(
-        scoped(scope).where(
-          t,
-          and(eq(t.employeeId, employeeId), eq(t.status, 'pending_approval')),
-        ),
+        scoped(scope).where(t, and(eq(t.employeeId, employeeId), eq(t.status, 'pending_approval'))),
       )
       .limit(1);
     if (waiting !== undefined) {
@@ -265,10 +272,7 @@ export class EmployeeSalariesService {
       throw new NotFoundException({ code: 'not_found', message: 'Salary structure not found' });
     }
     if (structure.status === 'retired') {
-      throw new PayrollError(
-        'salary_amounts_invalid',
-        'Choose a salary structure that is in use',
-      );
+      throw new PayrollError('salary_amounts_invalid', 'Choose a salary structure that is in use');
     }
 
     const componentIds = [...new Set(body.amounts.map((line) => line.componentId))];
@@ -278,10 +282,7 @@ export class EmployeeSalariesService {
       .where(
         scoped(scope).where(
           payrollComponents,
-          and(
-            eq(payrollComponents.status, 'active'),
-            inArray(payrollComponents.id, componentIds),
-          ),
+          and(eq(payrollComponents.status, 'active'), inArray(payrollComponents.id, componentIds)),
         ),
       );
     const activeIds = new Set(activeRows.map((row) => row.id));
@@ -304,18 +305,11 @@ export class EmployeeSalariesService {
       .where(
         scoped(scope).where(
           t,
-          and(
-            eq(t.employeeId, employeeId),
-            eq(t.status, 'active'),
-            isNull(t.effectiveTo),
-          ),
+          and(eq(t.employeeId, employeeId), eq(t.status, 'active'), isNull(t.effectiveTo)),
         ),
       )
       .limit(1);
-    if (
-      current !== undefined &&
-      body.effectiveFrom <= current.effectiveFrom
-    ) {
+    if (current !== undefined && body.effectiveFrom <= current.effectiveFrom) {
       throw new BadRequestException({
         code: 'bad_request',
         message: `The new salary must start after ${current.effectiveFrom}`,
@@ -411,11 +405,7 @@ export class EmployeeSalariesService {
         .where(
           scoped(scope).where(
             t,
-            and(
-              eq(t.employeeId, row.employeeId),
-              eq(t.status, 'active'),
-              isNull(t.effectiveTo),
-            ),
+            and(eq(t.employeeId, row.employeeId), eq(t.status, 'active'), isNull(t.effectiveTo)),
           ),
         )
         .for('update');
@@ -439,12 +429,7 @@ export class EmployeeSalariesService {
       await tx
         .update(t)
         .set({ status: 'active', version: row.version + 1, updatedAt: now })
-        .where(
-          scoped(scope).where(
-            t,
-            and(eq(t.id, row.id), eq(t.status, 'pending_approval')),
-          ),
-        );
+        .where(scoped(scope).where(t, and(eq(t.id, row.id), eq(t.status, 'pending_approval'))));
       await this.audit.record(tx, {
         action: 'payroll.salary.changed',
         entityType: 'employee_salaries',
@@ -457,12 +442,7 @@ export class EmployeeSalariesService {
       await tx
         .update(t)
         .set({ status: 'rejected', version: row.version + 1, updatedAt: now })
-        .where(
-          scoped(scope).where(
-            t,
-            and(eq(t.id, row.id), eq(t.status, 'pending_approval')),
-          ),
-        );
+        .where(scoped(scope).where(t, and(eq(t.id, row.id), eq(t.status, 'pending_approval'))));
       await this.audit.record(tx, {
         action: 'payroll.salary.change_rejected',
         entityType: 'employee_salaries',
@@ -507,14 +487,8 @@ export class EmployeeSalariesService {
     };
   }
 
-  private async dto(
-    tx: DbTransaction,
-    scope: TxScope,
-    id: string,
-  ): Promise<EmployeeSalaryDto> {
-    const [row] = await this.salarySelect(tx, scope)
-      .where(scoped(scope).where(employeeSalaries, eq(employeeSalaries.id, id)))
-      .limit(1);
+  private async dto(tx: DbTransaction, scope: TxScope, id: string): Promise<EmployeeSalaryDto> {
+    const [row] = await this.salarySelect(tx, scope, eq(employeeSalaries.id, id)).limit(1);
     if (row === undefined) {
       throw new NotFoundException({ code: 'not_found', message: 'Salary not found' });
     }
@@ -526,15 +500,15 @@ export class EmployeeSalariesService {
     scope: TxScope,
     employeeId: string,
   ): Promise<EmployeeSalaryDto[]> {
-    const rows = await this.salarySelect(tx, scope)
-      .where(
-        scoped(scope).where(employeeSalaries, eq(employeeSalaries.employeeId, employeeId)),
-      )
-      .orderBy(desc(employeeSalaries.effectiveFrom), desc(employeeSalaries.createdAt));
+    const rows = await this.salarySelect(
+      tx,
+      scope,
+      eq(employeeSalaries.employeeId, employeeId),
+    ).orderBy(desc(employeeSalaries.effectiveFrom), desc(employeeSalaries.createdAt));
     return rows.map((row) => this.toDto(row));
   }
 
-  private salarySelect(tx: DbTransaction, _scope: TxScope) {
+  private salarySelect(tx: DbTransaction, scope: TxScope, condition: SQL) {
     return tx
       .select({
         salary: employeeSalaries,
@@ -556,7 +530,8 @@ export class EmployeeSalariesService {
           eq(users.tenantId, employeeSalaries.tenantId),
           eq(users.id, employeeSalaries.requestedBy),
         ),
-      );
+      )
+      .where(scoped(scope).where(employeeSalaries, condition));
   }
 
   private toDto(row: {

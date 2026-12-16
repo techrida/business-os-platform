@@ -1,4 +1,4 @@
-import { DEFAULT_ROWS, pageWindow, ROWS_OPTIONS } from '@bos/contracts';
+import { DEFAULT_ROWS, pageWindow } from '@bos/contracts';
 import type { Metadata } from 'next';
 
 import { Alert } from '@/components/ui/alert';
@@ -59,12 +59,7 @@ export default async function SalariesPage({
     ...(params.page === undefined ? {} : { page: params.page }),
   };
   return (
-    <HubLayout
-      entryId="people.payroll"
-      title="Salaries"
-      activeHref="/payroll/components"
-      can={can}
-    >
+    <HubLayout entryId="people.payroll" title="Salaries" activeHref="/payroll/components" can={can}>
       <SetupTabs active="employees" can={can} />
       {!canRead ? (
         <Alert tone="info" role="alert" title="Your roles do not include salaries." />

@@ -217,7 +217,10 @@ describe('migration 0626 against the seed', () => {
 });
 
 const SQL_0596 = readFileSync(
-  new URL('../../../packages/db/migrations/0596_employee_salary_change_workflow.sql', import.meta.url),
+  new URL(
+    '../../../packages/db/migrations/0596_employee_salary_change_workflow.sql',
+    import.meta.url,
+  ),
   'utf8',
 );
 

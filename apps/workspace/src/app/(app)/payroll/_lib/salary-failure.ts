@@ -122,9 +122,7 @@ export function salaryFailure(err: unknown, op: SalaryOp): SalaryFailure {
       return {
         ...base,
         message:
-          message !== undefined && message !== ''
-            ? message
-            : 'The salary amounts are not valid',
+          message !== undefined && message !== '' ? message : 'The salary amounts are not valid',
         definite,
       };
     }
