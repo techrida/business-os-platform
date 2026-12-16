@@ -49,6 +49,7 @@ export function deliveryCan(
   mayPrepare: boolean,
   mayDispatch = false,
   mayAcknowledge = false,
+  mayReturn = false,
 ): DeliveryOrderView['can'] {
   const draft = mayPrepare && status === 'draft';
   return {
@@ -58,6 +59,6 @@ export function deliveryCan(
     cancel: mayPrepare && (status === 'draft' || status === 'reserved'),
     dispatch: mayDispatch && status === 'reserved',
     acknowledge: mayAcknowledge && status === 'dispatched',
-    openReturn: false,
+    openReturn: mayReturn && (status === 'dispatched' || status === 'delivered'),
   };
 }
