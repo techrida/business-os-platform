@@ -78,7 +78,7 @@ export function ReviewPartForm(props: ReviewPartFormProps): React.JSX.Element {
   for (let value = scale.min; value <= scale.max; value += 1) values.push(value);
 
   return (
-    <form action={formAction}>
+    <form noValidate action={formAction}>
       <input type="hidden" name="reviewId" value={props.reviewId} />
       <input type="hidden" name="kind" value={props.kind} />
       <input type="hidden" name="expectedVersion" value={props.part?.version ?? ''} />

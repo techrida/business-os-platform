@@ -45,7 +45,7 @@ export function InvitePmDialog(props: InvitePmDialogProps): React.JSX.Element | 
         </>
       }
     >
-      <form id="invite-pm-form" action={formAction}>
+      <form id="invite-pm-form" noValidate action={formAction}>
         <input type="hidden" name="reviewId" value={props.reviewId} />
         <Field label="Project" error={state.errors.projectId}>
           {(control) => (

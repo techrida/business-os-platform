@@ -138,7 +138,7 @@ export function GoalsEditor(props: GoalsEditorProps): React.JSX.Element {
   };
 
   return (
-    <form action={formAction}>
+    <form noValidate action={formAction}>
       <input type="hidden" name="reviewId" value={props.reviewId} />
       <input type="hidden" name="expectedVersion" value={String(props.reviewVersion)} />
       <input type="hidden" name="goals" value={JSON.stringify(rows.map(inputOf))} />
