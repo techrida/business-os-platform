@@ -103,6 +103,11 @@ export default async function BooksPage() {
   return hub(
     <>
       <BooksState books={books} canManage={canManage} keySeed={randomUUID()} />
+      {can('gl.journal.prepare') ? (
+        <p>
+          <Link href="/accounting/opening">Opening balances</Link>
+        </p>
+      ) : null}
       {books.openExceptions > 0 ? (
         <p>
           <Link href="/accounting/exceptions">Posting exceptions ({books.openExceptions})</Link>

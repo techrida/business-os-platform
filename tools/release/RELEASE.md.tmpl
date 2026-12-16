@@ -343,6 +343,19 @@ Same-host rebuild only. Use stopped services, empty recovery volumes for the dat
    $DC --profile core --profile app --profile files up -d --wait --no-deps --force-recreate api worker workspace portal
    ```
 
+## Tokens that expire
+
+Two ZITADEL tokens last a year and are not renewed by an upgrade. Check them once a month, and after every install or upgrade:
+
+   ```bash
+   sudo env BOS_ENV_FILE="$BOS_ENV_FILE" scripts/token-expiry.sh
+   ```
+
+It prints the days left for each and never a token. Exit code 1 means one has fewer than 30 days: renew it as below. Put both expiry dates, minus 30 days, in a calendar.
+
+- Provisioner token (`ZITADEL_PROVISIONER_TOKEN_EXPIRES` in `zitadel-api.env`; the api and worker use it to manage users). A bootstrap-prod run issues a new one when fewer than 30 days are left. Do the bootstrap-prod run of "Known gaps" (steps 1 to 6: reactivate `bos-bootstrap-sa` with a short-lived token, run bootstrap-prod, finalize), then recreate `api` and `worker` so they read the new token: `$DC --profile core --profile app up -d --wait --no-deps --force-recreate api worker`.
+- Login client token (`ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION` in `.env`; the sign-in pages use it). ZITADEL sets it only when it creates the instance, so renewing it is done by hand in the ZITADEL console, through the same private route as "Known gaps" step 1: open the login client machine user, add a personal access token with an expiry a year ahead, and write the token into the login's token file in place of the old one (mode 0600, owned by uid 1001). Then set `ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION` in `$BOS_ENV_FILE` to the new expiry, recreate `zitadel-login`, sign in once to check, and delete the old token in the console. This path has not been rehearsed on a production server yet.
+
 ## Upgrade
 
 Not yet run on a real server. Run every step from the new bundle's directory. Keep the old bundle directory: the rollback uses it.

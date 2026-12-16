@@ -105,6 +105,7 @@ async function bill(input: {
   invoiceDate: string;
   kind?: 'bill' | 'vendor_credit_note';
   scope?: TxScope;
+  creditsBillId?: string;
   lines: BillLine[];
 }): Promise<string> {
   const scope = input.scope ?? scopeA;
@@ -122,12 +123,12 @@ async function bill(input: {
       sql`INSERT INTO app.vendor_bills (tenant_id, organization_id, kind, number, vendor_id, vendor_invoice_no,
             invoice_date, fiscal_year, currency, document_id, status, match_status, net_total, vat_total, tds_total,
             payable_total, withholding_code_id, fx_rate, payable_total_npr, entered_by, voided_by, voided_at,
-            void_reason)
+            void_reason, credits_bill_id)
           VALUES (${scope.tenantId}, ${scope.organizationId}, ${kind}, ${`BILL-T-${(billSeq += 1)}`},
             ${input.vendorId}, ${`INV-${randomUUID().slice(0, 8)}`}, ${input.invoiceDate}, '2083/84', 'NPR',
             ${documentId}, ${input.status}, 'not_required', ${money(net)}, ${money(vat)}, ${money(tds)},
             ${payable}, ${firstCode}, '1', ${payable}, ${U.finance}, ${voided ? U.mgmt : null},
-            ${voided ? sql`now()` : null}, ${voided ? 'Entered twice' : null})
+            ${voided ? sql`now()` : null}, ${voided ? 'Entered twice' : null}, ${input.creditsBillId ?? null})
           RETURNING id`,
     ),
   );
@@ -317,7 +318,7 @@ describe('the deducted register', () => {
 
   it('counts a vendor credit note negative', async () => {
     const vendorD = await vendor();
-    await bill({
+    const originalBillId = await bill({
       vendorId: vendorD,
       status: 'approved',
       invoiceDate: '2026-11-20',
@@ -328,6 +329,7 @@ describe('the deducted register', () => {
       status: 'approved',
       invoiceDate: '2026-11-21',
       kind: 'vendor_credit_note',
+      creditsBillId: originalBillId,
       lines: [{ net: '1000.00', tds: '15.00', codeId: TDS_SERVICE }],
     });
     const dto = await service.register('deducted', { from: '2026-11-20', to: '2026-11-21' });

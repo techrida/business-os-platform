@@ -40,13 +40,14 @@ export const COMPOSE_DIR = 'infra/compose';
 export const DEV_COMPOSE = 'infra/compose/compose.dev.yaml';
 // Operator scripts the server runbook runs from the unpacked bundle, relative to infra/. No compose file mounts
 // them, so they are listed here rather than found through the mounts. bos-dc.sh is the compose invocation every
-// RELEASE.md step uses.
+// RELEASE.md step uses. token-expiry.sh is the monthly check of "Tokens that expire".
 export const BUNDLE_SCRIPTS = Object.freeze([
   'scripts/bos-dc.sh',
   'scripts/export-ca.sh',
   'scripts/make-prod-env.sh',
   // Gives the read-only role bos_system its grants; run after migrate (first install) and before deploy (upgrade).
   'postgres/provision-system-role.sh',
+  'scripts/token-expiry.sh',
 ]);
 
 const TAG_RE = /^v\d+\.\d+\.\d+$/;
