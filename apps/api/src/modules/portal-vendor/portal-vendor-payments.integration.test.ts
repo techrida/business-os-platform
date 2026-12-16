@@ -167,7 +167,7 @@ const exec = (q: ReturnType<typeof sql>) =>
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 10 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
 
