@@ -125,6 +125,52 @@ async function insertMatchItem(
   );
 }
 
+async function insertStatementLine(w: World): Promise<string> {
+  const documentId = randomUUID();
+  const statementId = randomUUID();
+  const lineId = randomUUID();
+  await inTx(owner, w.scope, (client) =>
+    client.query(
+      `INSERT INTO app.documents (id, tenant_id, organization_id, owner_type, owner_id, created_by)
+       VALUES ($1, $2, $3, 'bank_statement', $4, $5)`,
+      [documentId, w.scope.tenantId, w.scope.organizationId, w.bankAccountId, w.userId],
+    ),
+  );
+  await inTx(owner, w.scope, (client) =>
+    client.query(
+      `INSERT INTO app.bank_statements
+         (id, tenant_id, organization_id, bank_account_id, from_date, to_date, document_id,
+          file_name, rows, created_by)
+       VALUES ($1, $2, $3, $4, '2026-11-01', '2026-11-05', $5, 'statement.csv', '[]'::jsonb, $6)`,
+      [
+        statementId,
+        w.scope.tenantId,
+        w.scope.organizationId,
+        w.bankAccountId,
+        documentId,
+        w.userId,
+      ],
+    ),
+  );
+  await inTx(owner, w.scope, (client) =>
+    client.query(
+      `INSERT INTO app.bank_statement_lines
+         (id, tenant_id, organization_id, statement_id, bank_account_id, line_no, txn_date,
+          description, debit, credit, dedupe_hash)
+       VALUES ($1, $2, $3, $4, $5, 1, '2026-11-03', 'Deposit', 0.00, 10.00, $6)`,
+      [
+        lineId,
+        w.scope.tenantId,
+        w.scope.organizationId,
+        statementId,
+        w.bankAccountId,
+        randomUUID(),
+      ],
+    ),
+  );
+  return lineId;
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
@@ -188,5 +234,33 @@ describe('bank reconciliation constraints', () => {
       code: '23514',
       constraint: 'bank_match_items_side_check',
     });
+  });
+});
+
+describe('bank reconciliation tenant isolation', () => {
+  it('D4 tenant B sees no reconciliation, group or item of tenant A', async () => {
+    const tenantA = await world();
+    const tenantB = await world();
+    const reconciliationId = await insertReconciliation(tenantA);
+    const groupId = await insertGroup(tenantA, reconciliationId);
+    const statementLineId = await insertStatementLine(tenantA);
+    await insertMatchItem(tenantA, groupId, statementLineId, null);
+
+    const visibleRows = await inTx(app, tenantB.scope, async (client) => {
+      const reconciliations = await client.query(
+        'SELECT id FROM app.bank_reconciliations WHERE tenant_id = $1',
+        [tenantA.scope.tenantId],
+      );
+      const groups = await client.query(
+        'SELECT id FROM app.bank_match_groups WHERE tenant_id = $1',
+        [tenantA.scope.tenantId],
+      );
+      const items = await client.query('SELECT id FROM app.bank_match_items WHERE tenant_id = $1', [
+        tenantA.scope.tenantId,
+      ]);
+      return [reconciliations.rowCount, groups.rowCount, items.rowCount];
+    });
+
+    expect(visibleRows).toEqual([0, 0, 0]);
   });
 });
