@@ -549,4 +549,18 @@ describe('provision-tenant', () => {
     expect(ctx.api.writes).toBe(0);
     expect(ctx.store.writes).toBe(0);
   });
+
+  it('the dev administrator is created with a password, not invited', async () => {
+    const ctx = setup({
+      input: { devAdmin: { username: 'founder2', password: 'x' } },
+    });
+    await provisionTenant(ctx.deps, ctx.input);
+
+    const user = [...ctx.api.users.values()][0];
+    expect(user?.verified).toBe(true);
+    expect(user?.password).toBe('x');
+    expect(ctx.api.invites).toHaveLength(0);
+    const userId = user?.id ?? '';
+    expect(ctx.api.auths.get(userId)?.roleKeys).toEqual([FIRST_ADMIN_ROLE]);
+  });
 });
