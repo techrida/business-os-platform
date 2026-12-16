@@ -5,6 +5,10 @@ import { PORTAL_ROLE_KEYS } from '@bos/contracts';
 import {
   PROVISION_STEPS,
   TENANT_STAFF_ROLES,
+  defaultStatePath,
+  entityCodeFor,
+  staffOrgName,
+  tenantSlug,
   type ProvisionApi,
   type ProvisionStore,
   type ProvisionState,
@@ -276,5 +280,17 @@ describe('provision-tenant', () => {
     for (const role of PORTAL_ROLE_KEYS) {
       expect(TENANT_STAFF_ROLES).not.toContain(role);
     }
+  });
+
+  it('names come from the company name', () => {
+    expect(tenantSlug('Sideline Ventures')).toBe('sideline-ventures');
+    expect(tenantSlug('  ACME & Co. ')).toBe('acme-co');
+    expect(tenantSlug('!!!')).toBe('company');
+    expect(entityCodeFor('Sideline Ventures')).toBe('SV');
+    expect(entityCodeFor('Acme')).toBe('ACM');
+    expect(entityCodeFor('Big Blue Sky Data Labs')).toBe('BBSD');
+    expect(entityCodeFor('X')).toBe('CO');
+    expect(staffOrgName('Acme')).toBe('Acme Staff');
+    expect(defaultStatePath('/r', 'Acme')).toBe('/r/provision-acme.json');
   });
 });
