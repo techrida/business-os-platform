@@ -13,9 +13,7 @@ export function vatReturnCsv(dto: TaxReturnDto): string {
     ['Input VAT', f.inputVatNpr],
     ['Adjustments', adjustments],
     ['Amount payable', f.netPayableNpr],
-    ...(new Dec(f.carryForwardNpr).gt(0)
-      ? [['Credit carried forward', f.carryForwardNpr]]
-      : []),
+    ...(new Dec(f.carryForwardNpr).gt(0) ? [['Credit carried forward', f.carryForwardNpr]] : []),
     ['Paid', dto.paidNpr],
     ['Taxable sales', f.salesTaxableNpr],
     ['Exempt sales', f.salesExemptNpr],

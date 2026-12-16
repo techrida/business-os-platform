@@ -1,7 +1,4 @@
-import {
-  failureWith,
-  type ProcFailure,
-} from '../../../procurement/orders/_lib/failure-core';
+import { failureWith, type ProcFailure } from '../../../procurement/orders/_lib/failure-core';
 
 const CODES: Record<string, string> = {
   TAX_RETURN_EXISTS: 'A return for this month already exists. Reload the page.',
@@ -32,7 +29,8 @@ export function taxReturnFailure(err: unknown): ProcFailure {
       if (message === undefined) return undefined;
       return {
         message,
-        reload: code === 'conflict' || code === 'invalid_transition' || code === 'TAX_RETURN_EXISTS',
+        reload:
+          code === 'conflict' || code === 'invalid_transition' || code === 'TAX_RETURN_EXISTS',
       };
     },
     unprocessable: (code) => (code === undefined ? undefined : CODES[code]),
