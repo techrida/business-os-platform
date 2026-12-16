@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import type { AttendanceDayDto } from '@bos/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { mountForm } from '@/test/form-interactions';
+
+const mocks = vi.hoisted(() => ({
+  listAttendanceDays: vi.fn(),
+  grantScope: vi.fn(),
+}));
+vi.mock('@/lib/api-attendance', () => ({ listAttendanceDays: mocks.listAttendanceDays }));
+vi.mock('@/lib/grants', () => ({ grantScope: mocks.grantScope }));
+
+import { monthChoice } from './attendance-views';
+import { MyAttendanceMonth } from './my-attendance-month';
+
+const E1 = '11111111-1111-4111-8111-111111111111';
+const E2 = '22222222-2222-4222-8222-222222222222';
+const D1 = '33333333-3333-4333-8333-333333333333';
+
+function employee(id = E1, employeeNo = 'E-001', displayName = 'Asha Karki') {
+  return { id, employeeNo, displayName, userId: null };
+}
+
+function dayDto(overrides: Partial<AttendanceDayDto> = {}): AttendanceDayDto {
+  const rowEmployee = overrides.employee ?? employee();
+  return {
+    id: D1,
+    employeeId: rowEmployee.id,
+    workDate: '2026-12-07',
+    dayKind: 'workday',
+    shiftId: null,
+    firstIn: '2026-12-07T03:20:00.000Z',
+    lastOut: '2026-12-07T12:00:00.000Z',
+    workedMinutes: 495,
+    lateMinutes: 0,
+    earlyMinutes: 0,
+    overtimeMinutes: 0,
+    status: 'present',
+    leaveRequestId: null,
+    exceptionCodes: [],
+    calcVersion: 1,
+    computedAt: '2026-12-07T12:00:00.000Z',
+    periodId: null,
+    createdAt: '2026-12-07T12:00:00.000Z',
+    updatedAt: '2026-12-07T12:00:00.000Z',
+    employee: rowEmployee,
+    locked: false,
+    ...overrides,
+  };
+}
+
+describe('attendance view components', () => {
+  describe('G2 my month shows one badge per day', () => {
+    it('links status badges and supports an empty month without navigation', async () => {
+      const month = monthChoice(undefined, '2026-12-07');
+      const view = await mountForm(
+        <MyAttendanceMonth
+          days={[
+            dayDto({ status: 'present' }),
+            dayDto({ id: '44444444-4444-4444-8444-444444444444', workDate: '2026-12-08', status: 'incomplete' }),
+          ]}
+          month={month}
+          from="mine"
+          basePath="/attendance"
+          label="My attendance"
+        />,
+      );
+      const links = [...view.container.querySelectorAll('a')];
+      expect(links.map((link) => link.textContent?.trim())).toContain('Present');
+      expect(links.map((link) => link.textContent?.trim())).toContain('Incomplete');
+      expect(view.container.querySelector(`a[href="/attendance?month=${month.prevKey}"]`)).not.toBeNull();
+      expect(view.container.textContent).toContain('Previous month');
+      await view.unmount();
+
+      const empty = await mountForm(
+        <MyAttendanceMonth
+          days={[]}
+          month={month}
+          from="mine"
+          basePath="/attendance"
+          label="My attendance"
+          noNav
+        />,
+      );
+      expect(empty.container.textContent).toContain('No attendance recorded yet.');
+      expect(empty.container.textContent).not.toContain('Previous month');
+      await empty.unmount();
+    });
+  });
+});
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.clearAllMocks();
+});
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
