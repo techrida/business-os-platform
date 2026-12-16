@@ -703,4 +703,89 @@ describe('vendor returns integration', () => {
     expect(audit.rows).toHaveLength(1);
     expect(audit.rows[0]?.meta.creditDocumentId).toBe(credit);
   });
+
+  it('A10 settles with a replacement receipt of the same order on or after dispatch', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    const draft = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '1' },
+    ]);
+    f.as('procurement');
+    expect(
+      await failure(
+        f.service.settle(
+          draft.id,
+          { expectedVersion: draft.version, replacementReceiptId: received.receiptId },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'invalid_transition' });
+
+    const created = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '1' },
+    ]);
+    const dispatched = await dispatchVendorReturn(created.id, created.version);
+
+    const otherOrder = await f.receiveGoods({
+      cabQuantity: '1',
+      cabUnitPrice: '100.00',
+      phnSerials: [],
+      phnUnitPrice: '5000.00',
+    });
+    f.as('procurement');
+    expect(
+      await failure(
+        f.service.settle(
+          created.id,
+          { expectedVersion: dispatched.version, replacementReceiptId: otherOrder.receiptId },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request' });
+
+    const day = new Date(`${f.today()}T12:00:00Z`);
+    day.setUTCDate(day.getUTCDate() - 1);
+    const yesterday = day.toISOString().slice(0, 10);
+    const older = await f.receiveGoods({
+      purchaseOrderId: received.purchaseOrderId,
+      cabQuantity: '1',
+      cabUnitPrice: '100.00',
+      phnSerials: [],
+      phnUnitPrice: '5000.00',
+      receivedAt: yesterday,
+    });
+    f.as('procurement');
+    expect(
+      await failure(
+        f.service.settle(
+          created.id,
+          { expectedVersion: dispatched.version, replacementReceiptId: older.receiptId },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request' });
+
+    const todayReceipt = await f.receiveGoods({
+      purchaseOrderId: received.purchaseOrderId,
+      cabQuantity: '1',
+      cabUnitPrice: '100.00',
+      phnSerials: [],
+      phnUnitPrice: '5000.00',
+      receivedAt: f.today(),
+    });
+    f.as('procurement');
+    const settled = await f.service.settle(
+      created.id,
+      { expectedVersion: dispatched.version, replacementReceiptId: todayReceipt.receiptId },
+      randomUUID(),
+    );
+    expect(settled).toMatchObject({
+      status: 'settled',
+      replacementReceiptId: todayReceipt.receiptId,
+    });
+  });
 });
