@@ -79,9 +79,7 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
         label: new RegExp(escapeRegExp(warehouseCode)),
       });
       await page.getByRole('combobox', { name: /^Item/ }).fill(itemCode);
-      await page
-        .getByRole('option', { name: new RegExp(`^${escapeRegExp(itemCode)}`) })
-        .click();
+      await page.getByRole('option', { name: new RegExp(`^${escapeRegExp(itemCode)}`) }).click();
       await chooseOption(selectByLabel(page, 'Opening case'), {
         label: 'Not billed yet, in stock',
       });
@@ -136,7 +134,9 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
         .getByRole('region', { name: 'Deliveries' })
         .getByRole('link', { name: 'Create delivery order' })
         .click();
-      await expect(page.getByRole('heading', { level: 1, name: 'New delivery order' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'New delivery order' }),
+      ).toBeVisible();
       await chooseOption(selectByLabel(page, 'Warehouse'), {
         label: new RegExp(escapeRegExp(warehouseCode)),
       });
@@ -168,7 +168,9 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
       const page = sales.page;
       await page.goto(deliveryOrderUrl);
       await page.getByRole('link', { name: 'Return', exact: true }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Return from customer' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Return from customer' }),
+      ).toBeVisible();
       await page.getByRole('spinbutton', { name: 'Quantity' }).fill('1');
       await page.getByLabel('Reason').fill('Damaged box');
       await page.getByRole('button', { name: 'Authorise', exact: true }).click();
