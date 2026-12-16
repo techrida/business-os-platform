@@ -238,7 +238,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll/runs',
     order: 20,
     permission: 'payroll.run.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.payslips',
@@ -353,4 +353,5 @@ export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'asset_depreciation_run', label: 'Depreciation run', chip: 'Assets' },
   { documentType: 'asset_disposal', label: 'Asset disposal', chip: 'Assets' },
   { documentType: 'employee_salary_change', label: 'Salary change', chip: 'Payroll' },
+  { documentType: 'payroll_run', label: 'Payroll run', chip: 'Payroll' },
 ];

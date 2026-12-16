@@ -313,4 +313,24 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
       ],
     },
   ],
+  payroll_run: [
+    {
+      key: 'action',
+      label: 'Action',
+      kind: 'choice',
+      options: [
+        { value: 'lock', label: 'Lock the run' },
+        { value: 'supersede', label: 'Replace a locked run' },
+      ],
+    },
+    {
+      key: 'kind',
+      label: 'Run kind',
+      kind: 'choice',
+      options: [
+        { value: 'regular', label: 'Regular' },
+        { value: 'off_cycle', label: 'Off-cycle' },
+      ],
+    },
+  ],
 };

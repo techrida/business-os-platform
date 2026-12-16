@@ -31,6 +31,11 @@ const ids = (tabs: readonly PeopleHubTab[]) => tabs.map((t) => t.id);
 
 /** The tabs whose pages have shipped; every other tab stays not ready. */
 const SHIPPED_TABS: readonly string[] = [
+  'people.attendance.mine',
+  'people.attendance.team',
+  'people.attendance.all',
+  'people.attendance.admin.register',
+  'people.attendance.admin.exceptions',
   'people.performance.cycles',
   'people.leave.team',
   'people.leave.balances',

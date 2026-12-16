@@ -34,7 +34,11 @@ const TAB_IDS = [
   'finance.my-record.payslips',
 ];
 const SETTINGS_IDS = ['books-defaults', 'posting-rules', 'report-layouts', 'stock-valuation'];
-const READY_TABS = new Set<string>(['finance.payments.employee', 'finance.payroll.setup']);
+const READY_TABS = new Set<string>([
+  'finance.payments.employee',
+  'finance.payroll.setup',
+  'finance.payroll.runs',
+]);
 
 describe('Finance registry rows (F00)', () => {
   it('declares the Finance sidebar entries, tabs and settings sections, showing shipped units', () => {

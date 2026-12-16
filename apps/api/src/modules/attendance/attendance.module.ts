@@ -33,6 +33,8 @@ import { AttendanceCorrectionOwnerPolicy } from './corrections/attendance-correc
 import { AttendancePeriodsController } from './periods/periods.controller';
 import { AttendancePeriodsAdminService } from './periods/periods-admin.service';
 import { PeriodReopenSubject } from './periods/period-reopen.subject';
+import { AttendanceExceptionsController } from './exceptions/attendance-exceptions.controller';
+import { AttendanceExceptionsService } from './exceptions/attendance-exceptions.service';
 
 @Module({
   imports: [
@@ -51,6 +53,7 @@ import { PeriodReopenSubject } from './periods/period-reopen.subject';
     AttendanceImportsController,
     AttendanceCheckinsController,
     AttendanceDaysController,
+    AttendanceExceptionsController,
     AttendanceCorrectionsController,
     AttendancePeriodsController,
   ],
@@ -67,6 +70,7 @@ import { PeriodReopenSubject } from './periods/period-reopen.subject';
     AttendanceCorrectionOwnerPolicy,
     AttendancePeriodsAdminService,
     PeriodReopenSubject,
+    AttendanceExceptionsService,
   ],
   exports: [AttendanceCoreModule, AttendancePeriodsAdminService],
 })

@@ -21,6 +21,7 @@ import {
   GL_RULE_SET_WORKFLOW_SPEC,
   FX_RATE_CORRECTION_WORKFLOW_SPEC,
   FX_REVALUATION_WORKFLOW_SPEC,
+  PAYROLL_RUN_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 const SQL = readFileSync(
@@ -233,6 +234,29 @@ describe('migration 0596 against the seed', () => {
         key: 'employee_salary_change',
         name: 'Salary change',
         spec: EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+const SQL_0651 = readFileSync(
+  new URL('../../../packages/db/migrations/0651_payroll_run_workflow.sql', import.meta.url),
+  'utf8',
+);
+
+describe('migration 0651 against the seed', () => {
+  it('seeds the same payroll_run workflow spec, key and name as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0651);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'payroll_run',
+        name: 'Payroll run',
+        spec: PAYROLL_RUN_WORKFLOW_SPEC,
       },
     ]);
     for (const { key, spec } of workflows) {
