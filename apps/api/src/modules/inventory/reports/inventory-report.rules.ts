@@ -14,13 +14,13 @@ export interface ReportPage {
   offset: number;
 }
 export interface ReportFilter {
-  asOf?: string;
-  from?: string;
-  to?: string;
-  warehouseId?: readonly string[];
-  categoryId?: readonly string[];
-  itemId?: string;
-  withinDays?: number;
+  asOf?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  warehouseId?: readonly string[] | undefined;
+  categoryId?: readonly string[] | undefined;
+  itemId?: string | undefined;
+  withinDays?: number | undefined;
 }
 export interface ReportRead {
   rows: ReportRow[];

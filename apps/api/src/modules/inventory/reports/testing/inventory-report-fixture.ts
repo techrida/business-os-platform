@@ -155,7 +155,7 @@ export async function createInventoryReportFixture(): Promise<InventoryReportFix
     kind: 'vendor',
     code: `IRV${randomUUID().slice(0, 7).toUpperCase()}`,
   });
-  const ids = {
+  const ids: InventoryReportFixture['ids'] = {
     cab: randomUUID(),
     phn: randomUUID(),
     ink: randomUUID(),

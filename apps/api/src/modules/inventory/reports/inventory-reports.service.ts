@@ -41,7 +41,7 @@ export class InventoryReportsService {
 
   async table(
     name: string,
-    query: InventoryReportQuery,
+    query: Partial<InventoryReportQuery>,
   ): Promise<{ table: SupplyReportTable; total: number }> {
     const parsedName = this.parseName(name);
     const { scope, actor, principal } = this.caller.current();

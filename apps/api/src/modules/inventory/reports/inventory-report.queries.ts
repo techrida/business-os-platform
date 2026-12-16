@@ -21,7 +21,6 @@ import {
 } from './inventory-report.rules';
 
 const exportLimit = INVENTORY_EXPORT_MAX_ROWS + 1;
-type SqlRow = Record<string, unknown>;
 
 function str(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value);
@@ -71,9 +70,9 @@ function dateTo(column: ReturnType<typeof sql>, date: string | undefined) {
   return date ? sql`AND ${column} <= ${date}::date` : sql``;
 }
 
-function pagedRows(rows: SqlRow[], page: ReportPage | null): { rows: SqlRow[]; total: number } {
-  const total = int(rows[0]?.total_count);
-  if (!page) return { rows, total };
+function pagedRows<T>(rows: T[], _page: ReportPage | null): { rows: T[]; total: number } {
+  const first = rows[0] as { total_count?: unknown } | undefined;
+  const total = int(first?.total_count);
   return { rows, total };
 }
 
