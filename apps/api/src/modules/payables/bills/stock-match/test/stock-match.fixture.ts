@@ -121,6 +121,14 @@ export interface S27World {
   departmentId: string;
   costCenterId: string;
   startValuation(date: string): Promise<unknown>;
+  activationId(): Promise<string>;
+  activationLines(id: string): Promise<{
+    itemId: string;
+    quantityDelta: string;
+    valueNpr: string;
+    openingCase: string | null;
+    expenseAccountId: string | null;
+  }[]>;
   approveAdjustment(id: string): Promise<void>;
   receive(input: {
     item: string;
@@ -433,6 +441,39 @@ export async function createS27Fixture(): Promise<S27Fixture> {
         expectedVersion: 1,
         startDate: date,
       });
+    };
+    world.activationId = async () => {
+      const rows = await world.rows<{ id: string }>(
+        sql`SELECT id FROM app.stock_adjustments
+             WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
+               AND source = 'activation'`,
+      );
+      if (rows.length !== 1) {
+        throw new Error(`expected one activation adjustment, found ${rows.length}`);
+      }
+      return rows[0]!.id;
+    };
+    world.activationLines = async (id: string) => {
+      const rows = await world.rows<{
+        item_id: string;
+        quantity_delta: string;
+        value_npr: string;
+        opening_case: string | null;
+        expense_account_id: string | null;
+      }>(
+        sql`SELECT item_id, quantity_delta, value_npr, opening_case, expense_account_id
+              FROM app.stock_adjustment_lines
+             WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
+               AND stock_adjustment_id = ${id}
+             ORDER BY line_no`,
+      );
+      return rows.map((row) => ({
+        itemId: row.item_id,
+        quantityDelta: row.quantity_delta,
+        valueNpr: row.value_npr,
+        openingCase: row.opening_case,
+        expenseAccountId: row.expense_account_id,
+      }));
     };
     world.approveAdjustment = async (id: string) => {
       await run(async (tx) => {

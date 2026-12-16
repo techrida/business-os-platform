@@ -1,0 +1,70 @@
+// Integration tests of the stock valuation opening entry (P7 unit S27), against the real database and services.
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import { stockAdjustments } from '@bos/db';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import {
+  createS27Fixture,
+  httpErrorOf,
+  type S27Fixture,
+} from './test/stock-match.fixture';
+
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 240_000 });
+
+let f: S27Fixture;
+
+beforeAll(async () => {
+  f = await createS27Fixture();
+}, 240_000);
+
+afterAll(async () => {
+  if (f) await f.stop();
+});
+
+describe('stock valuation activation', () => {
+  it('A1 case 1: stock billed and expensed in these books credits the expense account', async () => {
+    const w = await f.newWorld();
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '1',
+      unitPrice: '100.00',
+      receivedAt: '2026-10-01',
+    });
+    await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-10-02',
+      lines: [
+        {
+          poLineId: r.poLineId,
+          quantity: '1',
+          unitPrice: '100.00',
+          accountId: w.w.expenseAccountId,
+        },
+      ],
+    });
+    await w.startValuation('2026-11-01');
+    const adjustmentId = await w.activationId();
+    const lines = await w.activationLines(adjustmentId);
+    expect(lines).toEqual([
+      {
+        itemId: w.items.CAB,
+        quantityDelta: '0.0000',
+        valueNpr: '100.00',
+        openingCase: 'billed_expensed',
+        expenseAccountId: w.w.expenseAccountId,
+      },
+    ]);
+    await w.approveAdjustment(adjustmentId);
+    await w.sell(w.items.CAB, '1', '2026-11-05');
+    expect(await w.balances()).toEqual({
+      inventory: '0.00',
+      grni: '0.00',
+      expense: '100.00',
+      equity: '0.00',
+    });
+  });
+});
