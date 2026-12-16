@@ -6,6 +6,7 @@ import {
   goLiveItems,
   goLiveReady,
 } from './go-live.items';
+import type { GoLiveItemKey } from './go-live.items';
 
 const EXPECTED_KEYS = [
   'retention.checkin_photo',
@@ -41,7 +42,7 @@ describe('People go-live checklist rows (H27 G1)', () => {
     expect(empty.map((item) => item.state)).toEqual(GO_LIVE_ITEMS.map((item) => item.otherwise));
     expect(goLiveReady(empty)).toBe(false);
 
-    const passed = new Map(EXPECTED_KEYS.map((key) => [key, true] as const));
+    const passed = new Map<GoLiveItemKey, boolean>(EXPECTED_KEYS.map((key) => [key, true]));
     const allOk = goLiveItems(passed);
     expect(allOk.every((item) => item.state === 'ok')).toBe(true);
     expect(goLiveReady(allOk)).toBe(true);
