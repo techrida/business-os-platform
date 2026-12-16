@@ -33,7 +33,12 @@ export const STOCK_COUNT_STATUSES = [
   'cancelled',
 ] as const;
 export const STOCK_COUNT_SCOPE_KINDS = ['all', 'locations', 'categories'] as const;
-export const STOCK_COUNT_SERIAL_MATCH_STATUSES = ['pending', 'matched', 'missing', 'unexpected'] as const;
+export const STOCK_COUNT_SERIAL_MATCH_STATUSES = [
+  'pending',
+  'matched',
+  'missing',
+  'unexpected',
+] as const;
 
 export type StockCountScopeValue =
   | { kind: 'all' }
@@ -98,7 +103,11 @@ export const stockCounts = appSchema.table(
     foreignKey({
       name: 'stock_counts_adjustment_fk',
       columns: [t.tenantId, t.organizationId, t.adjustmentId],
-      foreignColumns: [stockAdjustments.tenantId, stockAdjustments.organizationId, stockAdjustments.id],
+      foreignColumns: [
+        stockAdjustments.tenantId,
+        stockAdjustments.organizationId,
+        stockAdjustments.id,
+      ],
     }),
     foreignKey({
       name: 'stock_counts_created_by_fk',
@@ -120,7 +129,10 @@ export const stockCounts = appSchema.table(
       columns: [t.tenantId, t.reviewedBy],
       foreignColumns: [users.tenantId, users.id],
     }),
-    check('stock_counts_scope_check', sql`${t.scope} ->> 'kind' in ('all', 'locations', 'categories')`),
+    check(
+      'stock_counts_scope_check',
+      sql`${t.scope} ->> 'kind' in ('all', 'locations', 'categories')`,
+    ),
     check(
       'stock_counts_status_check',
       sql`${t.status} in ('draft', 'counting', 'submitted', 'adjusting', 'closed', 'cancelled')`,
@@ -267,7 +279,11 @@ export const stockCountSerials = appSchema.table(
     foreignKey({
       name: 'stock_count_serials_line_fk',
       columns: [t.tenantId, t.organizationId, t.stockCountLineId],
-      foreignColumns: [stockCountLines.tenantId, stockCountLines.organizationId, stockCountLines.id],
+      foreignColumns: [
+        stockCountLines.tenantId,
+        stockCountLines.organizationId,
+        stockCountLines.id,
+      ],
     }),
     foreignKey({
       name: 'stock_count_serials_serial_fk',

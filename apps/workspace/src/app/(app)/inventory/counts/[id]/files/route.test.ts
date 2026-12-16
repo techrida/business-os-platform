@@ -26,11 +26,21 @@ import { POST } from './route';
 const ID = '11111111-1111-4111-8111-111111111111';
 const DOCUMENT_ID = '22222222-2222-4222-8222-222222222222';
 const session: Session = {
-  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', sub: 's33-user',
-  orgId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', orgKind: 'staff', roles: [],
-  accessToken: 'session-token', accessExp: 0, createdAt: 0, lastSeenAt: 0,
+  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  sub: 's33-user',
+  orgId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  orgKind: 'staff',
+  roles: [],
+  accessToken: 'session-token',
+  accessExp: 0,
+  createdAt: 0,
+  lastSeenAt: 0,
 };
-const created = { documentId: DOCUMENT_ID, versionId: '33333333-3333-4333-8333-333333333333', uploadPath: '/files/content' };
+const created = {
+  documentId: DOCUMENT_ID,
+  versionId: '33333333-3333-4333-8333-333333333333',
+  uploadPath: '/files/content',
+};
 
 beforeEach(() => {
   vi.clearAllMocks();

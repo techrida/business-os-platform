@@ -8,10 +8,7 @@ import { DocumentsService } from '../../../platform/documents/documents.service'
 import { SettingsModule } from '../../../platform/settings/settings.module';
 import { StockAdjustmentsService } from '../adjustments/stock-adjustments.service';
 import { AdjustmentsModule } from '../adjustments/adjustments.module';
-import {
-  drizzleStockCountHeadLoader,
-  StockCountOwnerPolicy,
-} from './stock-count-owner.policy';
+import { drizzleStockCountHeadLoader, StockCountOwnerPolicy } from './stock-count-owner.policy';
 import { StockCountsCaller } from './stock-counts.caller';
 import { StockCountsController } from './stock-counts.controller';
 import { StockCountsService } from './stock-counts.service';
@@ -30,9 +27,7 @@ export class CountsModule implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.documents.registerOwner(
-      new StockCountOwnerPolicy(drizzleStockCountHeadLoader(this.db)),
-    );
+    this.documents.registerOwner(new StockCountOwnerPolicy(drizzleStockCountHeadLoader(this.db)));
     this.adjustments.registerDecidedHandler('count', (tx, scope, adjustment) =>
       this.counts.onAdjustmentDecided(tx, scope, adjustment),
     );

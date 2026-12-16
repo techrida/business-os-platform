@@ -21,7 +21,9 @@ export type StockCountStatus = z.infer<typeof StockCountStatusSchema>;
 
 export const STOCK_COUNT_SCOPE_KINDS = ['all', 'locations', 'categories'] as const;
 
-export const STOCK_COUNT_TRANSITIONS: Readonly<Record<StockCountStatus, readonly StockCountStatus[]>> = {
+export const STOCK_COUNT_TRANSITIONS: Readonly<
+  Record<StockCountStatus, readonly StockCountStatus[]>
+> = {
   draft: ['counting', 'cancelled'],
   counting: ['submitted', 'cancelled'],
   submitted: ['closed', 'adjusting'],
@@ -41,7 +43,9 @@ export const STOCK_COUNT_STATUS_LABEL: Readonly<Record<StockCountStatus, string>
   closed: 'Closed',
   cancelled: 'Cancelled',
 };
-export const STOCK_COUNT_SCOPE_LABEL: Readonly<Record<(typeof STOCK_COUNT_SCOPE_KINDS)[number], string>> = {
+export const STOCK_COUNT_SCOPE_LABEL: Readonly<
+  Record<(typeof STOCK_COUNT_SCOPE_KINDS)[number], string>
+> = {
   all: 'Everything',
   locations: 'Chosen locations',
   categories: 'Chosen categories',

@@ -10,7 +10,14 @@ vi.mock('../actions', () => ({
 }));
 
 const ID = '11111111-1111-4111-8111-111111111111';
-const base = { start: false, enter: false, submit: false, review: false, cancel: false, attach: false };
+const base = {
+  start: false,
+  enter: false,
+  submit: false,
+  review: false,
+  cancel: false,
+  attach: false,
+};
 
 import { CountActions } from './count-actions';
 

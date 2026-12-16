@@ -23,8 +23,12 @@ describe('stock count page helpers', () => {
       locations: 'Chosen locations',
       categories: 'Chosen categories',
     });
-    expect([...Object.keys(STOCK_COUNT_STATUS_LABEL)].sort()).toEqual([...STOCK_COUNT_STATUSES].sort());
-    expect([...Object.keys(STOCK_COUNT_SCOPE_LABEL)].sort()).toEqual([...STOCK_COUNT_SCOPE_KINDS].sort());
+    expect([...Object.keys(STOCK_COUNT_STATUS_LABEL)].sort()).toEqual(
+      [...STOCK_COUNT_STATUSES].sort(),
+    );
+    expect([...Object.keys(STOCK_COUNT_SCOPE_LABEL)].sort()).toEqual(
+      [...STOCK_COUNT_SCOPE_KINDS].sort(),
+    );
   });
 
   it('gives each status its badge tone', () => {

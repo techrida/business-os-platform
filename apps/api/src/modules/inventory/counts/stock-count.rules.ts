@@ -62,9 +62,10 @@ export interface LineVarianceInput {
 }
 
 /** Signed variance of one line: quantity with 4 places, value with 2 places. */
-export function computeLineVariance(
-  input: LineVarianceInput,
-): { quantity: string; valueNpr: string } {
+export function computeLineVariance(input: LineVarianceInput): {
+  quantity: string;
+  valueNpr: string;
+} {
   const quantity = new Dec(input.countedQuantity).minus(input.systemQuantity);
   const value =
     input.tracking === 'serial'
@@ -91,7 +92,9 @@ export function countVariance(
     (sum, line) => ({
       systemQuantity: sum.systemQuantity.plus(line.systemQuantity),
       varianceQuantity: sum.varianceQuantity.plus(line.varianceQuantity),
-      absoluteVarianceQuantity: sum.absoluteVarianceQuantity.plus(new Dec(line.varianceQuantity).abs()),
+      absoluteVarianceQuantity: sum.absoluteVarianceQuantity.plus(
+        new Dec(line.varianceQuantity).abs(),
+      ),
       varianceValueNpr: sum.varianceValueNpr.plus(line.varianceValueNpr),
     }),
     {
