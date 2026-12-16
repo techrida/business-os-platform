@@ -39,7 +39,7 @@ export const NFR = {
 };
 
 /** The `name` tags of the reads db-reads.js measures, one per endpoint. */
-export const DB_READ_NAMES = ['inbox_count', 'quotation_list', 'quotation_detail'];
+export const DB_READ_NAMES = ['inbox_count', 'inbox_list', 'quotation_list', 'quotation_detail'];
 
 /**
  * k6 thresholds. `{kind:auth_overhead}` selects only the GET /v1/me requests (see the note at the top:

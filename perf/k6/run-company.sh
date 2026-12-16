@@ -15,7 +15,7 @@ cleanup() {
 }
 trap 'rc=$?; cleanup || exit 1; exit "$rc"' EXIT
 run_k6() {
-  docker compose run --rm -T --user "$(id -u):$(id -g)" -e K6_PERF_DURATION -e K6_PERF_RATE \
+  docker compose run --rm -T --user "$(id -u):$(id -g)" -e K6_STAFF -e K6_PERF_DURATION -e K6_PERF_RATE \
     -e K6_APPROVE_P95_MS -e K6_PREVIEW_P95_MS -e K6_WRITE_P95_MS \
     -e K6_PROCUREMENT_SEED="${2:-0}" \
     -v "${BOS_PERF_MANIFEST:-$BOS_PERF_STORAGE_ROOT/perf-manifest.json}:/perf-manifest.json:ro" \
@@ -35,7 +35,7 @@ for script in "$@"; do
     docker compose exec -T worker node /tmp/procurement-jobs.cjs "$started" || result=1
   fi
   case "$script" in
-    sales|approvals|money|platform|procurement)
+    normal|sales|approvals|money|platform|procurement)
       docker compose logs --no-log-prefix --since "$started" api | node perf/k6/backend-summary.mjs "$script" || result=1 ;;
   esac
   if [[ "$script" == money ]]; then

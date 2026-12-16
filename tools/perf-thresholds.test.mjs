@@ -48,5 +48,9 @@ test('db-reads.js tags every read with a name thresholds.js judges, and prints p
 test('run-company.sh forwards K6_STAFF and prints the server summary for normal', () => {
   const script = readFileSync(new URL('../perf/k6/run-company.sh', import.meta.url), 'utf8');
   assert.match(script, /-e K6_STAFF\b/, 'run_k6 forwards K6_STAFF to the k6 container');
-  assert.match(script, /^\s*normal\|sales\|approvals\|money\|platform\|procurement\)/m, 'normal gets a server summary');
+  assert.match(
+    script,
+    /^\s*normal\|sales\|approvals\|money\|platform\|procurement\)/m,
+    'normal gets a server summary',
+  );
 });
