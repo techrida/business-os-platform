@@ -24,7 +24,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService } from '../../../platform/authz/authz.service';
@@ -474,13 +474,37 @@ export class EmployeeSalariesService {
   }
 
   /** For F30: the salary in force for one person on one day, or null. Runs in the caller's transaction. */
-  salaryInForce(
-    _tx: DbTransaction,
-    _scope: TxScope,
-    _employeeId: string,
-    _onDay: string,
+  async salaryInForce(
+    tx: DbTransaction,
+    scope: TxScope,
+    employeeId: string,
+    onDay: string,
   ): Promise<EmployeeSalaryInForce | null> {
-    throw new Error('not implemented');
+    const t = employeeSalaries;
+    const [row] = await tx
+      .select()
+      .from(t)
+      .where(
+        scoped(scope).where(
+          t,
+          and(
+            eq(t.employeeId, employeeId),
+            inArray(t.status, ['active', 'superseded']),
+            lte(t.effectiveFrom, onDay),
+            or(isNull(t.effectiveTo), gt(t.effectiveTo, onDay)),
+          ),
+        ),
+      )
+      .orderBy(desc(t.effectiveFrom))
+      .limit(1);
+    if (row === undefined) return null;
+    return {
+      salaryId: row.id,
+      structureId: row.structureId,
+      effectiveFrom: row.effectiveFrom,
+      effectiveTo: row.effectiveTo,
+      amounts: row.amounts,
+    };
   }
 
   private async dto(
