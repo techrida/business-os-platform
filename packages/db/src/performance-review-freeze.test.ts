@@ -261,7 +261,7 @@ describe('performance review finalise guards (0460)', () => {
           AND p.proname = ANY($1::text[])
           AND p.pronargs = 0
         ORDER BY p.proname`,
-      expected.map((row) => row.functionName),
+      [expected.map((row) => row.functionName)],
     );
     expect(functions.rows.map((row) => row.name)).toEqual(
       expected.map((row) => row.functionName),
