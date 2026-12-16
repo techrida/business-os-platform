@@ -1,6 +1,7 @@
 // Integration tests of bills against stock receipts (P7 unit S27), against the real database and real services.
 import 'reflect-metadata';
 
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -58,6 +59,103 @@ describe('stock match integration', () => {
     expect(error.getResponse()).toMatchObject({
       code: 'EXPENSE_ACCOUNT_INVALID',
       message: 'Line 1: choose the expense account this line is booked to.',
+    });
+  });
+
+  it('I2 approval clears the receipt value, revalues stock on hand and posts the variance', async () => {
+    const w = await f.newWorld();
+    await w.startValuation('2026-11-01');
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '10',
+      unitPrice: '100.00',
+      receivedAt: '2026-11-02',
+    });
+    await w.sell(w.items.CAB, '4', '2026-11-03');
+    const billId = await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-11-04',
+      lines: [
+        {
+          poLineId: r.poLineId,
+          quantity: '10',
+          unitPrice: '110.00',
+          accountId: null,
+          taxCodeId: w.w.taxCodeCreditable,
+        },
+      ],
+    });
+    const line = await w.lineOf(billId);
+    expect(line.grniClearedNpr).toBe('1000.00');
+    expect(line.varianceToStockNpr).toBe('60.00');
+    expect(line.varianceToPpvNpr).toBe('40.00');
+
+    const movements = await w.rows<{ movement_type: string; source_type: string; value_npr: string }>(
+      sql`SELECT movement_type, source_type, value_npr FROM app.stock_movements
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND source_type = 'vendor_bill' AND source_id = ${billId} AND movement_type = 'revaluation'`,
+    );
+    expect(movements).toHaveLength(1);
+    expect(movements[0]).toMatchObject({ movement_type: 'revaluation', value_npr: '60.00' });
+
+    const events = await w.rows<{
+      event: string;
+      payload: {
+        components: {
+          key: string;
+          amountNpr: string;
+          link: { ownerType: string; ownerId: string };
+        }[];
+      };
+    }>(
+      sql`SELECT event, payload FROM app.posting_events
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND source_type = 'vendor_bill' AND source_id = ${billId}
+             AND event = 'supply.bill_variance.posted'`,
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]!.payload.components).toMatchObject([
+      {
+        key: 'stock_up',
+        amountNpr: '60.00',
+        link: { ownerType: 'catalog_category', ownerId: w.categoryId },
+      },
+      {
+        key: 'ppv_loss',
+        amountNpr: '40.00',
+        link: { ownerType: 'catalog_category', ownerId: w.categoryId },
+      },
+    ]);
+
+    const audits = await w.rows<{
+      action: string;
+      entity_type: string;
+      entity_id: string;
+      meta: Record<string, string>;
+    }>(
+      sql`SELECT action, entity_type, entity_id, meta FROM audit.audit_events
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND action = 'payables.bill.stock_matched' AND entity_id = ${billId}`,
+    );
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({
+      entity_type: 'vendor_bills',
+      meta: { varianceToStockNpr: '60.00', varianceToPpvNpr: '40.00' },
+    });
+
+    const ids = await w.run((tx) => f.stockMatch.stockBillLineIds(tx, w.scope, billId));
+    expect(ids).toEqual([line.id]);
+
+    const bill = (await w.getBill(billId)) as {
+      lines: { stockMatched: boolean; stockMatch: unknown }[];
+    };
+    expect(bill.lines[0]).toMatchObject({
+      stockMatched: true,
+      stockMatch: {
+        grniClearedNpr: '1000.00',
+        varianceToStockNpr: '60.00',
+        varianceToPpvNpr: '40.00',
+      },
     });
   });
 });
