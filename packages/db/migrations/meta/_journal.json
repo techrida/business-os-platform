@@ -1452,6 +1452,13 @@
       "breakpoints": true
     },
     {
+      "idx": 610,
+      "version": "7",
+      "when": 1783000001610,
+      "tag": "0610_bank_statements",
+      "breakpoints": true
+    },
+    {
       "idx": 620,
       "version": "7",
       "when": 1783000001620,
