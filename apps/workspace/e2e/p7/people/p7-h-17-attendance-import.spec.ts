@@ -3,6 +3,8 @@
 // (which creates the preview once, with no separate Upload click), commits it, reads the error queue, then maps the
 // unknown device user to the seeded employee Anita Break. The serial and the device user id are random, so reruns
 // on a shared stack do not collide; the punches stay in the append-only raw log by design.
+import { randomInt } from 'node:crypto';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import { fillDateField } from '../../helpers/date-fields';
@@ -29,7 +31,7 @@ test('import a device file, commit it and map the unknown device user', async ({
   const app = baseURL ?? 'https://app.localhost';
   const serial = `E2E-${Date.now()}`;
   const deviceName = `E2E device ${serial}`;
-  const uid = `9${String(Math.floor(10000 + Math.random() * 90000))}`;
+  const uid = `9${String(randomInt(10000, 100000))}`;
   const file = Buffer.from(
     [`${uid}\t2026-12-01 09:00:00\t1\t0`, `${uid}\t2026-12-01 18:00:00\t1\t1`, 'garbage'].join(
       '\n',
