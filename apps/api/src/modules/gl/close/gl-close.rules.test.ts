@@ -7,6 +7,7 @@ import {
   isWaivable,
   itemBlocksHardClose,
   sameResult,
+  yearCloseComponents,
 } from './gl-close.rules';
 
 const ok: CloseCheckResult = { ok: true, blockers: 0, detail: 'Fine' };
@@ -117,5 +118,29 @@ describe('labels, waivers and readiness', () => {
     ],
   ])('%s', (_name, run) => {
     run();
+  });
+});
+
+describe('year close components follow the balance side', () => {
+  it('maps negative to income_close, positive to expense_close and skips zero', () => {
+    const rows = [
+      { glAccountId: 'a', netNpr: '-1500.00' },
+      { glAccountId: 'b', netNpr: '200.50' },
+      { glAccountId: 'c', netNpr: '0.00' },
+    ];
+    expect(yearCloseComponents(rows)).toEqual([
+      {
+        key: 'income_close',
+        amount: '1500.00',
+        amountNpr: '1500.00',
+        link: { ownerType: 'gl_account', ownerId: 'a' },
+      },
+      {
+        key: 'expense_close',
+        amount: '200.50',
+        amountNpr: '200.50',
+        link: { ownerType: 'gl_account', ownerId: 'b' },
+      },
+    ]);
   });
 });
