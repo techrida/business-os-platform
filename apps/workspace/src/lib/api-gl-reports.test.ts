@@ -27,7 +27,7 @@ const profitAndLossBody = {
   projectId: '11111111-1111-4111-8111-111111111111',
 };
 const balanceSheetBody = { asOf: '2026-07-31', compareAsOf: '2026-06-30' };
-const dto = {
+const dto: StatementDto = {
   kind: 'profit_and_loss',
   layoutId: '22222222-2222-4222-8222-222222222222',
   isExample: true,
