@@ -1508,6 +1508,13 @@
       "breakpoints": true
     },
     {
+      "idx": 636,
+      "version": "7",
+      "when": 1783000001636,
+      "tag": "0636_bank_reconciliation_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 640,
       "version": "7",
       "when": 1783000001640,
