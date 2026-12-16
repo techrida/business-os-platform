@@ -197,4 +197,141 @@ describe('vendor returns integration', () => {
       ),
     ).toMatchObject({ status: 422, code: 'over_return' });
   });
+
+  it('A3 refuses units not in stock from this receipt line', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    const other = await f.receiveGoods({
+      cabQuantity: '2',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-9'],
+      phnUnitPrice: '5000.00',
+    });
+    const r9 = await f.serialId('R-9');
+    const r1 = await f.serialId('R-1');
+    const draftOrder = await f.createGoodsOrder({
+      cabUnitPrice: '100.00',
+      phnUnitPrice: '5000.00',
+    });
+    f.as('warehouse');
+    const draft = await f.receipts.create(
+      {
+        purchaseOrderId: draftOrder.purchaseOrderId,
+        kind: 'goods',
+        receivedAt: f.today(),
+        warehouseId: f.warehouseId,
+        lines: [
+          { poLineId: draftOrder.cabPoLineId, quantity: '1', locationId: f.mainId },
+        ],
+      },
+      randomUUID(),
+    );
+    f.as('procurement');
+    const body = (lines: {
+      receiptLineId: string;
+      locationId: string;
+      quantity: string;
+      serialIds?: string[];
+    }[]) => ({
+      purchaseOrderId: received.purchaseOrderId,
+      warehouseId: f.warehouseId,
+      reason: 'Wrong colour',
+      lines,
+    });
+    expect(
+      await failure(
+        f.service.create(
+          body([
+            {
+              receiptLineId: received.phnReceiptLineId,
+              locationId: f.mainId,
+              quantity: '1',
+              serialIds: [r9],
+            },
+          ]),
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'serial_not_available' });
+    expect(
+      await failure(
+        f.service.create(
+          body([
+            {
+              receiptLineId: received.phnReceiptLineId,
+              locationId: f.mainId,
+              quantity: '1',
+            },
+          ]),
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, code: 'serials_required' });
+    expect(
+      await failure(
+        f.service.create(
+          body([
+            {
+              receiptLineId: received.cabReceiptLineId,
+              locationId: f.mainId,
+              quantity: '1',
+              serialIds: [r1],
+            },
+          ]),
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request' });
+    expect(
+      await failure(
+        f.service.create(
+          body([
+            {
+              receiptLineId: received.cabReceiptLineId,
+              locationId: f.otherMainId,
+              quantity: '1',
+            },
+          ]),
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request' });
+    expect(
+      await failure(
+        f.service.create(
+          {
+            purchaseOrderId: draftOrder.purchaseOrderId,
+            warehouseId: f.warehouseId,
+            reason: 'Wrong colour',
+            lines: [
+              {
+                receiptLineId: draft.lines[0]!.id,
+                locationId: f.mainId,
+                quantity: '1',
+              },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'invalid_transition' });
+    expect(
+      await failure(
+        f.service.create(
+          body([
+            {
+              receiptLineId: other.cabReceiptLineId,
+              locationId: f.mainId,
+              quantity: '1',
+            },
+          ]),
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request' });
+  });
 });
