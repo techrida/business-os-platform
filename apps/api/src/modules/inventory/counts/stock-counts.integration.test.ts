@@ -501,4 +501,105 @@ describe('stock counts integration', () => {
       ),
     ).toMatchObject({ status: 409, code: 'invalid_transition' });
   });
+
+  it('A9 approving the adjustment closes the count; a count without variance closes at review', async () => {
+    const draft = await f.service.create(f.createBody(), randomUUID());
+    const started = await f.service.start(
+      draft.id,
+      { expectedVersion: draft.version },
+      randomUUID(),
+    );
+    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+    f.as('counter');
+    await f.service.putLines(
+      started.id,
+      {
+        lines: [
+          { lineId: cab.id, countedQuantity: '8' },
+          { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
+        ],
+      },
+      randomUUID(),
+    );
+    const submitted = await f.service.submit(
+      started.id,
+      { expectedVersion: started.version },
+      randomUUID(),
+    );
+    await f.sheet(submitted.id, 'clean');
+    f.as('accountant');
+    const reviewed = await f.service.review(
+      submitted.id,
+      { expectedVersion: submitted.version },
+      randomUUID(),
+    );
+
+    f.as('finance');
+    await f.base.act(reviewed.adjustmentId!, 'approve');
+    f.as('management');
+    await f.base.act(reviewed.adjustmentId!, 'approve');
+    const closed = await f.service.get(submitted.id);
+    expect(closed).toMatchObject({ status: 'closed', adjustmentId: reviewed.adjustmentId });
+    expect(closed.closedAt).not.toBeNull();
+    const closedAudit = await f.base.ownerPool.query<{
+      meta: { adjustmentId?: string; adjustmentStatus?: string };
+    }>(
+      `SELECT meta FROM audit.audit_events
+       WHERE tenant_id = $1 AND entity_id = $2 AND action = 'inventory.count.closed'`,
+      [f.scopeA.tenantId, submitted.id],
+    );
+    expect(closedAudit.rows).toEqual([
+      expect.objectContaining({
+        meta: expect.objectContaining({
+          adjustmentId: reviewed.adjustmentId,
+          adjustmentStatus: 'approved',
+        }),
+      }),
+    ]);
+
+    f.as('accountant');
+    const equalDraft = await f.service.create(f.createBody(), randomUUID());
+    const equalStarted = await f.service.start(
+      equalDraft.id,
+      { expectedVersion: equalDraft.version },
+      randomUUID(),
+    );
+    const equalCab = equalStarted.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    const equalPhn = equalStarted.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+    f.as('counter');
+    await f.service.putLines(
+      equalStarted.id,
+      {
+        lines: [
+          { lineId: equalCab.id, countedQuantity: '10' },
+          { lineId: equalPhn.id, countedQuantity: '3', serialNos: ['P-1', 'P-2', 'P-3'] },
+        ],
+      },
+      randomUUID(),
+    );
+    const equalSubmitted = await f.service.submit(
+      equalStarted.id,
+      { expectedVersion: equalStarted.version },
+      randomUUID(),
+    );
+    f.as('accountant');
+    const equalClosed = await f.service.review(
+      equalSubmitted.id,
+      { expectedVersion: equalSubmitted.version },
+      randomUUID(),
+    );
+    expect(equalClosed).toMatchObject({ status: 'closed', adjustmentId: null });
+    expect(equalClosed.closedAt).not.toBeNull();
+    const noAdjustment = await f.run(
+      async (tx) =>
+        tx.execute<{ n: number }>(sql`
+          SELECT count(*)::int AS n FROM app.stock_adjustments
+          WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+            AND source = 'count' AND source_id = ${equalSubmitted.id}
+        `),
+      f.scopeA,
+    );
+    expect(Number(noAdjustment.rows[0]?.n ?? 0)).toBe(0);
+  });
 });
