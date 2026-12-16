@@ -14,3 +14,9 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+.tick {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}

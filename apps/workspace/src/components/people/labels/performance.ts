@@ -89,6 +89,21 @@ export const GOAL_STATUS_LABELS: Record<PerformanceGoalStatus, string> = {
   dropped: 'Dropped',
 };
 
+export const MODERATION_LABELS = {
+  managerRating: 'Manager rating',
+  finalRating: 'Final rating',
+  moderationNote: 'Moderation note',
+  comment: 'Comment',
+  disagree: 'I disagree with this review',
+  reason: 'Reason',
+  note: 'Note',
+  releasedOn: 'Released on',
+  acknowledgedOn: 'Acknowledged on',
+  disagrees: 'Employee disagrees',
+  finalisedOn: 'Finalised on',
+  fingerprint: 'Content fingerprint (SHA-256)',
+} as const;
+
 /** The choices of a cycle's template version: every published version of an active template, newest first. */
 export function templateVersionOptions(
   templates: readonly PerformanceTemplateDto[],

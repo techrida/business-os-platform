@@ -2,11 +2,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import {
   createPerformanceTemplate,
+  acknowledgeReview,
+  addReviewAddendum,
+  finaliseReview,
   inviteProjectManager,
   listPerformanceReviews,
+  moderateReview,
   movePerformanceCycle,
   publishPerformanceTemplateVersion,
   putCycleParticipants,
+  releaseReview,
   saveReviewPart,
   submitReviewPart,
 } from './api-performance';
@@ -270,4 +275,32 @@ it('F1 calls the review routes with the right method, path and body', async () =
     method: 'POST',
     body: '{"projectId":"p1"}',
   });
+});
+
+it('F2 calls all moderation routes with their bodies', async () => {
+  for (let i = 0; i < 5; i += 1) fetchMock.mockResolvedValueOnce(json(reviewDto));
+  await moderateReview(session, REVIEW, {
+    expectedVersion: 1,
+    finalRating: 3.5,
+    moderationNote: 'Calibrated',
+  });
+  await releaseReview(session, REVIEW, { expectedVersion: 2 });
+  await acknowledgeReview(session, REVIEW, { expectedVersion: 3, comment: null, disagrees: true });
+  await finaliseReview(session, REVIEW, { expectedVersion: 4, reason: 'Employee on leave' });
+  await addReviewAddendum(session, REVIEW, { answers: {}, note: 'Correction' });
+  const routes = ['moderate', 'release', 'acknowledge', 'finalise', 'addendum'];
+  const bodies = [
+    { expectedVersion: 1, finalRating: 3.5, moderationNote: 'Calibrated' },
+    { expectedVersion: 2 },
+    { expectedVersion: 3, comment: null, disagrees: true },
+    { expectedVersion: 4, reason: 'Employee on leave' },
+    { answers: {}, note: 'Correction' },
+  ];
+  for (let i = 0; i < routes.length; i += 1) {
+    expect(call(i)).toEqual({
+      path: `/v1/performance/reviews/${REVIEW}/${routes[i]}`,
+      method: 'POST',
+      body: JSON.stringify(bodies[i]),
+    });
+  }
 });

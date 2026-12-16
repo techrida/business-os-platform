@@ -16,10 +16,16 @@ const api = vi.hoisted(() => ({
   submitReviewPart: vi.fn(),
   putReviewGoals: vi.fn(),
   inviteProjectManager: vi.fn(),
+  moderateReview: vi.fn(),
+  releaseReview: vi.fn(),
+  acknowledgeReview: vi.fn(),
+  finaliseReview: vi.fn(),
+  addReviewAddendum: vi.fn(),
 }));
 vi.mock('@/lib/api-performance', () => api);
 
-const { reviewPartAction, saveGoalsAction } = await import('./actions');
+const { reviewPartAction, saveGoalsAction, moderateAction, finaliseAction, acknowledgeAction } =
+  await import('./actions');
 const { initialReviewFormState } = await import('./_lib/state');
 
 const REVIEW = '00000000-0000-4000-8000-0000000000d1';
@@ -207,5 +213,65 @@ describe('review actions', () => {
     });
     expect(state).toEqual({ errors: {}, saved: 'Goals saved.', count: 1 });
     expect(cache.revalidatePath).toHaveBeenCalledWith(`/performance/reviews/${REVIEW}`);
+  });
+
+  it('PA3 moderates with an optional rating and requires a finalise reason only when the API asks', async () => {
+    api.moderateReview.mockResolvedValue(review);
+    const kept = await moderateAction(
+      initialReviewFormState,
+      form({
+        reviewId: REVIEW,
+        expectedVersion: '1',
+        finalRating: '',
+        moderationNote: ' Calibrated ',
+      }),
+    );
+    expect(api.moderateReview).toHaveBeenCalledWith(session, REVIEW, {
+      expectedVersion: 1,
+      finalRating: null,
+      moderationNote: 'Calibrated',
+    });
+    expect(kept.saved).toBe('Moderated.');
+
+    api.moderateReview.mockClear();
+    await moderateAction(
+      initialReviewFormState,
+      form({
+        reviewId: REVIEW,
+        expectedVersion: '1',
+        finalRating: '3.5',
+        moderationNote: 'Calibrated',
+      }),
+    );
+    expect(api.moderateReview).toHaveBeenCalledWith(session, REVIEW, {
+      expectedVersion: 1,
+      finalRating: 3.5,
+      moderationNote: 'Calibrated',
+    });
+
+    api.finaliseReview.mockRejectedValue(
+      conflict('finalise_reason_required', 'A reason is required before acknowledgement.'),
+    );
+    const refused = await finaliseAction(
+      initialReviewFormState,
+      form({ reviewId: REVIEW, expectedVersion: '1' }),
+    );
+    expect(refused.error).toBe(
+      'Give a reason to finalise a review the employee has not acknowledged.',
+    );
+  });
+
+  it('PA4 acknowledgement trims empty comments to null and sends the disagree tick', async () => {
+    api.acknowledgeReview.mockResolvedValue(review);
+    const state = await acknowledgeAction(
+      initialReviewFormState,
+      form({ reviewId: REVIEW, expectedVersion: '1', comment: '  ', disagrees: 'yes' }),
+    );
+    expect(api.acknowledgeReview).toHaveBeenCalledWith(session, REVIEW, {
+      expectedVersion: 1,
+      comment: null,
+      disagrees: true,
+    });
+    expect(state.saved).toBe('Acknowledged.');
   });
 });

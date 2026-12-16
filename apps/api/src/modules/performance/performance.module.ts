@@ -21,6 +21,8 @@ import { PerformanceReviewsController } from './reviews/reviews.controller';
 import { PerformanceReviewsService } from './reviews/reviews.service';
 import { PerformanceTemplatesController } from './templates.controller';
 import { PerformanceTemplatesService } from './templates.service';
+import { PerformanceModerationController } from './moderation/moderation.controller';
+import { PerformanceModerationService } from './moderation/moderation.service';
 
 @Module({
   imports: [
@@ -35,6 +37,7 @@ import { PerformanceTemplatesService } from './templates.service';
     PerformanceTemplatesController,
     PerformanceCyclesController,
     PerformanceReviewsController,
+    PerformanceModerationController,
   ],
   providers: [
     PerformanceCaller,
@@ -45,6 +48,7 @@ import { PerformanceTemplatesService } from './templates.service';
     PerformanceGoalsService,
     PerformanceReviewOwnerPolicy,
     PerformanceTileProvider,
+    PerformanceModerationService,
   ],
   exports: [PerformanceCyclesService, PerformanceReviewsService],
 })
