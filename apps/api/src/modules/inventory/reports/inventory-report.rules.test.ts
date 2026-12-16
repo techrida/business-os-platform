@@ -5,6 +5,7 @@ import { INVENTORY_REPORT_NAMES } from '@bos/contracts';
 import {
   INVENTORY_GROUP,
   INVENTORY_REPORTS,
+  allocateValue,
   onlyVisible,
   reportMeta,
   visibleColumns,
@@ -81,5 +82,21 @@ describe('inventory report rules (P7 S37)', () => {
     expect(rows[0]).toMatchObject({ item: 'CAB', itemHref: '/inventory/items/cab' });
     expect(rows[0]).not.toHaveProperty('valueNpr');
     expect(rows[0]).not.toHaveProperty('leaked');
+  });
+
+  it.each([
+    { value: '1320.00', quantities: ['7', '5'], expected: ['770.00', '550.00'] },
+    {
+      value: '100.00',
+      quantities: ['1', '1', '1'],
+      expected: ['33.33', '33.33', '33.34'],
+    },
+    { value: '0.00', quantities: ['0'], expected: ['0.00'] },
+  ])('allocates an item value over warehouses so the parts sum ($value)', ({
+    value,
+    quantities,
+    expected,
+  }) => {
+    expect(allocateValue(value, quantities)).toEqual(expected);
   });
 });
