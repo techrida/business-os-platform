@@ -18,6 +18,7 @@ import {
   createStaffUser,
   createTenantWithEntity,
   documents,
+  employees,
   fiscalPeriods,
   fiscalYears,
   glAccountLinks,
@@ -25,9 +26,14 @@ import {
   glBooks,
   journalLines,
   journals,
+  payoutBatches,
+  payoutLines,
+  payouts,
   postingEvents,
+  scoped,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -428,6 +434,101 @@ async function bookLine(
       .returning({ id: journalLines.id });
     return bankLine!.id;
   });
+}
+
+async function salaryBatchBookLines(
+  w: World,
+  accountId: string,
+  amounts: readonly string[],
+): Promise<{ batchId: string; batchNumber: string; journalLineIds: string[] }> {
+  const batchId = randomUUID();
+  const batchNumber = 'PB-2083-00001';
+  const paidOn = '2026-08-10';
+  const confirmedAt = new Date('2026-08-11T00:00:00.000Z');
+  const payoutIds = amounts.map(() => randomUUID());
+  const employeeIds = amounts.map(() => randomUUID());
+  const totalAmount = amounts.reduce((total, amount) => total + Number(amount), 0).toFixed(2);
+
+  await withTx(db, w.scope, systemActor('f19-salary-batch-fixture'), async (tx) => {
+    await tx.insert(employees).values(
+      employeeIds.map((id, index) => ({
+        ...w.scope,
+        id,
+        employeeNo: `F19-${id.slice(0, 8)}`,
+        legalName: `Salary Employee ${index + 1}`,
+        status: 'active' as const,
+      })),
+    );
+    await tx.insert(payoutBatches).values({
+      ...w.scope,
+      id: batchId,
+      number: batchNumber,
+      seq: 1,
+      fiscalYear: '2083/84',
+      fromBankAccountId: accountId,
+      currency: 'NPR',
+      status: 'confirmed',
+      containsSalary: true,
+      totalAmount,
+      confirmedBy: w.people.finance1.userId,
+      confirmedAt,
+      createdBy: w.people.accountant1.userId,
+    });
+    await tx.insert(payouts).values(
+      amounts.map((amount, index) => ({
+        ...w.scope,
+        id: payoutIds[index]!,
+        payeeKind: 'employee' as const,
+        employeeId: employeeIds[index]!,
+        direction: 'pay' as const,
+        method: 'bank_transfer' as const,
+        fromBankAccountId: accountId,
+        currency: 'NPR' as const,
+        amount,
+        paidOn,
+        status: 'recorded' as const,
+        recordedBy: w.people.accountant1.userId,
+        batchId,
+      })),
+    );
+    await tx.insert(payoutLines).values(
+      amounts.map((amount, index) => ({
+        ...w.scope,
+        payoutId: payoutIds[index]!,
+        lineNo: 1,
+        sourceKind: 'advance' as const,
+        amount,
+      })),
+    );
+    for (const [index, payoutId] of payoutIds.entries()) {
+      await tx
+        .update(payouts)
+        .set({
+          number: `PV-2083-${String(index + 1).padStart(5, '0')}`,
+          seq: index + 1,
+          fiscalYear: '2083/84',
+          status: 'confirmed',
+          confirmedBy: w.people.finance1.userId,
+          confirmedAt,
+          fxRate: '1.000000',
+          amountNpr: amounts[index]!,
+        })
+        .where(scoped(w.scope).where(payouts, eq(payouts.id, payoutId)));
+    }
+  });
+
+  const journalLineIds = await Promise.all(
+    amounts.map((amount, index) =>
+      bookLine(w, accountId, {
+        date: paidOn,
+        credit: amount,
+        sourceType: 'employee_payout',
+        sourceId: payoutIds[index]!,
+      }),
+    ),
+  );
+
+  return { batchId, batchNumber, journalLineIds };
 }
 
 async function statementLine(
@@ -1360,5 +1461,205 @@ describe('close check', () => {
         detail: 'Every bank account is reconciled',
       },
     });
+  });
+});
+
+describe('payroll account and salary batches', () => {
+  it('S13 hides payroll-account reconciliations without the payroll permission', async () => {
+    const w = await world();
+    const statementLineId = await statementLine(w, w.accounts.payroll, {
+      date: '2026-08-10',
+      debit: '85000.00',
+      description: 'Salary Rich Moneyworth',
+    });
+    const journalLineId = await bookLine(w, w.accounts.payroll, {
+      date: '2026-08-10',
+      credit: '85000.00',
+      sourceType: 'employee_payout',
+      sourceId: randomUUID(),
+    });
+    const started = await startReconciliation(w, w.accounts.payroll, '-85000.00', w.people.founder);
+
+    const hiddenList = await asUser(w, w.people.accountant1, () =>
+      w.service.list({ limit: 25, offset: 0 }),
+    );
+    expect(hiddenList).toMatchObject({ rows: [], total: 0 });
+    await expect(
+      asUser(w, w.people.accountant1, () => w.service.get(started.id)),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'not_found', message: 'Reconciliation not found' },
+    });
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.match(
+          started.id,
+          {
+            statementLineIds: [statementLineId],
+            journalLineIds: [journalLineId],
+            expectedVersion: 1,
+          },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'not_found', message: 'Reconciliation not found' },
+    });
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.start(startBody(w.accounts.payroll, '2026-08-31', '-85000.00'), randomUUID()),
+      ),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'not_found', message: 'Bank account not found' },
+    });
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.exclude(
+          started.id,
+          {
+            statementLineId,
+            reason: 'Salary line exclusion attempt',
+            expectedVersion: started.version,
+          },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'not_found', message: 'Reconciliation not found' },
+    });
+
+    const lineAfterDeniedExclude = await ownerPool.query<{ match_state: string }>(
+      `SELECT match_state FROM app.bank_statement_lines
+        WHERE tenant_id = $1 AND organization_id = $2 AND id = $3`,
+      [w.scope.tenantId, w.scope.organizationId, statementLineId],
+    );
+    expect(lineAfterDeniedExclude.rows[0]?.match_state).toBe('unmatched');
+
+    const matched = await asUser(w, w.people.founder, () =>
+      w.service.match(
+        started.id,
+        {
+          statementLineIds: [statementLineId],
+          journalLineIds: [journalLineId],
+          expectedVersion: 1,
+        },
+        randomUUID(),
+      ),
+    );
+    expect(matched.statementLines.find((line) => line.id === statementLineId)?.matchState).toBe(
+      'matched',
+    );
+    expect(matched.bookLines).toHaveLength(1);
+
+    const auditRows = await ownerPool.query<{
+      after: unknown;
+      meta: unknown;
+    }>(
+      `SELECT "after", meta FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_id = $2
+          AND action IN ('bank.reconciliation.started', 'bank.reconciliation.matched')`,
+      [w.scope.tenantId, started.id],
+    );
+    const auditText = JSON.stringify(auditRows.rows);
+    expect(auditText).not.toContain('Salary Rich Moneyworth');
+    expect(auditRows.rows).toHaveLength(2);
+
+    const founderDetail = await asUser(w, w.people.founder, () => w.service.get(started.id));
+    expect(founderDetail.statementLines[0]).toMatchObject({
+      description: 'Salary Rich Moneyworth',
+      matchState: 'matched',
+    });
+    expect(founderDetail.bookLines).toHaveLength(1);
+  });
+
+  it('S14 shows one total row for a salary batch on a non-payroll account', async () => {
+    const w = await world();
+    const batch = await salaryBatchBookLines(w, w.accounts.main, [
+      '85000.00',
+      '60000.00',
+      '40000.00',
+    ]);
+    await statementLine(w, w.accounts.main, {
+      date: '2026-08-10',
+      debit: '185000.00',
+      description: 'Salary batch',
+    });
+    const started = await startReconciliation(
+      w,
+      w.accounts.main,
+      '-185000.00',
+      w.people.accountant1,
+    );
+
+    const accountantDetail = await asUser(w, w.people.accountant1, () => w.service.get(started.id));
+    const representativeId = [...batch.journalLineIds].sort()[0]!;
+    expect(accountantDetail.bookLines).toHaveLength(1);
+    expect(accountantDetail.bookLines[0]).toMatchObject({
+      journalLineId: representativeId,
+      sourceType: 'payout_batch',
+      sourceNumber: batch.batchNumber,
+      memo: 'Salary batch',
+      moneyOut: '185000.00',
+    });
+    expect(accountantDetail.bookLines.map((line) => line.moneyOut)).not.toContain('85000.00');
+
+    const founderDetail = await asUser(w, w.people.founder, () => w.service.get(started.id));
+    expect(founderDetail.bookLines).toHaveLength(3);
+    expect(founderDetail.bookLines.map((line) => line.moneyOut).sort()).toEqual([
+      '40000.00',
+      '60000.00',
+      '85000.00',
+    ]);
+  });
+
+  it('S15 matches the salary batch total and keeps the grouped view after matching', async () => {
+    const w = await world();
+    const batch = await salaryBatchBookLines(w, w.accounts.main, [
+      '85000.00',
+      '60000.00',
+      '40000.00',
+    ]);
+    const statementLineId = await statementLine(w, w.accounts.main, {
+      date: '2026-08-10',
+      debit: '185000.00',
+      description: 'Salary batch',
+    });
+    const started = await startReconciliation(
+      w,
+      w.accounts.main,
+      '-185000.00',
+      w.people.accountant1,
+    );
+    const before = await asUser(w, w.people.accountant1, () => w.service.get(started.id));
+    const representativeId = [...batch.journalLineIds].sort()[0]!;
+    expect(before.bookLines).toHaveLength(1);
+    expect(before.bookLines[0]?.journalLineId).toBe(representativeId);
+
+    const matched = await asUser(w, w.people.accountant1, () =>
+      w.service.match(
+        started.id,
+        {
+          statementLineIds: [statementLineId],
+          journalLineIds: [representativeId],
+          expectedVersion: before.version,
+        },
+        randomUUID(),
+      ),
+    );
+    expect(matched.groups).toHaveLength(1);
+    expect(matched.groups[0]?.journalLineIds).toEqual([representativeId]);
+    expect(matched.bookLines).toHaveLength(1);
+    expect(matched.bookLines[0]).toMatchObject({ journalLineId: representativeId, matched: true });
+
+    const persisted = await ownerPool.query<{ journal_line_count: string }>(
+      `SELECT count(*)::text AS journal_line_count FROM app.bank_match_items
+        WHERE tenant_id = $1 AND organization_id = $2
+          AND group_id = $3 AND journal_line_id IS NOT NULL`,
+      [w.scope.tenantId, w.scope.organizationId, matched.groups[0]!.id],
+    );
+    expect(Number(persisted.rows[0]?.journal_line_count)).toBe(3);
   });
 });
