@@ -12,7 +12,7 @@ import { PayrollWorkerModule } from './modules/payroll/runs/payroll.worker.modul
 
 // The 6 Finance worker modules (F00) are empty until each Finance unit fills its own; this compiles the real
 // WorkerModule (as worker.module.boot.test.ts does: no init(), no connection) and asks for each.
-const FINANCE_WORKER_MODULES: readonly (readonly [string, new () => object])[] = [
+const FINANCE_WORKER_MODULES: readonly (readonly [string, new (...args: never[]) => object])[] = [
   ['GlPostWorkerModule', GlPostWorkerModule],
   ['GlRebuildWorkerModule', GlRebuildWorkerModule],
   ['FinanceRemindersWorkerModule', FinanceRemindersWorkerModule],

@@ -441,6 +441,11 @@ export class PayrollRunsService {
             deductions: payslip.deductions,
             net: payslip.net,
             status: payslip.status,
+            documentId: payslip.documentId,
+            publishedAt: payslip.publishedAt?.toISOString() ?? null,
+            publishedBy: payslip.publishedBy,
+            unpublishedAt: payslip.unpublishedAt?.toISOString() ?? null,
+            unpublishReason: payslip.unpublishReason,
             createdAt: payslip.createdAt.toISOString(),
             updatedAt: payslip.updatedAt.toISOString(),
             employeeName: name,
@@ -518,6 +523,11 @@ export class PayrollRunsService {
           deductions: row.payslip.deductions,
           net: row.payslip.net,
           status: row.payslip.status,
+          documentId: row.payslip.documentId,
+          publishedAt: row.payslip.publishedAt?.toISOString() ?? null,
+          publishedBy: row.payslip.publishedBy,
+          unpublishedAt: row.payslip.unpublishedAt?.toISOString() ?? null,
+          unpublishReason: row.payslip.unpublishReason,
           createdAt: row.payslip.createdAt.toISOString(),
           updatedAt: row.payslip.updatedAt.toISOString(),
           employeeName: row.employeeName,
@@ -1112,6 +1122,15 @@ export class PayrollRunsService {
       .select({ n: count() })
       .from(payslips)
       .where(scoped(scope).where(payslips, eq(payslips.runId, run.id)));
+    const [publishedCountRow] = await tx
+      .select({ n: count() })
+      .from(payslips)
+      .where(
+        scoped(scope).where(
+          payslips,
+          and(eq(payslips.runId, run.id), eq(payslips.status, 'published')),
+        ),
+      );
     const paidCount = await this.payments.paidCount(tx, scope, run.id);
     const [example] = await tx
       .select({ id: payrollExceptions.id })
@@ -1128,7 +1147,7 @@ export class PayrollRunsService {
       blockers,
       warnings,
       payslipCount: Number(payslipCountRow?.n ?? 0),
-      publishedCount: 0,
+      publishedCount: Number(publishedCountRow?.n ?? 0),
       paidCount,
       usesExample: example !== undefined,
     };

@@ -20,6 +20,10 @@ const SQL_TEXT = readFileSync(
   new URL('../migrations/0650_payroll_runs.sql', import.meta.url),
   'utf8',
 );
+const SQL_TEXT_0655 = readFileSync(
+  new URL('../migrations/0655_payslip_publication.sql', import.meta.url),
+  'utf8',
+);
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -238,6 +242,32 @@ afterAll(async () => {
 
 describe('0650_payroll_runs and src/schema/payroll-runs.ts', () => {
   const parsed = parseSql(SQL_TEXT);
+  // 0655_payslip_publication (F31) widens app.payslips; apply its alterations so this D1 pin covers the current schema.
+  const payslipsShape = parsed.get('payslips');
+  if (payslipsShape === undefined) throw new Error('0650 does not create app.payslips');
+  for (const alter of SQL_TEXT_0655.matchAll(
+    /^ALTER TABLE "app"\."payslips" (ADD COLUMN|ADD CONSTRAINT|DROP CONSTRAINT) (.+);$/gm,
+  )) {
+    const op = alter[1];
+    const rest = alter[2] ?? '';
+    if (op === 'ADD COLUMN') {
+      const name = /^"(\w+)"/.exec(rest)?.[1];
+      if (name === undefined) throw new Error(`unparsed column: ${rest}`);
+      payslipsShape.columns.push(name);
+    } else if (op === 'ADD CONSTRAINT') {
+      const constraint = /^"(\w+)" (.*)$/.exec(rest);
+      if (!constraint) throw new Error(`unparsed constraint: ${rest}`);
+      const kind = kindOf(constraint[2] ?? '');
+      payslipsShape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
+    } else {
+      const name = /^"(\w+)"$/.exec(rest)?.[1];
+      if (name === undefined) throw new Error(`unparsed drop: ${rest}`);
+      for (const list of Object.values(payslipsShape.names)) {
+        const at = list.findIndex((entry) => entry.split(' ')[0] === name);
+        if (at !== -1) list.splice(at, 1);
+      }
+    }
+  }
 
   it('D1 drizzle tables match 0650', async () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());

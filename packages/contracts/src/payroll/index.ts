@@ -2,3 +2,4 @@
 export * from './config.js';
 export * from './salaries.js';
 export * from './runs.js';
+export * from './payslips.js';
