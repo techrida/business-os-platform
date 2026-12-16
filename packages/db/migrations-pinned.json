@@ -225,6 +225,7 @@
   "0636_bank_reconciliation_workflow.sql": "ac51acd1d7ec114d06fbbd2a45433de0517adbba704246128acf7d61da2a7519",
   "0640_opening_item_imports.sql": "360cd0b532ff8c633b82593ee4eacb341e3facbb6ebb8ed84a93142fa8f0a3b9",
   "0641_open_item_opening_source_types.sql": "14d8358d1caf44e10b6790e6d8fc5d961c81bf21d7ed96456f1545260722dbc2",
+  "0645_period_close.sql": "5f16a13831830332aa2d02bfd49ebb9953337e083006717db0ac6b2dcf3a0c81",
   "0650_payroll_runs.sql": "77d357b5aa154e2079e3fa4c4625e2695407b981917c8de45ba780f016250784",
   "0651_payroll_run_workflow.sql": "0706c4479ae0fe1e88da190c1deab16c001fc71b65e6c4d1dcdd60d1a2fce7f8",
   "0655_payslip_publication.sql": "0547db74582d036b1c7b73a8d0addd84c8c4d7d206cc85c2b909dc9c93a3c70a",
