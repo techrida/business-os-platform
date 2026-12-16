@@ -194,10 +194,7 @@ export function reportMeta(name: InventoryReportName): InventoryReportMeta {
   return meta;
 }
 
-export function visibleColumns(
-  meta: InventoryReportMeta,
-  showCost: boolean,
-): SupplyReportColumn[] {
+export function visibleColumns(meta: InventoryReportMeta, showCost: boolean): SupplyReportColumn[] {
   return meta.columns
     .filter((column) => showCost || !column.cost)
     .map(({ key, label, kind }) => ({ key, label, kind }));
@@ -210,9 +207,7 @@ export function onlyVisible(
   const keys = columns.flatMap((column) =>
     column.kind === 'link' ? [column.key, `${column.key}Href`] : [column.key],
   );
-  return rows.map((row) =>
-    Object.fromEntries(keys.map((key) => [key, row[key] ?? null])),
-  );
+  return rows.map((row) => Object.fromEntries(keys.map((key) => [key, row[key] ?? null])));
 }
 
 /** `partially_received` -> `Partially received`. */
