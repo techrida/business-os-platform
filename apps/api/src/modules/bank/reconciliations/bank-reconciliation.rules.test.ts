@@ -45,4 +45,10 @@ describe('bank reconciliation rules', () => {
     ).toMatchObject({ moneyIn: '0.00', moneyOut: '30.00' });
   });
 
+  it('R3 the reconciliation spec equals the seed copy', () => {
+    expect(BANK_RECONCILIATION_WORKFLOW_SPEC).toStrictEqual(SEEDED_BANK_RECONCILIATION_SPEC);
+    expect(WorkflowSpecSchema.parse(BANK_RECONCILIATION_WORKFLOW_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(SEEDED_BANK_RECONCILIATION_SPEC),
+    );
+  });
 });
