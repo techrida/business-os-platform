@@ -832,4 +832,145 @@ describe('vendor returns integration', () => {
     );
     expect(settled.status).toBe('settled');
   });
+
+  it('A12 opens from a customer-return line and finishes that line', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '1',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    const { returnId, lineId } = await f.customerLineAwaitingVendor('R-2');
+    const r2 = await f.serialId('R-2');
+
+    f.as('procurement');
+    const source = await f.sources.source({ returnLineId: lineId });
+    expect(source).toMatchObject({
+      purchaseOrderId: received.purchaseOrderId,
+      warehouseId: f.warehouseId,
+      sourceReturnLineId: lineId,
+    });
+    expect(source.lines).toHaveLength(1);
+    const sourceLine = source.lines[0]!;
+    expect(sourceLine).toMatchObject({
+      receiptLineId: received.phnReceiptLineId,
+      tracking: 'serial',
+      receivedQuantity: '1.0000',
+      returnable: '1.0000',
+    });
+    expect(sourceLine.places).toEqual([
+      expect.objectContaining({
+        locationId: f.quarantineId,
+        locationCode: 'QUARANTINE',
+        locationKind: 'quarantine',
+        available: '1.0000',
+      }),
+    ]);
+    expect(sourceLine.serials).toEqual([
+      { id: r2, serialNo: 'R-2', locationId: f.quarantineId },
+    ]);
+
+    f.as('procurement');
+    const baseBody = {
+      purchaseOrderId: received.purchaseOrderId,
+      warehouseId: f.warehouseId,
+      reason: 'Returned to vendor',
+      sourceReturnLineId: lineId,
+    };
+    expect(
+      await failure(
+        f.service.create(
+          {
+            ...baseBody,
+            lines: [
+              {
+                receiptLineId: sourceLine.receiptLineId,
+                locationId: f.quarantineId,
+                quantity: '2',
+                serialIds: [r2],
+              },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request' });
+    expect(
+      await failure(
+        f.service.create(
+          {
+            ...baseBody,
+            lines: [
+              {
+                receiptLineId: sourceLine.receiptLineId,
+                locationId: f.mainId,
+                quantity: '1',
+                serialIds: [r2],
+              },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request' });
+
+    f.as('procurement');
+    const created = await f.service.create(
+      {
+        ...baseBody,
+        lines: [
+          {
+            receiptLineId: sourceLine.receiptLineId,
+            locationId: f.quarantineId,
+            quantity: '1',
+            serialIds: [r2],
+          },
+        ],
+      },
+      randomUUID(),
+    );
+    expect(created.status).toBe('draft');
+    const customerLineRows = await rows<{ disposition_document_id: string }>(
+      sql`SELECT disposition_document_id FROM app.stock_return_lines WHERE id = ${lineId}`,
+    );
+    expect(customerLineRows[0]?.disposition_document_id).toBe(created.id);
+    f.as('procurement');
+    expect((await f.read.get(returnId)).status).toBe('closed');
+
+    f.as('procurement');
+    expect(
+      await failure(
+        f.service.create(
+          {
+            ...baseBody,
+            lines: [
+              {
+                receiptLineId: sourceLine.receiptLineId,
+                locationId: f.quarantineId,
+                quantity: '1',
+                serialIds: [r2],
+              },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({
+      status: 409,
+      code: 'invalid_transition',
+      message: 'This line is not waiting for a return to vendor.',
+    });
+
+    const dispatched = await dispatchVendorReturn(created.id, created.version);
+    expect(dispatched.status).toBe('dispatched');
+    const serial = await rows<{ status: string }>(
+      sql`SELECT status FROM app.stock_serials WHERE id = ${r2}`,
+    );
+    expect(serial[0]?.status).toBe('returned_to_vendor');
+    const movements = await rows<{ movement_type: string; location_id: string }>(
+      sql`SELECT movement_type, location_id FROM app.stock_movements
+          WHERE source_type = 'stock_return' AND source_id = ${created.id}`,
+    );
+    expect(movements).toEqual([{ movement_type: 'vendor_return', location_id: f.quarantineId }]);
+  });
 });
