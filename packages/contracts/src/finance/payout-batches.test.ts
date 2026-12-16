@@ -24,6 +24,7 @@ const basePayout = () => ({
   payeeKind: 'vendor' as const,
   vendorId: UUID_2,
   employeeId: null,
+  payrollRunId: null,
   direction: 'pay' as const,
   paymentRequestId: UUID_2,
   method: 'bank_transfer' as const,
