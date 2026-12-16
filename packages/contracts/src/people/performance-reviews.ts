@@ -5,6 +5,7 @@ import { limitOffset, multi } from '../list-query.js';
 import {
   EmployeeRefDtoSchema,
   PeopleExpectedVersionSchema,
+  PeopleReasonSchema,
   PeopleQuantitySchema,
   peopleDateTime,
   peopleId,
@@ -145,3 +146,35 @@ export const PerformanceReviewDtoSchema = z.strictObject({
   moderationNote: z.string().nullable().optional(),
 });
 export type PerformanceReviewDto = z.infer<typeof PerformanceReviewDtoSchema>;
+
+// H26: moderation, release, acknowledgement, finalise and addendum bodies.
+export const ModerateReviewBodySchema = z.strictObject({
+  expectedVersion: PeopleExpectedVersionSchema,
+  /** Absent or null keeps the manager's rating as the final rating. */
+  finalRating: z.number().nullable().optional(),
+  moderationNote: z.string().trim().max(5000).nullable().optional(),
+});
+export type ModerateReviewBody = z.infer<typeof ModerateReviewBodySchema>;
+
+export const AcknowledgeReviewBodySchema = z.strictObject({
+  expectedVersion: PeopleExpectedVersionSchema,
+  comment: z.string().trim().max(5000).nullable().optional(),
+  disagrees: z.boolean(),
+});
+export type AcknowledgeReviewBody = z.infer<typeof AcknowledgeReviewBodySchema>;
+
+export const FinaliseReviewBodySchema = z.strictObject({
+  expectedVersion: PeopleExpectedVersionSchema,
+  /** Required when the review was not acknowledged (409 finalise_reason_required). */
+  reason: PeopleReasonSchema.optional(),
+});
+export type FinaliseReviewBody = z.infer<typeof FinaliseReviewBodySchema>;
+
+export const AddReviewAddendumBodySchema = z.strictObject({
+  answers: ReviewAnswersSchema,
+  note: PeopleReasonSchema,
+});
+export type AddReviewAddendumBody = z.infer<typeof AddReviewAddendumBodySchema>;
+
+/** Key under which an addendum part stores its note inside `answers` (a question id cannot start with `_`). */
+export const ADDENDUM_NOTE_KEY = '_note';
