@@ -57,6 +57,13 @@ export const PAYROLL_ERROR_CODES = {
   salary_change_pending: HttpStatus.CONFLICT,
   salary_effective_in_locked_run: HttpStatus.CONFLICT,
   salary_amounts_invalid: HttpStatus.UNPROCESSABLE_ENTITY,
+  payroll_register_not_locked: HttpStatus.CONFLICT,
+  payroll_run_exists: HttpStatus.CONFLICT,
+  payroll_calculation_running: HttpStatus.CONFLICT,
+  payroll_run_has_blockers: HttpStatus.CONFLICT,
+  payroll_run_example_config: HttpStatus.CONFLICT,
+  payroll_run_stale: HttpStatus.CONFLICT,
+  payroll_run_paid: HttpStatus.CONFLICT,
 } as const;
 export type PayrollErrorCode = keyof typeof PAYROLL_ERROR_CODES;
 
