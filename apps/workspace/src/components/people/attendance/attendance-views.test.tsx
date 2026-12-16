@@ -13,6 +13,7 @@ vi.mock('@/lib/grants', () => ({ grantScope: mocks.grantScope }));
 
 import { monthChoice } from './attendance-views';
 import { MyAttendanceMonth } from './my-attendance-month';
+import { TeamAttendanceTable } from './team-attendance-table';
 
 const E1 = '11111111-1111-4111-8111-111111111111';
 const E2 = '22222222-2222-4222-8222-222222222222';
@@ -85,6 +86,27 @@ describe('attendance view components', () => {
       );
       expect(empty.container.textContent).toContain('No attendance recorded yet.');
       expect(empty.container.textContent).not.toContain('Previous month');
+      await empty.unmount();
+    });
+  });
+
+  describe('G3 the team table holds no location or photo', () => {
+    it('shows only the attendance fields and the empty state', async () => {
+      const day = dayDto({ lateMinutes: 5, earlyMinutes: 0 });
+      const view = await mountForm(<TeamAttendanceTable days={[day]} date={day.workDate} />);
+      const headers = [...view.container.querySelectorAll('th')].map((cell) =>
+        cell.textContent?.trim(),
+      );
+      expect(headers).toEqual(['Employee', 'Status', 'In', 'Out', 'Late (min)', 'Early (min)']);
+      expect(view.container.textContent).toContain('09:05');
+      expect(view.container.textContent).toContain('17:45');
+      expect(view.container.textContent).toContain('5');
+      expect(view.container.textContent).toContain('0');
+      expect(view.container.textContent).not.toMatch(/location|photo|latitude|longitude|check-in/i);
+      await view.unmount();
+
+      const empty = await mountForm(<TeamAttendanceTable days={[]} date={day.workDate} />);
+      expect(empty.container.textContent).toContain('No attendance recorded yet');
       await empty.unmount();
     });
   });
