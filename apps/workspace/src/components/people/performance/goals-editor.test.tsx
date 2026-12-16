@@ -66,7 +66,9 @@ it('G2 the goals editor shows the fields of the role', async () => {
   expect(all).not.toContain('Manager score');
   expect(all).not.toContain('Status');
   expect(
-    [...mounted.container.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Add goal'),
+    [...mounted.container.querySelectorAll('button')].some(
+      (b) => b.textContent?.trim() === 'Add goal',
+    ),
   ).toBe(true);
 
   const add = [...mounted.container.querySelectorAll('button')].find(

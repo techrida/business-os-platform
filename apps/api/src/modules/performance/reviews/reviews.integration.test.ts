@@ -49,10 +49,12 @@ describe('reviews integration', () => {
     const afterSelf = await empSvc.parts.submit(w.reviewId, 'self', {
       expectedVersion: selfSaved.parts[0]!.version,
     });
-    await empSvc.goals.put(w.reviewId, {
-      expectedVersion: afterSelf.version,
-      goals: [{ title: 'Goal 1', status: 'proposed' }],
-    }).catch(() => undefined);
+    await empSvc.goals
+      .put(w.reviewId, {
+        expectedVersion: afterSelf.version,
+        goals: [{ title: 'Goal 1', status: 'proposed' }],
+      })
+      .catch(() => undefined);
 
     // Goal with managerScore set by manager before manager submit.
     const latestForGoal = await mgrSvc.reviews.get(w.reviewId);

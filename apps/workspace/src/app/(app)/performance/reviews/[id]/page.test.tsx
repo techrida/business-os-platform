@@ -76,8 +76,20 @@ const SPEC: PerformanceTemplateSpec = {
       title: 'Overall',
       answeredBy: ['self', 'manager'],
       questions: [
-        { id: 'overall_rating', label: 'Overall rating', kind: 'rating', required: true, weight: null },
-        { id: 'highlights', label: 'Highlights of the period', kind: 'text', required: true, weight: null },
+        {
+          id: 'overall_rating',
+          label: 'Overall rating',
+          kind: 'rating',
+          required: true,
+          weight: null,
+        },
+        {
+          id: 'highlights',
+          label: 'Highlights of the period',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
       ],
     },
     {
@@ -85,7 +97,13 @@ const SPEC: PerformanceTemplateSpec = {
       title: 'Project work',
       answeredBy: ['pm_feedback'],
       questions: [
-        { id: 'collaboration', label: 'How was working together?', kind: 'text', required: true, weight: null },
+        {
+          id: 'collaboration',
+          label: 'How was working together?',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
       ],
     },
   ],
@@ -154,7 +172,12 @@ beforeEach(() => {
       projectId: P1,
       projectCode: 'PRJ-1',
       projectName: 'Intake portal',
-      projectManager: { id: '00000000-0000-4000-8000-0000000000e3', employeeNo: 'E-003', displayName: 'Prakash PM', userId: null },
+      projectManager: {
+        id: '00000000-0000-4000-8000-0000000000e3',
+        employeeNo: 'E-003',
+        displayName: 'Prakash PM',
+        userId: null,
+      },
       invited: false,
     },
   ]);

@@ -24,7 +24,10 @@ export const PERFORMANCE_PART_STATUSES = ['draft', 'submitted'] as const;
 export const PERFORMANCE_GOAL_STATUSES = ['proposed', 'agreed', 'dropped'] as const;
 
 /** One answer per question id of the template version (rating or text; the other is null). */
-export type PerformanceAnswersColumn = Record<string, { rating: number | null; text: string | null }>;
+export type PerformanceAnswersColumn = Record<
+  string,
+  { rating: number | null; text: string | null }
+>;
 
 export const performanceReviewParts = appSchema.table(
   'performance_review_parts',
@@ -38,7 +41,9 @@ export const performanceReviewParts = appSchema.table(
     partKind: text('part_kind', { enum: PERFORMANCE_PART_KINDS }).notNull(),
     authorEmployeeId: uuid('author_employee_id').notNull(),
     projectId: uuid('project_id'),
-    answers: jsonb('answers').$type<PerformanceAnswersColumn>().default(sql`'{}'::jsonb`),
+    answers: jsonb('answers')
+      .$type<PerformanceAnswersColumn>()
+      .default(sql`'{}'::jsonb`),
     status: text('status', { enum: PERFORMANCE_PART_STATUSES }).notNull().default('draft'),
     submittedAt: timestamp('submitted_at', { withTimezone: true }),
     answersPurgedAt: timestamp('answers_purged_at', { withTimezone: true }),
@@ -97,10 +102,7 @@ export const performanceReviewParts = appSchema.table(
       'performance_review_parts_part_kind_check',
       sql`${t.partKind} in ('self', 'manager', 'pm_feedback', 'addendum')`,
     ),
-    check(
-      'performance_review_parts_status_check',
-      sql`${t.status} in ('draft', 'submitted')`,
-    ),
+    check('performance_review_parts_status_check', sql`${t.status} in ('draft', 'submitted')`),
     check(
       'performance_review_parts_project_check',
       sql`(${t.partKind} = 'pm_feedback') = (${t.projectId} IS NOT NULL)`,
@@ -157,10 +159,7 @@ export const performanceGoals = appSchema.table(
       t.reviewId,
       t.sortOrder,
     ),
-    check(
-      'performance_goals_status_check',
-      sql`${t.status} in ('proposed', 'agreed', 'dropped')`,
-    ),
+    check('performance_goals_status_check', sql`${t.status} in ('proposed', 'agreed', 'dropped')`),
     check(
       'performance_goals_weight_check',
       sql`${t.weight} IS NULL OR ${t.weight} BETWEEN 0 AND 100`,

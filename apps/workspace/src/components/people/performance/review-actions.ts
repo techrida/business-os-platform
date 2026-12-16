@@ -27,8 +27,7 @@ export function reviewActionsFor(
   const selfPart = review.parts.find((part) => part.partKind === 'self');
   const managerPart = review.parts.find((part) => part.partKind === 'manager');
   const isEmployee = viewerEmployeeId !== null && viewerEmployeeId === review.employee.id;
-  const isReviewManager =
-    viewerEmployeeId !== null && viewerEmployeeId === review.manager?.id;
+  const isReviewManager = viewerEmployeeId !== null && viewerEmployeeId === review.manager?.id;
 
   const selfForm =
     isEmployee && review.status === 'not_started' && writing && selfPart?.status !== 'submitted';
@@ -61,8 +60,7 @@ export function reviewActionsFor(
     review.spec.goalsEnabled && writing
       ? isEmployee && review.status === 'not_started'
         ? 'employee'
-        : isReviewManager &&
-            (review.status === 'not_started' || review.status === 'self_submitted')
+        : isReviewManager && (review.status === 'not_started' || review.status === 'self_submitted')
           ? 'manager'
           : null
       : null;

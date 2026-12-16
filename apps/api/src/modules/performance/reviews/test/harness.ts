@@ -449,10 +449,7 @@ export async function setReviewStatus(
   }
 }
 
-export async function setCycleSpec(
-  w: ReviewWorld,
-  spec: PerformanceTemplateSpec,
-): Promise<void> {
+export async function setCycleSpec(w: ReviewWorld, spec: PerformanceTemplateSpec): Promise<void> {
   const client = await w.ownerPool.connect();
   try {
     await client.query('BEGIN');
@@ -479,7 +476,14 @@ export async function setCycleSpec(
     const { rows: newVer } = await client.query<{ id: string }>(
       `INSERT INTO app.performance_template_versions (tenant_id, organization_id, template_id, version_no, spec, status, published_by, published_at, created_by)
        VALUES ($1, $2, $3, $4, $5, 'published', $6, now(), $6) RETURNING id`,
-      [w.scopeA.tenantId, w.scopeA.organizationId, tplRows[0]!.template_id, nextNo, JSON.stringify(spec), w.users.hr],
+      [
+        w.scopeA.tenantId,
+        w.scopeA.organizationId,
+        tplRows[0]!.template_id,
+        nextNo,
+        JSON.stringify(spec),
+        w.users.hr,
+      ],
     );
     await client.query(`UPDATE app.performance_cycles SET template_version_id = $2 WHERE id = $1`, [
       w.cycleId,

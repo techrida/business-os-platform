@@ -206,9 +206,7 @@ export class PerformanceReviewPartsService {
             throw badRequest('Only the manager evaluation carries a rating.');
           }
           const rating =
-            body.managerRating === null
-              ? null
-              : checkScore(spec, body.managerRating, 'The rating');
+            body.managerRating === null ? null : checkScore(spec, body.managerRating, 'The rating');
           await tx
             .update(performanceReviews)
             .set({
@@ -301,10 +299,7 @@ export class PerformanceReviewPartsService {
             .where(
               scoped(scope).where(
                 performanceReviews,
-                and(
-                  eq(performanceReviews.id, id),
-                  eq(performanceReviews.status, 'not_started'),
-                ),
+                and(eq(performanceReviews.id, id), eq(performanceReviews.status, 'not_started')),
               ),
             );
         } else if (kind === 'manager') {
@@ -445,7 +440,13 @@ export class PerformanceReviewPartsService {
       scope,
       actor,
       async (tx) => {
-        const { bundle, viewer } = await this.reviews.requireReadable(tx, scope, principal, id, null);
+        const { bundle, viewer } = await this.reviews.requireReadable(
+          tx,
+          scope,
+          principal,
+          id,
+          null,
+        );
         if (!(viewer.isReviewManager || viewer.manages)) return [];
         return this.options(tx, scope, bundle);
       },

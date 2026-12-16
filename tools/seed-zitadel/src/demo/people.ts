@@ -31,8 +31,20 @@ const DEMO_REVIEW_SPEC = {
       title: 'Overall',
       answeredBy: ['self', 'manager'],
       questions: [
-        { id: 'overall_rating', label: 'Overall rating', kind: 'rating', required: true, weight: null },
-        { id: 'highlights', label: 'Highlights of the period', kind: 'text', required: true, weight: null },
+        {
+          id: 'overall_rating',
+          label: 'Overall rating',
+          kind: 'rating',
+          required: true,
+          weight: null,
+        },
+        {
+          id: 'highlights',
+          label: 'Highlights of the period',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
       ],
     },
     {
@@ -40,7 +52,13 @@ const DEMO_REVIEW_SPEC = {
       title: 'Project work',
       answeredBy: ['pm_feedback'],
       questions: [
-        { id: 'collaboration', label: 'How was working together?', kind: 'text', required: true, weight: null },
+        {
+          id: 'collaboration',
+          label: 'How was working together?',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
       ],
     },
   ],
@@ -115,7 +133,13 @@ export async function seedDemoPeople(ctx: DemoSeedContext): Promise<void> {
              (tenant_id, organization_id, template_id, version_no, spec, status, published_by, published_at, created_by)
            VALUES ($1, $2, $3, 1, $4, 'published', $5, now(), $5)
            ON CONFLICT DO NOTHING`,
-          [ctx.tenantId, ctx.organizationId, templateId, JSON.stringify(DEMO_REVIEW_SPEC), recordedBy],
+          [
+            ctx.tenantId,
+            ctx.organizationId,
+            templateId,
+            JSON.stringify(DEMO_REVIEW_SPEC),
+            recordedBy,
+          ],
         );
       }
     }

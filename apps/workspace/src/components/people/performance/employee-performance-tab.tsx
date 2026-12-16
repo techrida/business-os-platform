@@ -10,7 +10,5 @@ export async function EmployeePerformanceTab(props: EmployeeTabPanelProps): Prom
     employeeId: props.employeeId,
     limit: 50,
   });
-  return (
-    <ReviewList items={items} caption="Performance reviews" emptyTitle="No reviews yet" />
-  );
+  return <ReviewList items={items} caption="Performance reviews" emptyTitle="No reviews yet" />;
 }

@@ -41,9 +41,7 @@ describe('performance-reviews contracts', () => {
       }).success,
     ).toBe(false);
 
-    expect(
-      ListPerformanceReviewsQuerySchema.safeParse({ view: 'everyone' }).success,
-    ).toBe(false);
+    expect(ListPerformanceReviewsQuerySchema.safeParse({ view: 'everyone' }).success).toBe(false);
 
     const validSave = SaveReviewPartBodySchema.safeParse({
       expectedVersion: 1,

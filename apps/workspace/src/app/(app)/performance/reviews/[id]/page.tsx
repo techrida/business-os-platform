@@ -44,8 +44,7 @@ export default async function PerformanceReviewPage({
   const pmParts = review.parts.filter((part) => part.partKind === 'pm_feedback');
   const addendumParts = review.parts.filter((part) => part.partKind === 'addendum');
   const viewerIsEmployee = viewer.employeeId === review.employee.id;
-  const viewerIsManager =
-    viewer.employeeId !== null && viewer.employeeId === review.manager?.id;
+  const viewerIsManager = viewer.employeeId !== null && viewer.employeeId === review.manager?.id;
   const showGoals =
     review.spec.goalsEnabled &&
     (viewerIsEmployee || viewerIsManager || readsAll || review.goals.length > 0);
@@ -111,10 +110,7 @@ export default async function PerformanceReviewPage({
           )}
         </Panel>
         {pmParts.map((part) => (
-          <Panel
-            key={part.id}
-            title={`Project manager feedback: ${part.projectName ?? ''}`}
-          >
+          <Panel key={part.id} title={`Project manager feedback: ${part.projectName ?? ''}`}>
             <ReviewPartForm
               reviewId={id}
               kind="pm_feedback"

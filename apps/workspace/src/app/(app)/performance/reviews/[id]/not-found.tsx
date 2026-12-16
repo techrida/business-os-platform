@@ -6,7 +6,9 @@ import { Breadcrumb, Page } from '@/components/ui/page';
 export default function PerformanceReviewNotFound() {
   return (
     <Page width="narrow">
-      <Breadcrumb items={[{ label: 'Performance', href: '/performance' }, { label: 'Not found' }]} />
+      <Breadcrumb
+        items={[{ label: 'Performance', href: '/performance' }, { label: 'Not found' }]}
+      />
       <EmptyState
         title="This review does not exist or you cannot see it."
         icon="search"

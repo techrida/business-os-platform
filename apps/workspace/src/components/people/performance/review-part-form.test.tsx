@@ -27,7 +27,12 @@ afterEach(async () => {
 });
 
 const REVIEW = '00000000-0000-4000-8000-0000000000d1';
-const AUTHOR = { id: '00000000-0000-4000-8000-0000000000e1', employeeNo: 'E-001', displayName: 'Anita Break', userId: null };
+const AUTHOR = {
+  id: '00000000-0000-4000-8000-0000000000e1',
+  employeeNo: 'E-001',
+  displayName: 'Anita Break',
+  userId: null,
+};
 
 const SPEC: PerformanceTemplateSpec = {
   ratingScale: {
@@ -47,8 +52,20 @@ const SPEC: PerformanceTemplateSpec = {
       title: 'Overall',
       answeredBy: ['self', 'manager'],
       questions: [
-        { id: 'overall_rating', label: 'Overall rating', kind: 'rating', required: true, weight: null },
-        { id: 'highlights', label: 'Highlights of the period', kind: 'text', required: true, weight: null },
+        {
+          id: 'overall_rating',
+          label: 'Overall rating',
+          kind: 'rating',
+          required: true,
+          weight: null,
+        },
+        {
+          id: 'highlights',
+          label: 'Highlights of the period',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
       ],
     },
     {
@@ -56,7 +73,13 @@ const SPEC: PerformanceTemplateSpec = {
       title: 'Project work',
       answeredBy: ['pm_feedback'],
       questions: [
-        { id: 'collaboration', label: 'How was working together?', kind: 'text', required: true, weight: null },
+        {
+          id: 'collaboration',
+          label: 'How was working together?',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
       ],
     },
   ],

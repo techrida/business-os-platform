@@ -41,8 +41,7 @@ export async function reviewPartAction(
   const kind = kindRaw;
   const intent = text(form, 'intent') === 'submit' ? 'submit' : 'save';
   const expectedVersionRaw = text(form, 'expectedVersion');
-  const expectedVersion =
-    expectedVersionRaw === '' ? undefined : Number(expectedVersionRaw);
+  const expectedVersion = expectedVersionRaw === '' ? undefined : Number(expectedVersionRaw);
   const projectIdRaw = text(form, 'projectId');
   const projectId = projectIdRaw === '' ? undefined : projectIdRaw;
 
@@ -91,8 +90,7 @@ export async function reviewPartAction(
     if (intent === 'submit') {
       const part = saved.parts.find(
         (p) =>
-          p.partKind === kind &&
-          (kind !== 'pm_feedback' || p.projectId === (projectId ?? null)),
+          p.partKind === kind && (kind !== 'pm_feedback' || p.projectId === (projectId ?? null)),
       );
       if (part === undefined) {
         return { errors: {}, error: 'Could not save. Try again.', count };

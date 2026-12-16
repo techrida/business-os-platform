@@ -28,11 +28,7 @@ export interface VisiblePartInput {
 
 export function canReadReview(v: ReviewViewer): boolean {
   return (
-    v.readsAll ||
-    v.isEmployee ||
-    v.isReviewManager ||
-    v.isCurrentManager ||
-    v.isProjectManager
+    v.readsAll || v.isEmployee || v.isReviewManager || v.isCurrentManager || v.isProjectManager
   );
 }
 

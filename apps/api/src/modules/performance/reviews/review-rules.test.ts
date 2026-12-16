@@ -32,8 +32,20 @@ const SPEC: PerformanceTemplateSpec = {
       title: 'Overall',
       answeredBy: ['self', 'manager'],
       questions: [
-        { id: 'overall_rating', label: 'Overall rating', kind: 'rating', required: true, weight: null },
-        { id: 'highlights', label: 'Highlights of the period', kind: 'text', required: true, weight: null },
+        {
+          id: 'overall_rating',
+          label: 'Overall rating',
+          kind: 'rating',
+          required: true,
+          weight: null,
+        },
+        {
+          id: 'highlights',
+          label: 'Highlights of the period',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
       ],
     },
     {
@@ -41,7 +53,13 @@ const SPEC: PerformanceTemplateSpec = {
       title: 'Project work',
       answeredBy: ['pm_feedback'],
       questions: [
-        { id: 'collaboration', label: 'How was working together?', kind: 'text', required: true, weight: null },
+        {
+          id: 'collaboration',
+          label: 'How was working together?',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
       ],
     },
   ],
@@ -58,77 +76,161 @@ describe('review-rules', () => {
   }>([
     {
       name: 'self in not_started / self_review (null) saves, cannot submit',
-      gate: { kind: 'self', reviewStatus: 'not_started', cycleStatus: 'self_review', partStatus: null, today: '2026-12-07', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'self',
+        reviewStatus: 'not_started',
+        cycleStatus: 'self_review',
+        partStatus: null,
+        today: '2026-12-07',
+        selfDue: '2026-12-10',
+      },
       save: true,
       submit: false,
     },
     {
       name: 'self in not_started / self_review (draft) saves and submits',
-      gate: { kind: 'self', reviewStatus: 'not_started', cycleStatus: 'self_review', partStatus: 'draft', today: '2026-12-07', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'self',
+        reviewStatus: 'not_started',
+        cycleStatus: 'self_review',
+        partStatus: 'draft',
+        today: '2026-12-07',
+        selfDue: '2026-12-10',
+      },
       save: true,
       submit: true,
     },
     {
       name: 'self in self_submitted refused',
-      gate: { kind: 'self', reviewStatus: 'self_submitted', cycleStatus: 'manager_review', partStatus: 'draft', today: '2026-12-07', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'self',
+        reviewStatus: 'self_submitted',
+        cycleStatus: 'manager_review',
+        partStatus: 'draft',
+        today: '2026-12-07',
+        selfDue: '2026-12-10',
+      },
       save: false,
       submit: false,
     },
     {
       name: 'manager submit in not_started before self_due refused (tooEarly)',
-      gate: { kind: 'manager', reviewStatus: 'not_started', cycleStatus: 'self_review', partStatus: 'draft', today: '2026-12-07', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'manager',
+        reviewStatus: 'not_started',
+        cycleStatus: 'self_review',
+        partStatus: 'draft',
+        today: '2026-12-07',
+        selfDue: '2026-12-10',
+      },
       save: true,
       submit: false,
       tooEarly: true,
     },
     {
       name: 'manager submit in not_started on self_due refused (tooEarly)',
-      gate: { kind: 'manager', reviewStatus: 'not_started', cycleStatus: 'self_review', partStatus: 'draft', today: '2026-12-10', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'manager',
+        reviewStatus: 'not_started',
+        cycleStatus: 'self_review',
+        partStatus: 'draft',
+        today: '2026-12-10',
+        selfDue: '2026-12-10',
+      },
       save: true,
       submit: false,
       tooEarly: true,
     },
     {
       name: 'manager submit in not_started after self_due allowed',
-      gate: { kind: 'manager', reviewStatus: 'not_started', cycleStatus: 'self_review', partStatus: 'draft', today: '2026-12-11', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'manager',
+        reviewStatus: 'not_started',
+        cycleStatus: 'self_review',
+        partStatus: 'draft',
+        today: '2026-12-11',
+        selfDue: '2026-12-10',
+      },
       save: true,
       submit: true,
       tooEarly: false,
     },
     {
       name: 'manager submit in self_submitted allowed',
-      gate: { kind: 'manager', reviewStatus: 'self_submitted', cycleStatus: 'manager_review', partStatus: 'draft', today: '2026-12-07', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'manager',
+        reviewStatus: 'self_submitted',
+        cycleStatus: 'manager_review',
+        partStatus: 'draft',
+        today: '2026-12-07',
+        selfDue: '2026-12-10',
+      },
       save: true,
       submit: true,
       tooEarly: false,
     },
     {
       name: 'manager in manager_submitted refused',
-      gate: { kind: 'manager', reviewStatus: 'manager_submitted', cycleStatus: 'manager_review', partStatus: 'draft', today: '2026-12-11', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'manager',
+        reviewStatus: 'manager_submitted',
+        cycleStatus: 'manager_review',
+        partStatus: 'draft',
+        today: '2026-12-11',
+        selfDue: '2026-12-10',
+      },
       save: false,
       submit: false,
     },
     {
       name: 'pm_feedback in moderation allowed',
-      gate: { kind: 'pm_feedback', reviewStatus: 'manager_submitted', cycleStatus: 'moderation', partStatus: 'draft', today: '2026-12-11', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'pm_feedback',
+        reviewStatus: 'manager_submitted',
+        cycleStatus: 'moderation',
+        partStatus: 'draft',
+        today: '2026-12-11',
+        selfDue: '2026-12-10',
+      },
       save: true,
       submit: true,
     },
     {
       name: 'pm_feedback without draft part refused',
-      gate: { kind: 'pm_feedback', reviewStatus: 'self_submitted', cycleStatus: 'manager_review', partStatus: null, today: '2026-12-11', selfDue: '2026-12-10' },
+      gate: {
+        kind: 'pm_feedback',
+        reviewStatus: 'self_submitted',
+        cycleStatus: 'manager_review',
+        partStatus: null,
+        today: '2026-12-11',
+        selfDue: '2026-12-10',
+      },
       save: false,
       submit: false,
     },
     {
       name: 'addendum never writable here',
-      gate: { kind: 'addendum', reviewStatus: 'released', cycleStatus: 'moderation', partStatus: null, today: '2026-12-11', selfDue: null },
+      gate: {
+        kind: 'addendum',
+        reviewStatus: 'released',
+        cycleStatus: 'moderation',
+        partStatus: null,
+        today: '2026-12-11',
+        selfDue: null,
+      },
       save: false,
       submit: false,
     },
     {
       name: 'any part in draft cycle refused',
-      gate: { kind: 'self', reviewStatus: 'not_started', cycleStatus: 'draft', partStatus: 'draft', today: '2026-12-07', selfDue: null },
+      gate: {
+        kind: 'self',
+        reviewStatus: 'not_started',
+        cycleStatus: 'draft',
+        partStatus: 'draft',
+        today: '2026-12-07',
+        selfDue: null,
+      },
       save: false,
       submit: false,
     },
@@ -151,9 +253,12 @@ describe('review-rules', () => {
     expect(goalsEditable('manager', 'self_submitted', 'manager_review')).toBe(true);
     expect(goalsEditable('manager', 'manager_submitted', 'manager_review')).toBe(false);
 
-    expect(() =>
-      checkAnswers(SPEC, 'self', { nope: { rating: null, text: 'x' } }),
-    ).toThrowError(new BadRequestException({ code: 'bad_request', message: 'Answer for an unknown question: nope' }));
+    expect(() => checkAnswers(SPEC, 'self', { nope: { rating: null, text: 'x' } })).toThrowError(
+      new BadRequestException({
+        code: 'bad_request',
+        message: 'Answer for an unknown question: nope',
+      }),
+    );
 
     expect(() =>
       checkAnswers(SPEC, 'self', { overall_rating: { rating: 6, text: null } }),

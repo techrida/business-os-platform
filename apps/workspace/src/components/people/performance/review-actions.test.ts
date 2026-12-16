@@ -33,14 +33,22 @@ const SPEC: PerformanceTemplateSpec = {
       title: 'Overall',
       answeredBy: ['self', 'manager'],
       questions: [
-        { id: 'overall_rating', label: 'Overall rating', kind: 'rating', required: true, weight: null },
+        {
+          id: 'overall_rating',
+          label: 'Overall rating',
+          kind: 'rating',
+          required: true,
+          weight: null,
+        },
       ],
     },
   ],
   goalsEnabled: true,
 };
 
-function part(over: Partial<PerformanceReviewPartDto> & Pick<PerformanceReviewPartDto, 'partKind' | 'author'>): PerformanceReviewPartDto {
+function part(
+  over: Partial<PerformanceReviewPartDto> & Pick<PerformanceReviewPartDto, 'partKind' | 'author'>,
+): PerformanceReviewPartDto {
   return {
     id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     projectId: null,

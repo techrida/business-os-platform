@@ -123,7 +123,11 @@ async function insertRow(
   const columns = Object.keys(row);
   const text = `INSERT INTO ${table} (${columns.map((k) => `"${k}"`).join(', ')})
      VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`;
-  const { rows } = await inTx(scope, (c) => c.query<{ id: string }>(text, Object.values(row)), pool);
+  const { rows } = await inTx(
+    scope,
+    (c) => c.query<{ id: string }>(text, Object.values(row)),
+    pool,
+  );
   const id = rows[0]?.id;
   if (id === undefined) throw new Error(`no row inserted into ${table}`);
   return id;
@@ -147,7 +151,13 @@ const SPEC = {
       title: 'Overall',
       answeredBy: ['self', 'manager'],
       questions: [
-        { id: 'overall_rating', label: 'Overall rating', kind: 'rating', required: true, weight: null },
+        {
+          id: 'overall_rating',
+          label: 'Overall rating',
+          kind: 'rating',
+          required: true,
+          weight: null,
+        },
       ],
     },
   ],
@@ -289,10 +299,18 @@ describe('performance review tables (0445)', () => {
     ).resolves.toBeTypeOf('string');
 
     await expect(
-      part({ part_kind: 'pm_feedback', author_employee_id: w.otherEmpId, project_id: w.project1Id }),
+      part({
+        part_kind: 'pm_feedback',
+        author_employee_id: w.otherEmpId,
+        project_id: w.project1Id,
+      }),
     ).resolves.toBeTypeOf('string');
     await expect(
-      part({ part_kind: 'pm_feedback', author_employee_id: w.otherEmpId, project_id: w.project2Id }),
+      part({
+        part_kind: 'pm_feedback',
+        author_employee_id: w.otherEmpId,
+        project_id: w.project2Id,
+      }),
     ).resolves.toBeTypeOf('string');
 
     const goal = (values: Record<string, unknown>) =>

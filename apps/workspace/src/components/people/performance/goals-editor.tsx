@@ -112,7 +112,9 @@ export function GoalsEditor(props: GoalsEditorProps): React.JSX.Element {
               <Td>{goal.selfScore ?? '-'}</Td>
               {showManagerScore ? (
                 <Td>
-                  {'managerScore' in goal && goal.managerScore !== null && goal.managerScore !== undefined
+                  {'managerScore' in goal &&
+                  goal.managerScore !== null &&
+                  goal.managerScore !== undefined
                     ? goal.managerScore
                     : '-'}
                 </Td>
@@ -126,9 +128,7 @@ export function GoalsEditor(props: GoalsEditorProps): React.JSX.Element {
 
   const role = props.role;
   const update = (index: number, key: keyof GoalRow, value: string) => {
-    setRows((current) =>
-      current.map((row, i) => (i === index ? { ...row, [key]: value } : row)),
-    );
+    setRows((current) => current.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
   };
   const remove = (index: number) => {
     setRows((current) => current.filter((_, i) => i !== index));

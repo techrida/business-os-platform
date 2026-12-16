@@ -186,7 +186,12 @@ export class PerformanceReviewsService {
     const current =
       me === null
         ? null
-        : await this.reporting.functionalManagerOf(tx, scope, bundle.review.employeeId, this.today());
+        : await this.reporting.functionalManagerOf(
+            tx,
+            scope,
+            bundle.review.employeeId,
+            this.today(),
+          );
     let isProjectManager = false;
     if (me !== null) {
       const [pmRow] = await tx
@@ -262,10 +267,7 @@ export class PerformanceReviewsService {
         ),
       )
       .where(
-        scoped(scope).where(
-          performanceReviewParts,
-          eq(performanceReviewParts.reviewId, review.id),
-        ),
+        scoped(scope).where(performanceReviewParts, eq(performanceReviewParts.reviewId, review.id)),
       )
       .orderBy(asc(performanceReviewParts.createdAt), asc(performanceReviewParts.id));
 
@@ -297,12 +299,7 @@ export class PerformanceReviewsService {
       ? [
           ...new Set(
             (
-              await this.documents.listForOwner(
-                scope,
-                PERFORMANCE_REVIEW_OWNER_TYPE,
-                review.id,
-                tx,
-              )
+              await this.documents.listForOwner(scope, PERFORMANCE_REVIEW_OWNER_TYPE, review.id, tx)
             ).map((d) => d.documentId),
           ),
         ]
@@ -351,12 +348,7 @@ export class PerformanceReviewsService {
     const rows = await tx
       .select()
       .from(performanceGoals)
-      .where(
-        scoped(scope).where(
-          performanceGoals,
-          eq(performanceGoals.reviewId, bundle.review.id),
-        ),
-      )
+      .where(scoped(scope).where(performanceGoals, eq(performanceGoals.reviewId, bundle.review.id)))
       .orderBy(asc(performanceGoals.sortOrder), asc(performanceGoals.id));
 
     return rows.map((row) => ({
@@ -508,10 +500,7 @@ export class PerformanceReviewsService {
 
         const today = this.today();
         const items: PerformanceReviewListItemDto[] = rows.map((r) => {
-          const gate = (
-            kind: PartGate['kind'],
-            partStatus: PartGate['partStatus'],
-          ): PartGate => ({
+          const gate = (kind: PartGate['kind'], partStatus: PartGate['partStatus']): PartGate => ({
             kind,
             reviewStatus: r.review.status,
             cycleStatus: r.cycleStatus,

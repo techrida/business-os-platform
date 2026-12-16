@@ -63,69 +63,57 @@ describe('performance review document policy integration', () => {
 
     const { policy } = mgrSvc;
 
-    expect(
-      await asUser(w.users.emp, OWN, () => policy.resource(w.scopeA, w.reviewId)),
-    ).toEqual({
+    expect(await asUser(w.users.emp, OWN, () => policy.resource(w.scopeA, w.reviewId))).toEqual({
       tenantId: w.scopeA.tenantId,
       organizationId: w.scopeA.organizationId,
       ownerUserId: w.users.emp,
     });
-    expect(
-      await asUser(w.users.mgr, OWN, () => policy.resource(w.scopeA, w.reviewId)),
-    ).toEqual({
+    expect(await asUser(w.users.mgr, OWN, () => policy.resource(w.scopeA, w.reviewId))).toEqual({
       tenantId: w.scopeA.tenantId,
       organizationId: w.scopeA.organizationId,
       ownerUserId: w.users.mgr,
     });
-    expect(
-      await asUser(w.users.pm, OWN, () => policy.resource(w.scopeA, w.reviewId)),
-    ).toEqual({
+    expect(await asUser(w.users.pm, OWN, () => policy.resource(w.scopeA, w.reviewId))).toEqual({
       tenantId: w.scopeA.tenantId,
       organizationId: w.scopeA.organizationId,
       ownerUserId: w.users.emp,
     });
-    expect(
-      await asUser(w.users.hr, HR, () => policy.resource(w.scopeA, w.reviewId)),
-    ).toEqual({
+    expect(await asUser(w.users.hr, HR, () => policy.resource(w.scopeA, w.reviewId))).toEqual({
       tenantId: w.scopeA.tenantId,
       organizationId: w.scopeA.organizationId,
       ownerUserId: w.users.emp,
     });
-    expect(
-      await asUser(w.users.other, OWN, () => policy.resource(w.scopeA, w.reviewId)),
-    ).toEqual({
+    expect(await asUser(w.users.other, OWN, () => policy.resource(w.scopeA, w.reviewId))).toEqual({
       tenantId: w.scopeA.tenantId,
       organizationId: w.scopeA.organizationId,
       ownerUserId: w.users.emp,
     });
 
-    expect(
-      await asUser(w.users.emp, OWN, () => policy.uploadGrants(w.scopeA, w.reviewId)),
-    ).toEqual([
-      {
-        action: 'performance.respond',
-        ref: {
-          tenantId: w.scopeA.tenantId,
-          organizationId: w.scopeA.organizationId,
-          ownerUserId: w.users.emp,
+    expect(await asUser(w.users.emp, OWN, () => policy.uploadGrants(w.scopeA, w.reviewId))).toEqual(
+      [
+        {
+          action: 'performance.respond',
+          ref: {
+            tenantId: w.scopeA.tenantId,
+            organizationId: w.scopeA.organizationId,
+            ownerUserId: w.users.emp,
+          },
         },
-      },
-    ]);
-    expect(
-      await asUser(w.users.mgr, OWN, () => policy.uploadGrants(w.scopeA, w.reviewId)),
-    ).toEqual([
-      {
-        action: 'performance.respond',
-        ref: {
-          tenantId: w.scopeA.tenantId,
-          organizationId: w.scopeA.organizationId,
-          ownerUserId: w.users.mgr,
+      ],
+    );
+    expect(await asUser(w.users.mgr, OWN, () => policy.uploadGrants(w.scopeA, w.reviewId))).toEqual(
+      [
+        {
+          action: 'performance.respond',
+          ref: {
+            tenantId: w.scopeA.tenantId,
+            organizationId: w.scopeA.organizationId,
+            ownerUserId: w.users.mgr,
+          },
         },
-      },
-    ]);
-    expect(
-      await asUser(w.users.pm, OWN, () => policy.uploadGrants(w.scopeA, w.reviewId)),
-    ).toEqual([
+      ],
+    );
+    expect(await asUser(w.users.pm, OWN, () => policy.uploadGrants(w.scopeA, w.reviewId))).toEqual([
       {
         action: 'performance.respond',
         ref: {
@@ -136,13 +124,11 @@ describe('performance review document policy integration', () => {
       },
     ]);
 
-    expect(
-      await asUser(w.users.emp, OWN, () => policy.canAttach(w.scopeA, w.reviewId)),
-    ).toBe(true);
+    expect(await asUser(w.users.emp, OWN, () => policy.canAttach(w.scopeA, w.reviewId))).toBe(true);
 
     await setReviewStatus(w, 'moderated');
-    expect(
-      await asUser(w.users.emp, OWN, () => policy.canAttach(w.scopeA, w.reviewId)),
-    ).toBe(false);
+    expect(await asUser(w.users.emp, OWN, () => policy.canAttach(w.scopeA, w.reviewId))).toBe(
+      false,
+    );
   });
 });

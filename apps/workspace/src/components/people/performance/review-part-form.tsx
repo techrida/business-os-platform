@@ -1,9 +1,6 @@
 'use client';
 
-import type {
-  PerformanceReviewPartDto,
-  PerformanceTemplateSpec,
-} from '@bos/contracts';
+import type { PerformanceReviewPartDto, PerformanceTemplateSpec } from '@bos/contracts';
 import { useActionState } from 'react';
 
 import { reviewPartAction } from '@/app/(app)/performance/reviews/[id]/actions';
@@ -29,20 +26,14 @@ export interface ReviewPartFormProps {
 
 type Answer = { rating: number | null; text: string | null };
 
-function ratingText(
-  scale: PerformanceTemplateSpec['ratingScale'],
-  value: number | null,
-): string {
+function ratingText(scale: PerformanceTemplateSpec['ratingScale'], value: number | null): string {
   if (value === null) return '-';
   const label = scale.labels.find((item) => item.value === value)?.label;
   return label === undefined ? String(value) : `${value} · ${label}`;
 }
 
 export function ReviewPartForm(props: ReviewPartFormProps): React.JSX.Element {
-  const [state, formAction, pending] = useActionState(
-    reviewPartAction,
-    initialReviewFormState,
-  );
+  const [state, formAction, pending] = useActionState(reviewPartAction, initialReviewFormState);
   const sections = props.spec.sections.filter((section) =>
     (section.answeredBy as readonly string[]).includes(props.kind),
   );
@@ -101,12 +92,7 @@ export function ReviewPartForm(props: ReviewPartFormProps): React.JSX.Element {
             const answer = (answers[q.id] ?? null) as Answer | null;
             const name = `q.${q.id}`;
             return (
-              <Field
-                key={q.id}
-                label={q.label}
-                optional={!q.required}
-                error={state.errors[name]}
-              >
+              <Field key={q.id} label={q.label} optional={!q.required} error={state.errors[name]}>
                 {(control) =>
                   q.kind === 'rating' ? (
                     <Select {...control} name={name} defaultValue={String(answer?.rating ?? '')}>

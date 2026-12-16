@@ -36,11 +36,7 @@ export default async function PerformancePage(): Promise<React.JSX.Element> {
       </Panel>
       {feedback.items.length > 0 ? (
         <Panel title="Feedback requested from you">
-          <ReviewList
-            items={feedback.items}
-            caption="Feedback requested from you"
-            emptyTitle=""
-          />
+          <ReviewList items={feedback.items} caption="Feedback requested from you" emptyTitle="" />
         </Panel>
       ) : null}
     </PeopleHubLayout>

@@ -2,11 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { ResourceRef } from '../../../platform/authz/principal';
 import { DB, type Db } from '../../../platform/db/db.module';
-import { READ_ONLY, requestTx, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
-import type {
-  DocumentOwnerPolicy,
-  UploadGrant,
-} from '../../../platform/documents/documents.ports';
+import {
+  READ_ONLY,
+  requestTx,
+  withTx,
+  type DbTransaction,
+  type TxScope,
+} from '../../../platform/db/tx';
+import type { DocumentOwnerPolicy, UploadGrant } from '../../../platform/documents/documents.ports';
 import { currentPrincipal } from '../../../platform/tenancy/request-context';
 import { REVIEW_OPEN_STATUSES } from './review-rules';
 import { seesAttachments, type ReviewViewer } from './review-visibility';

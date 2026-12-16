@@ -33,9 +33,7 @@ export function reviewFailure(err: unknown): string {
     return 'This page is out of date. Reload it and try again.';
   }
   if (status === 400) {
-    return message !== undefined && message !== ''
-      ? message
-      : 'Check the answers and try again.';
+    return message !== undefined && message !== '' ? message : 'Check the answers and try again.';
   }
   return 'Could not save. Try again.';
 }

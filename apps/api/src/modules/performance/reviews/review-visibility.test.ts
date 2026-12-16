@@ -38,7 +38,12 @@ const empViewer: ReviewViewer = { ...baseViewer, employeeId: 'emp-1', isEmployee
 const mgrViewer: ReviewViewer = { ...baseViewer, employeeId: 'mgr-1', isReviewManager: true };
 const curViewer: ReviewViewer = { ...baseViewer, employeeId: 'cur-1', isCurrentManager: true };
 const pmPViewer: ReviewViewer = { ...baseViewer, employeeId: 'pm-p', isProjectManager: true };
-const allViewer: ReviewViewer = { ...baseViewer, employeeId: 'hr-1', readsAll: true, manages: true };
+const allViewer: ReviewViewer = {
+  ...baseViewer,
+  employeeId: 'hr-1',
+  readsAll: true,
+  manages: true,
+};
 
 describe('review-visibility', () => {
   it('R2 each viewer sees the parts of the ledger table', () => {

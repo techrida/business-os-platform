@@ -56,7 +56,9 @@ test('employee and manager run a review', async ({ browser, baseURL }) => {
     await chooseOption(selectByLabel(self, 'Overall rating'), {
       label: '4 · Above expectations',
     });
-    await self.getByLabel('Highlights of the period', { exact: true }).fill('Shipped the intake form');
+    await self
+      .getByLabel('Highlights of the period', { exact: true })
+      .fill('Shipped the intake form');
     await self.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(self.getByText('Saved.')).toBeVisible();
 

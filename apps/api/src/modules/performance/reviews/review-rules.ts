@@ -92,10 +92,7 @@ export function canSubmitPart(g: PartGate): boolean {
 
 export function managerSubmitTooEarly(g: PartGate): boolean {
   return (
-    g.kind === 'manager' &&
-    canSavePart(g) &&
-    g.partStatus === 'draft' &&
-    !managerTimingReady(g)
+    g.kind === 'manager' && canSavePart(g) && g.partStatus === 'draft' && !managerTimingReady(g)
   );
 }
 

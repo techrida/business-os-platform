@@ -67,9 +67,7 @@ describe('performance review routes in the real app', () => {
     const founder = await auth('founder');
     const list = await t.http().get('/v1/performance/reviews').set('authorization', founder);
     expect(list.status, show(list)).toBe(200);
-    expect(PerformanceReviewListItemDtoSchema.array().parse(list.body)).toEqual(
-      expect.any(Array),
-    );
+    expect(PerformanceReviewListItemDtoSchema.array().parse(list.body)).toEqual(expect.any(Array));
     expect(z.array(PerformanceReviewListItemDtoSchema).safeParse(list.body).success).toBe(true);
 
     const anonymous = await t.http().get('/v1/performance/reviews');

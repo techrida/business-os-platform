@@ -80,7 +80,13 @@ describe('review goals integration', () => {
     const mgrPut = await mgrSvc.goals.put(w.reviewId, {
       expectedVersion: rev1.version,
       goals: [
-        { id: empPut[0]!.id, title: 'Ship intake form', status: 'agreed', weight: 60, managerScore: 4 },
+        {
+          id: empPut[0]!.id,
+          title: 'Ship intake form',
+          status: 'agreed',
+          weight: 60,
+          managerScore: 4,
+        },
         { id: empPut[1]!.id, title: 'Mentor', status: 'proposed', weight: 30 },
       ],
     });

@@ -95,9 +95,7 @@ describe('Performance page', () => {
 
     api.listPerformanceReviews.mockImplementation((_session: Session, query: { view?: string }) =>
       Promise.resolve(
-        query.view === 'feedback'
-          ? { items: [], total: 0 }
-          : { items: [mineItem], total: 1 },
+        query.view === 'feedback' ? { items: [], total: 0 } : { items: [mineItem], total: 1 },
       ),
     );
     const without = renderToStaticMarkup((await PerformancePage()) as ReactElement);

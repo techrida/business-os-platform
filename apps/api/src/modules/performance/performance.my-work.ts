@@ -1,9 +1,4 @@
-import {
-  performanceCycles,
-  performanceReviewParts,
-  performanceReviews,
-  scoped,
-} from '@bos/db';
+import { performanceCycles, performanceReviewParts, performanceReviews, scoped } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, count, eq, inArray, isNotNull, lt, or } from 'drizzle-orm';
 
@@ -13,11 +8,7 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { READ_ONLY, withTx } from '../../platform/db/tx';
 import type { MyWorkProvider, MyWorkTile } from '../me/work-summary.ports';
 import { PerformanceCaller } from './performance.caller';
-import {
-  FEEDBACK_PHASES,
-  REVIEW_OPEN_STATUSES,
-  WRITING_PHASES,
-} from './reviews/review-rules';
+import { FEEDBACK_PHASES, REVIEW_OPEN_STATUSES, WRITING_PHASES } from './reviews/review-rules';
 import { PerformanceReviewsService } from './reviews/reviews.service';
 
 @Injectable()

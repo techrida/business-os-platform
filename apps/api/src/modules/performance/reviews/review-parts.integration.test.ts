@@ -93,15 +93,17 @@ describe('review parts integration', () => {
   it('W2 submit refuses a missing required answer', async () => {
     const world = await createReviewWorld();
     try {
-      const { parts, reviews } = buildServices(world, fakeCaller(world, world.users.emp, OWN), DAY7);
+      const { parts, reviews } = buildServices(
+        world,
+        fakeCaller(world, world.users.emp, OWN),
+        DAY7,
+      );
       await parts.save(world.reviewId, 'self', {
         answers: { overall_rating: { rating: 4, text: null } },
       });
-      await expectHttp(
-        () => parts.submit(world.reviewId, 'self', { expectedVersion: 1 }),
-        409,
-        { code: 'review_answers_incomplete' },
-      );
+      await expectHttp(() => parts.submit(world.reviewId, 'self', { expectedVersion: 1 }), 409, {
+        code: 'review_answers_incomplete',
+      });
       const after = await reviews.get(world.reviewId);
       expect(after.parts[0]?.status).toBe('draft');
     } finally {
@@ -152,35 +154,25 @@ describe('review parts integration', () => {
       const hrParts = buildServices(world, fakeCaller(world, world.users.hr, HR), DAY7).parts;
 
       // (a) mgr saves self
-      await expectHttp(
-        () => mgrDay7.save(world.reviewId, 'self', { answers: {} }),
-        409,
-        { code: 'review_part_not_writable' },
-      );
+      await expectHttp(() => mgrDay7.save(world.reviewId, 'self', { answers: {} }), 409, {
+        code: 'review_part_not_writable',
+      });
       // (b) emp saves manager
-      await expectHttp(
-        () => empParts.save(world.reviewId, 'manager', { answers: {} }),
-        409,
-        { code: 'review_part_not_writable' },
-      );
+      await expectHttp(() => empParts.save(world.reviewId, 'manager', { answers: {} }), 409, {
+        code: 'review_part_not_writable',
+      });
       // (f) emp saves addendum
-      await expectHttp(
-        () => empParts.save(world.reviewId, 'addendum', { answers: {} }),
-        409,
-        { code: 'review_part_not_writable' },
-      );
+      await expectHttp(() => empParts.save(world.reviewId, 'addendum', { answers: {} }), 409, {
+        code: 'review_part_not_writable',
+      });
       // (g) hr saves self
-      await expectHttp(
-        () => hrParts.save(world.reviewId, 'self', { answers: {} }),
-        409,
-        { code: 'review_part_not_writable' },
-      );
+      await expectHttp(() => hrParts.save(world.reviewId, 'self', { answers: {} }), 409, {
+        code: 'review_part_not_writable',
+      });
       // (j) cur saves manager
-      await expectHttp(
-        () => curParts.save(world.reviewId, 'manager', { answers: {} }),
-        409,
-        { code: 'review_part_not_writable' },
-      );
+      await expectHttp(() => curParts.save(world.reviewId, 'manager', { answers: {} }), 409, {
+        code: 'review_part_not_writable',
+      });
 
       // (h) mgr saves with managerRating 3.5, then 7 -> 3.50 then 400
       const savedMgr = await mgrDay7.save(world.reviewId, 'manager', {
@@ -240,15 +232,15 @@ describe('review parts integration', () => {
       );
 
       // (d) the same at DAY11 -> review manager_submitted
-      const afterMgrSubmit = await mgrDay11.submit(world.reviewId, 'manager', { expectedVersion: 3 });
+      const afterMgrSubmit = await mgrDay11.submit(world.reviewId, 'manager', {
+        expectedVersion: 3,
+      });
       expect(afterMgrSubmit.status).toBe('manager_submitted');
 
       // (e) emp saves self after (d) -> 409 review_part_not_writable
-      await expectHttp(
-        () => empParts.save(world.reviewId, 'self', { answers: {} }),
-        409,
-        { code: 'review_part_not_writable' },
-      );
+      await expectHttp(() => empParts.save(world.reviewId, 'self', { answers: {} }), 409, {
+        code: 'review_part_not_writable',
+      });
     } finally {
       await closeReviewWorld(world);
     }
@@ -259,13 +251,15 @@ describe('review parts integration', () => {
     try {
       await setReviewStatus(world, 'self_submitted', null);
       const hrParts = buildServices(world, fakeCaller(world, world.users.hr, HR), DAY7).parts;
-      const otherParts = buildServices(world, fakeCaller(world, world.users.other, OWN), DAY7).parts;
+      const otherParts = buildServices(
+        world,
+        fakeCaller(world, world.users.other, OWN),
+        DAY7,
+      ).parts;
 
-      await expectHttp(
-        () => otherParts.save(world.reviewId, 'manager', { answers: {} }),
-        404,
-        { code: 'not_found' },
-      );
+      await expectHttp(() => otherParts.save(world.reviewId, 'manager', { answers: {} }), 404, {
+        code: 'not_found',
+      });
 
       const saved = await hrParts.save(world.reviewId, 'manager', {
         answers: {

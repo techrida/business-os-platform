@@ -39,7 +39,13 @@ export class PerformanceGoalsService {
       scope,
       actor,
       async (tx) => {
-        const { bundle, viewer } = await this.reviews.requireReadable(tx, scope, principal, id, null);
+        const { bundle, viewer } = await this.reviews.requireReadable(
+          tx,
+          scope,
+          principal,
+          id,
+          null,
+        );
         if (!seesGoals(viewer)) return [];
         return this.reviews.goalDtos(tx, scope, bundle, viewer);
       },
