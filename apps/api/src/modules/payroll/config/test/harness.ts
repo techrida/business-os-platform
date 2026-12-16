@@ -12,7 +12,7 @@ import { sql } from 'drizzle-orm';
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
 import { DB, type Db } from '../../../../platform/db/db.module';
-import { systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
 import { ExampleConfigRegistry } from '../../../gl/engine/example-config.registry';
 import { GlLinkOwnerRegistry } from '../../../ledger/gl-link-owner.registry';
 import { PayrollComponentsService } from '../payroll-components.service';
@@ -166,12 +166,18 @@ export class PayrollHarness {
     table: 'payroll_components' | 'payroll_component_versions' | 'payroll_tables',
     scope: TxScope,
   ): Promise<number> {
-    return withTx(this.db, scope, systemActor('payroll-test'), async (tx) => {
-      const result = await tx.execute<{ count: number }>(
-        sql`SELECT count(*)::int AS count FROM ${sql.raw(`app.${table}`)}
+    return withTx(
+      this.db,
+      scope,
+      systemActor('payroll-test'),
+      async (tx) => {
+        const result = await tx.execute<{ count: number }>(
+          sql`SELECT count(*)::int AS count FROM ${sql.raw(`app.${table}`)}
             WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}`,
-      );
-      return result.rows[0]?.count ?? 0;
-    });
+        );
+        return result.rows[0]?.count ?? 0;
+      },
+      READ_ONLY,
+    );
   }
 }
