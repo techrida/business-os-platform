@@ -2221,4 +2221,38 @@ describe('ZitadelInviteApi (tenant provisioning)', () => {
     const body = calls[0]?.body as { human: Record<string, unknown> };
     expect(body.human).not.toHaveProperty('password');
   });
+
+  it('the invite code links to the sign-in verify page', async () => {
+    const { transport, calls } = recording({
+      '/zitadel.user.v2.UserService/CreateInviteCode': {},
+    });
+    const invite = client(transport) as unknown as {
+      sendInviteCode(userId: string, loginOrigin: string): Promise<void>;
+    };
+    await invite.sendInviteCode('u1', 'https://auth.example.com/');
+    expect(calls).toEqual([
+      expect.objectContaining({
+        method: 'POST',
+        path: '/zitadel.user.v2.UserService/CreateInviteCode',
+        body: {
+          userId: 'u1',
+          sendCode: {
+            applicationName: 'Business OS',
+            urlTemplate:
+              'https://auth.example.com/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true',
+          },
+        },
+      }),
+    ]);
+
+    const long = recording({ '/zitadel.user.v2.UserService/CreateInviteCode': {} });
+    const longInvite = client(long.transport) as unknown as {
+      sendInviteCode(userId: string, loginOrigin: string): Promise<void>;
+    };
+    await longInvite.sendInviteCode('u1', 'https://' + 'a'.repeat(182));
+    expect(long.calls[0]?.body).toEqual({
+      userId: 'u1',
+      sendCode: { applicationName: 'Business OS' },
+    });
+  });
 });
