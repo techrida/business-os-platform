@@ -158,4 +158,44 @@ describe('stock match integration', () => {
       },
     });
   });
+
+  it('I3 a bill with no stock line is unchanged', async () => {
+    const w = await f.newWorld();
+    const billId = await w.bill({
+      invoiceDate: '2026-11-03',
+      lines: [
+        {
+          quantity: '1',
+          unitPrice: '1000.00',
+          taxCodeId: w.w.taxCodeCreditable,
+          accountId: w.w.expenseAccountId,
+        },
+      ],
+    });
+    const line = await w.lineOf(billId);
+    expect(line.stockMatched).toBe(false);
+    expect(line.grniClearedNpr).toBeNull();
+    expect(line.varianceToStockNpr).toBeNull();
+    expect(line.varianceToPpvNpr).toBeNull();
+
+    const movements = await w.rows<{ id: string }>(
+      sql`SELECT id FROM app.stock_movements
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND source_type = 'vendor_bill' AND source_id = ${billId}`,
+    );
+    expect(movements).toHaveLength(0);
+    const events = await w.rows<{ id: string }>(
+      sql`SELECT id FROM app.posting_events
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND source_type = 'vendor_bill' AND source_id = ${billId}
+             AND event = 'supply.bill_variance.posted'`,
+    );
+    expect(events).toHaveLength(0);
+    const audits = await w.rows<{ id: string }>(
+      sql`SELECT id FROM audit.audit_events
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND action = 'payables.bill.stock_matched' AND entity_id = ${billId}`,
+    );
+    expect(audits).toHaveLength(0);
+  });
 });
