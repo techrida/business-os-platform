@@ -7,6 +7,7 @@ import { LedgerService } from '../../ledger/ledger.service';
 import type { PayoutProofOwner } from '../payout.rules';
 import type { PayoutPayeeHandler } from '../payouts.service';
 import type { PayoutLineRow, PayoutRow } from '@bos/db';
+import { EMPLOYEE_PAYOUT_OWNER_TYPE } from './employee-payout-owner.policy';
 
 export const EMPLOYEE_PAYOUTS_CLOCK = Symbol('EMPLOYEE_PAYOUTS_CLOCK');
 
@@ -53,6 +54,9 @@ export class EmployeePayeeHandler implements PayoutPayeeHandler {
   }
 
   proofOwner(_payout: PayoutRow): PayoutProofOwner {
-    throw new Error('not implemented');
+    return {
+      ownerType: EMPLOYEE_PAYOUT_OWNER_TYPE,
+      ownerId: _payout.employeeId!,
+    };
   }
 }
