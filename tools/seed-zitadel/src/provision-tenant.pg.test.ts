@@ -382,4 +382,10 @@ describe('provisionTenant against Postgres', () => {
     expect(second.ran).toEqual([]);
     expect(await auditCount()).toBe(before);
   }, TEST_TIMEOUT);
+
+  it('the isolation check finds leaks when RLS is not in play', async () => {
+    const leaking = PgProvisionStore.fromUrls(testDb.ownerUrl, testDb.ownerUrl);
+    const problems = await leaking.smoke(tenantB);
+    expect(problems.some((problem) => problem.includes('rows of another tenant'))).toBe(true);
+  }, TEST_TIMEOUT);
 });
