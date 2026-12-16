@@ -739,4 +739,81 @@ describe('customer returns integration', () => {
     });
   });
 
+  it("A13 cancel, scope and the delivery order's openReturn", async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '4', phnSerials: [] });
+    const draft = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '1' },
+    ]);
+    f.as('sales');
+    const cancelled = await f.service.cancel(
+      draft.id,
+      { expectedVersion: draft.version, reason: 'Mistake' },
+      randomUUID(),
+    );
+    expect(cancelled).toMatchObject({ status: 'cancelled', cancelReason: 'Mistake' });
+    const created = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '2' },
+    ]);
+    const auth = await authorise(created.id, created.version);
+    const rec = await receive(auth.id, auth.version);
+    f.as('sales');
+    expect(
+      await failure(
+        f.service.cancel(
+          rec.id,
+          { expectedVersion: rec.version, reason: 'Too late' },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({
+      status: 409,
+      code: 'invalid_transition',
+      message: 'This return cannot be cancelled now.',
+    });
+    f.useScope(f.scopeB);
+    expect(await failure(f.read.get(rec.id))).toMatchObject({
+      status: 404,
+      code: 'not_found',
+      message: 'Return not found',
+    });
+    f.useScope(f.scopeA);
+    const view = await f.run((tx) =>
+      loadDeliveryOrderView(tx, f.scopeA, d.deliveryOrderId, {
+        showCost: true,
+        mayPrepare: false,
+        mayDispatch: false,
+        mayAcknowledge: false,
+        mayReturn: true,
+      }),
+    );
+    expect(view.can.openReturn).toBe(true);
+    expect(view.lines.find((l) => l.id === d.cabLineId)?.undeliveredQuantity).toBe(
+      '0.0000',
+    );
+    const order = await f.run((tx) =>
+      insertConfirmedSalesOrder(tx, f.scopeA, f.orderSeed, [
+        { quantity: '2', supplyKind: 'goods', catalogItemId: f.items.cab },
+      ]),
+    );
+    const draftOrder = await f.run((tx) =>
+      insertDeliveryOrderLine(tx, f.scopeA, {
+        salesOrderId: order.salesOrderId,
+        itemId: f.items.cab,
+        warehouseId: f.warehouseId,
+        createdBy: f.users.warehouse,
+        quantity: '1',
+      }),
+    );
+    const draftView = await f.run((tx) =>
+      loadDeliveryOrderView(tx, f.scopeA, draftOrder.deliveryOrderId, {
+        showCost: true,
+        mayPrepare: true,
+        mayDispatch: false,
+        mayAcknowledge: false,
+        mayReturn: true,
+      }),
+    );
+    expect(draftView.can.openReturn).toBe(false);
+  });
+
 });
