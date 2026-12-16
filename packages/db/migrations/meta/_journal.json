@@ -1508,6 +1508,20 @@
       "breakpoints": true
     },
     {
+      "idx": 640,
+      "version": "7",
+      "when": 1783000001640,
+      "tag": "0640_opening_item_imports",
+      "breakpoints": true
+    },
+    {
+      "idx": 641,
+      "version": "7",
+      "when": 1783000001641,
+      "tag": "0641_open_item_opening_source_types",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
