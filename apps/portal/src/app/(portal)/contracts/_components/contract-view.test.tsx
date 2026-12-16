@@ -47,7 +47,9 @@ const signer = (over: Partial<SignerDto> & Pick<SignerDto, 'id' | 'seq'>): Signe
 
 describe('ContractView', () => {
   it("offers signing only when it's the caller's turn", () => {
-    const allowed = renderToStaticMarkup(<ContractView contract={sampleContract({ canSign: true })} />);
+    const allowed = renderToStaticMarkup(
+      <ContractView contract={sampleContract({ canSign: true })} />,
+    );
     expect(allowed).toContain(`href="/contracts/${contractId}/sign"`);
     expect(allowed).toContain('Sign contract');
     expect(allowed).toContain(`href="/contracts/${contractId}/document"`);
@@ -66,21 +68,19 @@ describe('ContractView', () => {
   it('lists the signers in order', () => {
     const html = renderToStaticMarkup(
       <ContractView
-        contract={
-          sampleContract({
-            signers: [
-              signer({ id: '22222222-2222-4222-8222-222222222222', seq: 1 }),
-              signer({
-                id: '33333333-3333-4333-8333-333333333333',
-                seq: 2,
-                party: 'company',
-                name: 'Mohan Shrestha',
-                status: 'pending',
-                signedAt: null,
-              }),
-            ],
-          })
-        }
+        contract={sampleContract({
+          signers: [
+            signer({ id: '22222222-2222-4222-8222-222222222222', seq: 1 }),
+            signer({
+              id: '33333333-3333-4333-8333-333333333333',
+              seq: 2,
+              party: 'company',
+              name: 'Mohan Shrestha',
+              status: 'pending',
+              signedAt: null,
+            }),
+          ],
+        })}
       />,
     );
 
