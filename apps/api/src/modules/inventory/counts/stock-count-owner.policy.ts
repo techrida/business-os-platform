@@ -1,8 +1,10 @@
 import type { StockCountStatus } from '@bos/contracts';
+import { stockCounts } from '@bos/db';
+import { and, eq } from 'drizzle-orm';
 
 import type { ResourceRef } from '../../../platform/authz/can';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
-import type { TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../platform/documents/documents.ports';
 import { STOCK_COUNT_OWNER_TYPE } from './stock-count.rules';
 
@@ -26,21 +28,57 @@ export class StockCountOwnerPolicy implements DocumentOwnerPolicy {
 
   constructor(private readonly load: StockCountHeadLoader) {}
 
-  resource(_scope: TxScope, _ownerId: string): Promise<ResourceRef | null> {
-    throw new Error('not implemented');
+  async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
+    const head = await this.load(scope, ownerId);
+    return head === undefined
+      ? null
+      : {
+          tenantId: head.tenantId,
+          organizationId: head.organizationId,
+          ownerUserId: head.createdBy,
+        };
   }
 
-  canAttach(_scope: TxScope, _ownerId: string, _tx?: DbTransaction): Promise<boolean> {
-    throw new Error('not implemented');
+  async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
+    const head = await this.load(
+      scope,
+      ownerId,
+      tx === undefined ? undefined : { tx, lock: 'share' },
+    );
+    return head !== undefined && (head.status === 'counting' || head.status === 'submitted');
   }
 
   allowsSystemActor(): Promise<boolean> {
-    throw new Error('not implemented');
+    return Promise.resolve(false);
   }
 }
 
-export function drizzleStockCountHeadLoader(_db: Db): StockCountHeadLoader {
-  return async (_scope, _stockCountId, _lock) => {
-    throw new Error('not implemented');
+export function drizzleStockCountHeadLoader(db: Db): StockCountHeadLoader {
+  return async (scope, id, lock) => {
+    const key = and(
+      eq(stockCounts.tenantId, scope.tenantId),
+      eq(stockCounts.organizationId, scope.organizationId),
+      eq(stockCounts.id, id),
+    );
+    const columns = {
+      tenantId: stockCounts.tenantId,
+      organizationId: stockCounts.organizationId,
+      createdBy: stockCounts.createdBy,
+      status: stockCounts.status,
+    };
+    if (lock !== undefined) {
+      const [row] = await lock.tx.select(columns).from(stockCounts).where(key).for('share');
+      return row;
+    }
+    return withTx(
+      db,
+      scope,
+      systemActor('stock-count-file-read'),
+      async (tx) => {
+        const [row] = await tx.select(columns).from(stockCounts).where(key);
+        return row;
+      },
+      READ_ONLY,
+    );
   };
 }

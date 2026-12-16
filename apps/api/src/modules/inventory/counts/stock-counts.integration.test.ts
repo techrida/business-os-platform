@@ -721,30 +721,23 @@ describe('stock counts integration', () => {
       { expectedVersion: submittedDraft.version },
       randomUUID(),
     );
-    const cab = submittedStarted.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    const phn = submittedStarted.lines.find((line) => line.itemCode.startsWith('PHN'))!;
-    f.as('counter');
-    await f.service.putLines(
-      submittedStarted.id,
-      {
-        lines: [
-          { lineId: cab.id, countedQuantity: '10' },
-          { lineId: phn.id, countedQuantity: '3', serialNos: ['P-1', 'P-2', 'P-3'] },
-        ],
-      },
-      randomUUID(),
-    );
-    const submitted = await f.service.submit(
-      submittedStarted.id,
-      { expectedVersion: submittedStarted.version },
-      randomUUID(),
+    // Put the row into the forbidden target state directly; this test only covers cancel's transition guard.
+    await f.run(
+      (tx) =>
+        tx.execute(sql`
+          UPDATE app.stock_counts
+          SET status = 'submitted', submitted_at = now(), submitted_by = ${f.users.counter}, version = version + 1
+          WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+            AND id = ${submittedStarted.id}
+        `),
+      f.scopeA,
     );
     f.as('accountant');
     expect(
       await failure(
         f.service.cancel(
-          submitted.id,
-          { expectedVersion: submitted.version },
+          submittedStarted.id,
+          { expectedVersion: submittedStarted.version + 1 },
           randomUUID(),
         ),
       ),
