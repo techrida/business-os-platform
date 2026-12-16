@@ -557,4 +557,78 @@ describe('customer returns integration', () => {
     expect(lineDone?.disposition_at).not.toBeNull();
   });
 
+  it('A10 a rejected scrap re-opens the line; an open scrap blocks a new decision', async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '1', phnSerials: ['P-1'] });
+    const p1 = await serialId('P-1');
+    const created = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '1' },
+      { deliveryOrderLineId: d.phnLineId, quantity: '1', serialIds: [p1] },
+    ]);
+    const auth = await authorise(created.id, created.version);
+    const rec = await receive(auth.id, auth.version);
+    const phnLine = rec.lines.find((l) => l.tracking === 'serial')!;
+    const cabLine = rec.lines.find((l) => l.tracking === 'none')!;
+    const afterScrap = await disposeLine(rec.id, phnLine.id, {
+      disposition: 'scrap',
+      expectedVersion: rec.version,
+    });
+    const adj1 = afterScrap.lines.find((l) => l.id === phnLine.id)!.dispositionDocumentId!;
+    expect(
+      await failure(
+        disposeLine(rec.id, phnLine.id, {
+          disposition: 'scrap',
+          expectedVersion: afterScrap.version,
+        }),
+      ),
+    ).toMatchObject({
+      status: 409,
+      code: 'invalid_transition',
+      message: 'The scrap adjustment of this line is still open.',
+    });
+    await submitAdjustment(adj1);
+    f.as('finance');
+    await f.act(adj1, 'reject', 'Not needed');
+    const reopened = await f.read.get(rec.id);
+    expect(reopened.lines.find((l) => l.id === phnLine.id)).toMatchObject({
+      disposition: null,
+      dispositionDocumentId: null,
+    });
+    const restocked = await disposeLine(rec.id, phnLine.id, {
+      disposition: 'restock',
+      toLocationId: f.shelfId,
+      expectedVersion: reopened.version,
+    });
+    expect(restocked.status).toBe('received');
+    const afterCabScrap = await disposeLine(restocked.id, cabLine.id, {
+      disposition: 'scrap',
+      expectedVersion: restocked.version,
+    });
+    const adj2 = afterCabScrap.lines.find((l) => l.id === cabLine.id)!.dispositionDocumentId!;
+    f.as('accountant');
+    const adj2View = await f.adjustments.get(adj2);
+    await f.adjustments.discard(
+      adj2,
+      { expectedVersion: adj2View.version },
+      randomUUID(),
+    );
+    const afterDiscard = await f.read.get(rec.id);
+    expect(afterDiscard.status).toBe('received');
+    expect(afterDiscard.lines.find((l) => l.id === cabLine.id)).toMatchObject({
+      disposition: null,
+      dispositionDocumentId: null,
+    });
+    const audit = await f.ownerPool.query<{
+      meta: { lineId?: string; outcome?: string };
+    }>(
+      `SELECT meta FROM audit.audit_events
+       WHERE tenant_id = $1 AND entity_id = $2 AND action = 'inventory.return.line_decided'`,
+      [f.scopeA.tenantId, rec.id],
+    );
+    expect(
+      audit.rows.some(
+        (r) => r.meta?.lineId === cabLine.id && r.meta?.outcome === 'rejected',
+      ),
+    ).toBe(true);
+  });
+
 });
