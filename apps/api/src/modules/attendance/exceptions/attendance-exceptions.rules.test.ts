@@ -32,9 +32,7 @@ describe('attendance exception rules', () => {
     expect(dayExceptionDetail('photo_missing', { firstIn: null, lateMinutes: 0 })).toBe(
       'A web check-in has no photo.',
     );
-    expect(dayLink('employee-id', '2082-07-01')).toBe(
-      '/attendance/days/employee-id/2082-07-01',
-    );
+    expect(dayLink('employee-id', '2082-07-01')).toBe('/attendance/days/employee-id/2082-07-01');
 
     expect(unmappedDetail({ deviceUserId: '99', deviceName: 'Front door', punches: 1 })).toBe(
       'Device user 99 on Front door: 1 punch with no employee.',
