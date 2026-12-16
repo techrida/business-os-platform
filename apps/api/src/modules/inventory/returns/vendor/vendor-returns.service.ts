@@ -7,8 +7,10 @@ import type {
 } from '@bos/contracts';
 import {
   catalogItems,
+  poLineProgress,
   purchaseOrderLines,
   purchaseOrders,
+  purchaseRequests,
   receiptLines,
   receipts,
   scoped,
@@ -16,6 +18,8 @@ import {
   stockReturnSerials,
   stockReturns,
   stockSerials,
+  vendorBillLines,
+  vendorBills,
   warehouseLocations,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
@@ -26,7 +30,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import { DB, type Db } from '../../../../platform/db/db.module';
@@ -37,6 +41,7 @@ import { STOCK_POSTING_PORT, type StockPostingPort } from '../../ports/stock-pos
 import { StockLedgerService } from '../../stock/stock-ledger.service';
 import { CustomerReturnsService } from '../customer-returns.service';
 import {
+  STOCK_RETURN_AUDIT_ENTITY,
   badRequest,
   invalidTransition,
   notFound,
@@ -44,6 +49,8 @@ import {
 } from '../stock-return.rules';
 import { StockReturnsCaller } from '../stock-returns.caller';
 import { StockReturnsReadService } from '../stock-returns-read.service';
+import { buildVendorReturnPostingEvent } from './vendor-return.posting';
+import { VENDOR_RETURN_SERIES, splitBilled, vendorLineValue } from './vendor-return.rules';
 
 export const VENDOR_RETURNS_CLOCK = Symbol('VENDOR_RETURNS_CLOCK');
 
@@ -111,6 +118,12 @@ export class VendorReturnsService {
           if (fact.purchaseOrderId !== order.id) {
             throw badRequest('The receipt line belongs to another purchase order.');
           }
+          if (fact.itemId === null || fact.itemType !== 'stock') {
+            throw new UnprocessableEntityException({
+              code: 'item_not_stock',
+              message: 'This item is not kept in stock.',
+            });
+          }
           if (
             fact.receiptKind !== 'goods' ||
             fact.receiptStatus !== 'confirmed' ||
@@ -122,12 +135,6 @@ export class VendorReturnsService {
           }
           if (fact.warehouseId !== body.warehouseId) {
             throw badRequest("The warehouse must be the receipt's warehouse.");
-          }
-          if (fact.itemId === null || fact.itemType !== 'stock') {
-            throw new UnprocessableEntityException({
-              code: 'item_not_stock',
-              message: 'This item is not kept in stock.',
-            });
           }
           if (!fact.stockPosted) {
             throw invalidTransition(
@@ -372,10 +379,299 @@ export class VendorReturnsService {
   }
 
   dispatch(id: string, body: DispatchVendorReturnBody, key: string): Promise<StockReturnView> {
-    void id;
-    void body;
-    void key;
-    throw new Error('not implemented');
+    return this.command(
+      'inventory.return.dispatch',
+      key,
+      id,
+      body,
+      200,
+      async (tx, scope, actor) => {
+        const s = scoped(scope);
+        const [head] = await tx
+          .select({ kind: stockReturns.kind, purchaseOrderId: stockReturns.purchaseOrderId })
+          .from(stockReturns)
+          .where(s.where(stockReturns, eq(stockReturns.id, id)))
+          .limit(1);
+        if (!head) throw notFound('Return');
+        if (!head.purchaseOrderId) throw notFound('Purchase order');
+        const order = await this.lockOrder(tx, scope, head.purchaseOrderId);
+        const row = await this.lockReturn(tx, scope, id, body.expectedVersion);
+        if (row.kind !== 'vendor' || row.status !== 'draft') {
+          throw invalidTransition('This return cannot be dispatched now.');
+        }
+
+        const lines = await tx
+          .select({
+            id: stockReturnLines.id,
+            lineNo: stockReturnLines.lineNo,
+            receiptLineId: stockReturnLines.receiptLineId,
+            itemId: stockReturnLines.itemId,
+            quantity: stockReturnLines.quantity,
+            locationId: stockReturnLines.locationId,
+            batchId: stockReturnLines.batchId,
+          })
+          .from(stockReturnLines)
+          .where(s.where(stockReturnLines, eq(stockReturnLines.stockReturnId, id)))
+          .orderBy(asc(stockReturnLines.lineNo));
+        const lineIds = lines.map((l) => l.id);
+        const receiptLineIds = [
+          ...new Set(lines.flatMap((l) => (l.receiptLineId ? [l.receiptLineId] : []))),
+        ];
+        const facts = await this.receiptLineFacts(tx, scope, receiptLineIds);
+        const serialRows =
+          lineIds.length === 0
+            ? []
+            : await tx
+                .select({
+                  lineId: stockReturnSerials.stockReturnLineId,
+                  serialId: stockReturnSerials.serialId,
+                })
+                .from(stockReturnSerials)
+                .where(
+                  s.where(
+                    stockReturnSerials,
+                    inArray(stockReturnSerials.stockReturnLineId, lineIds),
+                  ),
+                );
+        const serialsByLine = new Map<string, string[]>();
+        for (const serial of serialRows) {
+          const list = serialsByLine.get(serial.lineId) ?? [];
+          list.push(serial.serialId);
+          serialsByLine.set(serial.lineId, list);
+        }
+
+        const nonSerialItemIds = [
+          ...new Set(
+            lines.flatMap((l) => {
+              const fact = facts.get(l.receiptLineId ?? '');
+              return fact && fact.tracking !== 'serial' ? [l.itemId] : [];
+            }),
+          ),
+        ];
+        const coverage = await this.stock.coverage(tx, scope, nonSerialItemIds);
+        const pools = new Map<string, { quantity: Dec; value: Dec }>();
+        for (const item of coverage) {
+          pools.set(item.itemId, {
+            quantity: new Dec(item.onHand),
+            value: new Dec(item.poolValueNpr),
+          });
+        }
+        const exactByLine = new Map<string, string | null>();
+        for (const line of lines) {
+          const fact = facts.get(line.receiptLineId ?? '');
+          if (!fact || !line.receiptLineId) {
+            throw new Error('vendor return: a line has no receipt line facts');
+          }
+          let exact: string | null = null;
+          if (fact.tracking !== 'serial') {
+            const pool = pools.get(line.itemId) ?? { quantity: new Dec(0), value: new Dec(0) };
+            exact = vendorLineValue({
+              tracking: fact.tracking ?? 'none',
+              quantity: line.quantity,
+              receiptQuantity: fact.quantity,
+              receiptValueNpr: fact.stockValueNpr ?? '0.00',
+              poolQuantity: pool.quantity.toFixed(4),
+              poolValueNpr: pool.value.toFixed(2),
+            });
+            if (exact !== null) {
+              pool.quantity = pool.quantity.minus(new Dec(line.quantity));
+              pool.value = pool.value.minus(new Dec(exact));
+              pools.set(line.itemId, pool);
+            }
+          }
+          exactByLine.set(line.id, exact);
+        }
+
+        const posted = await this.stock.postOut(
+          tx,
+          scope,
+          actor,
+          { sourceType: 'stock_return', sourceId: id, occurredOn: body.dispatchedOn },
+          lines.map((line) => {
+            const fact = facts.get(line.receiptLineId ?? '')!;
+            const exact = exactByLine.get(line.id) ?? null;
+            if (!line.locationId) throw new Error('vendor return: the line has no location');
+            return {
+              sourceLineId: line.id,
+              movementType: 'vendor_return' as const,
+              itemId: line.itemId,
+              place: {
+                warehouseId: row.warehouseId,
+                locationId: line.locationId,
+                batchId: line.batchId,
+              },
+              quantity: line.quantity,
+              ...(exact !== null ? { exactValueNpr: exact } : {}),
+              ...(fact.tracking === 'serial'
+                ? { serialIds: serialsByLine.get(line.id) ?? [] }
+                : {}),
+            };
+          }),
+        );
+        const valueByLine = new Map<string, string>();
+        for (const movement of posted) {
+          valueByLine.set(
+            movement.sourceLineId,
+            new Dec(movement.valueNpr).abs().toFixed(2),
+          );
+        }
+
+        const poLineIds = [
+          ...new Set(
+            lines.flatMap((l) => {
+              const fact = facts.get(l.receiptLineId ?? '');
+              return fact ? [fact.poLineId] : [];
+            }),
+          ),
+        ];
+        const openByPoLine = new Map<string, Dec>();
+        for (const poLineId of poLineIds) {
+          const [progress] = await tx
+            .select({ receivedQuantity: poLineProgress.receivedQuantity })
+            .from(poLineProgress)
+            .where(s.where(poLineProgress, eq(poLineProgress.poLineId, poLineId)))
+            .limit(1);
+          const received = new Dec(progress?.receivedQuantity ?? '0');
+          const [billedRow] = await tx
+            .select({
+              total: sql<string>`coalesce(sum(${vendorBillLines.quantity}), 0)`,
+            })
+            .from(vendorBillLines)
+            .innerJoin(
+              vendorBills,
+              and(
+                eq(vendorBills.tenantId, vendorBillLines.tenantId),
+                eq(vendorBills.organizationId, vendorBillLines.organizationId),
+                eq(vendorBills.id, vendorBillLines.vendorBillId),
+              ),
+            )
+            .where(
+              and(
+                eq(vendorBillLines.tenantId, scope.tenantId),
+                eq(vendorBillLines.organizationId, scope.organizationId),
+                eq(vendorBillLines.poLineId, poLineId),
+                eq(vendorBills.kind, 'bill'),
+                inArray(vendorBills.status, ['approved', 'partially_paid', 'paid']),
+              ),
+            );
+          const [returnedRow] = await tx
+            .select({
+              total: sql<string>`coalesce(sum(${stockReturnLines.quantity}), 0)`,
+            })
+            .from(stockReturnLines)
+            .innerJoin(
+              receiptLines,
+              and(
+                eq(receiptLines.tenantId, stockReturnLines.tenantId),
+                eq(receiptLines.organizationId, stockReturnLines.organizationId),
+                eq(receiptLines.id, stockReturnLines.receiptLineId),
+              ),
+            )
+            .innerJoin(
+              stockReturns,
+              and(
+                eq(stockReturns.tenantId, stockReturnLines.tenantId),
+                eq(stockReturns.organizationId, stockReturnLines.organizationId),
+                eq(stockReturns.id, stockReturnLines.stockReturnId),
+              ),
+            )
+            .where(
+              and(
+                eq(stockReturnLines.tenantId, scope.tenantId),
+                eq(stockReturnLines.organizationId, scope.organizationId),
+                eq(receiptLines.poLineId, poLineId),
+                eq(stockReturns.kind, 'vendor'),
+                inArray(stockReturns.status, ['dispatched', 'settled']),
+                ne(stockReturnLines.stockReturnId, id),
+              ),
+            );
+          const billed = new Dec(billedRow?.total ?? '0');
+          const returnedBefore = new Dec(returnedRow?.total ?? '0');
+          openByPoLine.set(
+            poLineId,
+            Dec.max(new Dec(0), received.minus(returnedBefore).minus(billed)),
+          );
+        }
+
+        const splitByLine = new Map<
+          string,
+          { unbilledNpr: string; billedNpr: string; unbilledQuantity: string }
+        >();
+        for (const line of lines) {
+          const fact = facts.get(line.receiptLineId ?? '')!;
+          const open = openByPoLine.get(fact.poLineId) ?? new Dec(0);
+          const split = splitBilled({
+            valueNpr: valueByLine.get(line.id) ?? '0.00',
+            quantity: line.quantity,
+            openUnbilledQuantity: open.toFixed(4),
+          });
+          splitByLine.set(line.id, split);
+          openByPoLine.set(fact.poLineId, open.minus(new Dec(split.unbilledQuantity)));
+        }
+
+        const now = this.clock();
+        const issued = await this.numbering.issue(tx, VENDOR_RETURN_SERIES, now);
+        for (const line of lines) {
+          const split = splitByLine.get(line.id)!;
+          await tx
+            .update(stockReturnLines)
+            .set({
+              valueNpr: valueByLine.get(line.id) ?? '0.00',
+              unbilledValueNpr: split.unbilledNpr,
+              billedValueNpr: split.billedNpr,
+              updatedAt: now,
+            })
+            .where(s.where(stockReturnLines, eq(stockReturnLines.id, line.id)));
+        }
+
+        const [request] = await tx
+          .select({ projectId: purchaseRequests.projectId })
+          .from(purchaseRequests)
+          .where(s.where(purchaseRequests, eq(purchaseRequests.id, order.purchaseRequestId)))
+          .limit(1);
+        const event = buildVendorReturnPostingEvent({
+          returnId: id,
+          number: issued.number,
+          dispatchedOn: body.dispatchedOn,
+          vendorId: row.partyId,
+          projectId: request?.projectId ?? null,
+          lines: lines.map((line) => {
+            const fact = facts.get(line.receiptLineId ?? '')!;
+            const split = splitByLine.get(line.id)!;
+            if (!fact.categoryId) {
+              throw new Error('vendor return: a returned item has no category');
+            }
+            return {
+              unbilledNpr: split.unbilledNpr,
+              billedNpr: split.billedNpr,
+              categoryId: fact.categoryId,
+            };
+          }),
+        });
+        if (event !== null) await this.posting.post(tx, scope, actor, event);
+
+        await this.bump(tx, scope, id, {
+          status: 'dispatched',
+          dispatchedOn: body.dispatchedOn,
+          dispatchedAt: now,
+          dispatchedBy: actor.id,
+          number: issued.number,
+          numberSeq: issued.seq,
+          fiscalYear: issued.fiscalYear,
+        });
+        await this.audit.record(tx, {
+          action: 'inventory.return.dispatched',
+          entityType: STOCK_RETURN_AUDIT_ENTITY,
+          entityId: id,
+          after: {
+            status: 'dispatched',
+            number: issued.number,
+            dispatchedOn: body.dispatchedOn,
+          },
+        });
+        return this.read.view(tx, scope, id, this.read.opts());
+      },
+    );
   }
 
   settle(id: string, body: SettleVendorReturnBody, key: string): Promise<StockReturnView> {
