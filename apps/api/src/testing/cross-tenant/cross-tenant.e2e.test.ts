@@ -70,6 +70,7 @@ let routes: RouteInfo[];
 let builders: { file: string; builder: CrossTenantBuilder }[];
 let filesRoot = '';
 let previousFilesRoot: string | undefined;
+let previousDocsLinkSecret: string | undefined;
 let bearerA: string;
 let bearerB: string;
 let portalBearerA: string;
@@ -283,8 +284,10 @@ beforeAll(async () => {
 
   // The files root of this e2e run is a fresh temp directory, set before startApp so Config reads it.
   previousFilesRoot = process.env.FILES_ROOT;
+  previousDocsLinkSecret = process.env.DOCS_LINK_SECRET;
   filesRoot = await mkdtemp(joinPath(tmpdir(), 'bos-e2e-cross-tenant-'));
   process.env.FILES_ROOT = filesRoot;
+  process.env.DOCS_LINK_SECRET = randomUUID().repeat(3);
 
   ctx = {
     ownerPool,
@@ -347,6 +350,8 @@ afterAll(async () => {
   await ownerPool?.end();
   if (previousFilesRoot === undefined) delete process.env.FILES_ROOT;
   else process.env.FILES_ROOT = previousFilesRoot;
+  if (previousDocsLinkSecret === undefined) delete process.env.DOCS_LINK_SECRET;
+  else process.env.DOCS_LINK_SECRET = previousDocsLinkSecret;
   if (filesRoot !== '') await rm(filesRoot, { recursive: true, force: true });
 });
 

@@ -26,16 +26,34 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
     controlRoute: 'GET /v1/tax/returns/:id',
     build: async (ctx) =>
       inBuilderTx(ctx, ctx.tenantA, async (client) => {
+        const yearNumber = await client.query<{ year: number; start_date: string }>(
+          `SELECT COALESCE(MAX(SUBSTRING(label FROM 1 FOR 4)::integer), 2083) + 1 AS year,
+                  COALESCE(MAX(end_date) + 1, DATE '2026-07-17')::text AS start_date
+           FROM app.fiscal_years WHERE tenant_id = $1 AND organization_id = $2`,
+          [ctx.tenantA.tenantId, ctx.tenantA.organizationId],
+        );
+        const nextYear = yearNumber.rows[0]!.year;
+        const yearLabel = `${nextYear}/${String((nextYear + 1) % 100).padStart(2, '0')}`;
         const year = await client.query<{ id: string }>(
           `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
-           VALUES ($1, $2, '2083/84', '2026-07-17', '2027-07-16') RETURNING id`,
-          [ctx.tenantA.tenantId, ctx.tenantA.organizationId],
+           VALUES ($1, $2, $3, $4::date, $4::date + 364) RETURNING id`,
+          [
+            ctx.tenantA.tenantId,
+            ctx.tenantA.organizationId,
+            yearLabel,
+            yearNumber.rows[0]!.start_date,
+          ],
         );
         const period = await client.query<{ id: string }>(
           `INSERT INTO app.fiscal_periods
              (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
-           VALUES ($1, $2, $3, 4, 2083, 7, 'Kartik 2083', '2026-10-18', '2026-11-16') RETURNING id`,
-          [ctx.tenantA.tenantId, ctx.tenantA.organizationId, year.rows[0]!.id],
+           VALUES ($1, $2, $3, 4, 2083, 7, 'Kartik 2083', $4::date + 90, $4::date + 119) RETURNING id`,
+          [
+            ctx.tenantA.tenantId,
+            ctx.tenantA.organizationId,
+            year.rows[0]!.id,
+            yearNumber.rows[0]!.start_date,
+          ],
         );
         const taxReturn = await client.query<{ id: string }>(
           `INSERT INTO app.tax_returns (tenant_id, organization_id, kind, fiscal_period_id, status, figures)
@@ -81,7 +99,7 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
           proofDocumentId: params.docId,
         };
       }
-      return {};
+      return undefined;
     },
   },
 ];
