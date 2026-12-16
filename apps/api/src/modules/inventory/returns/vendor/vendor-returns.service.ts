@@ -525,7 +525,13 @@ export class VendorReturnsService {
           const [progress] = await tx
             .select({ receivedQuantity: poLineProgress.receivedQuantity })
             .from(poLineProgress)
-            .where(s.where(poLineProgress, eq(poLineProgress.poLineId, poLineId)))
+            .where(
+              and(
+                eq(poLineProgress.tenantId, scope.tenantId),
+                eq(poLineProgress.organizationId, scope.organizationId),
+                eq(poLineProgress.poLineId, poLineId),
+              ),
+            )
             .limit(1);
           const received = new Dec(progress?.receivedQuantity ?? '0');
           const [billedRow] = await tx
