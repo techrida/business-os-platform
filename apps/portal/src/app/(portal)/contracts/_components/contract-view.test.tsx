@@ -30,20 +30,23 @@ function sampleContract(over: Partial<PortalContractDto> = {}): PortalContractDt
   };
 }
 
-const signer = (over: Partial<SignerDto> & Pick<SignerDto, 'id' | 'seq'>): SignerDto => ({
-  id: over.id,
-  seq: over.seq,
-  party: 'customer',
-  name: 'Parbati Rai',
-  title: null,
-  emailMasked: 'p***@example.com',
-  status: 'signed',
-  method: null,
-  signedAt: '2026-12-01T00:00:00.000Z',
-  declineReason: null,
-  isCaller: false,
-  ...over,
-});
+const signer = (over: Partial<SignerDto> & Pick<SignerDto, 'id' | 'seq'>): SignerDto => {
+  const { id, seq, ...rest } = over;
+  return {
+    id,
+    seq,
+    party: 'customer',
+    name: 'Parbati Rai',
+    title: null,
+    emailMasked: 'p***@example.com',
+    status: 'signed',
+    method: null,
+    signedAt: '2026-12-01T00:00:00.000Z',
+    declineReason: null,
+    isCaller: false,
+    ...rest,
+  };
+};
 
 describe('ContractView', () => {
   it("offers signing only when it's the caller's turn", () => {

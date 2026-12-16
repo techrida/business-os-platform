@@ -66,7 +66,11 @@ export function ContractView({
           SHA-256 <code className={styles.hash}>{contract.documentSha256}</code>
         </p>
       ) : null}
-      <SignerList signers={contract.signers} companyName={contract.companyName} display={display} />
+      <SignerList
+        signers={contract.signers}
+        companyName={contract.companyName}
+        {...(display === undefined ? {} : { display })}
+      />
     </div>
   );
 }

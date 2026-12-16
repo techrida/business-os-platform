@@ -6,17 +6,20 @@ import { ContractsTable } from './contracts-table';
 
 const item = (
   over: Partial<PortalContractListItem> & Pick<PortalContractListItem, 'id' | 'state'>,
-): PortalContractListItem => ({
-  id: over.id,
-  number: 'CON-2083-0001',
-  title: 'Support agreement',
-  contractType: 'nda',
-  state: over.state,
-  sentAt: '2026-12-01T00:00:00.000Z',
-  signedAt: null,
-  effectiveTo: null,
-  ...over,
-});
+): PortalContractListItem => {
+  const { id, state, ...rest } = over;
+  return {
+    id,
+    number: 'CON-2083-0001',
+    title: 'Support agreement',
+    contractType: 'nda',
+    state,
+    sentAt: '2026-12-01T00:00:00.000Z',
+    signedAt: null,
+    effectiveTo: null,
+    ...rest,
+  };
+};
 
 describe('ContractsTable', () => {
   it('lists contracts with their status', () => {
