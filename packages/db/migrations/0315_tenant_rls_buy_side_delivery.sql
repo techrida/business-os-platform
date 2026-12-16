@@ -1,7 +1,7 @@
 -- 0315_tenant_rls_buy_side_delivery: row-level security on the 55 buy-side, project and work-board tables that existed
 -- before P7 (unit X-T08). Each line turns row-level security on for one table and creates its one policy,
 -- tenant_isolation, through app.enable_tenant_rls (0300). No FORCE: the owner role, which runs migrations, still sees
--- every row. bos_system (BYPASSRLS) is unaffected and has no grant on these tables. After this migration every table
+-- every row. The read-only system role (BYPASSRLS) is unaffected and has no grant on these tables. After this migration every table
 -- in schemas app and audit that has a tenant_id column has the policy. No row is changed.
 
 SET LOCAL lock_timeout = '5s';
