@@ -2,8 +2,16 @@ import 'reflect-metadata';
 
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { createDb, createStaffUser, createTenantWithEntity, type DbHandle } from '@bos/db';
+import {
+  createCostCenter,
+  createDb,
+  createDepartment,
+  createStaffUser,
+  createTenantWithEntity,
+  type DbHandle,
+} from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import type { PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -18,6 +26,8 @@ import {
   seedDemoLeads,
 } from '../../../test/demo-data/history';
 
+import { seedDemoMilestones, seedDemoPurchaseRequests } from '../../../test/demo-data/lanes';
+import { PURCHASE_REQUEST_WORKFLOW_SPEC } from '../../modules/procurement/requests/purchase-request.rules';
 import { type CoreConfig, FieldKeyring } from '../config/config';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
@@ -60,6 +70,7 @@ let handle: DbHandle;
 let owner: DbHandle['pool'];
 let tenantId = '';
 let organizationId = '';
+let departmentId = '';
 const users: Record<string, string> = {};
 let config: CoreConfig;
 
@@ -72,6 +83,7 @@ beforeAll(async () => {
   const t = await createTenantWithEntity(owner);
   tenantId = t.tenantId;
   organizationId = t.organizationId;
+  departmentId = (await createDepartment(owner, { tenantId, organizationId })).departmentId;
   for (const [key, role] of [
     ['founder', 'founder'],
     ['sales', 'sales'],
@@ -104,6 +116,19 @@ beforeAll(async () => {
         users[key],
       ]);
     }
+    await client.query(
+      `UPDATE app.departments SET head_user_id = $1 WHERE id = $2 AND tenant_id = $3`,
+      [users['founder'], departmentId, tenantId],
+    );
+    await client.query(
+      `UPDATE app.user_entities SET department_id = $1 WHERE tenant_id = $2 AND organization_id = $3`,
+      [departmentId, tenantId, organizationId],
+    );
+    await client.query(
+      `INSERT INTO app.user_roles (tenant_id, user_id, role_key)
+       VALUES ($1, $2, 'operations_officer') ON CONFLICT DO NOTHING`,
+      [tenantId, users['finance2']],
+    );
     const customerId = randomUUID();
     await client.query(
       `INSERT INTO app.parties (id, tenant_id, kind, code, name)
@@ -151,6 +176,30 @@ beforeAll(async () => {
     await client.query(
       `UPDATE app.workflow_definitions SET current_version_id = $1 WHERE id = $2 AND tenant_id = $3`,
       [verId, defId, tenantId],
+    );
+    const prDefId = randomUUID();
+    const prVerId = randomUUID();
+    await client.query(
+      `INSERT INTO app.workflow_definitions (id, tenant_id, organization_id, key, name, document_type)
+       VALUES ($1, $2, $3, 'purchase_request', 'Purchase request approval', 'purchase_request')`,
+      [prDefId, tenantId, organizationId],
+    );
+    await client.query(
+      `INSERT INTO app.workflow_versions
+         (id, tenant_id, organization_id, definition_id, version, status, spec, published_at, published_by, created_by)
+       VALUES ($1, $2, $3, $4, 1, 'published', $5::jsonb, now(), $6, $6)`,
+      [
+        prVerId,
+        tenantId,
+        organizationId,
+        prDefId,
+        JSON.stringify(PURCHASE_REQUEST_WORKFLOW_SPEC),
+        users['founder'],
+      ],
+    );
+    await client.query(
+      `UPDATE app.workflow_definitions SET current_version_id = $1 WHERE id = $2 AND tenant_id = $3`,
+      [prVerId, prDefId, tenantId],
     );
     await client.query('COMMIT');
   } catch (error) {
@@ -274,5 +323,99 @@ describe('demo data', () => {
     expect(await seedDemoLeads(owner, target)).toBe(0);
     expect(await seedDemoInvoices(handle, target)).toBe(0);
     expect(await counts()).toEqual(before);
+  });
+});
+
+async function setupWrite<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await owner.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `SELECT set_config('bos.tenant_id', $1, true), set_config('bos.organization_id', $2, true),
+              set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 'test-setup', true),
+              set_config('bos.correlation_id', 'test-setup', true), set_config('bos.ip', '', true),
+              set_config('bos.user_agent', '', true)`,
+      [tenantId, organizationId],
+    );
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+describe('lane history (R-26)', () => {
+  it('twelve submitted purchase requests land in six months, once', async () => {
+    const target = await resolveDemoTarget(owner);
+    await seedDemoLeads(owner, target);
+    await seedDemoInvoices(handle, target);
+    await createCostCenter(owner, { tenantId, organizationId });
+    expect(await seedDemoPurchaseRequests(handle, target)).toBe(12);
+    const rows = await owner.query<{ justification: string; status: string; month: string }>(
+      `SELECT justification, status, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month
+       FROM app.purchase_requests
+       WHERE tenant_id = $1 AND organization_id = $2 AND justification LIKE 'Demo history purchase %'
+       ORDER BY justification`,
+      [tenantId, organizationId],
+    );
+    expect(rows.rowCount).toBe(12);
+    for (let i = 0; i < 12; i += 1) {
+      expect(rows.rows[i]?.justification).toBe(`Demo history purchase ${i + 1}`);
+      expect(rows.rows[i]?.status).toBe('submitted');
+    }
+    expect(new Set(rows.rows.map((row) => row.month)).size).toBeGreaterThanOrEqual(6);
+    expect(await seedDemoPurchaseRequests(handle, target)).toBe(0);
+  });
+
+  it("six demo milestones, one due per month, on the customer's project", async () => {
+    const target = await resolveDemoTarget(owner);
+    expect(await seedDemoMilestones(handle, target)).toBe(0);
+    const projectId = randomUUID();
+    await setupWrite(async (client) => {
+      await client.query(
+        `INSERT INTO app.projects
+           (id, tenant_id, organization_id, code, name, status, origin, type, customer_party_id,
+            project_manager_user_id, created_by)
+         VALUES ($1, $2, $3, 'DEMO-PROJ', 'Demo project', 'draft', 'manual', 'service', $4, $5, $5)`,
+        [projectId, tenantId, organizationId, target.customers.dev, users['founder']],
+      );
+    });
+    expect(await seedDemoMilestones(handle, target)).toBe(6);
+    expect(await seedDemoMilestones(handle, target)).toBe(0);
+    const rows = await owner.query<{ title: string; month: string }>(
+      `SELECT title, to_char(due_date, 'YYYY-MM') AS month
+       FROM app.project_milestones
+       WHERE tenant_id = $1 AND organization_id = $2 AND project_id = $3
+       ORDER BY title`,
+      [tenantId, organizationId, projectId],
+    );
+    expect(rows.rows.map((row) => row.title)).toEqual([
+      'Demo milestone 1',
+      'Demo milestone 2',
+      'Demo milestone 3',
+      'Demo milestone 4',
+      'Demo milestone 5',
+      'Demo milestone 6',
+    ]);
+    expect(new Set(rows.rows.map((row) => row.month)).size).toBe(6);
+  });
+
+  it('the history invoices post on their back-dated days', async () => {
+    const target = await resolveDemoTarget(owner);
+    await seedDemoInvoices(handle, target);
+    const rows = await owner.query<{ month: string }>(
+      `SELECT DISTINCT to_char(coalesce(p.accounting_date, (p.created_at AT TIME ZONE 'Asia/Kathmandu')::date), 'YYYY-MM') AS month
+       FROM app.posting_events p
+       JOIN app.invoices i ON i.tenant_id = p.tenant_id AND i.organization_id = p.organization_id AND i.id = p.source_id
+       WHERE p.tenant_id = $1 AND p.organization_id = $2 AND p.event = 'invoice_issued'
+         AND p.source_type = 'tax_invoice' AND i.manual_reason LIKE 'Demo history sale %'`,
+      [tenantId, organizationId],
+    );
+    expect(rows.rows.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(rows.rows.map((row) => row.month)).size).toBeGreaterThanOrEqual(6);
   });
 });
