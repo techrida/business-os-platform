@@ -42,6 +42,9 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 COPY . .
 
 # Builds @bos/contracts first (its dist is what Next resolves), then `next build`.
+# Production is the default; devtools builds pass `--build-arg BOS_BUILD_PROFILE=dev`.
+ARG BOS_BUILD_PROFILE=production
+ENV BOS_BUILD_PROFILE=${BOS_BUILD_PROFILE}
 RUN pnpm --filter "@bos/workspace..." build
 
 # The app has no public/ yet, and COPY fails on a missing path. Creating it here keeps the
