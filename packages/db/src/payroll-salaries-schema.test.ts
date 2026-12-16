@@ -361,4 +361,16 @@ describe('employee salaries on a migrated database', () => {
     ).resolves.toBeDefined();
   });
 
+  it('M3 the audit trail redacts salary amounts', async () => {
+    const b = await base();
+    const inserted = await insertSalary(b, { from: '2026-01-01' });
+    const salaryId = inserted.rows[0]!.id;
+    const { rows } = await owner.query<{ action: string; after_text: string }>(
+      `SELECT action, after::text AS after_text FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_type = 'employee_salaries' AND entity_id = $2`,
+      [b.tenantId, salaryId],
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.after_text).not.toContain('123456.78');
+  });
 });
