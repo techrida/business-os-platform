@@ -420,4 +420,103 @@ describe('payroll runs on a migrated database', () => {
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row.after_text).not.toContain('123456.78');
   });
+
+  it('D3 a component version used by a locked run is frozen', async () => {
+    const b = await base(2, '2026-12-17', '2027-01-15');
+    const runId = await insertRun(b, { status: 'locked', lockedAt: new Date().toISOString() });
+    await inTx(app, b, async (c) => {
+      const p = await c.query<{ id: string }>(
+        `INSERT INTO app.payslips (tenant_id, organization_id, run_id, employee_id, gross, deductions, net)
+         VALUES ($1, $2, $3, $4, 100.00, 0, 100.00) RETURNING id`,
+        [b.tenantId, b.organizationId, runId, b.employeeId],
+      );
+      await c.query(
+        `INSERT INTO app.payslip_lines
+           (tenant_id, organization_id, payslip_id, component_id, component_version_id, inputs, amount)
+         VALUES ($1, $2, $3, $4, $5, '{}'::jsonb, 100.00)`,
+        [b.tenantId, b.organizationId, p.rows[0]!.id, b.componentId, b.versionId],
+      );
+    });
+    const unused = await inTx(app, b, async (c) => {
+      const comp = await c.query<{ id: string }>(
+        `INSERT INTO app.payroll_components
+           (tenant_id, organization_id, code, name, kind, calc, sort)
+         VALUES ($1, $2, $3, 'Other', 'earning', 'fixed', 20) RETURNING id`,
+        [b.tenantId, b.organizationId, `OTHER_${randomUUID().slice(0, 6).toUpperCase()}`],
+      );
+      return await c.query<{ id: string }>(
+        `INSERT INTO app.payroll_component_versions
+           (tenant_id, organization_id, component_id, effective_from, is_example, created_by)
+         VALUES ($1, $2, $3, '2026-07-17', false, $4) RETURNING id`,
+        [b.tenantId, b.organizationId, comp.rows[0]!.id, b.userId],
+      );
+    });
+    await expect(
+      inTx(app, b, (c) =>
+        c.query(`UPDATE app.payroll_component_versions SET formula = 'x' WHERE id = $1`, [
+          b.versionId,
+        ]),
+      ),
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'payroll_component_versions_frozen',
+    });
+    await expect(
+      inTx(app, b, (c) =>
+        c.query(`DELETE FROM app.payroll_component_versions WHERE id = $1`, [b.versionId]),
+      ),
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'payroll_component_versions_frozen',
+    });
+    await expect(
+      inTx(app, b, (c) =>
+        c.query(
+          `UPDATE app.payroll_component_versions SET effective_to = '2027-01-15' WHERE id = $1`,
+          [b.versionId],
+        ),
+      ),
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'payroll_component_versions_frozen',
+    });
+    await expect(
+      inTx(app, b, (c) =>
+        c.query(
+          `UPDATE app.payroll_component_versions SET effective_to = '2027-01-16' WHERE id = $1`,
+          [b.versionId],
+        ),
+      ),
+    ).resolves.toBeDefined();
+    await expect(
+      inTx(app, b, (c) =>
+        c.query(`UPDATE app.payroll_component_versions SET formula = 'x' WHERE id = $1`, [
+          unused.rows[0]!.id,
+        ]),
+      ),
+    ).resolves.toBeDefined();
+
+    const draft = await base(3, '2027-01-16', '2027-02-14');
+    const draftRunId = await insertRun(draft);
+    await inTx(app, draft, async (c) => {
+      const p = await c.query<{ id: string }>(
+        `INSERT INTO app.payslips (tenant_id, organization_id, run_id, employee_id, gross, deductions, net)
+         VALUES ($1, $2, $3, $4, 100.00, 0, 100.00) RETURNING id`,
+        [draft.tenantId, draft.organizationId, draftRunId, draft.employeeId],
+      );
+      await c.query(
+        `INSERT INTO app.payslip_lines
+           (tenant_id, organization_id, payslip_id, component_id, component_version_id, inputs, amount)
+         VALUES ($1, $2, $3, $4, $5, '{}'::jsonb, 100.00)`,
+        [draft.tenantId, draft.organizationId, p.rows[0]!.id, draft.componentId, draft.versionId],
+      );
+    });
+    await expect(
+      inTx(app, draft, (c) =>
+        c.query(`UPDATE app.payroll_component_versions SET formula = 'x' WHERE id = $1`, [
+          draft.versionId,
+        ]),
+      ),
+    ).resolves.toBeDefined();
+  });
 });
