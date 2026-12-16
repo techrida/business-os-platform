@@ -141,6 +141,11 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
     controlRoute: 'GET /v1/payroll/runs/:id',
     bodies: {
       'POST /v1/payroll/runs/:id/calculate': { expectedVersion: 1 },
+      'POST /v1/payroll/runs/:id/payslips/publish': { expectedVersion: 1, notify: false },
+      'POST /v1/payroll/runs/:id/payslips/unpublish': {
+        expectedVersion: 1,
+        reason: 'Cross-tenant probe',
+      },
       'POST /v1/payroll/runs/:id/submit': { expectedVersion: 1 },
       'POST /v1/payroll/runs/:id/cancel': { expectedVersion: 1, reason: 'Cross tenant probe' },
       'POST /v1/payroll/runs/:id/supersede': {

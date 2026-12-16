@@ -25,8 +25,6 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       return inBuilderTx(ctx, scope, async (client) => {
         const suffix = randomUUID().slice(0, 8);
         const dayOffset = randomInt(0, 20_000);
-        const year = 3000 + randomInt(0, 6000);
-        const month = randomInt(1, 13);
         const existing = await client.query<{ id: string }>(
           `SELECT id FROM app.employees
             WHERE tenant_id = $1 AND organization_id = $2 AND user_id = $3 AND status <> 'exited'
@@ -48,29 +46,35 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         }
         if (employeeId === undefined) throw new Error('no employee was written');
 
+        const fiscalYearSeed = await client.query<{ year: number; start_date: string }>(
+          `SELECT COALESCE(MAX(SUBSTRING(label FROM 1 FOR 4)::integer), 2999) + 1 AS year,
+                  COALESCE(MAX(end_date) + 1, DATE '2200-01-01')::text AS start_date
+           FROM app.fiscal_years WHERE tenant_id = $1 AND organization_id = $2`,
+          [scope.tenantId, scope.organizationId],
+        );
+        const fiscalYear = fiscalYearSeed.rows[0]!;
         const fy = await client.query<{ id: string }>(
           `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
-           VALUES ($1, $2, $3, DATE '2200-01-01' + $4::int, DATE '2200-01-01' + $4::int + 365)
+           VALUES ($1, $2, $3, $4::date, $4::date + 365)
            RETURNING id`,
           [
             scope.tenantId,
             scope.organizationId,
-            `${year}/${String(month).padStart(2, '0')}`,
-            dayOffset,
+            `${fiscalYear.year}/${String((fiscalYear.year + 1) % 100).padStart(2, '0')}`,
+            fiscalYear.start_date,
           ],
         );
         const fp = await client.query<{ id: string }>(
           `INSERT INTO app.fiscal_periods
              (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
-           SELECT $1, $2, $3, 1, 2083, 1, $4, d, d + 30
-             FROM (SELECT DATE '2200-01-01' + $5::int AS d) AS pick
+           VALUES ($1, $2, $3, 1, 2083, 1, $4, $5::date + 1, $5::date + 31)
            RETURNING id`,
           [
             scope.tenantId,
             scope.organizationId,
             fy.rows[0]!.id,
             `XT payslip period ${suffix}`,
-            dayOffset,
+            fiscalYear.start_date,
           ],
         );
         const ap = await client.query<{ id: string }>(
