@@ -80,6 +80,12 @@ import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-lo
 import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
 import { LeaveCoreModule } from './modules/leave/leave.core.module';
+import {
+  LockedByDefaultRunStatus,
+  PAYROLL_RUN_STATUS_PORT,
+} from './modules/payroll-inputs/payroll-run-status.port';
+import { PayrollInputsPort } from './modules/payroll-inputs/payroll-inputs.port';
+import { PayrollRegistersService } from './modules/payroll-inputs/registers.service';
 import { LeaveEvidenceRetentionHandler } from './modules/leave/requests/leave-requests.retention';
 import { LeaveRequestsService } from './modules/leave/requests/leave-requests.service';
 import { LeaveRequestsController } from './modules/leave/requests/leave-requests.controller';
@@ -542,5 +548,13 @@ describe('WorkerModule boot (DI graph)', () => {
     const core = compiled.find((m) => m.metatype === SerialsCoreModule);
     expect(core).toBeDefined();
     expect(core?.controllers.size).toBe(0);
+  });
+  // P7 H23 (RESOLUTIONS-R3 R-12): the worker loads PayrollInputsCoreModule's real ports, never the API module.
+  it('W11 the worker resolves the real payroll-input ports', () => {
+    expect(moduleRef.get(PayrollInputsPort, { strict: false })).toBeInstanceOf(PayrollInputsPort);
+    expect(moduleRef.get(PAYROLL_RUN_STATUS_PORT, { strict: false })).toBeInstanceOf(
+      LockedByDefaultRunStatus,
+    );
+    expect(() => moduleRef.get(PayrollRegistersService, { strict: false })).toThrow();
   });
 });
