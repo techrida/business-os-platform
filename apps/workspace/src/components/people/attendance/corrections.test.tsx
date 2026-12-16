@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { AttendanceCorrectionDto, AttendancePeriodDto } from '@bos/contracts';
+import Link from 'next/link';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -186,7 +187,7 @@ describe('attendance corrections components', () => {
       <CorrectionList
         corrections={[]}
         showEmployee={false}
-        emptyAction={<a href="/attendance/corrections/new">Request correction</a>}
+        emptyAction={<Link href="/attendance/corrections/new">Request correction</Link>}
       />,
     );
     expect(empty.container.textContent).toContain('No corrections yet');
@@ -306,7 +307,14 @@ describe('attendance corrections components', () => {
     await click(send ?? null);
     await click(send ?? null);
     await act(() => Promise.resolve());
-    const calls = periodActions.requestReopenAction.mock.calls;
+    type ReopenInput = {
+      id: string;
+      expectedVersion: number;
+      scope: string;
+      reason: string;
+      key: string;
+    };
+    const calls = periodActions.requestReopenAction.mock.calls as [ReopenInput][];
     expect(calls.length).toBeGreaterThanOrEqual(1);
     for (const [input] of calls) {
       expect(input).toMatchObject({
