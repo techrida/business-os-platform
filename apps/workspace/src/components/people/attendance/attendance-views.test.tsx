@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import type { AttendanceDayDetailDto, AttendanceDayDto } from '@bos/contracts';
+import type {
+  AttendanceDayDetailDto,
+  AttendanceDayDto,
+  AttendanceExceptionDto,
+} from '@bos/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mountForm } from '@/test/form-interactions';
@@ -16,6 +20,7 @@ import { MyAttendanceMonth } from './my-attendance-month';
 import { TeamAttendanceTable } from './team-attendance-table';
 import { AttendanceRegister } from './attendance-register';
 import { DayDetail } from './day-detail';
+import { ExceptionList } from './exception-list';
 
 const E1 = '11111111-1111-4111-8111-111111111111';
 const E2 = '22222222-2222-4222-8222-222222222222';
@@ -226,6 +231,39 @@ describe('attendance view components', () => {
       expect(coordinateCell?.textContent).toBe('Location captured (27.70000, 85.30000)');
       expect(second.container.textContent).not.toContain('Device punches');
       await second.unmount();
+    });
+  });
+
+  describe('G6 the exception list labels each row and links to it', () => {
+    it('shows mapped and unmapped exceptions in order and has an empty state', async () => {
+      const exceptions: AttendanceExceptionDto[] = [
+        {
+          kind: 'unmapped_punches',
+          employee: null,
+          workDate: null,
+          detail: 'Device user 99 on Front door: 2 punches with no employee.',
+          link: '/settings/people/attendance',
+        },
+        {
+          kind: 'late_beyond_grace',
+          employee: employee(),
+          workDate: '2026-12-07',
+          detail: 'Late by 25 min.',
+          link: '/attendance/days/11111111-1111-4111-8111-111111111111/2026-12-07',
+        },
+      ];
+      const view = await mountForm(<ExceptionList exceptions={exceptions} />);
+      expect(view.container.textContent).toContain('2 exceptions');
+      expect(view.container.textContent).toContain('Unmapped punches');
+      expect(view.container.textContent).toContain('Not mapped');
+      expect(view.container.textContent).toContain('—');
+      expect(view.container.querySelector('a[href="/settings/people/attendance"]')?.textContent)
+        .toBe('Open');
+      await view.unmount();
+
+      const empty = await mountForm(<ExceptionList exceptions={[]} />);
+      expect(empty.container.textContent).toContain('No exceptions this month');
+      await empty.unmount();
     });
   });
 });
