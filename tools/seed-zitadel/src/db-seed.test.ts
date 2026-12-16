@@ -1920,6 +1920,18 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     );
     expect(closed()).toBe(1);
   });
+
+  it('upsertTenancy writes to the tenant it is given', async () => {
+    const { store, calls } = storeOver((call) =>
+      call.text.startsWith('SELECT id FROM app.tenants WHERE id') ? { rows: [] } : fresh(call),
+    );
+    await store.upsertTenancy({ ...seed, tenantId: 't-new' }, 'corr-9');
+
+    const [tenant] = inserts(calls, 'tenants');
+    expect(tenant?.values).toEqual(['t-new']);
+    expect(calls.some((c) => c.text.startsWith('SELECT tenant_id FROM app.idp_orgs'))).toBe(false);
+    expect(calls.some((c) => c.text.startsWith('SELECT id FROM app.tenants ORDER BY'))).toBe(false);
+  });
 });
 
 describe('seedKernelRows: P3 invoice approval workflows and grants', () => {
