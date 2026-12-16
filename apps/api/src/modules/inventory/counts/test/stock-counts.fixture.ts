@@ -28,12 +28,7 @@ import {
 import type { StockDocumentRef, StockPlace } from '../../../inventory/stock/stock-ledger.types';
 
 export type StockCountFixturePerson =
-  | 'accountant'
-  | 'counter'
-  | 'counter2'
-  | 'finance'
-  | 'management'
-  | 'founder';
+  'accountant' | 'counter' | 'counter2' | 'finance' | 'management' | 'founder';
 
 const ROLE_OF: Record<StockCountFixturePerson, RoleKey> = {
   accountant: 'accountant',
@@ -118,24 +113,35 @@ export async function createStockCountsFixture(): Promise<StockCountsFixture> {
   const transit = await location('TRANSIT', 'transit');
   const stockActor = base.actor();
   const date = base.date();
-  const receive = async (itemId: string, quantity: string, valueNpr: string, serials?: { serialNo: string; costNpr: string }[]) =>
+  const receive = async (
+    itemId: string,
+    quantity: string,
+    valueNpr: string,
+    serials?: { serialNo: string; costNpr: string }[],
+  ) =>
     base.run(
       (tx) =>
-        base.ledger.postIn(tx, scopeA, stockActor, {
-          sourceType: 'receipt',
-          sourceId: randomUUID(),
-          occurredOn: date,
-        } satisfies StockDocumentRef, [
+        base.ledger.postIn(
+          tx,
+          scopeA,
+          stockActor,
           {
-            sourceLineId: randomUUID(),
-            movementType: 'receipt',
-            itemId,
-            place: base.main,
-            quantity,
-            valueNpr,
-            ...(serials === undefined ? {} : { newSerials: serials }),
-          },
-        ]),
+            sourceType: 'receipt',
+            sourceId: randomUUID(),
+            occurredOn: date,
+          } satisfies StockDocumentRef,
+          [
+            {
+              sourceLineId: randomUUID(),
+              movementType: 'receipt',
+              itemId,
+              place: base.main,
+              quantity,
+              valueNpr,
+              ...(serials === undefined ? {} : { newSerials: serials }),
+            },
+          ],
+        ),
       scopeA,
     );
 
@@ -161,7 +167,7 @@ export async function createStockCountsFixture(): Promise<StockCountsFixture> {
     scopeA,
   );
 
-  let current: { person: StockCountFixturePerson; scope: TxScope } = {
+  const current: { person: StockCountFixturePerson; scope: TxScope } = {
     person: 'accountant',
     scope: scopeA,
   };
@@ -227,9 +233,7 @@ export async function createStockCountsFixture(): Promise<StockCountsFixture> {
     id: users[current.person],
     correlationId: 'stock-count:' + randomUUID(),
   });
-  const createBody = (
-    overrides: Partial<CreateStockCountBody> = {},
-  ): CreateStockCountBody => ({
+  const createBody = (overrides: Partial<CreateStockCountBody> = {}): CreateStockCountBody => ({
     warehouseId: base.warehouseId,
     scope: { kind: 'all' },
     blind: true,

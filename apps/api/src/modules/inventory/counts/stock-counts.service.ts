@@ -4,7 +4,6 @@ import {
   type DocumentVersionDto,
   type ListStockCountsQuery,
   type StockCountListItem,
-  type StockCountScope,
   type StockCountStatus,
   type StockCountView,
   type StockCountVersionBody,
@@ -72,7 +71,8 @@ export const STOCK_COUNT_CLOCK = Symbol('STOCK_COUNT_CLOCK');
 
 const badRequest = (message: string) => new BadRequestException({ code: 'bad_request', message });
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
-const notFound = () => new NotFoundException({ code: 'not_found', message: 'Stock count not found' });
+const notFound = () =>
+  new NotFoundException({ code: 'not_found', message: 'Stock count not found' });
 const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 const lineKey = (itemId: string, locationId: string, batchId: string | null) =>
   `${itemId}:${locationId}:${batchId ?? ''}`;
@@ -123,9 +123,9 @@ export class StockCountsService {
           eq(stockCounts.organizationId, scope.organizationId),
         ];
         if (query.status?.length) where.push(inArray(stockCounts.status, query.status));
-        if (query.warehouseId?.length) where.push(inArray(stockCounts.warehouseId, query.warehouseId));
+        if (query.warehouseId?.length)
+          where.push(inArray(stockCounts.warehouseId, query.warehouseId));
         if (query.q !== undefined) where.push(ilike(stockCounts.number, likePattern(query.q)));
-        const filter = and(...where);
         const [totalRow] = await tx
           .select({ total: count() })
           .from(stockCounts)
@@ -137,7 +137,7 @@ export class StockCountsService {
               eq(warehouses.id, stockCounts.warehouseId),
             ),
           )
-          .where(filter);
+          .where(and(...where));
         const page = await tx
           .select({
             id: stockCounts.id,
@@ -159,7 +159,7 @@ export class StockCountsService {
               eq(warehouses.id, stockCounts.warehouseId),
             ),
           )
-          .where(filter)
+          .where(and(...where))
           .orderBy(desc(stockCounts.createdAt), desc(stockCounts.id))
           .limit(query.limit)
           .offset(query.offset);
@@ -176,7 +176,10 @@ export class StockCountsService {
               and(
                 eq(stockCountLines.tenantId, scope.tenantId),
                 eq(stockCountLines.organizationId, scope.organizationId),
-                inArray(stockCountLines.stockCountId, page.map((row) => row.id)),
+                inArray(
+                  stockCountLines.stockCountId,
+                  page.map((row) => row.id),
+                ),
               ),
             )
             .groupBy(stockCountLines.stockCountId);
@@ -212,13 +215,7 @@ export class StockCountsService {
 
   async get(id: string): Promise<StockCountView> {
     const { scope, actor, principal } = this.caller.current();
-    return withTx(
-      this.db,
-      scope,
-      actor,
-      (tx) => this.toView(tx, scope, id, principal),
-      READ_ONLY,
-    );
+    return withTx(this.db, scope, actor, (tx) => this.toView(tx, scope, id, principal), READ_ONLY);
   }
 
   async create(body: CreateStockCountBody, idempotencyKey: string): Promise<StockCountView> {
@@ -320,7 +317,9 @@ export class StockCountsService {
               version: row.version + 1,
               updatedAt: now,
             })
-            .where(this.countKey(scope, id));
+            .where(
+              and(eq(stockCounts.tenantId, scope.tenantId), this.countOrganizationKey(scope, id)),
+            );
           await this.audit.record(t, {
             action: 'inventory.count.started',
             entityType: STOCK_COUNT_AUDIT_ENTITY,
@@ -377,7 +376,11 @@ export class StockCountsService {
             if (found.line.tracking === 'serial') {
               const quantity = new Dec(input.countedQuantity);
               const unique = new Set(serialNos.map((serialNo) => serialNo.toLowerCase()));
-              if (!quantity.isInteger() || quantity.toNumber() !== serialNos.length || unique.size !== serialNos.length) {
+              if (
+                !quantity.isInteger() ||
+                quantity.toNumber() !== serialNos.length ||
+                unique.size !== serialNos.length
+              ) {
                 throw new UnprocessableEntityException({
                   code: 'serials_required',
                   message: `Line ${found.number}: enter one serial number for each unit counted.`,
@@ -406,7 +409,11 @@ export class StockCountsService {
             }
           }
           const inputLineIds = updates.map((update) => update.lineId);
-          const serialItemIds = [...new Set(updates.filter((line) => line.tracking === 'serial').map((line) => line.itemId))];
+          const serialItemIds = [
+            ...new Set(
+              updates.filter((line) => line.tracking === 'serial').map((line) => line.itemId),
+            ),
+          ];
           if (serialItemIds.length > 0) {
             const existing = await t
               .select({ itemId: stockCountLines.itemId, serialNo: stockCountSerials.serialNo })
@@ -515,90 +522,112 @@ export class StockCountsService {
           const lines = await this.loadLines(t, scope, id);
           const missingCount = lines.filter((line) => line.countedQuantity === null).length;
           if (missingCount > 0) {
-            throw badRequest(`Enter a count for every line before you submit (${missingCount} left).`);
+            throw badRequest(
+              `Enter a count for every line before you submit (${missingCount} left).`,
+            );
           }
 
           const itemIds = [...new Set(lines.map((line) => line.itemId))];
-          const pools = itemIds.length === 0
-            ? []
-            : await t
-                .select({ itemId: stockItemCosts.itemId, quantity: stockItemCosts.quantity, valueNpr: stockItemCosts.valueNpr })
-                .from(stockItemCosts)
-                .where(
-                  and(
-                    eq(stockItemCosts.tenantId, scope.tenantId),
-                    eq(stockItemCosts.organizationId, scope.organizationId),
-                    inArray(stockItemCosts.itemId, itemIds),
-                  ),
-                );
+          const pools =
+            itemIds.length === 0
+              ? []
+              : await t
+                  .select({
+                    itemId: stockItemCosts.itemId,
+                    quantity: stockItemCosts.quantity,
+                    valueNpr: stockItemCosts.valueNpr,
+                  })
+                  .from(stockItemCosts)
+                  .where(
+                    and(
+                      eq(stockItemCosts.tenantId, scope.tenantId),
+                      eq(stockItemCosts.organizationId, scope.organizationId),
+                      inArray(stockItemCosts.itemId, itemIds),
+                    ),
+                  );
           const costByItem = new Map(pools.map((pool) => [pool.itemId, unitCostOf(pool)]));
-          const balances = lines.length === 0
-            ? []
-            : await t
-                .select({
-                  itemId: stockBalances.itemId,
-                  locationId: stockBalances.locationId,
-                  batchId: stockBalances.batchId,
-                  quantity: stockBalances.quantity,
-                })
-                .from(stockBalances)
-                .where(
-                  and(
-                    eq(stockBalances.tenantId, scope.tenantId),
-                    eq(stockBalances.organizationId, scope.organizationId),
-                    eq(stockBalances.warehouseId, row.warehouseId),
-                    inArray(stockBalances.itemId, itemIds),
-                    inArray(stockBalances.locationId, [...new Set(lines.map((line) => line.locationId))]),
-                  ),
-                );
+          const balances =
+            lines.length === 0
+              ? []
+              : await t
+                  .select({
+                    itemId: stockBalances.itemId,
+                    locationId: stockBalances.locationId,
+                    batchId: stockBalances.batchId,
+                    quantity: stockBalances.quantity,
+                  })
+                  .from(stockBalances)
+                  .where(
+                    and(
+                      eq(stockBalances.tenantId, scope.tenantId),
+                      eq(stockBalances.organizationId, scope.organizationId),
+                      eq(stockBalances.warehouseId, row.warehouseId),
+                      inArray(stockBalances.itemId, itemIds),
+                      inArray(stockBalances.locationId, [
+                        ...new Set(lines.map((line) => line.locationId)),
+                      ]),
+                    ),
+                  );
           const balanceByPlace = new Map(
             balances.map((balance) => [
               lineKey(balance.itemId, balance.locationId, balance.batchId),
               balance.quantity,
             ]),
           );
-          const inputSerialRows = lines.length === 0
-            ? []
-            : await t
-                .select({
-                  lineId: stockCountSerials.stockCountLineId,
-                  serialNo: stockCountSerials.serialNo,
-                  serialId: stockCountSerials.serialId,
-                  matchStatus: stockCountSerials.matchStatus,
-                })
-                .from(stockCountSerials)
-                .where(
-                  and(
-                    eq(stockCountSerials.tenantId, scope.tenantId),
-                    eq(stockCountSerials.organizationId, scope.organizationId),
-                    inArray(stockCountSerials.stockCountLineId, lines.map((line) => line.id)),
-                  ),
-                );
+          const inputSerialRows =
+            lines.length === 0
+              ? []
+              : await t
+                  .select({
+                    lineId: stockCountSerials.stockCountLineId,
+                    serialNo: stockCountSerials.serialNo,
+                    serialId: stockCountSerials.serialId,
+                    matchStatus: stockCountSerials.matchStatus,
+                  })
+                  .from(stockCountSerials)
+                  .where(
+                    and(
+                      eq(stockCountSerials.tenantId, scope.tenantId),
+                      eq(stockCountSerials.organizationId, scope.organizationId),
+                      inArray(
+                        stockCountSerials.stockCountLineId,
+                        lines.map((line) => line.id),
+                      ),
+                    ),
+                  );
           const serialRowsByLine = new Map<string, typeof inputSerialRows>();
           for (const serial of inputSerialRows) {
-            serialRowsByLine.set(serial.lineId, [...(serialRowsByLine.get(serial.lineId) ?? []), serial]);
+            serialRowsByLine.set(serial.lineId, [
+              ...(serialRowsByLine.get(serial.lineId) ?? []),
+              serial,
+            ]);
           }
-          const serialItems = [...new Set(lines.filter((line) => line.tracking === 'serial').map((line) => line.itemId))];
-          const stockUnits = serialItems.length === 0
-            ? []
-            : await t
-                .select({
-                  id: stockSerials.id,
-                  itemId: stockSerials.itemId,
-                  serialNo: stockSerials.serialNo,
-                  costNpr: stockSerials.costNpr,
-                  locationId: stockSerials.locationId,
-                  batchId: stockSerials.batchId,
-                  status: stockSerials.status,
-                })
-                .from(stockSerials)
-                .where(
-                  and(
-                    eq(stockSerials.tenantId, scope.tenantId),
-                    eq(stockSerials.organizationId, scope.organizationId),
-                    inArray(stockSerials.itemId, serialItems),
-                  ),
-                );
+          const serialItems = [
+            ...new Set(
+              lines.filter((line) => line.tracking === 'serial').map((line) => line.itemId),
+            ),
+          ];
+          const stockUnits =
+            serialItems.length === 0
+              ? []
+              : await t
+                  .select({
+                    id: stockSerials.id,
+                    itemId: stockSerials.itemId,
+                    serialNo: stockSerials.serialNo,
+                    costNpr: stockSerials.costNpr,
+                    locationId: stockSerials.locationId,
+                    batchId: stockSerials.batchId,
+                    status: stockSerials.status,
+                  })
+                  .from(stockSerials)
+                  .where(
+                    and(
+                      eq(stockSerials.tenantId, scope.tenantId),
+                      eq(stockSerials.organizationId, scope.organizationId),
+                      inArray(stockSerials.itemId, serialItems),
+                    ),
+                  );
           const knownByItemAndSerial = new Map(
             stockUnits.map((unit) => [`${unit.itemId}:${unit.serialNo.toLowerCase()}`, unit]),
           );
@@ -614,14 +643,19 @@ export class StockCountsService {
             systemByPlace.set(key, [...(systemByPlace.get(key) ?? []), unit]);
           }
 
-          const varianceLines: { systemQuantity: string; varianceQuantity: string; varianceValueNpr: string }[] = [];
+          const varianceLines: {
+            systemQuantity: string;
+            varianceQuantity: string;
+            varianceValueNpr: string;
+          }[] = [];
           for (const line of lines) {
             const countedQuantity = line.countedQuantity!;
             const unitCostNpr = costByItem.get(line.itemId) ?? '0.00';
             let systemQuantity: string;
             let variance: { quantity: string; valueNpr: string };
             if (line.tracking === 'serial') {
-              const units = systemByPlace.get(lineKey(line.itemId, line.locationId, line.batchId)) ?? [];
+              const units =
+                systemByPlace.get(lineKey(line.itemId, line.locationId, line.batchId)) ?? [];
               const matched = matchSerials(
                 (serialRowsByLine.get(line.id) ?? []).map((serial) => serial.serialNo),
                 units,
@@ -633,12 +667,15 @@ export class StockCountsService {
                 countedQuantity,
                 unitCostNpr,
                 missingCostsNpr: matched.missing.map(
-                  (missing) => units.find((unit) => unit.id === missing.serialId)?.costNpr ?? '0.00',
+                  (missing) =>
+                    units.find((unit) => unit.id === missing.serialId)?.costNpr ?? '0.00',
                 ),
                 unexpectedCount: matched.unexpected.length,
               });
               const entries = serialRowsByLine.get(line.id) ?? [];
-              const matchedIds = new Map(matched.matched.map((serial) => [serial.serialNo.toLowerCase(), serial.serialId]));
+              const matchedIds = new Map(
+                matched.matched.map((serial) => [serial.serialNo.toLowerCase(), serial.serialId]),
+              );
               for (const entry of entries) {
                 const lower = entry.serialNo.toLowerCase();
                 const matchedId = matchedIds.get(lower);
@@ -671,7 +708,8 @@ export class StockCountsService {
                 );
               }
             } else {
-              systemQuantity = balanceByPlace.get(lineKey(line.itemId, line.locationId, line.batchId)) ?? '0.0000';
+              systemQuantity =
+                balanceByPlace.get(lineKey(line.itemId, line.locationId, line.batchId)) ?? '0.0000';
               variance = computeLineVariance({
                 tracking: line.tracking,
                 systemQuantity,
@@ -714,7 +752,9 @@ export class StockCountsService {
               version: row.version + 1,
               updatedAt: now,
             })
-            .where(this.countKey(scope, id));
+            .where(
+              and(eq(stockCounts.tenantId, scope.tenantId), this.countOrganizationKey(scope, id)),
+            );
           await this.audit.record(t, {
             action: 'inventory.count.submitted',
             entityType: STOCK_COUNT_AUDIT_ENTITY,
@@ -753,7 +793,9 @@ export class StockCountsService {
             );
           }
           const lines = await this.loadLines(t, scope, id);
-          const counters = [...new Set(lines.map((line) => line.countedBy).filter((userId) => userId !== null))];
+          const counters = [
+            ...new Set(lines.map((line) => line.countedBy).filter((userId) => userId !== null)),
+          ];
           if (counters.length === 1 && counters[0] === actor.id) {
             throw new ForbiddenException({
               code: 'forbidden',
@@ -762,23 +804,27 @@ export class StockCountsService {
             });
           }
 
-          const serialRows = lines.length === 0
-            ? []
-            : await t
-                .select({
-                  lineId: stockCountSerials.stockCountLineId,
-                  serialNo: stockCountSerials.serialNo,
-                  serialId: stockCountSerials.serialId,
-                  matchStatus: stockCountSerials.matchStatus,
-                })
-                .from(stockCountSerials)
-                .where(
-                  and(
-                    eq(stockCountSerials.tenantId, scope.tenantId),
-                    eq(stockCountSerials.organizationId, scope.organizationId),
-                    inArray(stockCountSerials.stockCountLineId, lines.map((line) => line.id)),
-                  ),
-                );
+          const serialRows =
+            lines.length === 0
+              ? []
+              : await t
+                  .select({
+                    lineId: stockCountSerials.stockCountLineId,
+                    serialNo: stockCountSerials.serialNo,
+                    serialId: stockCountSerials.serialId,
+                    matchStatus: stockCountSerials.matchStatus,
+                  })
+                  .from(stockCountSerials)
+                  .where(
+                    and(
+                      eq(stockCountSerials.tenantId, scope.tenantId),
+                      eq(stockCountSerials.organizationId, scope.organizationId),
+                      inArray(
+                        stockCountSerials.stockCountLineId,
+                        lines.map((line) => line.id),
+                      ),
+                    ),
+                  );
           const serialsByLine = new Map<string, typeof serialRows>();
           for (const serial of serialRows) {
             serialsByLine.set(serial.lineId, [...(serialsByLine.get(serial.lineId) ?? []), serial]);
@@ -805,7 +851,9 @@ export class StockCountsService {
                 version: row.version + 1,
                 updatedAt: now,
               })
-              .where(this.countKey(scope, id));
+              .where(
+                and(eq(stockCounts.tenantId, scope.tenantId), this.countOrganizationKey(scope, id)),
+              );
             await this.audit.record(t, {
               action: 'inventory.count.reviewed',
               entityType: STOCK_COUNT_AUDIT_ENTITY,
@@ -837,7 +885,8 @@ export class StockCountsService {
           if (clean.length === 0) {
             throw new UnprocessableEntityException({
               code: 'evidence_required',
-              message: 'Attach the signed count sheet, and wait until it has been checked, before you review a count with differences.',
+              message:
+                'Attach the signed count sheet, and wait until it has been checked, before you review a count with differences.',
             });
           }
 
@@ -852,7 +901,9 @@ export class StockCountsService {
                 and(
                   eq(stockSerials.tenantId, scope.tenantId),
                   eq(stockSerials.organizationId, scope.organizationId),
-                  inArray(stockSerials.id, [...new Set(knownUnexpected.map((serial) => serial.serialId!))]),
+                  inArray(stockSerials.id, [
+                    ...new Set(knownUnexpected.map((serial) => serial.serialId!)),
+                  ]),
                 ),
               );
             const statusById = new Map(statuses.map((serial) => [serial.id, serial.status]));
@@ -869,18 +920,23 @@ export class StockCountsService {
           }
 
           const itemIds = [...new Set(lines.map((line) => line.itemId))];
-          const pools = itemIds.length === 0
-            ? []
-            : await t
-                .select({ itemId: stockItemCosts.itemId, quantity: stockItemCosts.quantity, valueNpr: stockItemCosts.valueNpr })
-                .from(stockItemCosts)
-                .where(
-                  and(
-                    eq(stockItemCosts.tenantId, scope.tenantId),
-                    eq(stockItemCosts.organizationId, scope.organizationId),
-                    inArray(stockItemCosts.itemId, itemIds),
-                  ),
-                );
+          const pools =
+            itemIds.length === 0
+              ? []
+              : await t
+                  .select({
+                    itemId: stockItemCosts.itemId,
+                    quantity: stockItemCosts.quantity,
+                    valueNpr: stockItemCosts.valueNpr,
+                  })
+                  .from(stockItemCosts)
+                  .where(
+                    and(
+                      eq(stockItemCosts.tenantId, scope.tenantId),
+                      eq(stockItemCosts.organizationId, scope.organizationId),
+                      inArray(stockItemCosts.itemId, itemIds),
+                    ),
+                  );
           const poolByItem = new Map(pools.map((pool) => [pool.itemId, pool]));
           const adjustmentLines: StockAdjustmentLineBody[] = [];
           for (const line of lines) {
@@ -894,7 +950,9 @@ export class StockCountsService {
                 locationId: line.locationId,
                 ...batch,
                 quantityDelta: quantity.toFixed(4),
-                ...(quantity.isPositive() ? { unitValueNpr: unitCostOf(poolByItem.get(line.itemId) ?? null) } : {}),
+                ...(quantity.isPositive()
+                  ? { unitValueNpr: unitCostOf(poolByItem.get(line.itemId) ?? null) }
+                  : {}),
               });
               continue;
             }
@@ -943,7 +1001,9 @@ export class StockCountsService {
               version: row.version + 1,
               updatedAt: now,
             })
-            .where(this.countKey(scope, id));
+            .where(
+              and(eq(stockCounts.tenantId, scope.tenantId), this.countOrganizationKey(scope, id)),
+            );
           await this.audit.record(t, {
             action: 'inventory.count.reviewed',
             entityType: STOCK_COUNT_AUDIT_ENTITY,
@@ -978,8 +1038,15 @@ export class StockCountsService {
           this.assertTransition(row, 'cancelled');
           await t
             .update(stockCounts)
-            .set({ status: 'cancelled', cancelledAt: now, version: row.version + 1, updatedAt: now })
-            .where(this.countKey(scope, id));
+            .set({
+              status: 'cancelled',
+              cancelledAt: now,
+              version: row.version + 1,
+              updatedAt: now,
+            })
+            .where(
+              and(eq(stockCounts.tenantId, scope.tenantId), this.countOrganizationKey(scope, id)),
+            );
           await this.audit.record(t, {
             action: 'inventory.count.cancelled',
             entityType: STOCK_COUNT_AUDIT_ENTITY,
@@ -1002,13 +1069,14 @@ export class StockCountsService {
     const [row] = await tx
       .select()
       .from(stockCounts)
-      .where(this.countKey(scope, adjustment.sourceId))
+      .where(
+        and(
+          eq(stockCounts.tenantId, scope.tenantId),
+          this.countOrganizationKey(scope, adjustment.sourceId),
+        ),
+      )
       .for('update');
-    if (
-      row === undefined ||
-      row.status !== 'adjusting' ||
-      row.adjustmentId !== adjustment.id
-    ) {
+    if (row === undefined || row.status !== 'adjusting' || row.adjustmentId !== adjustment.id) {
       return;
     }
     const now = this.clock();
@@ -1020,7 +1088,9 @@ export class StockCountsService {
         version: row.version + 1,
         updatedAt: now,
       })
-      .where(this.countKey(scope, row.id));
+      .where(
+        and(eq(stockCounts.tenantId, scope.tenantId), this.countOrganizationKey(scope, row.id)),
+      );
     await this.audit.record(tx, {
       action: 'inventory.count.closed',
       entityType: STOCK_COUNT_AUDIT_ENTITY,
@@ -1100,12 +1170,8 @@ export class StockCountsService {
     return this.toView(tx, scope, row!.id, principal);
   }
 
-  private countKey(scope: TxScope, id: string) {
-    return and(
-      eq(stockCounts.tenantId, scope.tenantId),
-      eq(stockCounts.organizationId, scope.organizationId),
-      eq(stockCounts.id, id),
-    );
+  private countOrganizationKey(scope: TxScope, id: string) {
+    return and(eq(stockCounts.organizationId, scope.organizationId), eq(stockCounts.id, id));
   }
 
   private async lockCount(
@@ -1114,7 +1180,11 @@ export class StockCountsService {
     id: string,
     expectedVersion?: number,
   ): Promise<CountHead> {
-    const [row] = await tx.select().from(stockCounts).where(this.countKey(scope, id)).for('update');
+    const [row] = await tx
+      .select()
+      .from(stockCounts)
+      .where(and(eq(stockCounts.tenantId, scope.tenantId), this.countOrganizationKey(scope, id)))
+      .for('update');
     if (row === undefined) throw notFound();
     if (expectedVersion !== undefined && expectedVersion !== row.version) {
       throw conflict('conflict', 'This count changed. Refresh and try again.');
@@ -1170,12 +1240,15 @@ export class StockCountsService {
           eq(stockAdjustments.id, stockCounts.adjustmentId),
         ),
       )
-      .where(this.countKey(scope, id))
+      .where(and(eq(stockCounts.tenantId, scope.tenantId), this.countOrganizationKey(scope, id)))
       .limit(1);
     if (row === undefined) throw notFound();
 
     const lineRows = await this.loadLines(q, scope, id);
-    const serials = new Map<string, { serialNo: string; serialId: string | null; matchStatus: string }[]>();
+    const serials = new Map<
+      string,
+      { serialNo: string; serialId: string | null; matchStatus: string }[]
+    >();
     if (lineRows.length > 0) {
       const serialRows = await q
         .select({
@@ -1189,7 +1262,10 @@ export class StockCountsService {
           and(
             eq(stockCountSerials.tenantId, scope.tenantId),
             eq(stockCountSerials.organizationId, scope.organizationId),
-            inArray(stockCountSerials.stockCountLineId, lineRows.map((line) => line.id)),
+            inArray(
+              stockCountSerials.stockCountLineId,
+              lineRows.map((line) => line.id),
+            ),
           ),
         )
         .orderBy(sql`lower(${stockCountSerials.serialNo})`, asc(stockCountSerials.serialNo));
@@ -1200,7 +1276,11 @@ export class StockCountsService {
 
     const hideSystem = row.blind && (row.status === 'draft' || row.status === 'counting');
     const liveSystem = new Map<string, string>();
-    if (!hideSystem && (row.status === 'draft' || row.status === 'counting') && lineRows.length > 0) {
+    if (
+      !hideSystem &&
+      (row.status === 'draft' || row.status === 'counting') &&
+      lineRows.length > 0
+    ) {
       const balances = await q
         .select({
           itemId: stockBalances.itemId,
@@ -1215,11 +1295,16 @@ export class StockCountsService {
             eq(stockBalances.organizationId, scope.organizationId),
             eq(stockBalances.warehouseId, row.warehouseId),
             inArray(stockBalances.itemId, [...new Set(lineRows.map((line) => line.itemId))]),
-            inArray(stockBalances.locationId, [...new Set(lineRows.map((line) => line.locationId))]),
+            inArray(stockBalances.locationId, [
+              ...new Set(lineRows.map((line) => line.locationId)),
+            ]),
           ),
         );
       for (const balance of balances) {
-        liveSystem.set(lineKey(balance.itemId, balance.locationId, balance.batchId), balance.quantity);
+        liveSystem.set(
+          lineKey(balance.itemId, balance.locationId, balance.batchId),
+          balance.quantity,
+        );
       }
     }
 
@@ -1228,7 +1313,7 @@ export class StockCountsService {
       const entered = lineSerials.filter((serial) => serial.matchStatus !== 'missing');
       const open = row.status === 'draft' || row.status === 'counting';
       const systemQuantity = open
-        ? liveSystem.get(lineKey(line.itemId, line.locationId, line.batchId)) ?? '0.0000'
+        ? (liveSystem.get(lineKey(line.itemId, line.locationId, line.batchId)) ?? '0.0000')
         : line.systemQuantity;
       return {
         id: line.id,
@@ -1243,7 +1328,7 @@ export class StockCountsService {
         batchNo: line.batchNo,
         countedQuantity: line.countedQuantity,
         countedByName:
-          line.countedBy === null ? null : line.displayName ?? line.email ?? 'Unknown user',
+          line.countedBy === null ? null : (line.displayName ?? line.email ?? 'Unknown user'),
         serialNos: entered.map((serial) => serial.serialNo),
         ...(!hideSystem ? { systemQuantity } : {}),
         ...(!open && !hideSystem
@@ -1317,7 +1402,7 @@ export class StockCountsService {
       startedAt: row.startedAt?.toISOString() ?? null,
       submittedAt: row.submittedAt?.toISOString() ?? null,
       warehouseId: row.warehouseId,
-      scope: row.scope as StockCountScope,
+      scope: row.scope,
       adjustmentId: row.adjustmentId,
       adjustmentNumber: row.adjustmentNumber,
       version: row.version,
@@ -1342,7 +1427,11 @@ export class StockCountsService {
     };
   }
 
-  private async loadLines(q: Db | DbTransaction, scope: TxScope, countId: string): Promise<CountLineRow[]> {
+  private async loadLines(
+    q: Db | DbTransaction,
+    scope: TxScope,
+    countId: string,
+  ): Promise<CountLineRow[]> {
     return q
       .select({
         id: stockCountLines.id,
@@ -1366,7 +1455,10 @@ export class StockCountsService {
       .from(stockCountLines)
       .innerJoin(
         catalogItems,
-        and(eq(catalogItems.tenantId, stockCountLines.tenantId), eq(catalogItems.id, stockCountLines.itemId)),
+        and(
+          eq(catalogItems.tenantId, stockCountLines.tenantId),
+          eq(catalogItems.id, stockCountLines.itemId),
+        ),
       )
       .innerJoin(
         salesUnits,
@@ -1388,7 +1480,10 @@ export class StockCountsService {
           eq(stockBatches.id, stockCountLines.batchId),
         ),
       )
-      .leftJoin(users, and(eq(users.tenantId, stockCountLines.tenantId), eq(users.id, stockCountLines.countedBy)))
+      .leftJoin(
+        users,
+        and(eq(users.tenantId, stockCountLines.tenantId), eq(users.id, stockCountLines.countedBy)),
+      )
       .where(
         and(
           eq(stockCountLines.tenantId, scope.tenantId),
