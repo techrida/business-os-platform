@@ -414,4 +414,79 @@ describe('stock match integration', () => {
     expect(line.varianceToStockNpr).toBe('0.00');
     expect(line.varianceToPpvNpr).toBe('0.00');
   });
+
+  it('I9 the close check reports stock value, waiting adjustments and receipt clearing', async () => {
+    const w = await f.newWorld();
+    await w.startValuation('2026-11-01');
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '10',
+      unitPrice: '100.00',
+      receivedAt: '2026-11-02',
+    });
+    const adjustmentId = randomUUID();
+    await w.run((tx) =>
+      tx.insert(stockAdjustments).values({
+        id: adjustmentId,
+        ...w.scope,
+        reasonCode: 'correction',
+        source: 'manual',
+        sourceId: null,
+        warehouseId: w.warehouseId,
+        note: 'Manual adjustment',
+        requestedBy: w.users.acct,
+        occurredOn: '2026-11-03',
+      }),
+    );
+    await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-11-04',
+      lines: [
+        { poLineId: r.poLineId, quantity: '4', unitPrice: '100.00', accountId: null },
+      ],
+    });
+
+    const early = await w.closeCheck('2026-11-03');
+    expect(early.cutoffDate).toBe('2026-11-03');
+    expect(early.stockValueNpr).toBe('1000.00');
+    expect(early.unapprovedAdjustments).toEqual([
+      {
+        id: adjustmentId,
+        number: null,
+        status: 'draft',
+        reasonCode: 'correction',
+        totalValueNpr: '0.00',
+      },
+    ]);
+    expect(early.receiptClearing).toEqual([
+      {
+        receiptId: r.receiptId,
+        receiptNumber: expect.any(String),
+        receivedOn: '2026-11-02',
+        receivedValueNpr: '1000.00',
+        clearedValueNpr: '0.00',
+        balanceNpr: '1000.00',
+      },
+    ]);
+    expect(early.receiptClearingTotalNpr).toBe('1000.00');
+
+    const later = await w.closeCheck('2026-11-30');
+    expect(later.stockValueNpr).toBe('1000.00');
+    expect(later.receiptClearing).toEqual([
+      {
+        receiptId: r.receiptId,
+        receiptNumber: expect.any(String),
+        receivedOn: '2026-11-02',
+        receivedValueNpr: '1000.00',
+        clearedValueNpr: '400.00',
+        balanceNpr: '600.00',
+      },
+    ]);
+    expect(later.receiptClearingTotalNpr).toBe('600.00');
+
+    const beforeStart = await w.closeCheck('2026-10-31');
+    expect(beforeStart.stockValueNpr).toBe('0.00');
+    expect(beforeStart.receiptClearing).toEqual([]);
+    expect(beforeStart.receiptClearingTotalNpr).toBe('0.00');
+  });
 });
