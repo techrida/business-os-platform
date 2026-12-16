@@ -3,6 +3,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { PORTAL_ROLE_KEYS } from '@bos/contracts';
+import pg from 'pg';
 
 import { FIRST_ADMIN_ROLE, STAFF_LOGIN_POLICY } from './bootstrap-prod.js';
 import {
@@ -141,6 +142,13 @@ export const TENANT_STAFF_ROLES: readonly string[] = PROJECT_ROLES.filter(
   (role) => !PORTAL_ROLE_KEYS.includes(role),
 );
 export const PROVISION_ACTOR_ID = 'system:provision-tenant';
+
+const SMOKE_TABLES = [
+  'app.organizations',
+  'app.role_permissions',
+  'app.workflow_definitions',
+  'app.tax_codes',
+] as const;
 
 export function parseProvisionArgs(argv: readonly string[]): ProvisionArgs | { error: string } {
   const values: Partial<Record<ValueFlag, string>> = {};
@@ -463,35 +471,174 @@ export class PgProvisionStore extends PgTenancyStore implements ProvisionStore {
     super(open);
   }
 
-  static fromUrls(_ownerUrl: string, _appUrl: string): PgProvisionStore {
-    throw new Error('not implemented');
+  static fromUrls(ownerUrl: string, appUrl: string): PgProvisionStore {
+    const connectTo =
+      (connectionString: string): PgConnect =>
+      async () => {
+        const client = new pg.Client({ connectionString });
+        await client.connect();
+        return { client, close: () => client.end() };
+      };
+    return new PgProvisionStore(connectTo(ownerUrl), connectTo(appUrl));
   }
 
   async idpOrgOwner(
-    _zitadelOrgId: string,
+    zitadelOrgId: string,
   ): Promise<{ tenantId: string; kind: string } | undefined> {
-    throw new Error('not implemented');
+    const { client, close } = await this.open();
+    try {
+      const result = await client.query<{ tenant_id: string; kind: string }>(
+        'SELECT tenant_id, kind FROM app.idp_orgs WHERE zitadel_org_id = $1',
+        [zitadelOrgId],
+      );
+      const row = result.rows[0];
+      return row ? { tenantId: row.tenant_id, kind: row.kind } : undefined;
+    } finally {
+      await close();
+    }
   }
 
-  async staffOrgOf(_tenantId: string): Promise<string | undefined> {
-    throw new Error('not implemented');
+  async staffOrgOf(tenantId: string): Promise<string | undefined> {
+    const { client, close } = await this.open();
+    try {
+      const result = await client.query<{ zitadel_org_id: string }>(
+        "SELECT zitadel_org_id FROM app.idp_orgs WHERE tenant_id = $1 AND kind = 'staff' ORDER BY zitadel_org_id LIMIT 1",
+        [tenantId],
+      );
+      return result.rows[0]?.zitadel_org_id;
+    } finally {
+      await close();
+    }
   }
 
-  async defaultEntityId(_tenantId: string): Promise<string | undefined> {
-    throw new Error('not implemented');
+  async defaultEntityId(tenantId: string): Promise<string | undefined> {
+    const { client, close } = await this.open();
+    try {
+      const result = await client.query<{ id: string }>(
+        'SELECT id FROM app.organizations WHERE tenant_id = $1 AND is_default',
+        [tenantId],
+      );
+      return result.rows[0]?.id;
+    } finally {
+      await close();
+    }
   }
 
-  async smoke(_tenantId: string): Promise<string[]> {
-    throw new Error('not implemented');
+  async smoke(tenantId: string): Promise<string[]> {
+    const problems: string[] = [];
+    const app = await this.openApp();
+    try {
+      await app.client.query('BEGIN');
+      try {
+        await app.client.query("SELECT set_config('bos.tenant_id', $1, true)", [tenantId]);
+        for (const table of SMOKE_TABLES) {
+          const result = await app.client.query<{ own: number; other: number }>(
+            `SELECT count(*) FILTER (WHERE tenant_id = $1)::int AS own, count(*) FILTER (WHERE tenant_id <> $1)::int AS other FROM ${table}`,
+            [tenantId],
+          );
+          const own = result.rows[0]?.own ?? 0;
+          const other = result.rows[0]?.other ?? 0;
+          if (own === 0) problems.push(`${table}: the new tenant sees none of its own rows`);
+          if (other > 0) {
+            problems.push(`${table}: the new tenant sees ${other} rows of another tenant`);
+          }
+        }
+      } finally {
+        await app.client.query('ROLLBACK');
+      }
+      await app.client.query('BEGIN');
+      try {
+        const result = await app.client.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM app.organizations',
+        );
+        const n = result.rows[0]?.n ?? 0;
+        if (n > 0) {
+          problems.push(`app.organizations: a connection with no tenant sees ${n} rows`);
+        }
+      } finally {
+        await app.client.query('ROLLBACK');
+      }
+    } finally {
+      await app.close();
+    }
+
+    const owner = await this.open();
+    let otherTenant: string | undefined;
+    try {
+      const result = await owner.client.query<{ id: string }>(
+        'SELECT id FROM app.tenants WHERE id <> $1 ORDER BY created_at, id LIMIT 1',
+        [tenantId],
+      );
+      otherTenant = result.rows[0]?.id;
+    } finally {
+      await owner.close();
+    }
+
+    if (otherTenant) {
+      const otherApp = await this.openApp();
+      try {
+        await otherApp.client.query('BEGIN');
+        try {
+          await otherApp.client.query("SELECT set_config('bos.tenant_id', $1, true)", [
+            otherTenant,
+          ]);
+          const result = await otherApp.client.query<{ n: number }>(
+            'SELECT count(*)::int AS n FROM app.organizations WHERE tenant_id = $1',
+            [tenantId],
+          );
+          const n = result.rows[0]?.n ?? 0;
+          if (n > 0) {
+            problems.push(`app.organizations: tenant ${otherTenant} sees the new tenant`);
+          }
+        } finally {
+          await otherApp.client.query('ROLLBACK');
+        }
+      } finally {
+        await otherApp.close();
+      }
+    }
+    return problems;
   }
 
   async recordProvisioned(
-    _tenantId: string,
-    _organizationId: string,
-    _after: Readonly<Record<string, string>>,
-    _correlationId: string,
+    tenantId: string,
+    organizationId: string,
+    after: Readonly<Record<string, string>>,
+    correlationId: string,
   ): Promise<boolean> {
-    throw new Error('not implemented');
+    const { client, close } = await this.open();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query(
+        "SELECT 1 FROM audit.audit_events WHERE tenant_id = $1 AND action = 'tenant.provisioned' LIMIT 1",
+        [tenantId],
+      );
+      if (existing.rows.length > 0) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+      await client.query(
+        `SELECT set_config('bos.tenant_id', $1, true),
+                set_config('bos.organization_id', $2, true),
+                set_config('bos.actor_kind', $3, true),
+                set_config('bos.actor_id', $4, true),
+                set_config('bos.correlation_id', $5, true),
+                set_config('bos.ip', $6, true),
+                set_config('bos.user_agent', $7, true)`,
+        [tenantId, organizationId, 'system', PROVISION_ACTOR_ID, correlationId, '', ''],
+      );
+      await client.query(
+        "SELECT audit.record('tenant.provisioned', 'tenant', $1, NULL, $2::jsonb, NULL)",
+        [tenantId, JSON.stringify(after)],
+      );
+      await client.query('COMMIT');
+      return true;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await close();
+    }
   }
 }
 
