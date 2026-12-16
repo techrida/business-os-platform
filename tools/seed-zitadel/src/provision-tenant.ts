@@ -1,9 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { PORTAL_ROLE_KEYS } from '@bos/contracts';
 
-import { PgTenancyStore, type PgConnect, type TenancyStore } from './index.js';
+import { FIRST_ADMIN_ROLE, STAFF_LOGIN_POLICY } from './bootstrap-prod.js';
+import {
+  FOUNDER_ORG_ROLE,
+  PgTenancyStore,
+  type PgConnect,
+  type TenancyStore,
+} from './index.js';
 import { PROJECT_ROLES } from './personas.js';
 import type { ZitadelApi, ZitadelInviteApi } from './zitadel-client.js';
 
@@ -240,10 +247,212 @@ export function fileStateStore(path: string): StateStore {
 }
 
 export async function provisionTenant(
-  _deps: ProvisionDeps,
-  _input: ProvisionInput,
+  deps: ProvisionDeps,
+  input: ProvisionInput,
 ): Promise<ProvisionResult> {
-  throw new Error('not implemented');
+  const loaded = await deps.state.read();
+  if (loaded && (loaded.name !== input.name || loaded.adminEmail !== input.adminEmail)) {
+    throw new ProvisionStateMismatchError(
+      'state file belongs to ' +
+        loaded.name +
+        ' <' +
+        loaded.adminEmail +
+        '>; pass --state with another file',
+    );
+  }
+  const state: ProvisionState = loaded ?? {
+    name: input.name,
+    adminEmail: input.adminEmail,
+    tenantId: null,
+    steps: {},
+  };
+  const orgName = staffOrgName(input.name);
+  const entity = {
+    code: entityCodeFor(input.name),
+    name: input.name,
+    legalName: input.name,
+  };
+  const ran: ProvisionStep[] = [];
+  let zitadelOrgId: string | undefined;
+
+  const tenantIdOf = (): string => {
+    if (!state.tenantId) throw new Error('the state file has no tenant id');
+    return state.tenantId;
+  };
+
+  const adminInvite = async (tenantId: string): Promise<void> => {
+    zitadelOrgId ??= await deps.store.staffOrgOf(tenantId);
+    if (!zitadelOrgId) throw new Error('the tenant has no staff org; run again');
+    const username = input.devAdmin?.username ?? input.adminEmail;
+    let user = await deps.api.findUser(zitadelOrgId, username);
+    let userId: string;
+    if (user) {
+      userId = user.id;
+    } else if (input.devAdmin) {
+      user = await deps.api.createHumanUser({
+        orgId: zitadelOrgId,
+        username,
+        email: input.adminEmail,
+        givenName: input.adminGivenName,
+        familyName: input.adminFamilyName,
+        password: input.devAdmin.password,
+      });
+      userId = user.id;
+    } else {
+      userId = await deps.api.createInvitedHuman({
+        orgId: zitadelOrgId,
+        email: input.adminEmail,
+        givenName: input.adminGivenName,
+        familyName: input.adminFamilyName,
+      });
+    }
+    const auth = await deps.api.findAuthorization(userId, deps.projectId);
+    if (!auth) {
+      await deps.api.createAuthorization(userId, deps.projectId, zitadelOrgId, [FIRST_ADMIN_ROLE]);
+    } else if (!auth.roleKeys.includes(FIRST_ADMIN_ROLE)) {
+      await deps.api.updateAuthorization(auth.id, [...auth.roleKeys, FIRST_ADMIN_ROLE]);
+    }
+    const memberRoles = await deps.api.listOrgMemberRoles(zitadelOrgId, userId);
+    if (memberRoles === undefined) {
+      await deps.api.addOrgMember(zitadelOrgId, userId, [FOUNDER_ORG_ROLE]);
+    } else if (!memberRoles.includes(FOUNDER_ORG_ROLE)) {
+      deps.log(
+        `warning: ${username} is a member of ${orgName} without ${FOUNDER_ORG_ROLE}; add it in the ZITADEL console`,
+      );
+    }
+    if (!input.devAdmin) {
+      await deps.api.sendInviteCode(userId, deps.loginOrigin);
+    }
+  };
+
+  const roles = async (tenantId: string): Promise<void> => {
+    zitadelOrgId ??= await deps.store.staffOrgOf(tenantId);
+    if (!zitadelOrgId) throw new Error('the tenant has no staff org; run again');
+    await deps.store.seedKernel(zitadelOrgId, deps.correlationId);
+    state.steps.roles = 'done';
+    state.steps.workflows = 'done';
+    state.steps.tax_codes = 'done';
+    state.steps.peg_rate = 'done';
+  };
+
+  const runStep = async (step: ProvisionStep): Promise<void> => {
+    switch (step) {
+      case 'tenant': {
+        if (state.tenantId) return;
+        const found = await deps.api.findOrgByName(orgName);
+        if (found) {
+          const owner = await deps.store.idpOrgOwner(found);
+          if (owner) {
+            throw new Error(
+              `ZITADEL organisation "${orgName}" already belongs to tenant ${owner.tenantId}. If it is the company of an earlier run whose progress file was lost, recreate that file with this tenant id (shape in section 7a); otherwise choose another --name`,
+            );
+          }
+        }
+        state.tenantId = randomUUID();
+        return;
+      }
+      case 'legal_entity': {
+        const tenantId = tenantIdOf();
+        await deps.store.upsertTenancy({ tenantId, entity, idpOrgs: [] }, deps.correlationId);
+        return;
+      }
+      case 'zitadel_org': {
+        const tenantId = tenantIdOf();
+        zitadelOrgId =
+          (await deps.api.findOrgByName(orgName)) ?? (await deps.api.createOrg(orgName));
+        const owner = await deps.store.idpOrgOwner(zitadelOrgId);
+        if (owner && (owner.tenantId !== tenantId || owner.kind !== 'staff')) {
+          throw new Error(
+            `ZITADEL organisation "${orgName}" already belongs to another company; choose another --name`,
+          );
+        }
+        const grant = (await deps.api.listProjectGrants(deps.projectId)).find(
+          (candidate) => candidate.grantedOrgId === zitadelOrgId,
+        );
+        if (!grant) {
+          await deps.api.createProjectGrant(deps.projectId, zitadelOrgId, [
+            ...TENANT_STAFF_ROLES,
+          ]);
+        } else if (TENANT_STAFF_ROLES.some((role) => !grant.roleKeys.includes(role))) {
+          const union = [...new Set([...grant.roleKeys, ...TENANT_STAFF_ROLES])].sort();
+          await deps.api.updateProjectGrant(deps.projectId, zitadelOrgId, union);
+        }
+        await deps.api.ensureOrgLoginPolicy(zitadelOrgId, STAFF_LOGIN_POLICY);
+        await deps.store.upsertTenancy(
+          {
+            tenantId,
+            entity,
+            idpOrgs: [{ zitadelOrgId, kind: 'staff', name: orgName, party: null }],
+          },
+          deps.correlationId,
+        );
+        return;
+      }
+      case 'roles':
+      case 'workflows':
+      case 'tax_codes':
+      case 'peg_rate': {
+        await roles(tenantIdOf());
+        return;
+      }
+      case 'number_series': {
+        deps.log('number_series: created by the app on first use');
+        return;
+      }
+      case 'admin_invite': {
+        await adminInvite(tenantIdOf());
+        return;
+      }
+      case 'smoke': {
+        const tenantId = tenantIdOf();
+        const problems = await deps.store.smoke(tenantId);
+        if (problems.length > 0) {
+          throw new Error(`isolation check failed: ${problems.join('; ')}`);
+        }
+        const organizationId = await deps.store.defaultEntityId(tenantId);
+        zitadelOrgId ??= await deps.store.staffOrgOf(tenantId);
+        if (!organizationId || !zitadelOrgId) {
+          throw new Error('the tenant has no staff org or no default entity');
+        }
+        await deps.store.recordProvisioned(
+          tenantId,
+          organizationId,
+          { name: input.name, zitadelOrgId },
+          deps.correlationId,
+        );
+        return;
+      }
+    }
+  };
+
+  for (const step of PROVISION_STEPS) {
+    if (state.steps[step] === 'done') {
+      deps.log(`${step}: already done`);
+      continue;
+    }
+    try {
+      await deps.beforeStep?.(step);
+      await runStep(step);
+    } catch (error) {
+      if (error instanceof ProvisionStepError) throw error;
+      throw new ProvisionStepError(step, error instanceof Error ? error.message : String(error));
+    }
+    state.steps[step] = 'done';
+    await deps.state.write(state);
+    ran.push(step);
+    deps.log(`${step}: done`);
+  }
+
+  const tenantId = state.tenantId;
+  if (!tenantId) {
+    throw new ProvisionStepError('smoke', 'the tenant has no staff org or no default entity');
+  }
+  zitadelOrgId ??= await deps.store.staffOrgOf(tenantId);
+  const organizationId = await deps.store.defaultEntityId(tenantId);
+  if (!organizationId || !zitadelOrgId) {
+    throw new ProvisionStepError('smoke', 'the tenant has no staff org or no default entity');
+  }
+  return { tenantId, organizationId, zitadelOrgId, ran };
 }
 
 export class PgProvisionStore extends PgTenancyStore implements ProvisionStore {
