@@ -121,8 +121,17 @@ export function demoSeedHook(connectionString: string): Promise<DemoSeedHook> {
   return Promise.resolve({
     orgs: DEMO_ORGS,
     personas: DEMO_PERSONAS,
-    seed: async (staffOrg, correlationId, people) =>
+    tenantOrgs: [],
+    provisionTenants: async () => {
+      throw new Error('not implemented');
+    },
+    tenantsDeferred: () => false,
+    apiClient: { username: '', name: '', description: '' },
+    seed: async (staffOrg, correlationId, people, _apiClientZitadelUserId) =>
       runDemoSeed(await demoSeedContext(pool, staffOrg, correlationId, people)),
+    seedTenants: async () => {
+      throw new Error('not implemented');
+    },
     close: () => pool.end(),
   });
 }

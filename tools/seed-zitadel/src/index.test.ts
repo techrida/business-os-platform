@@ -27,7 +27,12 @@ import {
   type TenancyStore,
 } from './index.js';
 import type { DevPersona } from './db-seed.js';
-import { DEMO_ORGS, DEMO_PERSONAS } from './demo/personas.js';
+import {
+  DEMO_API_CLIENT,
+  DEMO_ORGS,
+  DEMO_PERSONAS,
+  DEMO_TENANT_ORGS,
+} from './demo/personas.js';
 import { type DevFiles, parseEnv } from './outputs.js';
 import {
   EXTRA_VENDORS,
@@ -353,6 +358,26 @@ class FakeZitadel implements SeedApi {
     };
     this.users.set(user.id, user);
     return Promise.resolve(user);
+  }
+  createInvitedHuman(spec: {
+    orgId: string;
+    email: string;
+    givenName: string;
+    familyName: string;
+  }): Promise<string> {
+    this.mutate();
+    const user = {
+      id: this.id('user'),
+      preferredLoginName: spec.email,
+      hasSecret: false,
+      orgId: spec.orgId,
+      username: spec.email,
+    };
+    this.users.set(user.id, user);
+    return Promise.resolve(user.id);
+  }
+  sendInviteCode(): Promise<void> {
+    return Promise.resolve();
   }
   createMachineUser(spec: MachineSpec): Promise<UserInfo> {
     this.mutate();
@@ -1546,13 +1571,23 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
   const demoHook = () => ({
     orgs: DEMO_ORGS,
     personas: DEMO_PERSONAS,
+    tenantOrgs: DEMO_TENANT_ORGS,
+    provisionTenants: vi.fn(async () => true),
+    tenantsDeferred: () => false,
+    apiClient: {
+      username: DEMO_API_CLIENT.username,
+      name: DEMO_API_CLIENT.name,
+      description: DEMO_API_CLIENT.description,
+    },
     seed: vi.fn(
       (
         _staffZitadelOrgId: string,
         _correlationId: string,
         _people: readonly (DevPersona & { role: string })[],
+        _apiClientZitadelUserId: string,
       ): Promise<void> => Promise.resolve(),
     ),
+    seedTenants: vi.fn(async () => undefined),
     close: vi.fn((): Promise<void> => Promise.resolve()),
   });
 

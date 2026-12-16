@@ -91,6 +91,7 @@ export const DEMO_STAFF_PERSONA_KEYS = [
   'pmo',
   'opshead',
   'warehouse2',
+  'founder2',
 ] as const;
 export const DEMO_PERSONA_KEYS: readonly string[] = [
   ...DEMO_STAFF_PERSONA_KEYS,

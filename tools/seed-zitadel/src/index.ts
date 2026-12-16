@@ -57,10 +57,12 @@ import {
   type PersonaSpec,
   type RoleKey,
 } from './personas.js';
+import type { ProvisionApi } from './provision-tenant.js';
 import { totpCode } from './totp.js';
 import {
   EMAIL_LOGO,
   type ZitadelBrandingApi,
+  type ZitadelInviteApi,
   type ZitadelMessageTextApi,
   FORCE_MFA_POLICY,
   PORTAL_LOGIN_POLICY,
@@ -150,7 +152,8 @@ export type SeedApi = ZitadelApi &
   ZitadelP1Api &
   ZitadelInstanceApi &
   ZitadelMessageTextApi &
-  ZitadelBrandingApi;
+  ZitadelBrandingApi &
+  ZitadelInviteApi;
 
 /** A legal entity (`app.organizations`, ADR 0027 section 2). The seed upserts it on (tenant, code). */
 export interface EntitySeed {
@@ -287,11 +290,41 @@ export interface TenancyStore {
 export interface DemoSeedHook {
   orgs: readonly DemoOrgSpec[];
   personas: readonly PersonaSpec[];
+  /** Staff orgs of other demo tenants (DEMO_TENANT_ORGS). Each exists after provisionTenants returned true. */
+  tenantOrgs: readonly { key: string; orgName: string }[];
+  /**
+   * Provisions the other demo tenants. Returns false, doing nothing, while the first tenant's staff IdP org row does
+   * not exist yet (a fresh database): upsertTenancy would then adopt the second tenant as the first (X-T10 8a).
+   * Sets a password into `passwords` for each tenant founder that has none.
+   */
+  provisionTenants(input: {
+    api: ProvisionApi;
+    projectId: string;
+    staffZitadelOrgId: string;
+    passwords: Map<string, string>;
+    correlationId: string;
+  }): Promise<boolean>;
+  /** True when provisionTenants returned false in this process: main runs runSeed once more. */
+  tenantsDeferred(): boolean;
+  /** The demo API client's machine user (DEMO_API_CLIENT). */
+  apiClient: { username: string; name: string; description: string };
   /** Users, grants, switches and lane rows of the demo seed. Runs after the kernel rows. */
   seed(
     staffZitadelOrgId: string,
     correlationId: string,
     people: readonly (DevPersona & { role: string })[],
+    apiClientZitadelUserId: string,
+  ): Promise<void>;
+  /** After the kernel step: rows of the other demo tenants. */
+  seedTenants(
+    correlationId: string,
+    founders: readonly {
+      zitadelOrgId: string;
+      zitadelUserId: string;
+      email: string;
+      displayName: string;
+      role: string;
+    }[],
   ): Promise<void>;
   close(): Promise<void>;
 }
@@ -971,7 +1004,7 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
         role: persona.role,
       });
     }
-    await deps.demo.seed(orgIds.staff, correlationId, people);
+    await deps.demo.seed(orgIds.staff, correlationId, people, '');
     log('demo seed: done');
   }
 

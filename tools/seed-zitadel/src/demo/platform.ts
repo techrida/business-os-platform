@@ -31,6 +31,13 @@ export const DEMO_PAYROLL_GRANTS: Partial<Record<RoleKey, Partial<Record<Permiss
   },
 };
 
+export async function seedDemoApiClient(
+  _ctx: DemoSeedContext,
+  _zitadelUserId: string,
+): Promise<number> {
+  throw new Error('not implemented');
+}
+
 export async function seedDemoPlatform(ctx: DemoSeedContext): Promise<void> {
   const userIdOf = (key: string): string => {
     const id = ctx.users.get(key);
