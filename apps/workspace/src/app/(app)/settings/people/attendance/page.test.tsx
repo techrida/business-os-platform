@@ -40,12 +40,15 @@ vi.mock('@/lib/api-employees', () => employees);
 const { default: AttendanceSettingsPage } = await import('./page');
 
 const render = async () => renderToStaticMarkup((await AttendanceSettingsPage()) as ReactElement);
+const HTML_ENTITIES: Record<string, string> = {
+  '&#x27;': "'",
+  '&amp;': '&',
+  '&quot;': '"',
+};
 const visible = (html: string) =>
   html
     .replace(/<[^>]*>/g, ' ')
-    .replace(/&#x27;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&amp;|&quot;/g, (entity) => HTML_ENTITIES[entity] ?? entity)
     .replace(/\s+/g, ' ');
 const headings = (html: string) =>
   [...html.matchAll(/<h2[^>]*>(.*?)<\/h2>/g)].map((match) => match[1]);
