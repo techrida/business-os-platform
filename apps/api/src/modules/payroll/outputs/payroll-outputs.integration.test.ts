@@ -4,6 +4,7 @@
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
 import { Readable } from 'node:stream';
 
 import {
@@ -24,12 +25,11 @@ import {
   payslips,
   postingEvents,
   scoped,
-  travelAdvances,
 } from '@bos/db';
 import { ForbiddenException, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -1078,7 +1078,7 @@ describe('reports', () => {
     await app.init();
     try {
       httpUser = f.users.accountant1;
-      const res = await request(app.getHttpServer())
+      const res = await request(app.getHttpServer() as Server)
         .get(`/v1/payroll/reports/ssf_contribution?runId=${mainRun.runId}`)
         .expect(403);
       expect((res.body as { error?: { code?: string } }).error?.code).toBe('forbidden');

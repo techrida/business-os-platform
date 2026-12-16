@@ -254,7 +254,7 @@ export class PayrollOutputsService {
       batches: batchRows.map((batch) => ({
         id: batch.id,
         number: batch.number,
-        status: batch.status as PayrollRunOutputsDto['batches'][number]['status'],
+        status: batch.status,
         totalAmount: batch.totalAmount,
         payoutCount: countByBatch.get(batch.id) ?? 0,
       })),

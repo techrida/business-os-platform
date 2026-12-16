@@ -22,7 +22,6 @@ import {
   approvalRequests,
   approvalSteps,
   attendancePeriods,
-  companyBankAccounts,
   costCenters,
   createCompanyBankAccount,
   createStaffUser,
@@ -39,10 +38,6 @@ import {
   payrollInputLines,
   payrollInputRegisters,
   payrollRuns,
-  payslips,
-  payoutBatches,
-  payoutLines,
-  payouts,
   postingRuleSets,
   rolePermissions,
   salaryStructures,
@@ -52,7 +47,7 @@ import {
 } from '@bos/db';
 import { ForbiddenException } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
+import { drizzle } from '../../../../test/e2e/support/node-drizzle';
 
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { AuditService } from '../../../platform/audit/audit.service';
@@ -1040,7 +1035,7 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
           fxRateDate: '2026-11-01',
           fxRateSource: 'NPR',
           amountNpr: amount,
-          costCenterId: costCenterId!,
+          costCenterId,
           settlementDueDate: '2027-01-05',
           status: 'disbursed',
           filedBy: users.founder1.id,
@@ -1300,7 +1295,9 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
     if (row === undefined) throw new Error(`fixture: no version of document ${documentId}`);
     const stream = await storage.openClean(row.storageKey);
     const chunks: Buffer[] = [];
-    for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    for await (const chunk of stream) {
+      chunks.push(Buffer.from(chunk as Uint8Array));
+    }
     return Buffer.concat(chunks).toString('utf8');
   };
 

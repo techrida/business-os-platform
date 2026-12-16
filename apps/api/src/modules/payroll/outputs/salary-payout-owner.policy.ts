@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Permission } from '@bos/contracts';
-import { payrollRuns, payouts, scoped } from '@bos/db';
+import { payrollRuns, payouts } from '@bos/db';
 import { and, count, eq } from 'drizzle-orm';
 
 import { can, type ResourceRef } from '../../../platform/authz/can';

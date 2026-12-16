@@ -6,16 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 
 import type { AuditEventDto, Permission, Scope } from '@bos/contracts';
-import {
-  documents,
-  payoutLines,
-  payoutProofs,
-  payouts,
-  payrollRuns,
-  payslips,
-  postingEvents,
-  scoped,
-} from '@bos/db';
+import { payoutLines, payouts, payrollRuns, payslips, postingEvents, scoped } from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
