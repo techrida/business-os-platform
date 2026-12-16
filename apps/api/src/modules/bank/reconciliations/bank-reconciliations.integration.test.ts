@@ -549,6 +549,55 @@ async function approveWithFinance2(w: World, reconciliationId: string): Promise<
   );
 }
 
+async function submitWithOneMatch(
+  w: World,
+  reconciliationId: string,
+  statementLineId: string,
+  journalLineId: string,
+) {
+  const detail = await asUser(w, w.people.finance1, () => w.service.get(reconciliationId));
+  const matched = await asUser(w, w.people.finance1, () =>
+    w.service.match(
+      reconciliationId,
+      {
+        statementLineIds: [statementLineId],
+        journalLineIds: [journalLineId],
+        expectedVersion: detail.version,
+      },
+      randomUUID(),
+    ),
+  );
+  return asUser(w, w.people.finance1, () =>
+    w.service.submit(reconciliationId, { expectedVersion: matched.version }, randomUUID()),
+  );
+}
+
+async function rawReconciliation(w: World, id: string) {
+  const result = await ownerPool.query<{
+    status: string;
+    approval_request_id: string | null;
+    approved_at: Date | null;
+    reopen_reason: string | null;
+    snapshot: Record<string, unknown> | null;
+    version: number;
+  }>(
+    `SELECT status, approval_request_id, approved_at, reopen_reason, snapshot, version
+       FROM app.bank_reconciliations WHERE tenant_id = $1 AND organization_id = $2 AND id = $3`,
+    [w.scope.tenantId, w.scope.organizationId, id],
+  );
+  return result.rows[0];
+}
+
+async function approvalRequestCount(w: World, documentId: string): Promise<number> {
+  const result = await ownerPool.query<{ count: string }>(
+    `SELECT count(*)::text AS count FROM app.approval_requests
+      WHERE tenant_id = $1 AND organization_id = $2
+        AND document_type = 'bank_reconciliation' AND document_id = $3`,
+    [w.scope.tenantId, w.scope.organizationId, documentId],
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   rawAppPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
@@ -852,5 +901,189 @@ describe('match, unmatch and exclude', () => {
         ),
       ),
     ).rejects.toMatchObject({ status: 409, response: { code: 'MATCH_ITEM_TAKEN' } });
+  });
+});
+
+describe('submit and approve', () => {
+  it('S7 refuses submit while the difference is not zero', async () => {
+    const w = await world();
+    await startScenario(w);
+    const started = await startReconciliation(w, w.accounts.main, '790.00', w.people.finance1);
+
+    await expect(
+      asUser(w, w.people.finance1, () =>
+        w.service.submit(started.id, { expectedVersion: started.version }, randomUUID()),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'RECONCILIATION_NOT_BALANCED', details: { difference: '-10.00' } },
+    });
+    expect((await rawReconciliation(w, started.id))?.status).toBe('in_progress');
+    expect(await approvalRequestCount(w, started.id)).toBe(0);
+  });
+
+  it('S8 submits a balanced reconciliation with counts only in the approval request', async () => {
+    const w = await world();
+    const lines = await startScenario(w);
+    const started = await startReconciliation(w, w.accounts.main, '800.00', w.people.finance1);
+    const submitted = await submitWithOneMatch(
+      w,
+      started.id,
+      lines.stPlusThousand,
+      lines.plusThousand,
+    );
+
+    expect(submitted).toMatchObject({ status: 'pending_approval' });
+    expect(submitted.approvalRequestId).toBeTruthy();
+    const request = await ownerPool.query<{ snapshot: Record<string, unknown> }>(
+      'SELECT snapshot FROM app.approval_requests WHERE id = $1',
+      [submitted.approvalRequestId],
+    );
+    const snapshot = request.rows[0]?.snapshot;
+    expect(snapshot).toMatchObject({ timingStatementLines: 1, timingBookLines: 1 });
+    expect(JSON.stringify(snapshot)).not.toContain('Withdrawal');
+    expect(await auditCount(w, started.id, 'bank.reconciliation.submitted')).toBe(1);
+    await expect(
+      asUser(w, w.people.finance1, () =>
+        w.service.match(
+          started.id,
+          {
+            statementLineIds: [lines.stMinusTwoHundred],
+            journalLineIds: [lines.minusTwoHundred],
+            expectedVersion: submitted.version,
+          },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'invalid_transition' } });
+  });
+
+  it('S9 prevents the preparer from approving and freezes the second Finance approver in the snapshot', async () => {
+    const w = await world();
+    const lines = await startScenario(w);
+    const started = await startReconciliation(w, w.accounts.main, '800.00', w.people.finance1);
+    const submitted = await submitWithOneMatch(
+      w,
+      started.id,
+      lines.stPlusThousand,
+      lines.plusThousand,
+    );
+    const requestId = submitted.approvalRequestId!;
+
+    await expect(
+      asUser(w, w.people.finance1, () =>
+        w.approvals.act(requestId, { action: 'approve', expectedVersion: 1 }, randomUUID()),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    await asUser(w, w.people.finance2, () =>
+      w.approvals.act(requestId, { action: 'approve', expectedVersion: 1 }, randomUUID()),
+    );
+
+    const row = await rawReconciliation(w, started.id);
+    expect(row).toMatchObject({ status: 'approved' });
+    expect(row?.approved_at).toBeInstanceOf(Date);
+    expect(row?.snapshot).toMatchObject({
+      groups: [expect.objectContaining({ statementLineIds: [lines.stPlusThousand] })],
+      timingStatementLineIds: [lines.stMinusTwoHundred],
+      approvedBy: w.people.finance2.userId,
+    });
+    expect(await auditCount(w, started.id, 'bank.reconciliation.approved')).toBe(1);
+    expect(
+      w.notify.notifyUser.mock.calls.some(
+        ([, notice]) =>
+          notice.userId === w.people.finance1.userId &&
+          notice.title === 'Bank reconciliation approved',
+      ),
+    ).toBe(true);
+  });
+
+  it('S10 excludes approved matches from the next reconciliation and retains earlier timing items', async () => {
+    const w = await world();
+    const lines = await startScenario(w);
+    const first = await startReconciliation(w, w.accounts.main, '800.00', w.people.finance1);
+    const submitted = await submitWithOneMatch(
+      w,
+      first.id,
+      lines.stPlusThousand,
+      lines.plusThousand,
+    );
+    await asUser(w, w.people.finance2, () =>
+      w.approvals.act(
+        submitted.approvalRequestId!,
+        { action: 'approve', expectedVersion: 1 },
+        randomUUID(),
+      ),
+    );
+
+    const next = await startReconciliation(
+      w,
+      w.accounts.main,
+      '850.00',
+      w.people.accountant1,
+      '2026-08-31',
+    );
+    expect(next.statementLines.map((line) => line.id)).not.toContain(lines.stPlusThousand);
+    expect(next.bookLines.map((line) => line.journalLineId)).not.toContain(lines.plusThousand);
+    expect(next.statementLines.map((line) => line.id)).toContain(lines.stMinusTwoHundred);
+    expect(next.bookLines.map((line) => line.journalLineId)).toContain(lines.minusTwoHundred);
+  });
+
+  it('S16 returns a reconciliation to in progress and refuses a blocked submit without claiming its key', async () => {
+    const w = await world();
+    const lines = await startScenario(w);
+    const started = await startReconciliation(w, w.accounts.main, '800.00', w.people.finance1);
+    const submitted = await submitWithOneMatch(
+      w,
+      started.id,
+      lines.stPlusThousand,
+      lines.plusThousand,
+    );
+    await asUser(w, w.people.finance2, () =>
+      w.approvals.act(
+        submitted.approvalRequestId!,
+        { action: 'return', expectedVersion: 1 },
+        randomUUID(),
+      ),
+    );
+    expect((await rawReconciliation(w, started.id))?.status).toBe('in_progress');
+    expect(await auditCount(w, started.id, 'bank.reconciliation.returned')).toBe(1);
+
+    const blocked = await world({ onlyFinance1: true });
+    const blockedLines = await startScenario(blocked);
+    const blockedStart = await startReconciliation(
+      blocked,
+      blocked.accounts.main,
+      '800.00',
+      blocked.people.finance1,
+    );
+    const opened = await asUser(blocked, blocked.people.finance1, () =>
+      blocked.service.get(blockedStart.id),
+    );
+    const matched = await asUser(blocked, blocked.people.finance1, () =>
+      blocked.service.match(
+        blockedStart.id,
+        {
+          statementLineIds: [blockedLines.stPlusThousand],
+          journalLineIds: [blockedLines.plusThousand],
+          expectedVersion: opened.version,
+        },
+        randomUUID(),
+      ),
+    );
+    const key = randomUUID();
+    const blockedSubmit = () =>
+      asUser(blocked, blocked.people.finance1, () =>
+        blocked.service.submit(blockedStart.id, { expectedVersion: matched.version }, key),
+      );
+    await expect(blockedSubmit()).rejects.toMatchObject({
+      status: 422,
+      response: { code: 'NO_ELIGIBLE_APPROVER' },
+    });
+    expect((await rawReconciliation(blocked, blockedStart.id))?.status).toBe('in_progress');
+    expect(await approvalRequestCount(blocked, blockedStart.id)).toBe(0);
+    await expect(blockedSubmit()).rejects.toMatchObject({
+      status: 422,
+      response: { code: 'NO_ELIGIBLE_APPROVER' },
+    });
   });
 });
