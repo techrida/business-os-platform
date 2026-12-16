@@ -237,6 +237,8 @@ const WRITE_SQL =
  * taking the tenant lock first prevents (tx.ts).
  */
 const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
+  // AttendanceDaysService.queueRange writes through enqueueAttendanceRecalc (insert/delete of queue rows).
+  { file: 'modules/attendance/days/attendance-days.service.ts', fn: 'queueRange' },
   // Runs whatever statement the structure tests hand it, often an UPDATE or INSERT (H03 test harness).
   { file: 'modules/employees/structure/test/harness.ts', fn: 'exec' },
   // SettingsService.set appends a versioned setting row.

@@ -58,6 +58,7 @@ RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter 
  && find apps/api/dist \( -name '*.test.js*' -o -name '*.map' \
       -o -name 'users.fakes.js*' -o -name 'harness.js*' -o -name 'quotation.fixture.js*' \
       -o -name 'invoice-test-rows.js*' -o -name 'fake-clamd.js*' -o -name 'evidence.fixture.js*' \
+      -o -name 'delivery-order-fixture.js*' \
       -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \
       -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \) -delete
 
