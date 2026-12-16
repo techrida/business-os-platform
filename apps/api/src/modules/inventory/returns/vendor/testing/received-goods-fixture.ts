@@ -48,7 +48,6 @@ import {
   insertDeliveryOrderLine,
 } from '../../../deliveries/testing/delivery-order-fixture';
 import { CustomerReturnsService } from '../../customer-returns.service';
-import { StockReturnsCaller } from '../../stock-returns.caller';
 import { StockReturnsReadService } from '../../stock-returns-read.service';
 import { VendorReturnSourceService } from '../vendor-return-source.service';
 import { VendorReturnsService } from '../vendor-returns.service';
@@ -334,7 +333,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
     authz as unknown as AuthzService,
     audit,
     numbering,
-    caller as never,
+    caller,
     () => now,
     undefined,
     stock,
@@ -488,10 +487,10 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
     taxCodeId,
   };
 
-  const read = new StockReturnsReadService(db, caller as unknown as StockReturnsCaller);
+  const read = new StockReturnsReadService(db, caller);
   const adjustments = new StockAdjustmentsService(
     db,
-    { current: () => caller.current() } as never,
+    { current: () => caller.current() },
     audit,
     {} as never,
     numbering,
@@ -504,7 +503,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
   );
   const customerReturns = new CustomerReturnsService(
     db,
-    caller as unknown as StockReturnsCaller,
+    caller,
     read,
     ledger,
     adjustments,
@@ -515,7 +514,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
   );
   const service = new VendorReturnsService(
     db,
-    caller as unknown as StockReturnsCaller,
+    caller,
     read,
     customerReturns,
     ledger,
@@ -524,7 +523,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
     posting,
     () => now,
   );
-  const sources = new VendorReturnSourceService(db, caller as unknown as StockReturnsCaller);
+  const sources = new VendorReturnSourceService(db, caller);
 
   let requestSequence = 0;
   const nextSequence = () => ++requestSequence;
