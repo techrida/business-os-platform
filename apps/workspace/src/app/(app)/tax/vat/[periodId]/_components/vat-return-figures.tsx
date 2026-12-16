@@ -1,5 +1,5 @@
 import type { NumberSystems } from '@bos/locale';
-import type { TaxReturnFigures, TaxReturnTieOut } from '@bos/contracts';
+import type { VatReturnFigures, TaxReturnTieOut } from '@bos/contracts';
 import { Dec } from '@bos/money-rules';
 import type { ReactNode } from 'react';
 
@@ -9,7 +9,7 @@ import { Table, Td, Th } from '@/components/ui/table';
 import { poMoney } from '../../../../procurement/orders/_lib/model';
 
 export function VatReturnFiguresTable(props: {
-  figures: TaxReturnFigures;
+  figures: VatReturnFigures;
   tieOut: TaxReturnTieOut | null;
   paidNpr: string;
   numberSystems: NumberSystems;

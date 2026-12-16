@@ -6,9 +6,9 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import type { Principal } from '../../../platform/authz/principal';
-import { createStaffUser, fiscalPeriods, fiscalYears, organizations } from '@bos/db';
+import { createStaffUser, fiscalPeriods, fiscalYears } from '@bos/db';
 import { bsPeriodsOf } from '@bos/locale';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +21,6 @@ import { InvoiceVatRegisterService } from '../../invoices/invoice-vat-register.s
 import { VendorBillsService } from '../../payables/bills/vendor-bills.service';
 import { TaxReturnReader } from './tax-return.reader';
 import {
-  TAX_RETURN_ERROR_CODES,
   TaxReturnsService,
   type TaxReturnError,
   type TaxReturnErrorCode,
@@ -761,9 +760,5 @@ describe('close check', () => {
       blockers: 0,
       detail: 'The VAT return is filed',
     });
-    void organizations;
-    void and;
-    void asc;
-    void eq;
   });
 });

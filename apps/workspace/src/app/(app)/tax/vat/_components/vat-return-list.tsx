@@ -1,6 +1,5 @@
 import type { NumberSystems } from '@bos/locale';
-import type { FiscalPeriodDto } from '@bos/contracts';
-import type { TaxReturnDto } from '@bos/contracts';
+import type { FiscalPeriodDto, TaxReturnDto } from '@bos/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 

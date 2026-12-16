@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { DEFAULT_NUMBER_SYSTEMS, type NumberSystems } from '@bos/locale';
-import type { TaxReturnFigures } from '@bos/contracts';
+import type { VatReturnFigures } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { VatReturnFiguresTable } from './vat-return-figures';
 
-const figures: TaxReturnFigures = {
+const figures: VatReturnFigures = {
   salesTaxableNpr: '1000.00',
   salesExemptNpr: '0.00',
   salesExportNpr: '0.00',
