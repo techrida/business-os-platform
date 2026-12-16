@@ -199,11 +199,12 @@ ensure_core_stack() {
 }
 
 ensure_host_caddy_mode() {
+  local app_services=(api worker workspace portal)
   local running_apps
-  running_apps="$(bos_dc "$REPO_ROOT" --profile app ps -q 2>/dev/null || true)"
+  running_apps="$(bos_dc "$REPO_ROOT" --profile app ps -q "${app_services[@]}" 2>/dev/null || true)"
   if [[ -n "$running_apps" ]]; then
     echo "Stopping containerized app services so host dev servers own Caddy routes and ports..."
-    bos_dc "$REPO_ROOT" --profile app stop >/dev/null
+    bos_dc "$REPO_ROOT" --profile app stop "${app_services[@]}" >/dev/null
   fi
   bos_caddy_upstream_host_defaults
   bos_dc "$REPO_ROOT" --profile core up -d --force-recreate --no-deps caddy >/dev/null
@@ -229,7 +230,7 @@ ensure_worker_built() {
 }
 
 ensure_compiled_built() {
-  if [[ ! -f "$REPO_ROOT/apps/api/dist/main.js" || ! -f "$REPO_ROOT/apps/workspace/.next/BUILD_ID" || ! -f "$REPO_ROOT/apps/portal/.next/BUILD_ID" ]]; then
+  if [[ ! -f "$REPO_ROOT/apps/api/dist/main.js" || ! -f "$REPO_ROOT/apps/workspace/.next-devtools/BUILD_ID" || ! -f "$REPO_ROOT/apps/portal/.next/BUILD_ID" ]]; then
     echo "==> Building compiled devtools artifacts (BOS_BUILD_PROFILE=dev)..."
     BOS_BUILD_PROFILE=dev pnpm -r --if-present run build
   fi

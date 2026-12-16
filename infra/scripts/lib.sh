@@ -183,6 +183,10 @@ bos_load_service_env() {
     api | worker)
       # shellcheck disable=SC1091
       source "$root/.dev/zitadel-api.env"
+      if [[ "$svc" == "worker" ]]; then
+        # .env's METRICS_PORT belongs to the API; compose keeps the host worker on 9465.
+        export METRICS_PORT=9465
+      fi
       ;;
     workspace)
       # shellcheck disable=SC1091

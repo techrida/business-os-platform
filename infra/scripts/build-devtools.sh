@@ -122,7 +122,7 @@ pnpm install --frozen-lockfile
 
 echo "==> Building packages and devtools apps (BOS_BUILD_PROFILE=dev)..."
 BOS_BUILD_PROFILE=dev pnpm -r --if-present run build
-node "$REPO_ROOT/apps/workspace/scripts/check-no-dev-routes.mjs" --profile dev "$REPO_ROOT/apps/workspace/.next"
+node "$REPO_ROOT/apps/workspace/scripts/check-no-dev-routes.mjs" --profile dev "$REPO_ROOT/apps/workspace/.next-devtools"
 
 # 5. Start Docker infrastructure (core + optional files), export CA, migrate, seed, verify.
 bos_caddy_upstream_host_defaults
