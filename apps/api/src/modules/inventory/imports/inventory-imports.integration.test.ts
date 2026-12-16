@@ -1,17 +1,16 @@
 // Real database integration tests of inventory CSV imports (P7 unit S38).
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 
 import { STOCK_IMPORT_MAX_BYTES, type Permission, type Scope } from '@bos/contracts';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Actor } from '../../../platform/db/tx';
 import { EventsService } from '../../../platform/events/events.service';
 import { CatalogueItemsService } from '../../catalogue/catalogue-items.service';
-import type { CatalogueCaller } from '../../catalogue/catalogue.caller';
 import { NoopStockAvailabilityAdapter } from '../ports/noop-stock-availability.adapter';
 import { InventoryImportsController } from './inventory-imports.controller';
 import {
@@ -169,22 +168,18 @@ const itemCsv = (rows: string[]): string =>
   ].join('\n');
 
 function csvRequest(contentType: string, body: Buffer) {
-  return {
+  return Object.assign(Readable.from([body]), {
     headers: { 'content-type': contentType, 'content-length': String(body.length) },
-    async *[Symbol.asyncIterator]() {
-      yield body;
-    },
-  } as never;
+  }) as never;
 }
 
 beforeAll(async () => {
   f = await createStockAdjustmentsFixture();
   scope = f.scopeA;
   seed = await setupItems();
-  const catalogueCaller = caller as unknown as CatalogueCaller;
   const catalogueItems = new CatalogueItemsService(
     f.db,
-    catalogueCaller,
+    caller,
     f.audit,
     new EventsService(),
     new NoopStockAvailabilityAdapter(),
@@ -192,7 +187,7 @@ beforeAll(async () => {
   imports = new InventoryImportsService(
     f.db,
     authz as never,
-    caller as never,
+    caller,
     catalogueItems,
     f.service,
     f.audit,
@@ -242,7 +237,7 @@ async function failure(run: () => Promise<unknown>): Promise<{
       return {
         status: error.getStatus(),
         ...(typeof body === 'object' && body !== null ? body : { message: String(body) }),
-      } as { status: number; code?: string; reason?: string; message?: string };
+      };
     }
     throw error;
   }
@@ -281,9 +276,10 @@ describe('inventory imports integration', () => {
     const preview = await imports.preview('items', 'items.csv', csv, null);
     const first = await imports.commit(preview.id);
     expect(first).toMatchObject({ status: 'committed', createdCount: 1, validCount: 0 });
-    expect(first.rows[0]).toMatchObject({ status: 'created', recordId: expect.any(String) });
+    expect(first.rows[0]).toMatchObject({ status: 'created' });
     const itemId = first.rows[0]!.recordId;
-    expect(itemId).toBeTruthy();
+    expect(typeof itemId).toBe('string');
+    if (typeof itemId !== 'string') throw new Error('expected created item id');
     const item = await f.run((tx) =>
       tx.execute<{ is_sold: boolean; is_purchased: boolean }>(sql`
       SELECT is_sold, is_purchased FROM app.catalog_items
@@ -292,7 +288,7 @@ describe('inventory imports integration', () => {
     );
     expect(item.rows[0]).toEqual({ is_sold: true, is_purchased: true });
     expect(await auditCount('inventory.import.committed', preview.id)).toBe(1);
-    expect(await auditCount('catalogue.item.created', itemId!)).toBe(1);
+    expect(await auditCount('catalogue.item.created', itemId)).toBe(1);
 
     expect(await imports.commit(preview.id)).toEqual(first);
     const repeated = await imports.preview('items', 'items.csv', csv, null);
@@ -357,14 +353,15 @@ describe('inventory imports integration', () => {
     expect(committed).toMatchObject({
       status: 'committed',
       createdCount: 5,
-      adjustmentId: expect.any(String),
     });
+    expect(typeof committed.adjustmentId).toBe('string');
     expect(
       committed.rows.every(
         (row) => row.status === 'created' && row.recordId === committed.adjustmentId,
       ),
     ).toBe(true);
-    const adjustmentId = committed.adjustmentId!;
+    const adjustmentId = committed.adjustmentId;
+    if (typeof adjustmentId !== 'string') throw new Error('expected opening adjustment id');
     const adjustment = await f.run((tx) =>
       tx.execute<{
         source: string;

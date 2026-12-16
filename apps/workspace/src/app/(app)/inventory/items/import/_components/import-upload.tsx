@@ -6,8 +6,6 @@ import { useId, useRef, useState, type DragEvent, type ChangeEvent } from 'react
 import { Button, LinkButton } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 
-import { STOCK_IMPORT_TEMPLATES } from '../_lib/import-view';
-
 import styles from './import-upload.module.css';
 
 export function ImportUpload({
@@ -22,8 +20,6 @@ export function ImportUpload({
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const template = STOCK_IMPORT_TEMPLATES[kind];
-
   function submitSelectedFile() {
     const form = formRef.current;
     if (!form?.reportValidity()) return;
