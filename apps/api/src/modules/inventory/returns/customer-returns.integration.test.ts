@@ -692,4 +692,51 @@ describe('customer returns integration', () => {
     });
   });
 
+  it('A12 links a credit note of the same customer once', async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '4', phnSerials: [] });
+    const created = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '2' },
+    ]);
+    const auth = await authorise(created.id, created.version);
+    expect(auth.creditPending).toBe(true);
+    const other = await f.seedCreditNote({ customerPartyId: f.otherCustomerPartyId });
+    expect(
+      await failure(
+        f.service.linkCredit(
+          auth.id,
+          { creditDocumentId: other, expectedVersion: auth.version },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 404, code: 'not_found', message: 'Credit note not found' });
+    const credit = await f.seedCreditNote({ customerPartyId: f.customerPartyId });
+    f.as('sales');
+    const linked = await f.service.linkCredit(
+      auth.id,
+      { creditDocumentId: credit, expectedVersion: auth.version },
+      randomUUID(),
+    );
+    expect(linked.creditDocumentId).toBe(credit);
+    expect(linked.creditPending).toBe(false);
+    const audit = await f.ownerPool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit.audit_events
+       WHERE tenant_id = $1 AND entity_id = $2 AND action = 'inventory.return.credit_linked'`,
+      [f.scopeA.tenantId, auth.id],
+    );
+    expect(audit.rows[0]?.n).toBe(1);
+    expect(
+      await failure(
+        f.service.linkCredit(
+          auth.id,
+          { creditDocumentId: credit, expectedVersion: linked.version },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({
+      status: 409,
+      code: 'conflict',
+      message: 'A credit note is already linked to this return.',
+    });
+  });
+
 });
