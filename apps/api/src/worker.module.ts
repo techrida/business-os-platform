@@ -48,6 +48,7 @@ import { InventoryPortsModule } from './modules/inventory/ports/inventory-ports.
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
 import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
+import { StockMatchCoreModule } from './modules/payables/bills/stock-match/stock-match-core.module';
 
 /**
  * The BullMQ worker: no HTTP router, no auth. The processor and the heartbeat schedule live
@@ -112,6 +113,7 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     SignInLogPruneWorkerModule,
     FollowUpDueWorkerModule,
     ContractRenderWorkerModule,
+    StockMatchCoreModule,
   ],
   providers: [SystemProcessor, HeartbeatScheduler, WorkerHealth],
 })

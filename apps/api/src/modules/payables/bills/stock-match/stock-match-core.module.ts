@@ -17,5 +17,7 @@ export class StockMatchCoreModule implements OnModuleInit {
     private readonly source: StockMatchValuationSource,
   ) {}
 
-  onModuleInit(): void {}
+  onModuleInit(): void {
+    this.valuation.registerSource(this.source);
+  }
 }

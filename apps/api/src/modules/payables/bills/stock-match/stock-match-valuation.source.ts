@@ -14,8 +14,8 @@ export class StockMatchValuationSource implements StockValuationSource {
   private activator: Pick<StockValuationSource, 'activate'> | null = null;
 
   bindActivation(activator: Pick<StockValuationSource, 'activate'>): void {
-    void activator;
-    throw new Error('not implemented');
+    if (this.activator !== null) throw new Error('stock activation is already bound');
+    this.activator = activator;
   }
 
   async activate(
@@ -24,11 +24,10 @@ export class StockMatchValuationSource implements StockValuationSource {
     actor: Actor,
     startDate: string,
   ): Promise<{ adjustmentId: string }> {
-    void tx;
-    void scope;
-    void actor;
-    void startDate;
-    throw new Error('not implemented');
+    if (this.activator === null) {
+      throw new Error('stock valuation start runs in the API process only');
+    }
+    return this.activator.activate(tx, scope, actor, startDate);
   }
 
   stockBillLineIds(tx: DbTransaction, scope: TxScope, vendorBillId: string): Promise<string[]> {
