@@ -7,57 +7,58 @@ import type {
 import type { MonthGridTone } from '@/components/ui/month-grid';
 
 export const ATTENDANCE_DAY_STATUS_LABELS: Readonly<Record<AttendanceDayStatus, string>> = {
-  present: 'not implemented',
-  half_day: 'not implemented',
-  absent: 'not implemented',
-  on_leave: 'not implemented',
-  holiday: 'not implemented',
-  weekend: 'not implemented',
-  incomplete: 'not implemented',
+  present: 'Present',
+  half_day: 'Half day',
+  absent: 'Absent',
+  on_leave: 'On leave',
+  holiday: 'Holiday',
+  weekend: 'Weekend',
+  incomplete: 'Incomplete',
 };
 
+/** One or two letters for a register cell. The full label is the cell's accessible name. */
 export const ATTENDANCE_DAY_STATUS_SHORT: Readonly<Record<AttendanceDayStatus, string>> = {
-  present: '?',
-  half_day: '?',
-  absent: '?',
-  on_leave: '?',
-  holiday: '?',
-  weekend: '?',
-  incomplete: '?',
+  present: 'P',
+  half_day: 'HD',
+  absent: 'A',
+  on_leave: 'L',
+  holiday: 'H',
+  weekend: 'W',
+  incomplete: 'I',
 };
 
 export const ATTENDANCE_DAY_STATUS_TONES: Readonly<Record<AttendanceDayStatus, MonthGridTone>> = {
-  present: 'neutral',
-  half_day: 'neutral',
-  absent: 'neutral',
-  on_leave: 'neutral',
+  present: 'success',
+  half_day: 'warning',
+  absent: 'error',
+  on_leave: 'info',
   holiday: 'neutral',
-  weekend: 'neutral',
-  incomplete: 'neutral',
+  weekend: 'disabled',
+  incomplete: 'pending',
 };
 
 export const ATTENDANCE_DAY_KIND_LABELS: Readonly<Record<AttendanceDayKind, string>> = {
-  workday: 'not implemented',
-  weekend: 'not implemented',
-  holiday: 'not implemented',
+  workday: 'Working day',
+  weekend: 'Weekend',
+  holiday: 'Holiday',
 };
 
 export const ATTENDANCE_DAY_EXCEPTION_CODE_LABELS: Readonly<
   Record<AttendanceDayExceptionCode, string>
 > = {
-  missing_checkout: 'not implemented',
-  late_beyond_grace: 'not implemented',
-  absent_without_leave: 'not implemented',
-  photo_missing: 'not implemented',
-  no_shift: 'not implemented',
-  calendar_unpublished: 'not implemented',
+  missing_checkout: 'Missing check-out',
+  late_beyond_grace: 'Late beyond grace',
+  absent_without_leave: 'Absent without leave',
+  photo_missing: 'Photo missing',
+  no_shift: 'No shift',
+  calendar_unpublished: 'Calendar unpublished',
 };
 
 export const ATTENDANCE_EXCEPTION_KIND_LABELS: Readonly<Record<AttendanceExceptionKind, string>> = {
-  missing_checkout: 'not implemented',
-  late_beyond_grace: 'not implemented',
-  absent_without_leave: 'not implemented',
-  unmapped_punches: 'not implemented',
-  punch_after_lock: 'not implemented',
-  photo_missing: 'not implemented',
+  missing_checkout: 'Missing check-out',
+  late_beyond_grace: 'Late beyond grace',
+  absent_without_leave: 'Absent without leave',
+  unmapped_punches: 'Unmapped punches',
+  punch_after_lock: 'Punches after lock',
+  photo_missing: 'Photo missing',
 };

@@ -98,7 +98,6 @@ describe('Attendance view helpers', () => {
       {
         date: today,
         kind: 'workday',
-        note: undefined,
         badges: [
           {
             key: 'status',
