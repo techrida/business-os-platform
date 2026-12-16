@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import {
-  HANDOVER_CHECKLIST_ITEMS,
-  type HandoverDto,
-  type SalesOrderDetail,
-} from '@bos/contracts';
+import { HANDOVER_CHECKLIST_ITEMS, type HandoverDto, type SalesOrderDetail } from '@bos/contracts';
 import { click, mountForm, settle } from '@/test/form-interactions';
 import { HandoverDetail } from './handover-detail';
 
@@ -41,11 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const mount = (
-  handover = record,
-  isProposedPm = true,
-  contract?: SalesOrderDetail['contract'],
-) =>
+const mount = (handover = record, isProposedPm = true, contract?: SalesOrderDetail['contract']) =>
   mountForm(
     <HandoverDetail
       handover={handover}
@@ -98,9 +90,9 @@ it('shows the order contract when present', async () => {
         heading.textContent?.includes('Contract'),
       ),
     ).toBe(true);
-    expect(
-      linked.container.querySelector(`a[href="/contracts/${contract.id}"]`)?.textContent,
-    ).toBe(contract.number);
+    expect(linked.container.querySelector(`a[href="/contracts/${contract.id}"]`)?.textContent).toBe(
+      contract.number,
+    );
   } finally {
     await linked.unmount();
   }

@@ -8,6 +8,7 @@ import {
   missingHandoverItems,
   handoverNeedsEscalation,
   type HandoverDto,
+  type SalesOrderDetail,
 } from '@bos/contracts';
 import { type FileView, previewHref, downloadHref } from '@/components/p2/crm/verification-file';
 import { Page, PageHeader, Breadcrumb } from '@/components/ui/page';
@@ -23,6 +24,7 @@ import { ViewDocument } from '@/components/ui/view-document';
 import { Tooltip } from '@/components/ui/tooltip';
 import { toast } from '@/components/ui/toast';
 import { command, statusMeta } from '../shared';
+import { LinkedContractCard } from '../../sales-orders/[id]/linked-contract-card';
 import styles from '../handover.module.css';
 
 const labels = {
@@ -38,6 +40,7 @@ const labels = {
 
 type Props = {
   handover: HandoverDto;
+  contract?: SalesOrderDetail['contract'];
   people: MemberOption[];
   files: FileView[];
   availableEvidence: string[];
@@ -52,6 +55,7 @@ type Props = {
 
 export function HandoverDetail({
   handover,
+  contract = null,
   people,
   files,
   availableEvidence,
@@ -349,6 +353,7 @@ export function HandoverDetail({
           void save(event);
         }}
       >
+        {contract ? <LinkedContractCard contract={contract} /> : null}
         <Panel title="Proposed Project Manager">
           {editable ? (
             <MemberPicker
