@@ -77,24 +77,39 @@ async function seedEntity(): Promise<{
     })
   ).userId;
 
-  async function makeRun(target: TxScope, status: 'locked' | 'superseded' | 'calculated') {
-    const ids = await inTx(ownerPool, target, async (c) => {
-      const fy = await c.query<{ id: string }>(
+  async function makeFiscalYear(target: TxScope): Promise<string> {
+    const { rows } = await inTx(ownerPool, target, (c) =>
+      c.query<{ id: string }>(
         `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
-         VALUES ($1, $2, $3, '2026-07-17', '2027-07-16') RETURNING id`,
-        [target.tenantId, target.organizationId, `FY-${randomUUID().slice(0, 6)}`],
-      );
+         VALUES ($1, $2, '2083/84', '2026-07-17', '2027-07-16') RETURNING id`,
+        [target.tenantId, target.organizationId],
+      ),
+    );
+    return rows[0]!.id;
+  }
+
+  async function makeRun(
+    target: TxScope,
+    fyId: string,
+    periodNo: number,
+    status: 'locked' | 'superseded' | 'calculated',
+  ): Promise<string> {
+    const starts = ['2026-07-17', '2026-08-17', '2026-09-17'];
+    const ends = ['2026-08-16', '2026-09-16', '2026-10-16'];
+    const start = starts[periodNo - 1]!;
+    const end = ends[periodNo - 1]!;
+    const ids = await inTx(ownerPool, target, async (c) => {
       const fp = await c.query<{ id: string }>(
         `INSERT INTO app.fiscal_periods
            (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
-         VALUES ($1, $2, $3, 1, 2083, 1, 'Month 1', '2026-07-17', '2026-08-16') RETURNING id`,
-        [target.tenantId, target.organizationId, fy.rows[0]!.id],
+         VALUES ($1, $2, $3, $4, 2083, $4, $5, $6, $7) RETURNING id`,
+        [target.tenantId, target.organizationId, fyId, periodNo, `Month ${periodNo}`, start, end],
       );
       const ap = await c.query<{ id: string }>(
         `INSERT INTO app.attendance_periods
            (tenant_id, organization_id, period_start, period_end, bs_year, bs_month, status, locked_at, locked_by)
-         VALUES ($1, $2, '2026-07-17', '2026-08-16', 2083, 1, 'locked', now(), $3) RETURNING id`,
-        [target.tenantId, target.organizationId, userId],
+         VALUES ($1, $2, $3, $4, 2083, $5, 'locked', now(), $6) RETURNING id`,
+        [target.tenantId, target.organizationId, start, end, periodNo, userId],
       );
       const reg = await c.query<{ id: string }>(
         `INSERT INTO app.payroll_input_registers
@@ -122,10 +137,12 @@ async function seedEntity(): Promise<{
     return ids;
   }
 
-  const locked = await makeRun(scope, 'locked');
-  const superseded = await makeRun(scope, 'superseded');
-  const calculated = await makeRun(scope, 'calculated');
-  const otherRunId = await makeRun(otherScope, 'locked');
+  const fyId = await makeFiscalYear(scope);
+  const otherFyId = await makeFiscalYear(otherScope);
+  const locked = await makeRun(scope, fyId, 1, 'locked');
+  const superseded = await makeRun(scope, fyId, 2, 'superseded');
+  const calculated = await makeRun(scope, fyId, 3, 'calculated');
+  const otherRunId = await makeRun(otherScope, otherFyId, 1, 'locked');
   return { scope, otherScope, runs: { locked, superseded, calculated }, otherRunId };
 }
 
