@@ -27,4 +27,13 @@ export const FINANCE_DOMAIN_EVENTS: readonly DomainEventDefinition[] = [
     payload: z.strictObject({ periodId: z.guid(), name: z.string(), endDate: z.string() }),
     webhook: false,
   },
+  {
+    type: 'payslip.published',
+    version: 1,
+    owner: 'finance',
+    entityType: 'payslips',
+    description: 'A payslip was published to its employee.',
+    payload: z.strictObject({ payslipId: z.guid(), periodName: z.string() }),
+    webhook: false,
+  },
 ];
