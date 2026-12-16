@@ -2,7 +2,7 @@
 // Run with: pnpm --filter @bos/api exec vitest run src/modules/payroll/salaries/employee-salaries.rules.test.ts
 import { describe, expect, it } from 'vitest';
 
-import { salaryAmountsIssue } from './employee-salaries.rules.js';
+import { salaryAmountsIssue, structureComponentIssue } from './employee-salaries.rules.js';
 
 const BASIC = '11111111-1111-4111-8111-111111111111';
 const ALLOWANCE = '22222222-2222-4222-8222-222222222222';
@@ -55,6 +55,41 @@ describe('salary rules (F29)', () => {
           { componentId: ALLOWANCE, amount: '0.00' },
         ],
         structure,
+        active,
+      ),
+    ).toBeNull();
+  });
+
+  it('R2 structure components: duplicate, retired, negative default', () => {
+    const cases: [string, { componentId: string; defaultAmount?: string }[], string, string][] = [
+      [
+        'duplicate',
+        [{ componentId: BASIC }, { componentId: BASIC }],
+        'A component appears twice',
+        BASIC,
+      ],
+      [
+        'retired',
+        [{ componentId: OLD }],
+        'This payroll component is not in use',
+        OLD,
+      ],
+      [
+        'negative default',
+        [{ componentId: BASIC, defaultAmount: '-1.00' }],
+        'A default amount cannot be below zero',
+        BASIC,
+      ],
+    ];
+    for (const [label, components, message, componentId] of cases) {
+      expect(structureComponentIssue(components, active), label).toEqual({ message, componentId });
+    }
+    expect(
+      structureComponentIssue(
+        [
+          { componentId: BASIC, defaultAmount: '20000.00' },
+          { componentId: ALLOWANCE },
+        ],
         active,
       ),
     ).toBeNull();
