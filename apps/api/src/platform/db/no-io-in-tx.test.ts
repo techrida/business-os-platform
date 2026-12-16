@@ -260,6 +260,11 @@ const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
   // Payroll outputs fixture transactions write through calculator.calculate and SettingsService.set, which the
   // heuristic does not see (F32).
   { file: 'modules/payroll/outputs/payroll-outputs.fixture.ts', fn: 'createPayrollOutputsFixture' },
+  // Stock-match fixture transactions write through the adjustment and bill services, which the heuristic cannot see.
+  {
+    file: 'modules/payables/bills/stock-match/test/stock-match.fixture.ts',
+    fn: 'configureOtherLanesFixture',
+  },
 ];
 
 /** `file:line (fn)` of each withTx call with a callback that shows no sign of a write and no options argument. */
