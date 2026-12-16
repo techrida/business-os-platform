@@ -35,6 +35,7 @@ export const CROSS_TENANT_PENDING: readonly string[] = [
   '/v1/imports',
   '/v1/invoices',
   '/v1/leads',
+  '/v1/me/payslips',
   '/v1/me/security/add-key',
   '/v1/me/security/passkeys',
   '/v1/me/security/security-keys',

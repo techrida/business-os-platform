@@ -568,6 +568,22 @@ describe('payslip file route (F31)', () => {
     const founderAsksA = await signed(f.users.founder1, pathA, FRESH);
     expect(founderAsksA.status).toBe(404);
 
+    const otherTenant = await createTenantWithEntity(appPool);
+    const { userId: otherFounderId } = await createStaffUser(appPool, {
+      tenantId: otherTenant.tenantId,
+      organizationId: otherTenant.organizationId,
+      idpOrgId: otherTenant.idpOrgId,
+      roleKeys: ['founder'],
+    });
+    const otherFounder: User = {
+      id: otherFounderId,
+      role: 'founder',
+      scope: { tenantId: otherTenant.tenantId, organizationId: otherTenant.organizationId },
+      grants: grantsOf('founder'),
+    };
+    const wrongTenant = await signed(otherFounder, pathA, FRESH);
+    expect(wrongTenant.status).toBe(404);
+
     const aAsksB = await signed(f.users.empA, `/v1/me/payslips/${f.payslips.b}/document`, FRESH);
     expect(aAsksB.status).toBe(404);
 
