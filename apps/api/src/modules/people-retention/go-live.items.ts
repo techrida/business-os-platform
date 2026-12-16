@@ -58,10 +58,16 @@ export const GO_LIVE_ITEMS: readonly GoLiveItemDefinition[] = [
   { key: 'documents.types', label: 'Employee document types', otherwise: 'not_confirmed', blocksGoLive: false, href: '/people' },
 ];
 
-export function goLiveItems(_passed: ReadonlyMap<GoLiveItemKey, boolean>): PeopleGoLiveItem[] {
-  throw new Error('not implemented');
+export function goLiveItems(passed: ReadonlyMap<GoLiveItemKey, boolean>): PeopleGoLiveItem[] {
+  return GO_LIVE_ITEMS.map((item) => ({
+    key: item.key,
+    label: item.label,
+    state: passed.get(item.key) === true ? 'ok' : item.otherwise,
+    blocksGoLive: item.blocksGoLive,
+    href: item.href,
+  }));
 }
 
-export function goLiveReady(_items: readonly PeopleGoLiveItem[]): boolean {
-  throw new Error('not implemented');
+export function goLiveReady(items: readonly PeopleGoLiveItem[]): boolean {
+  return items.every((item) => !item.blocksGoLive || item.state === 'ok');
 }
