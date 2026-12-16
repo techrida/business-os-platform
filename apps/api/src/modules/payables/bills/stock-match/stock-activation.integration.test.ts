@@ -176,4 +176,49 @@ describe('stock valuation activation', () => {
       equity: '100.00',
     });
   });
+
+  it('A4 case 3: stock received and not billed credits receipt clearing', async () => {
+    const w = await f.newWorld();
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '1',
+      unitPrice: '100.00',
+      receivedAt: '2026-10-01',
+    });
+    await w.startValuation('2026-11-01');
+    const adjustmentId = await w.activationId();
+    const lines = await w.activationLines(adjustmentId);
+    expect(lines).toEqual([
+      {
+        itemId: w.items.CAB,
+        quantityDelta: '0.0000',
+        valueNpr: '100.00',
+        openingCase: 'unbilled',
+        expenseAccountId: null,
+      },
+    ]);
+    await w.approveAdjustment(adjustmentId);
+    expect(await w.balances()).toEqual({
+      inventory: '100.00',
+      grni: '100.00',
+      expense: '0.00',
+      equity: '0.00',
+    });
+
+    await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-11-03',
+      lines: [
+        { poLineId: r.poLineId, quantity: '1', unitPrice: '100.00', accountId: null },
+      ],
+    });
+    expect(await w.balances()).toEqual({
+      inventory: '100.00',
+      grni: '0.00',
+      expense: '0.00',
+      equity: '0.00',
+    });
+    const clearing = await w.closeCheck('2026-11-30');
+    expect(clearing.receiptClearing.some((row) => row.receiptId === r.receiptId)).toBe(false);
+  });
 });
