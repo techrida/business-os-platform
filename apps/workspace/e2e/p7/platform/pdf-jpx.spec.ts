@@ -48,7 +48,7 @@ test('shows a JPEG 2000 image inside a PDF preview', async ({ browser, baseURL }
                 .getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data,
             ),
           );
-          return r > 150 && g < 80 && b < 80;
+          return r! > 150 && g! < 80 && b! < 80;
         },
         { message: 'middle pixel is not red', timeout: 15_000 },
       )
