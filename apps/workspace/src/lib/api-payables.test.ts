@@ -5,6 +5,7 @@ import { __resetEnvForTests } from '@/lib/env';
 import type { Session } from '@/lib/session';
 
 import {
+  BillLineSchema,
   convertBillSubmission,
   getBill,
   listBillSubmissions,
@@ -185,6 +186,31 @@ describe('bill reads', () => {
     expect(out.payableTotal).toBe('2260.00');
     expect(typeof out.lines[0]?.netAmount).toBe('string');
     expect(out.lines[0]?.match?.receivedQuantity).toBeNull();
+  });
+
+  it('U1 a bill line may have no account and carries the stock split', () => {
+    const stockLine = BillLineSchema.parse({
+      ...billLine,
+      accountId: null,
+      stockMatched: true,
+      stockMatch: {
+        grniClearedNpr: '1000.00',
+        varianceToStockNpr: '60.00',
+        varianceToPpvNpr: '40.00',
+      },
+    });
+    expect(stockLine).toMatchObject({
+      accountId: null,
+      stockMatched: true,
+      stockMatch: {
+        grniClearedNpr: '1000.00',
+        varianceToStockNpr: '60.00',
+        varianceToPpvNpr: '40.00',
+      },
+    });
+    const legacy = BillLineSchema.parse(billLine);
+    expect(legacy.stockMatched).toBe(false);
+    expect(legacy.stockMatch).toBeNull();
   });
 
   it('accepts a match status it has not met (a new value is not a 502)', async () => {

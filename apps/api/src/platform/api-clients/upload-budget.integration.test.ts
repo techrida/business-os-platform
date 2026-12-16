@@ -6,6 +6,7 @@ import 'reflect-metadata';
 import { createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Redis } from 'ioredis';
@@ -51,14 +52,34 @@ afterAll(async () => {
 });
 
 describe('UploadBudget', () => {
-  it("U2 charge reads the company's setting and refuses over it", async () => {
+  it("U2 each company's charge reads its own setting and daily allowance", async () => {
     const { tenantId, organizationId } = await createTenantWithEntity(appPool);
     const scope = { tenantId, organizationId };
-    await withTx(db, scope, systemActor('upload-budget-test'), (tx) =>
-      tx.execute(sql`
-        INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
-        VALUES (${tenantId}, ${organizationId}, 'documents.upload_budget_mb_per_day', 1, '1'::jsonb)`),
+    const secondOrganizationId = randomUUID();
+    const secondScope = { tenantId, organizationId: secondOrganizationId };
+    await withTx(
+      db,
+      scope,
+      systemActor('upload-budget-test'),
+      async (tx) =>
+        await tx.execute(sql`
+        INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+        VALUES (${secondOrganizationId}, ${tenantId}, ${secondOrganizationId},
+                ${'E-' + secondOrganizationId}, ${'E-' + secondOrganizationId},
+                ${'E-' + secondOrganizationId}, false)`),
     );
+    for (const companyScope of [scope, secondScope]) {
+      await withTx(
+        db,
+        companyScope,
+        systemActor('upload-budget-test'),
+        async (tx) =>
+          await tx.execute(sql`
+          INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+          VALUES (${companyScope.tenantId}, ${companyScope.organizationId},
+                  'documents.upload_budget_mb_per_day', 1, '1'::jsonb)`),
+      );
+    }
 
     await expect(budget.charge(scope, 600_000)).resolves.toBeUndefined();
     const refused: unknown = await budget.charge(scope, 600_000).then(
@@ -70,10 +91,6 @@ describe('UploadBudget', () => {
     expect((refused as HttpException).message).toBe(
       'This company has used its upload allowance for today. Try again tomorrow.',
     );
-    // Another company keeps its own budget (the default, 2048 MB).
-    const other = await createTenantWithEntity(appPool);
-    await expect(
-      budget.charge({ tenantId: other.tenantId, organizationId: other.organizationId }, 600_000),
-    ).resolves.toBeUndefined();
+    await expect(budget.charge(secondScope, 600_000)).resolves.toBeUndefined();
   });
 });

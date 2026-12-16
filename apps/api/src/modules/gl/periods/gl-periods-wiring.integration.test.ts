@@ -38,7 +38,44 @@ import { CloseCheckRegistry } from './close-check.registry';
 import { GlPeriodsCaller } from './gl-periods.caller';
 import { GlPeriodsController } from './gl-periods.controller';
 import { GlPeriodsModule } from './gl-periods.module';
+import { GlPeriodError, GlPeriodsService, type PeriodCloseHook } from './gl-periods.service';
 import { GL_PERIOD_REOPEN_WORKFLOW_SPEC } from './gl-periods.rules';
+
+// F05's wiring test runs without F25's checklist. This stand-in applies the registry rules F05's step 4 had
+// (R-17: a missing key, then a failing check). The real hook is GlCloseService (P7 unit F25).
+function registryOnlyHook(checks: CloseCheckRegistry): PeriodCloseHook {
+  return {
+    async beforeHardClose(tx, scope, period) {
+      const results = await checks.runAll(tx, scope, {
+        id: period.id,
+        startDate: period.startDate,
+        endDate: period.endDate,
+      });
+      const missing = results
+        .filter((r) => !r.registered)
+        .map((r) => r.key)
+        .join(',');
+      if (missing)
+        throw new GlPeriodError(
+          'close_check_missing',
+          `No close check is installed for ${missing}`,
+          {
+            keys: missing,
+          },
+        );
+      const failed = results.filter((r) => !r.result.ok);
+      if (failed.length > 0) {
+        throw new GlPeriodError(
+          'period_has_blockers',
+          `${failed.length} close check(s) are not done`,
+          { keys: failed.map((f) => f.key).join(',') },
+        );
+      }
+    },
+    async afterHardClose() {},
+    async afterReopenApproved() {},
+  };
+}
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 180_000 });
 
@@ -149,6 +186,7 @@ beforeAll(async () => {
 
   controller = moduleRef.get(GlPeriodsController);
   registry = moduleRef.get(CloseCheckRegistry);
+  moduleRef.get(GlPeriodsService).setCloseHook(registryOnlyHook(registry));
 
   current.userId = founder;
   current.role = 'founder';

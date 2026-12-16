@@ -15,12 +15,13 @@ import {
   postingEvents,
   scoped,
   taxCodes,
+  taxPayments,
   vendorBillLines,
   vendorBills,
 } from '@bos/db';
 import { SALES_VAT_REGISTER_KINDS } from '@bos/contracts';
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, gte, inArray, lte, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import type { TieOutCheck } from '../engine/tie-out.registry';
@@ -112,6 +113,7 @@ export class AsBuiltTieOuts {
     asOf?: string,
     from?: string | null,
     movement = false,
+    excludeSourceTypes: readonly string[] = [],
   ) {
     if (accountIds.length === 0) return [];
     return tx
@@ -141,6 +143,9 @@ export class AsBuiltTieOuts {
           ...(asOf === undefined ? [] : [lte(journalLines.accountingDate, asOf)]),
           ...(from == null ? [] : [gte(journalLines.accountingDate, from)]),
           ...(movement ? [ne(journals.journalType, 'opening')] : []),
+          ...(excludeSourceTypes.length > 0
+            ? [notInArray(journals.sourceType, [...excludeSourceTypes])]
+            : []),
         ),
       );
   }
@@ -295,7 +300,7 @@ export class AsBuiltTieOuts {
         run: async (tx, scope, asOf) => {
           const start = await this.booksStartDate(tx, scope);
           const role = await this.roleAccounts(tx, scope, 'vat_output');
-          const lines = await this.lines(tx, scope, role, asOf, start, true);
+          const lines = await this.lines(tx, scope, role, asOf, start, true, ['tax_return']);
           const ledger = lines.reduce(
             (sum, row) => sum.plus(row.creditNpr).minus(row.debitNpr),
             new Dec(0),
@@ -309,7 +314,7 @@ export class AsBuiltTieOuts {
                 eq(invoices.organizationId, scope.organizationId),
                 eq(invoices.status, 'issued'),
                 inArray(invoices.kind, [...SALES_VAT_REGISTER_KINDS]),
-                lte(invoices.issueDate, asOf),
+                sql`coalesce(${invoices.taxPeriodDate}, ${invoices.issueDate}) <= ${asOf}`,
                 ...(start === null ? [] : [gte(invoices.issueDate, start)]),
               ),
             );
@@ -345,7 +350,7 @@ export class AsBuiltTieOuts {
         run: async (tx, scope, asOf) => {
           const start = await this.booksStartDate(tx, scope);
           const role = await this.roleAccounts(tx, scope, 'vat_input');
-          const lines = await this.lines(tx, scope, role, asOf, start, true);
+          const lines = await this.lines(tx, scope, role, asOf, start, true, ['tax_return']);
           const ledger = lines.reduce(
             (sum, row) => sum.plus(row.debitNpr).minus(row.creditNpr),
             new Dec(0),
@@ -357,7 +362,7 @@ export class AsBuiltTieOuts {
               and(
                 eq(vendorBills.tenantId, scope.tenantId),
                 eq(vendorBills.organizationId, scope.organizationId),
-                lte(vendorBills.invoiceDate, asOf),
+                sql`coalesce(${vendorBills.taxPeriodDate}, ${vendorBills.invoiceDate}) <= ${asOf}`,
                 ...(start === null ? [] : [gte(vendorBills.invoiceDate, start)]),
                 or(
                   inArray(vendorBills.status, ['approved', 'partially_paid', 'paid']),
@@ -423,6 +428,7 @@ export class AsBuiltTieOuts {
           return { left: money2(ledger), right: money2(records), explainedBy: null };
         },
       },
+      // T8 subtracts confirmed TDS payments to the tax office (P7 F21) by their posting day.
       {
         key: 'T8',
         label: AS_BUILT_TIE_OUT_LABELS.T8,
@@ -449,7 +455,7 @@ export class AsBuiltTieOuts {
               and(
                 eq(vendorBills.tenantId, scope.tenantId),
                 eq(vendorBills.organizationId, scope.organizationId),
-                lte(vendorBills.invoiceDate, asOf),
+                sql`coalesce(${vendorBills.taxPeriodDate}, ${vendorBills.invoiceDate}) <= ${asOf}`,
                 ...(start === null ? [] : [gte(vendorBills.invoiceDate, start)]),
                 or(
                   inArray(vendorBills.status, ['approved', 'partially_paid', 'paid']),
@@ -549,8 +555,50 @@ export class AsBuiltTieOuts {
                 receiptTds = receiptTds.plus(payment.tdsNpr ?? '0');
             }
           }
+          const confirmedPayments = await tx
+            .select({ sourceId: postingEvents.sourceId })
+            .from(postingEvents)
+            .where(
+              scoped(scope).where(
+                postingEvents,
+                and(
+                  eq(postingEvents.event, 'finance.tax_payment.confirmed'),
+                  sql`${postingEvents.accountingDate} <= ${asOf}`,
+                ),
+              ),
+            );
+          const reversedPayments = await tx
+            .select({ sourceId: postingEvents.sourceId })
+            .from(postingEvents)
+            .where(
+              scoped(scope).where(
+                postingEvents,
+                and(
+                  eq(postingEvents.event, 'finance.tax_payment.reversed'),
+                  sql`${postingEvents.accountingDate} <= ${asOf}`,
+                ),
+              ),
+            );
+          const paidIds = new Set(confirmedPayments.map((row) => row.sourceId));
+          for (const row of reversedPayments) paidIds.delete(row.sourceId);
+          let tdsPaidAsOf = new Dec(0);
+          if (paidIds.size > 0) {
+            const paidRows = await tx
+              .select({ amount: taxPayments.amount })
+              .from(taxPayments)
+              .where(
+                scoped(scope).where(
+                  taxPayments,
+                  and(eq(taxPayments.kind, 'tds'), inArray(taxPayments.payoutId, [...paidIds])),
+                ),
+              );
+            tdsPaidAsOf = paidRows.reduce(
+              (total, row) => total.plus(new Dec(row.amount)),
+              new Dec(0),
+            );
+          }
           return foldGroupTieOut([
-            { key: 'tds_payable', ledger: payableLedger, records: billTds },
+            { key: 'tds_payable', ledger: payableLedger, records: billTds.minus(tdsPaidAsOf) },
             { key: 'tds_receivable', ledger: receivableLedger, records: receiptTds },
           ]);
         },

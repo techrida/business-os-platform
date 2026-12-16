@@ -159,13 +159,25 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
   const newButton = hasGrant(grants, 'catalogue.write') ? (
     <LinkButton href={`${PATH}/new`}>New item</LinkButton>
   ) : undefined;
+  const mayImport = can('catalogue.write') || can('inventory.adjustment.request');
+  const headerActions =
+    newButton || mayImport ? (
+      <>
+        {newButton}
+        {mayImport ? (
+          <LinkButton href={`${PATH}/import`} variant="secondary">
+            Import items
+          </LinkButton>
+        ) : null}
+      </>
+    ) : undefined;
 
   return (
     <Page>
       <PageHeader
         title="Items"
         description="Goods and services you buy, stock and sell."
-        actions={newButton}
+        actions={headerActions}
       />
       {tabs.length > 1 ? <TabNav label="Items" items={tabs} activeHref={PATH} /> : null}
       <ItemsFilters

@@ -388,7 +388,9 @@ describe('0021_invoices on a fresh database', () => {
           -- H11: paid-vs-unpaid leave kind, not invoice payment state.
           AND NOT (table_name = 'leave_types' AND column_name = 'paid')
           -- H14 records when an expense claim was paid, not a stored paid amount or flag (R-98).
-          AND NOT (table_name = 'expense_claims' AND column_name = 'paid_at')`,
+          AND NOT (table_name = 'expense_claims' AND column_name = 'paid_at')
+          -- F32: points at the salary payout that paid the payslip; the payout link is the paid state.
+          AND NOT (table_name = 'payslips' AND column_name = 'paid_payout_id')`,
     );
     expect(rows).toEqual([]);
   });

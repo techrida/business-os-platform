@@ -18,20 +18,43 @@ export function PayoutDetail(props: {
   const { payout, numberSystems } = props;
   const money = (amount: string, currency: string = payout.currency) =>
     poMoney(amount, currency, numberSystems);
+  const employee = payout.payeeKind === 'employee';
+  const taxAuthority = payout.payeeKind === 'tax_authority';
   const facts: Fact[] = [
-    { key: 'vendor', label: 'Vendor', value: payout.payeeName ?? '-' },
     {
-      key: 'request',
-      label: 'Payment request',
-      value:
-        payout.paymentRequestId === null ? (
-          '-'
-        ) : (
-          <Link href={`/payables/payment-requests/${encodeURIComponent(payout.paymentRequestId)}`}>
-            {payout.paymentRequestNumber ?? 'Payment request'}
-          </Link>
-        ),
+      key: 'payee',
+      label: taxAuthority ? 'Payee' : employee ? 'Employee' : 'Vendor',
+      value: payout.payeeName ?? '-',
     },
+    ...(employee
+      ? [
+          {
+            key: 'direction',
+            label: 'Direction',
+            value:
+              payout.direction === 'collect'
+                ? 'Received from the employee'
+                : 'Paid to the employee',
+          },
+        ]
+      : taxAuthority
+        ? []
+        : [
+            {
+              key: 'request',
+              label: 'Payment request',
+              value:
+                payout.paymentRequestId === null ? (
+                  '-'
+                ) : (
+                  <Link
+                    href={`/payables/payment-requests/${encodeURIComponent(payout.paymentRequestId)}`}
+                  >
+                    {payout.paymentRequestNumber ?? 'Payment request'}
+                  </Link>
+                ),
+            },
+          ]),
     { key: 'paidOn', label: 'Paid on', value: dayText(payout.paidOn) },
     { key: 'from', label: 'From account', value: payout.fromAccountName },
     { key: 'method', label: 'Method', value: methodLabel(payout.method) },
@@ -65,7 +88,7 @@ export function PayoutDetail(props: {
     facts.push({ key: 'rejection', label: 'Rejection reason', value: payout.rejectionReason });
   if (payout.reversalReason !== null)
     facts.push({ key: 'reversal', label: 'Reversal reason', value: payout.reversalReason });
-  if (payout.requestOutstanding !== null)
+  if (!employee && !taxAuthority && payout.requestOutstanding !== null)
     facts.push({
       key: 'outstanding',
       label: 'Left to pay on the request',
@@ -76,11 +99,14 @@ export function PayoutDetail(props: {
       <Panel title="Payment">
         <FactList facts={facts} />
       </Panel>
-      <Panel title="Bills paid">
-        <Table caption="Bills paid" minWidth={360}>
+      <Panel title={taxAuthority ? 'Taxes paid' : employee ? 'Items paid' : 'Bills paid'}>
+        <Table
+          caption={taxAuthority ? 'Taxes paid' : employee ? 'Items paid' : 'Bills paid'}
+          minWidth={360}
+        >
           <thead>
             <tr>
-              <Th>Bill</Th>
+              <Th>{taxAuthority ? 'Tax' : employee ? 'Item' : 'Bill'}</Th>
               <Th align="end">Amount</Th>
             </tr>
           </thead>

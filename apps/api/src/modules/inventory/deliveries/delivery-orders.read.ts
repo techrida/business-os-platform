@@ -48,6 +48,7 @@ export async function loadDeliveryOrderView(
     mayPrepare: boolean;
     mayDispatch?: boolean;
     mayAcknowledge?: boolean;
+    mayReturn?: boolean;
   },
 ): Promise<DeliveryOrderView> {
   const [head] = await tx
@@ -217,8 +218,7 @@ export async function loadDeliveryOrderView(
   const lines = lineRows.map((line) => {
     const ordered = new Dec(line.orderedQuantity);
     const dispatched = new Dec(line.dispatchedQuantity);
-    const returned = new Dec(line.returnedQuantity);
-    const undelivered = Dec.max(0, ordered.minus(dispatched).plus(returned)).toFixed(4);
+    const undelivered = Dec.max(0, ordered.minus(dispatched)).toFixed(4);
     const base = {
       id: line.id,
       lineNo: line.lineNo,
@@ -272,7 +272,13 @@ export async function loadDeliveryOrderView(
     cancelReason: head.cancelReason,
     version: head.version,
     note: { status: noteStatus },
-    can: deliveryCan(head.status, opts.mayPrepare, opts.mayDispatch, opts.mayAcknowledge),
+    can: deliveryCan(
+      head.status,
+      opts.mayPrepare,
+      opts.mayDispatch,
+      opts.mayAcknowledge,
+      opts.mayReturn ?? false,
+    ),
     lines,
   };
 }

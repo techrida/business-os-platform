@@ -3,11 +3,15 @@
 // later, in its own transaction, in the worker.
 import {
   AS_BUILT_POSTING_EVENT_TYPES,
+  OPENING_JOURNAL_EVENT_TYPE,
   POSTING_EVENT_TYPES,
   type PostingEventV2,
   PostingEventV2Schema,
   type PostingExceptionCode,
+  dayBefore,
+  postsAsOpening,
   postingEventType,
+  YEAR_CLOSE_EVENT_TYPES,
 } from '@bos/contracts';
 import {
   fiscalPeriods,
@@ -27,6 +31,7 @@ import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import type { PostingEventRow } from '../../ledger/ledger.service';
 import { lockBooks } from './books-lock';
+import { booksStartFilter, manualJournalKind } from './books-start-filter';
 import { GL_POST_ACTOR_JOB } from './gl-post.constants';
 import { type BooksView, JournalBuilder, readBooks } from './journal-builder';
 import { PostingGateRegistry } from './posting-gate.registry';
@@ -144,7 +149,16 @@ export class GlPosterService {
       AND NOT EXISTS (SELECT 1 FROM app.posting_exceptions x WHERE x.tenant_id = pe.tenant_id
         AND x.organization_id = pe.organization_id AND x.posting_event_id = pe.id
         AND x.generation = ${books.generation} AND x.status = 'ignored_with_reason')
-      AND (${books.booksStartDate}::date IS NULL OR ${this.eventDateSql(scope)} >= ${books.booksStartDate}::date)
+      AND ${booksStartFilter(
+        {
+          event: sql`pe.event`,
+          sourceId: sql`pe.source_id`,
+          tenantId: sql`pe.tenant_id`,
+          organizationId: sql`pe.organization_id`,
+        },
+        this.eventDateSql(scope),
+        books.booksStartDate,
+      )}
       ${range ? sql`AND ${this.eventDateSql(scope)} BETWEEN ${range.from}::date AND ${range.to}::date` : sql``}`;
   }
 
@@ -254,7 +268,15 @@ export class GlPosterService {
     }
 
     const accountingDate = row.accountingDate ?? event.accountingDate;
-    if (books.booksStartDate !== null && accountingDate < books.booksStartDate) return 'skipped';
+    if (books.booksStartDate !== null && accountingDate < books.booksStartDate) {
+      const kind =
+        event.eventType === OPENING_JOURNAL_EVENT_TYPE &&
+        accountingDate === dayBefore(books.booksStartDate)
+          ? await manualJournalKind(tx, scope, event.sourceId)
+          : null;
+      if (!postsAsOpening(event.eventType, accountingDate, books.booksStartDate, kind))
+        return 'skipped';
+    }
 
     const owner = postingEventType(event.eventType)?.owner;
     const gate = owner ? this.gates.gateFor(owner) : undefined;
@@ -322,9 +344,10 @@ export class GlPosterService {
       )
       .limit(1)
       .for('share');
+    const yearEnd = (YEAR_CLOSE_EVENT_TYPES as readonly string[]).includes(event.eventType);
     if (
       period !== undefined &&
-      (period.status === 'soft_closed' || period.status === 'hard_closed')
+      (period.status === 'soft_closed' || (period.status === 'hard_closed' && !yearEnd))
     ) {
       return this.exception(
         tx,
@@ -386,8 +409,8 @@ export class GlPosterService {
           fiscalPeriodId: period?.id ?? null,
           accountingDate,
           documentDate: event.documentDate,
-          journalType: built.journalType,
-          reversesJournalId: built.reversesJournalId,
+          journalType: yearEnd ? 'closing' : built.journalType,
+          reversesJournalId: yearEnd ? null : built.reversesJournalId,
           ruleSetId: built.ruleSetId,
           sourceType: row.sourceType,
           sourceId: row.sourceId,
@@ -418,6 +441,13 @@ export class GlPosterService {
           memo: line.memo,
         })),
       );
+      if (event.eventType === 'finance.year.closed') {
+        await tx.execute(sql`UPDATE app.fiscal_years SET closing_journal_id = ${journal.id}, updated_at = now()
+          WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
+            AND id = (SELECT c.fiscal_year_id FROM app.fiscal_year_closes c
+              WHERE c.tenant_id = ${scope.tenantId} AND c.organization_id = ${scope.organizationId}
+                AND c.id = ${row.sourceId} AND c.reopened_at IS NULL)`);
+      }
     } catch (error) {
       const refusal = refusalOf(error);
       if (refusal === undefined) throw error;

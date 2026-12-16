@@ -1038,3 +1038,42 @@ describe('the vendor on a bill', () => {
     expect(other).not.toContain(`/vendors/${VENDOR}`);
   });
 });
+
+describe('stock lines on a bill', () => {
+  it('U2 a stock line shows Stock receipt and its split after approval', async () => {
+    api.getBill.mockResolvedValue({
+      ...header,
+      status: 'approved',
+      matchStatus: 'matched',
+      approvalRequestId: SUB,
+      lines: [
+        {
+          ...line,
+          accountId: null,
+          stockMatched: true,
+          stockMatch: {
+            grniClearedNpr: '1000.00',
+            varianceToStockNpr: '60.00',
+            varianceToPpvNpr: '40.00',
+          },
+        },
+      ],
+    });
+    const out = await html(BillPage({ params: Promise.resolve({ id: BILL }) }));
+    expect(out).toContain('Stock receipt');
+    expect(out).toContain('Cleared from receipts');
+    expect(out).toContain('Added to stock value');
+    expect(out).toContain('Price difference');
+    expect(out).toContain('60.00');
+
+    api.getBill.mockResolvedValue({
+      ...header,
+      status: 'approved',
+      matchStatus: 'matched',
+      approvalRequestId: SUB,
+      lines: [line],
+    });
+    const plain = await html(BillPage({ params: Promise.resolve({ id: BILL }) }));
+    expect(plain).not.toContain('Stock receipts');
+  });
+});

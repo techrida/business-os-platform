@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react';
 
 import type { DeliveryOrderView } from '@bos/contracts';
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Button, LinkButton } from '@/components/ui/button';
 import { ConfirmDialog, Dialog, DialogClose } from '@/components/ui/dialog';
 import { Field, Textarea } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
@@ -92,6 +92,11 @@ export function DeliveryActions({
 
   return (
     <>
+      {view.can.openReturn ? (
+        <LinkButton href={`/inventory/returns/new?deliveryOrderId=${view.id}`} variant="secondary">
+          Return
+        </LinkButton>
+      ) : null}
       {dispatchBlocked ? (
         <Alert tone="error" role="alert" title="Dispatch is blocked: the order is on hold" />
       ) : null}

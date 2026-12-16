@@ -25,7 +25,8 @@ import { and, asc, eq, exists, inArray, isNotNull, sql } from 'drizzle-orm';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import { READ_ONLY, systemActor, withTx } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { contractToSignFor } from '../contracts/links/contract-links.service';
 import { termNameFor } from '../quotations/approval/payment-term-snapshot';
 import {
   readPortalEvidenceFiles,
@@ -101,6 +102,12 @@ export interface PortalQuotationStore {
   loadAcceptance(p: Principal, versionId: string): Promise<PortalAcceptance | undefined>;
   /** C28: the evidence files the customer uploaded for one version (the caller checked the version is theirs). */
   loadEvidenceFiles(p: Principal, versionId: string): Promise<PortalEvidenceFile[]>;
+  /** C17: the contract of this version the caller must sign now, or null. */
+  loadContractToSign(
+    p: Principal,
+    scope: TxScope,
+    versionId: string,
+  ): Promise<{ id: string; number: string } | null>;
 }
 
 export interface PortalAcceptance {
@@ -280,6 +287,27 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
       scope,
       systemActor('portal-quotation-read'),
       (tx) => readPortalEvidenceFiles(tx, scope, versionId),
+      READ_ONLY,
+    );
+  }
+
+  loadContractToSign(
+    p: Principal,
+    scope: TxScope,
+    versionId: string,
+  ): Promise<{ id: string; number: string } | null> {
+    const partyId = p.partyId;
+    if (partyId === null) return Promise.resolve(null);
+    return withTx(
+      this.db,
+      scope,
+      systemActor('portal-quotation-read'),
+      (tx) =>
+        contractToSignFor(tx, scope, {
+          quotationVersionId: versionId,
+          partyId,
+          userId: p.userId,
+        }),
       READ_ONLY,
     );
   }

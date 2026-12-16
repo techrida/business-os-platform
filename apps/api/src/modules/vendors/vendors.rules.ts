@@ -225,6 +225,7 @@ export const DISCARD_BLOCKERS = [
   { table: 'stock_reorder_rules', column: 'preferred_vendor_id', label: 'reorder rules' },
   { table: 'stock_batches', column: 'vendor_id', label: 'stock batches' },
   { table: 'stock_serials', column: 'vendor_id', label: 'stock serials' },
+  { table: 'stock_returns', column: 'party_id', label: 'stock returns' },
 ] as const;
 
 /**

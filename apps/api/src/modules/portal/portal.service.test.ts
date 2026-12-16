@@ -216,6 +216,7 @@ function fakeStore(seeds: Seed[]) {
       );
     }),
     loadEvidenceFiles: () => Promise.resolve([]),
+    loadContractToSign: () => Promise.resolve(null),
   };
   return store;
 }

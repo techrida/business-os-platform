@@ -26,7 +26,7 @@ import { CATALOGUE_READ_PORT } from './catalogue-read.port';
     CatalogueCaller,
     { provide: CATALOGUE_READ_PORT, useExisting: CatalogueItemsService },
   ],
-  exports: [CATALOGUE_READ_PORT],
+  exports: [CATALOGUE_READ_PORT, CatalogueItemsService],
 })
 export class CatalogueModule implements OnModuleInit {
   constructor(private readonly search: SearchService) {}

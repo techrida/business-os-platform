@@ -44,6 +44,7 @@ import {
 } from '@bos/contracts';
 import {
   billingScheduleLines,
+  contracts,
   customers,
   documents,
   invoices,
@@ -73,7 +74,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
@@ -114,6 +115,7 @@ import { canOnOrder } from './order-reach';
 import { RecurrenceService } from './recurrence/recurrence.service';
 import { timeBudgetOf } from './time-billing/time-budget';
 import { SalesOrdersCaller } from './sales-orders.caller';
+import { fileSystemContractEvidence, signedContractOfVersion } from './system-evidence';
 
 /** Injection token for a test clock; production falls back to the system time. */
 export const SALES_ORDERS_CLOCK = Symbol('SALES_ORDERS_CLOCK');
@@ -549,6 +551,7 @@ export class SalesOrdersService {
     } = await this.assertEvidenceReady(tx, scope, version.id);
     const portalFiles = await readPortalEvidenceFiles(tx, scope, version.id);
     const portalKinds = new Map(portalFiles.map((f) => [f.documentId, f.kind]));
+    const signedContract = await signedContractOfVersion(tx, scope, version.id, true);
     const documentIds = await this.evidenceDocuments(
       tx,
       scope,
@@ -615,6 +618,26 @@ export class SalesOrdersService {
         })),
       );
     }
+    if (signedContract !== null) {
+      const filed = await fileSystemContractEvidence(tx, scope, actor, {
+        salesOrderId: orderId,
+        documentId: signedContract.documentId,
+        contractId: signedContract.contractId,
+        requestId: null,
+      });
+      if (filed.created) {
+        await this.audit.record(tx, {
+          action: 'contract.evidence_filed',
+          entityType: 'contracts',
+          entityId: signedContract.contractId,
+          after: {
+            salesOrderId: orderId,
+            documentId: signedContract.documentId,
+            source: 'confirm',
+          },
+        });
+      }
+    }
     // An advance line is billable from the moment the order is confirmed (never on a draft).
     await tx
       .update(billingScheduleLines)
@@ -673,6 +696,7 @@ export class SalesOrdersService {
         total: version.total,
         evidencePolicy: policy,
         evidenceDocumentIds: documentIds,
+        contractId: signedContract?.contractId ?? null,
         schedule: schedule.map((l) => ({ label: l.label, trigger: l.trigger, amount: l.amount })),
       },
     });
@@ -718,8 +742,17 @@ export class SalesOrdersService {
     const evidence = await readEvidenceState(tx, scope, versionId);
     const kinds: EvidenceKind[] = evidence?.kinds ?? [];
     const policy = await this.settings.get(scope, 'sales.evidence_policy');
-    const missing = missingEvidence(policy, kinds);
-    const evidenceStatus = evidence?.status ?? 'pending';
+    const signed = await signedContractOfVersion(tx, scope, versionId, false);
+    const standing: EvidenceKind[] =
+      signed === null || kinds.includes('contract') ? kinds : [...kinds, 'contract'];
+    const missing = missingEvidence(policy, standing);
+    // C17: a signed contract of this version is evidence nobody needs to confirm: when it alone meets the policy, a portal acceptance no longer waits for staff.
+    const contractMeetsPolicy =
+      signed !== null && missingEvidence(policy, ['contract']).length === 0;
+    const evidenceStatus =
+      evidence?.status === 'pending' && contractMeetsPolicy
+        ? 'confirmed'
+        : (evidence?.status ?? 'pending');
     return {
       evidenceStatus,
       policy,
@@ -1252,6 +1285,15 @@ export class SalesOrdersService {
       order.status === 'draft'
         ? await this.draftReadiness(tx, scope, order.quotationVersionId)
         : null;
+    const [contract] = await tx
+      .select({ id: contracts.id, number: contracts.number, status: contracts.status })
+      .from(contracts)
+      .where(
+        scoped(scope).where(
+          contracts,
+          and(eq(contracts.quotationId, order.quotationId), ne(contracts.status, 'cancelled')),
+        ),
+      );
     const owners = {
       ...order,
       quotationOwnerUserId: await this.quotationOwnerOf(tx, scope, order.quotationId),
@@ -1369,6 +1411,7 @@ export class SalesOrdersService {
       deliveryReleased: deliveryRelease !== null,
       deliveryRelease,
       draft,
+      contract: contract ?? null,
       timeBudget: order.billingMode === 'time_material' ? timeBudgetOf(schedule) : null,
       recurrence,
       can: {

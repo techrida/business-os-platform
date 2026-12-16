@@ -8,6 +8,7 @@ import { isGuid } from '@/components/p2/customers/format';
 import { Alert } from '@/components/ui/alert';
 import { SuccessNotice } from '@/components/p4/success-notice';
 import { Badge } from '@/components/ui/badge';
+import { LinkButton } from '@/components/ui/button';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
@@ -181,8 +182,15 @@ export default async function ReceiptPage({
   const order = progress.status === 'fulfilled' ? progress.value : undefined;
   const others = siblings.status === 'fulfilled' ? siblings.value : [];
 
-  const grants = receiptGrants(await getPermissionCheck(session));
+  const permissionCheck = await getPermissionCheck(session);
+  const grants = receiptGrants(permissionCheck);
   const can = receiptActions(receipt, grants, order?.status);
+  const mayReturn =
+    receipt.status === 'confirmed' &&
+    receipt.kind === 'goods' &&
+    receipt.reversesReceiptId === null &&
+    receipt.lines.some((l) => l.stockPosted === true) &&
+    permissionCheck('inventory.return.manage');
   const status = RECEIPT_STATUS_LABEL[receipt.status];
   const listHref = `/procurement/receipts?po=${encodeURIComponent(receipt.purchaseOrderId)}`;
   const orderHref = grants.openOrder
@@ -283,12 +291,20 @@ export default async function ReceiptPage({
           title={<span className={styles.long}>{receipt.number}</span>}
           status={<Badge tone={status.tone}>{status.text}</Badge>}
           actions={
-            can.confirm || can.reverse || can.discard ? (
+            can.confirm || can.reverse || can.discard || mayReturn ? (
               <div className={styles.headActions}>
                 {can.confirm ? <ConfirmDialog {...common} idempotencyKey={randomUUID()} /> : null}
                 {can.reverse ? <ReverseDialog {...common} idempotencyKey={randomUUID()} /> : null}
                 {can.discard ? (
                   <DiscardReceiptDialog {...common} idempotencyKey={randomUUID()} />
+                ) : null}
+                {mayReturn ? (
+                  <LinkButton
+                    href={`/inventory/returns/new-vendor?receiptId=${receipt.id}`}
+                    variant="secondary"
+                  >
+                    Return to vendor
+                  </LinkButton>
                 ) : null}
               </div>
             ) : null

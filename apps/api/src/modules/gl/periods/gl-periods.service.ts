@@ -53,6 +53,7 @@ export const GL_PERIOD_ERROR_CODES = {
   fiscal_year_exists: HttpStatus.CONFLICT,
   books_not_live: HttpStatus.CONFLICT,
   period_has_blockers: HttpStatus.CONFLICT,
+  close_checklist_open: HttpStatus.CONFLICT,
   period_earlier_open: HttpStatus.CONFLICT,
   reopen_already_requested: HttpStatus.CONFLICT,
   close_check_missing: HttpStatus.CONFLICT,
@@ -82,8 +83,32 @@ const invalidTransition = (status: string, verb: string) =>
 
 type PeriodRow = typeof fiscalPeriods.$inferSelect;
 
+/** Set by F25's GlCloseService: the checklist condition of a hard close, the balances it stores, and the year reopen. */
+export interface PeriodCloseHook {
+  beforeHardClose(
+    tx: DbTransaction,
+    scope: TxScope,
+    period: typeof fiscalPeriods.$inferSelect,
+  ): Promise<void>;
+  afterHardClose(
+    tx: DbTransaction,
+    scope: TxScope,
+    period: typeof fiscalPeriods.$inferSelect,
+  ): Promise<void>;
+  afterReopenApproved(
+    tx: DbTransaction,
+    scope: TxScope,
+    period: typeof fiscalPeriods.$inferSelect,
+  ): Promise<void>;
+}
+
 @Injectable()
 export class GlPeriodsService {
+  private closeHook: PeriodCloseHook | null = null;
+
+  setCloseHook(hook: PeriodCloseHook): void {
+    this.closeHook = hook;
+  }
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly caller: GlPeriodsCaller,
@@ -356,26 +381,12 @@ export class GlPeriodsService {
         }
         sole = true;
       }
-      const results = await this.checks.runAll(tx, scope, period);
-      const missing = results
-        .filter((result) => !result.registered)
-        .map((result) => result.key)
-        .join(',');
-      if (missing)
-        throw new GlPeriodError(
-          'close_check_missing',
-          `No close check is installed for ${missing}`,
-          { keys: missing },
-        );
-      const failed = results.filter((result) => result.result.ok === false);
-      if (failed.length > 0) {
-        const keys = failed.map((result) => result.key).join(',');
-        throw new GlPeriodError(
-          'period_has_blockers',
-          `${failed.length} close check(s) are not done`,
-          { keys },
+      if (!this.closeHook) {
+        throw new Error(
+          'hard close needs the close checklist hook (GlCloseService, P7 unit F25); none is installed',
         );
       }
+      await this.closeHook.beforeHardClose(tx, scope, period);
       const now = new Date();
       const [updated] = await tx
         .update(fiscalPeriods)
@@ -390,6 +401,7 @@ export class GlPeriodsService {
         .where(scoped(scope).where(fiscalPeriods, eq(fiscalPeriods.id, id)))
         .returning();
       if (!updated) throw notFound();
+      await this.closeHook?.afterHardClose(tx, scope, updated);
       await this.events.publish(tx, {
         type: 'fiscal_period.closed',
         entityId: id,
@@ -611,6 +623,7 @@ export class GlPeriodsService {
       .where(scoped(scope).where(fiscalPeriods, eq(fiscalPeriods.id, period.id)))
       .returning();
     if (updated === undefined) return;
+    await this.closeHook?.afterReopenApproved(tx, scope, updated);
     await this.audit.record(tx, {
       action: 'gl.period.reopen_approved',
       entityType: 'fiscal_periods',
