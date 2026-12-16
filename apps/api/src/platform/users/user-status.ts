@@ -107,6 +107,22 @@ function userChangedConflict(): ConflictException {
   });
 }
 
+/**
+ * Whether two reads of one row agree on everything a status action decides on. A rename or an e-mail change between
+ * them does not count, so it no longer fails the action with 409 (users-admin#3).
+ */
+function sameAccessState(a: UserRow, b: UserRow): boolean {
+  return (
+    a.idpOrgId === b.idpOrgId &&
+    a.status === b.status &&
+    (a.lockReason ?? null) === (b.lockReason ?? null) &&
+    (a.lockedUntil ?? null) === (b.lockedUntil ?? null) &&
+    (a.identityReviewRequired ?? false) === (b.identityReviewRequired ?? false) &&
+    (a.inviteCancelled ?? false) === (b.inviteCancelled ?? false) &&
+    (a.hiddenReason ?? null) === (b.hiddenReason ?? null)
+  );
+}
+
 function alreadyMatchesOutcome(action: UserStatusAction, row: UserRow): boolean {
   const reason = row.lockReason ?? null;
   switch (action) {
@@ -291,7 +307,10 @@ export class UserStatusService {
           if (assertAccess) await assertAccess(tx);
           const current = await this.store.findById(tx, scope, userId, true);
           if (!current || current.idpOrgId !== idpOrgId) throw userChangedConflict();
-          if ((current.version ?? null) !== (target.version ?? null)) {
+          if (
+            (current.version ?? null) !== (target.version ?? null) &&
+            !sameAccessState(current, target)
+          ) {
             if (alreadyMatchesOutcome(action, current)) {
               const state = { status: current.status, lockReason: current.lockReason ?? null };
               await this.audit.record(tx, {

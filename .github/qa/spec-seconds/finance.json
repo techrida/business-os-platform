@@ -12,6 +12,7 @@
   "e2e/p7/finance/stock-valuation.spec.ts": 30,
   "e2e/p7/finance/payout-batches.spec.ts": 150,
   "e2e/p7/finance/posting-rules.spec.ts": 90,
+  "e2e/p7/finance/statement-import.spec.ts": 60,
   "e2e/p7/finance/statements.spec.ts": 120,
   "e2e/p7/finance/tds.spec.ts": 60,
   "e2e/p7/finance/trial-balance.spec.ts": 90,
