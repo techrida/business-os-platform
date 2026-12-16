@@ -382,4 +382,36 @@ describe('stock match integration', () => {
     expect(error.getStatus()).toBe(422);
     expect(error.getResponse()).toMatchObject({ code: 'EXPENSE_ACCOUNT_INVALID' });
   });
+
+  it('I8 a draft saved before valuation started becomes a stock line at approval', async () => {
+    const w = await f.newWorld();
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '10',
+      unitPrice: '100.00',
+      receivedAt: '2026-11-02',
+    });
+    const created = await w.createBill({
+      poId: r.poId,
+      invoiceDate: '2026-11-03',
+      lines: [
+        {
+          poLineId: r.poLineId,
+          quantity: '10',
+          unitPrice: '100.00',
+          taxCodeId: w.w.taxCodeCreditable,
+          accountId: w.w.expenseAccountId,
+        },
+      ],
+    });
+    expect((await w.lineOf(created.billId)).stockMatched).toBe(false);
+    await w.startValuation('2026-11-01');
+    if (created.requestId === null) throw new Error('bill submit returned no request');
+    await w.approveBillRequest(created.requestId);
+    const line = await w.lineOf(created.billId);
+    expect(line.stockMatched).toBe(true);
+    expect(line.grniClearedNpr).toBe('1000.00');
+    expect(line.varianceToStockNpr).toBe('0.00');
+    expect(line.varianceToPpvNpr).toBe('0.00');
+  });
 });
