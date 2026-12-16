@@ -179,6 +179,7 @@
   "0436_leave_request_workflow.sql": "5ddb8c29ba869fe3c9692f4a1afe673f88d287400e7ab3451a6d0c2e1ab32061",
   "0440_expense_payment_handoffs.sql": "658252092b1d6329ed0dc9189c4812afd81e8d0c9392b15147d4dfdbdbbd7757",
   "0441_expense_claim_workflow.sql": "3b51ea8a2685462f265489cf202be30420f1e0a924ea70599d65a77b17ed85d5",
+  "0445_performance_review_parts.sql": "aee66e2521df6fb1771a719a785fc3642c67b399c27b26426a9786390a21b2a1",
   "0450_travel_advances.sql": "7995c454eb493435b439183a6fb6c1aedd075a893e39298d6c95f4aab45a57b5",
   "0451_travel_advance_workflow.sql": "de65e628bf3710957f5fe6b5535a38a5ae1aedeccd155f1c8ba1ec5e796402f8",
   "0455_attendance_days.sql": "5c2010b1348b32c277cbe2ce9b5e2978dd0f51ea6dae9a5bbcd050b1a6231adf",
