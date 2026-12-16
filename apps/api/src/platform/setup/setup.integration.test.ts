@@ -256,23 +256,23 @@ describe('module steps', () => {
     const scope = entity.scope;
     expect(await stepDone(scope, 'opening-balances')).toBe(false);
 
-    await seed(
+    const journalId = await seedId(
       scope,
       sql`INSERT INTO app.manual_journals
             (tenant_id, organization_id, number, seq, fiscal_year, kind, accounting_date, memo, status,
              prepared_by, posted_at)
           VALUES (${scope.tenantId}, ${scope.organizationId}, NULL, NULL, NULL, 'opening', '2026-07-17',
-                  'Opening balances', 'draft', ${entity.userId}, NULL)`,
+                  'Opening balances', 'draft', ${entity.userId}, NULL)
+          RETURNING id`,
     );
     expect(await stepDone(scope, 'opening-balances')).toBe(false);
 
+    // One opening journal per entity is allowed while it is draft or posted, so the same row is posted.
     await seed(
       scope,
-      sql`INSERT INTO app.manual_journals
-            (tenant_id, organization_id, number, seq, fiscal_year, kind, accounting_date, memo, status,
-             prepared_by, posted_at)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, 'MJ-2082/83-00001', 1, '2082/83', 'opening',
-                  '2026-07-17', 'Opening balances', 'posted', ${entity.userId}, now())`,
+      sql`UPDATE app.manual_journals
+          SET number = 'MJ-2082/83-00001', seq = 1, fiscal_year = '2082/83', status = 'posted', posted_at = now()
+          WHERE id = ${journalId}`,
     );
     expect(await stepDone(scope, 'opening-balances')).toBe(true);
 
