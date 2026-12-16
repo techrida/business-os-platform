@@ -374,4 +374,29 @@ describe('inventory imports integration', () => {
     expect(movements.rows[0]?.count).toBe('0');
     expect(newSerials.rows[0]?.count).toBe('0');
   });
+
+  it('A5 opening stock preview marks known serials and expense cases and writes nothing', async () => {
+    const before = await f.run((tx) => tx.execute<{ count: string }>(sql`
+      SELECT count(*)::text AS count FROM app.stock_adjustments
+      WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND source = 'import'
+    `));
+    const csv = [
+      'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
+      'PHN-01,MAIN,,,SN-0001,,500.00,billed_before_books',
+      'PHN-01,MAIN,,,SN-NEW-3,,500.00,billed_before_books',
+      'PHN-01,MAIN,,,SN-NEW-3,,500.00,billed_before_books',
+      'CAB-01,MAIN,,,,1,500.00,billed_expensed',
+    ].join('\n');
+    const preview = await imports.preview('opening_stock', 'serials.csv', csv, f.warehouseId);
+    expect(preview).toMatchObject({ duplicateCount: 2, errorCount: 1, validCount: 1 });
+    expect(preview.rows.map((row) => row.status)).toEqual(['duplicate', 'valid', 'duplicate', 'error']);
+    const after = await f.run((tx) => tx.execute<{ count: string }>(sql`
+      SELECT count(*)::text AS count FROM app.stock_adjustments
+      WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND source = 'import'
+    `));
+    expect(after.rows[0]?.count).toBe(before.rows[0]?.count);
+
+    const refusal = await failure(() => imports.preview('opening_stock', 'retired.csv', csv, retiredWarehouseId));
+    expect(refusal).toMatchObject({ status: 404, message: 'Warehouse not found' });
+  });
 });
