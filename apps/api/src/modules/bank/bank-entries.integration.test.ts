@@ -229,6 +229,30 @@ async function matchEntryInSubmittedReconciliation(entryId: string): Promise<voi
   );
 }
 
+describe('bank reconciliation (P7 F19)', () => {
+  it('H2 a bank entry matched in a submitted reconciliation cannot be reversed', async () => {
+    const recorded = await entries.record(transfer(world), randomUUID());
+    as(world, 'finance');
+    const confirmed = await entries.confirm(
+      recorded.id,
+      { expectedVersion: recorded.version },
+      randomUUID(),
+    );
+    await matchEntryInSubmittedReconciliation(confirmed.id);
+
+    await expect(
+      entries.reverse(
+        confirmed.id,
+        { expectedVersion: confirmed.version, reason: 'Bank entry is under reconciliation' },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'BANK_ENTRY_IN_RECONCILIATION' },
+    });
+  });
+});
+
 describe('bank entries', () => {
   it('E1 records a transfer and tells Finance', async () => {
     const recorded = await entries.record(transfer(world), randomUUID());
@@ -446,29 +470,5 @@ describe('bank entries', () => {
       .from(bankEntries)
       .where(eq(bankEntries.id, recorded.id));
     expect(stillRecorded).toEqual({ status: 'recorded', number: null });
-  });
-});
-
-describe('bank reconciliation (P7 F19)', () => {
-  it('H2 a bank entry matched in a submitted reconciliation cannot be reversed', async () => {
-    const recorded = await entries.record(transfer(world), randomUUID());
-    as(world, 'finance');
-    const confirmed = await entries.confirm(
-      recorded.id,
-      { expectedVersion: recorded.version },
-      randomUUID(),
-    );
-    await matchEntryInSubmittedReconciliation(confirmed.id);
-
-    await expect(
-      entries.reverse(
-        confirmed.id,
-        { expectedVersion: confirmed.version, reason: 'Bank entry is under reconciliation' },
-        randomUUID(),
-      ),
-    ).rejects.toMatchObject({
-      status: 409,
-      response: { code: 'BANK_ENTRY_IN_RECONCILIATION' },
-    });
   });
 });
