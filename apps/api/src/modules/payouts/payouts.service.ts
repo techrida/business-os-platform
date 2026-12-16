@@ -106,6 +106,21 @@ export const PAYOUTS_CLOCK = Symbol('PAYOUTS_CLOCK');
 export const PAYOUT_AUDIT_ENTITY = 'payouts';
 export const PAYOUT_SERIES = 'PV';
 
+export interface PayoutPayeeDescriber {
+  /** Display name per payout id; a payout left out shows no name. */
+  payeeNames(
+    tx: DbTransaction,
+    scope: TxScope,
+    payouts: readonly PayoutRow[],
+  ): Promise<Map<string, string>>;
+  /** Label per payout line id (for example a claim number). */
+  lineLabels(
+    tx: DbTransaction,
+    scope: TxScope,
+    lines: readonly PayoutLineRow[],
+  ): Promise<Map<string, string>>;
+}
+
 export interface PayoutPayeeHandler {
   payeeKind: PayoutPayeeKind;
   onConfirmed(
@@ -125,6 +140,15 @@ export interface PayoutPayeeHandler {
   ): Promise<void>;
   /** The owner a proof of this payout must have (R-15). Absent: owner type `payout`, the payment request id. F16 and F32 answer it. */
   proofOwner?(payout: PayoutRow): PayoutProofOwner;
+  /** Runs inside reject and withdraw, after the status change. */
+  onReleased?(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    payout: PayoutRow,
+    lines: PayoutLineRow[],
+  ): Promise<void>;
+  describer?: PayoutPayeeDescriber;
 }
 
 type CheckedPayoutLine = {
@@ -198,6 +222,7 @@ export class PayoutsService {
       throw new Error(`payee handler ${handler.payeeKind} registered twice`);
     }
     this.handlers.set(handler.payeeKind, handler);
+    if (handler.describer) this.read.registerDescriber(handler.payeeKind, handler.describer);
   }
 
   // --------------------------------------------------------------------------------------------- reads
@@ -765,7 +790,6 @@ export class PayoutsService {
     payoutId: string,
     input: { expectedVersion: number; reason: string },
   ): Promise<PayoutRow> {
-    void actor;
     const row = await this.lockPayout(tx, scope, payoutId);
     if (row.status !== 'recorded') throw invalidTransition(row.status, 'rejected');
     if (row.version !== input.expectedVersion) throw staleVersion();
@@ -775,6 +799,8 @@ export class PayoutsService {
       rejectionReason: reason,
       updatedAt: this.clock(),
     });
+    const lines = await this.linesOf(tx, scope, row.id);
+    await this.handlers.get(row.payeeKind)?.onReleased?.(tx, scope, actor, row, lines);
     await this.audit.record(tx, {
       action: 'payables.payout.rejected',
       entityType: PAYOUT_AUDIT_ENTITY,
@@ -815,6 +841,8 @@ export class PayoutsService {
           status: 'withdrawn',
           updatedAt: this.clock(),
         });
+        const lines = await this.linesOf(tx, scope, row.id);
+        await this.handlers.get(row.payeeKind)?.onReleased?.(tx, scope, actor, row, lines);
         await this.audit.record(tx, {
           action: 'payables.payout.withdrawn',
           entityType: PAYOUT_AUDIT_ENTITY,
