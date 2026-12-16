@@ -102,7 +102,7 @@ export const bankReconciliations = appSchema.table(
     check('bank_reconciliations_version_check', sql`${t.version} >= 1`),
     check(
       'bank_reconciliations_approved_check',
-      sql`(${t.status} = 'approved') = (${t.approvedAt} IS NOT NULL AND ${t.snapshot} IS NOT NULL)`,
+      sql`(${t.status} = 'approved') = (${t.approvedAt} IS NOT NULL) AND (${t.status} = 'approved') = (${t.snapshot} IS NOT NULL)`,
     ),
   ],
 );

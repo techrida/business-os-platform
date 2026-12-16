@@ -29,7 +29,7 @@ CREATE TABLE "app"."bank_reconciliations" (
 	CONSTRAINT "bank_reconciliations_prepared_by_user_fk" FOREIGN KEY ("tenant_id", "prepared_by") REFERENCES "app"."users"("tenant_id", "id"),
 	CONSTRAINT "bank_reconciliations_approval_request_fk" FOREIGN KEY ("tenant_id", "organization_id", "approval_request_id") REFERENCES "app"."approval_requests"("tenant_id", "organization_id", "id"),
 	CONSTRAINT "bank_reconciliations_version_check" CHECK ("version" >= 1),
-	CONSTRAINT "bank_reconciliations_approved_check" CHECK (("status" = 'approved') = ("approved_at" IS NOT NULL AND "snapshot" IS NOT NULL))
+	CONSTRAINT "bank_reconciliations_approved_check" CHECK (("status" = 'approved') = ("approved_at" IS NOT NULL) AND ("status" = 'approved') = ("snapshot" IS NOT NULL))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX "bank_reconciliations_tenant_org_account_open_unique" ON "app"."bank_reconciliations" USING btree ("tenant_id","organization_id","bank_account_id") WHERE "status" <> 'approved';
