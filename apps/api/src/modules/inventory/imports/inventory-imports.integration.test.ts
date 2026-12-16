@@ -34,6 +34,7 @@ const userFor = (f: StockAdjustmentsFixture, role: ImportRole): string =>
 let f: StockAdjustmentsFixture;
 let imports: InventoryImportsService;
 let scope: StockAdjustmentsFixture['scopeA'];
+let seed: Awaited<ReturnType<typeof setupItems>>;
 let role: ImportRole;
 let grants: Principal['grants'];
 
@@ -137,7 +138,7 @@ const itemCsv = (rows: string[]): string =>
 beforeAll(async () => {
   f = await createStockAdjustmentsFixture();
   scope = f.scopeA;
-  await setupItems();
+  seed = await setupItems();
   const catalogueCaller = caller as unknown as CatalogueCaller;
   const catalogueItems = new CatalogueItemsService(
     f.db,
@@ -251,5 +252,38 @@ describe('inventory imports integration', () => {
       status: 409,
       message: 'No row is ready to import.',
     });
+  });
+
+  it('A3 a sale price needs the price grant and is dated today', async () => {
+    const pricedCsv = itemCsv(['PRICE-01,Router,stock,none,pcs,HW,,,,,450.00,NPR,']);
+    const denied = await imports.preview('items', 'priced.csv', pricedCsv, null);
+    expect(denied.rows[0]).toMatchObject({
+      status: 'error',
+      issues: [expect.objectContaining({ column: 'sale_price' })],
+    });
+
+    as('finance');
+    const preview = await imports.preview('items', 'priced.csv', pricedCsv, null);
+    expect(preview.validCount).toBe(1);
+    const committed = await imports.commit(preview.id);
+    const itemId = committed.rows[0]!.recordId!;
+    const prices = await f.run((tx) => tx.execute<{ currency: string; unit_price: string; effective_from: string }>(sql`
+      SELECT currency, unit_price::text, effective_from::text FROM app.catalog_item_prices
+      WHERE tenant_id = ${scope.tenantId} AND item_id = ${itemId}
+    `));
+    expect(prices.rows).toEqual([{ currency: 'NPR', unit_price: '450.00', effective_from: '2026-12-16' }]);
+
+    const raceCsv = itemCsv([
+      'RACE-01,Concurrent item,stock,none,pcs,HW,,,,,,,',
+      'SAFE-01,Safe item,stock,none,pcs,HW,,,,,,,',
+    ]);
+    const racePreview = await imports.preview('items', 'race.csv', raceCsv, null);
+    await f.run((tx) => tx.execute(sql`
+      INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+      VALUES (${scope.tenantId}, 'RACE-01', 'Concurrent item', 'stock', 'none', ${seed.unitId}, ${seed.categoryId})
+    `));
+    const raced = await imports.commit(racePreview.id);
+    expect(raced).toMatchObject({ status: 'committed', createdCount: 1, duplicateCount: 1 });
+    expect(raced.rows.map((row) => row.status)).toEqual(['duplicate', 'created']);
   });
 });
