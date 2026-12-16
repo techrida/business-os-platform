@@ -261,7 +261,7 @@ const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
   // posting.post), which the read-only heuristic cannot see; keep the default tenant lock.
   {
     file: 'modules/payables/bills/stock-match/test/stock-match.fixture.ts',
-    fn: 'createS27Fixture',
+    fn: 'configureOtherLanesFixture',
   },
 ];
 
