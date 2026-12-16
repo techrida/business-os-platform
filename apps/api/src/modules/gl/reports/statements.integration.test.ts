@@ -469,7 +469,7 @@ describe('statement scope, export and wiring', () => {
     expect(income.accounts.map((account) => account.id)).toEqual([fixture.accountIds.get('4000')]);
   });
 
-  it('module registers the four Finance links and no group', async () => {
+  it('module registers the six Finance links and no group', async () => {
     const world = await harness.newWorld();
     current = world;
     const permissions = new Map(PERMISSIONS.map((permission) => [permission, {}]));
@@ -506,9 +506,11 @@ describe('statement scope, export and wiring', () => {
         { key: 'profit_and_loss', definition: 'Income and expenses of a period.' },
         { key: 'balance_sheet', definition: 'Assets, liabilities and equity on a date.' },
         { key: 'tds_registers', definition: 'Tax deducted at source, by period and by party.' },
+        { key: 'cash_flow', definition: 'Cash in and cash out of a period.' },
+        { key: 'project_profitability', definition: 'Income and cost of each project.' },
       ]),
     );
-    expect(links).toHaveLength(4);
+    expect(links).toHaveLength(6);
     expect(() =>
       reports.registerGroup({ key: 'finance', heading: 'Finance', order: 60 }),
     ).not.toThrow();

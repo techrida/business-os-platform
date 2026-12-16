@@ -336,7 +336,7 @@ BEGIN
     WHERE tenant_id = v_tenant AND lower(email) = 'procurement@dev.bos.test';
   SELECT c.id INTO v_customer
     FROM app.customers c JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id
-   WHERE c.tenant_id = v_tenant ORDER BY p.legal_name LIMIT 1;
+   WHERE c.tenant_id = v_tenant ORDER BY p.name, p.code, c.id LIMIT 1;
   SELECT id INTO v_tax FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13';
   SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant AND code = 'pcs';
   SELECT id INTO v_cable FROM app.catalog_items WHERE tenant_id = v_tenant AND code = 'QA-S26-CABLE';
@@ -372,9 +372,9 @@ BEGIN
     SELECT COALESCE(max(seq), 0) + 1 INTO v_seq FROM app.sales_orders
      WHERE tenant_id = v_tenant AND organization_id = v_org AND fiscal_year = '2083/84';
     INSERT INTO app.sales_orders (tenant_id, organization_id, customer_party_id, quotation_id, quotation_version_id,
-      status, currency, subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr,
+      supply_type, status, currency, subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr,
       credit_days, created_by)
-    VALUES (v_tenant, v_org, v_customer, v_quote, v_version, 'draft', 'NPR', 100000, 0, 100000, 0,
+    VALUES (v_tenant, v_org, v_customer, v_quote, v_version, 'goods', 'draft', 'NPR', 100000, 0, 100000, 0,
       100000, 1, 100000, 0, v_staff)
     RETURNING id INTO v_order;
     INSERT INTO app.sales_order_lines (tenant_id, organization_id, sales_order_id, line_no, description,
