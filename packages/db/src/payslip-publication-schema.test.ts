@@ -310,7 +310,8 @@ describe('0650 + 0655 and src/schema/payroll-runs.ts', () => {
         );
       });
 
-    await expect(insertPayslip({})).resolves.toMatchObject({ rows: [{ id: expect.any(String) }] });
+    const finalRow = await insertPayslip({});
+    expect(typeof finalRow.rows[0]?.id).toBe('string');
     await expect(
       insertPayslip({ status: 'published', publishedAt: null, publishedBy: userId }),
     ).rejects.toMatchObject({ code: '23514', constraint: 'payslips_published_check' });
@@ -321,13 +322,12 @@ describe('0650 + 0655 and src/schema/payroll-runs.ts', () => {
         publishedBy: null,
       }),
     ).rejects.toMatchObject({ code: '23514', constraint: 'payslips_published_check' });
-    await expect(
-      insertPayslip({
-        status: 'published',
-        publishedAt: new Date().toISOString(),
-        publishedBy: userId,
-      }),
-    ).resolves.toMatchObject({ rows: [{ id: expect.any(String) }] });
+    const publishedRow = await insertPayslip({
+      status: 'published',
+      publishedAt: new Date().toISOString(),
+      publishedBy: userId,
+    });
+    expect(typeof publishedRow.rows[0]?.id).toBe('string');
     await expect(
       insertPayslip({
         status: 'unpublished',
@@ -335,13 +335,12 @@ describe('0650 + 0655 and src/schema/payroll-runs.ts', () => {
         unpublishReason: null,
       }),
     ).rejects.toMatchObject({ code: '23514', constraint: 'payslips_unpublished_check' });
-    await expect(
-      insertPayslip({
-        status: 'unpublished',
-        unpublishedAt: new Date().toISOString(),
-        unpublishReason: 'Wrong month',
-      }),
-    ).resolves.toMatchObject({ rows: [{ id: expect.any(String) }] });
+    const unpublishedRow = await insertPayslip({
+      status: 'unpublished',
+      unpublishedAt: new Date().toISOString(),
+      unpublishReason: 'Wrong month',
+    });
+    expect(typeof unpublishedRow.rows[0]?.id).toBe('string');
     await expect(insertPayslip({ status: 'paid' })).rejects.toMatchObject({
       code: '23514',
       constraint: 'payslips_status_check',

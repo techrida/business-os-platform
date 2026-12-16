@@ -55,13 +55,13 @@ const htmlSeen: string[] = [];
 let failOnce = false;
 
 const renderer = {
-  htmlToPdf: vi.fn(async (html: string) => {
+  htmlToPdf: vi.fn((html: string) => {
     htmlSeen.push(html);
     if (failOnce) {
       failOnce = false;
-      throw new Error('renderer down');
+      return Promise.reject(new Error('renderer down'));
     }
-    return PDF;
+    return Promise.resolve(PDF);
   }),
 };
 

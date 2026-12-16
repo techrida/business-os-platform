@@ -55,7 +55,7 @@ describe('PayslipDocumentOwnerPolicy', () => {
       }),
     ).toBe(false);
     expect(await otherJob.canAttach(SCOPE, PAYSLIP)).toBe(false);
-    expect(await otherJob.allowedMime).toEqual(['application/pdf']);
+    expect(otherJob.allowedMime).toEqual(['application/pdf']);
 
     const userLoad = vi.fn(() => Promise.resolve(head('published')));
     expect(

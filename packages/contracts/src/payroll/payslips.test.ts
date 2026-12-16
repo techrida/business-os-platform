@@ -11,7 +11,6 @@ import {
 import { PAYSLIP_STATUSES } from './runs.js';
 
 const ID = '11111111-1111-4111-8111-111111111111';
-const PERIOD = '22222222-2222-4222-8222-222222222222';
 
 describe('payslip publication contracts (F31)', () => {
   it('T1 payslip bodies, my payslip and the published event', () => {

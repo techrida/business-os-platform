@@ -12,6 +12,7 @@ import type { AddressInfo } from 'node:net';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   ErrorBodySchema,
+  MyPayslipDtoSchema,
   PayrollRunDetailDtoSchema,
   PayslipRowDtoSchema,
   type Permission,
@@ -801,7 +802,7 @@ describe('payslips publication and lists (F31)', () => {
     const f = await seedCompany({ books: 'live' });
     const first = await publish(f.users.founder2, f.runId, { expectedVersion: 3, notify: false });
     expect(first.status).toBe(200);
-    let version = first.body.version as number;
+    let version = PayrollRunDetailDtoSchema.parse(first.body).version;
 
     const documentId = await inTx(ownerPool, f.scope, async (c) => {
       const doc = await c.query<{ id: string }>(
@@ -822,7 +823,7 @@ describe('payslips publication and lists (F31)', () => {
       payslipIds: [f.payslips.a],
     });
     expect(unA.status).toBe(200);
-    version = unA.body.version as number;
+    version = PayrollRunDetailDtoSchema.parse(unA.body).version;
     const rowA = await ownerPool.query<{
       status: string;
       unpublished_at: Date | null;
@@ -862,7 +863,7 @@ describe('payslips publication and lists (F31)', () => {
       payslipIds: [f.payslips.b],
     });
     expect(unB.status).toBe(200);
-    version = unB.body.version as number;
+    version = PayrollRunDetailDtoSchema.parse(unB.body).version;
     const againB = await unpublish(f.users.founder2, f.runId, {
       expectedVersion: version,
       reason: 'Wrong month',
@@ -916,8 +917,9 @@ describe('payslips publication and lists (F31)', () => {
     as(f.users.founder1);
     const filtered = await request(baseUrl).get('/v1/payroll/payslips?q=Alpha');
     expect(filtered.status).toBe(200);
-    expect(filtered.body).toHaveLength(1);
-    expect(filtered.body[0].employeeName).toBe('Alpha Rao');
+    const filteredRows = PayslipRowDtoSchema.array().parse(filtered.body);
+    expect(filteredRows).toHaveLength(1);
+    expect(filteredRows[0]!.employeeName).toBe('Alpha Rao');
 
     as(f.users.runReader);
     const reader = await request(baseUrl).get('/v1/payroll/payslips');
@@ -936,8 +938,9 @@ describe('payslips publication and lists (F31)', () => {
     as(f.users.empA);
     const mineA = await request(baseUrl).get('/v1/me/payslips');
     expect(mineA.status).toBe(200);
-    expect(mineA.body).toHaveLength(1);
-    expect(mineA.body[0]).toMatchObject({
+    const mineARows = MyPayslipDtoSchema.array().parse(mineA.body);
+    expect(mineARows).toHaveLength(1);
+    expect(mineARows[0]).toMatchObject({
       id: f.payslips.a,
       periodName: PERIOD,
       periodEnd: PERIOD_END,
@@ -949,9 +952,10 @@ describe('payslips publication and lists (F31)', () => {
 
     as(f.users.empC);
     const mineC = await request(baseUrl).get('/v1/me/payslips');
-    expect(mineC.body).toHaveLength(1);
-    expect(mineC.body[0].id).toBe(f.payslips.c);
-    expect(mineC.body[0].net).toBe('27000.00');
+    const mineCRows = MyPayslipDtoSchema.array().parse(mineC.body);
+    expect(mineCRows).toHaveLength(1);
+    expect(mineCRows[0]!.id).toBe(f.payslips.c);
+    expect(mineCRows[0]!.net).toBe('27000.00');
 
     as(f.users.noEmp);
     const noEmp = await request(baseUrl).get('/v1/me/payslips');
@@ -980,10 +984,10 @@ describe('payslips publication and lists (F31)', () => {
     try {
       as(f.users.empA);
       const a = await request(baseUrl).get('/v1/me/payslips');
-      expect(a.body[0].paid).toBe(true);
+      expect(MyPayslipDtoSchema.array().parse(a.body)[0]!.paid).toBe(true);
       as(f.users.empC);
       const c = await request(baseUrl).get('/v1/me/payslips');
-      expect(c.body[0].paid).toBe(false);
+      expect(MyPayslipDtoSchema.array().parse(c.body)[0]!.paid).toBe(false);
     } finally {
       payslips.setPaidReader({ paidIds: () => Promise.resolve(new Set()) });
     }

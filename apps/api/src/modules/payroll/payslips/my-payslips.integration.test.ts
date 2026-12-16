@@ -75,12 +75,6 @@ const FRESH = 'fresh.token.value';
 const STALE = 'stale.token.value';
 const OTHER = 'other.token.value';
 
-const binaryParser = (res: NodeJS.ReadableStream & { on: Function }, callback: Function) => {
-  const chunks: Buffer[] = [];
-  res.on('data', (chunk: Buffer) => chunks.push(chunk));
-  res.on('end', () => callback(null, Buffer.concat(chunks)));
-};
-
 class MemoryStore implements LinkStore {
   private readonly keys = new Set<string>();
   claim(key: string): Promise<boolean> {
@@ -537,7 +531,11 @@ describe('payslip file route (F31)', () => {
       .get(`/v1/me/payslips/${f.payslips.a}/document`)
       .set('x-bos-id-token', FRESH)
       .buffer(true)
-      .parse(binaryParser as never);
+      .parse((r, done) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => done(null, Buffer.concat(chunks)));
+      });
     expect(res.status).toBe(200);
     expect(String(res.headers['cache-control'])).toContain('no-store');
     expect(String(res.headers['x-content-type-options'])).toBe('nosniff');
