@@ -480,4 +480,81 @@ describe('customer returns integration', () => {
     expect(audit.rows[0]?.n).toBe(1);
   });
 
+  it('A9 scrap creates a draft adjustment from quarantine and the approval scraps the units', async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '1', phnSerials: ['P-1'] });
+    const p1 = await serialId('P-1');
+    const created = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.phnLineId, quantity: '1', serialIds: [p1] },
+    ]);
+    const auth = await authorise(created.id, created.version);
+    const rec = await receive(auth.id, auth.version);
+    const line = rec.lines[0]!;
+    const after = await disposeLine(rec.id, line.id, {
+      disposition: 'scrap',
+      expectedVersion: rec.version,
+    });
+    const adjId = after.lines[0]!.dispositionDocumentId!;
+    expect(after.lines[0]).toMatchObject({
+      disposition: 'scrap',
+      dispositionDocumentId: adjId,
+    });
+    const [adj] = await rows<{
+      source: string;
+      source_id: string;
+      status: string;
+      reason_code: string;
+    }>(sql`
+      SELECT source, source_id, status, reason_code FROM app.stock_adjustments
+      WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+        AND id = ${adjId}
+    `);
+    expect(adj).toMatchObject({
+      source: 'return',
+      source_id: rec.id,
+      status: 'draft',
+      reason_code: 'scrap',
+    });
+    const adjLines = await rows<{
+      item_id: string;
+      location_id: string;
+      quantity_delta: string;
+      serial_no: string | null;
+    }>(sql`
+      SELECT l.item_id, l.location_id, l.quantity_delta, s.serial_no
+      FROM app.stock_adjustment_lines l
+      LEFT JOIN app.stock_adjustment_serials s
+        ON s.tenant_id = l.tenant_id AND s.organization_id = l.organization_id
+       AND s.stock_adjustment_line_id = l.id
+      WHERE l.tenant_id = ${f.scopeA.tenantId} AND l.organization_id = ${f.scopeA.organizationId}
+        AND l.stock_adjustment_id = ${adjId}
+    `);
+    expect(adjLines).toEqual([
+      {
+        item_id: f.items.phn,
+        location_id: f.quarantineId,
+        quantity_delta: '-1.0000',
+        serial_no: 'P-1',
+      },
+    ]);
+    const [before] = await rows<{ disposition_at: string | null }>(sql`
+      SELECT disposition_at FROM app.stock_return_lines WHERE id = ${line.id}
+    `);
+    expect(before?.disposition_at).toBeNull();
+    await submitAdjustment(adjId);
+    f.as('finance');
+    await f.act(adjId, 'approve');
+    f.as('management');
+    await f.act(adjId, 'approve');
+    const [unit] = await rows<{ status: string }>(sql`
+      SELECT status FROM app.stock_serials WHERE id = ${p1}
+    `);
+    expect(unit?.status).toBe('scrapped');
+    const done = await f.read.get(rec.id);
+    expect(done.status).toBe('closed');
+    const [lineDone] = await rows<{ disposition_at: string | null }>(sql`
+      SELECT disposition_at FROM app.stock_return_lines WHERE id = ${line.id}
+    `);
+    expect(lineDone?.disposition_at).not.toBeNull();
+  });
+
 });
