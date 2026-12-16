@@ -85,6 +85,7 @@ import { PayrollInputsPort } from './modules/payroll-inputs/payroll-inputs.port'
 import { PayrollCalculateProcessor } from './modules/payroll/runs/payroll-calculate.processor';
 import { PayrollCalculator } from './modules/payroll/runs/payroll-calculator';
 import { PayrollRunStatusService } from './modules/payroll/runs/payroll-run-status.service';
+import { PayslipRenderProcessor, PayslipRenderSweeper } from './modules/payroll/payslips/payslip-render.sweeper';
 import { PayrollRegistersService } from './modules/payroll-inputs/registers.service';
 import { LeaveEvidenceRetentionHandler } from './modules/leave/requests/leave-requests.retention';
 import { LeaveRequestsService } from './modules/leave/requests/leave-requests.service';
@@ -567,6 +568,16 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(PayrollInputsPort, { strict: false })).toBeInstanceOf(PayrollInputsPort);
     expect(moduleRef.get(PAYROLL_RUN_STATUS_PORT, { strict: false })).toBeInstanceOf(
       PayrollRunStatusService,
+    );
+  });
+
+  // P7 F31: the payslip render worker resolves its sweeper and processor.
+  it('resolves the payslip renderer and its processor', () => {
+    expect(moduleRef.get(PayslipRenderSweeper, { strict: false })).toBeInstanceOf(
+      PayslipRenderSweeper,
+    );
+    expect(moduleRef.get(PayslipRenderProcessor, { strict: false })).toBeInstanceOf(
+      PayslipRenderProcessor,
     );
   });
 });
