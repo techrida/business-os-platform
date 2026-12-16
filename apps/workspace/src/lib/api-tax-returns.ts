@@ -37,11 +37,12 @@ export function getTaxReturn(
   id: string,
   options?: { export?: '1' },
 ): Promise<TaxReturnDto> {
-  return call(
-    session,
-    `${RETURNS}/${seg(id)}${options?.export ? '?export=1' : ''}`,
-    TaxReturnDtoSchema,
-  );
+  if (options?.export) {
+    return call(session, `${RETURNS}/${seg(id)}/export`, TaxReturnDtoSchema, {
+      method: 'POST',
+    });
+  }
+  return call(session, `${RETURNS}/${seg(id)}`, TaxReturnDtoSchema);
 }
 
 export function openTaxReturn(

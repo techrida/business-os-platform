@@ -60,6 +60,13 @@ export class TaxReturnsController {
     return this.returns.get(id, parseOr400(TaxReturnExportQuerySchema, query));
   }
 
+  @Post('returns/:id/export')
+  @HttpCode(200)
+  @Can('tax.register.read')
+  exportReturn(@Param('id', ParseUUIDPipe) id: string): Promise<TaxReturnDto> {
+    return this.returns.exportReturn(id);
+  }
+
   @Post('returns')
   @HttpCode(201)
   @Can('tax.return.prepare')

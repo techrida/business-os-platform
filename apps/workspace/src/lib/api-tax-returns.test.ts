@@ -138,7 +138,8 @@ describe('W1 calls the tax return routes with the idempotency key', () => {
     await getTaxReturn(session, ID);
     expect(api.apiFetch.mock.calls[1]?.[1]).toBe(`/v1/tax/returns/${ID}`);
     await getTaxReturn(session, ID, { export: '1' });
-    expect(api.apiFetch.mock.calls[2]?.[1]).toBe(`/v1/tax/returns/${ID}?export=1`);
+    expect(api.apiFetch.mock.calls[2]?.[1]).toBe(`/v1/tax/returns/${ID}/export`);
+    expect((api.apiFetch.mock.calls[2]?.[2] as RequestInit).method).toBe('POST');
 
     await openTaxReturn(session, { kind: 'vat', fiscalPeriodId: ID }, KEY);
     expect(api.apiFetch.mock.calls[3]?.[1]).toBe('/v1/tax/returns');

@@ -689,7 +689,7 @@ describe('file and amend', () => {
     const reader = returnsAs(tw.w, tw.accountant1, ACCOUNTANT);
     await reader.get(id, {});
     expect(await auditActions(id)).not.toContain('tax.return.exported');
-    const exported = await reader.get(id, { export: '1' });
+    const exported = await reader.exportReturn(id);
     expect(exported.revision).toBe(1);
     expect(await auditActions(id)).toContain('tax.return.exported');
   });
