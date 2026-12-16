@@ -6,7 +6,11 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { startApp, type TestApp } from './support/app';
-import { seedApprovalsWorld, type ApprovalsWorld } from './support/fixtures';
+import {
+  createIsolatedStaffOrg,
+  seedApprovalsWorld,
+  type ApprovalsWorld,
+} from './support/fixtures';
 import { mailpit, type Mailpit } from './support/mailpit';
 import { startWorker, type TestWorker } from './support/worker';
 
@@ -22,12 +26,14 @@ interface OutboxState {
 let t: TestApp;
 let worker: TestWorker;
 let world: ApprovalsWorld;
+let isolated: Awaited<ReturnType<typeof createIsolatedStaffOrg>>;
 let pool: Pool;
 let mail: Mailpit;
 let postalPrivateKey: KeyObject;
 
 beforeAll(async () => {
-  world = await seedApprovalsWorld(e2e);
+  isolated = await createIsolatedStaffOrg(e2e);
+  world = await seedApprovalsWorld({ ...e2e, ...isolated }, 'e2e-bounce');
   pool = new Pool({ connectionString: e2e.databaseUrl, max: 2 });
   mail = mailpit(e2e.mailpitApiUrl);
 
@@ -55,13 +61,13 @@ async function insertOutbox(toEmail: string, nextAttemptAt: Date): Promise<strin
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query("SELECT set_config('bos.tenant_id', $1, true)", [e2e.tenantId]);
+    await client.query("SELECT set_config('bos.tenant_id', $1, true)", [isolated.tenantId]);
     await client.query(
       `INSERT INTO app.outbox (
          id, tenant_id, organization_id, kind, template, to_email, subject, body_text,
          dedupe_key, status, next_attempt_at
        ) VALUES ($1, $2, $3, 'email', 'approval.pending', $4, 'Bounce e2e', 'Bounce body', $5, 'pending', $6)`,
-      [id, e2e.tenantId, e2e.staff.organizationId, toEmail, randomUUID(), nextAttemptAt],
+      [id, isolated.tenantId, isolated.staff.organizationId, toEmail, randomUUID(), nextAttemptAt],
     );
     await client.query('COMMIT');
   } catch (error) {
@@ -150,7 +156,7 @@ describe('Postal bounce end to end', () => {
     });
 
     const founder = world.personas.founder;
-    const token = await t.token(e2e.staff, {
+    const token = await t.token(isolated.staff, {
       userId: founder.sub,
       roles: founder.tokenRoles,
     });
