@@ -9,3 +9,4 @@ export * from './bank.js';
 export * from './assets.js';
 export * from './fx.js';
 export * from './bank-statements.js';
+export * from './bank-reconciliations.js';
