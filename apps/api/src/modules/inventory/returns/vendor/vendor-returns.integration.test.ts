@@ -3,7 +3,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { HttpException } from '@nestjs/common';
+import { ConflictException, HttpException } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -1064,5 +1064,42 @@ describe('vendor returns integration', () => {
         ),
       ),
     ).toMatchObject({ status: 422, code: 'item_not_stock' });
+  });
+
+  it('A14 a closed period rolls the dispatch back', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    const r1 = await f.serialId('R-1');
+    const created = await createVendorReturn(received, [
+      {
+        receiptLineId: received.phnReceiptLineId,
+        locationId: f.mainId,
+        quantity: '1',
+        serialIds: [r1],
+      },
+    ]);
+    f.posting.failNext = new ConflictException({ code: 'PERIOD_CLOSED' });
+    expect(await failure(dispatchVendorReturn(created.id, created.version))).toMatchObject({
+      status: 409,
+      code: 'PERIOD_CLOSED',
+    });
+    f.posting.failNext = null;
+
+    f.as('procurement');
+    const view = await f.read.get(created.id);
+    expect(view.status).toBe('draft');
+    expect(view.number).toBeNull();
+    const movements = await rows<{ id: string }>(
+      sql`SELECT id FROM app.stock_movements WHERE source_id = ${created.id}`,
+    );
+    expect(movements).toHaveLength(0);
+    const serial = await rows<{ status: string }>(
+      sql`SELECT status FROM app.stock_serials WHERE id = ${r1}`,
+    );
+    expect(serial[0]?.status).toBe('in_stock');
   });
 });
