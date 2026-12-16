@@ -539,3 +539,52 @@ test('the fresh VPS quick start covers DNS, firewall, Compose, the standalone en
   assert.match(install, /\n4\. Edge and proxy modes only[^\n]*\n[^]*scripts\/export-ca\.sh/);
   assert.match(freshHostRestore(), /\n6\. Edge and proxy modes only/);
 });
+
+test('migrations and the three database checks run before the writers start', () => {
+  const up = section('Upgrade');
+  const dumpAt = up.indexOf('pg_dump');
+  const migrateAt = up.indexOf('run --rm --no-deps migrate');
+  const checksAt = up.indexOf('check-tenancy check-audit check-rls');
+  const reopenAt = up.indexOf(
+    '$DC --profile core --profile app --profile files up -d --wait',
+    migrateAt,
+  );
+
+  assert.ok(migrateAt >= 0, 'the migrations run separately with writers stopped');
+  assert.ok(checksAt >= 0, 'all three database checks run before the writers start');
+  assert.ok(
+    dumpAt < migrateAt && migrateAt < reopenAt,
+    'migrations run after the dump and before reopen',
+  );
+  assert.ok(checksAt < reopenAt, 'the database checks run before reopen');
+});
+
+test('the upgrade names the last safe point at the step that starts the writers', () => {
+  const up = section('Upgrade');
+  const startAt = up.indexOf('\n5. ');
+  const reopenAt = up.indexOf('up -d --wait', startAt);
+
+  assert.ok(startAt >= 0, 'the new step 5 starts the writers');
+  assert.ok(reopenAt > startAt, 'step 5 contains the command that starts the writers');
+  assert.match(up.slice(startAt, reopenAt), /last safe point/i);
+});
+
+test('the rollback states the last safe point and what to enter again by hand', () => {
+  const rollback = section('Rollback');
+
+  assert.ok(rollback.includes('### Last safe point'));
+  assert.ok(rollback.includes('Only Kuu decides a rollback after that point'));
+  for (const text of [
+    'documents issued',
+    'payments recorded',
+    'bank actions',
+    'rehearse-rollback.sh',
+  ]) {
+    assert.ok(rollback.includes(text), `the rollback covers ${text}`);
+  }
+  assert.ok(rollback.indexOf('### Last safe point') < rollback.indexOf('dropdb'));
+});
+
+test('the upgrade reinstalls the restore drill timer', () => {
+  assert.ok(section('Upgrade').includes('bash backup/install-drill-timer.sh'));
+});
