@@ -198,4 +198,60 @@ describe('stock match integration', () => {
     );
     expect(audits).toHaveLength(0);
   });
+
+  it('I4 void undoes the revaluation and reverses the variance', async () => {
+    const w = await f.newWorld();
+    await w.startValuation('2026-11-01');
+    const r = await w.receive({
+      item: w.items.CAB,
+      quantity: '10',
+      unitPrice: '100.00',
+      receivedAt: '2026-11-02',
+    });
+    await w.sell(w.items.CAB, '4', '2026-11-03');
+    const before = await w.run((tx) => f.stock.coverage(tx, w.scope, [w.items.CAB]));
+    const billId = await w.bill({
+      poId: r.poId,
+      invoiceDate: '2026-11-04',
+      lines: [
+        { poLineId: r.poLineId, quantity: '10', unitPrice: '110.00', accountId: null },
+      ],
+    });
+    await w.voidBill(billId);
+
+    const movements = await w.rows<{
+      id: string;
+      value_npr: string;
+      reverses_movement_id: string | null;
+    }>(
+      sql`SELECT id, value_npr, reverses_movement_id FROM app.stock_movements
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND source_type = 'vendor_bill' AND source_id = ${billId}
+             AND movement_type = 'revaluation'
+           ORDER BY movement_seq`,
+    );
+    expect(movements).toHaveLength(2);
+    expect(movements[0]!.value_npr).toBe('60.00');
+    expect(movements[1]!.value_npr).toBe('-60.00');
+    expect(movements[1]!.reverses_movement_id).toBe(movements[0]!.id);
+
+    const reversed = await w.rows<{
+      payload: { reverses: unknown; components?: unknown[] };
+    }>(
+      sql`SELECT payload FROM app.posting_events
+           WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+             AND source_type = 'vendor_bill' AND source_id = ${billId}
+             AND event = 'supply.bill_variance.reversed'`,
+    );
+    expect(reversed).toHaveLength(1);
+    expect(reversed[0]!.payload.reverses).toEqual({
+      sourceType: 'vendor_bill',
+      sourceId: billId,
+      eventType: 'supply.bill_variance.posted',
+    });
+    expect(reversed[0]!.payload.components ?? []).toEqual([]);
+
+    const after = await w.run((tx) => f.stock.coverage(tx, w.scope, [w.items.CAB]));
+    expect(after[0]!.poolValueNpr).toBe(before[0]!.poolValueNpr);
+  });
 });
