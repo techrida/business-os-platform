@@ -37,6 +37,8 @@ const SHIPPED_TABS: readonly string[] = [
   'people.attendance.admin.register',
   'people.attendance.admin.exceptions',
   'people.performance.cycles',
+  'people.performance.mine',
+  'people.performance.team',
   'people.leave.team',
   'people.leave.balances',
   'people.expenses.mine',

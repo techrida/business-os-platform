@@ -66,7 +66,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     href: '/performance',
     icon: 'target',
     permission: 'performance.read',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.payroll',
@@ -113,7 +113,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me/reviews',
     order: 40,
     permission: 'performance.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.payroll.inputs',

@@ -16,12 +16,14 @@ const P7_NAV = [
   'people.my-record',
   'people.expenses',
   'people.employees',
+  'people.performance',
   'people.payroll',
 ];
 const READY_TABS = [
   'people.my-record.work',
   'people.my-record.details',
   'people.my-record.documents',
+  'people.my-record.reviews',
   'people.payroll.inputs',
 ];
 // People settings sections their unit has turned on; each later unit appends its id.

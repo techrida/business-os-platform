@@ -66,7 +66,25 @@ Screenshots will be added once public media assets are published in this reposit
 
 ## Quick start
 
-Prerequisites: Linux (or WSL2 on Windows), Node.js 24, pnpm 11, Docker with Compose v2, and OpenSSL.
+Prerequisites: Linux (or WSL2 on Windows), Node.js 24, pnpm 11, Docker with Compose v2, OpenSSL, `curl`, and `jq`.
+
+**Scripted setup (Linux and Windows WSL2):**
+
+```bash
+# 1. Setup .env, build with devtools enabled, start core containers, migrate, and seed
+bash infra/scripts/build-devtools.sh
+
+# 2. Start API, Worker, Staff Workspace, and Portal (use --bg for background mode)
+bash infra/scripts/run-dev.sh
+```
+
+For production builds (`BOS_BUILD_PROFILE=production`, zero dev routes, Docker image verification):
+
+```bash
+bash infra/scripts/build-prod.sh
+```
+
+**Manual step-by-step setup:**
 
 ```bash
 # 1. Create a local .env with random development secrets
@@ -89,12 +107,13 @@ bash infra/scripts/migrate-dev.sh
 pnpm seed
 ```
 
-Start the API, worker, staff workspace, and portal on your host (binding to `0.0.0.0` so Caddy can proxy to them) or run the containerized `app` profile. See [Getting started](docs/getting-started.md) for the complete local setup, environment loading, CA trust steps, and troubleshooting.
+Start the API, worker, staff workspace, and portal on your host (binding to `0.0.0.0` so Caddy can proxy to them) or run the containerized `app` profile. See [Getting started](docs/getting-started.md) for the complete local setup, environment loading, CA trust steps, container stop/reset commands, and troubleshooting.
 
 Local URLs once running:
 
 - Staff workspace: `https://app.localhost`
-- Customer and vendor portal: `https://portal.localhost`
+- Dev personas switcher: `https://app.localhost/dev/personas`
+- Customer and vendor portal: `https://portal.localhost` (vendor pages at `/vendor`)
 - API: `https://api.localhost`
 - Identity provider (ZITADEL Login V2): `https://auth.localhost`
 - Local email catcher (Mailpit): `https://mail.localhost`

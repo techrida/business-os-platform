@@ -777,10 +777,11 @@ describe('P5 projects and delivery lifecycle', () => {
       internalCostImpactNpr: costDelta,
       marginImpactPct: '12.3456',
     });
+    // Margin is derived from the supplied NPR price and cost: (150000 - 98765.43) / 150000 * 100.
     expect(assessed).toMatchObject({
       requiresSignedAddendum: true,
       internalCostImpactNpr: costDelta,
-      marginImpactPct: '12.3456',
+      marginImpactPct: '34.1564',
     });
     await post(path + '/submit', 'pm', { expectedVersion: assessed.version }, 422);
     const addendum = await upload(

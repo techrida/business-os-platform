@@ -8,6 +8,7 @@ import type { Session } from '@/lib/session';
 import { EmployeeDocumentsTab } from './documents/employee-documents-tab';
 import { EmployeeAttendanceTab } from './attendance/employee-attendance-tab';
 import { EmployeeLeaveTab } from './leave/employee-leave-tab';
+import { EmployeePerformanceTab } from './performance/employee-performance-tab';
 
 export type EmployeeTabId =
   | 'overview'
@@ -29,4 +30,5 @@ export const EMPLOYEE_TAB_PANELS: Partial<Record<EmployeeTabId, EmployeeTabPanel
   documents: EmployeeDocumentsTab,
   leave: EmployeeLeaveTab,
   attendance: EmployeeAttendanceTab,
+  performance: EmployeePerformanceTab,
 };
