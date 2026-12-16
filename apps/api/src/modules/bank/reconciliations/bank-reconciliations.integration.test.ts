@@ -18,6 +18,8 @@ import {
   createStaffUser,
   createTenantWithEntity,
   documents,
+  fiscalPeriods,
+  fiscalYears,
   glAccountLinks,
   glAccounts,
   glBooks,
@@ -598,6 +600,39 @@ async function approvalRequestCount(w: World, documentId: string): Promise<numbe
   return Number(result.rows[0]?.count ?? 0);
 }
 
+async function seedHardClosedPeriod(w: World): Promise<string> {
+  const periodName = 'F19 hard-closed August';
+  const closedAt = new Date('2026-12-16T00:00:00.000Z');
+  await withTx(db, w.scope, systemActor('f19-hard-closed-period-fixture'), async (tx) => {
+    const [year] = await tx
+      .insert(fiscalYears)
+      .values({
+        ...w.scope,
+        label: '2083/84',
+        startDate: '2026-07-17',
+        endDate: '2027-07-16',
+      })
+      .returning({ id: fiscalYears.id });
+    if (year === undefined) throw new Error('seedHardClosedPeriod: fiscal year was not inserted');
+    await tx.insert(fiscalPeriods).values({
+      ...w.scope,
+      fiscalYearId: year.id,
+      periodNo: 1,
+      bsYear: 2083,
+      bsMonth: 4,
+      name: periodName,
+      startDate: '2026-08-01',
+      endDate: '2026-08-31',
+      status: 'hard_closed',
+      softClosedAt: closedAt,
+      softClosedBy: w.people.finance1.userId,
+      hardClosedAt: closedAt,
+      hardClosedBy: w.people.finance1.userId,
+    });
+  });
+  return periodName;
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   rawAppPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
@@ -1084,6 +1119,145 @@ describe('submit and approve', () => {
     await expect(blockedSubmit()).rejects.toMatchObject({
       status: 422,
       response: { code: 'NO_ELIGIBLE_APPROVER' },
+    });
+  });
+});
+
+describe('reopen', () => {
+  it('S11 reopens only with bank.entry.confirm and a reason', async () => {
+    const w = await world();
+    await startScenario(w);
+    const started = await startReconciliation(w, w.accounts.main, '800.00', w.people.finance1);
+    await approveWithFinance2(w, started.id);
+    const approved = await asUser(w, w.people.finance1, () => w.service.get(started.id));
+    const reason = 'Wrong statement balance';
+
+    await expect(
+      asUser(w, w.people.accountant1, () =>
+        w.service.reopen(started.id, { expectedVersion: approved.version, reason }, randomUUID()),
+      ),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'forbidden' } });
+
+    const reopened = await asUser(w, w.people.finance1, () =>
+      w.service.reopen(started.id, { expectedVersion: approved.version, reason }, randomUUID()),
+    );
+    expect(reopened).toMatchObject({
+      status: 'in_progress',
+      snapshot: null,
+      reopenReason: reason,
+    });
+    expect(await auditCount(w, started.id, 'bank.reconciliation.reopened')).toBe(1);
+    const audit = await ownerPool.query<{ meta: Record<string, unknown> }>(
+      'SELECT meta FROM audit.audit_events WHERE tenant_id = $1 AND entity_id = $2 AND action = $3',
+      [w.scope.tenantId, started.id, 'bank.reconciliation.reopened'],
+    );
+    expect(audit.rows[0]?.meta).toMatchObject({ reason });
+  });
+
+  it('S12 refuses all but the latest, while one is open, and in a hard-closed month', async () => {
+    const olderWorld = await world();
+    await startScenario(olderWorld);
+    const older = await startReconciliation(
+      olderWorld,
+      olderWorld.accounts.main,
+      '800.00',
+      olderWorld.people.finance1,
+      '2026-08-15',
+    );
+    await approveWithFinance2(olderWorld, older.id);
+    const latest = await startReconciliation(
+      olderWorld,
+      olderWorld.accounts.main,
+      '850.00',
+      olderWorld.people.finance1,
+      '2026-08-31',
+    );
+    await approveWithFinance2(olderWorld, latest.id);
+    const olderApproved = await asUser(olderWorld, olderWorld.people.finance1, () =>
+      olderWorld.service.get(older.id),
+    );
+    await expect(
+      asUser(olderWorld, olderWorld.people.finance1, () =>
+        olderWorld.service.reopen(
+          older.id,
+          { expectedVersion: olderApproved.version, reason: 'Correcting the later period' },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'RECONCILIATION_LATER_EXISTS' },
+    });
+
+    const openWorld = await world();
+    await startScenario(openWorld);
+    const approvedBeforeOpen = await startReconciliation(
+      openWorld,
+      openWorld.accounts.main,
+      '800.00',
+      openWorld.people.finance1,
+      '2026-08-15',
+    );
+    await approveWithFinance2(openWorld, approvedBeforeOpen.id);
+    const approvedLatest = await startReconciliation(
+      openWorld,
+      openWorld.accounts.main,
+      '850.00',
+      openWorld.people.finance1,
+      '2026-08-31',
+    );
+    await approveWithFinance2(openWorld, approvedLatest.id);
+    await startReconciliation(
+      openWorld,
+      openWorld.accounts.main,
+      '850.00',
+      openWorld.people.finance1,
+      '2026-09-15',
+    );
+    const approvedLatestDetail = await asUser(openWorld, openWorld.people.finance1, () =>
+      openWorld.service.get(approvedLatest.id),
+    );
+    await expect(
+      asUser(openWorld, openWorld.people.finance1, () =>
+        openWorld.service.reopen(
+          approvedLatest.id,
+          { expectedVersion: approvedLatestDetail.version, reason: 'Correcting the latest period' },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'RECONCILIATION_OPEN_EXISTS' },
+    });
+
+    const closedWorld = await world();
+    await startScenario(closedWorld);
+    const approvedInClosedPeriod = await startReconciliation(
+      closedWorld,
+      closedWorld.accounts.main,
+      '850.00',
+      closedWorld.people.finance1,
+      '2026-08-31',
+    );
+    await approveWithFinance2(closedWorld, approvedInClosedPeriod.id);
+    const periodName = await seedHardClosedPeriod(closedWorld);
+    const closedDetail = await asUser(closedWorld, closedWorld.people.finance1, () =>
+      closedWorld.service.get(approvedInClosedPeriod.id),
+    );
+    await expect(
+      asUser(closedWorld, closedWorld.people.finance1, () =>
+        closedWorld.service.reopen(
+          approvedInClosedPeriod.id,
+          { expectedVersion: closedDetail.version, reason: 'Correcting a closed period' },
+          randomUUID(),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'PERIOD_CLOSED',
+        details: { periodName, accountingDate: '2026-08-31' },
+      },
     });
   });
 });
