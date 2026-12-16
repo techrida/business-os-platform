@@ -57,4 +57,36 @@ describe('stock counts integration', () => {
       ),
     ).toMatchObject({ status: 400, code: 'bad_request' });
   });
+
+  it('A2 start creates one line per place, skips transit, and numbers the count', async () => {
+    const draft = await f.service.create(f.createBody(), randomUUID());
+    const started = await f.service.start(
+      draft.id,
+      { expectedVersion: draft.version },
+      randomUUID(),
+    );
+
+    expect(started.status).toBe('counting');
+    expect(started.number).toMatch(/^CNT/);
+    expect(started.lines).toHaveLength(2);
+    expect(
+      started.lines.map(({ itemCode, locationCode }) => [
+        itemCode.slice(0, 3),
+        locationCode.slice(0, 4),
+      ]),
+    ).toEqual([
+      ['CAB', 'MAIN'],
+      ['PHN', 'MAIN'],
+    ]);
+    expect(
+      await failure(
+        f.service.start(started.id, { expectedVersion: started.version }, randomUUID()),
+      ),
+    ).toMatchObject({ status: 409, code: 'invalid_transition' });
+    expect(
+      await failure(
+        f.service.start(draft.id, { expectedVersion: draft.version }, randomUUID()),
+      ),
+    ).toMatchObject({ status: 409, code: 'conflict' });
+  });
 });
