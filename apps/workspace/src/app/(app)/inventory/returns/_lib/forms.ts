@@ -50,7 +50,7 @@ export function parseCustomerReturnForm(form: FormData): ParsedCustomerReturn {
 
   const fieldErrors: ReturnFieldErrors = {};
   for (const issue of parsed.error.issues) {
-    const [head, index, field] = issue.path;
+    const [head, index] = issue.path;
     if (head === 'reason') {
       fieldErrors['reason'] ??= 'Enter the reason.';
     } else if (head === 'deliveryOrderId') {

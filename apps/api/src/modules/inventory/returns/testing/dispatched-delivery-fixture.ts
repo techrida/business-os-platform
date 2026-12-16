@@ -360,7 +360,7 @@ export async function createDispatchedDeliveryFixture(): Promise<ReturnsFixture>
   const ledger = new StockLedgerService(new SerialRegisterService());
   const adjustments = new StockAdjustmentsService(
     db,
-    { current: () => caller.current() } as never,
+    { current: () => caller.current() },
     audit,
     approvals,
     numbering,

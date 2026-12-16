@@ -54,7 +54,6 @@ export class StockReturnsReadService {
       scope,
       actor,
       async (tx) => {
-        const s = scoped(scope);
         const filters: SQL[] = [];
         if (query.kind?.length) filters.push(inArray(stockReturns.kind, query.kind));
         if (query.status?.length) filters.push(inArray(stockReturns.status, query.status));
@@ -72,7 +71,7 @@ export class StockReturnsReadService {
             )!,
           );
         }
-        const where = s.where(stockReturns, filters.length ? and(...filters) : undefined);
+        const whereExpr = filters.length ? and(...filters) : undefined;
         const lineCount = sql<number>`(select count(*)::int from app.stock_return_lines l
           where l.tenant_id = ${stockReturns.tenantId}
             and l.organization_id = ${stockReturns.organizationId}
@@ -92,43 +91,37 @@ export class StockReturnsReadService {
           purchaseNumber: purchaseOrders.number,
           lineCount,
         };
-        const joined = () =>
-          tx
-            .select(selectHead)
-            .from(stockReturns)
-            .leftJoin(
-              deliveryOrders,
-              and(
-                eq(deliveryOrders.tenantId, stockReturns.tenantId),
-                eq(deliveryOrders.organizationId, stockReturns.organizationId),
-                eq(deliveryOrders.id, stockReturns.deliveryOrderId),
-              ),
-            )
-            .leftJoin(
-              purchaseOrders,
-              and(
-                eq(purchaseOrders.tenantId, stockReturns.tenantId),
-                eq(purchaseOrders.organizationId, stockReturns.organizationId),
-                eq(purchaseOrders.id, stockReturns.purchaseOrderId),
-              ),
-            )
-            .leftJoin(
-              customers,
-              and(
-                eq(customers.tenantId, stockReturns.tenantId),
-                eq(customers.id, stockReturns.partyId),
-              ),
-            )
-            .leftJoin(
-              vendors,
-              and(
-                eq(vendors.tenantId, stockReturns.tenantId),
-                eq(vendors.id, stockReturns.partyId),
-              ),
-            );
-
-        const rows = await joined()
-          .where(where)
+        const rows = await tx
+          .select(selectHead)
+          .from(stockReturns)
+          .leftJoin(
+            deliveryOrders,
+            and(
+              eq(deliveryOrders.tenantId, stockReturns.tenantId),
+              eq(deliveryOrders.organizationId, stockReturns.organizationId),
+              eq(deliveryOrders.id, stockReturns.deliveryOrderId),
+            ),
+          )
+          .leftJoin(
+            purchaseOrders,
+            and(
+              eq(purchaseOrders.tenantId, stockReturns.tenantId),
+              eq(purchaseOrders.organizationId, stockReturns.organizationId),
+              eq(purchaseOrders.id, stockReturns.purchaseOrderId),
+            ),
+          )
+          .leftJoin(
+            customers,
+            and(
+              eq(customers.tenantId, stockReturns.tenantId),
+              eq(customers.id, stockReturns.partyId),
+            ),
+          )
+          .leftJoin(
+            vendors,
+            and(eq(vendors.tenantId, stockReturns.tenantId), eq(vendors.id, stockReturns.partyId)),
+          )
+          .where(scoped(scope).where(stockReturns, whereExpr))
           .orderBy(desc(stockReturns.createdAt), desc(stockReturns.id))
           .limit(query.limit)
           .offset(query.offset);
@@ -151,7 +144,7 @@ export class StockReturnsReadService {
               eq(purchaseOrders.id, stockReturns.purchaseOrderId),
             ),
           )
-          .where(where);
+          .where(scoped(scope).where(stockReturns, whereExpr));
         return {
           rows: rows.map((r) => ({
             id: r.id,

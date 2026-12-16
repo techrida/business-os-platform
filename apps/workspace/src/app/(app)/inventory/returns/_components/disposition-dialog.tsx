@@ -7,7 +7,7 @@ import { useState, type JSX } from 'react';
 import { LocationPicker } from '@/components/supply/warehouse-picker';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Radio, RadioGroup } from '@/components/ui/checkbox';
+import { Radio, RadioGroup } from '@/components/ui/checkbox';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
 
