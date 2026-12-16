@@ -39,7 +39,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'attendance.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.attendance.team',
@@ -49,7 +49,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'attendance.read',
     scope: 'team',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.attendance.all',
@@ -59,7 +59,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'attendance.read',
     scope: 'all',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.attendance.corrections',
@@ -222,7 +222,7 @@ export const ATTENDANCE_ADMIN_LINKS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'attendance.read',
     scope: 'all',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.attendance.admin.exceptions',
@@ -232,7 +232,7 @@ export const ATTENDANCE_ADMIN_LINKS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'attendance.raw.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.attendance.admin.imports',
