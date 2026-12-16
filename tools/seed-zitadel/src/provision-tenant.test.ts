@@ -437,7 +437,8 @@ describe('provision-tenant', () => {
       expect(saved?.steps[earlier]).toBe('done');
     }
 
-    await provisionTenant(ctx.deps, ctx.input);
+    const { beforeStep: _beforeStep, ...retryDeps } = ctx.deps;
+    await provisionTenant(retryDeps, ctx.input);
 
     expect(ctx.api.orgs.size).toBe(1);
     expect(ctx.api.orgs.has('Acme Staff')).toBe(true);
