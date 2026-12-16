@@ -54,6 +54,7 @@ export function ImportUpload({
       method="post"
       action="/inventory/items/import/upload"
       encType="multipart/form-data"
+      noValidate
       onSubmit={() => setUploading(true)}
     >
       <input type="hidden" name="kind" value={kind} />
