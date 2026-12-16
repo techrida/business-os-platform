@@ -550,4 +550,37 @@ describe('vendor returns integration', () => {
       },
     ]);
   });
+
+  it('A7 a second return takes the unbilled part that is left', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    await f.approvedBill({
+      purchaseOrderId: received.purchaseOrderId,
+      poLineId: received.cabPoLineId,
+      quantity: '7',
+    });
+    const first = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '2' },
+    ]);
+    const firstDispatched = await dispatchVendorReturn(first.id, first.version);
+    expect(firstDispatched.lines[0]).toMatchObject({
+      valueNpr: '200.00',
+      unbilledValueNpr: '200.00',
+      billedValueNpr: '0.00',
+    });
+
+    const second = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '2' },
+    ]);
+    const secondDispatched = await dispatchVendorReturn(second.id, second.version);
+    expect(secondDispatched.lines[0]).toMatchObject({
+      valueNpr: '200.00',
+      unbilledValueNpr: '100.00',
+      billedValueNpr: '100.00',
+    });
+  });
 });
