@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
   ASSET_DISPOSAL_WORKFLOW_SPEC,
+  EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC,
   GL_CONFIG_CHANGE_WORKFLOW_SPEC,
   GL_MANUAL_JOURNAL_WORKFLOW_SPEC,
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
@@ -206,6 +207,29 @@ describe('migration 0626 against the seed', () => {
         key: 'asset_disposal',
         name: 'Asset disposal',
         spec: ASSET_DISPOSAL_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+const SQL_0596 = readFileSync(
+  new URL('../../../packages/db/migrations/0596_employee_salary_change_workflow.sql', import.meta.url),
+  'utf8',
+);
+
+describe('migration 0596 against the seed', () => {
+  it('seeds the same employee_salary_change workflow spec, key and name as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0596);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'employee_salary_change',
+        name: 'Salary change',
+        spec: EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC,
       },
     ]);
     for (const { key, spec } of workflows) {
