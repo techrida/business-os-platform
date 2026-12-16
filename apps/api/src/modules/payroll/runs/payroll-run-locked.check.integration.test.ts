@@ -10,6 +10,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import type { Db } from '../../../platform/db/db.module';
 import { withTx, type TxScope } from '../../../platform/db/tx';
 import { CloseCheckRegistry } from '../../gl/periods/close-check.registry';
 import { PayrollRunLockedCheck } from './payroll-run-locked.check';
@@ -17,7 +18,7 @@ import { PayrollRunLockedCheck } from './payroll-run-locked.check';
 let testDb: TestDatabase;
 let ownerPool: Pool;
 let appPool: Pool;
-let db: ReturnType<typeof drizzle>;
+let db: Db;
 let check: PayrollRunLockedCheck;
 let registry: CloseCheckRegistry;
 

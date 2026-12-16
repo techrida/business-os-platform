@@ -50,7 +50,6 @@ import { ErrorBodyFilter } from '../../../platform/tenancy/error-body.filter';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsService } from '../../approvals/requests.service';
-import { CloseCheckRegistry } from '../../gl/periods/close-check.registry';
 import { LedgerService } from '../../ledger/ledger.service';
 import { PayrollError } from '../config/payroll-components.service';
 import { PayrollLockedCheck } from '../config/payroll-locked-check';
@@ -776,8 +775,7 @@ beforeAll(async () => {
     calculator,
     fakeQueue as never,
   );
-  const registry = new CloseCheckRegistry();
-  lockedDates = new PayrollLockedCheck(registry);
+  lockedDates = new PayrollLockedCheck();
   new PayrollRunsModule(approvals, runs, lockedDates).onModuleInit();
 
   const moduleRef = await Test.createTestingModule({
