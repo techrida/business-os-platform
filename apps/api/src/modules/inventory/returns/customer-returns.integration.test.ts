@@ -266,4 +266,38 @@ describe('customer returns integration', () => {
     });
   });
 
+  it('A4 refuses a delivery order that was not dispatched', async () => {
+    const order = await f.run((tx) =>
+      insertConfirmedSalesOrder(tx, f.scopeA, f.orderSeed, [
+        { quantity: '2', supplyKind: 'goods', catalogItemId: f.items.cab },
+      ]),
+    );
+    const draft = await f.run((tx) =>
+      insertDeliveryOrderLine(tx, f.scopeA, {
+        salesOrderId: order.salesOrderId,
+        itemId: f.items.cab,
+        warehouseId: f.warehouseId,
+        createdBy: f.users.warehouse,
+        quantity: '2',
+      }),
+    );
+    f.as('sales');
+    expect(
+      await failure(
+        f.service.create(
+          {
+            deliveryOrderId: draft.deliveryOrderId,
+            reason: 'Damaged',
+            lines: [{ deliveryOrderLineId: draft.deliveryOrderLineId, quantity: '1' }],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({
+      status: 409,
+      code: 'invalid_transition',
+      message: 'Goods can be returned only from a dispatched delivery order.',
+    });
+  });
+
 });
