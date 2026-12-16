@@ -1,11 +1,16 @@
 import { randomUUID } from 'node:crypto';
 
 import type { AccessScope, Permission, RoleKey } from '@bos/contracts';
-import { createParty, createStaffUser, createTenantWithEntity } from '@bos/db';
+import {
+  createDb,
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+  type Db as PackageDb,
+  type FixturePool,
+} from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 
 import type { Principal } from '../../../../platform/authz/principal';
 import type { Db } from '../../../../platform/db/db.module';
@@ -17,7 +22,6 @@ import { InventoryReportsCaller } from '../inventory-reports.caller';
 import { InventoryReportsService } from '../inventory-reports.service';
 
 const now = new Date('2026-11-20T04:00:00.000Z');
-const today = '2026-11-20';
 
 type UserKey = 'warehouse' | 'finance' | 'sales';
 type Scope = { tenantId: string; organizationId: string };
@@ -25,8 +29,8 @@ type Scope = { tenantId: string; organizationId: string };
 export interface InventoryReportFixture {
   testDb: TestDatabase;
   db: Db;
-  ownerPool: Pool;
-  appPool: Pool;
+  ownerPool: FixturePool;
+  appPool: FixturePool;
   scopeA: Scope;
   scopeB: Scope;
   users: Record<UserKey, string>;
@@ -54,16 +58,19 @@ export interface InventoryReportFixture {
   as(user: UserKey): void;
   asEntityB(): void;
   insertMoreStock(count: number, prefix?: string): Promise<void>;
-  countedDb(statements: string[]): Promise<{ db: Db; close: () => Promise<void> }>;
+  countedDb(statements: string[]): { db: Db; close: () => Promise<void> };
   close(): Promise<void>;
 }
 
 /** The fixture builds ordinary rows in a throwaway database and exercises reads through the real RLS roles. */
 export async function createInventoryReportFixture(): Promise<InventoryReportFixture> {
   const testDb = await createTestDatabase();
-  const ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  const appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
-  const db = drizzle({ client: appPool }) as unknown as Db;
+  const ownerHandle = createDb(testDb.ownerUrl, { max: 2 });
+  const appHandle = createDb(testDb.appNoRlsUrl, { max: 6 });
+  const ownerPool = ownerHandle.pool;
+  const appPool = appHandle.pool;
+  // The API intentionally uses Drizzle without a schema type; its modules issue typed raw SQL queries.
+  const db = asApiDb(appHandle.db);
   const tenant = await createTenantWithEntity(ownerPool, { name: 'Inventory report entity A' });
   const scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const entityBId = randomUUID();
@@ -502,13 +509,14 @@ export async function createInventoryReportFixture(): Promise<InventoryReportFix
 
   // Keep the query-count fixture's service independent of container wiring.
   const gate: Pick<DeliveryGate, 'status'> = {
-    status: async (_scope, salesOrderId) => ({
-      held: salesOrderId === reservedSalesOrderId,
-      kind: null,
-      reason: null,
-      releasedBy: null,
-      releasedAt: null,
-    }),
+    status: (_scope, salesOrderId) =>
+      Promise.resolve({
+        held: salesOrderId === reservedSalesOrderId,
+        kind: null,
+        reason: null,
+        releasedBy: null,
+        releasedAt: null,
+      }),
   };
   const service = new InventoryReportsService(db, caller, gate as DeliveryGate, () => now);
   const insertMoreStock = async (count: number, prefix = 'MORE'): Promise<void> => {
@@ -524,13 +532,12 @@ export async function createInventoryReportFixture(): Promise<InventoryReportFix
       await postIn('2026-11-19', itemId, ids.w1, ids.main, '1', '10.00');
     }
   };
-  const countedDb = async (statements: string[]) => {
-    const pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
-    const counted = drizzle({
-      client: pool,
-      logger: { logQuery: (query: string) => statements.push(query) },
-    }) as unknown as Db;
-    return { db: counted, close: () => pool.end() };
+  const countedDb = (statements: string[]) => {
+    const counted = createDb(testDb.appNoRlsUrl, {
+      max: 2,
+      logger: { logQuery: (query) => statements.push(query) },
+    });
+    return { db: asApiDb(counted.db), close: counted.close };
   };
   return {
     testDb,
@@ -554,9 +561,14 @@ export async function createInventoryReportFixture(): Promise<InventoryReportFix
     insertMoreStock,
     countedDb,
     async close() {
-      await appPool.end();
-      await ownerPool.end();
+      await appHandle.close();
+      await ownerHandle.close();
       await testDb.drop();
     },
   };
+}
+
+/** The API deliberately types Drizzle without a schema; fixtures only use its transaction and raw SQL APIs. */
+function asApiDb(db: PackageDb): Db {
+  return db as unknown as Db;
 }

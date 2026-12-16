@@ -23,7 +23,12 @@ import {
 const exportLimit = INVENTORY_EXPORT_MAX_ROWS + 1;
 
 function str(value: unknown): string | null {
-  return value === null || value === undefined ? null : String(value);
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
+    return value.toString();
+  }
+  return null;
 }
 
 function quantity(value: unknown): string | null {

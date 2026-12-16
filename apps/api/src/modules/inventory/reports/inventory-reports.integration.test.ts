@@ -214,7 +214,7 @@ describe('inventory reports integration', () => {
   it('valuation query count does not grow with rows', async () => {
     f.as('finance');
     const statements: string[] = [];
-    const counted = await f.countedDb(statements);
+    const counted = f.countedDb(statements);
     try {
       const service = new InventoryReportsService(
         counted.db,
@@ -237,7 +237,7 @@ describe('inventory reports integration', () => {
   it('movements query count does not grow with rows', async () => {
     f.as('finance');
     const statements: string[] = [];
-    const counted = await f.countedDb(statements);
+    const counted = f.countedDb(statements);
     try {
       const service = new InventoryReportsService(
         counted.db,
@@ -275,9 +275,7 @@ describe('inventory reports integration', () => {
       countsDue: 0,
     });
     const throwingGate = {
-      status: async () => {
-        throw new Error('gate unavailable');
-      },
+      status: () => Promise.reject(new Error('gate unavailable')),
     };
     const service = new InventoryReportsService(
       f.db,
@@ -289,7 +287,7 @@ describe('inventory reports integration', () => {
   });
 
   it('the catalogue lists the inventory reports', async () => {
-    const reports = new ReportsService(f.db, f.caller as never, {} as never);
+    const reports = new ReportsService(f.db, f.caller, {} as never);
     new InventoryReportsModule(reports).onModuleInit();
     f.as('finance');
     const finance = reports.list();

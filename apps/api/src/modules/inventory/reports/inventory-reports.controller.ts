@@ -25,10 +25,7 @@ export class InventoryReportsController {
     @Query() query: unknown,
     @Res() res: Response,
   ): Promise<void> {
-    const parsed = parseOr400(
-      InventoryReportExportQuerySchema,
-      query,
-    ) as InventoryReportExportQuery;
+    const parsed = parseOr400<InventoryReportExportQuery>(InventoryReportExportQuerySchema, query);
     const result = await this.reports.csv(name, parsed);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
@@ -44,7 +41,7 @@ export class InventoryReportsController {
     @Query() query: unknown,
     @Res({ passthrough: true }) res: HeaderTarget,
   ): Promise<SupplyReportTable> {
-    const parsed = parseOr400(InventoryReportQuerySchema, query) as InventoryReportQuery;
+    const parsed = parseOr400<InventoryReportQuery>(InventoryReportQuerySchema, query);
     const result = await this.reports.table(name, parsed);
     setTotalCount(res, result.total);
     return result.table;
