@@ -470,4 +470,44 @@ describe('provision-tenant', () => {
     expect(ctx.api.orgs.size).toBe(1);
     expect(ctx.api.grants.size).toBe(1);
   });
+
+  it('an organisation of another company is refused, never adopted', async () => {
+    const ctx = setup();
+    ctx.api.orgs.set('Acme Staff', 'org-other');
+    ctx.store.idpOrgs.set('org-other', { tenantId: 't-other', kind: 'staff' });
+    let error: unknown;
+    try {
+      await provisionTenant(ctx.deps, ctx.input);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ProvisionStepError);
+    expect((error as ProvisionStepError).step).toBe('tenant');
+    expect((error as ProvisionStepError).message).toContain('already belongs to tenant t-other');
+    expect(ctx.api.writes).toBe(0);
+    expect(ctx.store.writes).toBe(0);
+    expect(ctx.api.auths.size).toBe(0);
+
+    const second = setup();
+    second.api.orgs.set('Acme Staff', 'org-other');
+    second.store.idpOrgs.set('org-other', { tenantId: 't-other', kind: 'customer' });
+    await second.state.write({
+      name: 'Acme',
+      adminEmail: 'owner@acme.test',
+      tenantId: 't-new',
+      steps: { tenant: 'done', legal_entity: 'done' },
+    });
+    let secondError: unknown;
+    try {
+      await provisionTenant(second.deps, second.input);
+    } catch (caught) {
+      secondError = caught;
+    }
+    expect(secondError).toBeInstanceOf(ProvisionStepError);
+    expect((secondError as ProvisionStepError).step).toBe('zitadel_org');
+    expect((secondError as ProvisionStepError).message).toContain(
+      'already belongs to another company',
+    );
+    expect(second.api.writes).toBe(0);
+  });
 });
