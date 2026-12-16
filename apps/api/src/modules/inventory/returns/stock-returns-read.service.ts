@@ -355,10 +355,18 @@ export class StockReturnsReadService {
       serials: serialsByLine.get(l.id) ?? [],
     }));
 
+    const billedTotal = lineRows.reduce(
+      (sum, l) => (l.billedValueNpr === null ? sum : sum.plus(new Dec(l.billedValueNpr))),
+      new Dec(0),
+    );
     const creditPending =
-      head.kind === 'customer' &&
-      !['draft', 'cancelled'].includes(head.status) &&
-      head.creditDocumentId === null;
+      (head.kind === 'customer' &&
+        !['draft', 'cancelled'].includes(head.status) &&
+        head.creditDocumentId === null) ||
+      (head.kind === 'vendor' &&
+        head.status === 'dispatched' &&
+        head.creditDocumentId === null &&
+        billedTotal.gt(0));
 
     const decisions: LineDecisionState[] = lineRows.map((l) => ({
       disposition: l.disposition,

@@ -9,12 +9,24 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 
+import { vendorReturnCan } from './vendor/vendor-return.rules';
+
 export const CUSTOMER_RETURN_SERIES = 'RMA';
 export const STOCK_RETURN_AUDIT_ENTITY = 'stock_returns';
 export const OVER_RETURN_MESSAGE = 'The return is more than the quantity that was moved';
 
 export function notFound(
-  what: 'Return' | 'Delivery order' | 'Delivery line' | 'Return line' | 'Location' | 'Credit note',
+  what:
+    | 'Return'
+    | 'Delivery order'
+    | 'Delivery line'
+    | 'Return line'
+    | 'Location'
+    | 'Credit note'
+    | 'Purchase order'
+    | 'Receipt'
+    | 'Receipt line'
+    | 'Replacement receipt',
 ): NotFoundException {
   return new NotFoundException({ code: 'not_found', message: `${what} not found` });
 }
@@ -96,15 +108,7 @@ export function customerReturnCan(
   grants: { manage: boolean; move: boolean },
 ): StockReturnView['can'] {
   if (view.kind === 'vendor') {
-    return {
-      authorise: false,
-      cancel: grants.manage && view.status === 'draft',
-      receive: false,
-      dispose: false,
-      linkCredit: false,
-      dispatch: false,
-      settle: false,
-    };
+    return vendorReturnCan(view, grants);
   }
   return {
     authorise: grants.manage && view.status === 'draft',
