@@ -29,7 +29,10 @@ import { billComponentAmounts, type BillLineInput } from '../../../gl/loaders/bi
 import { GlStockValuationService } from '../../../gl/stock-valuation/gl-stock-valuation.service';
 import type { StockValuationSource } from '../../../gl/stock-valuation/stock-valuation.source';
 import { StockAdjustmentsService } from '../../../inventory/adjustments/stock-adjustments.service';
-import { STOCK_POSTING_PORT, type StockPostingPort } from '../../../inventory/ports/stock-posting.port';
+import {
+  STOCK_POSTING_PORT,
+  type StockPostingPort,
+} from '../../../inventory/ports/stock-posting.port';
 import { StockLedgerService } from '../../../inventory/stock/stock-ledger.service';
 import { BILL_AUDIT_ENTITY } from '../vendor-bill.rules';
 import { stockLineIdsOf } from './stock-match-valuation.source';
@@ -158,7 +161,12 @@ export class StockMatchService implements StockValuationSource {
 
     const items = new Map<
       string,
-      { itemId: string; tracking: 'none' | 'serial' | 'batch'; categoryId: string | null; code: string }
+      {
+        itemId: string;
+        tracking: 'none' | 'serial' | 'batch';
+        categoryId: string | null;
+        code: string;
+      }
     >();
     if (poLineIds.length > 0) {
       const rows = await tx
@@ -385,7 +393,10 @@ export class StockMatchService implements StockValuationSource {
     const lineById = new Map(lines.map((line) => [line.id, line]));
     const lotsByLine = new Map<string, string[]>();
     for (const line of stockLines) {
-      if (trackingById.get(originals.find((m) => m.sourceLineId === line.id)?.itemId ?? '') !== 'serial') {
+      if (
+        trackingById.get(originals.find((m) => m.sourceLineId === line.id)?.itemId ?? '') !==
+        'serial'
+      ) {
         continue;
       }
       const po = await this.poLineOf(tx, scope, line);
@@ -524,9 +535,7 @@ export class StockMatchService implements StockValuationSource {
         valueNpr: sql<string>`sum(${stockMovements.valueNpr})::text`,
       })
       .from(stockMovements)
-      .where(
-        scoped(scope).where(stockMovements, lt(stockMovements.occurredOn, startDate)),
-      )
+      .where(scoped(scope).where(stockMovements, lt(stockMovements.occurredOn, startDate)))
       .groupBy(stockMovements.itemId);
     const onHand = new Map<string, { quantity: Dec; valueNpr: Dec }>();
     for (const row of movementRows) {
@@ -542,10 +551,7 @@ export class StockMatchService implements StockValuationSource {
       .where(
         scoped(scope).where(
           receiptLines,
-          and(
-            sql`${receiptLines.quantity} > 0`,
-            eq(receiptLines.stockPosted, true),
-          ),
+          and(sql`${receiptLines.quantity} > 0`, eq(receiptLines.stockPosted, true)),
         ),
       );
     const candidatePoLines = stockPostedLines.map((row) => row.poLineId);
@@ -604,12 +610,7 @@ export class StockMatchService implements StockValuationSource {
     const catalogRows = await tx
       .select({ id: catalogItems.id, code: catalogItems.code })
       .from(catalogItems)
-      .where(
-        and(
-          eq(catalogItems.tenantId, scope.tenantId),
-          inArray(catalogItems.id, [...itemIds]),
-        ),
-      )
+      .where(and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, [...itemIds])))
       .orderBy(sql`lower(${catalogItems.code})`);
     const codeOfItem = new Map(catalogRows.map((row) => [row.id, row.code]));
 
@@ -655,7 +656,8 @@ export class StockMatchService implements StockValuationSource {
       let fallbackResolved = false;
       for (let i = 0; i < lots.length; i += 1) {
         const entry = lots[i]!;
-        const billed = billedByPoLot.get(entry.poLineId)?.get(entry.lot.receiptLineId) ?? new Dec(0);
+        const billed =
+          billedByPoLot.get(entry.poLineId)?.get(entry.lot.receiptLineId) ?? new Dec(0);
         const split = activationLotSplit({
           lot: entry.lot,
           billedQuantity: billed,
@@ -676,10 +678,7 @@ export class StockMatchService implements StockValuationSource {
           let resolved = account;
           if (resolved === null) {
             if (!fallbackResolved) {
-              itemFallbackAccount.set(
-                itemId,
-                await this.newestAccount(tx, scope, { itemId }),
-              );
+              itemFallbackAccount.set(itemId, await this.newestAccount(tx, scope, { itemId }));
               fallbackResolved = true;
             }
             resolved = itemFallbackAccount.get(itemId) ?? null;
@@ -784,9 +783,7 @@ export class StockMatchService implements StockValuationSource {
   private async newestAccount(
     tx: DbTransaction,
     scope: TxScope,
-    filter:
-      | { poLineId: string; dateBefore?: string }
-      | { itemId: string; dateBefore?: string },
+    filter: { poLineId: string; dateBefore?: string } | { itemId: string; dateBefore?: string },
   ): Promise<string | null> {
     if ('poLineId' in filter) {
       const rows = await tx
@@ -881,10 +878,7 @@ export class StockMatchService implements StockValuationSource {
       .from(vendorBillLines)
       .leftJoin(
         taxCodes,
-        and(
-          eq(taxCodes.tenantId, scope.tenantId),
-          eq(taxCodes.id, vendorBillLines.taxCodeId),
-        ),
+        and(eq(taxCodes.tenantId, scope.tenantId), eq(taxCodes.id, vendorBillLines.taxCodeId)),
       )
       .where(scoped(scope).where(vendorBillLines, eq(vendorBillLines.vendorBillId, bill.id)))
       .orderBy(asc(vendorBillLines.lineNo));
@@ -1008,10 +1002,7 @@ export class StockMatchService implements StockValuationSource {
           ...beforeCond,
         ),
       );
-    const reversalByLine = new Map<
-      string,
-      { quantity: Dec; value: Dec }
-    >();
+    const reversalByLine = new Map<string, { quantity: Dec; value: Dec }>();
     for (const row of reversals) {
       if (row.reversesReceiptLineId === null) continue;
       const prev = reversalByLine.get(row.reversesReceiptLineId) ?? {
@@ -1072,9 +1063,7 @@ export class StockMatchService implements StockValuationSource {
           inArray(vendorBills.status, [...POSTED_BILL_STATUSES]),
           eq(vendorBills.kind, 'bill'),
           lineCond,
-          ...(filter.excludeBillId === undefined
-            ? []
-            : [ne(vendorBills.id, filter.excludeBillId)]),
+          ...(filter.excludeBillId === undefined ? [] : [ne(vendorBills.id, filter.excludeBillId)]),
           ...(filter.dateBefore === undefined
             ? []
             : [lt(vendorBills.invoiceDate, filter.dateBefore)]),

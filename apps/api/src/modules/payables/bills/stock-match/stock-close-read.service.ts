@@ -10,7 +10,7 @@ import {
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 
 import { DB, type Db, type DbTransaction } from '../../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
@@ -153,10 +153,7 @@ export class StockCloseReadService {
                   lte(receipts.receivedAt, cutoffDate),
                 ),
               );
-      const reversalByLine = new Map<
-        string,
-        { quantity: Dec; value: Dec }
-      >();
+      const reversalByLine = new Map<string, { quantity: Dec; value: Dec }>();
       for (const row of reversals) {
         if (row.reversesReceiptLineId === null) continue;
         const prev = reversalByLine.get(row.reversesReceiptLineId) ?? {
@@ -198,11 +195,7 @@ export class StockCloseReadService {
         clearedValueNpr: Dec;
       }
       const receiptMap = new Map<string, ReceiptAgg>();
-      const addReceipt = (
-        lot: CloseLot,
-        received: Dec,
-        cleared: Dec,
-      ): void => {
+      const addReceipt = (lot: CloseLot, received: Dec, cleared: Dec): void => {
         const prev = receiptMap.get(lot.receiptId) ?? {
           receiptId: lot.receiptId,
           receiptNumber: lot.receiptNumber,

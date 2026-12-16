@@ -26,7 +26,8 @@ import {
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { ForbiddenException, HttpException } from '@nestjs/common';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+// eslint-disable-next-line no-restricted-imports -- The S27 integration fixture reuses F07's harness, which takes this adapter.
 import { drizzle } from 'drizzle-orm/node-postgres';
 
 import { AuditService } from '../../../../../platform/audit/audit.service';
@@ -35,12 +36,7 @@ import { can } from '../../../../../platform/authz/can';
 import type { Principal } from '../../../../../platform/authz/principal';
 import type { UserDirectory } from '../../../../../platform/authz/user-directory';
 import type { Db, DbTransaction } from '../../../../../platform/db/db.module';
-import {
-  systemActor,
-  withTx,
-  type Actor,
-  type TxScope,
-} from '../../../../../platform/db/tx';
+import { systemActor, withTx, type Actor, type TxScope } from '../../../../../platform/db/tx';
 import { EventsService } from '../../../../../platform/events/events.service';
 import { NumberingService } from '../../../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../../../platform/settings/settings.service';
@@ -73,7 +69,10 @@ import {
 import { VendorBillsService } from '../../vendor-bills.service';
 import { VendorCreditNotesService } from '../../vendor-credit-notes.service';
 import { StockCloseReadService } from '../stock-close-read.service';
-import { SKIP_LIVE_PUBLISHER_CHECK, asSecondPerson } from '../../../../../../test/support/second-person';
+import {
+  SKIP_LIVE_PUBLISHER_CHECK,
+  asSecondPerson,
+} from '../../../../../../test/support/second-person';
 import { StockMatchValuationSource } from '../stock-match-valuation.source';
 import { StockMatchService } from '../stock-match.service';
 
@@ -122,13 +121,15 @@ export interface S27World {
   costCenterId: string;
   startValuation(date: string): Promise<unknown>;
   activationId(): Promise<string>;
-  activationLines(id: string): Promise<{
-    itemId: string;
-    quantityDelta: string;
-    valueNpr: string;
-    openingCase: string | null;
-    expenseAccountId: string | null;
-  }[]>;
+  activationLines(id: string): Promise<
+    {
+      itemId: string;
+      quantityDelta: string;
+      valueNpr: string;
+      openingCase: string | null;
+      expenseAccountId: string | null;
+    }[]
+  >;
   approveAdjustment(id: string): Promise<void>;
   receive(input: {
     item: string;
@@ -160,10 +161,7 @@ export interface S27World {
   run<T>(work: (tx: DbTransaction) => Promise<T>, actor?: Actor): Promise<T>;
   actorOf(key: UserKey): Actor;
   rows<T extends Record<string, unknown>>(query: ReturnType<typeof sql>): Promise<T[]>;
-  ownerRows<T extends Record<string, unknown>>(
-    text: string,
-    params?: unknown[],
-  ): Promise<T[]>;
+  ownerRows<T extends Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
   lineOf(billId: string, lineNo?: number): Promise<typeof vendorBillLines.$inferSelect>;
 }
 
@@ -227,22 +225,26 @@ export async function createS27Fixture(): Promise<S27Fixture> {
       };
       return {
         scope: world.w.scope,
-        actor: { kind: 'user' as const, id: userId, correlationId: `s27-test:${world.w.scope.organizationId}` },
+        actor: {
+          kind: 'user' as const,
+          id: userId,
+          correlationId: `s27-test:${world.w.scope.organizationId}`,
+        },
         principal,
       };
     },
   };
   const rolesByScope = new Map<string, Partial<Record<RoleKey, string[]>>>();
-  const scopeKey = (scope: Scope | TxScope) => `${scope.tenantId}:${scope.organizationId}`;
+  const scopeKey = (scope: TxScope) => `${scope.tenantId}:${scope.organizationId}`;
   const directory = {
-    userIdsWithRole: async (_scope: unknown, role: RoleKey) =>
-      rolesByScope.get(scopeKey(_scope as TxScope))?.[role] ?? [],
-    resolve: async () => null,
-    emailOf: async () => null,
+    userIdsWithRole: (_scope: unknown, role: RoleKey) =>
+      Promise.resolve(rolesByScope.get(scopeKey(_scope as TxScope))?.[role] ?? []),
+    resolve: () => Promise.resolve(null),
+    emailOf: () => Promise.resolve(null),
   } as unknown as UserDirectory;
   const notify = {
-    notifyUser: async () => undefined,
-    notifyRole: async () => undefined,
+    notifyUser: () => Promise.resolve(undefined),
+    notifyRole: () => Promise.resolve(undefined),
   };
   const authz = {
     assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
@@ -258,17 +260,10 @@ export async function createS27Fixture(): Promise<S27Fixture> {
     },
   } as unknown as AuthzService;
 
-  const approvals = new ApprovalsService(
-    db,
-    audit,
-    notify,
-    directory,
-    caller as never,
-    () => NOW,
-  );
+  const approvals = new ApprovalsService(db, audit, notify, directory, caller, () => NOW);
   const adjustments = new StockAdjustmentsService(
     db,
-    caller as never,
+    caller,
     audit,
     approvals,
     new NumberingService(),
@@ -293,7 +288,7 @@ export async function createS27Fixture(): Promise<S27Fixture> {
     approvals,
     audit,
     settings,
-    caller as never,
+    caller,
     () => NOW,
     ledger,
     new NumberingService(),
@@ -307,7 +302,7 @@ export async function createS27Fixture(): Promise<S27Fixture> {
     authz,
     audit,
     new NumberingService(),
-    caller as never,
+    caller,
     () => NOW,
     undefined,
     new StockReceivingAdapter(stock, posting),
@@ -408,7 +403,18 @@ export async function createS27Fixture(): Promise<S27Fixture> {
       await settings.set(tx, 'procurement.match.price_npr', '1000000.00');
     });
 
-    const world = { h, w, scope, users, categoryId, items: { CAB: cabId, PHN: phnId }, warehouseId, mainLocationId, departmentId, costCenterId } as S27World;
+    const world = {
+      h,
+      w,
+      scope,
+      users,
+      categoryId,
+      items: { CAB: cabId, PHN: phnId },
+      warehouseId,
+      mainLocationId,
+      departmentId,
+      costCenterId,
+    } as S27World;
 
     const setActive = (key: UserKey, role: RoleKey) => {
       active = { world, userId: users[key], role };
@@ -533,7 +539,9 @@ export async function createS27Fixture(): Promise<S27Fixture> {
       return row;
     };
 
-    const ownerExecute = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => {
+    const ownerExecute = async <T extends Record<string, unknown>>(
+      query: ReturnType<typeof sql>,
+    ) => {
       const res = await run((tx) => tx.execute(query));
       return res.rows as T[];
     };
@@ -705,7 +713,7 @@ export async function createS27Fixture(): Promise<S27Fixture> {
           taxCodeId: l.taxCodeId ?? w.taxCodeCreditable,
         })),
       };
-      const bill = await bills.create(body as never, randomUUID());
+      const bill = await bills.create(body, randomUUID());
       let requestId: string | null = null;
       if (opts.submit !== false) {
         setActive('acct', 'accountant');
@@ -875,13 +883,8 @@ export async function createS27Fixture(): Promise<S27Fixture> {
   const newWorldWithWorkflow: S27Fixture['newWorld'] = async (options) => {
     const world = await baseNewWorld(options);
     active = { world, userId: world.users.founder, role: 'founder' };
-    const admin = new ApprovalsAdminService(db, audit, caller as never, () => NOW);
-    const publisher = new ApprovalsAdminService(
-      db,
-      audit,
-      asSecondPerson(caller as never),
-      () => NOW,
-    );
+    const admin = new ApprovalsAdminService(db, audit, caller, () => NOW);
+    const publisher = new ApprovalsAdminService(db, audit, asSecondPerson(caller), () => NOW);
     await admin.createWorkflow({
       key: VENDOR_BILL_DOCUMENT_TYPE,
       name: 'Vendor bill',

@@ -29,7 +29,11 @@ describe('stock match contracts', () => {
     expect(
       BillLineStockMatchSchema.safeParse({
         stockMatched: true,
-        stockMatch: { grniClearedNpr: '-1.00', varianceToStockNpr: '0.00', varianceToPpvNpr: '0.00' },
+        stockMatch: {
+          grniClearedNpr: '-1.00',
+          varianceToStockNpr: '0.00',
+          varianceToPpvNpr: '0.00',
+        },
       }).success,
     ).toBe(false);
     expect(

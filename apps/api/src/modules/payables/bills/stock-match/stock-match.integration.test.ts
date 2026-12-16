@@ -7,11 +7,7 @@ import { stockAdjustments } from '@bos/db';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import {
-  createS27Fixture,
-  httpErrorOf,
-  type S27Fixture,
-} from './test/stock-match.fixture';
+import { createS27Fixture, httpErrorOf, type S27Fixture } from './test/stock-match.fixture';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 240_000 });
 
@@ -39,9 +35,7 @@ describe('stock match integration', () => {
       {
         poId: r.poId,
         invoiceDate: '2026-11-03',
-        lines: [
-          { poLineId: r.poLineId, quantity: '10', unitPrice: '100.00', accountId: null },
-        ],
+        lines: [{ poLineId: r.poLineId, quantity: '10', unitPrice: '100.00', accountId: null }],
       },
       { submit: false },
     );
@@ -93,7 +87,11 @@ describe('stock match integration', () => {
     expect(line.varianceToStockNpr).toBe('60.00');
     expect(line.varianceToPpvNpr).toBe('40.00');
 
-    const movements = await w.rows<{ movement_type: string; source_type: string; value_npr: string }>(
+    const movements = await w.rows<{
+      movement_type: string;
+      source_type: string;
+      value_npr: string;
+    }>(
       sql`SELECT movement_type, source_type, value_npr FROM app.stock_movements
            WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
              AND source_type = 'vendor_bill' AND source_id = ${billId} AND movement_type = 'revaluation'`,
@@ -218,9 +216,7 @@ describe('stock match integration', () => {
     const billId = await w.bill({
       poId: r.poId,
       invoiceDate: '2026-11-04',
-      lines: [
-        { poLineId: r.poLineId, quantity: '10', unitPrice: '110.00', accountId: null },
-      ],
+      lines: [{ poLineId: r.poLineId, quantity: '10', unitPrice: '110.00', accountId: null }],
     });
     await w.voidBill(billId);
 
@@ -272,9 +268,7 @@ describe('stock match integration', () => {
     const billId = await w.bill({
       poId: r.poId,
       invoiceDate: '2026-11-03',
-      lines: [
-        { poLineId: r.poLineId, quantity: '10', unitPrice: '110.00', accountId: null },
-      ],
+      lines: [{ poLineId: r.poLineId, quantity: '10', unitPrice: '110.00', accountId: null }],
     });
     await w.sell(w.items.CAB, '10', '2026-11-04');
     const error = await httpErrorOf(w.voidBill(billId));
@@ -301,9 +295,7 @@ describe('stock match integration', () => {
     const billId = await w.bill({
       poId: r.poId,
       invoiceDate: '2026-11-04',
-      lines: [
-        { poLineId: r.poLineId, quantity: '10', unitPrice: '110.00', accountId: null },
-      ],
+      lines: [{ poLineId: r.poLineId, quantity: '10', unitPrice: '110.00', accountId: null }],
     });
     await w.run((tx) => f.subject.onDecided(tx, billId, 'approved'));
     const revaluations = await w.rows<{ id: string }>(
@@ -325,9 +317,7 @@ describe('stock match integration', () => {
       {
         poId: r.poId,
         invoiceDate: '2026-11-05',
-        lines: [
-          { poLineId: r.poLineId, quantity: '2', unitPrice: '100.00', accountId: null },
-        ],
+        lines: [{ poLineId: r.poLineId, quantity: '2', unitPrice: '100.00', accountId: null }],
       },
       { submit: false },
     );
@@ -446,11 +436,14 @@ describe('stock match integration', () => {
     await w.bill({
       poId: r.poId,
       invoiceDate: '2026-11-04',
-      lines: [
-        { poLineId: r.poLineId, quantity: '4', unitPrice: '100.00', accountId: null },
-      ],
+      lines: [{ poLineId: r.poLineId, quantity: '4', unitPrice: '100.00', accountId: null }],
     });
 
+    const receiptNumber = (
+      await w.rows<{ number: string }>(
+        sql`SELECT number FROM app.receipts WHERE id = ${r.receiptId}`,
+      )
+    )[0]!.number;
     const early = await w.closeCheck('2026-11-03');
     expect(early.cutoffDate).toBe('2026-11-03');
     expect(early.stockValueNpr).toBe('1000.00');
@@ -468,7 +461,7 @@ describe('stock match integration', () => {
     expect(early.receiptClearing).toEqual([
       {
         receiptId: r.receiptId,
-        receiptNumber: expect.any(String),
+        receiptNumber,
         receivedOn: '2026-11-02',
         receivedValueNpr: '1000.00',
         clearedValueNpr: '0.00',
@@ -482,7 +475,7 @@ describe('stock match integration', () => {
     expect(later.receiptClearing).toEqual([
       {
         receiptId: r.receiptId,
-        receiptNumber: expect.any(String),
+        receiptNumber,
         receivedOn: '2026-11-02',
         receivedValueNpr: '1000.00',
         clearedValueNpr: '400.00',

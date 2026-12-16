@@ -64,7 +64,13 @@ export class VendorBillsModule implements OnModuleInit {
   onModuleInit(): void {
     this.documents.registerOwner(billDocumentOwnerPolicy(this.db));
     this.approvals.registerSubject(
-      new VendorBillSubject(this.audit, () => new Date(), this.ledger, this.creditNotes, this.stockMatch),
+      new VendorBillSubject(
+        this.audit,
+        () => new Date(),
+        this.ledger,
+        this.creditNotes,
+        this.stockMatch,
+      ),
     );
     this.approvals.registerSubject(new MatchExceptionSubject(this.audit));
   }

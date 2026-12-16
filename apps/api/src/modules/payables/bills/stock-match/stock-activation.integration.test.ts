@@ -3,15 +3,10 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { stockAdjustments } from '@bos/db';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import {
-  createS27Fixture,
-  httpErrorOf,
-  type S27Fixture,
-} from './test/stock-match.fixture';
+import { createS27Fixture, httpErrorOf, type S27Fixture } from './test/stock-match.fixture';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 240_000 });
 
@@ -119,9 +114,7 @@ describe('stock valuation activation', () => {
     await w.bill({
       poId: r.poId,
       invoiceDate: '2026-11-06',
-      lines: [
-        { poLineId: r.poLineId, quantity: '1', unitPrice: '100.00', accountId: null },
-      ],
+      lines: [{ poLineId: r.poLineId, quantity: '1', unitPrice: '100.00', accountId: null }],
     });
     const after = await w.balances();
     expect(after.grni).toBe('0.00');
@@ -208,9 +201,7 @@ describe('stock valuation activation', () => {
     await w.bill({
       poId: r.poId,
       invoiceDate: '2026-11-03',
-      lines: [
-        { poLineId: r.poLineId, quantity: '1', unitPrice: '100.00', accountId: null },
-      ],
+      lines: [{ poLineId: r.poLineId, quantity: '1', unitPrice: '100.00', accountId: null }],
     });
     expect(await w.balances()).toEqual({
       inventory: '100.00',
@@ -266,9 +257,7 @@ describe('stock valuation activation', () => {
     await w.bill({
       poId: r.poId,
       invoiceDate: '2026-11-03',
-      lines: [
-        { poLineId: r.poLineId, quantity: '1', unitPrice: '100.00', accountId: null },
-      ],
+      lines: [{ poLineId: r.poLineId, quantity: '1', unitPrice: '100.00', accountId: null }],
     });
     const after = await w.balances();
     expect(after.grni).toBe('0.00');
