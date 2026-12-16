@@ -143,7 +143,7 @@ export interface StockAdjustmentsFixture {
 
 export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsFixture> {
   const testDb = await createTestDatabase();
-  // bos_app_bypass: the service tests call services outside a request context, when RLS has no tenant set.
+  // appNoRlsUrl: the service tests call services outside a request context, when RLS has no tenant set.
   const appHandle = createDb(testDb.appNoRlsUrl, { max: 8 });
   const ownerHandle = createDb(testDb.ownerUrl, { max: 2 });
   const appPool = appHandle.pool;
