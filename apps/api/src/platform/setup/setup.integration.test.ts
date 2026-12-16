@@ -213,3 +213,155 @@ describe('platform steps', () => {
     expect(await stepDone(scope, 'workflows')).toBe(true);
   });
 });
+
+describe('module steps', () => {
+  it('chart of accounts needs an active account and every required role', async () => {
+    const entity = await freshEntity();
+    const scope = entity.scope;
+    expect(await stepDone(scope, 'chart-of-accounts')).toBe(false);
+
+    const accountId = await seedId(
+      scope,
+      sql`INSERT INTO app.gl_accounts
+            (tenant_id, organization_id, code, name, type, normal_side, effective_from, status, retired_at)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, '1000', 'Cash', 'asset', 'debit',
+                  '2026-07-17', 'active', NULL)
+          RETURNING id`,
+    );
+    expect(await stepDone(scope, 'chart-of-accounts')).toBe(false);
+
+    const required = GL_ACCOUNT_ROLES.filter((r) => r.required).map((r) => r.key);
+    const last = required[required.length - 1]!;
+    for (const key of required.slice(0, -1)) {
+      await seed(
+        scope,
+        sql`INSERT INTO app.gl_account_roles
+              (tenant_id, organization_id, role_key, gl_account_id, effective_from)
+            VALUES (${scope.tenantId}, ${scope.organizationId}, ${key}, ${accountId}, '2026-07-17')`,
+      );
+    }
+    expect(await stepDone(scope, 'chart-of-accounts')).toBe(false);
+
+    await seed(
+      scope,
+      sql`INSERT INTO app.gl_account_roles
+            (tenant_id, organization_id, role_key, gl_account_id, effective_from)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${last}, ${accountId}, '2026-07-17')`,
+    );
+    expect(await stepDone(scope, 'chart-of-accounts')).toBe(true);
+  });
+
+  it('opening balances need a posted opening journal or live books', async () => {
+    const entity = await freshEntity();
+    const scope = entity.scope;
+    expect(await stepDone(scope, 'opening-balances')).toBe(false);
+
+    await seed(
+      scope,
+      sql`INSERT INTO app.manual_journals
+            (tenant_id, organization_id, number, seq, fiscal_year, kind, accounting_date, memo, status,
+             prepared_by, posted_at)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, NULL, NULL, NULL, 'opening', '2026-07-17',
+                  'Opening balances', 'draft', ${entity.userId}, NULL)`,
+    );
+    expect(await stepDone(scope, 'opening-balances')).toBe(false);
+
+    await seed(
+      scope,
+      sql`INSERT INTO app.manual_journals
+            (tenant_id, organization_id, number, seq, fiscal_year, kind, accounting_date, memo, status,
+             prepared_by, posted_at)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'MJ-2082/83-00001', 1, '2082/83', 'opening',
+                  '2026-07-17', 'Opening balances', 'posted', ${entity.userId}, now())`,
+    );
+    expect(await stepDone(scope, 'opening-balances')).toBe(true);
+
+    const live = await freshEntity();
+    await seed(
+      live.scope,
+      sql`INSERT INTO app.gl_books
+            (tenant_id, organization_id, state, opened_at, opened_by, books_start_date)
+          VALUES (${live.scope.tenantId}, ${live.scope.organizationId}, 'live', now(), ${live.userId},
+                  '2026-07-17')`,
+    );
+    expect(await stepDone(live.scope, 'opening-balances')).toBe(true);
+  });
+
+  it("holidays and leave types need this year's holidays published and an active leave type", async () => {
+    const entity = await freshEntity();
+    const scope = entity.scope;
+    expect(await stepDone(scope, 'holidays-leave-types')).toBe(false);
+
+    const calendarId = await seedId(
+      scope,
+      sql`INSERT INTO app.work_calendars (tenant_id, organization_id, name, is_default)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'Company calendar', true)
+          RETURNING id`,
+    );
+    await seed(
+      scope,
+      sql`INSERT INTO app.holiday_years
+            (tenant_id, organization_id, calendar_id, bs_year, status, published_at, published_by)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${calendarId}, ${thisBsYear}, 'published',
+                  now(), ${entity.userId})`,
+    );
+    expect(await stepDone(scope, 'holidays-leave-types')).toBe(false);
+
+    await seed(
+      scope,
+      sql`INSERT INTO app.leave_types (tenant_id, organization_id, key, name, status)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'annual', 'Annual leave', 'draft')`,
+    );
+    expect(await stepDone(scope, 'holidays-leave-types')).toBe(false);
+
+    const other = await freshEntity();
+    const otherCalendarId = await seedId(
+      other.scope,
+      sql`INSERT INTO app.work_calendars (tenant_id, organization_id, name, is_default)
+          VALUES (${other.scope.tenantId}, ${other.scope.organizationId}, 'Company calendar', true)
+          RETURNING id`,
+    );
+    await seed(
+      other.scope,
+      sql`INSERT INTO app.holiday_years
+            (tenant_id, organization_id, calendar_id, bs_year, status, published_at, published_by)
+          VALUES (${other.scope.tenantId}, ${other.scope.organizationId}, ${otherCalendarId},
+                  ${thisBsYear - 1}, 'published', now(), ${other.userId})`,
+    );
+    await seed(
+      other.scope,
+      sql`INSERT INTO app.leave_types (tenant_id, organization_id, key, name, status)
+          VALUES (${other.scope.tenantId}, ${other.scope.organizationId}, 'annual', 'Annual leave', 'active')`,
+    );
+    expect(await stepDone(other.scope, 'holidays-leave-types')).toBe(false);
+
+    await seed(
+      other.scope,
+      sql`INSERT INTO app.holiday_years
+            (tenant_id, organization_id, calendar_id, bs_year, status, published_at, published_by)
+          VALUES (${other.scope.tenantId}, ${other.scope.organizationId}, ${otherCalendarId},
+                  ${thisBsYear}, 'published', now(), ${other.userId})`,
+    );
+    expect(await stepDone(other.scope, 'holidays-leave-types')).toBe(true);
+  });
+
+  it('warehouses need one active warehouse', async () => {
+    const entity = await freshEntity();
+    const scope = entity.scope;
+    expect(await stepDone(scope, 'warehouses')).toBe(false);
+
+    await seed(
+      scope,
+      sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, status, retired_at)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'OLD', 'Old store', 'retired', now())`,
+    );
+    expect(await stepDone(scope, 'warehouses')).toBe(false);
+
+    await seed(
+      scope,
+      sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, status, retired_at)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'MAIN', 'Main store', 'active', NULL)`,
+    );
+    expect(await stepDone(scope, 'warehouses')).toBe(true);
+  });
+});
