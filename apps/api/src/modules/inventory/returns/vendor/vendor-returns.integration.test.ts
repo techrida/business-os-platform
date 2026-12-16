@@ -611,4 +611,96 @@ describe('vendor returns integration', () => {
     );
     expect(movements).toHaveLength(1);
   });
+
+  it('A9 settles with a credit note of the same vendor only', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    await f.approvedBill({
+      purchaseOrderId: received.purchaseOrderId,
+      poLineId: received.cabPoLineId,
+      quantity: '8',
+    });
+    const created = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '4' },
+    ]);
+    const dispatched = await dispatchVendorReturn(created.id, created.version);
+    expect(dispatched.creditPending).toBe(true);
+
+    const otherVendorCredit = await f.approvedBill({
+      purchaseOrderId: received.purchaseOrderId,
+      poLineId: received.cabPoLineId,
+      quantity: '1',
+      kind: 'vendor_credit_note',
+      status: 'draft',
+      vendorId: f.otherVendorId,
+    });
+    f.as('procurement');
+    expect(
+      await failure(
+        f.service.settle(
+          created.id,
+          { expectedVersion: dispatched.version, creditDocumentId: otherVendorCredit },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request' });
+
+    const voidedCredit = await f.approvedBill({
+      purchaseOrderId: received.purchaseOrderId,
+      poLineId: received.cabPoLineId,
+      quantity: '1',
+      kind: 'vendor_credit_note',
+      status: 'voided',
+    });
+    f.as('procurement');
+    expect(
+      await failure(
+        f.service.settle(
+          created.id,
+          { expectedVersion: dispatched.version, creditDocumentId: voidedCredit },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 400, code: 'bad_request' });
+
+    const credit = await f.approvedBill({
+      purchaseOrderId: received.purchaseOrderId,
+      poLineId: received.cabPoLineId,
+      quantity: '1',
+      kind: 'vendor_credit_note',
+      status: 'draft',
+    });
+    f.as('procurement');
+    const settled = await f.service.settle(
+      created.id,
+      { expectedVersion: dispatched.version, creditDocumentId: credit },
+      randomUUID(),
+    );
+    expect(settled).toMatchObject({
+      status: 'settled',
+      creditDocumentId: credit,
+      creditPending: false,
+    });
+    f.as('procurement');
+    expect(
+      await failure(
+        f.service.settle(
+          created.id,
+          { expectedVersion: settled.version, creditDocumentId: credit },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'invalid_transition' });
+    const audit = await f.ownerPool.query<{ meta: { creditDocumentId?: string } }>(
+      `SELECT meta FROM audit.audit_events
+        WHERE entity_id = $1 AND action = 'inventory.return.settled'`,
+      [created.id],
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0]?.meta.creditDocumentId).toBe(credit);
+  });
 });
