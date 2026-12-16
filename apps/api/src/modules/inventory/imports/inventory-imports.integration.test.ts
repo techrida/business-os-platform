@@ -1,0 +1,214 @@
+// Real database integration tests of inventory CSV imports (P7 unit S38).
+import { randomUUID } from 'node:crypto';
+
+import type { Permission, Scope } from '@bos/contracts';
+import { ForbiddenException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { AuditService } from '../../../platform/audit/audit.service';
+import type { Principal } from '../../../platform/authz/principal';
+import type { Actor } from '../../../platform/db/tx';
+import { EventsService } from '../../../platform/events/events.service';
+import { CatalogueItemsService } from '../../catalogue/catalogue-items.service';
+import type { CatalogueCaller } from '../../catalogue/catalogue.caller';
+import { NoopStockAvailabilityAdapter } from '../ports/noop-stock-availability.adapter';
+import {
+  closeStockAdjustmentsFixture,
+  createStockAdjustmentsFixture,
+  type StockAdjustmentsFixture,
+} from '../adjustments/test/stock-adjustments.fixture';
+import { InventoryImportsService } from './inventory-imports.service';
+
+type ImportRole = 'accountant' | 'finance' | 'procurement' | 'warehouse';
+
+const userFor = (f: StockAdjustmentsFixture, role: ImportRole): string =>
+  role === 'accountant'
+    ? f.users.accountant
+    : role === 'finance'
+      ? f.users.finance
+      : role === 'procurement'
+        ? f.users.management
+        : f.users.founder;
+
+let f: StockAdjustmentsFixture;
+let imports: InventoryImportsService;
+let scope: StockAdjustmentsFixture['scopeA'];
+let role: ImportRole;
+let grants: Principal['grants'];
+
+const grantsFor = (value: ImportRole): Principal['grants'] => {
+  const result = new Map<Permission, Scope>();
+  if (value !== 'warehouse') result.set('catalogue.write', 'all');
+  if (value === 'accountant' || value === 'finance') {
+    result.set('inventory.adjustment.request', 'all');
+    result.set('inventory.cost.read', 'all');
+  }
+  if (value === 'finance') result.set('catalogue.price.write', 'all');
+  return result;
+};
+
+function as(next: ImportRole): void {
+  role = next;
+  grants = grantsFor(next);
+}
+
+const actor = (): Actor => ({
+  kind: 'user',
+  id: userFor(f, role),
+  correlationId: `stock-import-test:${randomUUID()}`,
+});
+
+const principalNow = (): Principal => ({
+  userId: userFor(f, role),
+  zitadelUserId: `stock-import:${role}`,
+  ...scope,
+  orgKind: 'staff',
+  partyId: null,
+  idpOrgId: f.idpOrgId,
+  roles: [],
+  departmentId: null,
+  status: 'active',
+  grants,
+});
+
+const caller = {
+  current: () => ({ scope, actor: actor(), principal: principalNow() }),
+};
+
+const authz = {
+  assert(permission: Permission): void {
+    if (!grants.has(permission)) {
+      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
+    }
+  },
+};
+
+async function setupItems() {
+  return f.run(async (tx) => {
+    const unit = await tx.execute<{ id: string }>(sql`
+      SELECT id FROM app.sales_units WHERE tenant_id = ${scope.tenantId} AND code = 'pcs' LIMIT 1
+    `);
+    const hw = await tx.execute<{ id: string }>(sql`
+      INSERT INTO app.catalog_categories (tenant_id, code, name)
+      VALUES (${scope.tenantId}, 'HW', 'Hardware') RETURNING id
+    `);
+    await tx.execute(sql`
+      INSERT INTO app.catalog_categories (tenant_id, code, name, status, retired_at)
+      VALUES (${scope.tenantId}, 'OLD', 'Retired', 'retired', now())
+    `);
+    const create = async (code: string, tracking: 'none' | 'serial' | 'batch') => {
+      const result = await tx.execute<{ id: string }>(sql`
+        INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+        VALUES (${scope.tenantId}, ${code}, ${code}, 'stock', ${tracking}, ${unit.rows[0]!.id}, ${hw.rows[0]!.id})
+        RETURNING id
+      `);
+      return result.rows[0]!.id;
+    };
+    const cab = await create('CAB-01', 'none');
+    const phn = await create('PHN-01', 'serial');
+    const bat = await create('BAT-01', 'batch');
+    const main = await tx.execute<{ id: string }>(sql`
+      INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+      VALUES (${scope.tenantId}, ${scope.organizationId}, ${f.warehouseId}, 'MAIN', 'Main', 'storage')
+      RETURNING id
+    `);
+    await tx.execute(sql`
+      INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+      VALUES (${scope.tenantId}, ${scope.organizationId}, ${f.warehouseId}, 'QUARANTINE', 'Quarantine', 'quarantine')
+    `);
+    return {
+      unitId: unit.rows[0]!.id,
+      categoryId: hw.rows[0]!.id,
+      cab,
+      phn,
+      bat,
+      mainLocationId: main.rows[0]!.id,
+    };
+  });
+}
+
+const itemCsv = (rows: string[]): string =>
+  [
+    'code,name,item_type,tracking,unit,category_code,hs_code,brand,model,warranty_months,sale_price,sale_currency,standard_cost',
+    ...rows,
+  ].join('\n');
+
+beforeAll(async () => {
+  f = await createStockAdjustmentsFixture();
+  scope = f.scopeA;
+  await setupItems();
+  const catalogueCaller = caller as unknown as CatalogueCaller;
+  const catalogueItems = new CatalogueItemsService(
+    f.db,
+    catalogueCaller,
+    f.audit,
+    new EventsService(),
+    new NoopStockAvailabilityAdapter(),
+  );
+  imports = new InventoryImportsService(
+    f.db,
+    authz as never,
+    caller as never,
+    catalogueItems,
+    f.service,
+    f.audit,
+    () => new Date('2026-12-16T12:00:00.000Z'),
+  );
+}, 240_000);
+
+afterAll(async () => {
+  if (f) await closeStockAdjustmentsFixture(f);
+});
+
+beforeEach(() => {
+  f.as('accountant');
+  f.useScope(f.scopeA);
+  scope = f.scopeA;
+  as('accountant');
+});
+
+async function countItems(): Promise<number> {
+  const result = await f.run((tx) =>
+    tx.execute<{ count: string }>(sql`
+      SELECT count(*)::text AS count FROM app.catalog_items WHERE tenant_id = ${scope.tenantId}
+    `),
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+async function auditCount(action: string, entityId?: string): Promise<number> {
+  const result = await f.ownerPool.query<{ count: string }>(
+    `SELECT count(*)::text AS count FROM audit.audit_events WHERE action = $1 AND ($2::uuid IS NULL OR entity_id = $2)`,
+    [action, entityId ?? null],
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+describe('inventory imports integration', () => {
+  it('A1 item preview lists row errors and writes nothing', async () => {
+    const before = await countItems();
+    const detail = await imports.preview(
+      'items',
+      'items.csv',
+      itemCsv([
+        'NEW-01,New cable,stock,none,pcs,HW,,,,,,,',
+        'cab-01,Existing cable,stock,none,pcs,HW,,,,,,,',
+        'BAD-01,Bad thing,goods,none,pcs,HW,,,,,,,',
+        'NEW-01,Repeated cable,stock,none,pcs,HW,,,,,,,',
+      ]),
+      null,
+    );
+
+    expect(detail).toMatchObject({
+      kind: 'items',
+      status: 'previewed',
+      rowCount: 4,
+      validCount: 1,
+      duplicateCount: 2,
+      errorCount: 1,
+    });
+    expect(await countItems()).toBe(before);
+    expect(await auditCount('inventory.import.previewed', detail.id)).toBe(1);
+  });
+});
