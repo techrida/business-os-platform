@@ -268,6 +268,18 @@ describe('PgProvisionStore (provision-tenant.pg.test.ts)', () => {
     );
     expect(entity.rows[0]?.code).toBe('PB');
   }, TEST_TIMEOUT);
+
+  it('a second tenant without a tenant id is refused', async () => {
+    const before = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM app.tenants');
+    await expect(
+      store.upsertTenancy(
+        { entity: { code: 'PC', name: 'Pg C', legalName: 'Pg C' }, idpOrgs: [] },
+        `pg-test-${randomUUID()}`,
+      ),
+    ).rejects.toThrow('more than one tenant exists');
+    const after = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM app.tenants');
+    expect(after.rows[0]?.n).toBe(before.rows[0]?.n);
+  }, TEST_TIMEOUT);
 });
 
 describe('provisionTenant against Postgres', () => {
