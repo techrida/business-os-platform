@@ -1,8 +1,11 @@
+import { payrollInputRegisters, scoped } from '@bos/db';
 import { Injectable } from '@nestjs/common';
+import { eq, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
+import { notFound, registerConflict, registerConsumed } from './payroll-inputs.rules';
 import type { AdvancesService } from '../expenses/advances/travel-advances.service';
 
 export interface LockedRegisterLine {
@@ -66,17 +69,39 @@ export class PayrollInputsPort {
     throw new Error('not implemented');
   }
 
-  markConsumed(
+  async markConsumed(
     tx: DbTransaction,
     scope: TxScope,
     registerId: string,
     financeRefId: string,
   ): Promise<void> {
-    void tx;
-    void scope;
-    void registerId;
-    void financeRefId;
-    throw new Error('not implemented');
+    const [reg] = await tx
+      .select()
+      .from(payrollInputRegisters)
+      .where(scoped(scope).where(payrollInputRegisters, eq(payrollInputRegisters.id, registerId)))
+      .for('update');
+    if (reg === undefined) throw notFound('Payroll register');
+    if (reg.status !== 'locked') {
+      throw registerConflict('Only a locked register can be used by payroll.');
+    }
+    if (reg.consumedRefId === financeRefId) return;
+    if (reg.consumedRefId !== null) throw registerConsumed();
+    const now = new Date();
+    await tx
+      .update(payrollInputRegisters)
+      .set({
+        consumedRefId: financeRefId,
+        consumedAt: now,
+        version: sql`${payrollInputRegisters.version} + 1`,
+        updatedAt: now,
+      })
+      .where(scoped(scope).where(payrollInputRegisters, eq(payrollInputRegisters.id, registerId)));
+    await this.audit.record(tx, {
+      action: 'payroll_input.register.consumed',
+      entityType: 'payroll_input_registers',
+      entityId: registerId,
+      meta: { financeRefId },
+    });
   }
 
   markRecovered(

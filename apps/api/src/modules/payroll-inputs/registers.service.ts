@@ -22,6 +22,7 @@ import {
   users,
 } from '@bos/db';
 import { REGISTER_LINE_KINDS, registerDigest, type RegisterLine } from '@bos/people-rules';
+import { can } from '../../platform/authz/can';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -38,6 +39,7 @@ import { displayNameOf } from '../employees/employees.rules';
 import { PayrollInputsCaller } from './payroll-inputs.caller';
 import {
   documentNumberOf,
+  forbidden,
   notFound,
   payrollInputsDbError,
   periodLabelOf,
@@ -359,16 +361,50 @@ export class PayrollRegistersService {
     }
   }
 
-  requestReopen(
+  async requestReopen(
     id: string,
     body: RegisterReopenRequestBody,
     idempotencyKey: string,
   ): Promise<PayrollRegisterDetailDto> {
-    void id;
-    void body;
-    void idempotencyKey;
-    void this.periodsAdmin;
-    throw new Error('not implemented');
+    const { scope, actor, principal } = this.caller.current();
+    const current = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const row = await this.load(tx, scope, id, false);
+        if (row.version !== body.expectedVersion) throw staleVersion();
+        if (row.status !== 'locked')
+          throw registerConflict('Only a locked register can be reopened.');
+        const [period] = await tx
+          .select({ version: attendancePeriods.version })
+          .from(attendancePeriods)
+          .where(scoped(scope).where(attendancePeriods, eq(attendancePeriods.id, row.periodId)))
+          .limit(1);
+        if (period === undefined) throw notFound('Attendance period');
+        return { periodId: row.periodId, periodVersion: period.version };
+      },
+      READ_ONLY,
+    );
+    if (body.scope === 'period_and_register' && !can(principal, 'attendance.period.lock').allowed) {
+      throw forbidden('Reopening the attendance period also needs the right to lock periods.');
+    }
+    await this.periodsAdmin.requestReopen(
+      current.periodId,
+      {
+        expectedVersion: current.periodVersion,
+        scope: body.scope,
+        reason: body.reason,
+      },
+      idempotencyKey,
+    );
+    return await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => await this.readDetail(tx, scope, id),
+      READ_ONLY,
+    );
   }
 
   /** Shared with the port and the listener: the DTO of one register, read in the caller's transaction. */
