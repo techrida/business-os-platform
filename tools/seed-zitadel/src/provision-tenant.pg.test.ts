@@ -319,4 +319,42 @@ describe('provisionTenant against Postgres', () => {
     expect(organizationB).toBeTruthy();
     expect(zitadelOrgB).toBeTruthy();
   });
+
+  it('the first tenant\u2019s kernel and the new tenant\u2019s kernel match', async () => {
+    const defaultEntity = await owner.query<{ code: string }>(
+      'SELECT code FROM app.organizations WHERE tenant_id = $1 AND is_default',
+      [tenantB],
+    );
+    expect(defaultEntity.rows[0]?.code).toBe('PT');
+
+    const rolePermissions = async (tenantId: string) =>
+      (
+        await owner.query<{ role_key: string; permission: string; scope: string }>(
+          'SELECT role_key, permission, scope FROM app.role_permissions WHERE tenant_id = $1 ORDER BY role_key, permission, scope',
+          [tenantId],
+        )
+      ).rows.map((row) => `${row.role_key}|${row.permission}|${row.scope}`);
+    const workflows = async (tenantId: string) =>
+      (
+        await owner.query<{ key: string }>(
+          'SELECT key FROM app.workflow_definitions WHERE tenant_id = $1 ORDER BY key',
+          [tenantId],
+        )
+      ).rows.map((row) => row.key);
+    const taxCodes = async (tenantId: string) =>
+      (
+        await owner.query<{ code: string }>(
+          'SELECT code FROM app.tax_codes WHERE tenant_id = $1 ORDER BY code',
+          [tenantId],
+        )
+      ).rows.map((row) => row.code);
+
+    const permissionsB = await rolePermissions(tenantB);
+    expect(permissionsB.length).toBeGreaterThan(0);
+    expect(permissionsB).toEqual(await rolePermissions(tenantA.tenantId));
+    expect(await workflows(tenantB)).toEqual(await workflows(tenantA.tenantId));
+    const codesB = await taxCodes(tenantB);
+    expect(codesB.length).toBeGreaterThan(0);
+    expect(codesB).toEqual(await taxCodes(tenantA.tenantId));
+  }, TEST_TIMEOUT);
 });
