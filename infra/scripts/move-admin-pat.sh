@@ -37,9 +37,10 @@ if ! docker volume inspect "$NEW_VOLUME" >/dev/null 2>&1; then
   log "created the volume $NEW_VOLUME"
 fi
 
+# --pull=missing: the digest pin makes a pull safe, and a host that never built the seed image has no copy (W1A-4).
 # Runs as root inside a throwaway container from the same pinned image the seed uses. The token files are only
 # copied and chmod-ed here, never read into a variable or printed.
-docker run --rm --pull=never --user 0 --entrypoint sh \
+docker run --rm --pull=missing --user 0 --entrypoint sh \
   -v "$OLD_VOLUME:/old" -v "$NEW_VOLUME:/new" \
   -e "LOGIN_UID=$LOGIN_UID" \
   node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 -c '
