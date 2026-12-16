@@ -254,13 +254,15 @@ async function oneOpenJournal(overrides: Partial<CreateManualJournalBody> = {}) 
 async function setBookState(
   state: 'setup' | 'trial',
   policy: 'refuse' | 'first_open_period' = 'refuse',
+  booksStartDate: string | null = null,
 ) {
   await exec(async (tx) => {
     await tx.execute(sql`
-      INSERT INTO app.gl_books (tenant_id, organization_id, state, current_generation, late_date_policy)
-      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${state}, 1, ${policy})
+      INSERT INTO app.gl_books (tenant_id, organization_id, state, current_generation, books_start_date, late_date_policy)
+      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${state}, 1, ${booksStartDate}, ${policy})
       ON CONFLICT (tenant_id, organization_id) DO UPDATE
-        SET state = EXCLUDED.state, late_date_policy = EXCLUDED.late_date_policy`);
+        SET state = EXCLUDED.state, books_start_date = EXCLUDED.books_start_date,
+            late_date_policy = EXCLUDED.late_date_policy`);
   });
 }
 
@@ -734,6 +736,58 @@ describe('submit refusals', () => {
     );
     expect(firstOpen.getStatus()).toBe(409);
     expect(codeOf(firstOpen)).toBe('PERIOD_CLOSED');
+  });
+
+  it('allows only an opening journal on the day before the books start when periods exist', async () => {
+    await setBookState('trial', 'refuse', '2026-11-01');
+    const openingDraft = await draft(undefined, {
+      kind: 'opening',
+      accountingDate: '2026-10-31',
+    });
+    const pending = await service.submit(
+      openingDraft.id,
+      { expectedVersion: openingDraft.version },
+      key(),
+    );
+    expect(pending.status).toBe('pending_approval');
+    if (pending.approvalRequestId === null)
+      throw new Error('opening journal has no approval request');
+    await decide(pending.approvalRequestId, U.finance1, 'finance', 'approve');
+    expect((await service.get(openingDraft.id)).status).toBe('posted');
+    const events = await read((tx) =>
+      tx.select().from(postingEvents).where(eq(postingEvents.sourceId, openingDraft.id)),
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]?.accountingDate).toBe('2026-10-31');
+
+    const adjustment = await draft(undefined, { accountingDate: '2026-10-31' });
+    const adjustmentError = await httpErrorOf(
+      service.submit(adjustment.id, { expectedVersion: adjustment.version }, key()),
+    );
+    expect(codeOf(adjustmentError)).toBe('period_not_set_up');
+
+    // The opening-journal unique index intentionally blocks a second live opening journal. Reverse the first one
+    // after its posting assertions so this test reaches the separate out-of-range date check below.
+    as(U.accountant, 'accountant');
+    const reversal = await service.reverse(
+      openingDraft.id,
+      {
+        expectedVersion: (await service.get(openingDraft.id)).version,
+        accountingDate: '2026-11-01',
+        reason: 'Clear the opening journal for the earlier-date check',
+      },
+      key(),
+    );
+    if (reversal.approvalRequestId === null)
+      throw new Error('opening journal reversal has no approval request');
+    await decide(reversal.approvalRequestId, U.finance2, 'finance', 'approve');
+    expect(await service.get(openingDraft.id)).toMatchObject({ status: 'reversed' });
+
+    const tooEarly = await draft(undefined, { kind: 'opening', accountingDate: '2026-10-30' });
+    const tooEarlyError = await httpErrorOf(
+      service.submit(tooEarly.id, { expectedVersion: tooEarly.version }, key()),
+    );
+    expect(codeOf(tooEarlyError)).toBe('period_not_set_up');
   });
 
   it('I17 refuses a submit with no other approver and rolls back its number', async () => {
