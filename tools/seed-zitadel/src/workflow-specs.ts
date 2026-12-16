@@ -436,7 +436,8 @@ export const STOCK_ADJUSTMENT_WORKFLOW_SPEC: unknown = {
         id: 'management',
         kind: 'role',
         role: 'management',
-        reason: 'Management approval because no limit is set in Settings or the adjustment is above it',
+        reason:
+          'Management approval because no limit is set in Settings or the adjustment is above it',
       },
       position: 'end',
       reason: 'Stock adjustment of NPR {totalValueNpr} needs Management',

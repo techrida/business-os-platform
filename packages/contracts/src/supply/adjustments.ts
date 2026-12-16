@@ -26,7 +26,13 @@ export const STOCK_ADJUSTMENT_REASON_CODES = [
 export const StockAdjustmentReasonCodeSchema = z.enum(STOCK_ADJUSTMENT_REASON_CODES);
 export type StockAdjustmentReasonCode = z.infer<typeof StockAdjustmentReasonCodeSchema>;
 
-export const STOCK_ADJUSTMENT_SOURCES = ['manual', 'count', 'return', 'import', 'activation'] as const;
+export const STOCK_ADJUSTMENT_SOURCES = [
+  'manual',
+  'count',
+  'return',
+  'import',
+  'activation',
+] as const;
 export const StockAdjustmentSourceSchema = z.enum(STOCK_ADJUSTMENT_SOURCES);
 export type StockAdjustmentSource = z.infer<typeof StockAdjustmentSourceSchema>;
 

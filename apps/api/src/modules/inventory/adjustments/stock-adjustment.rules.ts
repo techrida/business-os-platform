@@ -32,7 +32,8 @@ export const STOCK_ADJUSTMENT_WORKFLOW_SPEC: unknown = {
         id: 'management',
         kind: 'role',
         role: 'management',
-        reason: 'Management approval because no limit is set in Settings or the adjustment is above it',
+        reason:
+          'Management approval because no limit is set in Settings or the adjustment is above it',
       },
       position: 'end',
       reason: 'Stock adjustment of NPR {totalValueNpr} needs Management',
@@ -76,7 +77,10 @@ export function validateLines(
     const item = items.get(line.itemId);
     if (!item) throw bad(`Line ${n}: item not found.`);
     if (item.itemType !== 'stock') {
-      throw new AdjustmentLineError('item_not_stock', `Line ${n}: ${item.code} is not a stock item.`);
+      throw new AdjustmentLineError(
+        'item_not_stock',
+        `Line ${n}: ${item.code} is not a stock item.`,
+      );
     }
 
     const q = new Dec(line.quantityDelta);
@@ -147,12 +151,16 @@ export function validateLines(
         line.expenseAccountId !== undefined ||
         line.valueNpr !== undefined
       ) {
-        throw bad(`Line ${n}: the opening case and expense account are only for an opening balance.`);
+        throw bad(
+          `Line ${n}: the opening case and expense account are only for an opening balance.`,
+        );
       }
     }
 
     if (input.reasonCode === 'found' && !q.greaterThan(0)) {
-      throw bad(`Line ${n}: ${STOCK_ADJUSTMENT_REASON_LABEL[input.reasonCode]} needs a quantity above zero.`);
+      throw bad(
+        `Line ${n}: ${STOCK_ADJUSTMENT_REASON_LABEL[input.reasonCode]} needs a quantity above zero.`,
+      );
     }
     if (
       (input.reasonCode === 'damage' ||
@@ -160,7 +168,9 @@ export function validateLines(
         input.reasonCode === 'scrap') &&
       !q.lessThan(0)
     ) {
-      throw bad(`Line ${n}: ${STOCK_ADJUSTMENT_REASON_LABEL[input.reasonCode]} needs a quantity below zero.`);
+      throw bad(
+        `Line ${n}: ${STOCK_ADJUSTMENT_REASON_LABEL[input.reasonCode]} needs a quantity below zero.`,
+      );
     }
     if (
       (input.reasonCode === 'count_variance' || input.reasonCode === 'correction') &&
@@ -186,7 +196,11 @@ export function validateLines(
         const absQ = q.abs();
         const serials = line.serialNos ?? [];
         const uniqueCount = new Set(serials.map((s) => s.trim().toLowerCase())).size;
-        if (!absQ.isInteger() || serials.length !== absQ.toNumber() || uniqueCount !== serials.length) {
+        if (
+          !absQ.isInteger() ||
+          serials.length !== absQ.toNumber() ||
+          uniqueCount !== serials.length
+        ) {
           throw new AdjustmentLineError(
             'serials_required',
             `Line ${n}: enter one serial number for each unit (${absQ.isInteger() ? absQ.toNumber() : absQ.toString()} needed).`,

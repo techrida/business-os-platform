@@ -37,7 +37,13 @@ export const STOCK_ADJUSTMENT_REASON_CODES = [
   'correction',
   'landed_cost',
 ] as const;
-export const STOCK_ADJUSTMENT_SOURCES = ['manual', 'count', 'return', 'import', 'activation'] as const;
+export const STOCK_ADJUSTMENT_SOURCES = [
+  'manual',
+  'count',
+  'return',
+  'import',
+  'activation',
+] as const;
 export const STOCK_ADJUSTMENT_STATUSES = [
   'draft',
   'pending_approval',
@@ -109,7 +115,11 @@ export const stockAdjustments = appSchema.table(
     foreignKey({
       name: 'stock_adjustments_approval_request_fk',
       columns: [t.tenantId, t.organizationId, t.approvalRequestId],
-      foreignColumns: [approvalRequests.tenantId, approvalRequests.organizationId, approvalRequests.id],
+      foreignColumns: [
+        approvalRequests.tenantId,
+        approvalRequests.organizationId,
+        approvalRequests.id,
+      ],
     }),
     check(
       'stock_adjustments_reason_code_check',
@@ -144,10 +154,7 @@ export const stockAdjustments = appSchema.table(
       'stock_adjustments_number_tuple_check',
       sql`((${t.number} IS NULL) = (${t.numberSeq} IS NULL)) AND ((${t.number} IS NULL) = (${t.fiscalYear} IS NULL))`,
     ),
-    check(
-      'stock_adjustments_number_seq_check',
-      sql`${t.numberSeq} IS NULL OR ${t.numberSeq} >= 1`,
-    ),
+    check('stock_adjustments_number_seq_check', sql`${t.numberSeq} IS NULL OR ${t.numberSeq} >= 1`),
     check('stock_adjustments_version_check', sql`${t.version} >= 1`),
     index('stock_adjustments_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('stock_adjustments_tenant_org_source_idx').on(
@@ -198,7 +205,11 @@ export const stockAdjustmentLines = appSchema.table(
     foreignKey({
       name: 'stock_adjustment_lines_adjustment_fk',
       columns: [t.tenantId, t.organizationId, t.stockAdjustmentId],
-      foreignColumns: [stockAdjustments.tenantId, stockAdjustments.organizationId, stockAdjustments.id],
+      foreignColumns: [
+        stockAdjustments.tenantId,
+        stockAdjustments.organizationId,
+        stockAdjustments.id,
+      ],
     }),
     foreignKey({
       name: 'stock_adjustment_lines_item_fk',
@@ -227,7 +238,11 @@ export const stockAdjustmentLines = appSchema.table(
     foreignKey({
       name: 'stock_adjustment_lines_expense_account_fk',
       columns: [t.tenantId, t.organizationId, t.expenseAccountId],
-      foreignColumns: [expenseAccounts.tenantId, expenseAccounts.organizationId, expenseAccounts.id],
+      foreignColumns: [
+        expenseAccounts.tenantId,
+        expenseAccounts.organizationId,
+        expenseAccounts.id,
+      ],
     }),
     check(
       'stock_adjustment_lines_place_check',

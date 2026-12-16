@@ -20,7 +20,14 @@ import { StockAdjustmentsController } from './stock-adjustments.controller';
 import { StockAdjustmentsService } from './stock-adjustments.service';
 
 @Module({
-  imports: [AuditModule, ApprovalsModule, SettingsModule, DocumentsModule, NotifyModule, StockModule],
+  imports: [
+    AuditModule,
+    ApprovalsModule,
+    SettingsModule,
+    DocumentsModule,
+    NotifyModule,
+    StockModule,
+  ],
   controllers: [StockAdjustmentsController],
   providers: [StockAdjustmentsService, StockAdjustmentsCaller],
   exports: [StockAdjustmentsService],

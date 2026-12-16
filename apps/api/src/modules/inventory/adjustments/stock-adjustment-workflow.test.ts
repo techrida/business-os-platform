@@ -32,12 +32,10 @@ describe('STOCK_ADJUSTMENT_WORKFLOW_SPEC', () => {
     const spec = WorkflowSpecSchema.parse(STOCK_ADJUSTMENT_WORKFLOW_SPEC);
     expect(spec.documentType).toBe(STOCK_ADJUSTMENT_DOCUMENT_TYPE);
     expect(spec.steps).toEqual([expect.objectContaining({ kind: 'role', role: 'finance' })]);
-    expect(spec.rules).toEqual([
-      expect.objectContaining({
-        when: { all: [{ field: 'needsManagement', op: 'eq', value: true }] },
-        add: expect.objectContaining({ kind: 'role', role: 'management' }),
-      }),
-    ]);
+    expect(spec.rules).toHaveLength(1);
+    const rule = spec.rules?.[0];
+    expect(rule?.when).toEqual({ all: [{ field: 'needsManagement', op: 'eq', value: true }] });
+    expect(rule?.add).toEqual(expect.objectContaining({ kind: 'role', role: 'management' }));
 
     const sqlText = readFileSync(MIGRATION_0776, 'utf8');
     const literal = /spec constant jsonb := '([\s\S]*?)'::jsonb;/.exec(sqlText)?.[1];

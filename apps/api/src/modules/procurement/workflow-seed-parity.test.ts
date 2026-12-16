@@ -57,9 +57,7 @@ import {
   PAYMENT_REQUEST_WORKFLOW_SPEC,
 } from '../payables/payment-requests/payment-request.rules';
 import { STOCK_ADJUSTMENT_DOCUMENT_TYPE } from '@bos/contracts';
-import {
-  STOCK_ADJUSTMENT_WORKFLOW_SPEC,
-} from '../inventory/adjustments/stock-adjustment.rules';
+import { STOCK_ADJUSTMENT_WORKFLOW_SPEC } from '../inventory/adjustments/stock-adjustment.rules';
 import {
   EMERGENCY_REVIEW_DOCUMENT_TYPE,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,

@@ -31,7 +31,7 @@ const ITEMS = new Map<string, RuleItem>([
   [SUP.id, SUP],
 ]);
 
-describe('validateLines accepts each reason\'s good line', () => {
+describe("validateLines accepts each reason's good line", () => {
   it.each<{
     name: string;
     reasonCode: StockAdjustmentReasonCode;
@@ -263,11 +263,14 @@ describe('postingKeysOf maps every reason and case', () => {
       openingCase: 'unbilled_used',
       expected: ['opening_unbilled_used'],
     },
-  ])('$reasonCode ($quantityDelta, $openingCase)', ({ reasonCode, quantityDelta, openingCase, expected }) => {
-    expect(postingKeysOf(reasonCode, { quantityDelta, openingCase: openingCase ?? null })).toEqual(
-      expected,
-    );
-  });
+  ])(
+    '$reasonCode ($quantityDelta, $openingCase)',
+    ({ reasonCode, quantityDelta, openingCase, expected }) => {
+      expect(
+        postingKeysOf(reasonCode, { quantityDelta, openingCase: openingCase ?? null }),
+      ).toEqual(expected);
+    },
+  );
 });
 
 describe('needsManagement is true without a limit and only above it', () => {

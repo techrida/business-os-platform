@@ -27,10 +27,7 @@ export function buildAdjustmentPostingEvent(input: {
   occurredOn: string;
   lines: readonly PostingLineInput[];
 }): PostingEventV2 | null {
-  const groups = new Map<
-    string,
-    { key: AdjustmentPostingKey; link: PostingLink; sum: Dec }
-  >();
+  const groups = new Map<string, { key: AdjustmentPostingKey; link: PostingLink; sum: Dec }>();
 
   for (const line of input.lines) {
     const amount = new Dec(line.valueNpr).abs();
