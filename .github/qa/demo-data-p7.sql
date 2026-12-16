@@ -47,18 +47,18 @@ BEGIN
     ON CONFLICT DO NOTHING;
   INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no, description,
       uom, quantity, estimated_unit_price, estimated_amount)
-    VALUES (v_pr_line, v_tenant, v_org, v_pr, 1, 'Advance billable goods', 'pcs', 1, 9999.99, 11299.99)
+    VALUES (v_pr_line, v_tenant, v_org, v_pr, 1, 'Advance billable goods', 'pcs', 1, 9999.99, 9999.99)
     ON CONFLICT DO NOTHING;
   INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no, description,
       uom, quantity, estimated_unit_price, estimated_amount)
-    VALUES (v_pr_line_2, v_tenant, v_org, v_pr, 2, 'Advance billable goods', 'pcs', 1, 7699.12, 8700.01)
+    VALUES (v_pr_line_2, v_tenant, v_org, v_pr, 2, 'Advance billable goods', 'pcs', 1, 7699.12, 7699.12)
     ON CONFLICT DO NOTHING;
   INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no, description,
       uom, quantity, estimated_unit_price, estimated_amount)
-    VALUES (v_pr_line_3, v_tenant, v_org, v_pr, 3, 'Remaining order goods', 'pcs', 1, 70796.46, 80000.00)
+    VALUES (v_pr_line_3, v_tenant, v_org, v_pr, 3, 'Remaining order goods', 'pcs', 1, 70796.46, 70796.46)
     ON CONFLICT DO NOTHING;
-  UPDATE app.purchase_requests SET status = 'approved', fx_rate = 1, estimated_total = 100000,
-      estimated_total_npr = 100000, number = 'PR-QA-P7-F13-ADV'
+  UPDATE app.purchase_requests SET status = 'approved', fx_rate = 1, estimated_total = 88495.57,
+      estimated_total_npr = 88495.57, number = 'PR-QA-P7-F13-ADV'
     WHERE id = v_pr AND organization_id = v_org;
 
   INSERT INTO app.purchase_orders (id, tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id,
