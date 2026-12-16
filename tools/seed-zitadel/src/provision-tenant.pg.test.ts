@@ -283,6 +283,7 @@ describe('PgProvisionStore (provision-tenant.pg.test.ts)', () => {
 });
 
 describe('provisionTenant against Postgres', () => {
+  let api: FakeApi;
   let deps: ProvisionDeps;
   let input: ProvisionInput;
   let state: MemoryState;
@@ -291,7 +292,7 @@ describe('provisionTenant against Postgres', () => {
   let zitadelOrgB: string;
 
   beforeAll(async () => {
-    const api = fakeApi();
+    api = fakeApi();
     state = memoryState();
     input = {
       name: 'Pg Two',
@@ -390,7 +391,6 @@ describe('provisionTenant against Postgres', () => {
   }, TEST_TIMEOUT);
 
   it('a failure inside the kernel step leaves no half-seeded tenant', async () => {
-    const api = fakeApi();
     const localState = memoryState();
     const localInput: ProvisionInput = {
       name: 'Pg Three',
