@@ -419,13 +419,19 @@ export class PayslipsService {
     }
     const token = link.url.slice('/v1/files/'.length);
     const file = await this.documents.openDownload(token);
-    await withTx(this.db, scope, actor, async (tx) => {
-      await this.audit.record(tx, {
-        action: 'payroll.payslip.downloaded',
-        entityType: 'payslips',
-        entityId: payslipId,
-      });
-    });
+    await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        await this.audit.record(tx, {
+          action: 'payroll.payslip.downloaded',
+          entityType: 'payslips',
+          entityId: payslipId,
+        });
+      },
+      READ_ONLY,
+    );
     return file;
   }
 
