@@ -300,4 +300,82 @@ describe('customer returns integration', () => {
     });
   });
 
+  it('A5 receive moves stock into quarantine at the delivery cost and posts once', async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '4', phnSerials: ['P-1'] });
+    const p1 = await serialId('P-1');
+    const [deliveryLine] = await rows<{ cost_npr: string }>(sql`
+      SELECT cost_npr FROM app.delivery_order_lines
+      WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+        AND id = ${d.cabLineId}
+    `);
+    expect(deliveryLine?.cost_npr).toBe('400.00');
+    const created = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '2' },
+      { deliveryOrderLineId: d.phnLineId, quantity: '1', serialIds: [p1] },
+    ]);
+    const auth = await authorise(created.id, created.version);
+    expect(auth.number?.startsWith('RMA')).toBe(true);
+    const rec = await receive(auth.id, auth.version);
+    expect(rec.status).toBe('received');
+    const cab = rec.lines.find((l) => l.deliveryOrderLineId === d.cabLineId);
+    const phn = rec.lines.find((l) => l.deliveryOrderLineId === d.phnLineId);
+    expect(cab?.valueNpr).toBe('200.00');
+    expect(phn?.valueNpr).toBe('500.00');
+
+    const movements = await rows<{
+      movement_type: string;
+      quantity: string;
+      value_npr: string;
+      item_id: string;
+      location_id: string;
+    }>(sql`
+      SELECT movement_type, quantity, value_npr, item_id, location_id
+      FROM app.stock_movements
+      WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+        AND source_type = 'stock_return' AND source_id = ${rec.id}
+    `);
+    expect(movements).toHaveLength(2);
+    expect(movements).toEqual(
+      expect.arrayContaining([
+        {
+          movement_type: 'customer_return',
+          quantity: '2.0000',
+          value_npr: '200.00',
+          item_id: f.items.cab,
+          location_id: f.quarantineId,
+        },
+        {
+          movement_type: 'customer_return',
+          quantity: '1.0000',
+          value_npr: '500.00',
+          item_id: f.items.phn,
+          location_id: f.quarantineId,
+        },
+      ]),
+    );
+    const [unit] = await rows<{ status: string; location_id: string; warehouse_id: string }>(sql`
+      SELECT status, location_id, warehouse_id FROM app.stock_serials WHERE id = ${p1}
+    `);
+    expect(unit).toMatchObject({
+      status: 'quarantine',
+      location_id: f.quarantineId,
+      warehouse_id: f.warehouseId,
+    });
+    const [avail] = await f.availability.forItems(f.scopeA, [f.items.cab]);
+    expect(avail?.available).toBe('6.0000');
+    expect(f.posting.events).toHaveLength(1);
+    expect(f.posting.events[0]).toMatchObject({
+      eventType: SUPPLY_CUSTOMER_RETURN_RECEIVED,
+      party: { kind: 'customer', id: f.customerPartyId },
+      components: [
+        {
+          key: 'cogs_returned',
+          amount: '700.00',
+          amountNpr: '700.00',
+          link: { ownerType: 'catalog_category', ownerId: f.categoryId },
+        },
+      ],
+    });
+  });
+
 });
