@@ -506,4 +506,48 @@ describe('vendor returns integration', () => {
     );
     expect(audit.rows[0]?.n).toBe(1);
   });
+
+  it('A6 the billed part is what the vendor already billed', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    await f.approvedBill({
+      purchaseOrderId: received.purchaseOrderId,
+      poLineId: received.cabPoLineId,
+      quantity: '8',
+    });
+    await f.approvedBill({
+      purchaseOrderId: received.purchaseOrderId,
+      poLineId: received.cabPoLineId,
+      quantity: '2',
+      status: 'draft',
+    });
+    const created = await createVendorReturn(received, [
+      { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '4' },
+    ]);
+    const dispatched = await dispatchVendorReturn(created.id, created.version);
+    expect(dispatched.lines[0]).toMatchObject({
+      valueNpr: '400.00',
+      unbilledValueNpr: '200.00',
+      billedValueNpr: '200.00',
+    });
+    expect(dispatched.creditPending).toBe(true);
+    expect(f.posting.events.at(-1)?.components).toEqual([
+      {
+        key: 'unbilled',
+        amount: '200.00',
+        amountNpr: '200.00',
+        link: { ownerType: 'catalog_category', ownerId: f.categoryId },
+      },
+      {
+        key: 'billed',
+        amount: '200.00',
+        amountNpr: '200.00',
+        link: { ownerType: 'catalog_category', ownerId: f.categoryId },
+      },
+    ]);
+  });
 });
