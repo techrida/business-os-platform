@@ -59,7 +59,8 @@ describe('Finance registry rows (F00)', () => {
     }
     // Shipped: chart and periods (F04/F05), journals and trial balance (F09), manual journals (F10),
     // vendor payments (F11), payment batches (F14), bank and cash (F17), TDS (F20), FX revaluation (F22),
-    // statements and layouts (F26), posting rules (F34), stock valuation (F35), and bank reconciliation (F19).
+    // statements and layouts (F26), posting rules (F34), stock valuation (F35), bank reconciliation (F19),
+    // and the close checklist (F25).
     const shipped = new Set([
       'finance.payments.vendor',
       'finance.payments.due',
@@ -77,6 +78,7 @@ describe('Finance registry rows (F00)', () => {
       'finance.ledger.statements',
       'finance.ledger.books',
       'finance.close.periods',
+      'finance.close.checklist',
       'finance.close.revaluation',
       'books-defaults',
       'finance.ledger.manual-journals',
