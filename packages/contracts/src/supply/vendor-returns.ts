@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { QuantityString } from '../quotations.js';
 import { CatalogItemTrackingSchema } from './catalogue.js';
 import { VENDOR_RETURN_STATUSES } from './returns.js';
+import { StockQuantityString } from './stock.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const ver = { expectedVersion: z.number().int().min(1) };
@@ -76,9 +77,9 @@ export const VendorReturnSourceLineSchema = z.strictObject({
   unitCode: z.string(),
   receivedQuantity: QuantityString,
   /** Quantity of this receipt line on vendor returns that are not cancelled. */
-  onOpenReturns: QuantityString,
+  onOpenReturns: StockQuantityString,
   /** receivedQuantity minus onOpenReturns, never below 0. */
-  returnable: QuantityString,
+  returnable: StockQuantityString,
   places: z.array(
     z.strictObject({
       locationId: z.guid(),
@@ -87,7 +88,7 @@ export const VendorReturnSourceLineSchema = z.strictObject({
       batchId: z.guid().nullable(),
       batchNo: z.string().nullable(),
       /** On hand minus reserved at this place. */
-      available: QuantityString,
+      available: StockQuantityString,
     }),
   ),
   serials: z.array(z.strictObject({ id: z.guid(), serialNo: z.string(), locationId: z.guid() })),
