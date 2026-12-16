@@ -7,11 +7,8 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Actor, DbTransaction, TxScope } from '../../../platform/db/tx';
 import { kathmanduDay } from '../../payouts/payout.rules';
 import { LedgerService } from '../../ledger/ledger.service';
-import type {
-  PayoutPayeeDescriber,
-  PayoutPayeeHandler,
-  PayoutProofOwner,
-} from '../../payouts/payouts.service';
+import type { PayoutProofOwner } from '../../payouts/payout.rules';
+import type { PayoutPayeeDescriber, PayoutPayeeHandler } from '../../payouts/payouts.service';
 
 export const TAX_PAYEE_NAME = 'Inland Revenue Department';
 export const TAX_PAYMENT_OWNER_TYPE = 'tax_payment';

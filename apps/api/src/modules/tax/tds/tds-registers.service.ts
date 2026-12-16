@@ -198,7 +198,12 @@ export interface DeductedRow {
 export async function deductedRows(
   tx: DbTransaction,
   scope: TxScope,
-  query: { from: string; to: string; withholdingCodeId?: string; partyId?: string },
+  query: {
+    from: string;
+    to: string;
+    withholdingCodeId?: string | undefined;
+    partyId?: string | undefined;
+  },
 ): Promise<DeductedRow[]> {
   const filters: SQL[] = [
     inArray(vendorBills.status, [...TDS_BILL_STATUSES]),
