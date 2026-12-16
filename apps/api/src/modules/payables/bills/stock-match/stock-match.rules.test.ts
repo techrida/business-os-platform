@@ -203,4 +203,37 @@ describe('stock match rules', () => {
     });
     expect(money(noVariance.varianceNpr)).toBe('0.00');
   });
+
+  it('R7 fillLots clears oldest lots first and leaves no cent behind', () => {
+    const a: ReceiptLot = {
+      receiptLineId: '00000000-0000-4000-8000-000000000021',
+      receiptId: '00000000-0000-4000-8000-000000000022',
+      receivedOn: '2026-11-01',
+      netQuantity: '3',
+      netValueNpr: '100.00',
+    };
+    const b: ReceiptLot = {
+      receiptLineId: '00000000-0000-4000-8000-000000000023',
+      receiptId: '00000000-0000-4000-8000-000000000024',
+      receivedOn: '2026-11-02',
+      netQuantity: '2',
+      netValueNpr: '50.00',
+    };
+    const lots = [a, b];
+    const values = [0, 1, 2].map((already) => {
+      const out = fillLots(lots, d(already), d(1));
+      expect(out.parts).toHaveLength(1);
+      expect(out.parts[0]!.receiptLineId).toBe(a.receiptLineId);
+      expect(out.beyond.toFixed(2)).toBe('0.00');
+      return money(out.parts[0]!.valueNpr);
+    });
+    expect(values).toEqual(['33.33', '33.34', '33.33']);
+    const next = fillLots(lots, d(3), d(2));
+    expect(next.parts).toHaveLength(1);
+    expect(next.parts[0]!.receiptLineId).toBe(b.receiptLineId);
+    expect(money(next.parts[0]!.valueNpr)).toBe('50.00');
+    const extra = fillLots(lots, d(5), d(1));
+    expect(extra.parts).toEqual([]);
+    expect(money(extra.beyond)).toBe('1.00');
+  });
 });
