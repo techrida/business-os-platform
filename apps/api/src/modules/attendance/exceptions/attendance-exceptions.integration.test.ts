@@ -307,3 +307,14 @@ describe('attendance exceptions W1', () => {
     expect(rows[5]).toMatchObject({ employee: { id: employeeE2Id }, workDate: DAY_2 });
   });
 });
+
+describe('attendance exceptions W2', () => {
+  it('W2 filters kinds in the canonical report order', async () => {
+    const rows = await service.list({
+      period: PERIOD,
+      kind: ['photo_missing', 'unmapped_punches'],
+    });
+
+    expect(rows.map((row) => row.kind)).toEqual(['unmapped_punches', 'photo_missing']);
+  });
+});
