@@ -6,7 +6,7 @@ import {
   journals,
   scoped,
 } from '@bos/db';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 
@@ -63,17 +63,64 @@ export function isSourceReconciled(
 }
 
 export function reconciledJournalLineIds(
-  _tx: DbTransaction,
-  _scope: TxScope,
-  _journalLineIds: readonly string[],
+  tx: DbTransaction,
+  scope: TxScope,
+  journalLineIds: readonly string[],
 ): Promise<Set<string>> {
-  throw new Error('not implemented');
+  if (journalLineIds.length === 0) return Promise.resolve(new Set<string>());
+
+  return tx
+    .select({ journalLineId: bankMatchItems.journalLineId })
+    .from(bankMatchItems)
+    .innerJoin(
+      bankMatchGroups,
+      scoped(scope).where(bankMatchGroups, eq(bankMatchGroups.id, bankMatchItems.groupId)),
+    )
+    .innerJoin(
+      bankReconciliations,
+      scoped(scope).where(
+        bankReconciliations,
+        eq(bankReconciliations.id, bankMatchGroups.reconciliationId),
+      ),
+    )
+    .where(
+      and(
+        scoped(scope).where(bankMatchItems),
+        inArray(bankMatchItems.journalLineId, [...journalLineIds]),
+        eq(bankMatchGroups.status, 'matched'),
+        eq(bankReconciliations.status, 'approved'),
+      ),
+    )
+    .then(
+      (rows) =>
+        new Set(rows.flatMap((row) => (row.journalLineId === null ? [] : [row.journalLineId]))),
+    );
 }
 
 export function lastReconciledOn(
-  _tx: DbTransaction,
-  _scope: TxScope,
-  _bankAccountIds: readonly string[],
+  tx: DbTransaction,
+  scope: TxScope,
+  bankAccountIds: readonly string[],
 ): Promise<Map<string, string>> {
-  throw new Error('not implemented');
+  if (bankAccountIds.length === 0) return Promise.resolve(new Map<string, string>());
+
+  return tx
+    .select({
+      bankAccountId: bankReconciliations.bankAccountId,
+      asOfDate: sql<string>`max(${bankReconciliations.asOfDate})`,
+    })
+    .from(bankReconciliations)
+    .where(
+      and(
+        scoped(scope).where(bankReconciliations),
+        inArray(bankReconciliations.bankAccountId, [...bankAccountIds]),
+        eq(bankReconciliations.status, 'approved'),
+      ),
+    )
+    .groupBy(bankReconciliations.bankAccountId)
+    .then((rows) => {
+      const lastDates = new Map<string, string>();
+      for (const row of rows) lastDates.set(row.bankAccountId, row.asOfDate);
+      return lastDates;
+    });
 }
