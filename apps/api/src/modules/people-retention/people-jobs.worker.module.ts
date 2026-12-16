@@ -6,6 +6,7 @@ import { EmployeeDocumentsCoreModule } from '../employee-documents/employee-docu
 import { ExpensesCoreModule } from '../expenses/expenses.core.module';
 import { PerformanceCoreModule } from '../performance/performance.core.module';
 import { LeaveCoreModule } from '../leave/leave.core.module';
+import { PayrollInputsCoreModule } from '../payroll-inputs/payroll-inputs.core.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { LeaveCoreModule } from '../leave/leave.core.module';
     ExpensesCoreModule,
     PerformanceCoreModule,
     LeaveCoreModule,
+    PayrollInputsCoreModule,
   ],
 })
 export class PeopleJobsWorkerModule {}

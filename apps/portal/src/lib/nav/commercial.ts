@@ -8,7 +8,7 @@ export const COMMERCIAL_PORTAL_LINKS: readonly PortalNavLink[] = [
     href: '/contracts',
     owns: ['/contracts'],
     order: 60,
-    ready: false,
+    ready: true,
     permission: 'portal.contract.read',
   },
 ];

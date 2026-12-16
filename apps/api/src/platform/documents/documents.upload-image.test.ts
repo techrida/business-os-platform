@@ -304,3 +304,35 @@ describe('DocumentsService.createAndReceiveUpload', () => {
     expect(remove).toHaveBeenCalledWith(p.inserted[0]?.id, { who: { scope, actor: user } });
   });
 });
+
+describe('upload deadline', () => {
+  it('answers the 10-minute message when the upload deadline aborts the write', async () => {
+    const p = pipeline();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort());
+    p.storage.writeStaging.mockRejectedValueOnce(new Error('aborted'));
+
+    try {
+      const request = p.svc.createAndReceiveUpload(owner, file, { scope, actor: user });
+      await expect(request).rejects.toBeInstanceOf(BadRequestException);
+      await expect(request).rejects.toHaveProperty(
+        'message',
+        'The upload did not finish within 10 minutes, the longest one upload may take. Retry this upload.',
+      );
+      expect(timeout).toHaveBeenCalledWith(600_000);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it('answers the interrupted message when the stream breaks before the deadline', async () => {
+    const p = pipeline();
+    p.storage.writeStaging.mockRejectedValueOnce(new Error('socket hang up'));
+
+    const request = p.svc.createAndReceiveUpload(owner, file, { scope, actor: user });
+    await expect(request).rejects.toBeInstanceOf(BadRequestException);
+    await expect(request).rejects.toHaveProperty(
+      'message',
+      'The upload was interrupted. Retry this upload.',
+    );
+  });
+});

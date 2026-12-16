@@ -16,6 +16,7 @@ const READY_TABS = [
   'people.my-record.work',
   'people.my-record.details',
   'people.my-record.documents',
+  'people.payroll.inputs',
 ];
 // People settings sections their unit has turned on; each later unit appends its id.
 const READY_SETTINGS = [
