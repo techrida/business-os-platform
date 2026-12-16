@@ -33,6 +33,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { can } from '../../../platform/authz/can';
 import { CAN_KEY } from '../../../platform/authz/decorators';
+import { ErrorBodyFilter } from '../../../platform/tenancy/error-body.filter';
 import {
   bindIdentity,
   bindPrincipal,
@@ -209,8 +210,11 @@ describe('salary batch', () => {
     const sortedPayouts = [...created.payouts].sort((a, b) =>
       (a.employeeId ?? '').localeCompare(b.employeeId ?? ''),
     );
-    expect(sortedPayouts.map((p) => p.payeeBankLast4)).toEqual(['1111', '2222']);
-    expect(sortedPayouts.map((p) => p.amount)).toEqual(['45000.00', '30000.00']);
+    const byEmployee = new Map(sortedPayouts.map((p) => [p.employeeId, p]));
+    expect(byEmployee.get(f.employees.E1)?.payeeBankLast4).toBe('1111');
+    expect(byEmployee.get(f.employees.E1)?.amount).toBe('45000.00');
+    expect(byEmployee.get(f.employees.E2)?.payeeBankLast4).toBe('2222');
+    expect(byEmployee.get(f.employees.E2)?.amount).toBe('30000.00');
     for (const payout of sortedPayouts) {
       expect(payout).toMatchObject({
         payeeKind: 'employee',
@@ -283,8 +287,7 @@ describe('salary batch', () => {
       tx.select().from(payoutBatches).where(eq(payoutBatches.id, mainBatch.id)),
     );
     expect(batch).toHaveLength(1);
-    const batchVersion = (await f.batches.get(mainBatch.id)).version;
-    expect(batchVersion).toBe(1);
+    expect(batch[0]!.version).toBe(1);
     const exported = await f.asUser('founder1', () =>
       f.batches.export(mainBatch.id, { expectedVersion: 1 }, randomUUID()),
     );
@@ -795,7 +798,7 @@ describe('recoveries', () => {
       financeReference: `Payroll ${run.periodName}`,
     });
     const outstanding = await f.read((tx) =>
-      outstandingByAdvance(tx, f.scope, { advanceIds: [run.advance!.id], asOf: f.today }),
+      outstandingByAdvance(tx, f.scope, { advanceIds: [run.advance!.id] }),
     );
     expect(outstanding.get(run.advance!.id)).toBe('0.00');
   });
@@ -1038,6 +1041,7 @@ describe('reports', () => {
       }
     }
     app.useGlobalGuards(new TestGuard());
+    app.useGlobalFilters(new ErrorBodyFilter());
     await app.init();
     try {
       httpUser = f.users.accountant1;

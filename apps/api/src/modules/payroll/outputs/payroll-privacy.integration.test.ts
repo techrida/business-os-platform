@@ -439,7 +439,9 @@ describe('salary privacy for finance users', () => {
     expect(salaryEventIds.every((id) => visibleFounder.some((event) => event.entityId === id))).toBe(true);
 
     for (const eventId of salaryEventIds) {
-      const found = await f.audit.getEvent(f.scope, eventId);
+      const auditEvent = raw.find((event) => event.entityId === eventId);
+      expect(auditEvent).toBeDefined();
+      const found = await f.audit.getEvent(f.scope, auditEvent!.id);
       expect(visibleOf(found, accountant)).toEqual([]);
       expect(visibleOf(found, founder)).not.toEqual([]);
       const history = await f.audit.list(f.scope, {
@@ -451,7 +453,9 @@ describe('salary privacy for finance users', () => {
       expect(visibleAuditEvents(accountant, history)).toEqual([]);
       expect(visibleAuditEvents(founder, history).length).toBeGreaterThan(0);
     }
-    const controlFound = await f.audit.getEvent(f.scope, controlEventId);
+    const controlAuditEvent = raw.find((event) => event.entityId === controlEventId);
+    expect(controlAuditEvent).toBeDefined();
+    const controlFound = await f.audit.getEvent(f.scope, controlAuditEvent!.id);
     expect(visibleOf(controlFound, accountant)).not.toEqual([]);
     const controlHistory = await f.audit.list(f.scope, {
       entityType: 'posting_events',

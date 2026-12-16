@@ -686,16 +686,15 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
   const periodDefs = [
     { name: 'Month 0', start: '2026-11-17', end: '2026-12-16', bsMonth: 7 },
     { name: 'Month 1', start: '2026-12-17', end: '2027-01-15', bsMonth: 8 },
-    { name: 'Month 2', start: '2027-01-16', end: '2027-02-15', bsMonth: 9 },
-    { name: 'Month 3', start: '2027-02-16', end: '2027-03-15', bsMonth: 10 },
-    { name: 'Month 4', start: '2027-03-16', end: '2027-04-15', bsMonth: 11 },
-    { name: 'Month 5', start: '2027-04-16', end: '2027-05-15', bsMonth: 12 },
-    { name: 'Month 6', start: '2027-05-16', end: '2027-06-15', bsMonth: 1 },
-    { name: 'Month 7', start: '2027-06-16', end: '2027-07-15', bsMonth: 2 },
-    { name: 'Month 8', start: '2027-07-16', end: '2027-08-15', bsMonth: 3 },
-    { name: 'Month 9', start: '2027-08-16', end: '2027-09-15', bsMonth: 4 },
-    { name: 'Month 10', start: '2027-09-16', end: '2027-10-15', bsMonth: 5 },
-    { name: 'Month 11', start: '2027-10-16', end: '2027-11-15', bsMonth: 6 },
+    { name: 'Month 2', start: '2027-01-16', end: '2027-01-20', bsMonth: 9 },
+    { name: 'Month 3', start: '2027-01-21', end: '2027-02-20', bsMonth: 10 },
+    { name: 'Month 4', start: '2027-02-21', end: '2027-03-20', bsMonth: 11 },
+    { name: 'Month 5', start: '2027-03-21', end: '2027-04-20', bsMonth: 12 },
+    { name: 'Month 6', start: '2027-04-21', end: '2027-05-20', bsMonth: 1 },
+    { name: 'Month 7', start: '2027-05-21', end: '2027-06-20', bsMonth: 2 },
+    { name: 'Month 8', start: '2027-06-21', end: '2027-07-20', bsMonth: 3 },
+    { name: 'Month 9', start: '2027-07-21', end: '2027-08-20', bsMonth: 4 },
+    { name: 'Month 10', start: '2027-08-21', end: '2027-09-20', bsMonth: 5 },
   ];
   const fiscalPeriodsCreated = await read(async (tx) => {
     const [fy] = await tx
