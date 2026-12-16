@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { HttpException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -263,5 +264,63 @@ describe('stock counts integration', () => {
     const counterCab = counterView.lines.find((line) => line.itemCode.startsWith('CAB'))!;
     expect(counterCab).not.toHaveProperty('varianceValueNpr');
     expect(counterView.variance).not.toHaveProperty('valueNpr');
+  });
+
+  it('A6 submit lists missing and unexpected serial units', async () => {
+    const draft = await f.service.create(f.createBody(), randomUUID());
+    const started = await f.service.start(
+      draft.id,
+      { expectedVersion: draft.version },
+      randomUUID(),
+    );
+    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+
+    f.as('counter');
+    await f.service.putLines(
+      started.id,
+      {
+        lines: [
+          { lineId: cab.id, countedQuantity: '10' },
+          { lineId: phn.id, countedQuantity: '3', serialNos: ['p-1', 'P-2', 'Z-7'] },
+        ],
+      },
+      randomUUID(),
+    );
+    const submitted = await f.service.submit(
+      started.id,
+      { expectedVersion: started.version },
+      randomUUID(),
+    );
+    const phnResult = submitted.lines.find((line) => line.id === phn.id)!;
+    expect(phnResult).toMatchObject({
+      missingSerialNos: ['P-3'],
+      unexpectedSerialNos: ['Z-7'],
+      varianceQuantity: '0.0000',
+    });
+
+    const serialRows = await f.run(
+      async (tx) =>
+        tx.execute<{ serial_no: string; match_status: string; serial_id: string | null }>(sql`
+          SELECT serial_no, match_status, serial_id
+          FROM app.stock_count_serials
+          WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+            AND stock_count_line_id = ${phn.id}
+          ORDER BY lower(serial_no)
+        `),
+      f.scopeA,
+    );
+    expect(
+      serialRows.rows.map(({ serial_no, match_status, serial_id }) => [
+        serial_no,
+        match_status,
+        serial_id === null ? null : 'present',
+      ]),
+    ).toEqual([
+      ['p-1', 'matched', 'present'],
+      ['P-2', 'matched', 'present'],
+      ['P-3', 'missing', 'present'],
+      ['Z-7', 'unexpected', null],
+    ]);
   });
 });
