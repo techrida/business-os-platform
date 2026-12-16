@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { Dec } from '@bos/money-rules';
 
-import { lineVariance } from './stock-match.rules';
+import { billComponentAmounts } from '../../../gl/loaders/bill-npr';
+import {
+  fillLots,
+  lineVariance,
+  varianceComponents,
+  type ReceiptLot,
+} from './stock-match.rules';
 
 const d = (v: string | number) => new Dec(v);
 const money = (v: Dec) => v.toFixed(2);
@@ -88,5 +94,70 @@ describe('stock match rules', () => {
     expect(money(capped.varianceNpr)).toBe('-500.00');
     expect(money(capped.toStockNpr)).toBe('-200.00');
     expect(money(capped.toPpvNpr)).toBe('-300.00');
+  });
+
+  it('R5 an FX-only difference is a variance like a price difference', () => {
+    const [amount] = billComponentAmounts({
+      currency: 'USD',
+      fxRate: '134.000000',
+      payableTotalNpr: '134000.00',
+      tdsTotal: '0.00',
+      lines: [
+        {
+          lineId: 'line-1',
+          accountId: null,
+          projectId: null,
+          costCenterId: null,
+          taxCodeId: 'tax-1',
+          withholdingCodeId: null,
+          net: '1000.00',
+          vat: '0.00',
+          creditable: true,
+          tds: '0.00',
+        },
+      ],
+    });
+    expect(money(amount!.expenseNpr)).toBe('134000.00');
+    const lot: ReceiptLot = {
+      receiptLineId: '00000000-0000-4000-8000-000000000011',
+      receiptId: '00000000-0000-4000-8000-000000000012',
+      receivedOn: '2026-11-02',
+      netQuantity: '10',
+      netValueNpr: '133000.00',
+    };
+    const filled = fillLots([lot], d(0), d(10));
+    const cleared = filled.parts.reduce((sum, p) => sum.plus(p.valueNpr), d(0));
+    expect(money(cleared)).toBe('133000.00');
+    const v = lineVariance({
+      expenseNpr: amount!.expenseNpr,
+      grniClearedNpr: cleared,
+      billedQuantity: d(10),
+      coveredQuantity: d(10),
+      poolValueNpr: d('133000.00'),
+    });
+    expect(money(v.varianceNpr)).toBe('1000.00');
+    expect(money(v.toStockNpr)).toBe('1000.00');
+    expect(money(v.toPpvNpr)).toBe('0.00');
+    const categoryId = '00000000-0000-4000-8000-000000000351';
+    const components = varianceComponents(
+      [
+        {
+          categoryId,
+          projectId: null,
+          toStockNpr: v.toStockNpr,
+          toPpvNpr: v.toPpvNpr,
+        },
+      ],
+      'USD',
+      '134.000000',
+    );
+    expect(components).toEqual([
+      {
+        key: 'stock_up',
+        amount: '7.46',
+        amountNpr: '1000.00',
+        link: { ownerType: 'catalog_category', ownerId: categoryId },
+      },
+    ]);
   });
 });
