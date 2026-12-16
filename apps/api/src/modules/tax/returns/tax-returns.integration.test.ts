@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
-import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
+import { systemActor, withTx, type Actor } from '../../../platform/db/tx';
 import { createLoaderHarness, type LoaderHarness, type World } from '../../gl/loaders/test/harness';
 import { CloseCheckRegistry } from '../../gl/periods/close-check.registry';
 import { InvoiceVatRegisterService } from '../../invoices/invoice-vat-register.service';
@@ -112,7 +112,7 @@ function returnsAs(w: World, userId: string, perms: readonly Perm[] = FINANCE, c
   return new TaxReturnsService(
     h.db,
     new AuditService(h.db),
-    caller as never,
+    caller,
     new TaxReturnReader(),
     h.ledger,
     h.poster,
@@ -334,7 +334,7 @@ async function fileReturn(
 }
 
 beforeAll(async () => {
-  h = await createLoaderHarness(drizzle as never);
+  h = await createLoaderHarness(drizzle);
 });
 
 afterAll(async () => {
@@ -420,14 +420,14 @@ describe('figures equal the registers', () => {
     const id = await openReturn(tw, M_BS);
     const dto = await prepareReturn(tw, id);
     const caller = callerFor(tw.w, tw.accountant1, ACCOUNTANT);
-    const sales = new InvoiceVatRegisterService(h.db, caller as never);
+    const sales = new InvoiceVatRegisterService(h.db, caller);
     const salesRegister = await sales.register(period.startDate, period.endDate);
     const bills = new VendorBillsService(
       h.db,
       {} as never,
       {} as never,
       {} as never,
-      caller as never,
+      caller,
       () => NOW,
     );
     const purchaseRegister = await bills.vatRegister(period.startDate, period.endDate);
@@ -467,7 +467,7 @@ describe('figures equal the registers', () => {
     });
     await h.postAll(tw.w);
     const id = await openReturn(tw, M_BS);
-    const dto = await prepareReturn(tw, id);
+    await prepareReturn(tw, id);
     const fetched = await returnsAs(tw.w, tw.accountant1, ACCOUNTANT).get(id, {});
     expect(fetched.tieOut?.ledgerOutputVatNpr).toBe(fetched.figures.outputVatNpr);
     expect(fetched.tieOut?.ledgerInputVatNpr).toBe(fetched.figures.inputVatNpr);
@@ -696,7 +696,6 @@ describe('file and amend', () => {
 
   it('S10 the credit carried forward of a filed month is brought into the next', async () => {
     const tw = await openWorld();
-    const period = periodIn(tw, M_BS);
     await h.approveBill(tw.w, {
       invoiceDate: periodIn(tw, PREV_BS).startDate,
       lines: [{ net: '400.00', vat: '40.00', creditable: true }],

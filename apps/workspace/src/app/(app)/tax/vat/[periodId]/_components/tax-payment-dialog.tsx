@@ -2,6 +2,7 @@
 
 import { PAYMENT_METHODS } from '@bos/contracts/constants';
 import { kathmanduDateString } from '@bos/locale';
+import Link from 'next/link';
 import { useActionState, useId, useRef, useState, type ReactNode } from 'react';
 
 import {
@@ -116,7 +117,7 @@ export function TaxPaymentDialog(props: {
                 tabIndex={-1}
                 tone="error"
                 role="alert"
-                actions={state.reload ? <a href="/tax/vat">Reload this page</a> : null}
+                actions={state.reload ? <Link href="/tax/vat">Reload this page</Link> : null}
               >
                 {state.error}
               </Alert>

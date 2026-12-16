@@ -3,7 +3,6 @@ import {
   VatReturnFiguresSchema,
   type TaxPaymentKind,
   type TaxReturnDto,
-  type TaxReturnFigures,
   type TaxReturnTieOut,
 } from '@bos/contracts';
 import {

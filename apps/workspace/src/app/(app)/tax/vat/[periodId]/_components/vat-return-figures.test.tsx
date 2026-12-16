@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { DEFAULT_NUMBER_SYSTEMS, type NumberSystems } from '@bos/locale';
+import { DEFAULT_NUMBER_SYSTEMS } from '@bos/locale';
 import type { VatReturnFigures } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ const figures: VatReturnFigures = {
   netPayableNpr: '0.00',
   carryForwardNpr: '7.00',
 };
-const ns = DEFAULT_NUMBER_SYSTEMS as NumberSystems;
+const ns = DEFAULT_NUMBER_SYSTEMS;
 
 describe('W3 shows the four figures, the carried credit and the ledger line', () => {
   it('renders the labels, the carried credit and the ledger warning', () => {

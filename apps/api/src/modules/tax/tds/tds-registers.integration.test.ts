@@ -425,7 +425,7 @@ describe('deposited', () => {
 
   async function seedPeriods() {
     if (periods.length > 0) return;
-    const yearId = await idOf(
+    const yearId = idOf(
       await exec(
         scopeA,
         sql`INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
@@ -435,7 +435,7 @@ describe('deposited', () => {
     );
     periods = [];
     for (const p of BS) {
-      const id = await idOf(
+      const id = idOf(
         await exec(
           scopeA,
           sql`INSERT INTO app.fiscal_periods (tenant_id, organization_id, fiscal_year_id, period_no, bs_year,

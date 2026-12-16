@@ -141,7 +141,7 @@ function returnsAs(c: Ctx) {
   return new TaxReturnsService(
     h.db,
     new AuditService(h.db),
-    callerFor(c.w, c.userId) as never,
+    callerFor(c.w, c.userId),
     new TaxReturnReader(),
     h.ledger,
     h.poster,
@@ -157,14 +157,7 @@ function documentsFor(c: Ctx, userId: string): DocumentsService {
       if (!can(principal, action, ref).allowed) throw new Error('forbidden');
     },
   };
-  const documents = new DocumentsService(
-    h.db,
-    {} as never,
-    {} as never,
-    {} as never,
-    authz as never,
-    audit,
-  );
+  const documents = new DocumentsService(h.db, {} as never, {} as never, {} as never, authz, audit);
   documents.registerOwner(new TaxReturnDocumentOwnerPolicy(drizzleTaxReturnHeadLoader(h.db)));
   documents.registerOwner(new TaxPaymentDocumentOwnerPolicy());
   return documents;
@@ -184,7 +177,7 @@ function payoutsAs(c: Ctx, userId: string) {
     h.db,
     new AuditService(h.db),
     authz as never,
-    caller as never,
+    caller,
     documents,
     new EventsService(),
     h.ledger,
@@ -214,7 +207,7 @@ function paymentsAs(c: Ctx, userId: string): TaxPaymentsService {
     h.db,
     new AuditService(h.db),
     authz as never,
-    caller as never,
+    caller,
     documents,
     new EventsService(),
     h.ledger,
@@ -230,7 +223,7 @@ function paymentsAs(c: Ctx, userId: string): TaxPaymentsService {
   return new TaxPaymentsService(
     h.db,
     new AuditService(h.db),
-    caller as never,
+    caller,
     documents,
     {
       notifyUser: vi.fn(() => Promise.resolve(undefined)),
@@ -305,7 +298,7 @@ async function setFiling(c: Ctx): Promise<void> {
 }
 
 beforeAll(async () => {
-  h = await createLoaderHarness(drizzle as never);
+  h = await createLoaderHarness(drizzle);
 });
 
 afterAll(async () => {

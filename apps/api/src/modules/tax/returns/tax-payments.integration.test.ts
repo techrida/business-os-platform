@@ -124,7 +124,7 @@ function documentsFor(w: World, userId: string, perms: readonly Perm[]): Documen
     {} as never,
     {} as never,
     {} as never,
-    authzFor(w, userId, perms) as never,
+    authzFor(w, userId, perms),
     audit,
   );
   documents.registerOwner(new TaxReturnDocumentOwnerPolicy(drizzleTaxReturnHeadLoader(h.db)));
@@ -141,7 +141,7 @@ function payoutsAs(w: World, userId: string, perms: readonly Perm[] = FINANCE): 
     h.db,
     audit,
     authzFor(w, userId, perms) as never,
-    caller as never,
+    caller,
     documents,
     new EventsService(),
     h.ledger,
@@ -167,7 +167,7 @@ function paymentsAs(
     h.db,
     audit,
     authzFor(w, userId, perms) as never,
-    caller as never,
+    caller,
     documents,
     new EventsService(),
     h.ledger,
@@ -180,7 +180,7 @@ function paymentsAs(
   return new TaxPaymentsService(
     h.db,
     audit,
-    caller as never,
+    caller,
     documents,
     quietNotify() as never,
     payouts,
@@ -193,7 +193,7 @@ function returnsAs(w: World, userId: string, perms: readonly Perm[]) {
   return new TaxReturnsService(
     h.db,
     new AuditService(h.db),
-    callerFor(w, userId, perms) as never,
+    callerFor(w, userId, perms),
     new TaxReturnReader(),
     h.ledger,
     h.poster,
@@ -332,7 +332,7 @@ async function setFiling(w: World, on: boolean): Promise<void> {
 }
 
 beforeAll(async () => {
-  h = await createLoaderHarness(drizzle as never);
+  h = await createLoaderHarness(drizzle);
 });
 
 afterAll(async () => {
@@ -362,8 +362,8 @@ describe('record a tax payment', () => {
     expect(first.lines[0]).toMatchObject({
       label: `VAT ${tw.period.name}`,
       sourceKind: 'tax_liability',
-      taxPaymentId: expect.any(String),
     });
+    expect(typeof first.lines[0]?.taxPaymentId).toBe('string');
     expect(await auditActions(first.id)).toEqual(
       expect.arrayContaining(['payables.payout.recorded']),
     );

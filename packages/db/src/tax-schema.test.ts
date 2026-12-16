@@ -98,19 +98,6 @@ async function insertReturn(
   return row.id;
 }
 
-async function insertPayout(scope: Scope): Promise<string> {
-  const row = await run(
-    scope,
-    `INSERT INTO app.payouts
-       (tenant_id, organization_id, payee_kind, method, from_bank_account_id, currency, amount,
-        paid_on, recorded_by)
-     VALUES ($1, $2, 'tax_authority', 'bank_transfer', $3, 'NPR', 10.00, '2026-11-20', $4)
-     RETURNING id`,
-    [scope.tenantId, scope.organizationId, scope.bankAccountId, scope.userId],
-  );
-  return row.id;
-}
-
 beforeAll(async () => {
   testDb = await createTestDatabase();
   const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });

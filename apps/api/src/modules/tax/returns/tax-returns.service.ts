@@ -507,7 +507,7 @@ export class TaxReturnsService {
         },
         async () => ({ status, response: await work(tx, scope, actor) }),
       );
-      return done.response as T;
+      return done.response;
     });
   }
 

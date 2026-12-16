@@ -85,8 +85,8 @@ export class TaxAuthorityPayeeHandler implements PayoutPayeeHandler {
     @Optional() @Inject(TAX_PAYMENTS_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {
     this.describer = {
-      payeeNames: async (_tx, _scope, list) =>
-        new Map(list.map((payout) => [payout.id, TAX_PAYEE_NAME])),
+      payeeNames: (_tx, _scope, list) =>
+        Promise.resolve(new Map(list.map((payout) => [payout.id, TAX_PAYEE_NAME]))),
       lineLabels: async (tx, scope, lines) => {
         const ids = lines
           .map((line) => line.taxPaymentId)

@@ -14,11 +14,13 @@ const scope: TxScope = {
 };
 
 function loaderWith(statuses: Record<string, TaxReturnStatus | undefined>): TaxReturnHeadLoader {
-  return async (_scope, id) => {
+  return (_scope, id) => {
     const status = statuses[id];
-    return status === undefined
-      ? undefined
-      : { status, tenantId: scope.tenantId, organizationId: scope.organizationId };
+    return Promise.resolve(
+      status === undefined
+        ? undefined
+        : { status, tenantId: scope.tenantId, organizationId: scope.organizationId },
+    );
   };
 }
 

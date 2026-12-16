@@ -46,9 +46,13 @@ export class TaxPaymentDocumentOwnerPolicy implements DocumentOwnerPolicy {
   readonly uploadPermission: Permission = 'tax.return.file';
   readonly readPermission: Permission = 'tax.register.read';
 
-  async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
-    if (ownerId !== scope.organizationId) return null;
-    return { tenantId: scope.tenantId, organizationId: scope.organizationId, sodUserIds: [] };
+  resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
+    if (ownerId !== scope.organizationId) return Promise.resolve(null);
+    return Promise.resolve({
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      sodUserIds: [],
+    });
   }
 
   allowsSystemActor(): Promise<boolean> {
