@@ -1,11 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { AccessScope, Permission, RoleKey } from '@bos/contracts';
-import {
-  createParty,
-  createStaffUser,
-  createTenantWithEntity,
-} from '@bos/db';
+import { createParty, createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -79,24 +75,30 @@ export async function createInventoryReportFixture(): Promise<InventoryReportFix
   });
   const scopeB = { tenantId: tenant.tenantId, organizationId: entityBId };
   const users = {
-    warehouse: (await createStaffUser(ownerPool, {
-      tenantId: tenant.tenantId,
-      organizationId: tenant.organizationId,
-      idpOrgId: tenant.idpOrgId,
-      roleKeys: ['warehouse'],
-    })).userId,
-    finance: (await createStaffUser(ownerPool, {
-      tenantId: tenant.tenantId,
-      organizationId: tenant.organizationId,
-      idpOrgId: tenant.idpOrgId,
-      roleKeys: ['finance'],
-    })).userId,
-    sales: (await createStaffUser(ownerPool, {
-      tenantId: tenant.tenantId,
-      organizationId: tenant.organizationId,
-      idpOrgId: tenant.idpOrgId,
-      roleKeys: ['sales'],
-    })).userId,
+    warehouse: (
+      await createStaffUser(ownerPool, {
+        tenantId: tenant.tenantId,
+        organizationId: tenant.organizationId,
+        idpOrgId: tenant.idpOrgId,
+        roleKeys: ['warehouse'],
+      })
+    ).userId,
+    finance: (
+      await createStaffUser(ownerPool, {
+        tenantId: tenant.tenantId,
+        organizationId: tenant.organizationId,
+        idpOrgId: tenant.idpOrgId,
+        roleKeys: ['finance'],
+      })
+    ).userId,
+    sales: (
+      await createStaffUser(ownerPool, {
+        tenantId: tenant.tenantId,
+        organizationId: tenant.organizationId,
+        idpOrgId: tenant.idpOrgId,
+        roleKeys: ['sales'],
+      })
+    ).userId,
   };
 
   let activeUser: UserKey = 'finance';
@@ -186,7 +188,9 @@ export async function createInventoryReportFixture(): Promise<InventoryReportFix
   await withTx(db, scopeA, system, async (tx) => {
     await tx.execute(sql`INSERT INTO app.sales_units (id, tenant_id, code)
       VALUES (${randomUUID()}, ${scopeA.tenantId}, 'pcs')`);
-    const unitResult = await tx.execute<{ id: string }>(sql`SELECT id FROM app.sales_units WHERE tenant_id = ${scopeA.tenantId} AND code = 'pcs'`);
+    const unitResult = await tx.execute<{ id: string }>(
+      sql`SELECT id FROM app.sales_units WHERE tenant_id = ${scopeA.tenantId} AND code = 'pcs'`,
+    );
     const unitId = unitResult.rows[0]?.id;
     if (!unitId) throw new Error('fixture: sales unit was not created');
     const hw = randomUUID();
@@ -228,7 +232,9 @@ export async function createInventoryReportFixture(): Promise<InventoryReportFix
       VALUES (${purchaseOrderId}, ${scopeA.tenantId}, ${scopeA.organizationId}, 'PO-REPORT-1', 1, '2083/84', ${purchaseRequestId}, ${ids.vendor}, 'NPR', 'draft', 30, 2000, 1, 2000, 'base', 0, ${users.finance})`);
     await tx.execute(sql`INSERT INTO app.purchase_request_lines (tenant_id, organization_id, purchase_request_id, line_no, description, uom, quantity, estimated_unit_price, estimated_amount)
       VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${purchaseRequestId}, 1, 'Report fixture cable', 'pcs', 20, 100, 2000)`);
-    const prLine = await tx.execute<{ id: string }>(sql`SELECT id FROM app.purchase_request_lines WHERE tenant_id = ${scopeA.tenantId} AND purchase_request_id = ${purchaseRequestId} AND line_no = 1`);
+    const prLine = await tx.execute<{ id: string }>(
+      sql`SELECT id FROM app.purchase_request_lines WHERE tenant_id = ${scopeA.tenantId} AND purchase_request_id = ${purchaseRequestId} AND line_no = 1`,
+    );
     await tx.execute(sql`INSERT INTO app.purchase_order_lines (id, tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, pr_line_id, kind, description, uom, ordered_quantity, unit_price, tax_code_id, gross, tax_amount, line_total)
       VALUES (${purchaseOrderLineId}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${purchaseOrderId}, ${purchaseRequestId}, 1, ${prLine.rows[0]?.id ?? null}, 'goods', 'Report fixture cable', 'pcs', 20, 100, ${ids.taxCode}, 2000, 0, 2000)`);
     await tx.execute(sql`INSERT INTO app.receipts (id, tenant_id, organization_id, number, number_seq, fiscal_year, purchase_order_id, kind, received_at, status, created_by)
@@ -238,132 +244,228 @@ export async function createInventoryReportFixture(): Promise<InventoryReportFix
   });
 
   const ledger = new StockLedgerService(new SerialRegisterService());
-  const postIn = (date: string, itemId: string, warehouseId: string, locationId: string, quantity: string, valueNpr: string, extra?: Record<string, unknown>) =>
-    withTx(db, scopeA, { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' }, (tx) =>
-      ledger.postIn(tx, scopeA, { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' }, {
-        sourceType: 'receipt', sourceId: randomUUID(), occurredOn: date,
-      }, [{
-        sourceLineId: randomUUID(),
-        movementType: 'receipt',
-        itemId,
-        place: { warehouseId, locationId, batchId: null },
-        quantity,
-        valueNpr,
-        ...extra,
-      }]),
+  const postIn = (
+    date: string,
+    itemId: string,
+    warehouseId: string,
+    locationId: string,
+    quantity: string,
+    valueNpr: string,
+    extra?: Record<string, unknown>,
+  ) =>
+    withTx(
+      db,
+      scopeA,
+      { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' },
+      (tx) =>
+        ledger.postIn(
+          tx,
+          scopeA,
+          { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' },
+          {
+            sourceType: 'receipt',
+            sourceId: randomUUID(),
+            occurredOn: date,
+          },
+          [
+            {
+              sourceLineId: randomUUID(),
+              movementType: 'receipt',
+              itemId,
+              place: { warehouseId, locationId, batchId: null },
+              quantity,
+              valueNpr,
+              ...extra,
+            },
+          ],
+        ),
     );
   await postIn('2026-11-01', ids.cab, ids.w1, ids.main, '10', '1000.00');
   await postIn('2026-11-01', ids.phn, ids.w1, ids.main, '2', '1000.00', {
-    newSerials: [{ serialNo: 'P-1', costNpr: '500.00' }, { serialNo: 'P-2', costNpr: '500.00' }],
+    newSerials: [
+      { serialNo: 'P-1', costNpr: '500.00' },
+      { serialNo: 'P-2', costNpr: '500.00' },
+    ],
   });
-  await withTx(db, scopeA, { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' }, async (tx) => {
-    const batchId = await ledger.ensureBatch(tx, scopeA, ids.ink, { batchNo: 'B-1', expiryOn: '2027-01-31', manufacturedOn: null, vendorId: null });
-    await ledger.postIn(tx, scopeA, { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' }, {
-      sourceType: 'receipt', sourceId: randomUUID(), occurredOn: '2026-11-01',
-    }, [{ sourceLineId: randomUUID(), movementType: 'receipt', itemId: ids.ink, place: { warehouseId: ids.w1, locationId: ids.main, batchId }, quantity: '4', valueNpr: '1600.00' }]);
-  });
+  await withTx(
+    db,
+    scopeA,
+    { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' },
+    async (tx) => {
+      const batchId = await ledger.ensureBatch(tx, scopeA, ids.ink, {
+        batchNo: 'B-1',
+        expiryOn: '2027-01-31',
+        manufacturedOn: null,
+        vendorId: null,
+      });
+      await ledger.postIn(
+        tx,
+        scopeA,
+        { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' },
+        {
+          sourceType: 'receipt',
+          sourceId: randomUUID(),
+          occurredOn: '2026-11-01',
+        },
+        [
+          {
+            sourceLineId: randomUUID(),
+            movementType: 'receipt',
+            itemId: ids.ink,
+            place: { warehouseId: ids.w1, locationId: ids.main, batchId },
+            quantity: '4',
+            valueNpr: '400.00',
+          },
+        ],
+      );
+    },
+  );
   await postIn('2026-11-10', ids.cab, ids.w2, ids.main2, '5', '650.00');
 
   let dispatchedSalesOrderId = '';
   let reservedSalesOrderId = '';
-  await withTx(db, scopeA, { kind: 'user', id: users.sales, correlationId: 'inventory-report-seed' }, async (tx) => {
-    const opportunity = await tx.execute<{ id: string }>(sql`SELECT id FROM app.opportunities WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND number = 'IR-OPP-1'`);
-    const opportunityId = opportunity.rows[0]?.id;
-    if (!opportunityId) throw new Error('fixture: opportunity was not created');
-    const { insertConfirmedSalesOrder, insertDeliveryOrderLine } = await import('../../deliveries/testing/delivery-order-fixture');
-    const dispatchedSalesOrder = await insertConfirmedSalesOrder(tx, scopeA, {
-      customerPartyId: ids.customer,
-      opportunityId,
-      taxCodeId: ids.taxCode,
-    }, [
-      { quantity: '3', supplyKind: 'goods', catalogItemId: ids.cab },
-      { quantity: '1', supplyKind: 'goods', catalogItemId: ids.phn },
-    ]);
-    dispatchedSalesOrderId = dispatchedSalesOrder.salesOrderId;
-    cabPhnLineIds = dispatchedSalesOrder.lineIds;
-    const dispatch = await insertDeliveryOrderLine(tx, scopeA, {
-      salesOrderId: dispatchedSalesOrderId,
-      itemId: ids.cab,
-      warehouseId: ids.w1,
-      createdBy: users.warehouse,
-      quantity: '3',
-    });
-    ids.dispatchedOrder = dispatch.deliveryOrderId;
-    ids.dispatchedCabLine = dispatch.deliveryOrderLineId;
-    const phnLine = await tx.execute<{ id: string }>(sql`INSERT INTO app.delivery_order_lines (tenant_id, organization_id, delivery_order_id, sales_order_id, line_no, sales_order_line_id, item_id, quantity)
-      VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${dispatch.deliveryOrderId}, ${dispatchedSalesOrderId}, 2, ${cabPhnLineIds[1]}, ${ids.phn}, 1) RETURNING id`);
-    dispatchedPhnLineId = phnLine.rows[0]?.id ?? '';
-
-    const reservedSalesOrder = await insertConfirmedSalesOrder(tx, scopeA, {
-      customerPartyId: ids.customer,
-      opportunityId,
-      taxCodeId: ids.taxCode,
-    }, [{ quantity: '3', supplyKind: 'goods', catalogItemId: ids.cab }]);
-    reservedSalesOrderId = reservedSalesOrder.salesOrderId;
-    const reserved = await insertDeliveryOrderLine(tx, scopeA, {
-      salesOrderId: reservedSalesOrderId,
-      itemId: ids.cab,
-      warehouseId: ids.w1,
-      createdBy: users.warehouse,
-      quantity: '1',
-    });
-    reservedOrderId = reserved.deliveryOrderId;
-    void reserved.deliveryOrderLineId;
-  });
-
-  await withTx(db, scopeA, { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' }, async (tx) => {
-    const p1 = await tx.execute<{ id: string }>(sql`SELECT id FROM app.stock_serials
-      WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND serial_no = 'P-1'`);
-    await ledger.reserve(tx, scopeA, { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' },
-      { sourceType: 'delivery_order', sourceId: ids.dispatchedOrder }, [{
-        sourceLineId: dispatchedPhnLineId,
-        itemId: ids.phn,
-        place: { warehouseId: ids.w1, locationId: ids.main, batchId: null },
-        quantity: '1',
-        serialIds: [p1.rows[0]?.id ?? ''],
-      }]);
-    await ledger.postOut(tx, scopeA, { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' }, {
-      sourceType: 'delivery_order', sourceId: ids.dispatchedOrder, occurredOn: '2026-11-15',
-    }, [
-      {
-        sourceLineId: ids.dispatchedCabLine,
-        itemId: ids.cab,
-        movementType: 'delivery',
-        place: { warehouseId: ids.w1, locationId: ids.main, batchId: null },
-        quantity: '3',
-      },
-      {
-        sourceLineId: dispatchedPhnLineId,
-        itemId: ids.phn,
-        movementType: 'delivery',
-        place: { warehouseId: ids.w1, locationId: ids.main, batchId: null },
-        quantity: '1',
-        fromReservation: true,
-        serialIds: [await (async () => {
-          const found = await tx.execute<{ id: string }>(sql`SELECT id FROM app.stock_serials WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND serial_no = 'P-1'`);
-          return found.rows[0]?.id ?? '';
-        })()],
-        delivery: {
+  await withTx(
+    db,
+    scopeA,
+    { kind: 'user', id: users.sales, correlationId: 'inventory-report-seed' },
+    async (tx) => {
+      const opportunity = await tx.execute<{ id: string }>(
+        sql`SELECT id FROM app.opportunities WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND number = 'IR-OPP-1'`,
+      );
+      const opportunityId = opportunity.rows[0]?.id;
+      if (!opportunityId) throw new Error('fixture: opportunity was not created');
+      const { insertConfirmedSalesOrder, insertDeliveryOrderLine } =
+        await import('../../deliveries/testing/delivery-order-fixture');
+      const dispatchedSalesOrder = await insertConfirmedSalesOrder(
+        tx,
+        scopeA,
+        {
           customerPartyId: ids.customer,
-          salesOrderId: dispatchedSalesOrderId,
-          projectId: null,
-          deliveryOrderLineId: dispatchedPhnLineId,
-          customerWarrantyUntil: '2026-12-31',
+          opportunityId,
+          taxCodeId: ids.taxCode,
         },
-      },
-    ]);
-    await tx.execute(sql`UPDATE app.delivery_order_lines SET location_id = ${ids.main}, cost_npr = 330
+        [
+          { quantity: '3', supplyKind: 'goods', catalogItemId: ids.cab },
+          { quantity: '1', supplyKind: 'goods', catalogItemId: ids.phn },
+        ],
+      );
+      dispatchedSalesOrderId = dispatchedSalesOrder.salesOrderId;
+      cabPhnLineIds = dispatchedSalesOrder.lineIds;
+      const dispatch = await insertDeliveryOrderLine(tx, scopeA, {
+        salesOrderId: dispatchedSalesOrderId,
+        itemId: ids.cab,
+        warehouseId: ids.w1,
+        createdBy: users.warehouse,
+        quantity: '3',
+      });
+      ids.dispatchedOrder = dispatch.deliveryOrderId;
+      ids.dispatchedCabLine = dispatch.deliveryOrderLineId;
+      const phnLine = await tx.execute<{
+        id: string;
+      }>(sql`INSERT INTO app.delivery_order_lines (tenant_id, organization_id, delivery_order_id, sales_order_id, line_no, sales_order_line_id, item_id, quantity)
+      VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${dispatch.deliveryOrderId}, ${dispatchedSalesOrderId}, 2, ${cabPhnLineIds[1]}, ${ids.phn}, 1) RETURNING id`);
+      dispatchedPhnLineId = phnLine.rows[0]?.id ?? '';
+
+      const reservedSalesOrder = await insertConfirmedSalesOrder(
+        tx,
+        scopeA,
+        {
+          customerPartyId: ids.customer,
+          opportunityId,
+          taxCodeId: ids.taxCode,
+        },
+        [{ quantity: '3', supplyKind: 'goods', catalogItemId: ids.cab }],
+      );
+      reservedSalesOrderId = reservedSalesOrder.salesOrderId;
+      const reserved = await insertDeliveryOrderLine(tx, scopeA, {
+        salesOrderId: reservedSalesOrderId,
+        itemId: ids.cab,
+        warehouseId: ids.w1,
+        createdBy: users.warehouse,
+        quantity: '1',
+      });
+      reservedOrderId = reserved.deliveryOrderId;
+      void reserved.deliveryOrderLineId;
+    },
+  );
+
+  await withTx(
+    db,
+    scopeA,
+    { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' },
+    async (tx) => {
+      const p1 = await tx.execute<{ id: string }>(sql`SELECT id FROM app.stock_serials
+      WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND serial_no = 'P-1'`);
+      await ledger.reserve(
+        tx,
+        scopeA,
+        { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' },
+        { sourceType: 'delivery_order', sourceId: ids.dispatchedOrder },
+        [
+          {
+            sourceLineId: dispatchedPhnLineId,
+            itemId: ids.phn,
+            place: { warehouseId: ids.w1, locationId: ids.main, batchId: null },
+            quantity: '1',
+            serialIds: [p1.rows[0]?.id ?? ''],
+          },
+        ],
+      );
+      await ledger.postOut(
+        tx,
+        scopeA,
+        { kind: 'user', id: users.warehouse, correlationId: 'inventory-report-seed' },
+        {
+          sourceType: 'delivery_order',
+          sourceId: ids.dispatchedOrder,
+          occurredOn: '2026-11-15',
+        },
+        [
+          {
+            sourceLineId: ids.dispatchedCabLine,
+            itemId: ids.cab,
+            movementType: 'delivery',
+            place: { warehouseId: ids.w1, locationId: ids.main, batchId: null },
+            quantity: '3',
+          },
+          {
+            sourceLineId: dispatchedPhnLineId,
+            itemId: ids.phn,
+            movementType: 'delivery',
+            place: { warehouseId: ids.w1, locationId: ids.main, batchId: null },
+            quantity: '1',
+            fromReservation: true,
+            serialIds: [
+              await (async () => {
+                const found = await tx.execute<{ id: string }>(
+                  sql`SELECT id FROM app.stock_serials WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND serial_no = 'P-1'`,
+                );
+                return found.rows[0]?.id ?? '';
+              })(),
+            ],
+            delivery: {
+              customerPartyId: ids.customer,
+              salesOrderId: dispatchedSalesOrderId,
+              projectId: null,
+              deliveryOrderLineId: dispatchedPhnLineId,
+              customerWarrantyUntil: '2026-12-31',
+            },
+          },
+        ],
+      );
+      await tx.execute(sql`UPDATE app.delivery_order_lines SET location_id = ${ids.main}, cost_npr = 330
       WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND id = ${ids.dispatchedCabLine}`);
-    await tx.execute(sql`UPDATE app.delivery_order_lines SET location_id = ${ids.main}, cost_npr = 500
+      await tx.execute(sql`UPDATE app.delivery_order_lines SET location_id = ${ids.main}, cost_npr = NULL
       WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND id = ${dispatchedPhnLineId}`);
-    await tx.execute(sql`INSERT INTO app.delivery_order_serials (tenant_id, organization_id, delivery_order_line_id, serial_id)
+      await tx.execute(sql`INSERT INTO app.delivery_order_serials (tenant_id, organization_id, delivery_order_line_id, serial_id)
       SELECT ${scopeA.tenantId}, ${scopeA.organizationId}, ${dispatchedPhnLineId}, id
       FROM app.stock_serials WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND serial_no = 'P-1'`);
-    await tx.execute(sql`UPDATE app.delivery_orders SET status = 'dispatched', number = 'DO-REPORT-1', number_seq = 1, fiscal_year = '2083/84', dispatched_on = '2026-11-15', dispatched_at = '2026-11-15T04:00:00Z', dispatched_by = ${users.warehouse}
+      await tx.execute(sql`UPDATE app.delivery_orders SET status = 'dispatched', number = 'DO-REPORT-1', number_seq = 1, fiscal_year = '2083/84', dispatched_on = '2026-11-15', dispatched_at = '2026-11-15T04:00:00Z', dispatched_by = ${users.warehouse}
       WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND id = ${ids.dispatchedOrder}`);
-    await tx.execute(sql`UPDATE app.delivery_orders SET status = 'reserved', number = 'DO-REPORT-2', number_seq = 2, fiscal_year = '2083/84', planned_on = '2026-11-20', hold_state = 'no_advance'
+      await tx.execute(sql`UPDATE app.delivery_orders SET status = 'reserved', number = 'DO-REPORT-2', number_seq = 2, fiscal_year = '2083/84', planned_on = '2026-11-20', hold_state = 'no_advance'
       WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND id = ${reservedOrderId}`);
-  });
+    },
+  );
 
   await withTx(db, scopeA, system, async (tx) => {
     const customerReturnId = randomUUID();

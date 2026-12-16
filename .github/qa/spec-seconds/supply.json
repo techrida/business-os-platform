@@ -5,6 +5,7 @@
   "e2e/p7/supply/customer-return.spec.ts": 180,
   "e2e/p7/supply/delivery-ack.spec.ts": 120,
   "e2e/p7/supply/dispatch-hold.spec.ts": 150,
+  "e2e/p7/supply/inventory-reports.spec.ts": 120,
   "e2e/p7/supply/items-import.spec.ts": 120,
   "e2e/p7/supply/po-ack-panel.spec.ts": 45,
   "e2e/p7/supply/po-terms-amend-twice.spec.ts": 90,

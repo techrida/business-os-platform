@@ -8,6 +8,7 @@ import {
   type WarehouseView,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { LinkButton } from '@/components/ui/button';
@@ -19,7 +20,7 @@ import { listStockMovements } from '@/lib/api-stock';
 import { listWarehouses } from '@/lib/api-warehouses';
 import { requireStaffSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
-import { clearFiltersHref, readList, type RawParams } from '@/lib/list-params';
+import { clearFiltersHref, hrefWith, readList, type RawParams } from '@/lib/list-params';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
 import { ListPager } from '../../invoices/_components/list-pager';
@@ -41,8 +42,14 @@ export default async function MovementsPage({
   const session = await requireStaffSession(MOVEMENTS_PATH);
   const grants = await getGrants(session);
   const can = await getPermissionCheck(session);
-  const hub = (children: React.ReactNode) => (
-    <HubLayout entryId="supply.stock" title="Movements" activeHref={MOVEMENTS_PATH} can={can}>
+  const hub = (children: ReactNode, actions?: ReactNode) => (
+    <HubLayout
+      entryId="supply.stock"
+      title="Movements"
+      activeHref={MOVEMENTS_PATH}
+      can={can}
+      actions={actions}
+    >
       {children}
     </HubLayout>
   );
@@ -184,5 +191,17 @@ export default async function MovementsPage({
         </>
       ) : null}
     </>,
+    can('inventory.report.read') ? (
+      <LinkButton
+        href={hrefWith('/inventory/reports/movements/export', params, {
+          page: null,
+          rows: null,
+          movementType: null,
+        })}
+        variant="secondary"
+      >
+        Export CSV
+      </LinkButton>
+    ) : undefined,
   );
 }
