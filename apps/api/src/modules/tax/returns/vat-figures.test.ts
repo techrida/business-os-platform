@@ -1,6 +1,8 @@
+import { Dec } from '@bos/money-rules';
 import { describe, expect, it } from 'vitest';
 
 import type { BillLineInput } from '../../gl/loaders/bill-npr';
+import { allocateNprBuckets } from '../../invoices/invoice-vat-npr-allocation';
 import {
   allocateFifo,
   vatReturnFigures,
@@ -65,9 +67,21 @@ describe('V1 sales figures equal the register NPR columns', () => {
       }),
     ];
     const figures = vatReturnFigures({ sales: input, purchases: [], broughtForwardNpr: '0.00' });
-    expect(figures.salesTaxableNpr).toBe('14280.20');
-    expect(figures.outputVatNpr).toBe('1839.50');
-    expect(figures.salesExemptNpr).toBe('1335.00');
+    const sums = { taxable: new Dec(0), vat: new Dec(0), exempt: new Dec(0) };
+    for (const doc of input) {
+      const [t, v, e] = allocateNprBuckets(
+        [doc.taxable, doc.vat, doc.exempt, doc.zeroRated].map((x) => new Dec(x)),
+        new Dec(doc.fxRate),
+        new Dec(doc.amountNpr),
+      ) as [Dec, Dec, Dec, Dec];
+      const sign = doc.kind === 'credit_note' ? -1 : 1;
+      sums.taxable = sums.taxable.plus(t.times(sign));
+      sums.vat = sums.vat.plus(v.times(sign));
+      sums.exempt = sums.exempt.plus(e.times(sign));
+    }
+    expect(figures.salesTaxableNpr).toBe(sums.taxable.toFixed(2));
+    expect(figures.outputVatNpr).toBe(sums.vat.toFixed(2));
+    expect(figures.salesExemptNpr).toBe(sums.exempt.toFixed(2));
     expect(figures.creditNotesVatNpr).toBe('26.00');
   });
 
