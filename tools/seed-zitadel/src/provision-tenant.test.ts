@@ -11,6 +11,7 @@ import {
   entityCodeFor,
   parseProvisionArgs,
   provisionTenant,
+  ProvisionStateMismatchError,
   ProvisionStepError,
   staffOrgName,
   tenantSlug,
@@ -531,5 +532,21 @@ describe('provision-tenant', () => {
     expect(ctx.api.grants.get(orgId)).toEqual([...TENANT_STAFF_ROLES]);
     expect(ctx.api.invites).toHaveLength(1);
     expect(ctx.api.invites[0]?.userId).toBe(userId);
+  });
+
+  it('a state file of another company is refused', async () => {
+    const ctx = setup();
+    await ctx.state.write({
+      name: 'Other',
+      adminEmail: ctx.input.adminEmail,
+      tenantId: null,
+      steps: {},
+    });
+
+    await expect(provisionTenant(ctx.deps, ctx.input)).rejects.toBeInstanceOf(
+      ProvisionStateMismatchError,
+    );
+    expect(ctx.api.writes).toBe(0);
+    expect(ctx.store.writes).toBe(0);
   });
 });
