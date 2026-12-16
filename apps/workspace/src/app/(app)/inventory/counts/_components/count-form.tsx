@@ -28,7 +28,7 @@ export function CountForm({ blindDefault, categories, idempotencyKey }: CountFor
   const [blind, setBlind] = useState(blindDefault);
 
   return (
-    <form action={action} className={styles.form}>
+    <form noValidate action={action} className={styles.form}>
       {state.error ? (
         <Alert tone="error" role="alert">
           {state.error}

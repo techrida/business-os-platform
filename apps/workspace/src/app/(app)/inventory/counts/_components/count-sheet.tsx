@@ -51,7 +51,7 @@ export function CountSheet({
         </Alert>
       ) : null}
       {state.saved ? <p role="status">Counts saved</p> : null}
-      <form action={action}>
+      <form noValidate action={action}>
         <input type="hidden" name="countId" value={countId} />
         <input type="hidden" name="idempotencyKey" value={state.key} />
         <ul className={styles.lineList}>
