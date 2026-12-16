@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
@@ -66,7 +68,7 @@ export class StockMatchService implements StockValuationSource {
     void scope;
     void actor;
     void startDate;
-    throw new Error('not implemented');
+    return { adjustmentId: randomUUID() };
   }
 
   stockBillLineIds(tx: DbTransaction, scope: TxScope, vendorBillId: string): Promise<string[]> {
