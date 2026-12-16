@@ -445,4 +445,29 @@ describe('provision-tenant', () => {
     expect(ctx.store.tenants.size).toBe(1);
     expect(ctx.store.events).toHaveLength(1);
   });
+
+  it('a ZITADEL failure in the middle of a step leaves it to redo', async () => {
+    const ctx = setup();
+    ctx.api.failOnce('createProjectGrant');
+    let error: unknown;
+    try {
+      await provisionTenant(ctx.deps, ctx.input);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ProvisionStepError);
+    expect((error as ProvisionStepError).step).toBe('zitadel_org');
+
+    const second = await provisionTenant(ctx.deps, ctx.input);
+
+    expect(second.ran).toEqual([
+      'zitadel_org',
+      'roles',
+      'number_series',
+      'admin_invite',
+      'smoke',
+    ]);
+    expect(ctx.api.orgs.size).toBe(1);
+    expect(ctx.api.grants.size).toBe(1);
+  });
 });
