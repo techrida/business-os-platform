@@ -601,3 +601,173 @@ describe('structures', () => {
     expect(error.details?.componentId).toBe(componentsA.old);
   });
 });
+
+// ------------------------------------------------------------------------------------------------ change requests
+
+async function salaryCount(employeeId: string): Promise<number> {
+  const result = await withTx(db, scopeA, systemActor('test'), (tx) =>
+    tx.execute(
+      sql`SELECT count(*)::int AS n FROM app.employee_salaries WHERE employee_id = ${employeeId}`,
+    ),
+  );
+  return Number((result.rows[0] as { n: number }).n);
+}
+
+describe('change requests', () => {
+  it('I4 refuses a second change while one is waiting', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade I4 ${randomUUID().slice(0, 6)}`);
+    const first = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-11-01',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Promotion',
+    });
+    expect(first.status, JSON.stringify(first.body)).toBe(202);
+    expect(salaryOf(first.body)).toMatchObject({
+      status: 'pending_approval',
+      employeeId,
+      effectiveFrom: '2026-11-01',
+      effectiveTo: null,
+    });
+    const second = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-12-01',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Another change',
+    });
+    expect(second.status, JSON.stringify(second.body)).toBe(409);
+    expect(errorOf(second.body).code).toBe('salary_change_pending');
+  });
+
+  it('I5 refuses a day a locked run covers', async () => {
+    fakeLockedRun('2026-12-31');
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade I5 ${randomUUID().slice(0, 6)}`);
+    const res = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-12-15',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Promotion',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    const error = errorOf(res.body);
+    expect(error.code).toBe('salary_effective_in_locked_run');
+    expect(error.details?.effectiveFrom).toBe('2026-12-15');
+    expect(await salaryCount(employeeId)).toBe(0);
+  });
+
+  it.each([
+    [
+      'a component outside the structure',
+      (structureId: string) => ({
+        effectiveFrom: '2026-11-01',
+        structureId,
+        amounts: [{ componentId: componentsA.allowance, amount: AMOUNT }],
+        reason: 'Promotion',
+      }),
+    ],
+    [
+      'a retired component',
+      (structureId: string) => ({
+        effectiveFrom: '2026-11-01',
+        structureId,
+        amounts: [{ componentId: componentsA.old, amount: AMOUNT }],
+        reason: 'Promotion',
+      }),
+    ],
+    [
+      'a duplicate component',
+      (structureId: string) => ({
+        effectiveFrom: '2026-11-01',
+        structureId,
+        amounts: [
+          { componentId: componentsA.basic, amount: AMOUNT },
+          { componentId: componentsA.basic, amount: '100.00' },
+        ],
+        reason: 'Promotion',
+      }),
+    ],
+    [
+      'a negative amount',
+      (structureId: string) => ({
+        effectiveFrom: '2026-11-01',
+        structureId,
+        amounts: [{ componentId: componentsA.basic, amount: '-1.00' }],
+        reason: 'Promotion',
+      }),
+    ],
+  ])('I6 refuses amounts of %s', async (label, bodyOf) => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade I6 ${label} ${randomUUID().slice(0, 6)}`);
+    const res = await askChange(usersA.finance1, employeeId, bodyOf(structure.id));
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(errorOf(res.body).code).toBe('salary_amounts_invalid');
+    expect(await salaryCount(employeeId)).toBe(0);
+  });
+
+  it('I12 refuses a change nobody else may approve and stores nothing', async () => {
+    const tenantC = await createTenantWithEntity(appPool);
+    const scopeC: TxScope = {
+      tenantId: tenantC.tenantId,
+      organizationId: tenantC.organizationId,
+    };
+    const info = { tenantId: tenantC.tenantId, idpOrgId: tenantC.idpOrgId };
+    const founderC = await makeUser(info, scopeC, 'founder');
+    const financeC = await makeUser(info, scopeC, 'finance');
+    rolesByOrg.set(scopeC.organizationId, {
+      founder: [founderC.id],
+      finance: [financeC.id],
+    });
+    const employeeId = await newEmployee(scopeC);
+    const basicC = await newComponent(scopeC, 'BASIC');
+    await publishSalaryWorkflow(founderC);
+
+    as(founderC);
+    const created = await request(baseUrl)
+      .post('/v1/payroll/structures')
+      .set('Idempotency-Key', randomUUID())
+      .send({ name: `C Grade ${randomUUID().slice(0, 6)}`, components: [{ componentId: basicC }] });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const structure = structureOf(created.body);
+    const body = {
+      effectiveFrom: '2026-11-01',
+      structureId: structure.id,
+      amounts: [{ componentId: basicC, amount: AMOUNT }],
+      reason: 'Promotion',
+    };
+    const key = randomUUID();
+    const res = await askChange(founderC, employeeId, body, key);
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(errorOf(res.body).code).toBe('NO_ELIGIBLE_APPROVER');
+    const { rows: countRowsC } = await ownerPool.query<{ n: string }>(
+      'SELECT count(*) AS n FROM app.employee_salaries WHERE tenant_id = $1',
+      [tenantC.tenantId],
+    );
+    expect(Number(countRowsC[0]!.n)).toBe(0);
+
+    const again = await askChange(founderC, employeeId, body, key);
+    expect(again.status, JSON.stringify(again.body)).toBe(422);
+    expect(errorOf(again.body).code).toBe('NO_ELIGIBLE_APPROVER');
+    const { rows: afterRows } = await ownerPool.query<{ n: string }>(
+      'SELECT count(*) AS n FROM app.employee_salaries WHERE tenant_id = $1',
+      [tenantC.tenantId],
+    );
+    expect(Number(afterRows[0]!.n)).toBe(0);
+  });
+
+  it('I13 refuses a start day not after the current salary', async () => {
+    const employeeId = await newEmployee(scopeA);
+    const structure = await makeStructure(`Grade I13 ${randomUUID().slice(0, 6)}`);
+    await approvedChange(employeeId, structure.id, '2026-08-01');
+    const res = await askChange(usersA.finance1, employeeId, {
+      effectiveFrom: '2026-08-01',
+      structureId: structure.id,
+      amounts: [{ componentId: componentsA.basic, amount: AMOUNT }],
+      reason: 'Backdated',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(errorOf(res.body).message).toBe('The new salary must start after 2026-08-01');
+    expect(await salaryCount(employeeId)).toBe(1);
+  });
+});
