@@ -121,4 +121,80 @@ describe('vendor returns integration', () => {
       serials: [{ id: r1, serialNo: 'R-1' }],
     });
   });
+
+  it('A2 refuses more than received, counting other live vendor returns', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    const body = (lines: { receiptLineId: string; locationId: string; quantity: string; serialIds?: string[] }[]) => ({
+      purchaseOrderId: received.purchaseOrderId,
+      warehouseId: f.warehouseId,
+      reason: 'Wrong colour',
+      lines,
+    });
+    f.as('procurement');
+    expect(
+      await failure(
+        f.service.create(
+          body([{ receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '11' }]),
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, code: 'over_return' });
+
+    const first = await f.service.create(
+      body([{ receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '6' }]),
+      randomUUID(),
+    );
+    expect(
+      await failure(
+        f.service.create(
+          body([{ receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '5' }]),
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, code: 'over_return' });
+
+    await f.customerReturns.cancel(
+      first.id,
+      { reason: 'No longer needed', expectedVersion: first.version },
+      randomUUID(),
+    );
+    const accepted = await f.service.create(
+      body([{ receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '5' }]),
+      randomUUID(),
+    );
+    expect(accepted.status).toBe('draft');
+
+    const r1 = await f.serialId('R-1');
+    await f.service.create(
+      body([
+        {
+          receiptLineId: received.phnReceiptLineId,
+          locationId: f.mainId,
+          quantity: '1',
+          serialIds: [r1],
+        },
+      ]),
+      randomUUID(),
+    );
+    expect(
+      await failure(
+        f.service.create(
+          body([
+            {
+              receiptLineId: received.phnReceiptLineId,
+              locationId: f.mainId,
+              quantity: '1',
+              serialIds: [r1],
+            },
+          ]),
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, code: 'over_return' });
+  });
 });
