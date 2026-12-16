@@ -1,10 +1,12 @@
-import type {
-  CustomerReturnStatus,
-  StockReturnDisposition,
-  StockReturnLineView,
-  StockReturnView,
-  VendorReturnStatus,
+import {
+  VENDOR_RETURN_STATUSES,
+  type CustomerReturnStatus,
+  type StockReturnDisposition,
+  type StockReturnLineView,
+  type StockReturnView,
 } from '@bos/contracts';
+
+type VendorReturnStatus = (typeof VENDOR_RETURN_STATUSES)[number];
 
 export const RETURNS_PATH = '/inventory/returns';
 export const NO_STOCK_ACCESS = 'Your roles do not include stock.';
