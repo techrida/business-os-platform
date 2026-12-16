@@ -254,6 +254,7 @@
   "0785_receipt_stock_columns.sql": "8a7252b6947d61e175d06aff71808567a3539dc406ce75c8af21d13d1a912103",
   "0786_receipt_line_batches.sql": "daced757ff672876cf60fee951dae745b73a4976139853f4e848d4c7e5fc3501",
   "0790_render_failure_delivery_order.sql": "b3e92e88b9f43794234326be6f10923b06b04002ccb31ee7003d6516b48231e0",
+  "0800_stock_import_batches.sql": "07bd7cf403eaa3b983a9f25274e6f7536821e53bac163af1c3832a1723794d23",
   "0805_vendor_bill_line_stock_match.sql": "ef94df5f0c93e0b0811f9892486b6833bf3f1d786da97a3b567b0151a0e5d835",
   "0810_stock_returns.sql": "d3f54bd09e23291fdae586d77775445dc5cdeb681f8f89051ca5d03679a9aaec",
   "0850_record_comments.sql": "502fbf57057a6e4786226f46d8cc7e0d8aacd7a05e9da54723aa3c42a909c8c6",
