@@ -334,4 +334,58 @@ describe('vendor returns integration', () => {
       ),
     ).toMatchObject({ status: 400, code: 'bad_request' });
   });
+
+  it('A4 dispatch refuses stock that is no longer on hand', async () => {
+    const received = await f.receiveGoods({
+      cabQuantity: '10',
+      cabUnitPrice: '100.00',
+      phnSerials: ['R-1', 'R-2'],
+      phnUnitPrice: '5000.00',
+    });
+    f.as('procurement');
+    const created = await f.service.create(
+      {
+        purchaseOrderId: received.purchaseOrderId,
+        warehouseId: f.warehouseId,
+        reason: 'Wrong colour',
+        lines: [
+          { receiptLineId: received.cabReceiptLineId, locationId: f.mainId, quantity: '8' },
+        ],
+      },
+      randomUUID(),
+    );
+    f.as('warehouse');
+    await f.run((tx) =>
+      f.ledger.move(
+        tx,
+        f.scopeA,
+        f.actor(),
+        { sourceType: 'stock_transfer', sourceId: randomUUID(), occurredOn: f.today() },
+        [
+          {
+            sourceLineId: randomUUID(),
+            itemId: f.items.cab,
+            from: f.places.main,
+            to: f.places.shelf,
+            quantity: '5',
+          },
+        ],
+      ),
+    );
+    expect(
+      await failure(
+        f.service.dispatch(
+          created.id,
+          { expectedVersion: created.version, dispatchedOn: f.today() },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'stock_insufficient' });
+    f.as('procurement');
+    expect((await f.read.get(created.id)).status).toBe('draft');
+    const movements = await rows<{ id: string }>(
+      sql`SELECT id FROM app.stock_movements WHERE source_id = ${created.id}`,
+    );
+    expect(movements).toHaveLength(0);
+  });
 });
