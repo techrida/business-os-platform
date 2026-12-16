@@ -21,18 +21,14 @@ import {
   TOTP_METHOD,
   WEBHOOK_TARGET_NAME,
   type IdpOrgSeed,
+  type DemoSeedHook,
   type SeedApi,
   type SeedDeps,
   type TenancySeed,
   type TenancyStore,
 } from './index.js';
 import type { DevPersona } from './db-seed.js';
-import {
-  DEMO_API_CLIENT,
-  DEMO_ORGS,
-  DEMO_PERSONAS,
-  DEMO_TENANT_ORGS,
-} from './demo/personas.js';
+import { DEMO_API_CLIENT, DEMO_ORGS, DEMO_PERSONAS, DEMO_TENANT_ORGS } from './demo/personas.js';
 import { type DevFiles, parseEnv } from './outputs.js';
 import {
   EXTRA_VENDORS,
@@ -1568,11 +1564,19 @@ describe('@bos/seed-zitadel', () => {
 });
 
 describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
-  const demoHook = () => ({
+  const demoHook = (api: FakeZitadel, provisionTenants?: DemoSeedHook['provisionTenants']) => ({
     orgs: DEMO_ORGS,
     personas: DEMO_PERSONAS,
     tenantOrgs: DEMO_TENANT_ORGS,
-    provisionTenants: vi.fn(async () => true),
+    provisionTenants: vi.fn(
+      provisionTenants ??
+        (async () => {
+          const org =
+            (await api.findOrgByName('Sideline Ventures Staff')) ??
+            (await api.createOrg('Sideline Ventures Staff'));
+          return org !== undefined;
+        }),
+    ),
     tenantsDeferred: () => false,
     apiClient: {
       username: DEMO_API_CLIENT.username,
@@ -1587,13 +1591,13 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
         _apiClientZitadelUserId: string,
       ): Promise<void> => Promise.resolve(),
     ),
-    seedTenants: vi.fn(async () => undefined),
+    seedTenants: vi.fn<DemoSeedHook['seedTenants']>(async () => undefined),
     close: vi.fn((): Promise<void> => Promise.resolve()),
   });
 
   it('with the demo hook: creates the demo orgs, grants them their portal roles, creates the ten people and hands the staff ones to the hook', async () => {
     const { api, files, deps } = setup();
-    const hook = demoHook();
+    const hook = demoHook(api);
 
     await runSeed({ ...deps, demo: hook });
 
@@ -1605,7 +1609,7 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     expect(api.grantRolesOf(nuts ?? '')).toEqual(['vendor_user']);
     expect(api.orgIdOfUser(personaUsername('vendor3'))).toBe(nuts);
     const entries = personasOf(files);
-    expect(entries).toHaveLength(32);
+    expect(entries).toHaveLength(33);
     const hrhead = entries.find((p) => p.key === 'hrhead');
     expect(hrhead?.label).toBe('Holly Day');
     expect(hrhead?.totpSecret).toMatch(/^[A-Z2-7]{32}$/);
@@ -1613,6 +1617,7 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     const [staffOrg, , people] = hook.seed.mock.calls[0] ?? [];
     expect(staffOrg).toBe(api.staffOrgId);
     expect(people).toHaveLength(8);
+    expect(people?.find((p) => p.personaKey === 'founder2')).toBeUndefined();
     expect(people?.find((p) => p.personaKey === 'hrhead')).toMatchObject({ role: 'hr' });
 
     expect((await runSeed({ ...deps, demo: hook })).changes).toEqual([]);
@@ -1628,8 +1633,8 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
   });
 
   it('a run without the hook keeps the demo logins, so turning the demo seed back on finds them; other dropped personas still go', async () => {
-    const { files, deps } = setup();
-    const hook = demoHook();
+    const { api, files, deps } = setup();
+    const hook = demoHook(api);
     await runSeed({ ...deps, demo: hook });
     const demoEntries = personasOf(files).filter((p) => p.key === 'hrhead' || p.key === 'vendor3');
     expect(demoEntries).toHaveLength(2);
@@ -1645,7 +1650,7 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     await runSeed(deps);
 
     const off = personasOf(files);
-    expect(off).toHaveLength(32);
+    expect(off).toHaveLength(33);
     expect(off.map((p) => p.key)).not.toContain('retired');
     expect(off.filter((p) => p.key === 'hrhead' || p.key === 'vendor3')).toEqual(demoEntries);
     expect((await runSeed(deps)).changes).toEqual([]);
@@ -1657,5 +1662,54 @@ describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
     expect(personasOf(files).filter((p) => p.key === 'hrhead' || p.key === 'vendor3')).toEqual(
       demoEntries,
     );
+  });
+  it('provisions the second tenant and signs Max Profit in there', async () => {
+    const { api, deps } = setup();
+    const hook = demoHook(api);
+    await runSeed({ ...deps, demo: hook });
+    expect(hook.provisionTenants).toHaveBeenCalledTimes(1);
+    const org = await api.findOrgByName('Sideline Ventures Staff');
+    expect(org).toBeDefined();
+    expect(api.orgIdOfUser(personaUsername('founder2'))).toBe(org);
+    expect(hook.seedTenants).toHaveBeenCalledTimes(1);
+    const [, founders] = hook.seedTenants.mock.calls[0] ?? [];
+    expect(founders).toHaveLength(1);
+    expect(founders?.[0]).toMatchObject({ zitadelOrgId: org, role: 'founder' });
+
+    const noOrg = setup();
+    const noOrgHook = demoHook(
+      noOrg.api,
+      vi.fn(async () => true),
+    );
+    await expect(runSeed({ ...noOrg.deps, demo: noOrgHook })).rejects.toThrow(
+      /provisioning did not create the org "Sideline Ventures Staff"/,
+    );
+
+    const deferred = setup();
+    const hookFalse = demoHook(
+      deferred.api,
+      vi.fn(async () => false),
+    );
+    await expect(runSeed({ ...deferred.deps, demo: hookFalse })).resolves.toBeDefined();
+    expect(deferred.api.orgIdOfUser(personaUsername('founder2'))).toBeUndefined();
+    expect(personasOf(deferred.files).map((p) => p.key)).not.toContain('founder2');
+    expect(hookFalse.seedTenants).toHaveBeenCalledTimes(1);
+    expect(hookFalse.seedTenants.mock.calls[0]?.[1]).toEqual([]);
+  });
+
+  it('creates the demo API client once, keeps its secret, and hands its id to the hook', async () => {
+    const { api, files, deps } = setup();
+    const hook = demoHook(api);
+    const first = await runSeed({ ...deps, demo: hook });
+    const second = await runSeed({ ...deps, demo: hook });
+    expect(first.changes.length).toBeGreaterThan(0);
+    expect(second.changes).toEqual([]);
+    const machineId = api.userIdOf(DEMO_API_CLIENT.username);
+    expect(api.orgIdOfUser(DEMO_API_CLIENT.username)).toBe(api.staffOrgId);
+    expect(api.secretsIssued).toBe(1);
+    const env = parseEnv(files.data.get('demo-api-client.env') ?? '');
+    expect(env['DEMO_API_CLIENT_ID']).toBe(DEMO_API_CLIENT.username);
+    expect(hook.seed.mock.calls[0]?.[3]).toBe(machineId);
+    expect(hook.seed.mock.calls[1]?.[3]).toBe(machineId);
   });
 });
