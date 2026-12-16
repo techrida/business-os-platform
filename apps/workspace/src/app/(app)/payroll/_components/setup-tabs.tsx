@@ -22,6 +22,18 @@ export const SETUP_TABS: readonly SetupTab[] = [
     href: '/payroll/tables',
     permissions: ['payroll.config.write', 'payroll.run.read'],
   },
+  {
+    key: 'structures',
+    label: 'Structures',
+    href: '/payroll/structures',
+    permissions: ['payroll.salary.read'],
+  },
+  {
+    key: 'employees',
+    label: 'Employees',
+    href: '/payroll/employees',
+    permissions: ['payroll.salary.read'],
+  },
 ];
 
 export function SetupTabs(props: {
