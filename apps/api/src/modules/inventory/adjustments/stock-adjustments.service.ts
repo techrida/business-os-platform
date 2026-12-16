@@ -1484,7 +1484,7 @@ export class StockAdjustmentsService {
       const unit = rows.find((r) => r.serialNo.toLowerCase() === number.toLowerCase());
       if (
         unit === undefined ||
-        unit.status !== 'in_stock' ||
+        !['in_stock', 'quarantine'].includes(unit.status) ||
         unit.locationId !== (line.locationId ?? null) ||
         unit.batchId !== (line.batchId ?? null)
       ) {
