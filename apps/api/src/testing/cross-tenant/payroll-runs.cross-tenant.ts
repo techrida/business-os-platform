@@ -21,24 +21,25 @@ async function buildRun(
     const dayOffset = randomInt(0, 20_000);
     const year = 3000 + randomInt(0, 6000);
     const month = randomInt(1, 13);
+    const yearStart = await client.query<{ start_date: string }>(
+      `SELECT COALESCE(MAX(end_date) + 1, DATE '2200-01-01')::text AS start_date
+       FROM app.fiscal_years WHERE tenant_id = $1 AND organization_id = $2`,
+      [scope.tenantId, scope.organizationId],
+    );
+    const fyStart = yearStart.rows[0]!.start_date;
     const fy = await client.query<{ id: string }>(
       `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
-       VALUES ($1, $2, $3, DATE '2200-01-01' + $4::int, DATE '2200-01-01' + $4::int + 365)
+       VALUES ($1, $2, $3, $4::date, $4::date + 365)
        RETURNING id`,
-      [
-        scope.tenantId,
-        scope.organizationId,
-        `${year}/${String(month).padStart(2, '0')}`,
-        dayOffset,
-      ],
+      [scope.tenantId, scope.organizationId, `${year}/${String(month).padStart(2, '0')}`, fyStart],
     );
     const fp = await client.query<{ id: string }>(
       `INSERT INTO app.fiscal_periods
          (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
        SELECT $1, $2, $3, 1, 2083, 1, $4, d, d + 30
-         FROM (SELECT DATE '2200-01-01' + $5::int AS d) AS pick
+         FROM (SELECT $5::date AS d) AS pick
        RETURNING id`,
-      [scope.tenantId, scope.organizationId, fy.rows[0]!.id, `XT period ${suffix}`, dayOffset],
+      [scope.tenantId, scope.organizationId, fy.rows[0]!.id, `XT period ${suffix}`, fyStart],
     );
     const ap = await client.query<{ id: string }>(
       `INSERT INTO app.attendance_periods
