@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeLineVariance, matchSerials } from './stock-count.rules';
+import { computeLineVariance, countVariance, matchSerials } from './stock-count.rules';
 
 describe('stock count rules', () => {
   it('matchSerials finds matched, missing and unexpected units ignoring case', () => {
@@ -35,4 +35,28 @@ describe('stock count rules', () => {
       ).toEqual({ quantity, valueNpr });
     },
   );
+
+  it('computeLineVariance and countVariance for serial lines and the metric', () => {
+    expect(
+      computeLineVariance({
+        tracking: 'serial',
+        systemQuantity: '3',
+        countedQuantity: '3',
+        unitCostNpr: '500.00',
+        missingCostsNpr: ['500.00'],
+        unexpectedCount: 1,
+      }),
+    ).toEqual({ quantity: '0.0000', valueNpr: '0.00' });
+
+    expect(
+      countVariance([
+        { systemQuantity: '10', varianceQuantity: '-2', varianceValueNpr: '-200.00' },
+        { systemQuantity: '3', varianceQuantity: '0', varianceValueNpr: '0.00' },
+      ]),
+    ).toEqual({ quantity: '-2.0000', valueNpr: '-200.00', percent: '15.4' });
+
+    expect(
+      countVariance([{ systemQuantity: '0', varianceQuantity: '1', varianceValueNpr: '500.00' }]),
+    ).toEqual({ quantity: '1.0000', valueNpr: '500.00', percent: '100.0' });
+  });
 });
