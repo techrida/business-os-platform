@@ -257,6 +257,12 @@ const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
   { file: 'modules/gl/journals/gl-journals.service.ts', fn: 'exportLedger' },
   // Trial-balance export appends its audit record through read(..., true), so it also keeps the write transaction.
   { file: 'modules/gl/reports/trial-balance.service.ts', fn: 'exportTrialBalance' },
+  // S27 stock-match fixture transactions write through service helpers (adjustments.decide, stock.postOut,
+  // posting.post), which the read-only heuristic cannot see; keep the default tenant lock.
+  {
+    file: 'modules/payables/bills/stock-match/test/stock-match.fixture.ts',
+    fn: 'createS27Fixture',
+  },
 ];
 
 /** `file:line (fn)` of each withTx call with a callback that shows no sign of a write and no options argument. */
