@@ -404,4 +404,30 @@ describe('customer returns integration', () => {
     ).toBe(100);
   });
 
+  it('A7 a second receive changes nothing', async () => {
+    const d = await f.dispatchedDelivery({ cabQuantity: '4', phnSerials: [] });
+    const created = await createReturn(d.deliveryOrderId, [
+      { deliveryOrderLineId: d.cabLineId, quantity: '2' },
+    ]);
+    const auth = await authorise(created.id, created.version);
+    const key = randomUUID();
+    const first = await receive(auth.id, auth.version, key);
+    expect(first.status).toBe('received');
+    const err = await failure(receive(auth.id, first.version));
+    expect(err).toMatchObject({
+      status: 409,
+      code: 'invalid_transition',
+      message: 'This return cannot be received now.',
+    });
+    const replay = await receive(auth.id, auth.version, key);
+    expect(replay).toEqual(first);
+    const movements = await rows<{ id: string }>(sql`
+      SELECT id FROM app.stock_movements
+      WHERE tenant_id = ${f.scopeA.tenantId} AND organization_id = ${f.scopeA.organizationId}
+        AND source_type = 'stock_return' AND source_id = ${auth.id}
+    `);
+    expect(movements).toHaveLength(1);
+    expect(f.posting.events).toHaveLength(1);
+  });
+
 });
