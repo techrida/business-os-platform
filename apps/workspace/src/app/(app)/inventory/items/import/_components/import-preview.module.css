@@ -1,0 +1,42 @@
+.preview {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.summary h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.actionError {
+  flex: 1 1 100%;
+}
+
+@media (max-width: 520px) {
+  .summary {
+    align-items: flex-start;
+  }
+
+  .actions > button {
+    flex: 1 1 100%;
+  }
+}

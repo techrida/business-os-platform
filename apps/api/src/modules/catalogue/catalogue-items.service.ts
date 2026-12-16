@@ -36,7 +36,7 @@ import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
-import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { searchPage, type Reader } from '../../platform/list/search-page';
 import {
@@ -207,48 +207,80 @@ export class CatalogueItemsService implements CatalogueReadPort {
         null,
         body,
         201,
-        async (tx, scope) => {
-          const shape = checkItemShape({
-            itemType: body.itemType,
-            tracking: body.tracking,
-            hsCode: body.hsCode ?? null,
-            categoryId: body.categoryId ?? null,
-            standardCost: body.standardCost ?? null,
-          });
-          if (shape !== null)
-            throw new UnprocessableEntityException({ code: 'validation_failed', message: shape });
-          await this.checkRefs(tx, scope.tenantId, body);
-          const [row] = await tx
-            .insert(catalogItems)
-            .values({
-              tenantId: scope.tenantId,
-              code: body.code,
-              name: body.name,
-              description: body.description ?? null,
-              itemType: body.itemType,
-              tracking: body.tracking,
-              unitId: body.unitId,
-              hsCode: body.hsCode ?? null,
-              categoryId: body.categoryId ?? null,
-              defaultTaxCodeId: body.defaultTaxCodeId ?? null,
-              brand: body.brand ?? null,
-              model: body.model ?? null,
-              warrantyMonths: body.warrantyMonths ?? null,
-              isSold: body.isSold,
-              isPurchased: body.isPurchased,
-              standardCost: body.standardCost ?? null,
-            })
-            .returning();
-          await this.audit.record(tx, {
-            action: 'catalogue.item.created',
-            entityType: ITEM_AUDIT_ENTITY,
-            entityId: row!.id,
-            after: itemAuditImage(row!),
-          });
-          await this.publish(tx, row!, 'created');
-          return row!.id;
+        async (tx, scope, actor) => {
+          const item = await this.createInTx(tx, scope, actor, body, null);
+          return item.id;
         },
       );
+    } catch (error) {
+      throw mapErrors(error);
+    }
+  }
+
+  /** Creates an item (and its first price) inside the caller's transaction (S38). */
+  async createInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    body: CreateCatalogItemBody,
+    initialPrice: { currency: Currency; unitPrice: string; effectiveFrom: string } | null,
+  ): Promise<{ id: string; code: string }> {
+    try {
+      const shape = checkItemShape({
+        itemType: body.itemType,
+        tracking: body.tracking,
+        hsCode: body.hsCode ?? null,
+        categoryId: body.categoryId ?? null,
+        standardCost: body.standardCost ?? null,
+      });
+      if (shape !== null)
+        throw new UnprocessableEntityException({ code: 'validation_failed', message: shape });
+      await this.checkRefs(tx, scope.tenantId, body);
+      const [row] = await tx
+        .insert(catalogItems)
+        .values({
+          tenantId: scope.tenantId,
+          code: body.code,
+          name: body.name,
+          description: body.description ?? null,
+          itemType: body.itemType,
+          tracking: body.tracking,
+          unitId: body.unitId,
+          hsCode: body.hsCode ?? null,
+          categoryId: body.categoryId ?? null,
+          defaultTaxCodeId: body.defaultTaxCodeId ?? null,
+          brand: body.brand ?? null,
+          model: body.model ?? null,
+          warrantyMonths: body.warrantyMonths ?? null,
+          isSold: body.isSold,
+          isPurchased: body.isPurchased,
+          standardCost: body.standardCost ?? null,
+        })
+        .returning();
+      if (initialPrice) {
+        await tx.insert(catalogItemPrices).values({
+          tenantId: scope.tenantId,
+          itemId: row!.id,
+          currency: initialPrice.currency,
+          unitPrice: initialPrice.unitPrice,
+          effectiveFrom: initialPrice.effectiveFrom,
+          createdBy: actor.id,
+        });
+        await this.audit.record(tx, {
+          action: 'catalogue.item.price_added',
+          entityType: ITEM_AUDIT_ENTITY,
+          entityId: row!.id,
+          after: initialPrice,
+        });
+      }
+      await this.audit.record(tx, {
+        action: 'catalogue.item.created',
+        entityType: ITEM_AUDIT_ENTITY,
+        entityId: row!.id,
+        after: itemAuditImage(row!),
+      });
+      await this.publish(tx, row!, 'created');
+      return { id: row!.id, code: row!.code };
     } catch (error) {
       throw mapErrors(error);
     }
@@ -470,14 +502,17 @@ export class CatalogueItemsService implements CatalogueReadPort {
     id: string | null,
     body: unknown,
     status: number,
-    work: (tx: DbTransaction, scope: TxScope) => Promise<string>,
+    work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<string>,
   ): Promise<CatalogItemView> {
     const { scope, actor, principal } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
         { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await this.fullViewOf(tx, scope, await work(tx, scope)) }),
+        async () => ({
+          status,
+          response: await this.fullViewOf(tx, scope, await work(tx, scope, actor)),
+        }),
       );
       return forCaller(done.response, principal);
     });
