@@ -283,3 +283,82 @@ describe('0595_salaries and src/schema/payroll-salaries.ts', () => {
     await expect(checkRls(owner)).resolves.toEqual([]);
   });
 });
+
+interface Base {
+  tenantId: string;
+  organizationId: string;
+  idpOrgId: string;
+  userId: string;
+  employeeId: string;
+  structureId: string;
+}
+
+async function base(): Promise<Base> {
+  const scope = await createTenantWithEntity(app);
+  const { userId } = await createStaffUser(app, scope);
+  const ids = await inTx(app, scope, async (c) => {
+    const employee = await c.query<{ id: string }>(
+      `INSERT INTO app.employees (tenant_id, organization_id, employee_no, legal_name)
+       VALUES ($1, $2, 'E-001', 'Rich Moneyworth') RETURNING id`,
+      [scope.tenantId, scope.organizationId],
+    );
+    const structure = await c.query<{ id: string }>(
+      `INSERT INTO app.salary_structures (tenant_id, organization_id, name)
+       VALUES ($1, $2, 'Staff A') RETURNING id`,
+      [scope.tenantId, scope.organizationId],
+    );
+    return { employeeId: employee.rows[0]!.id, structureId: structure.rows[0]!.id };
+  });
+  return { ...scope, userId, ...ids };
+}
+
+function insertSalary(
+  b: Base,
+  salary: {
+    from: string;
+    to?: string | null;
+    status?: 'pending_approval' | 'active' | 'rejected' | 'superseded';
+    amounts?: { componentId: string; amount: string }[];
+  },
+) {
+  return inTx(app, b, (c) =>
+    c.query<{ id: string }>(
+      `INSERT INTO app.employee_salaries
+         (tenant_id, organization_id, employee_id, effective_from, effective_to, structure_id,
+          amounts, status, requested_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9) RETURNING id`,
+      [
+        b.tenantId,
+        b.organizationId,
+        b.employeeId,
+        salary.from,
+        salary.to ?? null,
+        b.structureId,
+        JSON.stringify(salary.amounts ?? [{ componentId: randomUUID(), amount: '123456.78' }]),
+        salary.status ?? 'active',
+        b.userId,
+      ],
+    ),
+  );
+}
+
+describe('employee salaries on a migrated database', () => {
+  it('M2 two active salaries of one person cannot overlap', async () => {
+    const b = await base();
+    const first = await insertSalary(b, { from: '2026-01-01' });
+    await expect(insertSalary(b, { from: '2026-06-01' })).rejects.toMatchObject({
+      code: '23P01',
+      constraint: 'employee_salaries_no_overlap',
+    });
+    await inTx(app, b, (c) =>
+      c.query(`UPDATE app.employee_salaries SET effective_to = '2026-06-01' WHERE id = $1`, [
+        first.rows[0]!.id,
+      ]),
+    );
+    await expect(insertSalary(b, { from: '2026-06-01' })).resolves.toBeDefined();
+    await expect(
+      insertSalary(b, { from: '2026-05-01', status: 'pending_approval' }),
+    ).resolves.toBeDefined();
+  });
+
+});
