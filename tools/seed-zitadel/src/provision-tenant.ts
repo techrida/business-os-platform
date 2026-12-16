@@ -1,3 +1,6 @@
+import { readFile, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { PORTAL_ROLE_KEYS } from '@bos/contracts';
 
 import { PgTenancyStore, type PgConnect, type TenancyStore } from './index.js';
@@ -132,28 +135,108 @@ export const TENANT_STAFF_ROLES: readonly string[] = PROJECT_ROLES.filter(
 );
 export const PROVISION_ACTOR_ID = 'system:provision-tenant';
 
-export function parseProvisionArgs(_argv: readonly string[]): ProvisionArgs | { error: string } {
-  throw new Error('not implemented');
+export function parseProvisionArgs(argv: readonly string[]): ProvisionArgs | { error: string } {
+  const values: Partial<Record<ValueFlag, string>> = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) continue;
+    if (arg === '--help') continue;
+    if (!isValueFlag(arg)) return { error: `unknown argument ${arg}` };
+    if (values[arg] !== undefined) return { error: `${arg} given twice` };
+    const next = argv[index + 1];
+    if (next === undefined || next.startsWith('--')) return { error: `${arg} needs a value` };
+    values[arg] = next;
+    index += 1;
+  }
+  const rawName = values['--name'];
+  const rawEmail = values['--admin-email'];
+  if (rawName === undefined || rawEmail === undefined) {
+    return { error: '--name and --admin-email are required' };
+  }
+  const name = rawName.trim();
+  if (name.length < 2 || name.length > 100) {
+    return { error: '--name must be 2 to 100 characters' };
+  }
+  const adminEmail = rawEmail.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(adminEmail)) {
+    return { error: '--admin-email is not an email address' };
+  }
+  return {
+    name,
+    adminEmail,
+    statePath: values['--state'],
+    adminGivenName: values['--admin-given-name'],
+    adminFamilyName: values['--admin-family-name'],
+  };
 }
 
-export function tenantSlug(_name: string): string {
-  throw new Error('not implemented');
+type ValueFlag =
+  | '--name'
+  | '--admin-email'
+  | '--state'
+  | '--admin-given-name'
+  | '--admin-family-name';
+
+const VALUE_FLAGS: readonly ValueFlag[] = [
+  '--name',
+  '--admin-email',
+  '--state',
+  '--admin-given-name',
+  '--admin-family-name',
+];
+
+const isValueFlag = (arg: string): arg is ValueFlag =>
+  (VALUE_FLAGS as readonly string[]).includes(arg);
+
+export function tenantSlug(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+  return slug.length === 0 ? 'company' : slug;
 }
 
-export function entityCodeFor(_name: string): string {
-  throw new Error('not implemented');
+export function entityCodeFor(name: string): string {
+  const words = name.split(/[^A-Za-z]+/).filter((word) => word.length > 0);
+  const [first] = words;
+  if (first === undefined) return 'CO';
+  const code =
+    words.length >= 2
+      ? words
+          .slice(0, 4)
+          .map((word) => word.charAt(0).toUpperCase())
+          .join('')
+      : first.slice(0, 3).toUpperCase();
+  return code.length < 2 ? 'CO' : code;
 }
 
-export function staffOrgName(_name: string): string {
-  throw new Error('not implemented');
+export function staffOrgName(name: string): string {
+  return `${name} Staff`;
 }
 
-export function defaultStatePath(_runtimeDir: string, _name: string): string {
-  throw new Error('not implemented');
+export function defaultStatePath(runtimeDir: string, name: string): string {
+  return join(runtimeDir, `provision-${tenantSlug(name)}.json`);
 }
 
-export function fileStateStore(_path: string): StateStore {
-  throw new Error('not implemented');
+export function fileStateStore(path: string): StateStore {
+  return {
+    async read() {
+      try {
+        const text = await readFile(path, 'utf8');
+        return JSON.parse(text) as ProvisionState;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+        throw error;
+      }
+    },
+    async write(state) {
+      const temp = `${path}.tmp`;
+      await writeFile(temp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+      await rename(temp, path);
+    },
+  };
 }
 
 export async function provisionTenant(
