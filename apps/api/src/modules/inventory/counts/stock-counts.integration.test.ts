@@ -196,4 +196,72 @@ describe('stock counts integration', () => {
       await f.moveSerial('P-3', f.quarantine, f.main);
     }
   });
+
+  it('A5 submit freezes the system quantity and computes the variance', async () => {
+    const draft = await f.service.create(f.createBody({ blind: false }), randomUUID());
+    const started = await f.service.start(
+      draft.id,
+      { expectedVersion: draft.version },
+      randomUUID(),
+    );
+    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+
+    f.as('counter');
+    await f.service.putLines(
+      started.id,
+      {
+        lines: [
+          { lineId: cab.id, countedQuantity: '8' },
+          { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
+        ],
+      },
+      randomUUID(),
+    );
+    const submitted = await f.service.submit(
+      started.id,
+      { expectedVersion: started.version },
+      randomUUID(),
+    );
+
+    f.as('accountant');
+    await f.run(
+      (tx) =>
+        f.base.ledger.postIn(
+          tx,
+          f.scopeA,
+          f.base.actor(),
+          { sourceType: 'receipt', sourceId: randomUUID(), occurredOn: f.base.date() },
+          [
+            {
+              sourceLineId: randomUUID(),
+              movementType: 'receipt',
+              itemId: f.items.cab,
+              place: f.main,
+              quantity: '5',
+              valueNpr: '500.00',
+            },
+          ],
+        ),
+      f.scopeA,
+    );
+    const afterReceipt = await f.service.get(submitted.id);
+    const frozenCab = afterReceipt.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    expect(frozenCab).toMatchObject({
+      systemQuantity: '10.0000',
+      varianceQuantity: '-2.0000',
+      varianceValueNpr: '-200.00',
+    });
+    expect(afterReceipt.variance).toMatchObject({
+      quantity: '-3.0000',
+      valueNpr: '-700.00',
+      percent: '23.1',
+    });
+
+    f.as('counter');
+    const counterView = await f.service.get(submitted.id);
+    const counterCab = counterView.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+    expect(counterCab).not.toHaveProperty('varianceValueNpr');
+    expect(counterView.variance).not.toHaveProperty('valueNpr');
+  });
 });
