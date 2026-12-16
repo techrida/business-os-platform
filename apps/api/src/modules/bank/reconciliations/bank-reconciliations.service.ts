@@ -16,6 +16,7 @@ import {
   bankReconciliations,
   bankStatementLines,
   companyBankAccounts,
+  fiscalPeriods,
   scoped,
   users,
 } from '@bos/db';
@@ -29,7 +30,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, max, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lte, max, ne, sql } from 'drizzle-orm';
 
 import { ApprovalsService } from '../../approvals/requests.service';
 import { AuditService } from '../../../platform/audit/audit.service';
@@ -46,6 +47,7 @@ import {
   type TxScope,
 } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
+import { LedgerError } from '../../ledger/ledger-error';
 import {
   bookSigned,
   reconciliationDto,
@@ -659,11 +661,110 @@ export class BankReconciliationsService {
   }
 
   reopen(
-    _id: string,
-    _body: ReopenReconciliationBody,
-    _key: string,
+    id: string,
+    body: ReopenReconciliationBody,
+    key: string,
   ): Promise<BankReconciliationDetailDto> {
-    throw new Error('not implemented');
+    return this.command(
+      'bank.reconciliation.reopen',
+      key,
+      id,
+      body,
+      200,
+      async (tx, scope, _actor, principal) => {
+        const rec = await this.lockReconciliation(tx, scope, id);
+        const account = await this.reader.account(tx, scope, rec.bankAccountId);
+        this.assertPayrollAccess(principal, account, 'Reconciliation not found');
+        if (!can(principal, 'bank.entry.confirm').allowed) {
+          throw new ForbiddenException({
+            code: 'forbidden',
+            message: 'Forbidden',
+            reason: 'no_permission',
+          });
+        }
+        this.assertVersion(rec, body.expectedVersion);
+        if (rec.status !== 'approved') {
+          throw new ConflictException({
+            code: 'invalid_transition',
+            message: `A ${rec.status} reconciliation cannot be reopened`,
+          });
+        }
+        const [later] = await tx
+          .select({ id: bankReconciliations.id })
+          .from(bankReconciliations)
+          .where(
+            scoped(scope).where(
+              bankReconciliations,
+              and(
+                eq(bankReconciliations.bankAccountId, rec.bankAccountId),
+                eq(bankReconciliations.status, 'approved'),
+                gt(bankReconciliations.asOfDate, rec.asOfDate),
+              ),
+            ),
+          )
+          .limit(1);
+        if (later !== undefined) {
+          throw new BankReconciliationError(
+            'RECONCILIATION_LATER_EXISTS',
+            'Only the latest reconciliation of this account can be reopened',
+          );
+        }
+        const [open] = await tx
+          .select({ id: bankReconciliations.id })
+          .from(bankReconciliations)
+          .where(
+            scoped(scope).where(
+              bankReconciliations,
+              and(
+                eq(bankReconciliations.bankAccountId, rec.bankAccountId),
+                ne(bankReconciliations.status, 'approved'),
+              ),
+            ),
+          )
+          .limit(1);
+        if (open !== undefined) {
+          throw new BankReconciliationError(
+            'RECONCILIATION_OPEN_EXISTS',
+            'This account already has a reconciliation in progress',
+            { reconciliationId: open.id },
+          );
+        }
+        const [period] = await tx
+          .select({ name: fiscalPeriods.name, status: fiscalPeriods.status })
+          .from(fiscalPeriods)
+          .where(
+            scoped(scope).where(
+              fiscalPeriods,
+              and(
+                lte(fiscalPeriods.startDate, rec.asOfDate),
+                gte(fiscalPeriods.endDate, rec.asOfDate),
+              ),
+            ),
+          )
+          .limit(1);
+        if (period?.status === 'hard_closed') {
+          throw new LedgerError('PERIOD_CLOSED', `${period.name} is closed`, {
+            periodName: period.name,
+            accountingDate: rec.asOfDate,
+          });
+        }
+        const updated = await this.updateVersion(tx, scope, rec, body.expectedVersion, {
+          status: 'in_progress',
+          approvedAt: null,
+          snapshot: null,
+          reopenReason: body.reason,
+        });
+        await this.audit.record(tx, {
+          action: 'bank.reconciliation.reopened',
+          entityType: BANK_RECONCILIATION_AUDIT_ENTITY,
+          entityId: rec.id,
+          before: { status: 'approved' },
+          after: { status: 'in_progress' },
+          meta: { reason: body.reason },
+        });
+        return this.reader.detail(tx, scope, principal, updated);
+      },
+    );
   }
 
   async applyApproved(tx: DbTransaction, reconciliationId: string): Promise<void> {
