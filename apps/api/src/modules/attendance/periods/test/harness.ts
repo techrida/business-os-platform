@@ -64,6 +64,7 @@ import { AttendanceCorrectionOwnerPolicy } from '../../corrections/attendance-co
 import { AttendanceCorrectionSubject } from '../../corrections/attendance-correction.subject';
 import { correctionPunchSource } from '../../corrections/correction-punch.source';
 import { AttendanceCorrectionsService } from '../../corrections/corrections.service';
+import '../../days/attendance-days.reach';
 import '../../corrections/corrections.reach';
 import { PeriodReopenSubject } from '../period-reopen.subject';
 import { AttendancePeriodsAdminService } from '../periods-admin.service';
