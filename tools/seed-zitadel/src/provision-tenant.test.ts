@@ -7,6 +7,7 @@ import {
   TENANT_STAFF_ROLES,
   defaultStatePath,
   entityCodeFor,
+  parseProvisionArgs,
   staffOrgName,
   tenantSlug,
   type ProvisionApi,
@@ -292,5 +293,26 @@ describe('provision-tenant', () => {
     expect(entityCodeFor('X')).toBe('CO');
     expect(staffOrgName('Acme')).toBe('Acme Staff');
     expect(defaultStatePath('/r', 'Acme')).toBe('/r/provision-acme.json');
+  });
+
+  it('arguments are checked before anything runs', () => {
+    expect(parseProvisionArgs([])).toEqual({ error: '--name and --admin-email are required' });
+    expect(parseProvisionArgs(['--name', 'A', '--admin-email', 'x@y.co'])).toEqual({
+      error: '--name must be 2 to 100 characters',
+    });
+    expect(parseProvisionArgs(['--name', 'Acme', '--admin-email', 'nope'])).toEqual({
+      error: '--admin-email is not an email address',
+    });
+    expect(
+      parseProvisionArgs(['--name', 'Acme', '--name', 'B', '--admin-email', 'x@y.co']),
+    ).toEqual({ error: '--name given twice' });
+    expect(parseProvisionArgs(['--bogus'])).toEqual({ error: 'unknown argument --bogus' });
+    expect(parseProvisionArgs(['--name', ' Acme ', '--admin-email', 'X@Y.CO'])).toEqual({
+      name: 'Acme',
+      adminEmail: 'x@y.co',
+      statePath: undefined,
+      adminGivenName: undefined,
+      adminFamilyName: undefined,
+    });
   });
 });
