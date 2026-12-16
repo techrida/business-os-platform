@@ -208,7 +208,6 @@ export async function buildPayrollWorld(): Promise<PayrollWorld> {
     for (const row of rows) {
       await tx.insert(rolePermissions).values({
         tenantId: scope.tenantId,
-        organizationId: scope.organizationId,
         roleKey: row.roleKey,
         permission: row.permission,
         scope: 'all',
