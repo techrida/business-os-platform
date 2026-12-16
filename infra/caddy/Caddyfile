@@ -220,6 +220,18 @@
 		respond 404
 	}
 
+	# The website's lead route (X-S11) carries a form body and an API client's token: the API's own body limit
+	# (16 KB, apps/api/src/app.setup.ts) and the normal upstream settings. Caddy tries the longer path first.
+	handle /v1/public/leads {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy {$API_UPSTREAM:api:3001} {
+			header_up X-Request-Id {http.request.uuid}
+			import node_upstream
+		}
+	}
+
 	handle /v1/public/* {
 		request_body {
 			max_size 1KB

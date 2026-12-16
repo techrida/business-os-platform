@@ -372,9 +372,9 @@ BEGIN
     SELECT COALESCE(max(seq), 0) + 1 INTO v_seq FROM app.sales_orders
      WHERE tenant_id = v_tenant AND organization_id = v_org AND fiscal_year = '2083/84';
     INSERT INTO app.sales_orders (tenant_id, organization_id, customer_party_id, quotation_id, quotation_version_id,
-      status, currency, subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr,
+      supply_type, status, currency, subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr,
       credit_days, created_by)
-    VALUES (v_tenant, v_org, v_customer, v_quote, v_version, 'draft', 'NPR', 100000, 0, 100000, 0,
+    VALUES (v_tenant, v_org, v_customer, v_quote, v_version, 'goods', 'draft', 'NPR', 100000, 0, 100000, 0,
       100000, 1, 100000, 0, v_staff)
     RETURNING id INTO v_order;
     INSERT INTO app.sales_order_lines (tenant_id, organization_id, sales_order_id, line_no, description,
