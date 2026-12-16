@@ -7,6 +7,8 @@ import {
   INVENTORY_REPORTS,
   allocateValue,
   onlyVisible,
+  percent1,
+  quantityText,
   reportCsv,
   reportMeta,
   visibleColumns,
@@ -108,5 +110,11 @@ describe('inventory report rules (P7 S37)', () => {
         { a: null },
       ]),
     ).toBe('\uFEFF"Vendor"\r\n"\'=SUM(1)"\r\n""\r\n');
+  });
+
+  it('formats quantity text and percentages', () => {
+    expect(quantityText('4.5000')).toBe('4.5');
+    expect(percent1('1', '14')).toBe('7.1');
+    expect(percent1('0', '0')).toBeNull();
   });
 });
