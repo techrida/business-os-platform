@@ -16,14 +16,15 @@ function kathmanduDaysBefore(days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-test(
-  'an employee, a manager and HR each see their attendance view',
-  async ({ browser, baseURL }) => {
-    test.setTimeout(150_000);
-    const app = baseURL ?? 'https://app.localhost';
-    const today = kathmanduDateString(new Date());
-    const opened: Signed[] = [];
-    try {
+test('an employee, a manager and HR each see their attendance view', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(150_000);
+  const app = baseURL ?? 'https://app.localhost';
+  const today = kathmanduDateString(new Date());
+  const opened: Signed[] = [];
+  try {
     const emp = await signInAs(browser, app, 'employee');
     opened.push(emp);
     await emp.page.setViewportSize({ width: 390, height: 844 });
@@ -114,8 +115,7 @@ test(
       }
       await captureBoth(page, `h21-views-hr-${shortSha}`);
     });
-    } finally {
-      await Promise.all(opened.map((session) => session.context.close()));
-    }
-  },
-);
+  } finally {
+    await Promise.all(opened.map((session) => session.context.close()));
+  }
+});

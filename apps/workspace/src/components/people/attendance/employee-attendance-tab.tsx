@@ -9,9 +9,11 @@ import { grantScope } from '@/lib/grants';
 import { monthChoice } from './attendance-views';
 import { MyAttendanceMonth } from './my-attendance-month';
 
-export async function EmployeeAttendanceTab(
-  { session, viewer, employeeId }: EmployeeTabPanelProps,
-): Promise<React.ReactNode> {
+export async function EmployeeAttendanceTab({
+  session,
+  viewer,
+  employeeId,
+}: EmployeeTabPanelProps): Promise<React.ReactNode> {
   const today = kathmanduDateString(new Date());
   const month = monthChoice(undefined, today);
   const res = await section('view attendance', () =>

@@ -130,7 +130,11 @@ describe('attendance view components', () => {
         <MyAttendanceMonth
           days={[
             dayDto({ status: 'present' }),
-            dayDto({ id: '44444444-4444-4444-8444-444444444444', workDate: '2026-12-08', status: 'incomplete' }),
+            dayDto({
+              id: '44444444-4444-4444-8444-444444444444',
+              workDate: '2026-12-08',
+              status: 'incomplete',
+            }),
           ]}
           month={month}
           from="mine"
@@ -141,7 +145,9 @@ describe('attendance view components', () => {
       const links = [...view.container.querySelectorAll('a')];
       expect(links.map((link) => link.textContent?.trim())).toContain('Present');
       expect(links.map((link) => link.textContent?.trim())).toContain('Incomplete');
-      expect(view.container.querySelector(`a[href="/attendance?month=${month.prevKey}"]`)).not.toBeNull();
+      expect(
+        view.container.querySelector(`a[href="/attendance?month=${month.prevKey}"]`),
+      ).not.toBeNull();
       expect(view.container.textContent).toContain('Previous month');
       await view.unmount();
 
@@ -218,14 +224,19 @@ describe('attendance view components', () => {
     it('renders the source details and only shows coordinates supplied by the API', async () => {
       const day = detailDto();
       const view = await mountForm(<DayDetail day={day} />);
-      expect(view.container.querySelector('ol[aria-label="Punches of this day"]')?.children.length).toBe(2);
+      expect(
+        view.container.querySelector('ol[aria-label="Punches of this day"]')?.children.length,
+      ).toBe(2);
       const locationCell = [...view.container.querySelectorAll('td')].find((cell) =>
         cell.textContent?.startsWith('Location captured'),
       );
       expect(locationCell?.textContent).toBe('Location captured');
       expect(view.container.textContent).toContain('Front door');
-      expect(view.container.querySelector('a[href="/attendance/corrections/99999999-9999-4999-8999-999999999999"]')?.textContent)
-        .toBe('ATC-2083-0001 (approved)');
+      expect(
+        view.container.querySelector(
+          'a[href="/attendance/corrections/99999999-9999-4999-8999-999999999999"]',
+        )?.textContent,
+      ).toBe('ATC-2083-0001 (approved)');
       expect(view.container.querySelectorAll('img')).toHaveLength(0);
       await view.unmount();
 
@@ -269,8 +280,9 @@ describe('attendance view components', () => {
       expect(view.container.textContent).toContain('Unmapped punches');
       expect(view.container.textContent).toContain('Not mapped');
       expect(view.container.textContent).toContain('—');
-      expect(view.container.querySelector('a[href="/settings/people/attendance"]')?.textContent)
-        .toBe('Open');
+      expect(
+        view.container.querySelector('a[href="/settings/people/attendance"]')?.textContent,
+      ).toBe('Open');
       await view.unmount();
 
       const empty = await mountForm(<ExceptionList exceptions={[]} />);

@@ -3,7 +3,10 @@ import { notFound } from 'next/navigation';
 import type { AttendanceDayDetailDto } from '@bos/contracts';
 
 import { DayDetail } from '@/components/people/attendance/day-detail';
-import { FROM_TAB_HREF, type AttendanceDayFrom } from '@/components/people/attendance/attendance-views';
+import {
+  FROM_TAB_HREF,
+  type AttendanceDayFrom,
+} from '@/components/people/attendance/attendance-views';
 import { PeopleHubLayout } from '@/components/people/people-hub-layout';
 import { LinkButton } from '@/components/ui/button';
 import { getAttendanceDay } from '@/lib/api-attendance';

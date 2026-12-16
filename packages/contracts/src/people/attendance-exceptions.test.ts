@@ -36,9 +36,10 @@ describe('attendance exception contracts', () => {
       { period: '2082-04', kind: 'no_shift' },
       { period: '2082-04', extra: 1 },
     ]) {
-      expect(ListAttendanceExceptionsQuerySchema.safeParse(input).success, JSON.stringify(input)).toBe(
-        false,
-      );
+      expect(
+        ListAttendanceExceptionsQuerySchema.safeParse(input).success,
+        JSON.stringify(input),
+      ).toBe(false);
     }
   });
 });

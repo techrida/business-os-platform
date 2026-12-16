@@ -47,9 +47,7 @@ describe('Attendance recalculation action', () => {
     expect(cache.revalidatePath).toHaveBeenCalledWith('/attendance/admin');
 
     cache.revalidatePath.mockClear();
-    mocks.recalculateAttendance.mockRejectedValue(
-      error('period_locked', 'This period is locked.'),
-    );
+    mocks.recalculateAttendance.mockRejectedValue(error('period_locked', 'This period is locked.'));
     await expect(recalculateAction(range)).resolves.toEqual({
       ok: false,
       message: 'Part of this range is in a locked period. Ask to reopen the period first.',

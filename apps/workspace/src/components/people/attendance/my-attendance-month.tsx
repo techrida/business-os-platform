@@ -39,9 +39,7 @@ export function MyAttendanceMonth({
             }
           : {})}
       />
-      {days.length === 0 ? (
-        <p className={styles.muted}>No attendance recorded yet.</p>
-      ) : null}
+      {days.length === 0 ? <p className={styles.muted}>No attendance recorded yet.</p> : null}
     </>
   );
 }

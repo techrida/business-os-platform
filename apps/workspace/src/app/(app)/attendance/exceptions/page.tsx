@@ -1,7 +1,4 @@
-import {
-  ATTENDANCE_EXCEPTION_KINDS,
-  type AttendanceExceptionKind,
-} from '@bos/contracts';
+import { ATTENDANCE_EXCEPTION_KINDS, type AttendanceExceptionKind } from '@bos/contracts';
 import type { Metadata } from 'next';
 import { kathmanduDateString } from '@bos/locale';
 import { notFound } from 'next/navigation';

@@ -7,8 +7,7 @@ import { recalculateAttendance } from '@/lib/api-attendance';
 import { requireStaffSession } from '@/lib/bff';
 
 export type RecalculateActionResult =
-  | { ok: true; queued: number; message: string }
-  | { ok: false; message: string };
+  { ok: true; queued: number; message: string } | { ok: false; message: string };
 
 function codeOf(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null || !('body' in error)) return undefined;

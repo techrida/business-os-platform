@@ -5,9 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Table, Td, Th } from '@/components/ui/table';
 
-import {
-  ATTENDANCE_DAY_STATUS_LABELS,
-} from '../labels/attendance-days';
+import { ATTENDANCE_DAY_STATUS_LABELS } from '../labels/attendance-days';
 import { badgeTone, dayHref, timeOrDash } from './attendance-views';
 
 export interface TeamAttendanceTableProps {
@@ -24,7 +22,9 @@ export function TeamAttendanceTable({ days, date }: TeamAttendanceTableProps): R
     );
   }
 
-  const sorted = [...days].sort((a, b) => a.employee.displayName.localeCompare(b.employee.displayName));
+  const sorted = [...days].sort((a, b) =>
+    a.employee.displayName.localeCompare(b.employee.displayName),
+  );
   return (
     <Table caption={`Team attendance on ${date}`} minWidth={560}>
       <thead>

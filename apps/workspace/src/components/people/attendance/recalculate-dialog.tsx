@@ -71,19 +71,11 @@ export function RecalculateDialog({
       ) : null}
       <Field label="From">
         {(control) => (
-          <DatePicker
-            {...control}
-            name="from"
-            max={today}
-            value={from}
-            onChange={setFrom}
-          />
+          <DatePicker {...control} name="from" max={today} value={from} onChange={setFrom} />
         )}
       </Field>
       <Field label="To">
-        {(control) => (
-          <DatePicker {...control} name="to" max={today} value={to} onChange={setTo} />
-        )}
+        {(control) => <DatePicker {...control} name="to" max={today} value={to} onChange={setTo} />}
       </Field>
       <p className={styles.muted}>
         Days are recalculated in the background. Locked periods are skipped only if you leave them

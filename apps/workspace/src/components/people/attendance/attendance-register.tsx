@@ -17,7 +17,10 @@ export interface AttendanceRegisterProps {
   monthLabel: string;
 }
 
-export function AttendanceRegister({ grid, monthLabel }: AttendanceRegisterProps): React.JSX.Element {
+export function AttendanceRegister({
+  grid,
+  monthLabel,
+}: AttendanceRegisterProps): React.JSX.Element {
   if (grid.employees.length === 0) {
     return <EmptyState title="No attendance recorded yet" />;
   }
@@ -27,10 +30,7 @@ export function AttendanceRegister({ grid, monthLabel }: AttendanceRegisterProps
   ).join(' · ');
   return (
     <>
-      <Table
-        caption={`Attendance register, ${monthLabel}`}
-        minWidth={200 + 44 * grid.dates.length}
-      >
+      <Table caption={`Attendance register, ${monthLabel}`} minWidth={200 + 44 * grid.dates.length}>
         <thead>
           <tr>
             <Th>Employee</Th>

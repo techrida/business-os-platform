@@ -2,11 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type {
-  AttendanceDayDetailDto,
-  AttendanceDayDto,
-  AttendanceTodayDto,
-} from '@bos/contracts';
+import type { AttendanceDayDetailDto, AttendanceDayDto, AttendanceTodayDto } from '@bos/contracts';
 import { kathmanduDateString } from '@bos/locale';
 import { ApiError } from '@/lib/api-error';
 import type { Session } from '@/lib/session';
@@ -151,10 +147,7 @@ const mineTabs = [
   tab('people.attendance.mine', 'Mine', '/attendance'),
   tab('people.attendance.corrections', 'Corrections', '/attendance/corrections'),
 ];
-const grantsOf = (
-  readScope: string | undefined,
-  extra: readonly [string, string][] = [],
-) => {
+const grantsOf = (readScope: string | undefined, extra: readonly [string, string][] = []) => {
   const grants = new Map<string, string>(extra);
   if (readScope) grants.set('attendance.read', readScope);
   return grants;
@@ -185,7 +178,12 @@ describe('Attendance pages', () => {
       today,
     );
     mocks.loadPeopleViewer.mockResolvedValue(
-      viewer(grantsOf('own', [['attendance.checkin', 'own'], ['attendance.correct', 'own']])),
+      viewer(
+        grantsOf('own', [
+          ['attendance.checkin', 'own'],
+          ['attendance.correct', 'own'],
+        ]),
+      ),
     );
     mocks.getAttendanceToday.mockResolvedValue(todayDto(today));
 
@@ -264,9 +262,9 @@ describe('Attendance pages', () => {
 
     mocks.loadPeopleViewer.mockResolvedValue(viewer(grantsOf('team'), EMPLOYEE_ID, 0));
     mocks.peopleHubTabs.mockReturnValue(mineTabs);
-    await expect(
-      TeamAttendancePage({ searchParams: Promise.resolve({}) }),
-    ).rejects.toThrow('NOT_FOUND');
+    await expect(TeamAttendancePage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
+      'NOT_FOUND',
+    );
   });
 
   it('PG3 renders the employee day, preserves correction access and falls back from a hidden tab', async () => {
