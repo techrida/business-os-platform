@@ -110,6 +110,7 @@ import {
 import type { ConvertBillSubmissionBody } from './bill-submissions.types';
 import { VendorBillsCaller } from './vendor-bills.caller';
 import { VendorCreditNoteError, VendorCreditNotesService } from './vendor-credit-notes.service';
+import { StockMatchService } from './stock-match/stock-match.service';
 
 /** Injection token for a test clock; production falls back to the system time. */
 export const VENDOR_BILLS_CLOCK = Symbol('VENDOR_BILLS_CLOCK');
@@ -127,6 +128,12 @@ export interface VendorBillLineDto {
   receiptLineId: string | null;
   description: string;
   accountId: string | null;
+  stockMatched: boolean;
+  stockMatch: {
+    grniClearedNpr: string;
+    varianceToStockNpr: string;
+    varianceToPpvNpr: string;
+  } | null;
   quantity: string;
   unitPrice: string;
   netAmount: string;
@@ -324,6 +331,9 @@ export class VendorBillsService {
     private readonly accounts: CompanyAccountsLookup = new CompanyAccountsLookup(),
     @Optional()
     private readonly creditNotes: VendorCreditNotesService = new VendorCreditNotesService(ledger),
+    // Optional for hand-built services in tests; null means no bill line is a stock line.
+    @Optional()
+    private readonly stockMatch: StockMatchService | null = null,
   ) {}
 
   // ------------------------------------------------------------------------------------------------- reads
@@ -798,10 +808,27 @@ export class VendorBillsService {
           'share',
         )
       : null;
+    const stockFlags =
+      this.stockMatch === null
+        ? body.lines.map(() => false)
+        : await this.stockMatch.stockLineFlags(tx, scope, {
+            invoiceDate: body.invoiceDate,
+            lines: body.lines.map((l) => ({
+              poLineId: l.poLineId ?? null,
+              receiptLineId: l.receiptLineId ?? null,
+            })),
+          });
+    const missing = body.lines.findIndex((l, i) => l.accountId === undefined && !stockFlags[i]);
+    if (missing >= 0) {
+      throw unprocessable(
+        'EXPENSE_ACCOUNT_INVALID',
+        `Line ${missing + 1}: choose the expense account this line is booked to.`,
+      );
+    }
     // Last check before the first write: 422 EXPENSE_ACCOUNT_INVALID unless every line books to an active expense
     // account of this entity. A refused bill writes no row, line or audit (bill numbers are issued at submit).
     await this.accounts.assertExpenseAccountsUsable(tx, scope, [
-      ...new Set(body.lines.map((l) => l.accountId)),
+      ...new Set(body.lines.flatMap((l) => (l.accountId === undefined ? [] : [l.accountId]))),
     ]);
     const fx =
       credited !== null
@@ -851,7 +878,8 @@ export class VendorBillsService {
         description:
           (l.poLineId === undefined ? undefined : poLines.get(l.poLineId)?.description) ??
           `Bill line ${i + 1}`,
-        accountId: l.accountId,
+        accountId: l.accountId ?? null,
+        stockMatched: stockFlags[i] ?? false,
         costCenterId: l.costCenterId ?? null,
         projectId: l.projectId ?? null,
         quantity: l.quantity,
@@ -1425,6 +1453,7 @@ export class VendorBillsService {
               reason: body.reason,
             },
           });
+          await this.stockMatch?.onBillVoided(tx, scope, actor, bill.id);
           await tx
             .update(vendorBills)
             .set({
@@ -1797,6 +1826,15 @@ function toDto(
         receiptLineId: l.receiptLineId,
         description: l.description,
         accountId: l.accountId,
+        stockMatched: l.stockMatched,
+        stockMatch:
+          l.grniClearedNpr === null
+            ? null
+            : {
+                grniClearedNpr: l.grniClearedNpr,
+                varianceToStockNpr: l.varianceToStockNpr ?? '0.00',
+                varianceToPpvNpr: l.varianceToPpvNpr ?? '0.00',
+              },
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         netAmount: l.netAmount,

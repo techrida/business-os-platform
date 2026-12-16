@@ -139,6 +139,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/returns',
         40,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock-tasks.issues',
