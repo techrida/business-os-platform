@@ -89,7 +89,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'leave.read',
     scope: 'team',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.leave.requests',
@@ -129,7 +129,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'expense.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.expenses.team',
@@ -139,7 +139,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'expense.read',
     scope: 'team',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.expenses.all',
@@ -149,7 +149,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 40,
     permission: 'expense.read',
     scope: 'all',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.employees.directory',
@@ -159,7 +159,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'employee.directory.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.employees.structure',
@@ -169,7 +169,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'employee.directory.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.employees.gaps',
@@ -179,7 +179,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'people.structure.manage',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.performance.mine',

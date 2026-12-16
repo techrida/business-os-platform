@@ -6,6 +6,7 @@ import type {
   ExpenseClaimLineDto,
   ExpenseClaimLineInput,
 } from '@bos/contracts';
+import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 
@@ -34,6 +35,7 @@ export interface ClaimFormProps {
   today: string;
   /** ClaimForm renders PhoneTaskLayout itself, so its client state can drive the primary action. */
   layout: { title: string; backHref: string; primaryLabel: 'Submit claim' | 'Submit' };
+  approvalPanel?: ReactNode;
 }
 
 const MAX_LINES = 100;
@@ -105,6 +107,7 @@ export function ClaimForm({
   projects,
   today,
   layout,
+  approvalPanel,
 }: ClaimFormProps) {
   const router = useRouter();
   const defaultCostCenter =
@@ -314,6 +317,7 @@ export function ClaimForm({
           payableNpr={saved.payableNpr}
         />
       ) : null}
+      {approvalPanel}
     </PhoneTaskLayout>
   );
 }

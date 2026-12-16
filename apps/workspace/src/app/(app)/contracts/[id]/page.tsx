@@ -9,11 +9,13 @@ import { Panel } from '@/components/ui/panel';
 import { RecordApprovalPanel } from '@/components/ui/record-approval-panel';
 import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { ApiError } from '@/lib/api';
-import { getContract } from '@/lib/api-contracts';
+import { getContract, getSignerCandidates } from '@/lib/api-contracts';
+import { getSetting } from '@/lib/api-admin';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { getPermissionCheck } from '@/lib/live-permissions';
 import { loadRecordApproval } from '@/lib/record-approval.server';
+import { ViewDocument } from '@/components/ui/view-document';
 
 import { ClauseEditor } from '../_components/clause-editor';
 import { ContractActions } from '../_components/contract-actions';
@@ -21,6 +23,8 @@ import { ContractEditorGuard } from '../_components/contract-editor-guard';
 import { ContractHeader } from '../_components/contract-header';
 import { ContractPdf } from '../_components/contract-pdf';
 import styles from '../_components/contracts.module.css';
+import { SignersCard } from '../_components/signers-card';
+import { SignatureEventLog } from '../_components/signature-event-log';
 import { VersionList } from '../_components/version-list';
 
 export const metadata: Metadata = { title: 'Contract · Business OS' };
@@ -41,12 +45,17 @@ export default async function ContractPage({
     if (err instanceof ApiError && (err.status === 404 || err.status === 403)) notFound();
     throw err;
   });
-  const [allowed, numberSystems, approval] = await Promise.all([
+  const [allowed, numberSystems, approval, candidates, signingSetting] = await Promise.all([
     getPermissionCheck(session),
     getNumberSystems(),
     loadRecordApproval(session, contract.currentVersion.approvalRequestId),
+    contract.can.send
+      ? getSignerCandidates(session, contract.id).catch(() => null)
+      : Promise.resolve(null),
+    getSetting(session, 'outbound.contract_signing').catch(() => null),
   ]);
   const version = contract.currentVersion;
+  const signingOff = signingSetting?.value === false && version.status === 'approved';
   return (
     <ContractEditorGuard key={version.id}>
       <Page className={styles.stack}>
@@ -66,7 +75,20 @@ export default async function ContractPage({
         <ContractHeader
           contract={contract}
           numberSystems={numberSystems}
-          actions={<ContractActions contract={contract} idempotencyKey={randomUUID()} />}
+          actions={
+            <>
+              {signingOff ? (
+                <Alert tone="info">
+                  Signing in the app is switched off. Record a signed copy instead.
+                </Alert>
+              ) : null}
+              <ContractActions
+                contract={contract}
+                candidates={candidates}
+                idempotencyKey={randomUUID()}
+              />
+            </>
+          }
         />
         {version.approvalRequestId !== null ? (
           <RecordApprovalPanel
@@ -92,7 +114,30 @@ export default async function ContractPage({
             version={version}
             retry={allowed('contract.draft')}
           />
+          {version.signedCopyDocumentId !== null ? (
+            <ViewDocument
+              name={contract.number + '-v' + version.versionNo + '-signed.pdf'}
+              previewUrl={'/contracts/' + id + '/versions/' + version.id + '/signed-copy/preview'}
+              downloadUrl={'/contracts/' + id + '/versions/' + version.id + '/signed-copy'}
+              label="View signed copy"
+              variant="link"
+              withDownload
+              downloadInApp
+            />
+          ) : version.status === 'signed' && version.signedVia === 'in_app' ? (
+            <p>The signed copy is being prepared. Reload the page in a minute.</p>
+          ) : null}
         </Panel>
+        {contract.signatureRequest !== null ? (
+          <>
+            <Panel title="Signers">
+              <SignersCard request={contract.signatureRequest} />
+            </Panel>
+            <Panel title="Activity">
+              <SignatureEventLog events={contract.signatureRequest.events} />
+            </Panel>
+          </>
+        ) : null}
         <Panel title="Versions">
           <VersionList versions={contract.versions} currentId={version.id} />
         </Panel>

@@ -34,6 +34,7 @@ COPY packages/money-rules/package.json packages/money-rules/package.json
 COPY packages/people-rules/package.json packages/people-rules/package.json
 COPY packages/pm-core/package.json packages/pm-core/package.json
 COPY packages/pdf-viewer/package.json packages/pdf-viewer/package.json
+COPY packages/signature-pad/package.json packages/signature-pad/package.json
 COPY packages/bff-core/package.json packages/bff-core/package.json
 COPY tools/seed-zitadel/package.json tools/seed-zitadel/package.json
 # `@bos/api...` = the API and the workspace packages it depends on, nothing else (no Next.js).
@@ -57,6 +58,7 @@ RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter 
  && find apps/api/dist \( -name '*.test.js*' -o -name '*.map' \
       -o -name 'users.fakes.js*' -o -name 'harness.js*' -o -name 'quotation.fixture.js*' \
       -o -name 'invoice-test-rows.js*' -o -name 'fake-clamd.js*' -o -name 'evidence.fixture.js*' \
+      -o -name 'delivery-order-fixture.js*' \
       -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \
       -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \) -delete
 

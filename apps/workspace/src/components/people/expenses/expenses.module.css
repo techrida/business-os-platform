@@ -138,3 +138,24 @@
   gap: 4px;
   margin-top: 4px;
 }
+
+.desk {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.deskFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.deskStatus {
+  display: grid;
+  gap: 4px;
+  min-width: min(100%, 220px);
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}

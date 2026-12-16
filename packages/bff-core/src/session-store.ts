@@ -153,6 +153,8 @@ export interface SessionStore<S extends Session> {
   readonly clearSessionCookie: () => Promise<void>;
   readonly destroySession: (id: string) => Promise<void>;
   readonly peekSession: (id: string) => Promise<{ idToken?: string } | null>;
+  /** Start and last-seen times of this app's sessions, by ref. A ref with no readable record is left out. */
+  readonly sessionTimes: (refs: readonly string[]) => Promise<Map<string, SessionTimes>>;
   readonly getSession: (options?: GetSessionOptions) => Promise<S | null>;
   readonly sessionStatus: () => Promise<'signed-in' | 'signed-out'>;
 }
@@ -204,6 +206,17 @@ const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * functions hash it, so the raw id never appears in a key (CR-13).
  */
 const hashId = (id: string) => createHash('sha256').update(id).digest('hex');
+
+/** The session ref of a session id: the SHA-256 hex the store uses in its key (C08: "This device", sign-in log). */
+export function sessionRef(id: string): string {
+  return hashId(id);
+}
+
+/** Start and last-seen times of one session, epoch seconds (C08 session list). */
+export interface SessionTimes {
+  createdAt: number;
+  lastSeenAt: number;
+}
 
 /** Reads `Date.now()` so tests control time with `vi.setSystemTime`. */
 function nowSeconds(): number {
@@ -491,6 +504,36 @@ export function createSessionStore<S extends Session = Session>(
     const record = unseal(id, raw);
     if (!record || isExpired(record, nowSeconds())) return null;
     return record.idToken !== undefined ? { idToken: record.idToken } : {};
+  }
+
+  async function sessionTimes(refs: readonly string[]): Promise<Map<string, SessionTimes>> {
+    const wanted = refs.filter((ref) => /^[0-9a-f]{64}$/.test(ref));
+    const times = new Map<string, SessionTimes>();
+    if (wanted.length === 0) return times;
+
+    const keys = wanted.map((ref) => `${KEY_PREFIX}:sess:${ref}`);
+    let raws: Array<string | null>;
+    try {
+      const client = await whenReady(getRedis(), READ_DEADLINE_MS);
+      raws = await withDeadline(client.mget(...keys), READ_DEADLINE_MS);
+    } catch {
+      console.warn(JSON.stringify({ event: 'session.times_read_failed' }));
+      throw new UnavailableError();
+    }
+
+    for (let index = 0; index < wanted.length; index += 1) {
+      const raw = raws[index];
+      if (raw === null || raw === undefined) continue;
+      const key = keys[index];
+      const ref = wanted[index];
+      if (key === undefined || ref === undefined) continue;
+      const plain = openSessionValue(raw, key, keyring());
+      if (plain === null) continue;
+      const record = parseRecord(plain);
+      if (record === null) continue;
+      times.set(ref, { createdAt: record.createdAt, lastSeenAt: record.lastSeenAt });
+    }
+    return times;
   }
 
   /**
@@ -843,6 +886,7 @@ export function createSessionStore<S extends Session = Session>(
     clearSessionCookie,
     destroySession,
     peekSession,
+    sessionTimes,
     getSession,
     sessionStatus,
   };

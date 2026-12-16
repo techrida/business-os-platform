@@ -679,6 +679,8 @@ describe('payables DTOs', () => {
         ...req,
         paymentType: 'advance',
         purchaseOrderId: id(12),
+        allocations: [],
+        advanceAmount: '500.00',
       }).success,
     ).toBe(true);
     expect(RequestPaymentBodySchema.safeParse({ ...req, status: 'approved' }).success).toBe(false);
@@ -715,7 +717,10 @@ describe('vendor portal allow-list DTOs', () => {
     invoiceDate: '2026-11-01',
     currency: 'NPR',
     payableTotal: '111500.00',
+    paidAmount: '111500.00',
     tdsAmount: '1500.00',
+    lastPaidOn: '2026-11-08',
+    paymentStatusShown: true,
     status: 'approved_for_payment',
     payments: [{ paidOn: '2026-11-08', amount: '111500.00', reference: 'FT1234' }],
   };
@@ -742,7 +747,14 @@ describe('vendor portal allow-list DTOs', () => {
 
   it('shows a bill with a coarse status, and refuses internal statuses and keys', () => {
     expect(VendorPortalBillViewSchema.safeParse(bill).success).toBe(true);
-    for (const status of ['received', 'under_review', 'approved_for_payment', 'rejected']) {
+    for (const status of [
+      'received',
+      'under_review',
+      'approved_for_payment',
+      'partly_paid',
+      'paid',
+      'rejected',
+    ]) {
       expect(VendorPortalBillViewSchema.safeParse({ ...bill, status }).success).toBe(true);
     }
     expect(VendorPortalBillViewSchema.safeParse({ ...bill, status: 'variance' }).success).toBe(

@@ -17,10 +17,11 @@ import styles from './expenses.module.css';
 export interface ClaimListProps {
   claims: readonly ExpenseClaimListItemDto[];
   canCreate: boolean;
+  showEmployee?: boolean;
 }
 
 /** The caller's own claims: number, date, purpose, NPR total and status; an empty state with `New claim`. */
-export function ClaimList({ claims, canCreate }: ClaimListProps) {
+export function ClaimList({ claims, canCreate, showEmployee = false }: ClaimListProps) {
   if (claims.length === 0) {
     return (
       <EmptyState
@@ -37,6 +38,7 @@ export function ClaimList({ claims, canCreate }: ClaimListProps) {
       <thead>
         <tr>
           <Th>Number</Th>
+          {showEmployee ? <Th>Employee</Th> : null}
           <Th>Date</Th>
           <Th>Purpose</Th>
           <Th align="end">Total (NPR)</Th>
@@ -49,6 +51,7 @@ export function ClaimList({ claims, canCreate }: ClaimListProps) {
             <Th scope="row">
               <Link href={`/expenses/claims/${claim.id}`}>{claim.number}</Link>
             </Th>
+            {showEmployee ? <Td>{claim.employee.displayName}</Td> : null}
             <Td>
               {claim.submittedAt
                 ? kathmanduDateString(new Date(claim.submittedAt))

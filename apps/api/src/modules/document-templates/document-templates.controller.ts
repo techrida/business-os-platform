@@ -95,6 +95,16 @@ export class DocumentTemplatesController {
     return this.templates.retire(id, body);
   }
 
+  @Post(':id/confirm-wording')
+  @Can('contract.sign')
+  @HttpCode(200)
+  confirmWording(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ): Promise<DocumentTemplateDto> {
+    return this.templates.confirmWording(id, body);
+  }
+
   @Post(':id/discard')
   @Can('templates.manage')
   @HttpCode(204)

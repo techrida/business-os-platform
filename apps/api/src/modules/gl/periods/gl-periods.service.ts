@@ -15,8 +15,6 @@ import {
   fiscalPeriods,
   fiscalYears,
   glBooks,
-  journals,
-  postingEvents,
   scoped,
   workflowDefinitions,
   workflowVersions,
@@ -34,7 +32,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, count, desc, eq, lt, ne, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, lt, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { RoleCache } from '../../../platform/authz/role-cache';
@@ -47,6 +45,7 @@ import { readTxContext } from '../../../platform/documents/tx-context';
 import { EventsService } from '../../../platform/events/events.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { CloseCheckRegistry } from './close-check.registry';
+import { GlPosterService } from '../engine/gl-poster.service';
 import { GlPeriodsCaller } from './gl-periods.caller';
 import { dayAfter, dayBefore, fiscalPeriodDto, fiscalYearDto } from './gl-periods.rules';
 
@@ -92,6 +91,7 @@ export class GlPeriodsService {
     private readonly approvals: ApprovalsService,
     private readonly events: EventsService,
     private readonly checks: CloseCheckRegistry,
+    private readonly poster: GlPosterService,
     @Optional() private readonly roleCache?: RoleCache,
   ) {}
 
@@ -114,43 +114,21 @@ export class GlPeriodsService {
           .where(scoped(scope).where(fiscalPeriods))
           .orderBy(asc(fiscalPeriods.startDate));
         const [books] = await tx
-          .select({ state: glBooks.state, generation: glBooks.currentGeneration })
+          .select({ state: glBooks.state })
           .from(glBooks)
           .where(scoped(scope).where(glBooks));
         const counting = books !== undefined && books.state !== 'setup';
         const notPosted = new Map<string, number>();
         if (counting) {
-          const rows = await tx
-            .select({ periodId: fiscalPeriods.id, count: count(postingEvents.id) })
-            .from(fiscalPeriods)
-            .innerJoin(
-              postingEvents,
-              and(
-                eq(postingEvents.tenantId, fiscalPeriods.tenantId),
-                eq(postingEvents.organizationId, fiscalPeriods.organizationId),
-                sql`${postingEvents.accountingDate} BETWEEN ${fiscalPeriods.startDate} AND ${fiscalPeriods.endDate}`,
-              ),
-            )
-            .where(
-              and(
-                scoped(scope).where(fiscalPeriods),
-                notExists(
-                  tx
-                    .select({ id: journals.id })
-                    .from(journals)
-                    .where(
-                      and(
-                        eq(journals.tenantId, postingEvents.tenantId),
-                        eq(journals.organizationId, postingEvents.organizationId),
-                        eq(journals.postingEventId, postingEvents.id),
-                        eq(journals.generation, books.generation),
-                      ),
-                    ),
-                ),
-              ),
-            )
-            .groupBy(fiscalPeriods.id);
-          for (const row of rows) notPosted.set(row.periodId, row.count);
+          for (const period of periods) {
+            notPosted.set(
+              period.id,
+              await this.poster.unpostedCount(tx, scope, {
+                from: period.startDate,
+                to: period.endDate,
+              }),
+            );
+          }
         }
         return { years, periods, notPosted, counting };
       },

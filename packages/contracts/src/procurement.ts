@@ -9,6 +9,7 @@ import { limitOffset, multi, searchParam } from './list-query.js';
 import { CurrencySchema } from './money.js';
 import { NonNegativeDecimalString, PercentFourDecimals, QuantityString } from './quotations.js';
 import { richTextSchema } from './rich-text.js';
+import { ReceiptLineBatchBodySchema } from './supply/receiving.js';
 import { PoTermsTextSchema } from './supply/po-terms.js';
 
 import { PR_REQUEST_TYPES } from './constants/procurement.js';
@@ -361,6 +362,10 @@ export const ReceiptLineBodySchema = z.strictObject({
     )
     .max(1000)
     .optional(),
+  /** S26: where this stock line's goods go; required for a line whose item is a stock item, refused otherwise. */
+  locationId: z.guid().optional(),
+  /** S26: required (and only allowed) on a batch-tracked stock item; the quantities add up to `quantity`. */
+  batches: z.array(ReceiptLineBatchBodySchema).max(100).optional(),
 });
 
 /** Confirm a goods receipt or service confirmation against one purchase order. */
@@ -369,6 +374,10 @@ export const ConfirmReceiptBodySchema = z.strictObject({
   kind: ReceiptKindSchema,
   receivedAt: isoDate,
   location: text(200).optional(),
+  /** S26: the warehouse of the stock lines; required when any line is a stock item. */
+  warehouseId: z.guid().optional(),
+  /** S26: the vendor's delivery notice this receipt was started from. */
+  deliveryNoticeId: z.guid().optional(),
   lines: z.array(ReceiptLineBodySchema).min(1).max(200),
 });
 export type ConfirmReceiptBody = z.infer<typeof ConfirmReceiptBodySchema>;

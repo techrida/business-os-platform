@@ -141,6 +141,8 @@ jobs:
 
       - name: Typecheck
         if: ${{ needs.changes.outputs.docs-only != 'true' }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm typecheck
 
       - name: Lint (zero warnings allowed)

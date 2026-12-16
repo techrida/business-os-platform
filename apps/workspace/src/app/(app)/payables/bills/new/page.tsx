@@ -16,7 +16,7 @@ import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
-import { listBillSubmissions, type BillSubmission } from '@/lib/api-payables';
+import { listBillsPage, listBillSubmissions, type BillSubmission } from '@/lib/api-payables';
 import { listBillableOrders, ORDER_PICKER_LIMIT } from '@/lib/api-payables-orders';
 import { getPoProgress, type PoProgress } from '@/lib/api-purchase-orders';
 import { listVendors } from '@/lib/api-vendors';
@@ -154,6 +154,7 @@ export default async function NewBillPage({
     let standaloneOrder: PoProgress | undefined;
     let vendors: { id: string; name: string; description?: string }[] = [];
     let vendorCount = 0;
+    let creditableBills: { id: string; vendorId: string; currency: string; label: string }[] = [];
     let standaloneTax: { id: string; label: string }[];
     let standaloneWithholding: { id: string; label: string }[];
     // The order picker is a help, not a requirement: a failure leaves the bill without an order.
@@ -168,6 +169,23 @@ export default async function NewBillPage({
         }));
       } catch {
         ordersProblem = true;
+      }
+      try {
+        const billsPage = await listBillsPage(session, {
+          status: ['approved', 'partially_paid', 'paid'],
+          limit: 100,
+          offset: 0,
+        });
+        creditableBills = billsPage.items
+          .filter((b) => b.kind === 'bill')
+          .map((b) => ({
+            id: b.id,
+            vendorId: b.vendorPartyId,
+            currency: b.currency,
+            label: `${b.number ?? b.vendorInvoiceNo} · ${b.currency} ${b.payableTotal}`,
+          }));
+      } catch {
+        creditableBills = [];
       }
     }
     try {
@@ -286,6 +304,7 @@ export default async function NewBillPage({
             searchOrders: orders.length >= ORDER_PICKER_LIMIT,
             // The invoice date starts at today in Kathmandu (the tenant's calendar), and stays editable.
             today: todayInKathmandu(),
+            creditableBills,
             ...(standaloneOrder
               ? {
                   vendorPartyId: standaloneOrder.vendorId,

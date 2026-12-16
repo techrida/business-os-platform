@@ -78,7 +78,15 @@ beforeAll(async () => {
   db = drizzle({ client: appPool });
   a = await createTenantWithEntity(ownerPool);
   b = await createTenantWithEntity(ownerPool);
-  const ctx: CrossTenantContext = { ownerPool, tenantA: a, tenantB: b, userA: '' };
+  const unusedPortal = { userId: '', partyId: '', idpOrgId: '' };
+  const ctx: CrossTenantContext = {
+    ownerPool,
+    tenantA: a,
+    tenantB: b,
+    userA: '',
+    portalA: unusedPortal,
+    portalB: unusedPortal,
+  };
   vA = await addVersion(ctx, a);
   await addVersion(ctx, b);
   service = new ApprovalsService(

@@ -13,25 +13,16 @@ import {
 } from '@bos/contracts';
 import { headers as requestHeaders } from 'next/headers';
 
+import { ApiError } from './api-error';
 import { getEnv } from './env';
 import type { Session } from './session';
+
+export { ApiError };
 
 /**
  * Server-to-server calls from the BFF to the API. `server-only` makes any import from a Client
  * Component a build error, because these helpers attach the user's access token.
  */
-
-export class ApiError extends Error {
-  readonly status: number;
-  readonly body?: unknown;
-
-  constructor(status: number, message: string, body?: unknown) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    if (body !== undefined) this.body = body;
-  }
-}
 
 /**
  * Resolves `path` against API_INTERNAL_URL and refuses anything that lands on another origin.
@@ -169,7 +160,11 @@ async function authedFetch(
 }
 
 /** Calls the API as the session's user. Errors never include the token. */
-export function apiFetch(session: Session, path: string, init?: RequestInit): Promise<Response> {
+export function apiFetch(
+  session: Pick<Session, 'accessToken'>,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
   return authedFetch(session.accessToken, path, init);
 }
 

@@ -267,6 +267,31 @@ describe('SettingsController', () => {
       expect(saved['logoDocumentId']).toBe(DOC_STORED);
     });
 
+    it('ignores a forged or dropped signature pointer in the request', async () => {
+      const withSignature = { ...stored, signatureDocumentId: DOC_STORED };
+      const expected = { ...withSignature, displayName: 'New Name' };
+      fakeSettings.getLocked.mockResolvedValue({ value: withSignature, version: 3 });
+      fakeSettings.set.mockResolvedValue({ version: 4 });
+      await controller.putSetting('entity.profile', {
+        value: { ...withSignature, displayName: 'New Name', signatureDocumentId: DOC_ATTACKER },
+        expectedVersion: 3,
+      });
+      expect(fakeSettings.set).toHaveBeenCalledWith({ fake: 'tx' }, 'entity.profile', expected, {
+        expectedVersion: 3,
+      });
+
+      await controller.putSetting('entity.profile', {
+        value: { ...withSignature, displayName: 'New Name', signatureDocumentId: null },
+        expectedVersion: 3,
+      });
+      expect(fakeSettings.set).toHaveBeenLastCalledWith(
+        { fake: 'tx' },
+        'entity.profile',
+        expected,
+        { expectedVersion: 3 },
+      );
+    });
+
     it('passes a value that is not an object on for the service to refuse', async () => {
       fakeSettings.getLocked.mockResolvedValue({ value: stored, version: 2 });
       fakeSettings.set.mockRejectedValue(

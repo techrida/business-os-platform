@@ -51,6 +51,7 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import { type DbTransaction } from '../../../platform/db/db.module';
 import { type TxScope } from '../../../platform/db/tx';
 import { assertNotInfected } from '../../../platform/documents/documents.service';
+import { EVIDENCE_OWNER_TYPE } from '../../../platform/documents/evidence-document';
 import { readTxContext } from '../../../platform/documents/tx-context';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
@@ -288,6 +289,7 @@ export class QuotationOutcomeService {
     this.assertPolicyMet(policy, input.evidenceKinds);
     const documentIds = [...new Set(input.evidenceDocumentIds)];
     await this.assertDocumentsLive(tx, scope, documentIds);
+    await this.assertEvidenceOfVersion(tx, scope, version.id, documentIds);
     await assertNotInfected(tx, scope, documentIds);
     const [row] = await tx
       .insert(quotationEvidenceConfirmations)
@@ -396,6 +398,31 @@ export class QuotationOutcomeService {
         message: 'An evidence document does not exist in this entity or was removed',
         documentIds: bad,
       });
+    }
+  }
+
+  /** A file uploaded as the evidence of another record (owner type `evidence`) belongs to that record. */
+  private async assertEvidenceOfVersion(
+    tx: DbTransaction,
+    scope: TxScope,
+    versionId: string,
+    ids: readonly string[],
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    const rows = await tx
+      .select({ id: documents.id, ownerId: documents.ownerId })
+      .from(documents)
+      .where(
+        scoped(scope).where(
+          documents,
+          and(inArray(documents.id, [...ids]), eq(documents.ownerType, EVIDENCE_OWNER_TYPE)),
+        ),
+      );
+    if (rows.some((row) => row.ownerId.toLowerCase() !== versionId.toLowerCase())) {
+      throw conflict(
+        'evidence_version_mismatch',
+        'This file is evidence of another record. Upload the evidence to this revision, then try again.',
+      );
     }
   }
 

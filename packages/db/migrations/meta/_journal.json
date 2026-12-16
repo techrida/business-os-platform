@@ -976,6 +976,13 @@
       "breakpoints": true
     },
     {
+      "idx": 302,
+      "version": "7",
+      "when": 1783000001302,
+      "tag": "0302_uat_waiver_labels",
+      "breakpoints": true
+    },
+    {
       "idx": 303,
       "version": "7",
       "when": 1783000001303,
@@ -1043,6 +1050,13 @@
       "version": "7",
       "when": 1783000001312,
       "tag": "0312_tenant_rls_kernel",
+      "breakpoints": true
+    },
+    {
+      "idx": 313,
+      "version": "7",
+      "when": 1783000001313,
+      "tag": "0313_outbox_message_id_cancel",
       "breakpoints": true
     },
     {
@@ -1200,10 +1214,66 @@
       "breakpoints": true
     },
     {
+      "idx": 425,
+      "version": "7",
+      "when": 1783000001425,
+      "tag": "0425_attendance_checkins",
+      "breakpoints": true
+    },
+    {
       "idx": 430,
       "version": "7",
       "when": 1783000001430,
       "tag": "0430_performance_templates_cycles",
+      "breakpoints": true
+    },
+    {
+      "idx": 435,
+      "version": "7",
+      "when": 1783000001435,
+      "tag": "0435_leave_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 436,
+      "version": "7",
+      "when": 1783000001436,
+      "tag": "0436_leave_request_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 440,
+      "version": "7",
+      "when": 1783000001440,
+      "tag": "0440_expense_payment_handoffs",
+      "breakpoints": true
+    },
+    {
+      "idx": 441,
+      "version": "7",
+      "when": 1783000001441,
+      "tag": "0441_expense_claim_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 450,
+      "version": "7",
+      "when": 1783000001450,
+      "tag": "0450_travel_advances",
+      "breakpoints": true
+    },
+    {
+      "idx": 451,
+      "version": "7",
+      "when": 1783000001451,
+      "tag": "0451_travel_advance_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 455,
+      "version": "7",
+      "when": 1783000001455,
+      "tag": "0455_attendance_days",
       "breakpoints": true
     },
     {
@@ -1295,6 +1365,139 @@
       "version": "7",
       "when": 1783000001546,
       "tag": "0546_gl_rule_set_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 555,
+      "version": "7",
+      "when": 1783000001555,
+      "tag": "0555_payout_advance_lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 560,
+      "version": "7",
+      "when": 1783000001560,
+      "tag": "0560_payout_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 565,
+      "version": "7",
+      "when": 1783000001565,
+      "tag": "0565_vendor_credit_note_open_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 566,
+      "version": "7",
+      "when": 1783000001566,
+      "tag": "0566_vendor_credit_note_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 575,
+      "version": "7",
+      "when": 1783000001575,
+      "tag": "0575_posting_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 580,
+      "version": "7",
+      "when": 1783000001580,
+      "tag": "0580_journal_read_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 585,
+      "version": "7",
+      "when": 1783000001585,
+      "tag": "0585_bank_and_cash",
+      "breakpoints": true
+    },
+    {
+      "idx": 586,
+      "version": "7",
+      "when": 1783000001586,
+      "tag": "0586_deposit_and_cash_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 587,
+      "version": "7",
+      "when": 1783000001587,
+      "tag": "0587_payroll_bank_account_mark",
+      "breakpoints": true
+    },
+    {
+      "idx": 590,
+      "version": "7",
+      "when": 1783000001590,
+      "tag": "0590_fixed_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 600,
+      "version": "7",
+      "when": 1783000001600,
+      "tag": "0600_manual_journals",
+      "breakpoints": true
+    },
+    {
+      "idx": 601,
+      "version": "7",
+      "when": 1783000001601,
+      "tag": "0601_gl_manual_journal_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 610,
+      "version": "7",
+      "when": 1783000001610,
+      "tag": "0610_bank_statements",
+      "breakpoints": true
+    },
+    {
+      "idx": 620,
+      "version": "7",
+      "when": 1783000001620,
+      "tag": "0620_fx_rate_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 621,
+      "version": "7",
+      "when": 1783000001621,
+      "tag": "0621_fx_revaluation",
+      "breakpoints": true
+    },
+    {
+      "idx": 622,
+      "version": "7",
+      "when": 1783000001622,
+      "tag": "0622_fx_workflows",
+      "breakpoints": true
+    },
+    {
+      "idx": 625,
+      "version": "7",
+      "when": 1783000001625,
+      "tag": "0625_asset_depreciation",
+      "breakpoints": true
+    },
+    {
+      "idx": 626,
+      "version": "7",
+      "when": 1783000001626,
+      "tag": "0626_asset_workflows",
+      "breakpoints": true
+    },
+    {
+      "idx": 630,
+      "version": "7",
+      "when": 1783000001630,
+      "tag": "0630_report_layouts",
       "breakpoints": true
     },
     {
@@ -1424,6 +1627,20 @@
       "breakpoints": true
     },
     {
+      "idx": 765,
+      "version": "7",
+      "when": 1783000001765,
+      "tag": "0765_stock_issues",
+      "breakpoints": true
+    },
+    {
+      "idx": 770,
+      "version": "7",
+      "when": 1783000001770,
+      "tag": "0770_stock_transfers",
+      "breakpoints": true
+    },
+    {
       "idx": 775,
       "version": "7",
       "when": 1783000001775,
@@ -1435,6 +1652,34 @@
       "version": "7",
       "when": 1783000001776,
       "tag": "0776_stock_adjustment_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 780,
+      "version": "7",
+      "when": 1783000001780,
+      "tag": "0780_stock_reorder",
+      "breakpoints": true
+    },
+    {
+      "idx": 785,
+      "version": "7",
+      "when": 1783000001785,
+      "tag": "0785_receipt_stock_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 786,
+      "version": "7",
+      "when": 1783000001786,
+      "tag": "0786_receipt_line_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 790,
+      "version": "7",
+      "when": 1783000001790,
+      "tag": "0790_render_failure_delivery_order",
       "breakpoints": true
     },
     {
@@ -1536,6 +1781,20 @@
       "breakpoints": true
     },
     {
+      "idx": 895,
+      "version": "7",
+      "when": 1783000001895,
+      "tag": "0895_project_business_category",
+      "breakpoints": true
+    },
+    {
+      "idx": 900,
+      "version": "7",
+      "when": 1783000001900,
+      "tag": "0900_milestone_created_clock",
+      "breakpoints": true
+    },
+    {
       "idx": 905,
       "version": "7",
       "when": 1783000001905,
@@ -1613,10 +1872,31 @@
       "breakpoints": true
     },
     {
+      "idx": 950,
+      "version": "7",
+      "when": 1783000001950,
+      "tag": "0950_invoice_lines_sales_order_line",
+      "breakpoints": true
+    },
+    {
+      "idx": 955,
+      "version": "7",
+      "when": 1783000001955,
+      "tag": "0955_user_sign_ins",
+      "breakpoints": true
+    },
+    {
       "idx": 960,
       "version": "7",
       "when": 1783000001960,
       "tag": "0960_contract_version_route",
+      "breakpoints": true
+    },
+    {
+      "idx": 965,
+      "version": "7",
+      "when": 1783000001965,
+      "tag": "0965_contract_signing",
       "breakpoints": true
     },
     {

@@ -1,0 +1,15 @@
+.editorActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.status {
+  margin: 8px 0 0;
+}
+
+.rowError {
+  color: var(--status-error);
+  font-size: var(--font-size-caption);
+}

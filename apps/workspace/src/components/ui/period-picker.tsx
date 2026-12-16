@@ -12,14 +12,26 @@ import { Select, type SelectOption } from './select';
 export type PeriodPickerValue =
   { kind: 'period'; periodId: string } | { kind: 'range'; from: string; to: string };
 
-export interface PeriodPickerProps {
+interface PeriodPickerBaseProps {
   fiscalYears: readonly FiscalYearDto[];
-  value: PeriodPickerValue;
-  onChange?: (value: PeriodPickerValue) => void;
   param?: string;
   allowRange?: boolean;
   label?: string;
 }
+
+export type PeriodPickerProps = PeriodPickerBaseProps &
+  (
+    | {
+        allowEmpty: true;
+        value: PeriodPickerValue | null;
+        onChange?: (value: PeriodPickerValue | null) => void;
+      }
+    | {
+        allowEmpty?: false;
+        value: PeriodPickerValue;
+        onChange?: (value: PeriodPickerValue) => void;
+      }
+  );
 
 const CUSTOM_RANGE = '__custom_range__';
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,42 +63,40 @@ export function periodParamOf(value: PeriodPickerValue): string {
   return value.kind === 'period' ? value.periodId : `${value.from}..${value.to}`;
 }
 
-export function PeriodPicker({
-  fiscalYears,
-  value,
-  onChange,
-  param,
-  allowRange = false,
-  label = 'Period',
-}: PeriodPickerProps) {
+export function PeriodPicker(props: PeriodPickerProps) {
+  const { fiscalYears, value, param, allowRange = false, label = 'Period' } = props;
+  const allowEmpty = props.allowEmpty === true;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const [selectingCustom, setSelectingCustom] = useState(value.kind === 'range');
+  const [selectingCustom, setSelectingCustom] = useState(value?.kind === 'range');
   const [seenValue, setSeenValue] = useState(value);
-  const [from, setFrom] = useState(value.kind === 'range' ? value.from : '');
-  const [to, setTo] = useState(value.kind === 'range' ? value.to : '');
+  const [from, setFrom] = useState(value?.kind === 'range' ? value.from : '');
+  const [to, setTo] = useState(value?.kind === 'range' ? value.to : '');
 
   if (seenValue !== value) {
     setSeenValue(value);
-    if (value.kind === 'range') {
+    if (value?.kind === 'range') {
       setSelectingCustom(true);
       setFrom(value.from);
       setTo(value.to);
     } else {
       setSelectingCustom(false);
+      setFrom('');
+      setTo('');
     }
   }
 
   const options = useMemo<SelectOption[]>(() => {
     if (fiscalYears.length === 0) {
+      if (allowEmpty) return [{ value: '', label: 'No comparison' }];
       return [{ value: '', label: 'No periods yet' }];
     }
     const yearsNewestFirst = [...fiscalYears].sort((a, b) =>
       b.startDate.localeCompare(a.startDate),
     );
-    const items: SelectOption[] = [];
+    const items: SelectOption[] = allowEmpty ? [{ value: '', label: 'No comparison' }] : [];
     for (const fy of yearsNewestFirst) {
       const periods = [...fy.periods].sort((a, b) => a.periodNo - b.periodNo);
       for (const p of periods) {
@@ -97,27 +107,32 @@ export function PeriodPicker({
       items.push({ value: CUSTOM_RANGE, label: 'Custom range', separatorBefore: true });
     }
     return items;
-  }, [fiscalYears, allowRange]);
+  }, [fiscalYears, allowRange, allowEmpty]);
 
   const emit = useCallback(
-    (next: PeriodPickerValue) => {
-      onChange?.(next);
+    (next: PeriodPickerValue | null) => {
+      if (next === null) {
+        if (props.allowEmpty !== true) return;
+        props.onChange?.(null);
+      } else {
+        props.onChange?.(next);
+      }
       if (!param) return;
       const params = new URLSearchParams(searchParams.toString());
-      params.set(param, periodParamOf(next));
+      params.set(param, next === null ? '' : periodParamOf(next));
       const query = params.toString();
       const href = query ? `${pathname}?${query}` : pathname;
       startTransition(() => {
         router.push(href, { scroll: false });
       });
     },
-    [onChange, param, pathname, router, searchParams],
+    [props, param, pathname, router, searchParams],
   );
 
   const handleSelectChange = (nextValue: string) => {
     if (nextValue === CUSTOM_RANGE) {
       setSelectingCustom(true);
-      if (value.kind === 'range') {
+      if (value?.kind === 'range') {
         setFrom(value.from);
         setTo(value.to);
       } else {
@@ -126,7 +141,15 @@ export function PeriodPicker({
       }
       return;
     }
-    if (!nextValue) return;
+    if (!nextValue) {
+      if (allowEmpty) {
+        setSelectingCustom(false);
+        setFrom('');
+        setTo('');
+        emit(null);
+      }
+      return;
+    }
     setSelectingCustom(false);
     emit({ kind: 'period', periodId: nextValue });
   };
@@ -140,14 +163,16 @@ export function PeriodPicker({
   };
 
   const hasYears = fiscalYears.length > 0;
-  const showRange = hasYears && allowRange && (selectingCustom || value.kind === 'range');
+  const showRange = hasYears && allowRange && (selectingCustom || value?.kind === 'range');
   const selectValue = !hasYears
     ? ''
     : showRange
       ? CUSTOM_RANGE
-      : value.kind === 'period'
+      : value?.kind === 'period'
         ? value.periodId
-        : CUSTOM_RANGE;
+        : value?.kind === 'range'
+          ? CUSTOM_RANGE
+          : '';
 
   return (
     <div className={styles.root}>
@@ -155,7 +180,7 @@ export function PeriodPicker({
         {(props) => (
           <Select
             {...props}
-            disabled={!hasYears}
+            disabled={!hasYears && !allowEmpty}
             value={selectValue}
             onChange={(event) => handleSelectChange(event.target.value)}
             options={options}

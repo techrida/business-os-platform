@@ -4,7 +4,7 @@
 // by the server from the lines, so no body here accepts one. Money is a numeric(18,2) string.
 import { z } from 'zod';
 
-import { CurrencySchema, DecimalString } from './money.js';
+import { CurrencySchema, DecimalString, RateString } from './money.js';
 import { NonNegativeDecimalString, QuantityString } from './quotations.js';
 
 const isoDate = z.iso.date();
@@ -153,19 +153,56 @@ export type VendorBillLineBody = z.infer<typeof VendorBillLineBodySchema>;
  * Key in a vendor bill. Strict, so a client cannot send `payableTotal`, `status` or `matchStatus`: the
  * server computes net + VAT - TDS and runs the match.
  */
-export const CreateVendorBillBodySchema = z.strictObject({
-  vendorPartyId: z.guid(),
-  kind: BillKindSchema.default('bill'),
-  vendorInvoiceNo: text(64),
-  invoiceDate: isoDate,
-  currency: CurrencySchema,
-  purchaseOrderId: z.guid().optional(),
-  /** The vendor's invoice file, scanned clean before the bill can be submitted. */
-  documentId: z.guid(),
-  /** Set when the bill is keyed from a portal inbox submission. */
-  sourceSubmissionId: z.guid().optional(),
-  lines: z.array(VendorBillLineBodySchema).min(1).max(200),
-});
+export const CreateVendorBillBodySchema = z
+  .strictObject({
+    vendorPartyId: z.guid(),
+    kind: BillKindSchema.default('bill'),
+    vendorInvoiceNo: text(64),
+    invoiceDate: isoDate,
+    currency: CurrencySchema,
+    purchaseOrderId: z.guid().optional(),
+    /** The vendor's invoice file, scanned clean before the bill can be submitted. */
+    documentId: z.guid(),
+    /** Set when the bill is keyed from a portal inbox submission. */
+    sourceSubmissionId: z.guid().optional(),
+    lines: z.array(VendorBillLineBodySchema).min(1).max(200),
+    /** The bill a credit note credits: required for kind vendor_credit_note, refused for a bill. */
+    creditsBillId: z.guid().optional(),
+    /** NPR per unit with its source and date; required together when the currency is not NPR (bills only). */
+    fxRate: RateString.optional(),
+    fxSource: z.string().trim().min(1).max(60).optional(),
+    fxDate: isoDate.optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (b.kind === 'vendor_credit_note') {
+      if (b.creditsBillId === undefined)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['creditsBillId'],
+          message: 'Choose the bill this credit note credits',
+        });
+      if (b.purchaseOrderId !== undefined)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['purchaseOrderId'],
+          message: 'A credit note has no purchase order',
+        });
+      b.lines.forEach((l, i) => {
+        if (l.poLineId !== undefined || l.receiptLineId !== undefined)
+          ctx.addIssue({
+            code: 'custom',
+            path: ['lines', i],
+            message: 'A credit note line has no order or receipt line',
+          });
+      });
+    } else if (b.creditsBillId !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['creditsBillId'],
+        message: 'Only a credit note names a bill',
+      });
+    }
+  });
 export type CreateVendorBillBody = z.infer<typeof CreateVendorBillBodySchema>;
 
 /** Ask for a match exception on a bill that is outside tolerance; Finance decides (AD5). */
@@ -187,7 +224,8 @@ export type PaymentAllocationBody = z.infer<typeof PaymentAllocationBodySchema>;
 
 /**
  * Request a payment. Strict: the verified bank account is snapshotted by the server, never named by the
- * client. An advance must name the purchase order it advances.
+ * client. A settlement names approved bill open items; an advance names its purchase order and amount, with no
+ * bill allocation because the bill does not exist yet.
  */
 export const RequestPaymentBodySchema = z
   .strictObject({
@@ -197,10 +235,26 @@ export const RequestPaymentBodySchema = z
     currency: CurrencySchema,
     /** The paying entity bank account the money leaves from. */
     fromBankAccountId: z.guid(),
-    allocations: z.array(PaymentAllocationBodySchema).min(1).max(200),
+    allocations: z.array(PaymentAllocationBodySchema).max(200),
+    /** The amount of an advance; only with paymentType 'advance'. */
+    advanceAmount: DecimalString.refine(
+      (s) => /[1-9]/.test(s) && !s.startsWith('-'),
+      'must be above zero',
+    ).optional(),
   })
   .refine((v) => v.paymentType !== 'advance' || v.purchaseOrderId !== undefined, {
     message: 'an advance must name its purchase order',
     path: ['purchaseOrderId'],
-  });
+  })
+  .refine(
+    (v) =>
+      v.paymentType === 'advance'
+        ? v.allocations.length === 0 && v.advanceAmount !== undefined
+        : v.allocations.length >= 1 && v.advanceAmount === undefined,
+    {
+      message:
+        'a settlement names 1 to 200 open items; an advance names an amount and no open item',
+      path: ['allocations'],
+    },
+  );
 export type RequestPaymentBody = z.infer<typeof RequestPaymentBodySchema>;

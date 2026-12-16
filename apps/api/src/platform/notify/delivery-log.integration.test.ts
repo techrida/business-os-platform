@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { RoleKey } from '@bos/contracts';
-import { createStaffUser, createTenantWithEntity, outbox } from '@bos/db';
+import { createStaffUser, createTenantWithEntity, outbox, users } from '@bos/db';
 import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
@@ -103,11 +103,13 @@ function asFounder<T>(org: Org, fn: () => Promise<T>): Promise<T> {
 }
 
 type Seed = Partial<{
-  status: 'pending' | 'sending' | 'sent' | 'dead';
+  status: 'pending' | 'sending' | 'sent' | 'dead' | 'cancelled';
   attempts: number;
   lastError: string;
   providerMessageId: string;
   toEmail: string;
+  toUserId: string;
+  cancelledAt: Date;
   createdAt: Date;
 }>;
 
@@ -121,12 +123,14 @@ async function seed(org: Org, s: Seed = {}): Promise<string> {
       kind: 'email',
       template: 'approval.pending',
       toEmail: s.toEmail ?? `${id}@example.test`,
+      toUserId: s.toUserId ?? null,
       subject: 'Approval needed',
       bodyText: 'Body',
       bodyHtml: '<p>Body</p>',
       dedupeKey: randomUUID(),
       status: s.status ?? 'pending',
       attempts: s.attempts ?? 0,
+      cancelledAt: s.cancelledAt ?? (s.status === 'cancelled' ? new Date(nowMs) : null),
       nextAttemptAt: new Date(nowMs - MINUTE),
       lastError: s.lastError ?? null,
       providerMessageId: s.providerMessageId ?? null,
@@ -230,6 +234,50 @@ beforeEach(async () => {
 });
 
 describe('DeliveryLogService.resend through the real drainer', () => {
+  it("resends to the person's current address", async () => {
+    const { userId } = await createStaffUser(appPool, {
+      ...home.scope,
+      idpOrgId: home.idpOrgId,
+    });
+    await withTx(db, home.scope, systemActor('test'), async (tx) => {
+      await tx.update(users).set({ email: 'new@example.test' }).where(eq(users.id, userId));
+    });
+    const id = await seed(home, {
+      status: 'dead',
+      attempts: MAX_ATTEMPTS,
+      lastError: '550 mailbox unavailable',
+      toEmail: 'old@example.test',
+      toUserId: userId,
+    });
+
+    expect(await asFounder(home, () => service.resend(id))).toEqual({ outcome: 'queued' });
+
+    const row = await rowOf(id);
+    expect(row).toMatchObject({ toEmail: 'new@example.test', messageId: null });
+    const events = await resentEvents(id);
+    expect(events).toHaveLength(1);
+    expect(JSON.stringify(events)).not.toContain('old@example.test');
+    expect(JSON.stringify(events)).not.toContain('new@example.test');
+  });
+
+  it('refuses a cancelled email with 409 and changes nothing', async () => {
+    const id = await seed(home, { status: 'cancelled' });
+    const before = await rowOf(id);
+
+    const thrown = await asFounder(home, () => service.resend(id)).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(thrown).toBeInstanceOf(ConflictException);
+    if (!(thrown instanceof ConflictException)) throw new Error('Expected a ConflictException');
+    expect(thrown.getStatus()).toBe(409);
+    expect(thrown.message).toBe('This email was cancelled, so it cannot be sent again.');
+
+    expect(await rowOf(id)).toEqual(before);
+    expect(await resentEvents(id)).toHaveLength(0);
+    expect(queueAdd).not.toHaveBeenCalled();
+  });
+
   it('sends a failed email once more, audits who resent it, and wakes the drainer', async () => {
     const id = await seed(home, { status: 'dead', attempts: MAX_ATTEMPTS, lastError: '550 nope' });
 

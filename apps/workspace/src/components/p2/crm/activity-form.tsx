@@ -1,12 +1,19 @@
 'use client';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import styles from '@/app/(app)/activities/activities.module.css';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
+import {
+  clearDraft,
+  loadDraft,
+  localDraftKey,
+  readDraftSnapshot,
+  saveDraft,
+} from '@/lib/local-draft';
 
 import { ActivityTypeButtons, type ActivityTypeKind } from './activity-type-buttons';
 import { LOG_ACTIVITY_KINDS } from './forms';
@@ -14,6 +21,10 @@ import type { FormAction, FormState } from './types';
 
 const EMPTY: Record<string, string> = { subject: '', body: '' };
 const DEFAULT_KIND: ActivityTypeKind = 'call';
+const noSubscription = () => () => {};
+const noDraftOnServer = () => null;
+/** The stored field of each text input (lib/local-draft.ts allowlist). */
+const DRAFT_FIELD = { subject: 'lead-note.subject', body: 'lead-note.body' } as const;
 
 /**
  * Log a call, meeting, email or note against one record (D39, D40). The type is a row of radio
@@ -26,17 +37,46 @@ export function ActivityForm({
   action,
   subjectKind,
   subjectId,
+  draftOwner,
 }: {
   action: FormAction;
   /** `leadId` or `opportunityId`. */
   subjectKind: string;
   subjectId: string;
+  /** Keep unsent text on this device for this person (the lead page passes the session's sub). Absent: nothing is kept. */
+  draftOwner?: string | undefined;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {
     values: EMPTY,
     fieldErrors: {},
   });
-  const [values, setValues] = useState<Record<string, string>>(EMPTY);
+  const [values, setValues] = useState<Record<string, string | null>>({
+    subject: null,
+    body: null,
+  });
+  const subjectKey = draftOwner ? localDraftKey(DRAFT_FIELD.subject, draftOwner, subjectId) : null;
+  const bodyKey = draftOwner ? localDraftKey(DRAFT_FIELD.body, draftOwner, subjectId) : null;
+  const draftKeys = { subject: subjectKey, body: bodyKey } as const;
+  // The server render uses null; after hydration snapshots restore local text without an effect.
+  const subjectDraft = useSyncExternalStore(
+    noSubscription,
+    () => (subjectKey === null ? null : readDraftSnapshot(subjectKey)),
+    noDraftOnServer,
+  );
+  const bodyDraft = useSyncExternalStore(
+    noSubscription,
+    () => (bodyKey === null ? null : readDraftSnapshot(bodyKey)),
+    noDraftOnServer,
+  );
+  useEffect(() => {
+    if (subjectKey) loadDraft(subjectKey);
+    if (bodyKey) loadDraft(bodyKey);
+  }, [subjectKey, bodyKey]);
+  const displayedValues = {
+    subject: values['subject'] ?? subjectDraft ?? '',
+    body: values['body'] ?? bodyDraft ?? '',
+  };
+
   const [kind, setKind] = useState<ActivityTypeKind>(DEFAULT_KIND);
   const summary = useRef<HTMLDivElement>(null);
   // Made on the first submit (not on render, so server and browser HTML agree). After that the
@@ -47,8 +87,13 @@ export function ActivityForm({
     data.set('idempotencyKey', state.key ?? (firstKey.current ??= crypto.randomUUID()));
     formAction(data);
   };
-  const set = (name: string) => (e: { target: { value: string } }) =>
+  const set = (name: string) => (e: { target: { value: string } }) => {
     setValues((v) => ({ ...v, [name]: e.target.value }));
+    if (name === 'subject' || name === 'body') {
+      const key = draftKeys[name];
+      if (key) saveDraft(key, e.target.value);
+    }
+  };
   const err = state.fieldErrors;
 
   // A saved activity clears the form (adjusting state while rendering, not in an effect).
@@ -63,7 +108,11 @@ export function ActivityForm({
   useEffect(() => {
     if (state.error) summary.current?.focus();
     if (state.ok) toast.success('Activity logged.');
-  }, [state]);
+    if (state.ok) {
+      if (subjectKey) clearDraft(subjectKey);
+      if (bodyKey) clearDraft(bodyKey);
+    }
+  }, [state, subjectKey, bodyKey]);
 
   return (
     <form action={submit} noValidate className={styles.activityForm}>
@@ -89,7 +138,7 @@ export function ActivityForm({
         {(c) => (
           <Input
             name="subject"
-            value={values['subject']}
+            value={displayedValues.subject}
             onChange={set('subject')}
             maxLength={200}
             required
@@ -103,7 +152,7 @@ export function ActivityForm({
           <Textarea
             name="body"
             rows={3}
-            value={values['body']}
+            value={displayedValues.body}
             onChange={set('body')}
             maxLength={10000}
             {...c}

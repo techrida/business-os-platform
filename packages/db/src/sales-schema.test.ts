@@ -36,6 +36,14 @@ const PRECISION_SQL = readFileSync(
   'utf8',
 );
 
+const P5_SALES_SQL = readFileSync(
+  new URL('../migrations/0224_p5_projects_core.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."sales_orders" ADD CONSTRAINT'))
+  .join('\n');
+
 /** 0880 (P7 C22) adds billing_mode to sales_orders and the trigger 'time' to billing_schedule_lines. */
 const BILLING_MODE_SQL = readFileSync(
   new URL('../migrations/0880_sales_billing_mode.sql', import.meta.url),
@@ -53,6 +61,15 @@ const CATALOG_SQL = readFileSync(
 /** 0760 (P7 S28): the sales order line key the delivery order lines point at; only that statement belongs here. */
 const DELIVERY_SQL = readFileSync(
   new URL('../migrations/0760_delivery_orders.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.includes('ALTER TABLE "app"."sales_order_lines"'))
+  .join('\n');
+
+/** 0950 (P7 C32): the entity-scoped line key used by itemized invoice lines. */
+const INVOICE_LINE_SQL = readFileSync(
+  new URL('../migrations/0950_invoice_lines_sales_order_line.sql', import.meta.url),
   'utf8',
 )
   .split('\n')
@@ -202,9 +219,11 @@ function checkList(constraint: string, column: string): string[] {
 describe('sales migrations and src/schema/sales.ts', () => {
   const parsed = parseSql(`${SQL_TEXT}
 ${PRECISION_SQL}
+${P5_SALES_SQL}
 ${BILLING_MODE_SQL}
 ${CATALOG_SQL}
-${DELIVERY_SQL}`);
+${DELIVERY_SQL}
+${INVOICE_LINE_SQL}`);
   // 0880 also alters quotation_versions, which belongs to quotations-schema.test.ts.
   parsed.delete('quotation_versions');
 
@@ -241,6 +260,12 @@ ${DELIVERY_SQL}`);
     );
     expect(SALES_ORDER_LIVE_STATUSES).toEqual(
       SALES_ORDER_STATUSES.filter((s) => s !== 'cancelled'),
+    );
+  });
+
+  it('provides the entity-scoped sales order line key for itemized invoice lines', () => {
+    expect(parsed.get('sales_order_lines')?.names.unique).toContain(
+      'sales_order_lines_tenant_org_id_unique (tenant_id,organization_id,id)',
     );
   });
 

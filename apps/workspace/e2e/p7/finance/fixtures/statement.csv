@@ -1,0 +1,5 @@
+Date,Description,Money out,Money in,Balance
+01/11/2026,Opening deposit,0.00,1000.00,1000.00
+02/11/2026,Groceries,250.00,0.00,750.00
+03/11/2026,ATM withdrawal,100.00,0.00,650.00
+04/11/2026,Interest,0.00,25.00,675.00

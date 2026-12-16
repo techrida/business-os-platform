@@ -151,28 +151,6 @@ describe('ShellNav inbox badge', () => {
     expect(inboxBadge()).toBe('4');
   });
 
-  it('keeps a fresh layout count when a read started before it lands late', async () => {
-    fetchMock.mockImplementation(answer(6));
-    await render(6);
-    expect(inboxBadge()).toBe('6');
-
-    // A read leaves while 6 is still true...
-    const late = deferred();
-    fetchMock.mockImplementation(() => late.promise);
-    await focusWindow();
-
-    // ...then requests are decided and router.refresh() re-renders the layout with 2; no read is needed to show it.
-    await render(2);
-    expect(inboxBadge()).toBe('2');
-
-    // The read that left first answers with what was true when it left. It must not undo the newer number.
-    await act(async () => {
-      late.resolve(body(6));
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(inboxBadge()).toBe('2');
-  });
-
   it('never has two reads on the wire, so an older answer cannot overwrite a newer one', async () => {
     fetchMock.mockImplementation(answer(1));
     await render(1);

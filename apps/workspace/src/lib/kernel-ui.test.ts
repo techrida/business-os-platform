@@ -87,6 +87,16 @@ describe('describeFailure', () => {
     expect(f.definite).toBe(true);
     expect(f.message).toContain('draft or returned');
   });
+
+  it('says a timed-out write may have been saved', () => {
+    const f = describeFailure({ status: 504, code: 'api_timeout' });
+    expect(f.message).toBe(
+      'The platform did not answer in time. Your change may or may not have been saved. Reload to check before you try again.',
+    );
+    expect(f.reload).toBe(true);
+    expect(f.definite).toBe(false);
+    expect(describeFailure({ status: 504 }).message).toContain('Nothing was lost');
+  });
 });
 
 /** Today's wire body: the API's error filter does not pass CURRENCY_NOT_ENABLED yet (D44). */
@@ -329,6 +339,13 @@ describe('auditEventLabel', () => {
   it('matches regardless of case and surrounding space', async () => {
     const { auditEventLabel } = await import('./kernel-ui');
     expect(auditEventLabel(' Test_Memos.Update ')).toBe('Memo updated');
+  });
+
+  it('labels UAT waiver decisions in plain words', async () => {
+    const { auditEventLabel } = await import('./kernel-ui');
+    expect(auditEventLabel('uat_waiver.approved')).toBe('UAT waiver approved');
+    expect(auditEventLabel('uat_waiver.rejected')).toBe('UAT waiver rejected');
+    expect(auditEventLabel('uat_waiver.returned')).toBe('UAT waiver returned for changes');
   });
 
   it('falls back to a humanised form for an unknown name, never an empty label', async () => {

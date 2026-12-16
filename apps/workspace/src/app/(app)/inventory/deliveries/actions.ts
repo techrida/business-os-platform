@@ -3,7 +3,9 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  AcknowledgeDeliveryOrderBodySchema,
   CreateDeliveryOrderBodySchema,
+  DispatchDeliveryOrderBodySchema,
   ReserveDeliveryOrderBodySchema,
   type CreateDeliveryOrderBody,
   type DeliveryOrderLineView,
@@ -19,7 +21,9 @@ import { keyOf } from '@/components/p2/crm/idempotency';
 import { isGuid } from '@/components/p2/customers/format';
 import {
   cancelDeliveryOrder,
+  acknowledgeDeliveryOrder,
   createDeliveryOrder,
+  dispatchDeliveryOrder,
   getDeliveryOrder,
   releaseDeliveryOrder,
   reserveDeliveryOrder,
@@ -427,4 +431,71 @@ export async function cancelDeliveryOrderAction(
   revalidatePath(DELIVERIES_PATH);
   revalidatePath(`${DELIVERIES_PATH}/${id}`);
   return { key: randomUUID(), done: 'Delivery order cancelled.' };
+}
+
+// ------------------------------------------------------------------------------- dispatch and acknowledgement
+
+export async function dispatchDeliveryOrderAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireStaffSession(DELIVERIES_PATH);
+  const key = keyOf(formData);
+  const id = text(formData, 'id');
+  if (!isGuid(id)) return { key, errors: { form: 'That is not a delivery order id.' } };
+  const dispatchedOn = text(formData, 'dispatchedOn');
+  const carrierNote = text(formData, 'carrierNote').trim();
+  const parsed = DispatchDeliveryOrderBodySchema.safeParse({
+    expectedVersion: Number(text(formData, 'expectedVersion')),
+    dispatchedOn,
+    ...(carrierNote !== '' ? { carrierNote } : {}),
+  });
+  if (!parsed.success) {
+    const errors: Record<string, string> = {};
+    if (dispatchedOn === '') errors.dispatchedOn = 'Choose the dispatch date.';
+    if (carrierNote.length > 500) errors.carrierNote = 'Keep the note to 500 characters or fewer.';
+    return Object.keys(errors).length > 0 ? { key, errors } : { key, error: INCOMPLETE };
+  }
+  try {
+    const view = await dispatchDeliveryOrder(session, id, parsed.data, key);
+    revalidatePath(DELIVERIES_PATH);
+    revalidatePath(`${DELIVERIES_PATH}/${id}`);
+    return { key: randomUUID(), done: `Dispatched. Delivery order ${view.number}.` };
+  } catch (error) {
+    return refused(key, error, 'dispatch');
+  }
+}
+
+export async function acknowledgeDeliveryOrderAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireStaffSession(DELIVERIES_PATH);
+  const key = keyOf(formData);
+  const id = text(formData, 'id');
+  if (!isGuid(id)) return { key, errors: { form: 'That is not a delivery order id.' } };
+  const receivedByName = text(formData, 'receivedByName').trim();
+  const ackDocumentId = text(formData, 'ackDocumentId');
+  const errors: Record<string, string> = {};
+  if (receivedByName === '') {
+    errors.receivedByName = 'Enter the name of the person who received the goods.';
+  } else if (receivedByName.length > 120) {
+    errors.receivedByName = 'Keep the name to 120 characters or fewer.';
+  }
+  if (!isGuid(ackDocumentId)) errors.signedNote = 'Upload the signed delivery note.';
+  if (Object.keys(errors).length > 0) return { key, errors };
+  const parsed = AcknowledgeDeliveryOrderBodySchema.safeParse({
+    expectedVersion: Number(text(formData, 'expectedVersion')),
+    receivedByName,
+    ackDocumentId,
+  });
+  if (!parsed.success) return { key, error: INCOMPLETE };
+  try {
+    await acknowledgeDeliveryOrder(session, id, parsed.data, key);
+    revalidatePath(DELIVERIES_PATH);
+    revalidatePath(`${DELIVERIES_PATH}/${id}`);
+    return { key: randomUUID(), done: 'Delivery recorded.' };
+  } catch (error) {
+    return refused(key, error, 'acknowledge');
+  }
 }

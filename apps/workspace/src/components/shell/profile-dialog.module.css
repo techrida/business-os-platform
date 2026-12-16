@@ -190,3 +190,45 @@
   gap: 12px;
   max-width: 360px;
 }
+
+.sessions {
+  display: grid;
+  gap: 12px;
+  margin-top: var(--space-4);
+}
+
+.sessionFacts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--font-size-body-small);
+}
+
+.sessionFacts dt {
+  color: var(--text-secondary);
+}
+
+.sessionFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.thisDevice {
+  font-weight: 600;
+}
+
+.sessionItem {
+  display: grid;
+  align-items: start;
+  justify-content: stretch;
+  gap: 12px;
+  padding: 12px;
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}

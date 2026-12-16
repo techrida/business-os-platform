@@ -246,6 +246,7 @@ export const FINANCE_POSTING_EVENTS = [
         required: false,
       },
     ],
+    reversedBy: 'finance.receipt.deposit_reversed',
   },
   {
     eventType: 'finance.tax_return.filed',
@@ -354,6 +355,12 @@ export const FINANCE_POSTING_EVENTS = [
     eventType: 'finance.year.reopened',
     owner: 'finance',
     sourceTypes: ['fiscal_year_close'],
+    components: [],
+  },
+  {
+    eventType: 'finance.receipt.deposit_reversed',
+    owner: 'finance',
+    sourceTypes: ['payment'],
     components: [],
   },
 ] as const satisfies readonly PostingEventType[];

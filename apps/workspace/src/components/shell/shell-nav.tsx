@@ -7,13 +7,14 @@ import { isBuilt, searchNavGroups, type NavGroup } from '@/lib/nav';
 import { NavLink } from './nav-link';
 import { useOpenGroups } from './open-groups';
 import { useShellCounts } from './shell-counts';
-import { useShell } from './shell-state';
+import { useShellControls, useShellView } from './shell-state';
 import styles from './sidebar.module.css';
 
 export const INBOX_HREF = '/inbox';
 
 export function ShellNavSearch({ className }: { className?: string | undefined }) {
-  const { navQuery, setNavQuery } = useShell();
+  const navQuery = useShellView('navQuery');
+  const { setNavQuery } = useShellControls();
   return (
     <SearchInput
       aria-label="Search menu"
@@ -33,7 +34,7 @@ export function ShellNav({
   groups: readonly NavGroup[];
   counts?: Readonly<Record<string, number>>;
 }) {
-  const { navQuery } = useShell();
+  const navQuery = useShellView('navQuery');
   const { isOpen, toggle } = useOpenGroups();
   const searching = navQuery.trim() !== '';
   const matches = searchNavGroups(groups, navQuery);

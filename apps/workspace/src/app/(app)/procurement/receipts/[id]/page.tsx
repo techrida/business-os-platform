@@ -51,12 +51,13 @@ function Lines({
           : 'What arrived on each line. Quantities are as the server recorded them.'
       }
     >
-      <Table className={layout.panelTable ?? ''} caption="Receipt lines" minWidth={720}>
+      <Table className={layout.panelTable ?? ''} caption="Receipt lines" minWidth={820}>
         <thead>
           <tr>
             <Th>#</Th>
             <Th>Item</Th>
             <Th align="end">Quantity</Th>
+            <Th>Stock</Th>
             <Th>Checks</Th>
           </tr>
         </thead>
@@ -80,12 +81,39 @@ function Lines({
                       </ul>
                     </details>
                   ) : null}
+                  {l.batches?.length ? (
+                    <ul className={styles.serialList}>
+                      {l.batches.map((batch) => (
+                        <li key={batch.batchNo}>
+                          {batch.batchNo}: {qtyText(batch.quantity)}
+                          {batch.expiryOn ? `, expires ${when(batch.expiryOn, 'date')}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </Td>
                 <Td align="end" nowrap>
                   <span className={styles.numeric}>
                     {qtyText(l.quantity)}
                     {item !== undefined ? ` ${item.uom}` : ''}
                   </span>
+                </Td>
+                <Td>
+                  {l.stockPosted ? (
+                    <>
+                      {l.locationCode ?? 'Location'}{' '}
+                      <Badge tone="success">
+                        {receipt.reversesReceiptId !== null ? 'Taken out' : 'In stock'}
+                      </Badge>
+                    </>
+                  ) : l.locationId !== null && l.locationId !== undefined ? (
+                    <>
+                      {l.locationCode}
+                      <span className={styles.quiet}>On confirm</span>
+                    </>
+                  ) : (
+                    <span className={styles.quiet}>No stock</span>
+                  )}
                 </Td>
                 <Td>
                   {l.inspection === null && l.discrepancyNote === null ? (
@@ -177,14 +205,26 @@ export default async function ReceiptPage({
       value: <Link href={orderHref}>{order?.number ?? 'Open the purchase order'}</Link>,
     },
     { key: 'kind', label: 'Kind', value: KIND_LABEL[receipt.kind] },
+    ...(receipt.deliveryNoticeId !== null && receipt.deliveryNoticeId !== undefined
+      ? [{ key: 'notice', label: 'Started from', value: 'A delivery notice from the vendor' }]
+      : []),
     {
       key: 'receivedAt',
       label: 'Received on',
       value: <time dateTime={receipt.receivedAt}>{when(receipt.receivedAt, 'date')}</time>,
     },
     {
+      key: 'warehouse',
+      label: 'Warehouse',
+      value: receipt.warehouseCode ? (
+        <span>{receipt.warehouseCode}</span>
+      ) : (
+        <span className={styles.quiet}>Not recorded</span>
+      ),
+    },
+    {
       key: 'location',
-      label: 'Location',
+      label: 'Storage note',
       value:
         receipt.location !== null ? (
           <span className={styles.long}>{receipt.location}</span>

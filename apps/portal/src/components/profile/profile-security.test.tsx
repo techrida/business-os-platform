@@ -23,6 +23,7 @@ vi.mock('./authenticator-setup', () => ({
     </div>
   ),
 }));
+vi.mock('./profile-sessions', () => ({ ProfileSessions: () => null }));
 
 import type { MySecurity } from '@bos/contracts';
 

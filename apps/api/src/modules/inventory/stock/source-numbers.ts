@@ -1,7 +1,14 @@
 // Document numbers for stock screens (P7 unit S22; read by S23 and S24). One reader per source type. A document unit
 // that adds a stock source type adds its reader here in its own PR: one function and one line in the map.
 import type { StockMovementSourceType } from '@bos/contracts';
-import { deliveryOrders, receipts, stockAdjustments, vendorBills } from '@bos/db';
+import {
+  deliveryOrders,
+  receipts,
+  stockAdjustments,
+  stockIssues,
+  stockTransfers,
+  vendorBills,
+} from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
@@ -50,6 +57,25 @@ export async function deliveryOrderNumbers(
   return new Map(rows.flatMap((r) => (r.number === null ? [] : [[r.id, r.number] as const])));
 }
 
+export async function stockIssueNumbers(
+  tx: DbTransaction,
+  scope: TxScope,
+  sourceIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (sourceIds.length === 0) return new Map();
+  const rows = await tx
+    .select({ id: stockIssues.id, number: stockIssues.number })
+    .from(stockIssues)
+    .where(
+      and(
+        eq(stockIssues.tenantId, scope.tenantId),
+        eq(stockIssues.organizationId, scope.organizationId),
+        inArray(stockIssues.id, [...sourceIds]),
+      ),
+    );
+  return new Map(rows.flatMap((r) => (r.number === null ? [] : [[r.id, r.number] as const])));
+}
+
 export async function vendorBillNumbers(
   tx: DbTransaction,
   scope: TxScope,
@@ -67,6 +93,27 @@ export async function vendorBillNumbers(
       ),
     );
   return new Map(rows.flatMap((r) => (r.number === null ? [] : [[r.id, r.number] as const])));
+}
+
+export async function stockTransferNumbers(
+  tx: DbTransaction,
+  scope: TxScope,
+  sourceIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (sourceIds.length === 0) return new Map();
+  const rows = await tx
+    .select({ id: stockTransfers.id, number: stockTransfers.number })
+    .from(stockTransfers)
+    .where(
+      and(
+        eq(stockTransfers.tenantId, scope.tenantId),
+        eq(stockTransfers.organizationId, scope.organizationId),
+        inArray(stockTransfers.id, [...sourceIds]),
+      ),
+    );
+  return new Map(
+    rows.flatMap((row) => (row.number === null ? [] : [[row.id, row.number] as const])),
+  );
 }
 
 export async function stockAdjustmentNumbers(
@@ -91,6 +138,8 @@ export async function stockAdjustmentNumbers(
 export const SOURCE_NUMBER_READERS: Partial<Record<StockMovementSourceType, SourceNumberReader>> = {
   receipt: receiptNumbers,
   delivery_order: deliveryOrderNumbers,
+  stock_transfer: stockTransferNumbers,
+  stock_issue: stockIssueNumbers,
   vendor_bill: vendorBillNumbers,
   stock_adjustment: stockAdjustmentNumbers,
 };

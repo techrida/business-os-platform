@@ -19,6 +19,8 @@ import { Pagination } from '@/components/ui/pagination';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, Td, Th } from '@/components/ui/table';
 import { listUsers, summarizeUsers } from '@/lib/api-admin';
+import { listEmployees } from '@/lib/api-employees';
+import { getGrants, grantScope } from '@/lib/grants';
 import {
   activeFilterLabels,
   clearFiltersHref,
@@ -43,6 +45,7 @@ import { PageSize } from './page-size';
 import { roleLabel } from './role-checkboxes';
 import { RowActions } from './row-actions';
 import styles from './users.module.css';
+import { EmployeeRecordLink } from './employee-record-link';
 
 export const metadata: Metadata = { title: 'Users · Business OS' };
 
@@ -111,15 +114,33 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const can = await getPermissionCheck(session);
   // "Check access" opens Settings > Access, which needs the access read permission.
   const canCheckAccess = can('admin.roles.read');
+  const canOpenEmployees = can('employee.read');
   // Whether people may change their own picture and name is a company setting: only a settings writer reads or
   // changes it, so the card is neither read nor shown to someone who only manages users.
   const canChangeProfiles = can('admin.settings.write');
-  const [users, summary, me, profileFields] = await Promise.all([
+  const [users, summary, me, profileFields, employeesSection] = await Promise.all([
     section('view users', () => listUsers(session, query)),
     section('view user totals', () => summarizeUsers(session)),
     getMeOrNull(session.accessToken),
     canChangeProfiles ? loadFields(session, ['users.self_profile_edit']) : Promise.resolve(null),
+    canOpenEmployees
+      ? section('view employees', () =>
+          listEmployees(session, {
+            status: ['onboarding', 'active', 'suspended'],
+            limit: 200,
+            offset: 0,
+          }),
+        )
+      : Promise.resolve(null),
   ]);
+  const employeeByUser =
+    employeesSection?.ok && grantScope(await getGrants(session), 'employee.read') === 'all'
+      ? new Map(
+          employeesSection.data.items
+            .filter((employee) => employee.userId)
+            .map((employee) => [employee.userId!, employee.id]),
+        )
+      : new Map<string, string>();
   // F1-Q5: account actions need the company-wide grant (the summary says so); never on the caller's own row, and
   // only when the caller's own row is known, since the API refuses it anyway.
   const canChangeStatus = summary.ok && summary.data.canChangeStatus === true && Boolean(me?.id);
@@ -280,6 +301,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                             />
                             <span className={styles.personText}>
                               <span className={styles.name}>{name}</span>
+                              {employeeByUser.has(user.id) ? (
+                                <EmployeeRecordLink employeeId={employeeByUser.get(user.id)} />
+                              ) : null}
                               {user.email && (
                                 <span className={styles.email}>
                                   {wrappable(user.email, /(?<=@)|(?=\.)/)}

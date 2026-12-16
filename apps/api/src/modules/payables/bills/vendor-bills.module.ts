@@ -22,6 +22,7 @@ import { MatchExceptionSubject, VendorBillSubject } from './vendor-bill.subject'
 import { VendorBillsCaller } from './vendor-bills.caller';
 import { VendorBillsController } from './vendor-bills.controller';
 import { VendorBillsService } from './vendor-bills.service';
+import { VendorCreditNotesService } from './vendor-credit-notes.service';
 import { VendorOrdersController } from './vendor-orders.controller';
 import { VendorOrdersService } from './vendor-orders.service';
 
@@ -35,7 +36,13 @@ import { VendorOrdersService } from './vendor-orders.service';
     SettingsModule,
   ],
   controllers: [VendorBillsController, BillDocumentsController, VendorOrdersController],
-  providers: [VendorBillsService, VendorBillsCaller, BillDocumentsService, VendorOrdersService],
+  providers: [
+    VendorBillsService,
+    VendorBillsCaller,
+    BillDocumentsService,
+    VendorOrdersService,
+    VendorCreditNotesService,
+  ],
   exports: [VendorBillsService],
 })
 export class VendorBillsModule implements OnModuleInit {
@@ -45,13 +52,14 @@ export class VendorBillsModule implements OnModuleInit {
     private readonly ledger: LedgerService,
     @Inject(DB) private readonly db: Db,
     private readonly documents: DocumentsService,
+    private readonly creditNotes: VendorCreditNotesService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
   onModuleInit(): void {
     this.documents.registerOwner(billDocumentOwnerPolicy(this.db));
     this.approvals.registerSubject(
-      new VendorBillSubject(this.audit, () => new Date(), this.ledger),
+      new VendorBillSubject(this.audit, () => new Date(), this.ledger, this.creditNotes),
     );
     this.approvals.registerSubject(new MatchExceptionSubject(this.audit));
   }

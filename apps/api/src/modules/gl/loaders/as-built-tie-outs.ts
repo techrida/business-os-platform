@@ -357,31 +357,32 @@ export class AsBuiltTieOuts {
               and(
                 eq(vendorBills.tenantId, scope.tenantId),
                 eq(vendorBills.organizationId, scope.organizationId),
-                eq(vendorBills.kind, 'bill'),
                 lte(vendorBills.invoiceDate, asOf),
                 ...(start === null ? [] : [gte(vendorBills.invoiceDate, start)]),
                 or(
                   inArray(vendorBills.status, ['approved', 'partially_paid', 'paid']),
-                  eq(vendorBills.status, 'voided'),
+                  and(eq(vendorBills.kind, 'bill'), eq(vendorBills.status, 'voided')),
                 ),
               ),
             );
           let records = new Dec(0);
           for (const bill of bills) {
             if (bill.fxRate === null || bill.payableTotalNpr === null) continue;
-            const [voidItem] = await tx
-              .select({ documentDate: openItems.documentDate })
-              .from(openItems)
-              .where(
-                scoped(scope).where(
-                  openItems,
-                  and(
-                    eq(openItems.sourceType, 'vendor_debit_note'),
-                    eq(openItems.sourceId, bill.id),
+            if (bill.kind === 'bill' && bill.status === 'voided') {
+              const [voidItem] = await tx
+                .select({ documentDate: openItems.documentDate })
+                .from(openItems)
+                .where(
+                  scoped(scope).where(
+                    openItems,
+                    and(
+                      eq(openItems.sourceType, 'vendor_debit_note'),
+                      eq(openItems.sourceId, bill.id),
+                    ),
                   ),
-                ),
-              );
-            if (bill.status === 'voided' && (!voidItem || voidItem.documentDate <= asOf)) continue;
+                );
+              if (!voidItem || voidItem.documentDate <= asOf) continue;
+            }
             const lineRows = await tx
               .select({
                 lineId: vendorBillLines.id,
@@ -414,8 +415,9 @@ export class AsBuiltTieOuts {
               tdsTotal: bill.tdsTotal,
               lines: lineRows,
             });
+            const sign = bill.kind === 'vendor_credit_note' ? -1 : 1;
             records = records.plus(
-              amounts.reduce((sum, row) => sum.plus(row.vatInputNpr), new Dec(0)),
+              amounts.reduce((sum, row) => sum.plus(row.vatInputNpr), new Dec(0)).times(sign),
             );
           }
           return { left: money2(ledger), right: money2(records), explainedBy: null };
@@ -447,18 +449,17 @@ export class AsBuiltTieOuts {
               and(
                 eq(vendorBills.tenantId, scope.tenantId),
                 eq(vendorBills.organizationId, scope.organizationId),
-                eq(vendorBills.kind, 'bill'),
                 lte(vendorBills.invoiceDate, asOf),
                 ...(start === null ? [] : [gte(vendorBills.invoiceDate, start)]),
                 or(
                   inArray(vendorBills.status, ['approved', 'partially_paid', 'paid']),
-                  eq(vendorBills.status, 'voided'),
+                  and(eq(vendorBills.kind, 'bill'), eq(vendorBills.status, 'voided')),
                 ),
               ),
             );
           let billTds = new Dec(0);
           for (const bill of bills) {
-            if (bill.status === 'voided') {
+            if (bill.kind === 'bill' && bill.status === 'voided') {
               const [voidItem] = await tx
                 .select({ documentDate: openItems.documentDate })
                 .from(openItems)
@@ -506,7 +507,10 @@ export class AsBuiltTieOuts {
               tdsTotal: bill.tdsTotal,
               lines: lineRows,
             });
-            billTds = billTds.plus(amounts.reduce((sum, row) => sum.plus(row.tdsNpr), new Dec(0)));
+            const sign = bill.kind === 'vendor_credit_note' ? -1 : 1;
+            billTds = billTds.plus(
+              amounts.reduce((sum, row) => sum.plus(row.tdsNpr), new Dec(0)).times(sign),
+            );
           }
           let receiptTds = new Dec(0);
           const receiptRows = await tx

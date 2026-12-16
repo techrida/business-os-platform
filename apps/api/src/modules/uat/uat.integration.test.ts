@@ -29,6 +29,7 @@ import { LedgerService } from '../ledger/ledger.service';
 import { SalesOrdersService } from '../sales-orders/sales-orders.service';
 import { addPmDocumentVersion, seedPmDocument } from '../pm/milestones/testing/pm-documents.seed';
 import { createProjectsFixture, type ProjectsFixture } from '../projects/test/projects.fixture';
+import { ACT_TX_TRIES } from '../approvals/requests.service';
 import { UatService } from './uat.service';
 import { UatModule } from './uat.module';
 import { UatWaiverApprovalSubject } from './uat-waiver.subject';
@@ -195,7 +196,7 @@ it('registers both owners once and rejects duplicate registrations', () => {
     f.approvals.registerSubject(new UatWaiverApprovalSubject(f.lifecycle, sales, f.audit)),
   ).toThrow(/uat_waiver.*already registered/);
 });
-it('refuses to send and names the newest rejected package file', async () => {
+it('refuses to send and names the evidence file by its current version', async () => {
   f.as('pmo');
   const { projectId } = await f.seedProject('active');
   const { documentId } = await seedPmDocument(f.db, f.scope, {
@@ -220,7 +221,10 @@ it('refuses to send and names the newest rejected package file', async () => {
   });
   expect(
     ((failure as UnprocessableEntityException).getResponse() as { message: string }).message,
-  ).toContain('signed-2.pdf');
+  ).toContain('signed-1.pdf');
+  expect(
+    ((failure as UnprocessableEntityException).getResponse() as { message: string }).message,
+  ).not.toContain('signed-2.pdf');
   expect(await service.get(draft.id)).toMatchObject({ status: 'draft', version: draft.version });
 });
 
@@ -396,28 +400,35 @@ it.each(['pmo', 'founder'] as const)(
     ]);
   },
 );
-it('rolls back the entire approval transaction after SQLSTATE 40P01 inside the subject', async () => {
+it('rolls back the entire approval transaction after deadlock retries are exhausted inside the subject', async () => {
   const s = await sent(),
     session = await decide(s, 'accept_with_observations', [obs()]);
   const w = await request(s, [session.observations[0]!.id]);
-  const closure = vi
-    .spyOn(f.lifecycle, 'markClosureItemWaived')
-    .mockImplementationOnce(async (tx) => {
-      await tx.execute(
-        sql`DO $$ BEGIN RAISE EXCEPTION 'injected deadlock' USING ERRCODE='40P01'; END $$`,
-      );
-      throw new Error('deadlock injection failed');
-    });
+  const bill = vi.spyOn(sales, 'markBillableFromDelivery');
+  const closure = vi.spyOn(f.lifecycle, 'markClosureItemWaived').mockImplementation(async (tx) => {
+    await tx.execute(
+      sql`DO $$ BEGIN RAISE EXCEPTION 'injected deadlock' USING ERRCODE='40P01'; END $$`,
+    );
+    throw new Error('deadlock injection failed');
+  });
+  const [beforeWaiver] = await f.systemTx((tx) =>
+    tx
+      .select({ version: uatWaivers.version })
+      .from(uatWaivers)
+      .where(eq(uatWaivers.id, w.waiverId)),
+  );
   const error = await act(w.approvalRequestId, 'approve').catch((e: unknown) => e);
   expect(dbBusyKindOf(error)).toBe('deadlock');
-  expect(closure).toHaveBeenCalledTimes(1);
+  expect(closure).toHaveBeenCalledTimes(ACT_TX_TRIES);
+  expect(bill).toHaveBeenCalledTimes(ACT_TX_TRIES);
   expect((await f.approvals.get(w.approvalRequestId)).status).toBe('pending');
-  expect(
-    await f.systemTx(
-      async (tx) =>
-        (await tx.select().from(uatWaivers).where(eq(uatWaivers.id, w.waiverId)))[0]?.status,
-    ),
-  ).toBe('pending');
+  const [afterWaiver] = await f.systemTx((tx) =>
+    tx
+      .select({ status: uatWaivers.status, version: uatWaivers.version })
+      .from(uatWaivers)
+      .where(eq(uatWaivers.id, w.waiverId)),
+  );
+  expect(afterWaiver).toMatchObject({ status: 'pending', version: beforeWaiver?.version });
   f.as('pmo');
   expect((await service.get(s.sessionId)).observations[0]?.status).toBe('open');
   expect(await milestone(s.milestoneId)).toMatchObject({ billingStatus: 'pending' });
@@ -656,6 +667,124 @@ it('bills a second milestone by waiver and the first by its signed acceptance', 
   );
   for (const id of [a.milestoneId, milestoneId])
     expect(await milestone(id)).toMatchObject({ billingStatus: 'billable' });
+});
+it('keeps a milestone created after the sign-off out of deferred billing, even when its transaction began earlier', async () => {
+  const s = await sent();
+  const whole = await anotherSession(s);
+  const blocker = await anotherSession(s);
+  const observation = await addCritical(blocker);
+  const salesOrderId = (await milestone(s.milestoneId))!.salesOrderId!;
+  await f.systemTx((tx) =>
+    tx
+      .update(billingScheduleLines)
+      .set({ trigger: 'uat' })
+      .where(
+        and(eq(billingScheduleLines.salesOrderId, salesOrderId), eq(billingScheduleLines.seq, 1)),
+      ),
+  );
+
+  const c = await ownerPool.connect();
+  let lateMilestoneId: string;
+  try {
+    await c.query('BEGIN');
+    await c.query('SELECT now()');
+    await c.query(
+      `SELECT set_config('bos.tenant_id', $1, true),
+              set_config('bos.organization_id', $2, true),
+              set_config('bos.actor_kind', 'system', true),
+              set_config('bos.actor_id', 'system:c30-cutoff-test', true),
+              set_config('bos.correlation_id', $3, true),
+              set_config('bos.ip', '', true),
+              set_config('bos.user_agent', '', true)`,
+      [f.scope.tenantId, f.scope.organizationId, `sys-${randomUUID()}`],
+    );
+    await decide(whole, 'accept');
+    const inserted = await c.query<{ id: string }>(
+      `INSERT INTO app.project_milestones
+        (tenant_id, organization_id, project_id, seq, title, customer_visible, sales_order_id,
+         sales_order_schedule_line_seq, billing_status)
+       VALUES ($1, $2, $3, 2, 'Late milestone', false, $4, 1, 'pending') RETURNING id`,
+      [f.scope.tenantId, f.scope.organizationId, s.projectId, salesOrderId],
+    );
+    lateMilestoneId = inserted.rows[0]!.id;
+    await c.query('COMMIT');
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
+
+  const waiver = await request(blocker, [observation.id]);
+  await act(waiver.approvalRequestId, 'approve');
+  expect(await milestone(s.milestoneId)).toMatchObject({ billingStatus: 'billable' });
+  expect(await milestone(lateMilestoneId)).toMatchObject({ billingStatus: 'pending' });
+});
+it('bills a milestone committed while the sign-off waited for the project lock', async () => {
+  const s = await sent();
+  const whole = await anotherSession(s);
+  const blocker = await anotherSession(s);
+  const observation = await addCritical(blocker);
+  const salesOrderId = (await milestone(s.milestoneId))!.salesOrderId!;
+  await f.systemTx((tx) =>
+    tx
+      .update(billingScheduleLines)
+      .set({ trigger: 'uat' })
+      .where(
+        and(eq(billingScheduleLines.salesOrderId, salesOrderId), eq(billingScheduleLines.seq, 1)),
+      ),
+  );
+
+  const c = await ownerPool.connect();
+  let lateMilestoneId: string;
+  let deciding: ReturnType<typeof decide> | null = null;
+  try {
+    await c.query('BEGIN');
+    await c.query('SELECT id FROM app.projects WHERE id = $1 FOR NO KEY UPDATE', [s.projectId]);
+    await c.query(
+      `SELECT set_config('bos.tenant_id', $1, true),
+              set_config('bos.organization_id', $2, true),
+              set_config('bos.actor_kind', 'system', true),
+              set_config('bos.actor_id', 'system:c30-cutoff-test', true),
+              set_config('bos.correlation_id', $3, true),
+              set_config('bos.ip', '', true),
+              set_config('bos.user_agent', '', true)`,
+      [f.scope.tenantId, f.scope.organizationId, `sys-${randomUUID()}`],
+    );
+
+    deciding = decide(whole, 'accept');
+    const deadline = Date.now() + 5000;
+    let waiting = 0;
+    while (waiting === 0 && Date.now() < deadline) {
+      const result = await ownerPool.query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted',
+      );
+      waiting = result.rows[0]?.n ?? 0;
+      if (waiting === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(waiting).toBeGreaterThan(0);
+
+    const inserted = await c.query<{ id: string }>(
+      `INSERT INTO app.project_milestones
+        (tenant_id, organization_id, project_id, seq, title, customer_visible, sales_order_id,
+         sales_order_schedule_line_seq, billing_status)
+       VALUES ($1, $2, $3, 2, 'Late milestone', false, $4, 1, 'pending') RETURNING id`,
+      [f.scope.tenantId, f.scope.organizationId, s.projectId, salesOrderId],
+    );
+    lateMilestoneId = inserted.rows[0]!.id;
+    await c.query('COMMIT');
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
+
+  if (deciding === null) throw new Error('UAT sign-off did not start');
+  await deciding;
+  const waiver = await request(blocker, [observation.id]);
+  await act(waiver.approvalRequestId, 'approve');
+  expect(await milestone(lateMilestoneId)).toMatchObject({ billingStatus: 'billable' });
 });
 it('waives an observation before acceptance without closing UAT or billing', async () => {
   const s = await sent(),

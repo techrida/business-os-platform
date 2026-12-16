@@ -211,7 +211,8 @@ export type CompanyPhone = z.infer<typeof CompanyPhoneSchema>;
 /**
  * The stored setting `entity.profile`, read and written with the same strict rules (FX9: no legacy rows to
  * tolerate). Phones carry their own country; the PAN is the company's own nine digits. The logo is a scanned
- * document, referenced by id; the bytes are never in the setting. `legacyLogoDataUrl` is set only by migration 0058
+ * document, referenced by id; the bytes are never in the setting. The company signature follows the same rule.
+ * `legacyLogoDataUrl` is set only by migration 0058
  * for a logo saved before logos were documents, and is cleared once that logo is uploaded as a document; reads fall
  * back to it until then.
  */
@@ -228,6 +229,7 @@ export const CompanyProfileSchema = z.strictObject({
   /** Optional logo for dark backgrounds (the reversed or light version), and for light backgrounds (the dark one). */
   logoOnDarkDocumentId: z.guid().nullable().default(null),
   logoOnLightDocumentId: z.guid().nullable().default(null),
+  signatureDocumentId: z.guid().nullable().default(null),
   legacyLogoDataUrl: LogoDataUrlSchema.nullable().optional(),
 });
 export type CompanyProfile = z.infer<typeof CompanyProfileSchema>;
@@ -242,6 +244,7 @@ export const EMPTY_COMPANY_PROFILE: CompanyProfile = {
   logoDocumentId: null,
   logoOnDarkDocumentId: null,
   logoOnLightDocumentId: null,
+  signatureDocumentId: null,
   phones: [],
   email: null,
   website: null,
@@ -259,6 +262,7 @@ export const EMPTY_COMPANY_PROFILE: CompanyProfile = {
 export const SnapshotCompanyProfileSchema = z.strictObject({
   displayName: text(120).nullable(),
   logoDataUrl: LogoDataUrlSchema.nullable(),
+  signatureDataUrl: LogoDataUrlSchema.optional(),
   phones: z.array(text(40)).max(MAX_COMPANY_PHONES),
   email: z.email().max(200).nullable(),
   website: text(200).nullable(),
@@ -283,10 +287,12 @@ export const EMPTY_SNAPSHOT_COMPANY_PROFILE: SnapshotCompanyProfile = {
 export function snapshotProfileFrom(
   profile: CompanyProfile,
   logoDataUrl: string | null,
+  signatureDataUrl: string | null = null,
 ): SnapshotCompanyProfile {
   return {
     displayName: profile.displayName,
     logoDataUrl,
+    ...(signatureDataUrl === null ? {} : { signatureDataUrl }),
     phones: profile.phones.map((phone) => phone.e164),
     email: profile.email,
     website: profile.website,
@@ -392,6 +398,8 @@ export const DocumentFormatSnapshotSchema = z.strictObject({
    * logo. Absent on documents printed before logos were frozen: they stay logo-less.
    */
   logoDataUrl: LogoDataUrlSchema.nullable().optional(),
+  /** The entity signature at the first print; absent on documents printed before signatures were added. */
+  signatureDataUrl: LogoDataUrlSchema.nullable().optional(),
   /**
    * The seller's phones, email and signatory at the first print (U16-Q4), so a profile edit never alters a copy. Null:
    * the profile could not be read then. Absent on documents printed before contacts were frozen: they stay without.

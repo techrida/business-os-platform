@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 import { GlEngineModule } from '../engine/gl-engine.module';
 import { PostingLoaderRegistry } from '../engine/posting-loader.registry';
 import { TieOutRegistry } from '../engine/tie-out.registry';
+import { GlStockValuationCoreModule } from '../stock-valuation/gl-stock-valuation-core.module';
 import { AllocationPostingLoader } from './allocation.loader';
 import { AsBuiltTieOuts } from './as-built-tie-outs';
 import { InvoicePostingLoader } from './invoice.loader';
@@ -12,7 +13,7 @@ import { VendorBillPostingLoader } from './vendor-bill.loader';
 import { VendorPaymentPostingLoader } from './vendor-payment.loader';
 
 @Module({
-  imports: [GlEngineModule],
+  imports: [GlEngineModule, GlStockValuationCoreModule],
   providers: [
     InvoicePostingLoader,
     PaymentPostingLoader,
