@@ -209,7 +209,9 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml -f .github/qa/compose.qa.yaml --profile core --profile files --profile app logs --tail=250 api worker 2>&1 | tail -500
+          echo '--- api.log'; tail -300 .dev/logs/api.log 2>&1 || true
+          echo '--- worker.log'; tail -100 .dev/logs/worker.log 2>&1 || true
+          echo '--- workspace.log'; tail -200 .dev/logs/workspace.log 2>&1 || true
 
       - name: Debug upload P5 test results
         if: always() && steps.snapshot.outputs.cache-hit != 'true'
