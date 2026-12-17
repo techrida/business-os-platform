@@ -65,7 +65,10 @@ while (($# > 0)); do
       if [[ -z "$TARGET" ]]; then
         TARGET="$1"
       elif [[ "$TARGET" == "logs" && -z "$LOG_SVC" ]]; then
-        LOG_SVC="$1"
+        case "$1" in
+          api | worker | workspace | portal) LOG_SVC="$1" ;;
+          *) echo "run-dev: logs target must be one of: api, worker, workspace, portal (got '$1')" >&2; usage >&2; exit 2 ;;
+        esac
       else
         echo "run-dev: unexpected argument '$1'" >&2; usage >&2; exit 2
       fi
@@ -75,20 +78,96 @@ while (($# > 0)); do
 done
 TARGET="${TARGET:-all}"
 
+if [[ "$TARGET" =~ ^(api|worker|workspace|portal)$ && ( "$BG_MODE" -eq 1 || "$DOCKER_MODE" -eq 1 ) ]]; then
+  echo "run-dev: --bg and --docker apply only when running all services, not '$TARGET'." >&2
+  usage >&2
+  exit 2
+fi
+
 bos_load_env_sh "$REPO_ROOT"
 export COMPOSE_PROJECT_NAME="$PROJECT_NAME"
 
 PID_DIR="$REPO_ROOT/.dev/pids"
 LOG_DIR="$REPO_ROOT/.dev/logs"
 
+pid_is_alive() {
+  local pid=$1
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  if [[ -r "/proc/$pid/stat" ]]; then
+    local stat_line state
+    stat_line="$(cat "/proc/$pid/stat" 2>/dev/null || true)"
+    # comm (field 2) can contain spaces or parentheses, so anchor after the last ')'.
+    state="${stat_line##*) }"
+    state="${state%% *}"
+    [[ "$state" != "Z" ]] || return 1
+  fi
+  return 0
+}
+
 pid_is_repo_service() {
   local pid=$1
-  local cmdline
-  if [[ ! -r "/proc/$pid/cmdline" ]]; then
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  if [[ ! -d /proc ]]; then
     return 0
   fi
-  cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
-  [[ "$cmdline" == *"$REPO_ROOT"* || "$cmdline" == *"@bos/"* || "$cmdline" == *"next-server"* ]]
+  if [[ -r "/proc/$pid/environ" ]] && grep -aFzxq "BOS_DEV_REPO_ROOT=$REPO_ROOT" "/proc/$pid/environ" 2>/dev/null; then
+    return 0
+  fi
+  # Cover the brief pre-exec subshell window and PIDs started before BOS_DEV_REPO_ROOT existed.
+  if [[ -r "/proc/$pid/cmdline" ]]; then
+    local cmdline cwd=""
+    cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+    cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
+    if [[ "$cwd" == "$REPO_ROOT" || "$cwd" == "$REPO_ROOT/"* ]]; then
+      [[ "$cmdline" == *"$REPO_ROOT"* || "$cmdline" == *"@bos/"* || "$cmdline" == *"next-server"* || "$cmdline" == *"run-dev.sh"* ]] && return 0
+    fi
+  fi
+  return 1
+}
+
+pgid_is_alive() {
+  local pgid=$1 member
+  [[ "$pgid" =~ ^[1-9][0-9]*$ ]] || return 1
+  kill -0 -- -"$pgid" 2>/dev/null || return 1
+  if command -v ps >/dev/null; then
+    while read -r member; do
+      [[ -n "$member" ]] || continue
+      if pid_is_alive "$member"; then
+        return 0
+      fi
+    done < <(ps -o pid= -g "$pgid" 2>/dev/null || true)
+    return 1
+  fi
+  return 0
+}
+
+pgid_has_repo_service() {
+  local pgid=$1 member
+  [[ "$pgid" =~ ^[1-9][0-9]*$ ]] || return 1
+  command -v ps >/dev/null || return 1
+  while read -r member; do
+    [[ -n "$member" ]] || continue
+    if pid_is_alive "$member" && pid_is_repo_service "$member"; then
+      return 0
+    fi
+  done < <(ps -o pid= -g "$pgid" 2>/dev/null || true)
+  return 1
+}
+
+stop_pid_group() {
+  local pid=$1
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 0
+  kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+  for _ in $(seq 1 20); do
+    if ! pid_is_alive "$pid" && ! pgid_is_alive "$pid"; then
+      return 0
+    fi
+    sleep 0.25
+  done
+  if pid_is_alive "$pid" || pgid_is_alive "$pid"; then
+    kill -9 -- -"$pid" 2>/dev/null || kill -9 "$pid" 2>/dev/null || true
+  fi
 }
 
 stop_bg_processes() {
@@ -99,23 +178,18 @@ stop_bg_processes() {
       local svc pid
       svc="$(basename "$pf" .pid)"
       pid="$(cat "$pf" 2>/dev/null || true)"
-      if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      if pid_is_alive "$pid"; then
         if ! pid_is_repo_service "$pid"; then
           echo "Skipping stale pid file for $svc (pid $pid is not a dev service of this repo)." >&2
           rm -f "$pf"
           continue
         fi
         echo "Stopping $svc (pid $pid)..."
-        kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
-        for _ in $(seq 1 20); do
-          if ! kill -0 "$pid" 2>/dev/null && ! kill -0 -"$pid" 2>/dev/null; then
-            break
-          fi
-          sleep 0.25
-        done
-        if kill -0 "$pid" 2>/dev/null || kill -0 -"$pid" 2>/dev/null; then
-          kill -9 -- -"$pid" 2>/dev/null || kill -9 "$pid" 2>/dev/null || true
-        fi
+        stop_pid_group "$pid"
+        stopped=1
+      elif [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 -- -"$pid" 2>/dev/null && pgid_has_repo_service "$pid"; then
+        echo "Stopping remaining $svc process group (pgid $pid)..."
+        stop_pid_group "$pid"
         stopped=1
       fi
       rm -f "$pf"
@@ -136,7 +210,7 @@ show_status() {
       local svc pid state="stopped"
       svc="$(basename "$pf" .pid)"
       pid="$(cat "$pf" 2>/dev/null || true)"
-      if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      if pid_is_alive "$pid"; then
         if pid_is_repo_service "$pid"; then
           state="running (pid $pid)"
         else
@@ -160,7 +234,11 @@ case "$TARGET" in
     stop_bg_processes
     if [[ "$STOP_STACK" -eq 1 ]]; then
       echo "Stopping Docker stack (keeping volumes)..."
-      bos_dc "$REPO_ROOT" --profile core --profile files --profile app --profile tools down --remove-orphans
+      if [[ -f "$REPO_ROOT/.env" ]]; then
+        bos_dc "$REPO_ROOT" --profile core --profile files --profile app --profile tools down --remove-orphans
+      else
+        docker compose -p "$PROJECT_NAME" down --remove-orphans
+      fi
     fi
     exit 0
     ;;
@@ -174,9 +252,20 @@ case "$TARGET" in
       exit 1
     fi
     if [[ -n "$LOG_SVC" ]]; then
+      if [[ ! -f "$LOG_DIR/$LOG_SVC.log" ]]; then
+        echo "No log file at $LOG_DIR/$LOG_SVC.log. Start with --bg first." >&2
+        exit 1
+      fi
       exec tail -n 100 -f "$LOG_DIR/$LOG_SVC.log"
     fi
-    exec tail -n 40 -f "$LOG_DIR"/*.log
+    shopt -s nullglob
+    log_files=("$LOG_DIR"/*.log)
+    shopt -u nullglob
+    if [[ "${#log_files[@]}" -eq 0 ]]; then
+      echo "No log files in $LOG_DIR. Start with --bg first." >&2
+      exit 1
+    fi
+    exec tail -n 40 -f "${log_files[@]}"
     ;;
 esac
 
@@ -200,19 +289,71 @@ done
 if [[ "${#missing_files[@]}" -gt 0 ]]; then
   echo "Missing setup files: ${missing_files[*]} (setup/seed has not completed yet)."
   if bos_ask_yes_no "Run bash infra/scripts/build-devtools.sh now?" "y"; then
-    clamav_flag=()
+    setup_args=(--project "$PROJECT_NAME")
     if [[ "${WITH_CLAMAV:-0}" -eq 1 ]]; then
-      clamav_flag=(--with-clamav)
+      setup_args+=(--with-clamav)
     fi
-    exec bash "$REPO_ROOT/infra/scripts/build-devtools.sh" ${clamav_flag[@]+"${clamav_flag[@]}"} --project "$PROJECT_NAME"
+    exec bash "$REPO_ROOT/infra/scripts/build-devtools.sh" "${setup_args[@]}"
   else
     echo "Run: bash infra/scripts/build-devtools.sh" >&2
     exit 1
   fi
 fi
 
+ensure_host_prereqs() {
+  local missing=()
+  command -v node >/dev/null || missing+=(node)
+  command -v pnpm >/dev/null || missing+=(pnpm)
+  if [[ "${#missing[@]}" -gt 0 ]]; then
+    echo "Missing host tools: ${missing[*]}. Run: bash infra/scripts/build-devtools.sh" >&2
+    exit 1
+  fi
+  bos_check_runtime_versions
+  if [[ ! -d "$REPO_ROOT/node_modules" ]]; then
+    echo "Missing $REPO_ROOT/node_modules. Run: pnpm install --frozen-lockfile (or bash infra/scripts/build-devtools.sh)." >&2
+    exit 1
+  fi
+  # Prevent concurrent pnpm 11 auto-installs when launching services in parallel.
+  export pnpm_config_verify_deps_before_run="${pnpm_config_verify_deps_before_run:-false}"
+}
+
+API_PORT="$(bos_read_env_var "$REPO_ROOT" API_PORT)"
+API_PORT="${API_PORT:-3001}"
+API_METRICS_PORT="$(bos_read_env_var "$REPO_ROOT" METRICS_PORT)"
+API_METRICS_PORT="${API_METRICS_PORT:-9464}"
+WORKER_METRICS_PORT=9465
+
+service_ports() {
+  case "$1" in
+    api) printf '%s\n' "$API_PORT" "$API_METRICS_PORT" ;;
+    worker) printf '%s\n' "$WORKER_METRICS_PORT" ;;
+    workspace) printf '%s\n' 3000 ;;
+    portal) printf '%s\n' 3002 ;;
+  esac
+}
+
+check_host_ports_free() {
+  local svc port busy=0
+  for svc in "$@"; do
+    while read -r port; do
+      [[ -n "$port" ]] || continue
+      if bos_port_in_use "$port"; then
+        echo "ERROR: port $port (needed by $svc) is already in use on 127.0.0.1." >&2
+        if command -v ss >/dev/null; then
+          ss -ltnp "sport = :$port" 2>/dev/null | sed -n '2,$p' | sed 's/^/  /' >&2 || true
+        fi
+        busy=1
+      fi
+    done < <(service_ports "$svc")
+  done
+  if [[ "$busy" -eq 1 ]]; then
+    echo "Stop the existing process or run 'bash infra/scripts/run-dev.sh stop', then retry." >&2
+    exit 1
+  fi
+}
+
 ensure_core_stack() {
-  bos_check_port_conflicts "$PROJECT_NAME"
+  bos_check_port_conflicts "$PROJECT_NAME" "$WITH_CLAMAV"
   local profiles=(--profile core)
   local wait_timeout=300
   if [[ "$WITH_CLAMAV" -eq 1 ]]; then
@@ -220,11 +361,21 @@ ensure_core_stack() {
     wait_timeout=600
   fi
 
-  local caddy_id
-  caddy_id="$(bos_dc "$REPO_ROOT" --profile core ps -q caddy 2>/dev/null || true)"
-  if [[ -z "$caddy_id" ]]; then
-    echo "==> Starting core Docker services..."
+  if [[ "$DOCKER_MODE" -eq 0 ]]; then
     bos_caddy_upstream_host_defaults
+  fi
+
+  local running_core missing_core=0 svc
+  running_core="$(bos_dc "$REPO_ROOT" --profile core ps --status running --services 2>/dev/null || true)"
+  for svc in postgres backup-scheduler valkey zitadel-api zitadel-login caddy mailpit; do
+    if ! grep -Fxq "$svc" <<< "$running_core"; then
+      missing_core=1
+      break
+    fi
+  done
+
+  if [[ "$missing_core" -eq 1 ]]; then
+    echo "==> Starting core Docker services..."
     bos_dc "$REPO_ROOT" "${profiles[@]}" up -d --wait --wait-timeout "$wait_timeout"
   elif [[ "$WITH_CLAMAV" -eq 1 ]]; then
     bos_dc "$REPO_ROOT" --profile files up -d --wait --wait-timeout "$wait_timeout"
@@ -236,15 +387,16 @@ ensure_core_stack() {
 }
 
 ensure_host_caddy_mode() {
-  local app_services=(api worker workspace portal)
+  local app_services=(api worker workspace portal gotenberg)
   local running_apps
-  running_apps="$(bos_dc "$REPO_ROOT" --profile app ps -q "${app_services[@]}" 2>/dev/null || true)"
+  running_apps="$(bos_dc "$REPO_ROOT" --profile app ps --status running -q "${app_services[@]}" 2>/dev/null || true)"
   if [[ -n "$running_apps" ]]; then
     echo "Stopping containerized app services so host dev servers own Caddy routes and ports..."
     bos_dc "$REPO_ROOT" --profile app stop "${app_services[@]}" >/dev/null
   fi
   bos_caddy_upstream_host_defaults
-  bos_dc "$REPO_ROOT" --profile core up -d --force-recreate --no-deps caddy >/dev/null
+  # Compose recreates Caddy only when its upstream env vars changed (e.g. from container mode).
+  bos_dc "$REPO_ROOT" --profile core up -d --no-deps --wait --wait-timeout 60 caddy >/dev/null
 }
 
 clamav_scan_setting() {
@@ -267,9 +419,46 @@ ensure_worker_built() {
 }
 
 ensure_compiled_built() {
-  if [[ ! -f "$REPO_ROOT/apps/api/dist/main.js" || ! -f "$REPO_ROOT/apps/api/dist/worker.js" || ! -f "$REPO_ROOT/apps/workspace/.next-devtools/BUILD_ID" || ! -f "$REPO_ROOT/apps/portal/.next/BUILD_ID" ]]; then
-    echo "==> Building compiled devtools artifacts (BOS_BUILD_PROFILE=dev)..."
-    BOS_BUILD_PROFILE=dev pnpm -r --if-present run build
+  local svc=${1:-all}
+  case "$svc" in
+    api | worker)
+      if [[ ! -f "$REPO_ROOT/apps/api/dist/main.js" || ! -f "$REPO_ROOT/apps/api/dist/worker.js" ]]; then
+        echo "==> Building @bos/api compiled artifacts..."
+        pnpm --filter "@bos/api..." build
+      fi
+      ;;
+    workspace)
+      if [[ ! -f "$REPO_ROOT/apps/workspace/.next-devtools/BUILD_ID" ]]; then
+        echo "==> Building @bos/workspace compiled devtools artifacts (BOS_BUILD_PROFILE=dev)..."
+        BOS_BUILD_PROFILE=dev pnpm --filter "@bos/workspace..." build
+      fi
+      ;;
+    portal)
+      if [[ ! -f "$REPO_ROOT/apps/portal/.next-devtools/BUILD_ID" ]]; then
+        echo "==> Building @bos/portal compiled devtools artifacts (BOS_BUILD_PROFILE=dev)..."
+        BOS_BUILD_PROFILE=dev pnpm --filter "@bos/portal..." build
+      fi
+      ;;
+    all)
+      if [[ ! -f "$REPO_ROOT/apps/api/dist/main.js" || ! -f "$REPO_ROOT/apps/api/dist/worker.js" || ! -f "$REPO_ROOT/apps/workspace/.next-devtools/BUILD_ID" || ! -f "$REPO_ROOT/apps/portal/.next-devtools/BUILD_ID" ]]; then
+        echo "==> Building compiled devtools artifacts (BOS_BUILD_PROFILE=dev)..."
+        BOS_BUILD_PROFILE=dev pnpm -r --if-present run build
+      fi
+      ;;
+  esac
+}
+
+report_scan_mode() {
+  local scan_mode=$1
+  if [[ "$scan_mode" != "off" ]]; then
+    return 0
+  fi
+  local configured
+  configured="$(bos_read_env_var "$REPO_ROOT" DOCUMENTS_SCAN_MODE)"
+  if [[ "$configured" == "clamav" ]]; then
+    echo "Warning: ClamAV is not running, but DOCUMENTS_SCAN_MODE=clamav is set in .env; uploads will wait for clamd. Pass --with-clamav or unset DOCUMENTS_SCAN_MODE." >&2
+  elif [[ -z "$configured" ]]; then
+    echo "note: ClamAV is not running, so host API/worker run with DOCUMENTS_SCAN_MODE=off (pass --with-clamav to enable scanning)."
   fi
 }
 
@@ -281,7 +470,7 @@ service_cmd() {
       api) SERVICE_CMD=(node "$REPO_ROOT/apps/api/dist/main.js") ;;
       worker) SERVICE_CMD=(node "$REPO_ROOT/apps/api/dist/worker.js") ;;
       workspace) SERVICE_CMD=(pnpm --filter @bos/workspace start:devtools -H 0.0.0.0) ;;
-      portal) SERVICE_CMD=(pnpm --filter @bos/portal start -p 3002 -H 0.0.0.0) ;;
+      portal) SERVICE_CMD=(pnpm --filter @bos/portal start:devtools -p 3002 -H 0.0.0.0) ;;
     esac
   else
     case "$svc" in
@@ -295,15 +484,20 @@ service_cmd() {
 
 run_single_service() {
   local svc=$1
+  ensure_host_prereqs
+  check_host_ports_free "$svc"
   ensure_core_stack
   if [[ "$COMPILED_MODE" -eq 1 ]]; then
-    ensure_compiled_built
+    ensure_compiled_built "$svc"
   elif [[ "$svc" == "worker" ]]; then
     ensure_worker_built
   fi
   ensure_host_caddy_mode
   local scan_mode
   scan_mode="$(clamav_scan_setting)"
+  if [[ "$svc" == "api" || "$svc" == "worker" ]]; then
+    report_scan_mode "$scan_mode"
+  fi
   bos_load_service_env "$REPO_ROOT" "$svc" "$scan_mode"
   service_cmd "$svc"
   echo "==> Starting $svc ($([[ "$COMPILED_MODE" -eq 1 ]] && echo compiled || echo dev))..."
@@ -329,19 +523,31 @@ if [[ "$DOCKER_MODE" -eq 0 && "$BG_MODE" -eq 0 && "${BOS_AUTO_YES:-0}" != "1" &&
   esac
 fi
 
+if [[ "$DOCKER_MODE" -eq 0 ]]; then
+  ensure_host_prereqs
+  if [[ "$API_METRICS_PORT" == "$WORKER_METRICS_PORT" ]]; then
+    echo "ERROR: METRICS_PORT in .env is $API_METRICS_PORT, which collides with the worker metrics port ($WORKER_METRICS_PORT). Set METRICS_PORT=9464 (or another unused port)." >&2
+    exit 1
+  fi
+fi
+
 ensure_core_stack
 
 if [[ "$DOCKER_MODE" -eq 1 ]]; then
+  stop_bg_processes >/dev/null 2>&1 || true
   echo "==> Starting containerized apps via infra/scripts/app-up.sh..."
-  for img in bos/api:dev bos/workspace:dev bos/portal:dev; do
-    if ! docker image inspect "$img" >/dev/null 2>&1; then
-      echo "Image $img not found; building devtools Docker images..."
-      docker build -f "$REPO_ROOT/apps/api/Dockerfile" -t bos/api:dev "$REPO_ROOT"
-      docker build --build-arg BOS_BUILD_PROFILE=dev -f "$REPO_ROOT/apps/workspace/Dockerfile" -t bos/workspace:dev "$REPO_ROOT"
-      docker build --build-arg BOS_BUILD_PROFILE=dev -f "$REPO_ROOT/apps/portal/Dockerfile" -t bos/portal:dev "$REPO_ROOT"
-      break
-    fi
-  done
+  if ! docker image inspect bos/api:dev >/dev/null 2>&1; then
+    echo "Image bos/api:dev not found; building..."
+    docker build -f "$REPO_ROOT/apps/api/Dockerfile" -t bos/api:dev "$REPO_ROOT"
+  fi
+  if ! docker image inspect bos/workspace:dev >/dev/null 2>&1; then
+    echo "Image bos/workspace:dev not found; building..."
+    docker build --build-arg BOS_BUILD_PROFILE=dev -f "$REPO_ROOT/apps/workspace/Dockerfile" -t bos/workspace:dev "$REPO_ROOT"
+  fi
+  if ! docker image inspect bos/portal:dev >/dev/null 2>&1; then
+    echo "Image bos/portal:dev not found; building..."
+    docker build --build-arg BOS_BUILD_PROFILE=dev -f "$REPO_ROOT/apps/portal/Dockerfile" -t bos/portal:dev "$REPO_ROOT"
+  fi
   bash "$REPO_ROOT/infra/scripts/app-up.sh"
   echo
   bos_print_urls
@@ -351,25 +557,20 @@ fi
 # Host mode: stop any running app containers and ensure Caddy forwards to host.docker.internal.
 ensure_host_caddy_mode
 stop_bg_processes >/dev/null 2>&1 || true
-
-for port in 3000 3001 3002 9464 9465; do
-  if bos_port_in_use "$port"; then
-    echo "Warning: port $port is already in use on 127.0.0.1. Stop the existing process or run 'bash infra/scripts/run-dev.sh stop'." >&2
-  fi
-done
+check_host_ports_free api worker workspace portal
 
 if [[ "$COMPILED_MODE" -eq 1 ]]; then
-  ensure_compiled_built
+  ensure_compiled_built all
 else
   ensure_worker_built
 fi
 
 scan_mode="$(clamav_scan_setting)"
-if [[ "$scan_mode" == "off" ]]; then
-  echo "note: ClamAV is not running, so host API/worker run with DOCUMENTS_SCAN_MODE=off (pass --with-clamav to enable scanning)."
-fi
+report_scan_mode "$scan_mode"
 
 mkdir -p "$PID_DIR" "$LOG_DIR"
+# Ensure background subshells do not become process-group leaders before `exec setsid` (so setsid runs in-place).
+set +m
 
 start_svc_bg() {
   local svc=$1
@@ -378,25 +579,17 @@ start_svc_bg() {
   service_cmd "$svc"
   local cmd=("${SERVICE_CMD[@]}")
   (
+    export BOS_DEV_REPO_ROOT="$REPO_ROOT"
     bos_load_service_env "$REPO_ROOT" "$svc" "$scan_mode"
     # Launch in its own session so `stop` can terminate child processes cleanly.
     if command -v setsid >/dev/null; then
-      exec setsid "${cmd[@]}" >"$log" 2>&1 < /dev/null
+      exec setsid "${cmd[@]}"
     else
-      exec "${cmd[@]}" >"$log" 2>&1 < /dev/null
+      exec "${cmd[@]}"
     fi
-  ) &
+  ) >"$log" 2>&1 < /dev/null &
   local pid=$!
   echo "$pid" > "$pidf"
-}
-
-service_port() {
-  case "$1" in
-    api) echo 3001 ;;
-    worker) echo 9465 ;;
-    workspace) echo 3000 ;;
-    portal) echo 3002 ;;
-  esac
 }
 
 wait_for_bg_services() {
@@ -407,16 +600,18 @@ wait_for_bg_services() {
     pending=()
     for svc in "${services[@]}"; do
       pid="$(cat "$PID_DIR/$svc.pid" 2>/dev/null || true)"
-      if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
+      if ! pid_is_alive "$pid"; then
         echo "ERROR: $svc exited or failed to start. Last log lines:" >&2
         tail -n 30 "$LOG_DIR/$svc.log" >&2 || true
         stop_bg_processes >/dev/null 2>&1 || true
         return 1
       fi
-      port="$(service_port "$svc")"
-      if ! bos_port_in_use "$port"; then
-        pending+=("$svc:$port")
-      fi
+      while read -r port; do
+        [[ -n "$port" ]] || continue
+        if ! bos_port_in_use "$port"; then
+          pending+=("$svc:$port")
+        fi
+      done < <(service_ports "$svc")
     done
     if [[ "${#pending[@]}" -eq 0 ]]; then
       return 0
@@ -434,6 +629,18 @@ wait_for_bg_services() {
   done
 }
 
+warn_if_caddy_cannot_reach_host() {
+  local caddy_id probe_url="http://${API_UPSTREAM:-host.docker.internal:${API_PORT}}/health/live"
+  caddy_id="$(docker ps -q \
+    --filter "label=com.docker.compose.project=$PROJECT_NAME" \
+    --filter "label=com.docker.compose.service=caddy" | head -n 1)"
+  [[ -n "$caddy_id" ]] || return 0
+  if ! docker exec "$caddy_id" sh -c 'if command -v wget >/dev/null; then wget -q -T 2 -O /dev/null "$1"; elif command -v curl >/dev/null; then curl -sf --max-time 2 -o /dev/null "$1"; fi' _ "$probe_url" 2>/dev/null; then
+    echo "Warning: Caddy container could not reach host API at $probe_url (https://*.localhost will return 502)." >&2
+    echo "         On Linux with ufw or another default-deny firewall, allow Docker bridge traffic to host ports 3000, $API_PORT, and 3002 (or run with --docker)." >&2
+  fi
+}
+
 if [[ "$BG_MODE" -eq 1 ]]; then
   for svc in api worker workspace portal; do
     start_svc_bg "$svc"
@@ -441,27 +648,53 @@ if [[ "$BG_MODE" -eq 1 ]]; then
   if ! wait_for_bg_services; then
     exit 1
   fi
+  warn_if_caddy_cannot_reach_host
   echo "All 4 host dev services started in background."
   bos_print_urls
+  project_flag=""
+  if [[ "$PROJECT_NAME" != "bos" ]]; then
+    project_flag=" --project $PROJECT_NAME"
+  fi
   echo
   echo "Commands:"
-  echo "  Tail logs:   bash infra/scripts/run-dev.sh logs"
-  echo "  Status:      bash infra/scripts/run-dev.sh status"
-  echo "  Stop apps:   bash infra/scripts/run-dev.sh stop"
-  echo "  Stop all:    bash infra/scripts/run-dev.sh stop --stack"
+  echo "  Tail logs:   bash infra/scripts/run-dev.sh logs${project_flag}"
+  echo "  Status:      bash infra/scripts/run-dev.sh status${project_flag}"
+  echo "  Stop apps:   bash infra/scripts/run-dev.sh stop${project_flag}"
+  echo "  Stop all:    bash infra/scripts/run-dev.sh stop --stack${project_flag}"
   exit 0
 fi
 
 # Foreground mode: launch all 4 with prefixed output and trap Ctrl+C to clean up every child.
 pids=()
 interrupted=0
+# shellcheck disable=SC2317
 cleanup_fg() {
   interrupted=1
   trap - INT TERM EXIT
   echo
   echo "Shutting down host dev servers..."
+  local pid alive
   for pid in "${pids[@]:-}"; do
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || continue
     kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+  done
+  for _ in $(seq 1 20); do
+    alive=0
+    for pid in "${pids[@]:-}"; do
+      [[ "$pid" =~ ^[1-9][0-9]*$ ]] || continue
+      if pid_is_alive "$pid" || pgid_is_alive "$pid"; then
+        alive=1
+        break
+      fi
+    done
+    [[ "$alive" -eq 0 ]] && break
+    sleep 0.25
+  done
+  for pid in "${pids[@]:-}"; do
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || continue
+    if pid_is_alive "$pid" || pgid_is_alive "$pid"; then
+      kill -9 -- -"$pid" 2>/dev/null || kill -9 "$pid" 2>/dev/null || true
+    fi
   done
   wait 2>/dev/null || true
 }
@@ -472,8 +705,8 @@ start_svc_fg() {
   service_cmd "$svc"
   local cmd=("${SERVICE_CMD[@]}")
   (
+    exec > >(trap '' INT; exec sed -u "s/^/[$svc] /") 2>&1
     bos_load_service_env "$REPO_ROOT" "$svc" "$scan_mode"
-    exec > >(sed -u "s/^/[$svc] /") 2>&1
     if command -v setsid >/dev/null; then
       exec setsid "${cmd[@]}"
     else
@@ -491,7 +724,8 @@ for svc in api worker workspace portal; do
 done
 
 rc=0
-wait -n "${pids[@]}" 2>/dev/null || rc=$?
+# Omit PID arguments from `wait -n` so Bash 4.3/5.0 (e.g. Ubuntu 20.04 WSL) is supported; `${pids[@]}` are our only children.
+wait -n 2>/dev/null || rc=$?
 if [[ "$interrupted" -eq 0 ]]; then
   echo "A host dev service exited (status $rc); stopping the rest." >&2
 fi

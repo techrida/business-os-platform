@@ -47,9 +47,18 @@ ARG BOS_BUILD_PROFILE=production
 ENV BOS_BUILD_PROFILE=${BOS_BUILD_PROFILE}
 RUN pnpm --filter "@bos/workspace..." build
 
-# The app has no public/ yet, and COPY fails on a missing path. Creating it here keeps the
-# runtime stage the same whether or not public/ exists.
-RUN mkdir -p apps/workspace/public
+# The app has no public/ yet, and COPY fails on a missing path. Stage the runtime tree into /out
+# using the profile's distDir (.next for production, .next-devtools for dev; see next.config.ts)
+# so `server.js` finds its matching static assets under both profiles.
+RUN case "$BOS_BUILD_PROFILE" in \
+      production) dist_dir=.next ;; \
+      dev) dist_dir=.next-devtools ;; \
+      *) echo "unsupported BOS_BUILD_PROFILE: $BOS_BUILD_PROFILE" >&2; exit 1 ;; \
+    esac \
+ && mkdir -p apps/workspace/public /out/apps/workspace/public "/out/apps/workspace/${dist_dir}/static" \
+ && cp -a "apps/workspace/${dist_dir}/standalone/." /out/ \
+ && cp -a "apps/workspace/${dist_dir}/static/." "/out/apps/workspace/${dist_dir}/static/" \
+ && cp -a apps/workspace/public/. /out/apps/workspace/public/
 
 
 FROM gcr.io/distroless/nodejs24-debian12:latest@sha256:61f4f4341db81820c24ce771b83d202eb6452076f58628cd536cc7d94a10978b AS runtime
@@ -64,11 +73,8 @@ ENV NODE_ENV=production \
 WORKDIR /app
 
 # With outputFileTracingRoot at the monorepo root, the standalone folder mirrors the repo:
-# server.js sits at apps/workspace/server.js. Static files and public/ are not traced, so
-# they are copied into the same app folder.
-COPY --from=build --chown=1000:1000 /repo/apps/workspace/.next/standalone ./
-COPY --from=build --chown=1000:1000 /repo/apps/workspace/.next/static ./apps/workspace/.next/static
-COPY --from=build --chown=1000:1000 /repo/apps/workspace/public ./apps/workspace/public
+# server.js sits at apps/workspace/server.js. Static files and public/ were staged into /out above.
+COPY --from=build --chown=1000:1000 /out/ ./
 
 USER 1000:1000
 EXPOSE 3000
