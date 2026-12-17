@@ -34,10 +34,11 @@ export function decide({ filter, wsTotal, portalTotal }) {
   return { ok: true, message };
 }
 
-/** The spec files (relative to the e2e folder) named in a `playwright test --list` output. */
+/** The spec files (relative to the e2e folder) named in a `playwright test --list` output. Separators are `/`. */
 export function parseSpecFiles(listOutput) {
   const files = new Set();
-  for (const m of listOutput.matchAll(/([\w./-]+\.spec\.ts):\d+:\d+/g)) files.add(m[1]);
+  for (const m of listOutput.matchAll(/([\w./\\-]+\.spec\.ts):\d+:\d+/g))
+    files.add(m[1].replaceAll('\\', '/'));
   return files;
 }
 
@@ -90,34 +91,40 @@ export function withoutTiming(files) {
   return [...files].filter((file) => !/^(e2e\/)?timing\//.test(file));
 }
 
+// Discovery always uses the built-in list reporter. A record-mode config (.github/workflows/qa.yml sets
+// BOS_E2E_RECORD=1) names the evidence reporter and the skip guard instead: both print a fixed summary and no test or
+// file list, and the evidence reporter would record the listing as a run. The explicit --reporter=list below overrides
+// them; its output stays in memory for the parsers, and nothing here prints it.
+function listTests(cwd, args, run) {
+  let out;
+  try {
+    out = run('pnpm', ['exec', 'playwright', 'test', '--list', '--reporter=list', ...args], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    // A fixed category only: the child's stdout and stderr can hold test titles, paths and page errors.
+    const status = Number.isInteger(error?.status) ? `exit ${error.status}` : 'could not start';
+    throw new Error(`playwright --list failed (${status})`);
+  }
+  // Also fixed: the output can hold test titles and paths, and a missing count must never read as an empty suite.
+  if (parseTotal(out) === undefined) throw new Error('playwright --list failed (no test count)');
+  return out;
+}
+
 // --pass-with-no-tests: a filter naming only the other app's specs matches nothing here, which Playwright otherwise
 // reports as "No tests found" with exit 1. That count is 0; decide() fails only when every app is 0.
 function listTotal(cwd, args, run) {
-  const out = run(
-    'pnpm',
-    ['exec', 'playwright', 'test', '--list', '--pass-with-no-tests', ...args],
-    {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-    },
-  );
-  const n = parseTotal(out);
-  if (n === undefined)
-    throw new Error(`no "Total: N tests" line in the playwright --list output of ${cwd}`);
-  return n;
+  return parseTotal(listTests(cwd, ['--pass-with-no-tests', ...args], run));
 }
 
-export function listedWorkspaceSpecs(root) {
+export function listedWorkspaceSpecs(root, run = execFileSync) {
   const ws = `${root}apps/workspace`;
   const quarantine = readFileSync(`${root}.github/qa/quarantine.txt`, 'utf8');
-  const out = execFileSync(
-    'pnpm',
+  const out = listTests(
+    ws,
     [
-      'exec',
-      'playwright',
-      'test',
-      '--list',
       '--project=dev',
       '--project=p7',
       '--project=phone',
@@ -125,7 +132,7 @@ export function listedWorkspaceSpecs(root) {
       '--grep-invert',
       skipPattern(quarantine),
     ],
-    { cwd: ws, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+    run,
   );
   const files = parseSpecFiles(out);
   if (timingRuns()) return files;

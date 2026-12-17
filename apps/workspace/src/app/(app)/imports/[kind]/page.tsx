@@ -70,11 +70,6 @@ export default async function ImportPage({
     <Page>
       {header}
       <div className={styles.stack}>
-        {uploadError ? (
-          <Alert tone="error" role="alert" title="The file was not accepted">
-            {uploadError}
-          </Alert>
-        ) : null}
         <Panel title="Upload a file">
           <ol className={styles.steps}>
             <li>
@@ -97,7 +92,7 @@ export default async function ImportPage({
             encType="multipart/form-data"
             className={styles.upload}
           >
-            <Field label="CSV file" hint={LIMITS_TEXT}>
+            <Field label="CSV file" hint={LIMITS_TEXT} help={LIMITS_TEXT} error={uploadError}>
               {(control) => (
                 <input
                   type="file"

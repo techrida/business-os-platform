@@ -176,6 +176,9 @@ function Lines({
                       {l.kind === 'service' ? 'Service' : 'Goods'}
                       {l.requiresSerials ? ', serial numbers tracked' : ''}
                     </span>
+                    {l.itemCode !== undefined ? (
+                      <span className={styles.note}> Item {l.itemCode}</span>
+                    ) : null}
                   </Td>
                   <Td align="end" nowrap>
                     <span className={styles.numeric}>
@@ -408,6 +411,10 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
     progress.status === 'fulfilled'
       ? (progress.value.lines.find((l) => l.poLineId === lineId)?.receivedQuantity ?? null)
       : null;
+  const pending = (lineId: string): string | null =>
+    progress.status === 'fulfilled'
+      ? (progress.value.lines.find((l) => l.poLineId === lineId)?.pendingQuantity ?? null)
+      : null;
 
   const common = {
     purchaseOrderId: po.id,
@@ -528,6 +535,10 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                     unitPrice: l.unitPrice,
                     cancelledQuantity: l.cancelledQuantity,
                     received: received(l.id),
+                    pending: pending(l.id),
+                    kind: l.kind === 'service' ? 'service' : 'goods',
+                    itemId: l.itemId ?? null,
+                    itemCode: l.itemCode ?? null,
                   }))}
                 />
               ) : null}

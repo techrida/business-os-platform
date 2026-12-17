@@ -5,21 +5,23 @@ import { Skeleton } from '@/components/ui/panel';
 /** Shown while the quotations load: a filter-shaped bar and row-shaped placeholders, so nothing jumps. */
 export default function QuotationsLoading() {
   return (
-    <Page aria-busy="true">
-      <PageHeader title="Quotations" />
+    <>
       <p className="sr-only" role="status">
         Loading quotations
       </p>
-      <Skeleton height={40} width={240} />
-      <Card aria-hidden="true">
-        <Skeleton height={20} width="40%" />
-        <div style={{ display: 'grid', gap: 20, marginTop: 24 }}>
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-        </div>
-      </Card>
-    </Page>
+      <Page aria-busy="true">
+        <PageHeader title="Quotations" />
+        <Skeleton height={40} width={240} />
+        <Card aria-hidden="true">
+          <Skeleton height={20} width="40%" />
+          <div style={{ display: 'grid', gap: 20, marginTop: 24 }}>
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+          </div>
+        </Card>
+      </Page>
+    </>
   );
 }

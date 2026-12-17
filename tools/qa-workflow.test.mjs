@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import prettier from 'prettier';
 
 const text = readFileSync(new URL('../.github/workflows/qa.yml', import.meta.url), 'utf8');
 const on = text.slice(text.indexOf('\non:'), text.indexOf('\npermissions:'));
@@ -258,7 +261,8 @@ test('QA_TIMING is set once, at workflow level, so the shard lists and their che
 
 test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
   const steps = text.split('      - uses: ./.github/actions/qa-fixtures\n').slice(1);
-  assert.equal(steps.length, 2);
+  // fixtures job, workspace job, and the smoke job's own fresh-seed fallback.
+  assert.equal(steps.length, 3);
   for (const [index, condition] of [
     "steps.snapshot.outputs.cache-hit != 'true'",
     "needs.fixtures.result == 'skipped'",
@@ -269,6 +273,8 @@ test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
     assert.match(step, /BOS_E2E_P5_FIXTURES: '1'/);
     assert.match(step, /--project=dev --workers=1 p5-01-qa-fixtures.spec.ts/);
   }
+  // The smoke list needs no Phase 5 documents, so its seed path stops at the browser fixtures.
+  assert.doesNotMatch(steps[2], /Phase 5 browser fixtures/);
 });
 
 test('Phase 5 runs in order on one worker with scanning restored before UAT', () => {
@@ -288,7 +294,8 @@ test('Phase 5 runs in order on one worker with scanning restored before UAT', ()
   ].sort();
   assert.deepEqual(journeyFiles.map((m) => m[0]).sort(), diskFiles);
   assert.match(step, /\[\[ \$REPEAT_EACH =~ \^\[1-9\]\[0-9\]\*\$ \]\]/);
-  assert.match(step, /BOS_E2E_REPORT_DIR="playwright-report\/\$report"/);
+  // One reporter path for every pass: the direct reporter names its own file, so no per-pass report directory is set.
+  assert.doesNotMatch(step, /BOS_E2E_REPORT_DIR/);
   assert.match(step, /--workers=1 --repeat-each=1/);
   assert.match(step, /for \(\(pass = 1; pass <= REPEAT_EACH; pass\+\+\)\); do/);
   assert.match(
@@ -316,10 +323,10 @@ test('Phase 5 exports its required project and three portal sessions', () => {
   }
 });
 
-test('a rerun keeps the failed attempt’s browser reports; flow timings stay one set per job', () => {
+test('a rerun keeps the failed attempt’s browser evidence; flow timings stay one set per job', () => {
   const action = (name) =>
     readFileSync(new URL(`../.github/actions/${name}/action.yml`, import.meta.url), 'utf8');
-  // A rerun uploads under its own name, so the failed attempt's screenshots, videos and traces are still there.
+  // A rerun uploads under its own name, so the failed attempt's evidence is still there.
   assert.match(
     action('qa-reports'),
     /name: playwright-\$\{\{ inputs\.lane \}\}-attempt-\$\{\{ github\.run_attempt \}\}\n/,
@@ -333,6 +340,72 @@ test('a rerun keeps the failed attempt’s browser reports; flow timings stay on
   // Later jobs download the fixtures by this exact name.
   assert.match(text, /name: qa-fixtures\n {10}path: \$\{\{ runner\.temp \}\}\/fixtures\.gpg/);
   assert.match(text, /download-artifact@\w+\n(.*\n){0,2} {10}name: qa-fixtures\n/);
+});
+
+test('browser evidence is screened before upload: the raw report and test-results are never upload paths', () => {
+  const action = readFileSync(
+    new URL('../.github/actions/qa-reports/action.yml', import.meta.url),
+    'utf8',
+  );
+  // The report embeds every step title (and so a fill() of a persona password) inside a ZIP a literal grep cannot read.
+  assert.match(action, /node \.github\/qa\/qa-report-evidence\.mjs --lane "\$LANE"/);
+  assert.match(action, /path: \$\{\{ runner\.temp \}\}\/qa-evidence\//);
+  assert.doesNotMatch(action, /apps\/workspace\/playwright-report/);
+  assert.doesNotMatch(action, /apps\/workspace\/test-results/);
+  assert.doesNotMatch(action, /apps\/portal\/test-results/);
+  assert.doesNotMatch(action, /grep -rIlF/);
+});
+
+test('qa.yml and its QA actions parse as YAML, not only as text', async () => {
+  // A regex assertion passes on a file GitHub cannot parse: a SPEC_FILTER and REPEAT_EACH mapping once shared a line,
+  // so the hosted run stopped at the format parser before any job started. Parse the real files instead.
+  for (const file of [
+    '../.github/workflows/qa.yml',
+    '../.github/actions/qa-reports/action.yml',
+    '../.github/actions/qa-fixtures/action.yml',
+  ]) {
+    const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
+    await assert.doesNotReject(
+      () => prettier.format(source, { parser: 'yaml' }),
+      `${file} is not valid YAML`,
+    );
+  }
+});
+
+test('record mode writes evidence through the direct reporter and never builds an HTML report', () => {
+  for (const file of [
+    '../apps/workspace/playwright.config.ts',
+    '../apps/portal/playwright.config.ts',
+  ]) {
+    const config = readFileSync(new URL(file, import.meta.url), 'utf8');
+    // Both apps must write the same absolute input directory; the repository path may contain spaces.
+    assert.ok(config.includes("'../../.github/qa/qa-report-evidence.mjs'"), file);
+    assert.ok(config.includes("'../../.dev/qa-report-inputs'"), file);
+    assert.match(config, /const evidenceReporter: \[string, \{ outputDir: string \}\]/, file);
+    assert.match(
+      config,
+      /record\s*\?\s*\[p7SkipGuard, evidenceReporter\]\s*:\s*\[\['list'\], p7SkipGuard\]/,
+      file,
+    );
+    assert.match(config, /const p7SkipGuard: \[string\] =/, file);
+    assert.doesNotMatch(config, /'html'/, file);
+    assert.doesNotMatch(config, /outputFolder/, file);
+    assert.doesNotMatch(config, /BOS_E2E_REPORT_DIR/, file);
+  }
+});
+
+test('every Playwright run records its evidence: BOS_E2E_RECORD is set once, for the whole workflow', () => {
+  const env = text.slice(text.indexOf('\nenv:\n'), text.indexOf('\njobs:'));
+  assert.match(env, /^ {2}BOS_E2E_RECORD: '1'$/m);
+  // One source of truth: a step-level copy is easy to forget on the fixture, renewal and fallback-seed runs.
+  assert.equal(text.split('BOS_E2E_RECORD').length - 1, 1);
+  const fixtures = readFileSync(
+    new URL('../.github/actions/qa-fixtures/action.yml', import.meta.url),
+    'utf8',
+  );
+  // The composite action inherits the caller job's env, so its document-creation run records too.
+  assert.doesNotMatch(fixtures, /BOS_E2E_RECORD:/);
+  for (const source of [text, fixtures]) assert.doesNotMatch(source, /BOS_E2E_REPORT_DIR/);
 });
 
 test('a gate run may use 14 shards; every other run keeps 10 unless asked', () => {
@@ -455,4 +528,93 @@ test('third-party QA images are pulled directly, in parallel, with no cached tar
   assert.ok(script.includes('wait "$pid"'));
   assert.ok(!script.includes('docker save'));
   assert.ok(!script.includes('docker load'));
+});
+
+/** The body of each job, keyed by its job id: every job key sits at two spaces under `jobs:`. */
+function jobs(source) {
+  const section = source.slice(source.indexOf('\njobs:') + 1);
+  const starts = [...section.matchAll(/^ {2}([a-z][a-z0-9-]*):\n/gm)];
+  const result = new Map();
+  for (const [i, match] of starts.entries()) {
+    const end = i + 1 < starts.length ? starts[i + 1].index : section.length;
+    result.set(match[1], section.slice(match.index, end));
+  }
+  return result;
+}
+
+function needsOf(block) {
+  const match = block.match(/^ {4}needs: (\[([^\]]*)\]|(\S+))$/m);
+  if (!match) return [];
+  return (match[2] ?? match[3])
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+/** Every job qa required waits for, directly or through another job. */
+function ancestors(all, name) {
+  const seen = new Set();
+  const visit = (job) => {
+    for (const dep of needsOf(all.get(job) ?? '')) {
+      if (seen.has(dep)) continue;
+      seen.add(dep);
+      visit(dep);
+    }
+  };
+  visit(name);
+  return seen;
+}
+
+test('qa required waits for the blocking jobs only; the smoke job is outside its graph', () => {
+  const all = jobs(text);
+  assert.deepEqual(needsOf(all.get('qa-required')), ['changes', 'fixtures', 'workspace']);
+  assert.deepEqual(needsOf(all.get('workspace-smoke')), ['changes', 'fixtures']);
+  assert.ok(!needsOf(all.get('workspace')).includes('workspace-smoke'));
+  assert.ok(!ancestors(all, 'qa-required').has('workspace-smoke'));
+  const smoke = all.get('workspace-smoke');
+  assert.match(smoke, /^ {4}name: qa smoke \$\{\{ matrix\.id \}\}$/m);
+  assert.match(smoke, /^ {4}continue-on-error: true$/m);
+  assert.ok(!all.get('workspace').includes("matrix.mode == 'smoke'"));
+  assert.ok(!all.get('workspace').includes('Install the smoke browser'));
+  assert.doesNotMatch(text.slice(text.indexOf('\n  qa-required:')), /smoke/);
+});
+
+test('QA_SMOKE follows the release gate condition and the smoke steps run only in the smoke job', () => {
+  const stepOf = (name) => {
+    const start = text.indexOf(`- name: ${name}`);
+    assert.ok(start !== -1, `missing step: ${name}`);
+    return text.slice(start).split(/\n {6}- |\n {2}[a-z]/)[0];
+  };
+  const gateIf = stepOf('Gate combined page and API timings').match(/^\s+if: (.+)$/m)[1];
+  const gate = gateIf.replace(/ && needs\.workspace\.result == 'success'$/, '');
+  assert.notEqual(gate, gateIf);
+  assert.equal(text.split('QA_SMOKE:').length - 1, 1);
+  assert.ok(
+    stepOf('Balance selected workspace specs')
+      .split('\n')
+      .includes(
+        `          QA_SMOKE: \${{ ((${gate}) || (github.event_name == 'workflow_dispatch' && inputs.browser_smoke)) && '1' || '0' }}`,
+      ),
+  );
+  assert.match(on, /browser_smoke:\n\s+description: .+\n\s+type: boolean\n\s+default: false/);
+  const all = jobs(text);
+  assert.ok(all.get('changes').includes('qa-smoke: ${{ steps.shards.outputs.smoke }}'));
+  const smoke = all.get('workspace-smoke');
+  // The job runs only for a selection the shard builder called smoke-worthy; a portal-only selection skips it.
+  assert.match(smoke, /needs\.changes\.outputs\.qa-smoke == 'true'/);
+  for (const name of ['Install the smoke browser', 'Playwright (other browsers, report only)']) {
+    assert.ok(smoke.includes(`- name: ${name}`), name);
+    assert.ok(smoke.includes("if: ${{ matrix.mode == 'smoke' }}"), name);
+  }
+  assert.ok(
+    stepOf('Playwright (other browsers, report only)').includes(
+      'playwright test --project="$PROJECT"',
+    ),
+  );
+  // No smoke sample may enter the blocking timing gate: the smoke job calls no qa-timings action.
+  assert.ok(!smoke.includes('qa-timings'));
+  const workspace = all.get('workspace');
+  const timingsAt = workspace.indexOf('- uses: ./.github/actions/qa-timings');
+  const timingStep = workspace.slice(timingsAt, workspace.indexOf('\n      - ', timingsAt + 10));
+  assert.match(timingStep, /^ {8}if: github\.event_name == 'pull_request'$/m);
 });

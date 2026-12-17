@@ -228,4 +228,15 @@ BEGIN
 END
 $c23$;
 
+-- C04: an owned open NPR opportunity for the dashboard and CSV journey. Reapplying is harmless.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-commercial', true);
+INSERT INTO app.opportunities (tenant_id, organization_id, number, name, customer_id, owner_user_id, stage, currency, value)
+SELECT o.tenant_id, o.id, 'DEAL-QA-C04', 'QA dashboard export', c.id, u.id, 'qualified', 'NPR', 50000.00
+FROM app.organizations o
+JOIN app.customers c ON c.tenant_id = o.tenant_id
+JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id AND p.code = 'CUST-DEV'
+JOIN app.users u ON u.tenant_id = o.tenant_id AND lower(u.email) = 'founder@dev.bos.test'
+WHERE o.legal_name = 'Techrida Pvt. Ltd.'
+  AND NOT EXISTS (SELECT 1 FROM app.opportunities d WHERE d.organization_id = o.id AND d.number = 'DEAL-QA-C04');
+
 COMMIT;

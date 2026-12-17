@@ -179,3 +179,20 @@ it('shows the person an empty value stands for while posting nothing, and flat l
   expect(document.querySelectorAll('[role="option"]')).toHaveLength(25);
   expect(document.body.textContent).not.toContain('Unassigned');
 });
+
+it('takes the field id and tells the browser a person is required', async () => {
+  mounted = await mountForm(
+    <form noValidate>
+      <MemberPicker
+        id="pm-box"
+        label="Project Manager"
+        people={[{ id: 'u1', name: 'Mina', role: 'Project Manager' }]}
+        required
+      />
+    </form>,
+  );
+  const box = input(mounted.container);
+  expect(box.id).toBe('pm-box');
+  expect(box.validationMessage).toBe('Choose a person.');
+  expect(mounted.container.querySelector('form')!.checkValidity()).toBe(false);
+});

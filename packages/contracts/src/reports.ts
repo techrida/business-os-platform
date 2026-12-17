@@ -64,3 +64,42 @@ export const ReportListItemSchema = z.object({
   href: z.string().nullable(),
 });
 export type ReportListItem = z.infer<typeof ReportListItemSchema>;
+
+// Unit C04: approval age bands and expiry windows of the Commercial dashboard.
+export const APPROVAL_AGE_BANDS = ['under_24h', 'h24_72', 'over_72h'] as const;
+export const ApprovalAgeBandSchema = z.enum(APPROVAL_AGE_BANDS);
+export type ApprovalAgeBand = z.infer<typeof ApprovalAgeBandSchema>;
+export const APPROVAL_AGE_BAND_LABELS: Readonly<Record<ApprovalAgeBand, string>> = {
+  under_24h: 'Under 24 hours',
+  h24_72: '24 to 72 hours',
+  over_72h: 'Over 72 hours',
+};
+
+export const EXPIRY_WINDOWS = ['d7', 'd14', 'd30'] as const;
+export const ExpiryWindowSchema = z.enum(EXPIRY_WINDOWS);
+export type ExpiryWindow = z.infer<typeof ExpiryWindowSchema>;
+export const EXPIRY_WINDOW_DAYS: Readonly<Record<ExpiryWindow, number>> = {
+  d7: 7,
+  d14: 14,
+  d30: 30,
+};
+export const EXPIRY_WINDOW_LABELS: Readonly<Record<ExpiryWindow, string>> = {
+  d7: 'Next 7 days',
+  d14: 'Next 14 days',
+  d30: 'Next 30 days',
+};
+
+/** Executive figures: counts have no currency; money stays separate for each currency. */
+export const ReportTileValueSchema = z.object({
+  currency: CurrencySchema.nullable(),
+  value: z.string().regex(/^-?\d+(\.\d+)?$/),
+});
+export type ReportTileValue = z.infer<typeof ReportTileValueSchema>;
+
+export const ReportTileDtoSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  reportKey: z.string(),
+  values: z.array(ReportTileValueSchema).min(1),
+});
+export type ReportTileDto = z.infer<typeof ReportTileDtoSchema>;

@@ -178,6 +178,10 @@ jobs:
       - name: Container images are pinned by digest
         run: node infra/scripts/check-image-pins.mjs
 
+      # docs/openapi.json must equal what the contracts generate (X-S10). It runs on docs-only changes too.
+      - name: openapi drift
+        run: pnpm --filter @bos/contracts build && node tools/openapi/build.mjs --check
+
       # Tracked files must be fit for a public repository (license fields, no private paths); same step as tools/gate.sh.
       - name: Public-repo check
         run: node --test "tools/*.test.mjs" "tools/policy/*.test.mjs" "tools/release/*.test.mjs" "infra/*.test.mjs" "infra/scripts/*.test.mjs" ".github/qa/*.test.mjs" "perf/k6/*.test.mjs" && node tools/check-public-repo.mjs

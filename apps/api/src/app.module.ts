@@ -92,12 +92,14 @@ import { EventsModule } from './platform/events/events.module';
 import { DocumentsModule } from './platform/documents/documents.module';
 import { HealthModule } from './platform/health/health.module';
 import { IntegrationsModule } from './platform/integrations/integrations.module';
+import { OpenApiModule } from './platform/openapi/openapi.module';
 import { NotifyHttpModule } from './platform/notify/notify.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
 import { SettingsHttpModule } from './platform/settings/settings.module';
 import { TenancyModule } from './platform/tenancy/tenancy.module';
 import { UsersModule } from './platform/users/users.module';
+import { WebhooksModule } from './platform/webhooks/webhooks.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { EmployeeDocumentsModule } from './modules/employee-documents/employee-documents.module';
 import { WorkCalendarModule } from './modules/work-calendar/work-calendar.module';
@@ -136,6 +138,7 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     QueueModule,
     AuthModule,
     HealthModule,
+    OpenApiModule,
     MeModule,
     TelemetryModule,
     // P1 kernel (stubs until each unit fills its module in).
@@ -149,6 +152,8 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     ApiClientsModule,
     // P7 X-S06: the integrations frame (connections, calls, the inbound hook).
     IntegrationsModule,
+    // P7 X-S04: the webhook routes.
+    WebhooksModule,
     UsersModule,
     AccessSettingsModule,
     DepartmentsAdminModule,

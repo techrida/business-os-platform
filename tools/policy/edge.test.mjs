@@ -56,6 +56,7 @@ test('the API allow-list answers 404 for everything except the outside callers',
     '/v1/files/*',
     '/v1/hooks/postal',
     '/v1/hooks/zitadel',
+    '/v1/openapi.json',
     '/v1/public/*',
   ]);
   const [hook] = denied.children;

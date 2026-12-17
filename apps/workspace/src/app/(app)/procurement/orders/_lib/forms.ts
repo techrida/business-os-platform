@@ -30,7 +30,7 @@ export function parseReason(raw: string, max = 500): Parsed<string> {
 export interface AmendValues {
   reason: string;
   paymentTermsDays: string;
-  lines: Record<string, { quantity: string; unitPrice: string }>;
+  lines: Record<string, { quantity: string; unitPrice: string; itemId?: string }>;
   /** The terms text box; left out, the terms are not part of the form. */
   termsAndConditions?: string;
 }
@@ -39,10 +39,17 @@ export interface CurrentLine {
   id: string;
   orderedQuantity: string;
   unitPrice: string;
+  /** S25: the line's catalogue item, or null for a free-text line. Optional for client DTO compatibility; the API includes it on a linked line. */
+  itemId?: string | null | undefined;
+  /**
+   * S25: the quantity and price the amend dialog showed when it opened. What was typed is compared with these, so
+   * a change another buyer made while the dialog stayed open is not posted back as one of this person's edits.
+   */
+  opening?: { quantity: string; unitPrice: string } | undefined;
 }
 
 /**
- * The amend body: only the lines whose quantity or price really changed, the terms only when they
+ * The amend body: only the lines whose quantity, price or item really changed, the terms only when they
  * changed, and a reason. A change of the payment terms or of the terms and conditions alone is an
  * amendment too (F1-Q40, D35). Nothing changed is refused here, because the API refuses it too.
  */
@@ -82,13 +89,22 @@ export function parseAmend(
       bad = true;
     }
     if (bad || q === null || p === null) continue;
-    const qChanged = q !== toScaled(storedNumberText(line.orderedQuantity, 4), 4);
-    const pChanged = p !== toScaled(storedNumberText(line.unitPrice, 2), 2);
-    if (qChanged || pChanged) {
+    const opening = line.opening ?? {
+      quantity: line.orderedQuantity,
+      unitPrice: line.unitPrice,
+    };
+    const qChanged = q !== toScaled(storedNumberText(opening.quantity, 4), 4);
+    const pChanged = p !== toScaled(storedNumberText(opening.unitPrice, 2), 2);
+    // S25: a posted `item:<id>` field means the item is part of the form; empty text clears it.
+    const item = (v.itemId ?? '').trim();
+    const now = line.itemId ?? '';
+    const itemChanged = v.itemId !== undefined && item !== now;
+    if (qChanged || pChanged || itemChanged) {
       lines.push({
         poLineId: line.id,
         ...(qChanged ? { quantity } : {}),
         ...(pChanged ? { unitPrice } : {}),
+        ...(itemChanged ? { itemId: item === '' ? null : item } : {}),
       });
     }
   }
@@ -121,7 +137,8 @@ export function parseAmend(
     terms === undefined &&
     newTerms === undefined
   ) {
-    errors['lines'] = 'Change a quantity, a price, the payment terms or the terms and conditions.';
+    errors['lines'] =
+      'Change a quantity, a price, an item, the payment terms or the terms and conditions.';
   }
   if (Object.keys(errors).length > 0 || !reason.ok) return { ok: false, errors };
   return {

@@ -72,7 +72,7 @@ export const COMMERCIAL_NAV_TABS: readonly NavTabEntry[] = [
     href: '/receivables/statements',
     order: 20,
     permission: 'ar.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'commercial.receivables.reminders',

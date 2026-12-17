@@ -396,7 +396,7 @@ function PdfStage({
   }
   if (state.status === 'loading') {
     return (
-      <div className={styles.fallback} role="status" aria-busy="true">
+      <div className={styles.fallback} role="status">
         <p className={styles.fallbackText}>Loading the PDF…</p>
       </div>
     );

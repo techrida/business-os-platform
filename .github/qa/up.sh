@@ -33,7 +33,14 @@ lap "packages built"
 end
 
 step "wait for containers"
-wait "$(cat .dev/compose-up.pid)" || { cat .dev/compose-up.log; exit 1; }
+wait "$(cat .dev/compose-up.pid)" || {
+  if [[ -n ${GITHUB_ACTIONS:-} ]]; then
+    echo 'qa up: compose background up failed (log withheld on hosted runner)' >&2
+  else
+    cat .dev/compose-up.log
+  fi
+  exit 1
+}
 # Login image and Caddy start once zitadel-api is healthy (depends_on); gotenberg is in the app profile.
 dc --profile core --profile files --profile app up -d --wait --wait-timeout 600 --no-recreate postgres valkey mailpit zitadel-api zitadel-login caddy clamav gotenberg
 dc ps
@@ -97,8 +104,22 @@ if [[ ${1:-} != restore || $(cat .dev/qa-build-revision) != "$GITHUB_SHA" ]]; th
   wbuild=$!
   (cd apps/portal && NODE_ENV=production node node_modules/next/dist/bin/next build > ../../.dev/logs/portal-build.log 2>&1) &
   pbuild=$!
-  wait $wbuild || { tail -60 .dev/logs/workspace-build.log; exit 1; }
-  wait $pbuild || { tail -60 .dev/logs/portal-build.log; exit 1; }
+  wait $wbuild || {
+    if [[ -n ${GITHUB_ACTIONS:-} ]]; then
+      echo 'qa up: workspace build failed (log withheld on hosted runner)' >&2
+    else
+      tail -60 .dev/logs/workspace-build.log
+    fi
+    exit 1
+  }
+  wait $pbuild || {
+    if [[ -n ${GITHUB_ACTIONS:-} ]]; then
+      echo 'qa up: portal build failed (log withheld on hosted runner)' >&2
+    else
+      tail -60 .dev/logs/portal-build.log
+    fi
+    exit 1
+  }
   lap "next builds done"
 fi
 (cd apps/workspace && set -a && source ../../.dev/zitadel-workspace.env && set +a && NODE_ENV=production BOS_BUILD_PROFILE=dev node node_modules/next/dist/bin/next start --hostname 0.0.0.0 --port 3000 > ../../.dev/logs/workspace.log 2>&1 &)
