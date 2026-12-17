@@ -24,7 +24,6 @@ const WORDS: Readonly<Record<string, string>> = {
     'Some payroll settings are still examples. Make this a trial run or have them signed off.',
   payroll_run_stale: 'Settings or inputs changed. Calculate again.',
   payroll_run_paid: 'A payslip of this run is already paid.',
-  NO_ELIGIBLE_APPROVER: 'Nobody can approve this run. Ask an administrator.',
 };
 
 function fieldsOf(err: ApiError): {
@@ -108,6 +107,13 @@ export function payrollRunFailure(err: unknown, op: PayrollRunOp): PayrollRunFai
     };
   }
   if (status === 422) {
+    if (code === 'NO_ELIGIBLE_APPROVER') {
+      return {
+        ...base,
+        message: 'Nobody can approve this run. Ask an administrator.',
+        definite,
+      };
+    }
     return {
       ...base,
       message:

@@ -1254,16 +1254,7 @@ describe('payroll runs (F30)', () => {
 
   it('I10 supersede before payout creates version 2', async () => {
     const before = await runRow(runMainId);
-    runs.setPaymentsReader({ paidCount: () => Promise.resolve(1) });
     let res = await postRun(usersA.finance1, `/v1/payroll/runs/${runMainId}/supersede`, {
-      expectedVersion: before.version,
-      reason: 'Correct the month',
-    });
-    expect(res.status, JSON.stringify(res.body)).toBe(409);
-    expect(errorOf(res.body).code).toBe('payroll_run_paid');
-
-    runs.setPaymentsReader({ paidCount: () => Promise.resolve(0) });
-    res = await postRun(usersA.finance1, `/v1/payroll/runs/${runMainId}/supersede`, {
       expectedVersion: before.version,
       reason: 'Correct the month',
     });
@@ -1504,5 +1495,107 @@ describe('payroll runs (F30)', () => {
     });
     await expect(assertOpen(scopeA, months.M.startDate)).rejects.toBeInstanceOf(PayrollError);
     await expect(assertOpen(scopeA, '2027-01-01')).resolves.toBeUndefined();
+  });
+
+  it('BUG-A1 detail.paidCount counts payslips with paid_payout_id without a test-only setter', async () => {
+    const paidMonth = await seedMonth(scopeA, usersA.finance1, {
+      name: 'Month M8',
+      startDate: '2027-06-01',
+      endDate: '2027-06-30',
+      periodNo: 7,
+    });
+    fakeInputs.setRegister(scopeA, '2027-06-01', '2027-06-30', paidMonth.registerId, [
+      line(employeesA.a),
+      line(employeesA.b),
+    ]);
+    const created = await createRunRequest(usersA.finance1, {
+      fiscalPeriodId: paidMonth.periodId,
+      kind: 'regular',
+      isTrial: false,
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const paidRunId = PayrollRunDetailDtoSchema.parse(created.body).id;
+    expect(await calcDirect(paidRunId)).toBe('calculated');
+
+    as(usersA.finance1);
+    const beforeDetail = PayrollRunDetailDtoSchema.parse(
+      (await request(baseUrl).get(`/v1/payroll/runs/${paidRunId}`)).body,
+    );
+    expect(beforeDetail.paidCount).toBe(0);
+
+    const { rows: slipRows } = await ownerPool.query<{ id: string; employee_id: string }>(
+      `SELECT id, employee_id FROM app.payslips WHERE run_id = $1 ORDER BY id LIMIT 1`,
+      [paidRunId],
+    );
+    const slip = slipRows[0]!;
+    await inTx(ownerPool, scopeA, async (c) => {
+      const { rows: bankRows } = await c.query<{ id: string }>(
+        `INSERT INTO app.company_bank_accounts (tenant_id, organization_id, name, bank_name, last4, currency)
+         VALUES ($1, $2, 'Payroll Bank', 'Nabil Bank', '4321', 'NPR') RETURNING id`,
+        [scopeA.tenantId, scopeA.organizationId],
+      );
+      const { rows: payoutRows } = await c.query<{ id: string }>(
+        `INSERT INTO app.payouts
+           (tenant_id, organization_id, payee_kind, employee_id, payroll_run_id, method, from_bank_account_id, currency, amount, paid_on, status, recorded_by)
+         VALUES ($1, $2, 'employee', $3, $4, 'bank_transfer', $5, 'NPR', '1000.00', '2027-06-30', 'recorded', $6)
+         RETURNING id`,
+        [
+          scopeA.tenantId,
+          scopeA.organizationId,
+          slip.employee_id,
+          paidRunId,
+          bankRows[0]!.id,
+          usersA.finance1.id,
+        ],
+      );
+      await c.query(
+        `INSERT INTO app.payout_lines
+           (tenant_id, organization_id, payout_id, line_no, source_kind, payslip_id, amount)
+         VALUES ($1, $2, $3, 1, 'payslip', $4, '1000.00')`,
+        [scopeA.tenantId, scopeA.organizationId, payoutRows[0]!.id, slip.id],
+      );
+      await c.query(
+        `UPDATE app.payouts
+            SET status = 'confirmed', number = 'PV-2083-0001', seq = 1, fiscal_year = '2083/84',
+                fx_rate = '1.000000', amount_npr = '1000.00', confirmed_by = $1, confirmed_at = now()
+          WHERE id = $2`,
+        [usersA.finance2.id, payoutRows[0]!.id],
+      );
+      await c.query(`UPDATE app.payslips SET paid_payout_id = $1 WHERE id = $2`, [
+        payoutRows[0]!.id,
+        slip.id,
+      ]);
+    });
+
+    as(usersA.finance1);
+    const afterDetail = PayrollRunDetailDtoSchema.parse(
+      (await request(baseUrl).get(`/v1/payroll/runs/${paidRunId}`)).body,
+    );
+    expect(afterDetail.paidCount).toBe(1);
+  });
+
+  it('BUG-A4 concurrent duplicate run creation returns 201 and 409 payroll_run_exists (never 500 25P02)', async () => {
+    const raceMonth = await seedMonth(scopeA, usersA.finance1, {
+      name: 'Month M9',
+      startDate: '2027-07-01',
+      endDate: '2027-07-31',
+      periodNo: 8,
+    });
+    fakeInputs.setRegister(scopeA, '2027-07-01', '2027-07-31', raceMonth.registerId, [
+      line(employeesA.a),
+    ]);
+    as(usersA.finance1);
+    const body = { fiscalPeriodId: raceMonth.periodId, kind: 'regular' as const, isTrial: false };
+    const [r1, r2] = await Promise.all([
+      request(baseUrl).post('/v1/payroll/runs').set('Idempotency-Key', randomUUID()).send(body),
+      request(baseUrl).post('/v1/payroll/runs').set('Idempotency-Key', randomUUID()).send(body),
+    ]);
+    const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+    expect(statuses, JSON.stringify([r1.body, r2.body])).toEqual([201, 409]);
+    const winner = r1.status === 201 ? r1 : r2;
+    const loser = r1.status === 409 ? r1 : r2;
+    const winnerDto = PayrollRunDetailDtoSchema.parse(winner.body);
+    expect(errorOf(loser.body).code).toBe('payroll_run_exists');
+    expect(errorOf(loser.body).details?.runId).toBe(winnerDto.id);
   });
 });

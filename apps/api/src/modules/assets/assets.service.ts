@@ -46,6 +46,7 @@ import { AssetsCaller } from './assets.caller';
 import {
   BILL_STATUSES_FOR_ASSETS,
   FIXED_ASSET_SERIES,
+  LIVE_EMPLOYEE_STATUSES,
   escapeLike,
   missingLinkPurposes,
   lockedFieldsChanged,
@@ -641,6 +642,7 @@ export class AssetsService {
       if (!r) throw new NotFoundException();
       if (r.version !== body.expectedVersion) throw new AssetError('conflict');
       if (r.status === 'disposed') throw new AssetError('invalid_transition');
+      await this.assertValidHolder(tx, scope, body);
       const [open] = await tx
         .select()
         .from(assetAssignments)
@@ -705,6 +707,58 @@ export class AssetsService {
       });
       return id;
     });
+  }
+  private async assertValidHolder(
+    tx: DbTransaction,
+    scope: TxScope,
+    body: Pick<AssignAssetBody, 'holderKind' | 'holderId' | 'holderLabel'>,
+  ): Promise<void> {
+    if (body.holderKind === 'location') {
+      if (!body.holderLabel?.trim()) {
+        throw new AssetError('ASSET_HOLDER_INVALID', 'Location holder must have a name');
+      }
+      return;
+    }
+    if (!body.holderId) {
+      throw new AssetError('ASSET_HOLDER_INVALID', 'Asset holder is required');
+    }
+    if (body.holderKind === 'employee') {
+      const [emp] = await tx
+        .select({ status: employees.status })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.tenantId, scope.tenantId),
+            eq(employees.organizationId, scope.organizationId),
+            eq(employees.id, body.holderId),
+          ),
+        )
+        .limit(1);
+      if (!emp || !(LIVE_EMPLOYEE_STATUSES as readonly string[]).includes(emp.status)) {
+        throw new AssetError(
+          'ASSET_HOLDER_INVALID',
+          'Asset can only be assigned to an onboarding or active employee',
+        );
+      }
+      return;
+    }
+    const [dept] = await tx
+      .select({ status: departments.status })
+      .from(departments)
+      .where(
+        and(
+          eq(departments.tenantId, scope.tenantId),
+          eq(departments.organizationId, scope.organizationId),
+          eq(departments.id, body.holderId),
+        ),
+      )
+      .limit(1);
+    if (!dept || dept.status !== 'active') {
+      throw new AssetError(
+        'ASSET_HOLDER_INVALID',
+        'Asset can only be assigned to an active department',
+      );
+    }
   }
   private async resolveSources(
     tx: DbTransaction,

@@ -280,7 +280,7 @@ function RecordPaymentForm({
                 <Field label="Cheque number" error={errors['chequeNo']}>
                   {(control) => <Input name="chequeNo" maxLength={40} {...control} />}
                 </Field>
-                <Field label="Cheque date" error={errors['chequeNo']}>
+                <Field label="Cheque date" error={errors['chequeDate']}>
                   {(control) => (
                     <DatePicker
                       {...control}

@@ -17,13 +17,9 @@ vi.mock('@/lib/display-settings', () => ({ getNumberSystems: () => undefined }))
 vi.mock('@/components/ui/record-approval-panel', () => ({
   RecordApprovalPanel: () => <aside>Approval</aside>,
 }));
-vi.mock('./run-actions', () => ({
-  RunActions: ({ run, canRun }: { run: { status: string }; canRun: boolean }) =>
-    canRun && run.status === 'draft' ? (
-      <button>Submit</button>
-    ) : canRun && run.status === 'posted' ? (
-      <button>Reverse</button>
-    ) : null,
+vi.mock('../actions', () => ({
+  submitRunAction: vi.fn(),
+  reverseRunAction: vi.fn(),
 }));
 
 import Page from './page';

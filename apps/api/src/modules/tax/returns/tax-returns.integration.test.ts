@@ -760,4 +760,23 @@ describe('close check', () => {
       detail: 'The VAT return is filed',
     });
   });
+
+  it('BUG-A3 concurrent open() returns one 201 and one 409 TAX_RETURN_EXISTS (never 500 25P02)', async () => {
+    const tw = await openWorld();
+    const period = periodIn(tw, M_BS);
+    const svc = returnsAs(tw.w, tw.accountant1, ACCOUNTANT);
+    const body = { kind: 'vat' as const, fiscalPeriodId: period.id };
+    const results = await Promise.allSettled([
+      svc.open(body, randomUUID()),
+      svc.open(body, randomUUID()),
+    ]);
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    const err = rejected[0]!.reason as { getStatus?: () => number; getResponse?: () => unknown };
+    expect(err.getStatus?.()).toBe(409);
+    expect(bodyOf(err as never).code).toBe('TAX_RETURN_EXISTS');
+    expect(bodyOf(err as never).details?.taxReturnId).toBe(fulfilled[0]!.value.id);
+  });
 });
