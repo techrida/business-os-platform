@@ -1,5 +1,5 @@
 // Attendance views for an employee, a line manager and HR (P7 unit H21, browser check E1).
-import { kathmanduDateString } from '@bos/locale';
+import { bsMonthOfDay, bsMonthRange, kathmanduDateString } from '@bos/locale';
 import { expect, test } from '@playwright/test';
 
 import { fillDateField } from '../../helpers/date-fields';
@@ -14,6 +14,14 @@ function kathmanduDaysBefore(days: number): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - days);
   return date.toISOString().slice(0, 10);
+}
+
+/** Keeps the recalculation start inside the current open BS month so a locked previous month cannot block it. */
+function openRecalcStart(today: string): string {
+  const twoDaysAgo = kathmanduDaysBefore(2);
+  const { bsYear, bsMonth } = bsMonthOfDay(today);
+  const { start } = bsMonthRange(bsYear, bsMonth);
+  return twoDaysAgo > start ? twoDaysAgo : start;
 }
 
 test('an employee, a manager and HR each see their attendance view', async ({
@@ -83,7 +91,7 @@ test('an employee, a manager and HR each see their attendance view', async ({
       await page.getByRole('button', { name: 'Recalculate', exact: true }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
-      await fillDateField(page, 'From', kathmanduDaysBefore(2));
+      await fillDateField(page, 'From', openRecalcStart(today));
       await fillDateField(page, 'To', today);
       await dialog.getByRole('button', { name: 'Recalculate', exact: true }).click();
       await expect(page.getByText(/^Recalculation queued for/)).toBeVisible();

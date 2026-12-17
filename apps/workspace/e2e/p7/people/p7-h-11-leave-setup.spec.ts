@@ -17,6 +17,20 @@ const randomLetters = (count: number) =>
 
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name });
 
+/** Closes any Sonner toast sitting in the bottom-right corner so it cannot intercept table clicks. */
+async function dismissToasts(page: Page): Promise<void> {
+  const dismissButtons = page.locator('li[data-sonner-toast]').getByRole('button', {
+    name: 'Dismiss',
+  });
+  while ((await dismissButtons.count()) > 0) {
+    await dismissButtons
+      .first()
+      .click()
+      .catch(() => undefined);
+    await page.waitForTimeout(100);
+  }
+}
+
 test('configure a type, run accrual', async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   const app = baseURL ?? 'https://app.localhost';
@@ -43,6 +57,7 @@ test('configure a type, run accrual', async ({ browser, baseURL }) => {
       await add.getByLabel('Name', { exact: true }).fill(typeName);
       await add.getByRole('button', { name: 'Save' }).click();
       await expect(add).toHaveCount(0);
+      await dismissToasts(page);
       await page.getByRole('link', { name: typeName }).click();
       await expect(page.getByRole('heading', { level: 1, name: typeName })).toBeVisible();
     });
@@ -60,8 +75,10 @@ test('configure a type, run accrual', async ({ browser, baseURL }) => {
         .getByRole('row')
         .filter({ has: page.getByText('Not confirmed', { exact: true }) });
       await expect(addedRule).toHaveCount(1);
+      await dismissToasts(page);
       await addedRule.getByRole('button', { name: 'Confirm' }).click();
       await expect(rules.getByRole('cell', { name: 'Confirmed', exact: true })).toBeVisible();
+      await dismissToasts(page);
       await page.getByRole('button', { name: 'Activate' }).click();
       await expect(page.getByText('Active', { exact: true })).toBeVisible();
     });

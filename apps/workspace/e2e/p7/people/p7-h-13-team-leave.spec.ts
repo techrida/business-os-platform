@@ -30,14 +30,18 @@ test('a manager sees the team leave month', async ({ browser, baseURL }) => {
     await expect(page).toHaveURL(/\/leave\/team\?month=/);
     await expect(grid).not.toHaveAttribute('aria-label', initialMonth ?? '');
 
-    const denied = await employee.page.goto('/leave/team');
-    expect(denied?.status()).toBe(404);
+    // `(app)/loading.tsx` streams HTTP 200 headers before `TeamLeavePage` calls `notFound()`, so verify the
+    // rendered not-found boundary and that no team leave table is exposed.
+    await employee.page.goto('/leave/team');
     await expect(
       employee.page.getByRole('heading', { name: 'Page not found', exact: true }),
     ).toBeVisible();
     await expect(
       employee.page.getByText('This address does not exist, or you no longer have access to it.'),
     ).toBeVisible();
+    await expect(
+      employee.page.getByRole('table', { name: 'Leave of your team this month' }),
+    ).toHaveCount(0);
   } finally {
     await Promise.all([manager.context.close(), employee.context.close()]);
   }
