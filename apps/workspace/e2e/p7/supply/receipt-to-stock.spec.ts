@@ -4,7 +4,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { idFromUrl } from '../../helpers/fixture-flow';
 import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
-import { chooseOption, selectByLabel } from '../../helpers/select';
+import {
+  chooseDefaultWarehouse,
+  chooseFirstAvailableOption,
+  selectByLabel,
+} from '../../helpers/select';
 
 test.use({ actionTimeout: 30_000 });
 
@@ -27,11 +31,11 @@ async function openAndIssueOrder(page: Page, number: string) {
 }
 
 async function chooseMainWarehouseAndLocations(page: Page, lineNos: readonly number[]) {
-  await chooseOption(selectByLabel(page, 'Warehouse'), { label: /MAIN/ });
+  await chooseDefaultWarehouse(selectByLabel(page, 'Warehouse'));
   for (const lineNo of lineNos) {
-    await chooseOption(selectByLabel(page, new RegExp(`Location \\(line ${lineNo}\\)`)), {
-      label: /MAIN/,
-    });
+    await chooseFirstAvailableOption(
+      selectByLabel(page, new RegExp(`Location \\(line ${lineNo}\\)`)),
+    );
   }
 }
 

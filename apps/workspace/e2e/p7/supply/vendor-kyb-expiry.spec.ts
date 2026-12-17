@@ -27,7 +27,9 @@ test('a tax clearance attachment can be updated with a new expiry date', async (
 
     await page.goto('/vendors/new');
     await page.getByLabel('Legal name').fill(`Taxing Matters ${suffix}`);
-    await page.getByLabel('PAN').fill(String(suffix).slice(-9).padStart(9, '0'));
+    await page
+      .getByRole('textbox', { name: 'PAN', exact: true })
+      .fill(String(suffix).slice(-9).padStart(9, '0'));
     await page.getByRole('button', { name: 'Add vendor', exact: true }).click();
     await expect(page).toHaveURL(/\/vendors\/[0-9a-f-]{36}\?created=1/);
 

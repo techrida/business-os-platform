@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
+import { selectByLabel } from '../../helpers/select';
 
 const shortSha = (process.env.GITHUB_SHA ?? 'local').slice(0, 7);
 
@@ -19,7 +20,7 @@ test('the warehouse person opens issues and the new issue form', async ({ browse
     await page.goto('/inventory/issues/new');
     await expect(page.getByRole('heading', { level: 1, name: 'New issue' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Purpose' })).toBeVisible();
-    await expect(page.getByLabel('Project')).toBeVisible();
+    await expect(selectByLabel(page, 'Project')).toBeVisible();
     await page.getByRole('button', { name: 'Add line' }).click();
     await expect(page.getByText('Line 2')).toBeVisible();
 

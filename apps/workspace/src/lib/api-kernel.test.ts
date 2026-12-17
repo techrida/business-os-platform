@@ -5,6 +5,7 @@ import {
   actOnApproval,
   createDocument,
   createEvidenceDocument,
+  createInventoryOwnerDocument,
   createMemo,
   failureOf,
   getApprovalRequest,
@@ -25,6 +26,7 @@ import {
   updateMemo,
   uploadDocumentContent,
   uploadEvidenceContent,
+  uploadInventoryOwnerDocumentContent,
 } from './api-kernel';
 import { __resetEnvForTests } from './env';
 import type { Session } from './session';
@@ -500,6 +502,53 @@ describe('documents', () => {
       uploadDocumentContent(
         session,
         { documentId: ID_A, versionId: ID_B, uploadPath: '/v1/admin/users' },
+        { body, contentLength: 1, contentType: 'application/pdf' },
+      ),
+    ).rejects.toMatchObject({ status: 502 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['adjustments', 'stock_adjustment'],
+    ['counts', 'stock_count'],
+  ] as const)(
+    'reserves and streams inventory %s evidence through /v1/inventory/%s/:id/evidence',
+    async (owner, ownerType) => {
+      const uploadPath = `/v1/inventory/${owner}/${ID_A}/evidence/${ID_B}/versions/${ID_A}/content`;
+      fetchMock.mockResolvedValueOnce(reply({ documentId: ID_B, versionId: ID_A, uploadPath }));
+      const created = await createInventoryOwnerDocument(session, owner, ID_A, {
+        ownerType,
+        ownerId: ID_A,
+        filename: 'evidence.pdf',
+        declaredMime: 'application/pdf',
+        sizeBytes: 2048,
+      });
+      expect(lastCall().url).toBe(`http://api:3001/v1/inventory/${owner}/${ID_A}/evidence`);
+
+      fetchMock.mockResolvedValueOnce(reply({ ...version, status: 'quarantined' }));
+      const body = new ReadableStream<Uint8Array>();
+      await uploadInventoryOwnerDocumentContent(session, owner, ID_A, created, {
+        body,
+        contentLength: 2048,
+        contentType: 'application/pdf',
+      });
+      expect(lastCall().url).toBe(`http://api:3001${uploadPath}`);
+      expect(lastCall().init.method).toBe('PUT');
+    },
+  );
+
+  it('refuses an inventory evidence upload path that does not match the requested owner', async () => {
+    const body = new ReadableStream<Uint8Array>();
+    await expect(
+      uploadInventoryOwnerDocumentContent(
+        session,
+        'adjustments',
+        ID_A,
+        {
+          documentId: ID_B,
+          versionId: ID_A,
+          uploadPath: `/v1/inventory/adjustments/${ID_A}/files/${ID_B}/versions/${ID_A}/content`,
+        },
         { body, contentLength: 1, contentType: 'application/pdf' },
       ),
     ).rejects.toMatchObject({ status: 502 });
