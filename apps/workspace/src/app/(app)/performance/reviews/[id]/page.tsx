@@ -134,7 +134,6 @@ export default async function PerformanceReviewPage({
         {showGoals ? (
           <Panel title="Goals">
             <GoalsEditor
-              key={review.version}
               reviewId={id}
               reviewVersion={review.version}
               goals={review.goals}

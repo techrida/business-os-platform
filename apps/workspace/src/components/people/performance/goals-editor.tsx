@@ -83,6 +83,11 @@ function inputOf(row: GoalRow): PerformanceGoalInput {
 
 export function GoalsEditor(props: GoalsEditorProps): React.JSX.Element {
   const [rows, setRows] = useState<GoalRow[]>(() => props.goals.map(rowOf));
+  const [syncedVersion, setSyncedVersion] = useState(props.reviewVersion);
+  if (syncedVersion !== props.reviewVersion) {
+    setSyncedVersion(props.reviewVersion);
+    setRows(props.goals.map(rowOf));
+  }
   const [state, formAction, pending] = useActionState(saveGoalsAction, initialReviewFormState);
 
   if (props.role === null) {

@@ -13,7 +13,7 @@ import {
   createTenantWithEntity,
 } from '../../../../packages/db/src/testing/fixtures.js';
 import type { SeedScope } from '../db-seed.js';
-import { DEMO_PAYROLL_GRANTS } from './platform.js';
+import { DEMO_HR_APPROVAL_GRANTS, DEMO_PAYROLL_GRANTS } from './platform.js';
 import { DEMO_VENDOR_PAN } from './personas.js';
 import { demoSeedContext, runDemoSeed, type DemoStaffPerson } from './run.js';
 
@@ -228,7 +228,7 @@ describe('demo seed on Postgres', () => {
       );
       const row = (role: string, permission: string) =>
         rows.find((r) => r.role_key === role && r.permission === permission);
-      for (const grid of [PEOPLE_PROPOSED_GRANTS, DEMO_PAYROLL_GRANTS]) {
+      for (const grid of [PEOPLE_PROPOSED_GRANTS, DEMO_HR_APPROVAL_GRANTS, DEMO_PAYROLL_GRANTS]) {
         for (const [role, grants] of Object.entries(grid)) {
           for (const permission of Object.keys(grants)) {
             expect(row(role, permission), `${role} ${permission}`).toMatchObject({

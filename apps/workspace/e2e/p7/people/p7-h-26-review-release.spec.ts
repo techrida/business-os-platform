@@ -35,9 +35,16 @@ test('HR moderates and releases, the employee acknowledges, HR finalises', async
     cyclePath = new URL(hrCreate.page.url()).pathname;
     await pickFromCombobox(hrCreate.page, 'Participant', 'Anita', 'Anita Break');
     await hrCreate.page.getByRole('button', { name: 'Add participant', exact: true }).click();
+    await expect(
+      hrCreate.page
+        .getByRole('table', { name: 'Participants' })
+        .getByRole('row')
+        .filter({ hasText: 'Anita Break' }),
+    ).toHaveCount(1);
     await hrCreate.page.getByRole('button', { name: 'Open cycle', exact: true }).click();
     const confirm = hrCreate.page.getByRole('dialog', { name: 'Open this cycle?' });
     await confirm.getByRole('button', { name: 'Open cycle', exact: true }).click();
+    await expect(confirm).toBeHidden();
   } finally {
     await hrCreate.context.close();
   }
@@ -54,6 +61,7 @@ test('HR moderates and releases, the employee acknowledges, HR finalises', async
       .getByLabel('Highlights of the period', { exact: true })
       .fill('Shipped the intake form');
     await self.getByRole('button', { name: 'Submit', exact: true }).click();
+    await expect(self.getByText('Submitted.')).toBeVisible();
     await employee.page.reload();
     await expect(self.getByText('Shipped the intake form', { exact: true })).toBeVisible();
     await expect(self.getByRole('button', { name: 'Submit', exact: true })).toHaveCount(0);
@@ -84,17 +92,18 @@ test('HR moderates and releases, the employee acknowledges, HR finalises', async
   try {
     await hr.page.setViewportSize({ width: 1280, height: 800 });
     await hr.page.goto(cyclePath);
-    for (let phase = 0; phase < 2; phase += 1) {
+    for (const expectedPhase of ['Manager review', 'Moderation'] as const) {
       await hr.page.getByRole('button', { name: 'Next phase', exact: true }).click();
-      await hr.page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Next phase', exact: true })
-        .click();
+      const dialog = hr.page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Next phase', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(hr.page.getByText(expectedPhase, { exact: true })).toBeVisible();
     }
-    await expect(hr.page.getByText('Moderation', { exact: true })).toBeVisible();
-    await hr.page.goto('/performance/team');
-    const row = hr.page.getByRole('row').filter({ hasText: cycleName });
-    await row.getByRole('link', { name: 'Open', exact: true }).click();
+    const reviewRow = hr.page
+      .getByRole('table', { name: 'Reviews' })
+      .getByRole('row')
+      .filter({ hasText: 'Anita Break' });
+    await reviewRow.getByRole('link', { name: 'Open', exact: true }).click();
     const moderation = hr.page.getByRole('region', { name: 'Moderation' });
     await moderation.getByLabel('Final rating').fill('3.5');
     await moderation.getByLabel('Moderation note').fill('Calibrated against the team');
@@ -123,7 +132,13 @@ test('HR moderates and releases, the employee acknowledges, HR finalises', async
     await ack.getByLabel('Comment').fill('I expected a 4');
     await ack.getByLabel('I disagree with this review').check();
     await ack.getByRole('button', { name: 'Acknowledge', exact: true }).click();
-    await expect(ack.getByText('Acknowledged.')).toBeVisible();
+    await expect(ack).toHaveCount(0);
+    await expect(employeeAck.page.getByText('Acknowledged', { exact: true })).toBeVisible();
+    await expect(
+      employeeAck.page
+        .getByRole('region', { name: 'Release and acknowledgement' })
+        .getByText('I expected a 4', { exact: true }),
+    ).toBeVisible();
     await fits(employeeAck.page);
   } finally {
     await employeeAck.context.close();
@@ -131,8 +146,11 @@ test('HR moderates and releases, the employee acknowledges, HR finalises', async
 
   const hrFinal = await signInAs(browser, app, 'hrhead');
   try {
-    await hrFinal.page.goto('/performance/team');
-    const row = hrFinal.page.getByRole('row').filter({ hasText: cycleName });
+    await hrFinal.page.goto(cyclePath);
+    const row = hrFinal.page
+      .getByRole('table', { name: 'Reviews' })
+      .getByRole('row')
+      .filter({ hasText: 'Anita Break' });
     await row.getByRole('link', { name: 'Open', exact: true }).click();
     const release = hrFinal.page.getByRole('region', { name: 'Release and acknowledgement' });
     await release.getByRole('button', { name: 'Finalise', exact: true }).click();

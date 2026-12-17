@@ -88,6 +88,16 @@ export function ReleasePanel({
   return (
     <>
       {facts.length ? <FactList facts={facts} /> : null}
+      {releaseState.saved ? (
+        <Alert tone="success" role="status">
+          {releaseState.saved}
+        </Alert>
+      ) : null}
+      {finaliseState.saved ? (
+        <Alert tone="success" role="status">
+          {finaliseState.saved}
+        </Alert>
+      ) : null}
       <div className={styles.actions}>
         {actions.release ? (
           <form action={releaseForm} noValidate>
@@ -96,11 +106,6 @@ export function ReleasePanel({
             {releaseState.error ? (
               <Alert tone="error" role="alert">
                 {releaseState.error}
-              </Alert>
-            ) : null}
-            {releaseState.saved ? (
-              <Alert tone="success" role="status">
-                {releaseState.saved}
               </Alert>
             ) : null}
             <Button type="submit" disabled={releasePending}>
@@ -126,11 +131,6 @@ export function ReleasePanel({
             {finaliseState.error ? (
               <Alert tone="error" role="alert">
                 {finaliseState.error}
-              </Alert>
-            ) : null}
-            {finaliseState.saved ? (
-              <Alert tone="success" role="status">
-                {finaliseState.saved}
               </Alert>
             ) : null}
             <Button type="submit" disabled={finalisePending}>

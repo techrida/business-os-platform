@@ -6,6 +6,18 @@ import { seedExtraVendor } from '../db-seed.js';
 import { withDemoTx, type DemoSeedContext } from './context.js';
 import { DEMO_API_CLIENT, DEMO_VENDOR_PAN } from './personas.js';
 
+/**
+ * Demo-only HR approval authority so `hrhead` / `hrstaff` can open `/inbox` and decide `role: 'hr'` steps
+ * on leave requests and attendance corrections. Production tenants grant `approvals.requests.act` to `hr`
+ * alongside `PEOPLE_PROPOSED_GRANTS` when enabling HR approval steps.
+ */
+export const DEMO_HR_APPROVAL_GRANTS: Partial<Record<RoleKey, Partial<Record<Permission, 'all'>>>> =
+  {
+    hr: {
+      'approvals.requests.act': 'all',
+    },
+  };
+
 /** Card A-11 option (a) for payroll, on demo stacks only. Production: Kuu names the holders. */
 export const DEMO_PAYROLL_GRANTS: Partial<Record<RoleKey, Partial<Record<Permission, 'all'>>>> = {
   finance: {
@@ -97,7 +109,7 @@ export async function seedDemoPlatform(ctx: DemoSeedContext): Promise<void> {
   const approverId = userIdOf('management');
   await withDemoTx(ctx, async (client) => {
     let changed = 0;
-    for (const grid of [PEOPLE_PROPOSED_GRANTS, DEMO_PAYROLL_GRANTS]) {
+    for (const grid of [PEOPLE_PROPOSED_GRANTS, DEMO_HR_APPROVAL_GRANTS, DEMO_PAYROLL_GRANTS]) {
       for (const [roleKey, grants] of Object.entries(grid)) {
         for (const permission of Object.keys(grants)) {
           // seeded = false, as for a grant a Founder made: the kernel seed neither changes nor deletes the row.

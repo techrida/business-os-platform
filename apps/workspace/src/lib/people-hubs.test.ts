@@ -39,7 +39,9 @@ const SHIPPED_TABS: readonly string[] = [
   'people.performance.cycles',
   'people.performance.mine',
   'people.performance.team',
+  'people.leave.mine',
   'people.leave.team',
+  'people.leave.requests',
   'people.leave.balances',
   'people.expenses.mine',
   'people.expenses.advances',
@@ -111,7 +113,9 @@ describe('People hub tabs', () => {
       ['performance.read', 'all'],
     ];
     expect(peopleHubTabs('leave', viewer(all, 1)).map((t) => t.id)).toEqual([
+      'people.leave.mine',
       'people.leave.team',
+      'people.leave.requests',
       'people.leave.balances',
     ]);
     expect(PEOPLE_HUB_TABS.filter((t) => t.hub === 'leave').map((t) => t.id)).toEqual([
