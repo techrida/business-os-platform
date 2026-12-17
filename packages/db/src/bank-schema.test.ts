@@ -18,117 +18,19 @@ import {
 } from './schema/bank.js';
 import { COMPANY_ACCOUNT_STATUSES } from './schema/company-accounts.js';
 
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+} from './testing/schema-shape.js';
+
 const SQL_TEXT = readFileSync(
   new URL('../migrations/0585_bank_and_cash.sql', import.meta.url),
   'utf8',
 );
 
-type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
-
-interface Shape {
-  columns: string[];
-  names: Record<Kind, string[]>;
-}
-
-const empty = (): Shape => ({
-  columns: [],
-  names: { foreignKey: [], unique: [], check: [], index: [] },
-});
-
-/** `"a", "b"` -> `a,b`. */
-const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
-const indexColumns = (list: string) =>
-  list
-    .split(/,(?![^(]*\))/)
-    .map((column) => (column.includes('(') ? '(sql)' : column.replaceAll('"', '').trim()))
-    .join(',');
-
-/** One comparable line per constraint: the name, plus its columns (and parent, for a foreign key). */
-function sqlEntry(kind: Kind, name: string, definition: string): string {
-  if (kind === 'foreignKey') {
-    const m = /^FOREIGN KEY \(([^)]*)\) REFERENCES "app"\."(\w+)"\(([^)]*)\)/.exec(definition);
-    if (!m) throw new Error(`unparsed foreign key ${name}: ${definition}`);
-    return `${name} (${cols(m[1] ?? '')}) -> ${m[2] ?? ''}(${cols(m[3] ?? '')})`;
-  }
-  if (kind === 'unique') {
-    const m = /^UNIQUE\(([^)]*)\)/.exec(definition);
-    if (!m) throw new Error(`unparsed unique key ${name}: ${definition}`);
-    return `${name} (${cols(m[1] ?? '')})`;
-  }
-  return name;
-}
-
-function kindOf(definition: string): Kind {
-  if (definition.startsWith('FOREIGN KEY')) return 'foreignKey';
-  if (definition.startsWith('UNIQUE')) return 'unique';
-  if (definition.startsWith('CHECK')) return 'check';
-  throw new Error(`unknown constraint: ${definition}`);
-}
-
-/** Tables, columns and named constraints/indexes, read from the migration text. */
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  const shapeOf = (table: string) => {
-    const shape = tables.get(table) ?? empty();
-    tables.set(table, shape);
-    return shape;
-  };
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape = shapeOf(block[1] ?? '');
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" (.*)$/.exec(line);
-      if (constraint) {
-        const kind = kindOf(constraint[2] ?? '');
-        shape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
-        continue;
-      }
-      const column = /^\s*"(\w+)" /.exec(line);
-      if (column) shape.columns.push(column[1] ?? '');
-    }
-  }
-  for (const m of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
-  )) {
-    shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${indexColumns(m[3] ?? '')})`);
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    names: {
-      foreignKey: config.foreignKeys.map((fk) => {
-        const ref = fk.reference();
-        const parent = getTableConfig(ref.foreignTable).name;
-        const own = ref.columns.map((c) => c.name).join(',');
-        const theirs = ref.foreignColumns.map((c) => c.name).join(',');
-        return `${fk.getName()} (${own}) -> ${parent}(${theirs})`;
-      }),
-      unique: config.uniqueConstraints.map(
-        (u) => `${u.getName() ?? '(unnamed)'} (${u.columns.map((c) => c.name).join(',')})`,
-      ),
-      check: config.checks.map((c) => c.name),
-      index: config.indexes.map(
-        (i) =>
-          `${i.config.name ?? '(unnamed)'} (${i.config.columns
-            .map((c) => ('name' in c ? c.name : '(sql)'))
-            .join(',')})`,
-      ),
-    },
-  };
-}
-
-const sorted = (shape: Shape): Shape => ({
-  columns: [...shape.columns].sort(),
-  names: {
-    foreignKey: [...shape.names.foreignKey].sort(),
-    unique: [...shape.names.unique].sort(),
-    check: [...shape.names.check].sort(),
-    index: [...shape.names.index].sort(),
-  },
-});
+const SHAPE_OPTIONS = { includeColumnTypes: false } as const;
 
 const DRIZZLE: Record<string, PgTable> = {
   cash_accounts: cashAccounts,
@@ -150,7 +52,7 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0585_bank_and_cash and src/schema/bank.ts', () => {
-  const parsed = parseSql(SQL_TEXT);
+  const parsed = parseSql(SQL_TEXT, SHAPE_OPTIONS);
 
   it('create the same three tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
@@ -160,8 +62,10 @@ describe('0585_bank_and_cash and src/schema/bank.ts', () => {
     const table = DRIZZLE[name];
     if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
     expect(getTableConfig(table).schema).toBe('app');
-    const sqlShape = parsed.get(name) ?? empty();
-    expect(sorted(drizzleShape(table))).toEqual(sorted(sqlShape));
+    const sqlShape = parsed.get(name) ?? emptyTableShape();
+    expect(sortedTableShape(drizzleShape(table, SHAPE_OPTIONS))).toEqual(
+      sortedTableShape(sqlShape),
+    );
   });
 
   it('audits every table and gives it the tenant rule', () => {

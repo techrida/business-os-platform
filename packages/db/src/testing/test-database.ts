@@ -11,6 +11,8 @@ import { randomBytes } from 'node:crypto';
 
 import { Pool } from 'pg';
 
+export { inFixtureTx } from './fixtures.js';
+
 /** Passwords of the two roles every test database shares (roles live in the cluster, not in a database). */
 export const TEST_OWNER_PASSWORD = 'owner-test-pw';
 export const TEST_APP_PASSWORD = 'app-test-pw';

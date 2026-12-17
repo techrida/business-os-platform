@@ -12,7 +12,6 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import {
-  DEFAULT_ROLE_PERMISSIONS,
   EmployeeSalaryDtoSchema,
   EmployeeSalaryHistoryDtoSchema,
   ErrorBodySchema,
@@ -33,6 +32,8 @@ import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+
+import { grantsOf, staffPrincipal } from '../../../testing/test/principal';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -101,9 +102,6 @@ let staffAId: string | null = null;
 const current: { user: User } = { user: undefined as never };
 const rolesByOrg = new Map<string, Partial<Record<RoleKey, string[]>>>();
 
-const grantsOf = (role: RoleKey): Map<Permission, Scope> =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-
 const salaryGrants = (role: RoleKey): Map<Permission, Scope> => {
   const grants = grantsOf(role);
   grants.set('payroll.salary.read', 'all');
@@ -111,19 +109,13 @@ const salaryGrants = (role: RoleKey): Map<Permission, Scope> => {
   return grants;
 };
 
-const principalNow = (): Principal => ({
-  userId: current.user.id,
-  zitadelUserId: `z-${current.user.id}`,
-  tenantId: current.user.scope.tenantId,
-  organizationId: current.user.scope.organizationId,
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [current.user.role],
-  departmentId: null,
-  status: 'active',
-  grants: current.user.grants,
-});
+const principalNow = (): Principal =>
+  staffPrincipal({
+    userId: current.user.id,
+    ...current.user.scope,
+    roles: [current.user.role],
+    grants: current.user.grants,
+  });
 
 const caller = {
   current: () => ({

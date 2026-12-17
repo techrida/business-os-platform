@@ -8,13 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import {
-  DEFAULT_ROLE_PERMISSIONS,
-  type Permission,
-  type RecordPayoutBody,
-  type RoleKey,
-  type Scope,
-} from '@bos/contracts';
+import { type Permission, type RecordPayoutBody, type RoleKey } from '@bos/contracts';
 import { moneyToString, parseDecimal, roundMoney } from '@bos/money-rules';
 import {
   createCompanyBankAccount,
@@ -44,18 +38,13 @@ import type { CoreConfig } from '../../../platform/config/config';
 import { tenantScopedPool, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
-import { SignedLinks, type LinkStore } from '../../../platform/documents/signed-link';
+import { SignedLinks } from '../../../platform/documents/signed-link';
 import { DiskStorageAdapter } from '../../../platform/documents/storage.adapter';
 import { EventsService } from '../../../platform/events/events.service';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
-import {
-  bindIdentity,
-  bindPrincipal,
-  runWithRequestStore,
-} from '../../../platform/tenancy/request-context';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
 import { LedgerService } from '../../ledger/ledger.service';
@@ -69,6 +58,8 @@ import { PayoutReadService } from '../payout-read.service';
 import { PayoutsCaller } from '../payouts.caller';
 import { PayoutsService } from '../payouts.service';
 import { VendorPayeeHandler } from '../vendor-payee.handler';
+import { MemoryLinkStore } from '../../../testing/test/memory-link-store';
+import { grantsOf, inPrincipal, staffPrincipal } from '../../../testing/test/principal';
 import {
   PayoutBatchDocumentOwnerPolicy,
   drizzlePayoutBatchHeadLoader,
@@ -80,15 +71,6 @@ vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
 const SECRET = 'an-integration-test-secret-of-32-plus-chars';
 const now = new Date('2026-11-09T04:00:00Z');
 const PAID_ON = '2026-11-20';
-
-class MemoryStore implements LinkStore {
-  private readonly keys = new Set<string>();
-  claim(key: string): Promise<boolean> {
-    if (this.keys.has(key)) return Promise.resolve(false);
-    this.keys.add(key);
-    return Promise.resolve(true);
-  }
-}
 
 let testDb: TestDatabase;
 let ownerPool: Pool;
@@ -125,47 +107,11 @@ const U = {
 const FU = { founder: '', acct: '' };
 const roleMembers = new Map<string, Partial<Record<RoleKey, string[]>>>();
 
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
+const principalFor = (scope: TxScope, userId: string, role: RoleKey): Principal =>
+  staffPrincipal({ userId, ...scope, roles: [role], grants: grantsOf(role) });
 
-function principalFor(scope: TxScope, userId: string, role: RoleKey): Principal {
-  return {
-    userId,
-    zitadelUserId: `z-${userId}`,
-    ...scope,
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: 'unused',
-    roles: [role],
-    departmentId: null,
-    status: 'active',
-    grants: grantsOf(role),
-  };
-}
-
-function inRequest<T>(
-  scope: TxScope,
-  userId: string,
-  role: RoleKey,
-  fn: () => Promise<T>,
-): Promise<T> {
-  const p = principalFor(scope, userId, role);
-  return runWithRequestStore('it-payout-batches', () => {
-    bindIdentity({
-      tenantId: p.tenantId,
-      organizationId: p.organizationId,
-      orgKind: p.orgKind,
-      partyId: p.partyId,
-      idpOrgId: p.idpOrgId,
-      userId: p.zitadelUserId,
-      roles: p.roles,
-      departmentId: p.departmentId,
-      tokenExp: Math.floor(Date.now() / 1000) + 300,
-    });
-    bindPrincipal(p);
-    return fn();
-  });
-}
+const inRequest = <T>(scope: TxScope, userId: string, role: RoleKey, fn: () => Promise<T>) =>
+  inPrincipal(principalFor(scope, userId, role), fn, 'it-payout-batches');
 
 const authz = {
   assert(action: Permission, ref?: Parameters<typeof can>[2]): void {
@@ -192,7 +138,7 @@ function makeServices() {
   const documentsService = new DocumentsService(
     db,
     storage,
-    new SignedLinks(SECRET, new MemoryStore(), () => Date.now()),
+    new SignedLinks(SECRET, new MemoryLinkStore(), () => Date.now()),
     { add: () => Promise.resolve() } as unknown as Queue,
     authz,
     audit,

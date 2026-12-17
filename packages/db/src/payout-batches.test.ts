@@ -13,6 +13,7 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  inFixtureTx,
 } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
@@ -36,25 +37,10 @@ interface Scope {
   requestLineId: string;
 }
 
-async function inTx<T>(
+const inTx = <T>(
   scope: Pick<Scope, 'tenantId' | 'organizationId'>,
   fn: (c: PoolClient) => Promise<T>,
-): Promise<T> {
-  const c = await app.connect();
-  try {
-    await c.query('BEGIN');
-    await c.query(`SELECT set_config('bos.tenant_id', $1, true)`, [scope.tenantId]);
-    await c.query(`SELECT set_config('bos.organization_id', $1, true)`, [scope.organizationId]);
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+): Promise<T> => inFixtureTx(app, scope, fn);
 
 async function run<T extends object = { id: string }>(
   scope: Pick<Scope, 'tenantId' | 'organizationId'>,

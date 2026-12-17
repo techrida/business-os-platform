@@ -3,7 +3,6 @@
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
 
 import {
   advanceLedgerEntries,
@@ -26,64 +25,13 @@ import {
 
 let f: PayrollOutputsFixture;
 
-const proofBytes = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(1015, 0x20)]);
-
 async function t11(asOf = f.today) {
   const check = f.harness.tieOutRegistry.get('T11');
   if (check === undefined) throw new Error('T11 is not registered');
   return f.read((tx) => check.run(tx, f.scope, asOf));
 }
 
-async function payRun(run: RunFixture) {
-  const [runRow] = await f.read((tx) =>
-    tx.select().from(payrollRuns).where(eq(payrollRuns.id, run.runId)),
-  );
-  const batch = await f.asUser('prep1', () =>
-    f.outputs.createPayoutBatch(
-      run.runId,
-      { expectedVersion: runRow!.version, fromBankAccountId: f.banks.pay, paidOn: run.endDate },
-      randomUUID(),
-    ),
-  );
-  const created = await f.asUser('prep1', () =>
-    f.outputs.createProofFile(run.runId, {
-      filename: 'bank-confirmation.pdf',
-      declaredMime: 'application/pdf',
-      sizeBytes: proofBytes.length,
-    }),
-  );
-  const version = await f.asUser('prep1', () =>
-    f.outputs.receiveProofFile(
-      run.runId,
-      created.documentId,
-      created.versionId,
-      Readable.from(proofBytes),
-      proofBytes.length,
-    ),
-  );
-  await f.markVersionClean(created.documentId, version.id);
-  await f.asUser('prep1', () =>
-    f.outputs.linkProof(run.runId, { documentId: created.documentId }, randomUUID()),
-  );
-  const exported = await f.asUser('founder1', () =>
-    f.batches.export(batch.id, { expectedVersion: batch.version }, randomUUID()),
-  );
-  const confirmed = await f.asUser('conf1', () =>
-    f.batches.confirm(
-      batch.id,
-      {
-        expectedVersion: exported.version,
-        results: batch.payouts.map((payout, index) => ({
-          payoutId: payout.id,
-          outcome: 'paid' as const,
-          bankReference: `T11-${String(index + 1).padStart(3, '0')}`,
-        })),
-      },
-      randomUUID(),
-    ),
-  );
-  return { batch, confirmed };
-}
+const payRun = (run: RunFixture) => f.payRun(run, { referencePrefix: 'T11' });
 
 beforeAll(async () => {
   f = await createPayrollOutputsFixture();

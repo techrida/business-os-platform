@@ -14,7 +14,13 @@ import type { MoneyService } from '../../platform/settings/money.service';
 import type { NumberingService } from '../../platform/settings/numbering.service';
 import { PaymentsService } from '../payments/payments.service';
 import { LedgerService } from '../ledger/ledger.service';
-import { as, bankWorld, closeBankWorld, type BankWorld } from './test/harness';
+import {
+  as,
+  auditCount as bankAuditCount,
+  bankWorld,
+  closeBankWorld,
+  type BankWorld,
+} from './test/harness';
 import { ReceiptDepositsService } from './receipt-deposits.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -77,13 +83,7 @@ async function receipt(status: 'submitted' | 'verified' | 'reversed' = 'verified
   return { id: row!.id, number: `RCPT-F17-${token}-00001` };
 }
 
-async function auditCount(entityId: string, action: string): Promise<number> {
-  const result = await world.ownerPool.query<{ count: string }>(
-    'SELECT count(*)::text AS count FROM audit.audit_events WHERE entity_id = $1 AND action = $2',
-    [entityId, action],
-  );
-  return Number(result.rows[0]?.count ?? 0);
-}
+const auditCount = (entityId: string, action: string) => bankAuditCount(world, entityId, action);
 
 async function eventCount(sourceId: string, event: string): Promise<number> {
   const result = await world.ownerPool.query<{ count: string }>(

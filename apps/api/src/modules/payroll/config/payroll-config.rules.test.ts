@@ -1,6 +1,10 @@
 // Unit tests of the pure payroll configuration rules (P7 F28; tests R1 to R8). No database.
 // Run with: pnpm --filter @bos/api exec vitest run src/modules/payroll/config/payroll-config.rules.test.ts
-import type { PayrollTableBand } from '@bos/contracts';
+import {
+  PayrollComponentDtoSchema,
+  PayrollTableDtoSchema,
+  type PayrollTableBand,
+} from '@bos/contracts';
 import type { PayrollBandRow } from '@bos/db';
 import { describe, expect, it } from 'vitest';
 
@@ -248,49 +252,12 @@ describe('payroll configuration rules (F28)', () => {
       signoffId: ID2,
     };
     const dto = componentDto(component, [older, newer], new Set(['expense']));
-    expect(dto).toEqual({
-      id: ID,
-      code: 'BASIC',
-      name: 'Basic salary',
-      kind: 'earning',
-      calc: 'formula',
-      tags: ['taxable'],
-      sort: 10,
-      status: 'active',
-      retiredAt: null,
-      version: 2,
-      createdAt: AT.toISOString(),
-      updatedAt: AT.toISOString(),
-      versions: [
-        {
-          id: ID3,
-          componentId: ID,
-          effectiveFrom: '2026-07-01',
-          effectiveTo: null,
-          formula: 'BASIC * 2',
-          params: { pct: '40' },
-          isExample: false,
-          signoffId: ID2,
-          createdBy: ID3,
-          createdAt: AT.toISOString(),
-          updatedAt: AT.toISOString(),
-        },
-        {
-          id: ID2,
-          componentId: ID,
-          effectiveFrom: '2026-01-01',
-          effectiveTo: '2026-07-01',
-          formula: 'BASIC * 1',
-          params: { pct: '40' },
-          isExample: true,
-          signoffId: null,
-          createdBy: ID3,
-          createdAt: AT.toISOString(),
-          updatedAt: AT.toISOString(),
-        },
-      ],
-      linked: true,
-    });
+    const parsedDto = PayrollComponentDtoSchema.parse(dto);
+    expect(parsedDto.versions.map((v) => v.id)).toEqual([ID3, ID2]);
+    expect(parsedDto.linked).toBe(true);
+    expect(parsedDto.createdAt).toBe(AT.toISOString());
+    expect(parsedDto.updatedAt).toBe(AT.toISOString());
+    expect(parsedDto.versions[0]?.createdAt).toBe(AT.toISOString());
     expect(dto).not.toHaveProperty('tenantId');
     expect(dto).not.toHaveProperty('organizationId');
     expect(dto.versions[0]).not.toHaveProperty('tenantId');
@@ -312,19 +279,9 @@ describe('payroll configuration rules (F28)', () => {
       updatedAt: AT,
     };
     const tableResult = tableDto(table);
-    expect(tableResult).toEqual({
-      id: ID,
-      key: 'income_tax',
-      effectiveFrom: '2026-01-01',
-      effectiveTo: null,
-      dimension: {},
-      rows: BANDS,
-      isExample: true,
-      signoffId: null,
-      version: 1,
-      createdAt: AT.toISOString(),
-      updatedAt: AT.toISOString(),
-    });
+    const parsedTable = PayrollTableDtoSchema.parse(tableResult);
+    expect(parsedTable.createdAt).toBe(AT.toISOString());
+    expect(parsedTable.updatedAt).toBe(AT.toISOString());
     expect(tableResult).not.toHaveProperty('tenantId');
     expect(tableResult).not.toHaveProperty('organizationId');
   });

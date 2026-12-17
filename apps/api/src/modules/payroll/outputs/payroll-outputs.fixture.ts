@@ -7,6 +7,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
@@ -49,6 +50,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from '../../../../test/e2e/support/node-drizzle';
 
+import { MemoryLinkStore } from '../../../testing/test/memory-link-store';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
@@ -59,7 +61,7 @@ import { FieldKeyring } from '../../../platform/config/config';
 import { FieldCipher } from '../../../platform/crypto/field-cipher';
 import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
-import { SignedLinks, type LinkStore } from '../../../platform/documents/signed-link';
+import { SignedLinks } from '../../../platform/documents/signed-link';
 import { DiskStorageAdapter } from '../../../platform/documents/storage.adapter';
 import { EventsService } from '../../../platform/events/events.service';
 import type { NotifyService } from '../../../platform/notify/notify.service';
@@ -176,7 +178,6 @@ export interface PayrollOutputsFixture {
   harness: LoaderHarness;
   db: LoaderHarness['db'];
   appPool: LoaderHarness['appPool'];
-  ownerPool: LoaderHarness['ownerPool'];
   world: GlWorld;
   scope: TxScope;
   idpOrgId: string;
@@ -194,27 +195,17 @@ export interface PayrollOutputsFixture {
   };
   banks: { pay: string; ops: string; usdPay: string };
   vendorPayout: { payoutId: string; lineId: string };
-  gl: { expense: string; liability: string };
   audit: AuditService;
   ledger: LedgerService;
-  settings: SettingsService;
-  money: MoneyService;
-  numbering: NumberingService;
   documents: DocumentsService;
-  employeesService: EmployeesService;
-  bankAccounts: EmployeeBankAccountsService;
   advances: AdvancesService;
-  payoutPort: ExpensePayoutPort;
   payouts: PayoutsService;
   batches: PayoutBatchesService;
   outputs: PayrollOutputsService;
   runs: PayrollRunsService;
-  calculator: PayrollCalculator;
-  approvals: ApprovalsService;
   bankStatements: BankStatementsService;
   bankReconciliations: BankReconciliationsService;
   signoffs: AdviserSignoffsService;
-  tieOut: PayrollTieOut;
   asUser: <T>(user: FixtureUserKey, fn: () => Promise<T>) => Promise<T>;
   read: <T>(fn: (tx: Parameters<Parameters<typeof withTx>[3]>[0]) => Promise<T>) => Promise<T>;
   withTxAs: <T>(
@@ -224,6 +215,16 @@ export interface PayrollOutputsFixture {
   createLockedRun: (options?: LockedRunOptions) => Promise<RunFixture>;
   approveRequest: (requestId: string) => Promise<void>;
   lockExistingRun: (runId: string) => Promise<void>;
+  uploadProof: (runId: string, name?: string) => Promise<{ documentId: string; versionId: string }>;
+  payRun: (
+    run: RunFixture,
+    options?: { referencePrefix?: string },
+  ) => Promise<{
+    batch: Awaited<ReturnType<PayrollOutputsService['createPayoutBatch']>>;
+    proofDocumentId: string;
+    exported: Awaited<ReturnType<PayoutBatchesService['export']>>;
+    confirmed: Awaited<ReturnType<PayoutBatchesService['confirm']>>;
+  }>;
   seedDisbursedAdvance: (
     employeeId: string,
     amount: string,
@@ -233,19 +234,11 @@ export interface PayrollOutputsFixture {
   setSetting: (key: 'expense.advance.write_off_enabled', value: boolean) => Promise<void>;
   setVersionsExample: (ids: readonly string[], isExample: boolean) => Promise<void>;
   createAdviserSignoffDocument: () => Promise<string>;
-  storage: DiskStorageAdapter;
   readDocumentText: (documentId: string) => Promise<string>;
   close: () => Promise<void>;
 }
 
-class MemoryStore implements LinkStore {
-  private readonly keys = new Set<string>();
-  claim(key: string): Promise<boolean> {
-    if (this.keys.has(key)) return Promise.resolve(false);
-    this.keys.add(key);
-    return Promise.resolve(true);
-  }
-}
+const DEFAULT_PROOF_BYTES = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(1015, 0x20)]);
 
 const LINK_SECRET = '0123456789abcdef'.repeat(4);
 const BANK_ACCOUNT_NUMBER = (last4: string) => `001234567890${last4}`;
@@ -816,7 +809,7 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
   const documents = new DocumentsService(
     db,
     storage,
-    new SignedLinks(LINK_SECRET, new MemoryStore(), () => Date.now()),
+    new SignedLinks(LINK_SECRET, new MemoryLinkStore(), () => Date.now()),
     { add: () => Promise.resolve({}) } as never,
     authzPort,
     audit,
@@ -963,28 +956,25 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
   };
 
   const lockExistingRun = async (runId: string): Promise<void> => {
-    const run = (
-      await read((tx) => tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)))
-    )[0];
+    const [run] = await read((tx) =>
+      tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)),
+    );
     if (run === undefined) throw new Error(`fixture: run ${runId} not found`);
     if (run.status === 'draft' || run.status === 'calculated') {
-      const [row] = await read((tx) =>
-        tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)),
-      );
-      if (row?.status === 'draft') {
+      let version = run.version;
+      if (run.status === 'draft') {
         await withTx(db, scope, actorOf('prep1'), (tx) => calculator.calculate(tx, scope, runId));
+        const [calculated] = await read((tx) =>
+          tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)),
+        );
+        version = calculated!.version;
       }
-      const calculated = (
-        await read((tx) => tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)))
-      )[0]!;
-      await asUser('prep1', () =>
-        runs.submit(runId, { expectedVersion: calculated.version }, randomUUID()),
-      );
+      await asUser('prep1', () => runs.submit(runId, { expectedVersion: version }, randomUUID()));
     }
-    const afterSubmit = (
-      await read((tx) => tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)))
-    )[0]!;
-    if (afterSubmit.status === 'pending_approval' && afterSubmit.approvalRequestId !== null) {
+    const [afterSubmit] = await read((tx) =>
+      tx.select().from(payrollRuns).where(eq(payrollRuns.id, runId)),
+    );
+    if (afterSubmit?.status === 'pending_approval' && afterSubmit.approvalRequestId !== null) {
       await approveRequest(afterSubmit.approvalRequestId);
     }
   };
@@ -1301,6 +1291,66 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
     return Buffer.concat(chunks).toString('utf8');
   };
 
+  const uploadProof: PayrollOutputsFixture['uploadProof'] = async (
+    runId,
+    name = 'bank-confirmation.pdf',
+  ) => {
+    const created = await asUser('prep1', () =>
+      outputs.createProofFile(runId, {
+        filename: name,
+        declaredMime: 'application/pdf',
+        sizeBytes: DEFAULT_PROOF_BYTES.length,
+      }),
+    );
+    const version = await asUser('prep1', () =>
+      outputs.receiveProofFile(
+        runId,
+        created.documentId,
+        created.versionId,
+        Readable.from(DEFAULT_PROOF_BYTES),
+        DEFAULT_PROOF_BYTES.length,
+      ),
+    );
+    await markVersionClean(created.documentId, version.id);
+    return created;
+  };
+
+  const payRun: PayrollOutputsFixture['payRun'] = async (run, options = {}) => {
+    const [runRow] = await read((tx) =>
+      tx.select().from(payrollRuns).where(eq(payrollRuns.id, run.runId)),
+    );
+    const batch = await asUser('prep1', () =>
+      outputs.createPayoutBatch(
+        run.runId,
+        { expectedVersion: runRow!.version, fromBankAccountId: payBank.id, paidOn: run.endDate },
+        randomUUID(),
+      ),
+    );
+    const proof = await uploadProof(run.runId);
+    await asUser('prep1', () =>
+      outputs.linkProof(run.runId, { documentId: proof.documentId }, randomUUID()),
+    );
+    const exported = await asUser('founder1', () =>
+      batches.export(batch.id, { expectedVersion: batch.version }, randomUUID()),
+    );
+    const prefix = options.referencePrefix ?? 'PAY';
+    const confirmed = await asUser('conf1', () =>
+      batches.confirm(
+        batch.id,
+        {
+          expectedVersion: exported.version,
+          results: batch.payouts.map((payout, index) => ({
+            payoutId: payout.id,
+            outcome: 'paid' as const,
+            bankReference: `${prefix}-${String(index + 1).padStart(3, '0')}`,
+          })),
+        },
+        randomUUID(),
+      ),
+    );
+    return { batch, proofDocumentId: proof.documentId, exported, confirmed };
+  };
+
   const close = async (): Promise<void> => {
     await harness.stop();
     await rm(storageRoot, { recursive: true, force: true });
@@ -1310,7 +1360,6 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
     harness,
     db,
     appPool: harness.appPool,
-    ownerPool: harness.ownerPool,
     world,
     scope,
     idpOrgId,
@@ -1321,39 +1370,30 @@ export async function createPayrollOutputsFixture(): Promise<PayrollOutputsFixtu
     components: seeded,
     banks: { pay: payBank.id, ops: opsBank.id, usdPay: usdPayBank.id },
     vendorPayout,
-    gl: { expense: glAccountsCreated.expense, liability: glAccountsCreated.liability },
     audit,
     ledger,
-    settings,
-    money,
-    numbering,
     documents,
-    employeesService,
-    bankAccounts,
     advances,
-    payoutPort,
     payouts,
     batches,
     outputs,
     runs,
-    calculator,
-    approvals,
     bankStatements,
     bankReconciliations,
     signoffs,
-    tieOut,
     asUser,
     read,
     withTxAs: (key, fn) => withTx(db, scope, actorOf(key), fn),
     createLockedRun,
     approveRequest,
     lockExistingRun,
+    uploadProof,
+    payRun,
     seedDisbursedAdvance,
     markVersionClean,
     setSetting,
     setVersionsExample,
     createAdviserSignoffDocument,
-    storage,
     readDocumentText,
     close,
   };
