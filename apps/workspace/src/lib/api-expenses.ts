@@ -36,64 +36,13 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
-import { seg } from './api-call';
+import { call, callStrictList, jsonInit, queryPath, seg } from './api-call';
 import type { Session } from './session';
 
 // The workspace's client of `/v1/expenses` (P7 H14): categories and limits for Finance, claims for everyone.
 // Submit is the only write that takes an Idempotency-Key; it is an argument so a missing key is a compile error.
 
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
-
-async function send(
-  session: Session,
-  path: string,
-  init?: RequestInit,
-): Promise<{ res: Response; body: unknown }> {
-  const res = await apiFetch(session, path, init);
-  const text = await res.text();
-  let body: unknown = text || undefined;
-  try {
-    body = JSON.parse(text) as unknown;
-  } catch {
-    /* Keep a non-JSON error body as text. */
-  }
-  if (!res.ok) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  }
-  return { res, body };
-}
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const { body } = await send(session, path, init);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
-function write(method: string, idempotencyKey: string, body?: unknown): RequestInit {
-  return {
-    method,
-    headers: {
-      'idempotency-key': idempotencyKey,
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  };
-}
-
-function json(method: string, body: unknown): RequestInit {
-  return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
-}
 
 const categoryPath = (id: string) => `/v1/expenses/categories/${seg(id)}`;
 const limitPath = (id: string) => `/v1/expenses/limits/${seg(id)}`;
@@ -110,7 +59,7 @@ export function createExpenseCategory(
   session: Session,
   body: CreateExpenseCategoryBody,
 ): Promise<ExpenseCategoryDto> {
-  return call(session, '/v1/expenses/categories', ExpenseCategoryDtoSchema, json('POST', body));
+  return call(session, '/v1/expenses/categories', ExpenseCategoryDtoSchema, jsonInit('POST', body));
 }
 
 export function updateExpenseCategory(
@@ -118,7 +67,7 @@ export function updateExpenseCategory(
   id: string,
   body: UpdateExpenseCategoryBody,
 ): Promise<ExpenseCategoryDto> {
-  return call(session, categoryPath(id), ExpenseCategoryDtoSchema, json('PATCH', body));
+  return call(session, categoryPath(id), ExpenseCategoryDtoSchema, jsonInit('PATCH', body));
 }
 
 export function listExpenseLimits(session: Session): Promise<ExpenseLimitDto[]> {
@@ -129,7 +78,7 @@ export function createExpenseLimit(
   session: Session,
   body: CreateExpenseLimitBody,
 ): Promise<ExpenseLimitDto> {
-  return call(session, '/v1/expenses/limits', ExpenseLimitDtoSchema, json('POST', body));
+  return call(session, '/v1/expenses/limits', ExpenseLimitDtoSchema, jsonInit('POST', body));
 }
 
 export function updateExpenseLimit(
@@ -137,7 +86,7 @@ export function updateExpenseLimit(
   id: string,
   body: UpdateExpenseLimitBody,
 ): Promise<ExpenseLimitDto> {
-  return call(session, limitPath(id), ExpenseLimitDtoSchema, json('PATCH', body));
+  return call(session, limitPath(id), ExpenseLimitDtoSchema, jsonInit('PATCH', body));
 }
 
 // ------------------------------------------------------------------------------------------- claims
@@ -146,7 +95,7 @@ export function createExpenseClaim(
   session: Session,
   body: CreateExpenseClaimBody,
 ): Promise<ExpenseClaimDto> {
-  return call(session, '/v1/expenses/claims', ExpenseClaimDtoSchema, json('POST', body));
+  return call(session, '/v1/expenses/claims', ExpenseClaimDtoSchema, jsonInit('POST', body));
 }
 
 export function updateExpenseClaim(
@@ -154,7 +103,7 @@ export function updateExpenseClaim(
   id: string,
   body: UpdateExpenseClaimBody,
 ): Promise<ExpenseClaimDto> {
-  return call(session, claimPath(id), ExpenseClaimDtoSchema, json('PATCH', body));
+  return call(session, claimPath(id), ExpenseClaimDtoSchema, jsonInit('PATCH', body));
 }
 
 export function putExpenseClaimLines(
@@ -162,11 +111,16 @@ export function putExpenseClaimLines(
   id: string,
   body: PutExpenseClaimLinesBody,
 ): Promise<ExpenseClaimDto> {
-  return call(session, `${claimPath(id)}/lines`, ExpenseClaimDtoSchema, json('PUT', body));
+  return call(session, `${claimPath(id)}/lines`, ExpenseClaimDtoSchema, jsonInit('PUT', body));
 }
 
 export function previewExpenseClaim(session: Session, id: string): Promise<ExpenseClaimPreviewDto> {
-  return call(session, `${claimPath(id)}/preview`, ExpenseClaimPreviewDtoSchema, json('POST', {}));
+  return call(
+    session,
+    `${claimPath(id)}/preview`,
+    ExpenseClaimPreviewDtoSchema,
+    jsonInit('POST', {}),
+  );
 }
 
 export function submitExpenseClaim(
@@ -179,7 +133,7 @@ export function submitExpenseClaim(
     session,
     `${claimPath(id)}/submit`,
     ExpenseClaimDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -188,55 +142,33 @@ export function cancelExpenseClaim(
   id: string,
   body: PeopleVersionBody,
 ): Promise<ExpenseClaimDto> {
-  return call(session, `${claimPath(id)}/cancel`, ExpenseClaimDtoSchema, json('POST', body));
+  return call(session, `${claimPath(id)}/cancel`, ExpenseClaimDtoSchema, jsonInit('POST', body));
 }
 
-export async function listExpenseClaims(
+export function listExpenseClaims(
   session: Session,
   query: Partial<ListExpenseClaimsQuery> = {},
 ): Promise<{ items: ExpenseClaimListItemDto[]; total: number }> {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    if (value === undefined) continue;
-    if (Array.isArray(value)) for (const v of value) params.append(key, String(v));
-    else params.set(key, String(value));
-  }
-  const path = `/v1/expenses/claims${params.size ? `?${params}` : ''}`;
-  const label = 'GET /v1/expenses/claims';
-  const { res, body } = await send(session, path);
-  const parsed = z.array(ExpenseClaimListItemDtoSchema).safeParse(body);
-  if (!parsed.success)
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  const header = res.headers.get('x-total-count');
-  if (header === null || !/^\d+$/.test(header))
-    throw new ApiError(502, `${label} returned no total`);
-  return { items: parsed.data, total: Number(header) };
+  return callStrictList(
+    session,
+    queryPath('/v1/expenses/claims', query),
+    ExpenseClaimListItemDtoSchema,
+  );
 }
 
 export function getExpenseClaim(session: Session, id: string): Promise<ExpenseClaimDto> {
   return call(session, claimPath(id), ExpenseClaimDtoSchema);
 }
 
-export async function listExpenseHandoffs(
+export function listExpenseHandoffs(
   session: Session,
   query: Partial<ListExpenseHandoffsQuery> = {},
 ): Promise<{ items: ExpenseHandoffDto[]; total: number }> {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    if (value === undefined) continue;
-    if (Array.isArray(value)) for (const item of value) params.append(key, String(item));
-    else params.set(key, String(value));
-  }
-  const path = `/v1/expenses/handoffs${params.size ? `?${params}` : ''}`;
-  const label = 'GET /v1/expenses/handoffs';
-  const { res, body } = await send(session, path);
-  const parsed = z.array(ExpenseHandoffDtoSchema).safeParse(body);
-  if (!parsed.success)
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  const header = res.headers.get('x-total-count');
-  if (header === null || !/^\d+$/.test(header))
-    throw new ApiError(502, `${label} returned no total`);
-  return { items: parsed.data, total: Number(header) };
+  return callStrictList(
+    session,
+    queryPath('/v1/expenses/handoffs', query),
+    ExpenseHandoffDtoSchema,
+  );
 }
 
 // ---------------------------------------------------------------------------------------- advances
@@ -245,7 +177,7 @@ export function createTravelAdvance(
   session: Session,
   body: CreateTravelAdvanceBody,
 ): Promise<TravelAdvanceDto> {
-  return call(session, '/v1/expenses/advances', TravelAdvanceDtoSchema, json('POST', body));
+  return call(session, '/v1/expenses/advances', TravelAdvanceDtoSchema, jsonInit('POST', body));
 }
 
 export function updateTravelAdvance(
@@ -253,7 +185,7 @@ export function updateTravelAdvance(
   id: string,
   body: UpdateTravelAdvanceBody,
 ): Promise<TravelAdvanceDto> {
-  return call(session, advancePath(id), TravelAdvanceDtoSchema, json('PATCH', body));
+  return call(session, advancePath(id), TravelAdvanceDtoSchema, jsonInit('PATCH', body));
 }
 
 export function submitTravelAdvance(
@@ -266,7 +198,7 @@ export function submitTravelAdvance(
     session,
     `${advancePath(id)}/submit`,
     TravelAdvanceDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -275,7 +207,7 @@ export function cancelTravelAdvance(
   id: string,
   body: PeopleVersionBody,
 ): Promise<TravelAdvanceDto> {
-  return call(session, `${advancePath(id)}/cancel`, TravelAdvanceDtoSchema, json('POST', body));
+  return call(session, `${advancePath(id)}/cancel`, TravelAdvanceDtoSchema, jsonInit('POST', body));
 }
 
 export function requestAdvanceRefund(
@@ -287,7 +219,7 @@ export function requestAdvanceRefund(
     session,
     `${advancePath(id)}/refund-request`,
     TravelAdvanceDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -300,7 +232,7 @@ export function sendAdvanceToRecovery(
     session,
     `${advancePath(id)}/send-to-recovery`,
     TravelAdvanceDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -314,7 +246,7 @@ export function writeOffAdvance(
     session,
     `${advancePath(id)}/write-off`,
     TravelAdvanceDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -327,30 +259,15 @@ export function linkClaimAdvance(
     session,
     `${claimPath(claimId)}/link-advance`,
     ExpenseClaimDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
-export async function listTravelAdvances(
+export function listTravelAdvances(
   session: Session,
   query: Partial<ListTravelAdvancesQuery> = {},
 ): Promise<{ items: TravelAdvanceDto[]; total: number }> {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    if (value === undefined) continue;
-    if (Array.isArray(value)) for (const item of value) params.append(key, String(item));
-    else params.set(key, String(value));
-  }
-  const path = `/v1/expenses/advances${params.size ? `?${params}` : ''}`;
-  const label = 'GET /v1/expenses/advances';
-  const { res, body } = await send(session, path);
-  const parsed = z.array(TravelAdvanceDtoSchema).safeParse(body);
-  if (!parsed.success)
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  const header = res.headers.get('x-total-count');
-  if (header === null || !/^\d+$/.test(header))
-    throw new ApiError(502, `${label} returned no total`);
-  return { items: parsed.data, total: Number(header) };
+  return callStrictList(session, queryPath('/v1/expenses/advances', query), TravelAdvanceDtoSchema);
 }
 
 export function getAdvanceOutstanding(

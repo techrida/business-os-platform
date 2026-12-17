@@ -24,56 +24,12 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
-import { seg } from './api-call';
+import { call, jsonInit, queryPath, seg } from './api-call';
 import type { Session } from './session';
 
 // The workspace's client of the attendance device, device-user and file-import routes (P7 unit H17). Server-only:
 // every call carries the user's access token. A preview upload sends the file's raw bytes; the API parses and checks
 // them, and each response is parsed with the contract's schema.
-
-async function send(
-  session: Session,
-  path: string,
-  init?: RequestInit,
-): Promise<{ res: Response; body: unknown }> {
-  const res = await apiFetch(session, path, init);
-  const text = await res.text();
-  let body: unknown = text || undefined;
-  try {
-    body = JSON.parse(text) as unknown;
-  } catch {
-    /* Keep a non-JSON error body as text. */
-  }
-  if (!res.ok) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  }
-  return { res, body };
-}
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const { body } = await send(session, path, init);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
-function json(method: string, body: unknown): RequestInit {
-  return {
-    method,
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  };
-}
 
 export function listAttendanceDevices(session: Session): Promise<AttendanceDeviceDto[]> {
   return call(session, '/v1/attendance/devices', z.array(AttendanceDeviceDtoSchema));
@@ -83,7 +39,7 @@ export function createAttendanceDevice(
   session: Session,
   body: CreateAttendanceDeviceBody,
 ): Promise<AttendanceDeviceDto> {
-  return call(session, '/v1/attendance/devices', AttendanceDeviceDtoSchema, json('POST', body));
+  return call(session, '/v1/attendance/devices', AttendanceDeviceDtoSchema, jsonInit('POST', body));
 }
 
 export function updateAttendanceDevice(
@@ -95,7 +51,7 @@ export function updateAttendanceDevice(
     session,
     `/v1/attendance/devices/${seg(id)}`,
     AttendanceDeviceDtoSchema,
-    json('PATCH', body),
+    jsonInit('PATCH', body),
   );
 }
 
@@ -103,11 +59,11 @@ export function listAttendanceDeviceUsers(
   session: Session,
   query: ListAttendanceDeviceUsersQuery = {},
 ): Promise<AttendanceDeviceUserDto[]> {
-  const params = new URLSearchParams();
-  if (query.deviceId !== undefined) params.set('deviceId', query.deviceId);
-  if (query.employeeId !== undefined) params.set('employeeId', query.employeeId);
-  const path = `/v1/attendance/device-users${params.size ? `?${params}` : ''}`;
-  return call(session, path, z.array(AttendanceDeviceUserDtoSchema));
+  return call(
+    session,
+    queryPath('/v1/attendance/device-users', query),
+    z.array(AttendanceDeviceUserDtoSchema),
+  );
 }
 
 export function listUnmappedDeviceUsers(session: Session): Promise<UnmappedDeviceUserDto[]> {
@@ -126,7 +82,7 @@ export function createAttendanceDeviceUser(
     session,
     '/v1/attendance/device-users',
     AttendanceDeviceUserDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -139,7 +95,7 @@ export function updateAttendanceDeviceUser(
     session,
     `/v1/attendance/device-users/${seg(id)}`,
     AttendanceDeviceUserDtoSchema,
-    json('PATCH', body),
+    jsonInit('PATCH', body),
   );
 }
 
@@ -172,14 +128,12 @@ export function commitAttendanceImport(
   id: string,
   expectedVersion: number,
 ): Promise<AttendanceImportBatchDto> {
-  return call(session, `/v1/attendance/imports/${seg(id)}/commit`, AttendanceImportBatchDtoSchema, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'idempotency-key': `attendance-import-commit:${id}:${expectedVersion}`,
-    },
-    body: JSON.stringify({ expectedVersion }),
-  });
+  return call(
+    session,
+    `/v1/attendance/imports/${seg(id)}/commit`,
+    AttendanceImportBatchDtoSchema,
+    jsonInit('POST', { expectedVersion }, `attendance-import-commit:${id}:${expectedVersion}`),
+  );
 }
 
 export function discardAttendanceImport(
@@ -191,7 +145,7 @@ export function discardAttendanceImport(
     session,
     `/v1/attendance/imports/${seg(id)}/discard`,
     AttendanceImportBatchDtoSchema,
-    json('POST', { expectedVersion }),
+    jsonInit('POST', { expectedVersion }),
   );
 }
 
@@ -204,13 +158,11 @@ export function listAttendanceImports(
     offset?: number;
   } = {},
 ): Promise<AttendanceImportBatchDto[]> {
-  const params = new URLSearchParams();
-  for (const status of query.status ?? []) params.append('status', status);
-  if (query.deviceId !== undefined) params.set('deviceId', query.deviceId);
-  if (query.limit !== undefined) params.set('limit', String(query.limit));
-  if (query.offset !== undefined) params.set('offset', String(query.offset));
-  const path = `/v1/attendance/imports${params.size ? `?${params}` : ''}`;
-  return call(session, path, z.array(AttendanceImportBatchDtoSchema));
+  return call(
+    session,
+    queryPath('/v1/attendance/imports', query),
+    z.array(AttendanceImportBatchDtoSchema),
+  );
 }
 
 export function getAttendanceImport(
@@ -240,7 +192,7 @@ export function resolveAttendanceImportError(
     session,
     `/v1/attendance/import-errors/${seg(id)}/resolve`,
     AttendanceImportErrorDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -253,6 +205,6 @@ export function ignoreAttendanceImportError(
     session,
     `/v1/attendance/import-errors/${seg(id)}/ignore`,
     AttendanceImportErrorDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }

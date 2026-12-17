@@ -1,4 +1,4 @@
-import type { ReportResult } from '@bos/contracts';
+import { EXPIRY_WINDOWS, EXPIRY_WINDOW_LABELS, type ReportResult } from '@bos/contracts';
 import type { Metadata } from 'next';
 
 import { ownerFilterNames } from '@/components/p2/crm/crm-api';
@@ -12,12 +12,9 @@ import { getGrants, hasGrant } from '@/lib/grants';
 import { hrefWith } from '@/lib/list-params';
 
 import styles from '../_components/reports.module.css';
-import { ApprovalAgingSection } from './_components/approval-aging-section';
-import { QuotationsExpiringSection } from './_components/quotations-expiring-section';
-import { exportHref } from './_lib/export-href';
-import { PipelineSection } from './_components/pipeline-section';
-import { QuotationsSection } from './_components/quotations-section';
 import { ReportFilters } from './_components/report-filters';
+import { ReportSection } from './_components/report-section';
+import { exportHref } from './_lib/export-href';
 import { parseDashboardParams } from './_lib/filters';
 
 export const metadata: Metadata = { title: 'Commercial dashboard · Business OS' };
@@ -85,27 +82,60 @@ export default async function CommercialDashboardPage({
           quotationsBy={quotationsBy}
           expiringWithin={expiringWithin}
         />
-        <PipelineSection
+        <ReportSection
+          title="Pipeline"
           {...pipeline}
           exportHref={canExport ? exportHref('pipeline', filters, pipelineBy) : null}
-          by={pipelineBy}
-          hrefFor={(by) => hrefWith(HERE, raw, { pipelineBy: by })}
+          xLabel={pipelineBy === 'stage' ? 'Stage' : 'Owner'}
+          toggles={[
+            {
+              label: 'By stage',
+              href: hrefWith(HERE, raw, { pipelineBy: 'stage' }),
+              current: pipelineBy === 'stage',
+            },
+            {
+              label: 'By owner',
+              href: hrefWith(HERE, raw, { pipelineBy: 'owner' }),
+              current: pipelineBy === 'owner',
+            },
+          ]}
         />
-        <QuotationsSection
+        <ReportSection
+          title="Quotations"
           {...quotations}
           exportHref={canExport ? exportHref('quotations', filters, quotationsBy) : null}
-          by={quotationsBy}
-          hrefFor={(by) => hrefWith(HERE, raw, { quotationsBy: by })}
+          xLabel="Status"
+          toggles={[
+            {
+              label: 'By status',
+              href: hrefWith(HERE, raw, { quotationsBy: 'status' }),
+              current: quotationsBy === 'status',
+            },
+            {
+              label: 'By value',
+              href: hrefWith(HERE, raw, { quotationsBy: 'value' }),
+              current: quotationsBy === 'value',
+            },
+          ]}
         />
-        <ApprovalAgingSection
+        <ReportSection
+          title="Approvals waiting"
           {...approvals}
           exportHref={canExport ? exportHref('approval_aging', filters) : null}
+          xLabel="Age"
+          toggles={[]}
         />
-        <QuotationsExpiringSection
+        <ReportSection
+          title="Quotations expiring"
           {...expiring}
-          within={expiringWithin}
-          hrefFor={(w) => hrefWith(HERE, raw, { expiringWithin: w })}
           exportHref={canExport ? exportHref('quotations_expiring', filters, expiringWithin) : null}
+          xLabel="Window"
+          toggleLabel="Quotations expiring window"
+          toggles={EXPIRY_WINDOWS.map((w) => ({
+            label: EXPIRY_WINDOW_LABELS[w],
+            href: hrefWith(HERE, raw, { expiringWithin: w }),
+            current: expiringWithin === w,
+          }))}
         />
       </div>
     </Page>

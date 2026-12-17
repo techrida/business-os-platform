@@ -210,11 +210,9 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
     case 'outbound.vendor_emails':
     case 'outbound.vendor_payment_status':
     case 'approvals.enforce_same_person_block':
-    case 'users.self_profile_edit': {
-      if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
-      return validateAgainstSchema(key, input.value);
-    }
-    case 'documents.scan_enabled': {
+    case 'users.self_profile_edit':
+    case 'documents.scan_enabled':
+    case 'inventory.count.blind_default': {
       if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
       return validateAgainstSchema(key, input.value);
     }
@@ -223,25 +221,9 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
       const trimmed = input.value.trim();
       return validateAgainstSchema(key, trimmed === '' ? null : trimmed);
     }
-    case 'inventory.adjustment.management_npr': {
-      // Empty means Management approves every adjustment: the API stores it as null.
-      if (input.kind !== 'text') {
-        return {
-          ok: false,
-          message: 'Enter an amount of 0 or more with up to two decimal places.',
-        };
-      }
-      const trimmed = input.value.trim();
-      if (trimmed === '') return validateAgainstSchema(key, null);
-      const result = validateAgainstSchema(key, trimmed);
-      if (result.ok) return result;
-      return {
-        ok: false,
-        message: 'Enter an amount of 0 or more with up to two decimal places.',
-      };
-    }
+    case 'inventory.adjustment.management_npr':
     case 'procurement.min_quotes.exempt_below_npr': {
-      // Empty means no exemption: the API stores it as null.
+      // Empty means no threshold / exemption: the API stores it as null.
       if (input.kind !== 'text') {
         return {
           ok: false,
@@ -276,10 +258,6 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
         return { ok: false, message: 'Enter the terms as text, up to 10,000 characters.' };
       }
       return validateAgainstSchema(key, trimmed);
-    }
-    case 'inventory.count.blind_default': {
-      if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
-      return validateAgainstSchema(key, input.value);
     }
     default: {
       if (input.kind !== 'text') return { ok: false, message: 'Enter a valid value.' };

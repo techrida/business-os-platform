@@ -32,56 +32,11 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
-import { seg } from './api-call';
-import { listQuery } from './api-procurement';
+import { call, callList, jsonInit, listQuery, seg } from './api-call';
 import type { Session } from './session';
 
 // The workspace's client of `/v1/performance/templates` and `/v1/performance/cycles` (P7 unit H24). H25 and H26 add
 // their review routes to this file and reuse its private helpers.
-
-async function send(
-  session: Session,
-  path: string,
-  init?: RequestInit,
-): Promise<{ res: Response; body: unknown }> {
-  const res = await apiFetch(session, path, init);
-  const text = await res.text();
-  let body: unknown = text || undefined;
-  try {
-    body = JSON.parse(text) as unknown;
-  } catch {
-    /* Keep a non-JSON error body as text. */
-  }
-  if (!res.ok) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  }
-  return { res, body };
-}
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const { body } = await send(session, path, init);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
-function json(method: string, body: unknown): RequestInit {
-  return {
-    method,
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  };
-}
 
 const TEMPLATES = '/v1/performance/templates';
 const CYCLES = '/v1/performance/cycles';
@@ -104,7 +59,7 @@ export function createPerformanceTemplate(
   session: Session,
   body: CreatePerformanceTemplateBody,
 ): Promise<PerformanceTemplateDto> {
-  return call(session, TEMPLATES, PerformanceTemplateDtoSchema, json('POST', body));
+  return call(session, TEMPLATES, PerformanceTemplateDtoSchema, jsonInit('POST', body));
 }
 
 export function savePerformanceTemplateVersion(
@@ -116,7 +71,7 @@ export function savePerformanceTemplateVersion(
     session,
     `${TEMPLATES}/${seg(id)}/versions`,
     PerformanceTemplateDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -130,7 +85,7 @@ export function publishPerformanceTemplateVersion(
     session,
     `${TEMPLATES}/${seg(id)}/versions/${seg(versionId)}/publish`,
     PerformanceTemplateDtoSchema,
-    json('POST', { expectedVersion }),
+    jsonInit('POST', { expectedVersion }),
   );
 }
 
@@ -149,7 +104,7 @@ export function createPerformanceCycle(
   session: Session,
   body: CreatePerformanceCycleBody,
 ): Promise<PerformanceCycleDto> {
-  return call(session, CYCLES, PerformanceCycleDtoSchema, json('POST', body));
+  return call(session, CYCLES, PerformanceCycleDtoSchema, jsonInit('POST', body));
 }
 
 export function updatePerformanceCycle(
@@ -157,7 +112,7 @@ export function updatePerformanceCycle(
   id: string,
   body: UpdatePerformanceCycleBody,
 ): Promise<PerformanceCycleDto> {
-  return call(session, `${CYCLES}/${seg(id)}`, PerformanceCycleDtoSchema, json('PATCH', body));
+  return call(session, `${CYCLES}/${seg(id)}`, PerformanceCycleDtoSchema, jsonInit('PATCH', body));
 }
 
 export function putCycleParticipants(
@@ -169,7 +124,7 @@ export function putCycleParticipants(
     session,
     `${CYCLES}/${seg(id)}/participants`,
     PerformanceCycleDetailDtoSchema,
-    json('PUT', body),
+    jsonInit('PUT', body),
   );
 }
 
@@ -183,7 +138,7 @@ export function movePerformanceCycle(
     session,
     `${CYCLES}/${seg(id)}/${move}`,
     PerformanceCycleDtoSchema,
-    json('POST', { expectedVersion }),
+    jsonInit('POST', { expectedVersion }),
   );
 }
 
@@ -191,7 +146,7 @@ export function movePerformanceCycle(
 
 export type WritablePartKind = 'self' | 'manager' | 'pm_feedback';
 
-export async function listPerformanceReviews(
+export function listPerformanceReviews(
   session: Session,
   query: Partial<ListPerformanceReviewsQuery>,
 ): Promise<{ items: PerformanceReviewListItemDto[]; total: number }> {
@@ -203,14 +158,7 @@ export async function listPerformanceReviews(
     limit: query.limit,
     offset: query.offset,
   });
-  const { res, body } = await send(session, path);
-  const parsed = z.array(PerformanceReviewListItemDtoSchema).safeParse(body);
-  if (!parsed.success) {
-    throw new ApiError(502, `GET ${REVIEWS} returned an invalid body`, parsed.error.issues);
-  }
-  const totalHeader = res.headers.get('x-total-count');
-  const total = totalHeader === null ? parsed.data.length : Number(totalHeader);
-  return { items: parsed.data, total: Number.isFinite(total) ? total : parsed.data.length };
+  return callList(session, path, PerformanceReviewListItemDtoSchema);
 }
 
 export function getPerformanceReview(session: Session, id: string): Promise<PerformanceReviewDto> {
@@ -226,7 +174,7 @@ export function moderateReview(
     session,
     `${REVIEWS}/${seg(id)}/moderate`,
     PerformanceReviewDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 export function releaseReview(
@@ -238,7 +186,7 @@ export function releaseReview(
     session,
     `${REVIEWS}/${seg(id)}/release`,
     PerformanceReviewDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 export function acknowledgeReview(
@@ -250,7 +198,7 @@ export function acknowledgeReview(
     session,
     `${REVIEWS}/${seg(id)}/acknowledge`,
     PerformanceReviewDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 export function finaliseReview(
@@ -262,7 +210,7 @@ export function finaliseReview(
     session,
     `${REVIEWS}/${seg(id)}/finalise`,
     PerformanceReviewDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 export function addReviewAddendum(
@@ -274,7 +222,7 @@ export function addReviewAddendum(
     session,
     `${REVIEWS}/${seg(id)}/addendum`,
     PerformanceReviewDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -288,7 +236,7 @@ export function saveReviewPart(
     session,
     `${REVIEWS}/${seg(id)}/parts/${kind}`,
     PerformanceReviewDtoSchema,
-    json('PUT', body),
+    jsonInit('PUT', body),
   );
 }
 
@@ -302,12 +250,8 @@ export function submitReviewPart(
     session,
     `${REVIEWS}/${seg(id)}/parts/${kind}/submit`,
     PerformanceReviewDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
-}
-
-export function listReviewGoals(session: Session, id: string): Promise<PerformanceGoalDto[]> {
-  return call(session, `${REVIEWS}/${seg(id)}/goals`, z.array(PerformanceGoalDtoSchema));
 }
 
 export function putReviewGoals(
@@ -319,7 +263,7 @@ export function putReviewGoals(
     session,
     `${REVIEWS}/${seg(id)}/goals`,
     z.array(PerformanceGoalDtoSchema),
-    json('PUT', body),
+    jsonInit('PUT', body),
   );
 }
 
@@ -332,7 +276,7 @@ export function inviteProjectManager(
     session,
     `${REVIEWS}/${seg(id)}/invite-pm`,
     PerformanceReviewDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 

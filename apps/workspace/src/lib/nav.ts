@@ -21,8 +21,6 @@
  * (Users, Departments, Access, Approval workflows) live under Settings (settings-nav.ts).
  */
 
-import type { LaneIconName } from '@/components/ui/icons/lanes';
-
 import { ALL_NAV, ALL_NAV_TABS, buildNavGroups, visibleTabs } from './registry/assemble';
 import { NAV_GROUP_DEFS } from './registry/groups';
 import type { NavGroupId } from './registry/types';
@@ -55,7 +53,7 @@ export interface NavItem {
   label: string;
   /** Present only on built items. */
   href?: string;
-  icon: NavIconName | LaneIconName;
+  icon: NavIconName;
   /** Internal: the phase that builds this item. Never shown to users. */
   phase: Phase;
   /**

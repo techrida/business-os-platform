@@ -1,11 +1,8 @@
 import type { PostingRuleSetStatus } from '@bos/contracts';
 
-export interface RulesFormState {
-  key: string;
-  done?: boolean;
-  error?: string;
-  errors?: Record<string, string>;
-  reload?: boolean;
+import type { KeyedFormState } from '../../action-state';
+
+export interface RulesFormState extends KeyedFormState {
   status?: PostingRuleSetStatus;
 }
 

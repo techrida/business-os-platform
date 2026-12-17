@@ -11,11 +11,11 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { call, callList, jsonInit, seg } from './api-call';
+import { call, callList, jsonInit, listQuery, seg } from './api-call';
 import type { Session } from './session';
 
 // X-C14 and the procurement screens import the plumbing from here.
-export { call, callList, jsonInit, seg } from './api-call';
+export { call, callList, jsonInit, listQuery, seg } from './api-call';
 
 /**
  * Typed calls from the workspace BFF to the P4 procurement routes: purchase requests
@@ -112,31 +112,6 @@ export const PurchaseRequestDtoSchema = PurchaseRequestListItemSchema.extend({
 });
 export type PurchaseRequestDto = z.infer<typeof PurchaseRequestDtoSchema>;
 
-function withQuery(path: string, params: Record<string, string | number | undefined>): string {
-  const query = new URLSearchParams();
-  for (const [name, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') query.set(name, String(value));
-  }
-  const text = query.toString();
-  return text === '' ? path : `${path}?${text}`;
-}
-
-/** Like `withQuery`, but an array value repeats the key (`status=a&status=b`), which is how multi-select filters travel. */
-export function listQuery(
-  path: string,
-  params: Record<string, string | number | readonly string[] | undefined>,
-): string {
-  const query = new URLSearchParams();
-  for (const [name, value] of Object.entries(params)) {
-    if (value === undefined) continue;
-    if (typeof value === 'object') {
-      for (const item of value) if (item !== '') query.append(name, item);
-    } else if (value !== '') query.set(name, String(value));
-  }
-  const text = query.toString();
-  return text === '' ? path : `${path}?${text}`;
-}
-
 // ------------------------------------------------------------------------- purchase requests
 
 const PR_PATH = '/v1/procurement/purchase-requests';
@@ -152,7 +127,7 @@ export function listPurchaseRequests(
 ): Promise<PurchaseRequestListItem[]> {
   return call(
     session,
-    withQuery(PR_PATH, {
+    listQuery(PR_PATH, {
       status: query.status !== undefined ? PrStatusSchema.parse(query.status) : undefined,
       limit: query.limit,
     }),

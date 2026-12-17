@@ -18,7 +18,6 @@ import {
   type DispatchDeliveryOrderBody,
   type SignedLinkDto,
   type ReserveDeliveryOrderBody,
-  type UpdateDeliveryOrderBody,
 } from '@bos/contracts';
 
 import { call, callList, jsonInit, listQuery, seg } from './api-procurement';
@@ -93,21 +92,6 @@ export function createDeliveryOrder(
     DELIVERY_ORDERS_PATH,
     DeliveryOrderViewSchema,
     jsonInit('POST', body, idempotencyKey),
-  );
-}
-
-/** `PATCH /v1/inventory/delivery-orders/:id` (needs `inventory.delivery.prepare`). */
-export function updateDeliveryOrder(
-  session: Session,
-  id: string,
-  body: UpdateDeliveryOrderBody,
-  idempotencyKey: string,
-): Promise<DeliveryOrderView> {
-  return call(
-    session,
-    `${DELIVERY_ORDERS_PATH}/${seg(id)}`,
-    DeliveryOrderViewSchema,
-    jsonInit('PATCH', body, idempotencyKey),
   );
 }
 
