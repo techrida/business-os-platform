@@ -28,15 +28,29 @@ export function ModerationPanel({
   const [state, action, pending] = useActionState(moderateAction, initialReviewFormState);
   if (!editable)
     return (
-      <FactList
-        facts={[
-          { key: 'manager', label: 'Manager rating', value: managerRating ?? '-' },
-          { key: 'final', label: 'Final rating', value: finalRating ?? '-' },
-          ...(moderationNote !== undefined
-            ? [{ key: 'note', label: 'Moderation note', value: moderationNote ?? '-', wide: true }]
-            : []),
-        ]}
-      />
+      <>
+        <FactList
+          facts={[
+            { key: 'manager', label: 'Manager rating', value: managerRating ?? '-' },
+            { key: 'final', label: 'Final rating', value: finalRating ?? '-' },
+            ...(moderationNote !== undefined
+              ? [
+                  {
+                    key: 'note',
+                    label: 'Moderation note',
+                    value: moderationNote ?? '-',
+                    wide: true,
+                  },
+                ]
+              : []),
+          ]}
+        />
+        {state.saved ? (
+          <Alert tone="success" role="status">
+            {state.saved}
+          </Alert>
+        ) : null}
+      </>
     );
   return (
     <form action={action} noValidate>

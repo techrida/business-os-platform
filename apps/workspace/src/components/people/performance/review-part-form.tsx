@@ -69,6 +69,11 @@ export function ReviewPartForm(props: ReviewPartFormProps): React.JSX.Element {
             ]}
           />
         ) : null}
+        {state.saved ? (
+          <Alert tone="success" role="status">
+            {state.saved}
+          </Alert>
+        ) : null}
       </>
     );
   }

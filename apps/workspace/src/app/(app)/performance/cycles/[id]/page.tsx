@@ -16,6 +16,7 @@ import { CycleParticipants } from '@/components/people/performance/cycle-partici
 import styles from '@/components/people/performance/performance-admin.module.css';
 import { CycleProgress } from '@/components/people/performance/cycle-progress';
 import { Badge } from '@/components/ui/badge';
+import { LinkButton } from '@/components/ui/button';
 import type { EmployeeOption } from '@/components/ui/employee-picker';
 import { Panel } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
@@ -180,6 +181,9 @@ export default async function PerformanceCyclePage(props: {
                 <Th>Manager</Th>
                 <Th>Status</Th>
                 <Th>Due</Th>
+                <Th align="end">
+                  <span className="sr-only">Action</span>
+                </Th>
               </tr>
             </thead>
             <tbody>
@@ -189,6 +193,15 @@ export default async function PerformanceCyclePage(props: {
                   <Td>{r.manager?.displayName ?? 'No manager'}</Td>
                   <Td>{PERFORMANCE_REVIEW_STATUS_LABELS[r.status]}</Td>
                   <Td>{r.dueOn ?? ''}</Td>
+                  <Td align="end">
+                    <LinkButton
+                      variant="secondary"
+                      size="small"
+                      href={`/performance/reviews/${encodeURIComponent(r.id)}`}
+                    >
+                      Open
+                    </LinkButton>
+                  </Td>
                 </tr>
               ))}
             </tbody>
