@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
 import { fits } from '../../helpers/p5-project';
+import { ensureTrialBooks } from './books-helpers';
 
 test('Finance opens the trial balance and its totals stay visible on a phone', async ({
   browser,
@@ -39,15 +40,7 @@ test('Finance opens the trial balance and its totals stay visible on a phone', a
       await expect(page.getByRole('table').first()).toBeVisible();
     }
 
-    await page.goto('/accounting/books');
-    if (await page.getByText('Setup', { exact: true }).isVisible()) {
-      await page.getByRole('button', { name: 'Start trial', exact: true }).click();
-      await page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Start trial', exact: true })
-        .click();
-    }
-    await expect(page.getByText('Trial', { exact: true })).toBeVisible({ timeout: 120_000 });
+    await ensureTrialBooks(page);
 
     await page.goto('/accounting/trial-balance');
     await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();

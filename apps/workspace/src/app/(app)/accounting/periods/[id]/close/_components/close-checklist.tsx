@@ -120,7 +120,7 @@ function ItemDialog({
         </>
       }
     >
-      <form action={formAction} noValidate className="grid gap-4">
+      <form id={formId} action={formAction} noValidate className="grid gap-4">
         <input type="hidden" name="periodId" value={periodId} />
         <input type="hidden" name="key" value={itemKey} />
         <input type="hidden" name="expectedVersion" value={version} />

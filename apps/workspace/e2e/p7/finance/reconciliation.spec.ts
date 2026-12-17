@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { signInAs, type Signed } from '../../helpers/memo-flow';
 import { fits } from '../../helpers/p5-project';
+import { fillDateField } from '../../helpers/date-fields';
 import { chooseOption, selectByLabel } from '../../helpers/select';
 
 function todayInKathmandu(): string {
@@ -44,7 +45,7 @@ test('an accountant reconciles a bank account and finance approves it', async ({
     await accountant.getByRole('button', { name: 'Start reconciliation', exact: true }).click();
     const start = accountant.getByRole('dialog', { name: 'Start a reconciliation' });
     await chooseOption(selectByLabel(start, 'Bank account'), { label: `${accountName} (NPR)` });
-    await start.getByLabel('Statement date', { exact: true }).fill(todayInKathmandu());
+    await fillDateField(accountant, 'Statement date', todayInKathmandu());
     await start.getByLabel('Statement balance', { exact: true }).fill('0');
     await start.getByRole('button', { name: 'Start', exact: true }).click();
 

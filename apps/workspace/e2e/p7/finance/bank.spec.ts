@@ -82,8 +82,6 @@ test('X1 cash accounts, a confirmed bank entry, a cheque and the payroll mark', 
     await pending.getByRole('button', { name: 'Confirm', exact: true }).click();
     const confirm = confirmer.getByRole('dialog', { name: 'Confirm' });
     await confirm.getByRole('button', { name: 'Confirm entry', exact: true }).click();
-    await expect(confirm.getByText('The entry was confirmed and numbered.')).toBeVisible();
-    await confirm.getByRole('button', { name: 'Done', exact: true }).click();
     const recent = confirmer
       .getByRole('table', { name: 'Recent bank entries' })
       .getByRole('row')

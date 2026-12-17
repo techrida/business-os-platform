@@ -1,3 +1,4 @@
+import { MAX_ROWS } from '@bos/contracts';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
@@ -41,7 +42,7 @@ export default async function EmployeePayablesPage() {
 
   try {
     const [payables, allAccounts] = await Promise.all([
-      listEmployeePayables(session, { limit: 200 }),
+      listEmployeePayables(session, { limit: MAX_ROWS }),
       listCompanyBankAccounts(session),
     ]);
     items = payables.items;

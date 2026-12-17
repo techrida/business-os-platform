@@ -31,8 +31,13 @@ test('B1 an accountant maps the columns, previews a file with duplicates and imp
     const accountId = /\/accounting\/bank\/([0-9a-f-]{36})\/import/i.exec(page.url())?.[1];
     expect(accountId, 'the import page carries the account id').toBeTruthy();
 
-    if (!(await page.getByLabel('Date column', { exact: true }).isVisible())) {
-      await page.getByRole('link', { name: 'Change the columns', exact: true }).click();
+    const dateColumn = page.getByLabel('Date column', { exact: true });
+    const changeColumns = page.getByRole('link', { name: 'Change the columns', exact: true });
+    await expect
+      .poll(async () => (await dateColumn.isVisible()) || (await changeColumns.isVisible()))
+      .toBe(true);
+    if (!(await dateColumn.isVisible())) {
+      await changeColumns.click();
     }
     const columnForm = page
       .locator('form')
