@@ -11,336 +11,75 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  DEFAULT_ROLE_PERMISSIONS,
-  ErrorBodySchema,
-  SalesOrderDetailSchema,
-  type Permission,
-  type QuotationDto,
-  type RoleKey,
-  type SalesOrderDetail,
-  type Scope,
-} from '@bos/contracts';
-import {
-  createStaffUser,
-  createTenantWithEntity,
-  opportunities,
-  quotationVersions,
-  salesOrders,
-} from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { ForbiddenException, HttpException, type ArgumentsHost } from '@nestjs/common';
+import { SalesOrderDetailSchema, type RoleKey, type SalesOrderDetail } from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity, salesOrders } from '@bos/db';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
-import type { AuthzService } from '../../platform/authz/authz.service';
-import { can } from '../../platform/authz/can';
-import type { Principal } from '../../platform/authz/principal';
 import { RoleCache } from '../../platform/authz/role-cache';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
-import type { NotifyService } from '../../platform/notify/notify.service';
-import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
-import { DELIVERY_HOLD_THRESHOLD_KEY } from '../../platform/settings/delivery-hold';
-import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
-import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
 import { LedgerService } from '../ledger/ledger.service';
-import { LeadLostReasonsService } from '../leads/lost-reasons.service';
-import { OpportunitiesService } from '../opportunities/opportunities.service';
-import { DraftingService } from '../quotations/drafting/drafting.service';
-import {
-  GOLDEN_ISSUE_DATE,
-  seedOtherStaffUser,
-  seedQuotationFixture,
-  type QuotationFixture,
-  type QuotationFixtureDb,
-} from '../quotations/drafting/quotation.fixture';
-import { QuotationOutcomeService } from '../quotations/outcome/quotation-outcome.service';
-import { RecordOutcomeService } from '../quotations/outcome/record-outcome.service';
-import { PricingService } from '../quotations/pricing/pricing.service';
+import { seedOtherStaffUser } from '../quotations/drafting/quotation.fixture';
 import { SalesOrdersService } from './sales-orders.service';
+import {
+  GOLDEN_AMOUNT_NPR as AMOUNT_NPR,
+  SALES_ORDERS_NOW as NOW,
+  createSalesOrdersHarness,
+  refusal,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-const NOW = new Date('2026-11-20T20:00:00Z');
-const DECIDED_ON = '2026-11-21';
-/** The golden order's NPR amount: 4,465,000.00 + 13% VAT. */
-const AMOUNT_NPR = '5045450.00';
 const ONE_PAISA_BELOW = '5045449.99';
 
-let testDb: TestDatabase;
-let ownerPool: Pool;
-let appPool: Pool;
-let db: QuotationFixtureDb;
-let f: QuotationFixture;
+const h = createSalesOrdersHarness({ now: NOW });
+const { current, as, caller, acceptedQuotation, setThreshold, resetTeam } = h;
+let testDb: typeof h.testDb;
+let db: typeof h.db;
+let ownerPool: typeof h.ownerPool;
+let appPool: typeof h.appPool;
+let f: typeof h.f;
 let scopeA: TxScope;
 let scopeB: TxScope;
-let drafting: DraftingService;
-let recorder: RecordOutcomeService;
-let settings: SettingsService;
-let opportunitiesService: OpportunitiesService;
-let service: SalesOrdersService;
+let service: typeof h.service;
 /** Staff users who never created an order here: they act as Finance, Management and Founder. */
 let financeUser: string;
 let managementUser: string;
 let founderUser: string;
 
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-const current: { scope: TxScope; role: RoleKey; userId?: string | undefined } = {
-  scope: { tenantId: '', organizationId: '' },
-  role: 'sales',
-};
-/** The fixture's quotation owner confirms every order, so they are its creator (`created_by`). */
-const callerId = () => current.userId ?? f.ownerUserId;
-
-const principalNow = (): Principal => ({
-  userId: callerId(),
-  zitadelUserId: `z-${callerId()}`,
-  ...current.scope,
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [current.role],
-  departmentId: null,
-  status: 'active',
-  grants: grantsOf(current.role),
-});
-const caller = {
-  current: () => ({
-    scope: current.scope,
-    actor: { kind: 'user' as const, id: callerId(), correlationId: 'test-corr' },
-    principal: principalNow(),
-  }),
-};
-const authz = {
-  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-    const d = can(principalNow(), action, ref);
-    if (!d.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-    }
-  },
-};
-const money = {
-  toNprSnapshot: () => Promise.reject(new Error('MoneyService is not used for NPR quotations')),
-} as unknown as MoneyService;
-const notify = {
-  notifyUser: vi.fn(() => Promise.resolve()),
-  notifyRole: vi.fn(() => Promise.resolve()),
-  nudge: vi.fn(() => Promise.resolve()),
-};
-
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  db = drizzle({ client: appPool });
-
-  f = await seedQuotationFixture(db);
-  scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
-  scopeB = { tenantId: f.tenantId, organizationId: f.otherEntityId };
-  current.scope = scopeA;
-  const audit = new AuditService(db);
-  settings = new SettingsService(db);
-  drafting = new DraftingService(
-    db,
-    new NumberingService(),
-    new PricingService(money),
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new CurrencyEnabledService(settings),
-  );
-  opportunitiesService = new OpportunitiesService(
-    db,
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new LeadLostReasonsService(db, audit, caller),
-  );
-  const outcomes = new QuotationOutcomeService(
-    settings,
-    opportunitiesService,
-    notify as unknown as NotifyService,
-    audit,
-    () => NOW,
-  );
-  recorder = new RecordOutcomeService(
-    db,
-    outcomes,
-    authz as unknown as AuthzService,
-    notify as unknown as NotifyService,
-    caller,
-  );
-  service = new SalesOrdersService(
-    db,
-    settings,
-    new NumberingService(),
-    audit,
-    new LedgerService(),
-    caller,
-    () => NOW,
-  );
+  await h.setup();
+  testDb = h.testDb;
+  db = h.db;
+  ownerPool = h.ownerPool;
+  appPool = h.appPool;
+  f = h.f;
+  scopeA = h.scopeA;
+  scopeB = h.scopeB;
+  service = h.service;
   financeUser = await seedOtherStaffUser(db, f);
   managementUser = await seedOtherStaffUser(db, f);
   founderUser = await seedOtherStaffUser(db, f);
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  await h.teardown();
 });
 
 beforeEach(async () => {
-  current.scope = scopeA;
-  current.role = 'sales';
-  current.userId = undefined;
+  h.resetCaller();
   await resetTeam();
 });
 
 // ---------------------------------------------------------------------------------------- helpers
 
-const as = (role: RoleKey, userId?: string) => {
-  current.role = role;
-  current.userId = userId;
-};
-
-async function setThreshold(value: string): Promise<void> {
-  await withTx(db, scopeA, { kind: 'user', id: f.ownerUserId, correlationId: 'test-setup' }, (tx) =>
-    settings.set(tx, DELIVERY_HOLD_THRESHOLD_KEY, value),
-  );
-}
-
-/** What the API's ErrorBodyFilter would send for `exception`: its status and the parsed ErrorBody. */
-function throughFilter(exception: HttpException) {
-  const out: { status?: number; body?: unknown } = {};
-  const req = { method: 'POST', path: '/v1/sales-orders/x/delivery-release', headers: {} };
-  const res = {
-    headersSent: false,
-    setHeader: () => undefined,
-    status(code: number) {
-      out.status = code;
-      return this;
-    },
-    json(body: unknown) {
-      out.body = body;
-    },
-  };
-  const host = {
-    getType: () => 'http',
-    switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
-  } as unknown as ArgumentsHost;
-  new ErrorBodyFilter().catch(exception, host);
-  return { status: out.status, body: ErrorBodySchema.parse(out.body) };
-}
-
-/** The refusal as an HTTP client sees it; anything that is not an HttpException is rethrown, not hidden. */
-async function refusal(
-  promise: Promise<unknown>,
-): Promise<{ status: number | undefined; code: string; reason: unknown }> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      const { status, body } = throughFilter(error);
-      return { status, code: body.error.code, reason: body.error.reason };
-    }
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
-
-/** A 5,045,450.00 quotation accepted by Sales; acceptance drafts its order (F1-Q25). */
-async function acceptedQuotation(): Promise<QuotationDto> {
-  const held = { role: current.role, userId: current.userId };
-  as('sales');
-  const [deal] = await withTx(db, scopeA, systemActor('test'), (tx) =>
-    tx
-      .insert(opportunities)
-      .values({
-        ...scopeA,
-        number: `DEAL-${randomUUID().slice(0, 8)}`,
-        name: 'Acme platform',
-        customerId: f.customerPartyId,
-        ownerUserId: f.ownerUserId,
-        stage: 'qualified',
-      })
-      .returning({ id: opportunities.id }),
-  );
-  const q = await drafting.create(
-    {
-      supplyType: 'service',
-      opportunityId: deal!.id,
-      currency: 'NPR',
-      issueDate: GOLDEN_ISSUE_DATE,
-      validUntil: '2026-12-09',
-      lines: [
-        {
-          description: 'Platform build',
-          uom: 'lot',
-          quantity: '1',
-          unitPrice: '4465000.00',
-          taxCodeId: f.taxCodeVat13Id,
-        },
-      ],
-    },
-    `create-${randomUUID()}`,
-  );
-  const versionId = q.currentVersionId;
-  await withTx(db, scopeA, systemActor('test'), async (tx) => {
-    await tx.execute(
-      sql`UPDATE app.quotation_versions
-             SET status = 'submitted', submitted_at = now(), version = version + 1,
-                 content_sha256 = sha256('content'::bytea), snapshot_sha256 = sha256('snapshot'::bytea)
-           WHERE id = ${versionId}`,
-    );
-    await tx.execute(
-      sql`UPDATE app.quotation_versions SET status = 'approved', approved_at = now(), version = version + 1
-           WHERE id = ${versionId}`,
-    );
-    await tx.execute(
-      sql`UPDATE app.quotation_versions SET status = 'sent', sent_at = now(), version = version + 1
-           WHERE id = ${versionId}`,
-    );
-    await opportunitiesService.markQuotationSent(tx, q.opportunityId);
-  });
-  const [version] = await db
-    .select({ version: quotationVersions.version })
-    .from(quotationVersions)
-    .where(eq(quotationVersions.id, versionId));
-  await recorder.record(
-    q.id,
-    versionId,
-    {
-      outcome: 'accepted',
-      decidedOn: DECIDED_ON,
-      evidenceKinds: ['signed_quote'],
-      expectedVersion: version!.version,
-    },
-    `accept-${randomUUID()}`,
-  );
-  as(held.role, held.userId);
-  return q;
-}
-
 /** A confirmed golden order, confirmed by the fixture's quotation owner (so they are its creator). */
-async function confirmedOrder(): Promise<string> {
-  const q = await acceptedQuotation();
-  const held = { role: current.role, userId: current.userId };
-  as('sales');
-  const detail = await service.confirmFromQuotation(
-    { quotationVersionId: q.currentVersionId, evidenceDocumentIds: [] },
-    `so-${randomUUID()}`,
-  );
-  as(held.role, held.userId);
-  expect(detail.order.status).toBe('confirmed');
-  return detail.order.id;
-}
+const confirmedOrder = (): Promise<string> => h.confirmedOrderId({ confirmAs: 'sales' });
 
 const parsed = (detail: SalesOrderDetail) => SalesOrderDetailSchema.parse(detail);
 const release = (orderId: string, reason = 'Customer collects on site today', key?: string) =>
@@ -417,17 +156,6 @@ async function deactivateUser(userId: string): Promise<void> {
       sql`UPDATE app.users SET status = 'inactive' WHERE tenant_id = ${f.tenantId} AND id = ${userId}`,
     ),
   );
-}
-
-/** Every test starts with no mirror roles and nobody locked in the tenant, so nobody else may release. */
-async function resetTeam(): Promise<void> {
-  await withTx(db, scopeA, systemActor('test'), async (tx) => {
-    await tx.execute(sql`DELETE FROM app.user_roles WHERE tenant_id = ${f.tenantId}`);
-    await tx.execute(
-      sql`UPDATE app.users SET status = 'active', lock_reason = NULL, locked_at = NULL, locked_until = NULL
-           WHERE tenant_id = ${f.tenantId} AND lock_reason IS NOT NULL`,
-    );
-  });
 }
 
 /** The seeded user's display name; never null, so a broken join to users cannot pass as null === null. */

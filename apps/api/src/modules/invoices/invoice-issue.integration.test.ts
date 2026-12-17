@@ -12,14 +12,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  DEFAULT_ROLE_PERMISSIONS,
-  IssueInvoiceResultSchema,
-  type IssueInvoiceResult,
-  type Permission,
-  type RoleKey,
-  type Scope,
-} from '@bos/contracts';
+import { IssueInvoiceResultSchema, type IssueInvoiceResult, type RoleKey } from '@bos/contracts';
 import {
   approvalRequests,
   approvalSteps,
@@ -42,9 +35,6 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
-import type { AuthzService } from '../../platform/authz/authz.service';
-import { can } from '../../platform/authz/can';
-import type { Principal } from '../../platform/authz/principal';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
@@ -60,6 +50,7 @@ import {
   type QuotationFixture,
   type QuotationFixtureDb,
 } from '../quotations/drafting/quotation.fixture';
+import { createInvoiceCaller, seedConfirmedOrder } from './test/harness';
 import { InvoiceApprovalService, InvoiceApprovalSubject } from './invoice-approval.service';
 import { InvoiceDraftingService } from './invoice-drafting.service';
 import { InvoiceIssueService } from './invoice-issue.service';
@@ -146,45 +137,7 @@ const resetRoles = () => {
   roles.founder = [U.admin];
 };
 
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-const current: { userId: string; role: RoleKey; scope: TxScope | null } = {
-  userId: '',
-  role: 'accountant',
-  scope: null,
-};
-const as = (userId: string, role: RoleKey) => {
-  current.userId = userId;
-  current.role = role;
-};
-const scopeNow = (): TxScope => current.scope ?? scopeA;
-const principalNow = (): Principal => ({
-  userId: current.userId,
-  zitadelUserId: `z-${current.userId}`,
-  ...scopeNow(),
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [current.role],
-  departmentId: null,
-  status: 'active',
-  grants: grantsOf(current.role),
-});
-const caller = {
-  current: () => ({
-    scope: scopeNow(),
-    actor: { kind: 'user' as const, id: current.userId, correlationId: 'test-corr' },
-    principal: principalNow(),
-  }),
-};
-const authz = {
-  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-    const d = can(principalNow(), action, ref);
-    if (!d.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-    }
-  },
-} as unknown as AuthzService;
+const { current, as, caller, authz } = createInvoiceCaller(() => scopeA);
 /** NPR at 1; any other currency has only a rate older than 7 days (D09). */
 const money = {
   toNprSnapshot: (_tx: unknown, _scope: unknown, m: { amount: string; currency: string }) =>
@@ -319,44 +272,7 @@ const lastInvSeq = async (scope: TxScope): Promise<number> => {
 
 let soSeq = 0;
 /** A confirmed NPR order with 30 credit days and one billable 40% schedule line. */
-async function seedOrder(): Promise<{ salesOrderId: string; advanceId: string }> {
-  soSeq += 1;
-  const scope = scopeA;
-  return withTx(db, scope, systemActor('invoice-fixture'), async (tx) => {
-    const one = async (q: ReturnType<typeof sql>) =>
-      (await tx.execute<{ id: string }>(q)).rows[0]!.id;
-    const quotationId = await one(
-      sql`INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${`QT-${randomUUID().slice(0, 8)}`},
-                  ${f.customerPartyId}, ${f.opportunityId}) RETURNING id`,
-    );
-    const versionId = await one(
-      sql`INSERT INTO app.quotation_versions (tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${quotationId}, 1, 'NPR', '2026-11-09', '2026-12-09') RETURNING id`,
-    );
-    const salesOrderId = await one(
-      sql`INSERT INTO app.sales_orders (tenant_id, organization_id, number, seq, fiscal_year, customer_party_id,
-            quotation_id, quotation_version_id, status, currency, subtotal, discount_amount, taxable_amount, tax_amount,
-            total, fx_rate, amount_npr, credit_days, confirmed_at)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${`SO-2083/84-${String(soSeq).padStart(5, '0')}`}, ${soSeq},
-            '2083/84', ${f.customerPartyId}, ${quotationId}, ${versionId}, 'confirmed', 'NPR', 4465000.00, 0,
-            4465000.00, 580450.00, 5045450.00, 1, 5045450.00, 30, now()) RETURNING id`,
-    );
-    await tx.execute(
-      sql`INSERT INTO app.sales_order_tax_summary (tenant_id, organization_id, sales_order_id, tax_code_id, label, rate, base, tax)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${salesOrderId}, ${f.taxCodeVat13Id}, 'VAT 13%', 13, 4465000.00, 580450.00)`,
-    );
-    const advanceId = await one(
-      sql`INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, "trigger", percent, amount, amount_npr, status)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${salesOrderId}, 1, 'Advance 40%', 'advance', 40, 2018180.00, 2018180.00, 'billable') RETURNING id`,
-    );
-    await one(
-      sql`INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, "trigger", percent, amount, amount_npr, status)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${salesOrderId}, 2, 'Final 60%', 'delivery', 60, 3027270.00, 3027270.00, 'planned') RETURNING id`,
-    );
-    return { salesOrderId, advanceId };
-  });
-}
+const seedOrder = () => seedConfirmedOrder(db, scopeA, f, ++soSeq, 'invoice-fixture');
 
 function buildIssuing(ledger: LedgerService): InvoiceIssueService {
   return new InvoiceIssueService(

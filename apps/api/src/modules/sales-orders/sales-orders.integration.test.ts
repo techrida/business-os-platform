@@ -17,7 +17,6 @@ import { Readable } from 'node:stream';
 
 import {
   CreditHoldDtoSchema,
-  DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_SALES_SCHEDULE,
   OpportunityDtoSchema,
   QuotationEvidenceDtoSchema,
@@ -47,194 +46,85 @@ import {
   salesOrders,
   salesOrderTaxSummary,
 } from '@bos/db';
-import { ForbiddenException, HttpException } from '@nestjs/common';
+import { HttpException } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { scopeWhereFor, type AuthzService } from '../../platform/authz/authz.service';
-import { can } from '../../platform/authz/can';
-import type { Principal } from '../../platform/authz/principal';
 import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
-import type { NotifyService } from '../../platform/notify/notify.service';
 import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
-import type { MoneyService } from '../../platform/settings/money.service';
-import { NumberingService } from '../../platform/settings/numbering.service';
-import { SettingsService } from '../../platform/settings/settings.service';
 import { NoteDraftingService } from '../invoices/notes/note-drafting.service';
 import { InvoiceDraftingService } from '../invoices/invoice-drafting.service';
 import { LedgerService } from '../ledger/ledger.service';
-import { LeadLostReasonsService } from '../leads/lost-reasons.service';
 import { creditPosition } from '../opportunities/credit-hold';
 import { CreditHoldService } from '../opportunities/credit-hold.service';
-import { OpportunitiesService } from '../opportunities/opportunities.service';
-import { DraftingService } from '../quotations/drafting/drafting.service';
 import {
   GOLDEN_ISSUE_DATE,
   seedOtherStaffUser,
   seedQuotationFixture,
-  type QuotationFixture,
-  type QuotationFixtureDb,
 } from '../quotations/drafting/quotation.fixture';
-import { QuotationOutcomeService } from '../quotations/outcome/quotation-outcome.service';
-import { RecordOutcomeService } from '../quotations/outcome/record-outcome.service';
-import { PricingService } from '../quotations/pricing/pricing.service';
 import { EVIDENCE_PDF, evidenceFixture, type EvidenceFixture } from '../evidence/evidence.fixture';
 import { EvidenceSweeper } from '../evidence/evidence-sweeper';
-import { SalesOrdersService } from './sales-orders.service';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import {
+  GOLDEN_AMOUNT_NPR as GOLDEN_TOTAL,
+  SALES_ORDERS_DECIDED_ON as DECIDED_ON,
+  SALES_ORDERS_NOW as NOW,
+  createSalesOrdersHarness,
+  grantsOf,
+  statusOf,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-/** 20 Nov 2026 20:00 UTC is already 21 Nov in Kathmandu (BS fiscal year 2083/84). */
-const NOW = new Date('2026-11-20T20:00:00Z');
 /** A limit above every row this file seeds: list() without one returns DEFAULT_ROWS (25) since X-C21. */
 const EVERY_ROW = 10_000;
-const DECIDED_ON = '2026-11-21';
-/** 4,465,000.00 + 13% VAT (580,450.00) = 5,045,450.00. */
-const GOLDEN_TOTAL = '5045450.00';
 
 type EvidenceKindName = 'contract' | 'purchase_order' | 'signed_quote';
 
-let testDb: TestDatabase;
-let ownerPool: Pool;
-let appPool: Pool;
-let db: QuotationFixtureDb;
-let f: QuotationFixture;
+const h = createSalesOrdersHarness({ now: NOW });
+const { current, callerId, principalNow, caller, authz, notify, seedOpportunity } = h;
+
+let testDb: typeof h.testDb;
+let ownerPool: typeof h.ownerPool;
+let db: typeof h.db;
+let f: typeof h.f;
 let scopeA: TxScope;
 let scopeB: TxScope;
-let drafting: DraftingService;
-let recorder: RecordOutcomeService;
-let outcomes: QuotationOutcomeService;
-let settings: SettingsService;
-let opportunitiesService: OpportunitiesService;
-let service: SalesOrdersService;
+let drafting: typeof h.drafting;
+let recorder: typeof h.recorder;
+let outcomes: typeof h.outcomes;
+let settings: typeof h.settings;
+let opportunitiesService: typeof h.opportunitiesService;
+let service: typeof h.service;
 /** Evidence uploads through the order's evidence route, DocumentsService and the `evidence` owner policy. */
 let evidence: EvidenceFixture;
 
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-const current: {
-  scope: TxScope;
-  grants: Map<Permission, Scope>;
-  userId?: string | undefined;
-  departmentId?: string | null;
-} = {
-  scope: { tenantId: '', organizationId: '' },
-  grants: grantsOf('sales'),
-};
-/** Who calls: the quotation owner of the fixture unless a test switches to someone else. */
-const callerId = () => current.userId ?? f.ownerUserId;
-
-const principalNow = (): Principal => ({
-  userId: callerId(),
-  zitadelUserId: `z-${callerId()}`,
-  ...current.scope,
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [],
-  departmentId: current.departmentId ?? null,
-  status: 'active',
-  grants: current.grants,
-});
-const caller = {
-  current: () => ({
-    scope: current.scope,
-    actor: { kind: 'user' as const, id: callerId(), correlationId: 'test-corr' },
-    principal: principalNow(),
-  }),
-};
-const authz = {
-  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-    const d = can(principalNow(), action, ref);
-    if (!d.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-    }
-  },
-};
-const money = {
-  toNprSnapshot: () => Promise.reject(new Error('MoneyService is not used for NPR quotations')),
-} as unknown as MoneyService;
-const notify = {
-  notifyUser: vi.fn(() => Promise.resolve()),
-  notifyRole: vi.fn(() => Promise.resolve()),
-  nudge: vi.fn(() => Promise.resolve()),
-};
-
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
-
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  db = drizzle({ client: appPool });
-
-  f = await seedQuotationFixture(db);
-  scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
-  scopeB = { tenantId: f.tenantId, organizationId: f.otherEntityId };
-  current.scope = scopeA;
-  const audit = new AuditService(db);
-  settings = new SettingsService(db);
-  drafting = new DraftingService(
-    db,
-    new NumberingService(),
-    new PricingService(money),
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new CurrencyEnabledService(settings),
-  );
-  opportunitiesService = new OpportunitiesService(
-    db,
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new LeadLostReasonsService(db, audit, caller),
-  );
-  outcomes = new QuotationOutcomeService(
-    settings,
-    opportunitiesService,
-    notify as unknown as NotifyService,
-    audit,
-    () => NOW,
-  );
-  recorder = new RecordOutcomeService(
-    db,
-    outcomes,
-    authz as unknown as AuthzService,
-    notify as unknown as NotifyService,
-    caller,
-  );
-  service = new SalesOrdersService(
-    db,
-    settings,
-    new NumberingService(),
-    audit,
-    new LedgerService(),
-    caller,
-    () => NOW,
-  );
+  await h.setup();
+  testDb = h.testDb;
+  ownerPool = h.ownerPool;
+  db = h.db;
+  f = h.f;
+  scopeA = h.scopeA;
+  scopeB = h.scopeB;
+  drafting = h.drafting;
+  recorder = h.recorder;
+  outcomes = h.outcomes;
+  settings = h.settings;
+  opportunitiesService = h.opportunitiesService;
+  service = h.service;
   evidence = await evidenceFixture(db, caller.current);
 });
 
 afterAll(async () => {
   await evidence?.close();
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  await h.teardown();
 });
 
 beforeEach(() => {
-  current.scope = scopeA;
-  current.grants = grantsOf('sales');
-  current.userId = undefined;
-  current.departmentId = null;
+  h.resetCaller();
 });
 
 afterEach(async () => {
@@ -252,39 +142,6 @@ const userActor = () => ({
 
 async function setPolicy(policy: EvidencePolicy): Promise<void> {
   await withTx(db, scopeA, userActor(), (tx) => settings.set(tx, 'sales.evidence_policy', policy));
-}
-
-async function statusOf(promise: Promise<unknown>): Promise<{ status: number; code: unknown }> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      return {
-        status: error.getStatus(),
-        code: (error.getResponse() as { code?: unknown }).code,
-      };
-    }
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
-
-/** A fresh opportunity of entity A (Won is terminal, so every accepted quotation needs its own). */
-async function seedOpportunity(customerId: string = f.customerPartyId): Promise<string> {
-  const [row] = await withTx(db, scopeA, systemActor('test'), (tx) =>
-    tx
-      .insert(opportunities)
-      .values({
-        ...scopeA,
-        number: `DEAL-${randomUUID().slice(0, 8)}`,
-        name: 'Acme platform',
-        customerId,
-        ownerUserId: f.ownerUserId,
-        stage: 'qualified',
-      })
-      .returning({ id: opportunities.id }),
-  );
-  return row!.id;
 }
 
 /**

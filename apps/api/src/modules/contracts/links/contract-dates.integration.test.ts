@@ -35,6 +35,8 @@ import {
 } from '../contract-document.policy';
 import { ContractSigningSweeper } from '../esign/contract-signing.sweeper';
 import { InAppESign } from '../esign/in-app-esign';
+import { addDays } from '../../quotations/expiry/quotation-expiry.sweeper';
+import { auditEventCount, readContractStatus } from './test/harness';
 import { runContractDates } from './contract-dates';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -307,29 +309,10 @@ function runDates() {
   return runContractDates({ tenants, audit, notify }, scope, systemActor('contract-signing'), NOW);
 }
 
-function addDays(day: string, days: number): string {
-  const moved = new Date(`${day}T00:00:00.000Z`);
-  moved.setUTCDate(moved.getUTCDate() + days);
-  return moved.toISOString().slice(0, 10);
-}
+const auditCount = (entityId: string, action: string) =>
+  auditEventCount(ownerPool, entityId, action);
 
-async function auditCount(entityId: string, action: string): Promise<number> {
-  const result = await ownerPool.query<{ count: string }>(
-    'SELECT count(*)::text AS count FROM audit.audit_events WHERE entity_id = $1 AND action = $2',
-    [entityId, action],
-  );
-  return Number(result.rows[0]?.count ?? 0);
-}
-
-async function contractStatus(contractId: string): Promise<string> {
-  const result = await ownerPool.query<{ status: string }>(
-    'SELECT status FROM app.contracts WHERE id = $1',
-    [contractId],
-  );
-  const row = result.rows[0];
-  if (row === undefined) throw new Error(`contract ${contractId} is missing`);
-  return row.status;
-}
+const contractStatus = (contractId: string) => readContractStatus(ownerPool, contractId);
 
 async function endNoticeSentAt(contractId: string): Promise<Date | null> {
   const result = await ownerPool.query<{ end_notice_sent_at: Date | null }>(

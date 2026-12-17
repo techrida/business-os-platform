@@ -25,20 +25,20 @@ import {
   userEntities,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { AuditService } from '../../platform/audit/audit.service';
-import { ApprovalsAdminService } from '../approvals/admin.service';
-import { ApprovalsService } from '../approvals/requests.service';
-import { SqlUsersStore } from '../../platform/users/users.store';
-import { SKIP_LIVE_PUBLISHER_CHECK } from '../../../test/support/second-person';
+import { AuditService } from '../../../platform/audit/audit.service';
+import { ApprovalsAdminService } from '../../approvals/admin.service';
+import { ApprovalsService } from '../../approvals/requests.service';
+import { SqlUsersStore } from '../../../platform/users/users.store';
+import { SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { HttpException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, vi } from 'vitest';
 
-import type { Principal } from '../../platform/authz/principal';
-import type { Db } from '../../platform/db/db.module';
-import { READ_ONLY, systemActor, withTx } from '../../platform/db/tx';
-import { ReportsModule } from './reports.module';
-import { ReportsService } from './reports.service';
+import type { Principal } from '../../../platform/authz/principal';
+import type { Db } from '../../../platform/db/db.module';
+import { READ_ONLY, systemActor, withTx } from '../../../platform/db/tx';
+import { ReportsModule } from '../reports.module';
+import { ReportsService } from '../reports.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -391,12 +391,14 @@ export {
   appPool,
   scopeA,
   scopeB,
+  idpA,
   ownerB,
   U,
   as,
   roleGrants,
   freshEntity,
   seedDeal,
+  seedQuotation,
   run,
   failure,
   caller,

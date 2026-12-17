@@ -19,7 +19,7 @@ function sessionMessage(): { ok: false; error: string } {
   return { ok: false, error: 'Sign in again to continue.' };
 }
 
-function messageFor(code: string | null): SignActionResult {
+function messageFor(code: string | null): { ok: false; error: string; reload?: boolean } {
   if (code === 'signing_code_invalid')
     return { ok: false, error: 'The code is wrong. Check the email and try again.' };
   if (code === 'signing_code_expired')
@@ -60,8 +60,7 @@ export async function requestCodeAction(
     const result = await requestSigningCode(session, contractId);
     return { ok: true, ...result };
   } catch (error) {
-    const result = messageFor(apiErrorCode(error));
-    return { ok: false, error: result.ok ? 'Something went wrong. Try again.' : result.error };
+    return { ok: false, error: messageFor(apiErrorCode(error)).error };
   }
 }
 
