@@ -1,7 +1,11 @@
 import { expect, type Page } from '@playwright/test';
 
 import { idFromUrl } from '../../helpers/fixture-flow';
-import { chooseOption, selectByLabel } from '../../helpers/select';
+import {
+  chooseDefaultWarehouse,
+  chooseFirstAvailableOption,
+  selectByLabel,
+} from '../../helpers/select';
 
 export async function receiveCables(page: Page, quantity: number): Promise<void> {
   await page.goto('/procurement/orders?q=PO-QA-S26-T');
@@ -18,8 +22,8 @@ export async function receiveCables(page: Page, quantity: number): Promise<void>
 
   await page.goto(`/procurement/receipts/new?po=${encodeURIComponent(purchaseOrderId)}`);
   await page.waitForLoadState('networkidle');
-  await chooseOption(selectByLabel(page, 'Warehouse'), { label: /MAIN/ });
-  await chooseOption(selectByLabel(page, /Location \(line 1\)/), { label: /MAIN/ });
+  await chooseDefaultWarehouse(selectByLabel(page, 'Warehouse'));
+  await chooseFirstAvailableOption(selectByLabel(page, /Location \(line 1\)/));
   await page.getByLabel('Quantity received (line 1)').fill(String(quantity));
   await page.getByRole('button', { name: 'Save draft receipt', exact: true }).click();
   await expect(page).toHaveURL(/\/procurement\/receipts\/[0-9a-f-]{36}\?created=1$/);
@@ -44,12 +48,12 @@ export async function createAndReserveDelivery(
     .getByRole('link', { name: 'Create delivery order' })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: 'New delivery order' })).toBeVisible();
-  await chooseOption(selectByLabel(page, 'Warehouse'), { label: /MAIN/ });
+  await chooseDefaultWarehouse(selectByLabel(page, 'Warehouse'));
   await page.getByLabel('Quantity for line 1').fill('1');
   await page.getByRole('button', { name: 'Create delivery order', exact: true }).click();
   await expect(page).toHaveURL(/\/inventory\/deliveries\/[0-9a-f-]{36}\?created=1$/);
   const deliveryOrderId = idFromUrl(page);
-  await chooseOption(page.getByRole('combobox', { name: 'Location' }), { label: /MAIN/ });
+  await chooseFirstAvailableOption(page.getByRole('combobox', { name: 'Location' }));
   await page.getByRole('button', { name: 'Reserve', exact: true }).click();
   await expect(page.getByText('Reserved', { exact: true })).toBeVisible();
   return deliveryOrderId;

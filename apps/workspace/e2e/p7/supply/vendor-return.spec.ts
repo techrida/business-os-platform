@@ -4,7 +4,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { idFromUrl } from '../../helpers/fixture-flow';
 import { signInAs } from '../../helpers/memo-flow';
 import { fits } from '../../helpers/p5-project';
-import { chooseOption, selectByLabel } from '../../helpers/select';
+import {
+  chooseDefaultWarehouse,
+  chooseFirstAvailableOption,
+  chooseOption,
+  selectByLabel,
+} from '../../helpers/select';
 
 test.use({ actionTimeout: 30_000 });
 
@@ -29,8 +34,8 @@ async function openAndIssueOrder(page: Page, number: string) {
 async function receiveCable(page: Page, poId: string, quantity: string) {
   await page.goto(`/procurement/receipts/new?po=${encodeURIComponent(poId)}`);
   await page.waitForLoadState('networkidle');
-  await chooseOption(selectByLabel(page, 'Warehouse'), { label: /MAIN/ });
-  await chooseOption(selectByLabel(page, 'Location (line 1)'), { label: /MAIN/ });
+  await chooseDefaultWarehouse(selectByLabel(page, 'Warehouse'));
+  await chooseFirstAvailableOption(selectByLabel(page, 'Location (line 1)'));
   await page.getByLabel('Quantity received (line 1)').fill(quantity);
   await page.getByRole('button', { name: 'Save draft receipt', exact: true }).click();
   await expect(page).toHaveURL(/\/procurement\/receipts\/[0-9a-f-]{36}\?created=1$/);
@@ -72,7 +77,7 @@ test('goods received go back to the vendor and the return is settled', async ({
       await page.goto(`/procurement/receipts/${encodeURIComponent(receiptId)}`);
       await page.getByRole('link', { name: 'Return to vendor', exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Return to vendor' })).toBeVisible();
-      await chooseOption(selectByLabel(page, 'From'), { label: /MAIN/ });
+      await chooseFirstAvailableOption(selectByLabel(page, 'From'));
       await page.getByRole('spinbutton', { name: 'Quantity' }).fill('1');
       await page.getByLabel('Reason').fill('Wrong colour');
       await page.getByRole('button', { name: 'Save draft', exact: true }).click();
