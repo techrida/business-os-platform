@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { click, fill, mountForm } from '@/test/form-interactions';
@@ -57,4 +59,10 @@ it('Q4 enables signing only after consent, a signature and a six digit code', as
     ) ?? null,
   );
   expect(sign().disabled).toBe(true);
+});
+
+it('keeps checkbox controls out of the mobile full-width button rule so consent does not overflow', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../sign.module.css'), 'utf8');
+  expect(css).toContain(".page button:not([role='checkbox']):not([role='radio'])");
+  expect(css).not.toMatch(/\.page button\s*,/);
 });

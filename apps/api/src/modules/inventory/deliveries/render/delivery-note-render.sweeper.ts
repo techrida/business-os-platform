@@ -45,6 +45,7 @@ import {
   DELIVERY_NOTE_RENDER_QUEUE,
 } from './delivery-note-render.nudge';
 import { TenantRunner } from '../../../../platform/db/tenant-run';
+import { runWithTenantScope } from '../../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../../platform/db/tenant-sweep';
 import type { DocumentRenderHandler } from '../../../../platform/render/document-render.registry';
 
@@ -204,16 +205,18 @@ export class DeliveryNoteRenderSweeper {
   }
 
   async renderNow(scope: TxScope, deliveryOrderId: string): Promise<RenderOutcome[]> {
-    const actor = systemActor(DELIVERY_NOTE_RENDER_JOB_PREFIX);
-    const candidates = await this.tenants.runInTenant(
-      scope,
-      actor,
-      (tx) => this.store.candidatesOf(tx, scope, deliveryOrderId, this.clock()),
-      READ_ONLY,
-    );
-    const outcomes: RenderOutcome[] = [];
-    for (const c of candidates) outcomes.push((await this.attempt(c)).outcome);
-    return outcomes;
+    return runWithTenantScope(scope.tenantId, async () => {
+      const actor = systemActor(DELIVERY_NOTE_RENDER_JOB_PREFIX);
+      const candidates = await this.tenants.runInTenant(
+        scope,
+        actor,
+        (tx) => this.store.candidatesOf(tx, scope, deliveryOrderId, this.clock()),
+        READ_ONLY,
+      );
+      const outcomes: RenderOutcome[] = [];
+      for (const c of candidates) outcomes.push((await this.attempt(c)).outcome);
+      return outcomes;
+    });
   }
 
   async renderOne(c: RenderCandidate): Promise<RenderOutcome> {
@@ -568,7 +571,9 @@ export function deliveryNoteRenderHandler(
   return {
     kind: 'delivery_order',
     sweep: () => sweeper.sweep(tenants),
-    renderNow: (scope, id) => sweeper.renderNow(scope, id),
+    renderNow: async (scope, id) => {
+      await runWithTenantScope(scope.tenantId, () => sweeper.renderNow(scope, id));
+    },
   };
 }
 

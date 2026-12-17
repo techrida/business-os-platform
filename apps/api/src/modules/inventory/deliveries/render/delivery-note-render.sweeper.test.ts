@@ -5,8 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DbTransaction } from '../../../../platform/db/db.module';
 import type { TxScope } from '../../../../platform/db/tx';
 import type { TenantRunner } from '../../../../platform/db/tenant-run';
+import { resolveTenantScope, type TenantScopeDecision } from '../../../../platform/db/tenant-scope';
 import type { RenderSettings } from '../../../quotations/render/quotation-render.sweeper';
 import {
+  deliveryNoteRenderHandler,
   DeliveryNoteRenderSweeper,
   type RenderCandidate,
   type RenderSource,
@@ -165,7 +167,7 @@ function fixture(
     logos,
     audit,
   );
-  return { store, audit, documents, pdf, tenants, sweeper };
+  return { store, audit, documents, settings, pdf, tenants, sweeper };
 }
 
 describe('DeliveryNoteRenderSweeper', () => {
@@ -222,5 +224,21 @@ describe('DeliveryNoteRenderSweeper', () => {
       c.deliveryOrderId,
       NOW,
     );
+  });
+
+  it('sets tenant scope before reading settings during on-demand renderNow', async () => {
+    const c = candidate(scope1.tenantId, scope1.organizationId);
+    const f = fixture({ candidatesOf: [c] });
+    const seenScopes: TenantScopeDecision[] = [];
+    vi.spyOn(f.settings, 'get').mockImplementation(() => {
+      seenScopes.push(resolveTenantScope());
+      return Promise.resolve(null);
+    });
+    const handler = deliveryNoteRenderHandler(f.sweeper, f.tenants);
+    await handler.renderNow(scope1, c.deliveryOrderId);
+    expect(seenScopes.length).toBeGreaterThan(0);
+    for (const decision of seenScopes) {
+      expect(decision).toEqual({ kind: 'tenant', tenantId: scope1.tenantId });
+    }
   });
 });
