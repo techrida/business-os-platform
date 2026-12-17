@@ -17,6 +17,9 @@ export interface WhoSeesWhatRow {
 }
 
 function result(status: number, matches: boolean): Outcome {
+  if (status !== 200 && status !== 403 && status !== 404) {
+    throw new Error(`Unexpected privacy probe HTTP status ${status}`);
+  }
   return status === 200 && matches ? 'sees' : 'hidden';
 }
 
@@ -112,8 +115,14 @@ export const WHO_SEES_WHAT: readonly WhoSeesWhatRow[] = [
     },
     auditTypes: includesPeopleAuditType(['employee_bank_accounts']),
     async probe(world, viewer) {
-      const { status } = await world.get(viewer, `/v1/employees/${world.ids.S}/bank-accounts`);
-      return result(status, true);
+      const { status, body } = await world.get(
+        viewer,
+        `/v1/employees/${world.ids.S}/bank-accounts`,
+      );
+      const account = Array.isArray(body)
+        ? body.find((item: { id?: string }) => item.id === world.ids.BANK)
+        : undefined;
+      return result(status, account?.last4 === '7890' && !('accountNumber' in (account ?? {})));
     },
   },
   {
@@ -202,11 +211,11 @@ export const WHO_SEES_WHAT: readonly WhoSeesWhatRow[] = [
     },
     auditTypes: includesPeopleAuditType(['attendance_days', 'attendance_corrections']),
     async probe(world, viewer) {
-      const { status } = await world.get(
+      const { status, body } = await world.get(
         viewer,
         `/v1/attendance/days/${world.ids.S}?date=${world.ids.DAY}`,
       );
-      return result(status, true);
+      return result(status, body?.employeeId === world.ids.S && body?.workDate === world.ids.DAY);
     },
   },
   {
@@ -244,8 +253,11 @@ export const WHO_SEES_WHAT: readonly WhoSeesWhatRow[] = [
     },
     auditTypes: includesPeopleAuditType(['raw_attendance_logs', 'attendance_import_batches']),
     async probe(world, viewer) {
-      const { status } = await world.get(viewer, '/v1/attendance/imports');
-      return result(status, true);
+      const { status, body } = await world.get(viewer, '/v1/attendance/imports');
+      const batch = Array.isArray(body)
+        ? body.find((item: { id?: string }) => item.id === world.ids.IMPORT)
+        : undefined;
+      return result(status, batch?.fileName === 'H27 privacy import.csv');
     },
   },
   {
@@ -262,8 +274,11 @@ export const WHO_SEES_WHAT: readonly WhoSeesWhatRow[] = [
     },
     auditTypes: includesPeopleAuditType(['expense_claims', 'travel_advances']),
     async probe(world, viewer) {
-      const { status } = await world.get(viewer, `/v1/expenses/claims/${world.ids.EC}`);
-      return result(status, true);
+      const { status, body } = await world.get(viewer, `/v1/expenses/claims/${world.ids.EC}`);
+      return result(
+        status,
+        body?.id === world.ids.EC && body?.purpose === 'Privacy matrix expense',
+      );
     },
   },
   {
@@ -316,6 +331,7 @@ export const WHO_SEES_WHAT: readonly WhoSeesWhatRow[] = [
       accountant: 'hidden',
       management: 'hidden',
       founder: 'sees',
+      other_staff: 'sees',
     },
     auditTypes: [],
     async probe(world, viewer) {
@@ -361,8 +377,11 @@ export const WHO_SEES_WHAT: readonly WhoSeesWhatRow[] = [
     },
     auditTypes: includesPeopleAuditType(['payroll_input_registers', 'payroll_input_lines']),
     async probe(world, viewer) {
-      const { status } = await world.get(viewer, '/v1/payroll-inputs/registers');
-      return result(status, true);
+      const { status, body } = await world.get(viewer, '/v1/payroll-inputs/registers');
+      const register = Array.isArray(body)
+        ? body.find((item: { id?: string }) => item.id === world.ids.PAYROLL)
+        : undefined;
+      return result(status, register?.id === world.ids.PAYROLL);
     },
   },
 ];

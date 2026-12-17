@@ -17,5 +17,5 @@
   "e2e/p7/people/p7-h-23-payroll-register.spec.ts": 60,
   "e2e/p7/people/p7-h-25-review-run.spec.ts": 120,
   "e2e/p7/people/p7-h-26-review-release.spec.ts": 240,
-  "e2e/p7/people/p7-h-27-go-live.spec.ts": 30
+  "e2e/p7/people/p7-h-27-go-live.spec.ts": 20
 }

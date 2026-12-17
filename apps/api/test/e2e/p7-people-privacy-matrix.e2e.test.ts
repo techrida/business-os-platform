@@ -111,6 +111,13 @@ describe('H27 X2 audit visibility and redaction', () => {
           !rowTestedAuditTypes.has(type),
       );
     expect(visiblePeopleTypes).toEqual([]);
+
+    const founderResponse = await world.get('founder', '/v1/audit?order=desc&limit=500');
+    expect(founderResponse.status, JSON.stringify(founderResponse.body)).toBe(200);
+    const seededPeopleTypes = founderResponse.body.items
+      .map((item: { entityType?: string }) => item.entityType)
+      .filter((type: string) => PEOPLE_AUDIT_RECORD_TYPES.some((allowed) => allowed === type));
+    expect(new Set(seededPeopleTypes as string[])).toEqual(new Set(PEOPLE_PRIVACY_AUDIT_TYPES));
   });
 
   it('does not return before/after payloads for People rows hidden from each audit reader', async () => {
@@ -133,6 +140,9 @@ describe('H27 X2 audit visibility and redaction', () => {
           for (const item of response.body.items as Array<Record<string, unknown>>) {
             expect(item.before === undefined || item.before === null).toBe(true);
             expect(item.after === undefined || item.after === null).toBe(true);
+            const canonical = item.canonical as Record<string, unknown> | null | undefined;
+            expect(canonical?.before === undefined || canonical.before === null).toBe(true);
+            expect(canonical?.after === undefined || canonical.after === null).toBe(true);
           }
         }
       }

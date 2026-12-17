@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PeopleGoLiveDtoSchema } from './go-live.js';
 
 describe('People go-live contract (H27)', () => {
-  it('parses the DTO and refuses unknown item keys and states', () => {
+  it('parses the DTO and refuses unknown states and extra properties', () => {
     const value = {
       ready: false,
       items: [

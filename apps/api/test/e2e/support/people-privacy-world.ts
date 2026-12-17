@@ -20,7 +20,7 @@ import { and, eq } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
-import { kathmanduDateString } from '@bos/locale';
+import { bsMonthOfDay, kathmanduDateString } from '@bos/locale';
 import {
   PRIVACY_VIEWERS,
   PRIVACY_VIEWER_ROLES,
@@ -50,6 +50,9 @@ export interface PeoplePrivacyWorld {
     approvalRequestId: string;
     DAY: string;
     EC: string;
+    BANK: string;
+    IMPORT: string;
+    PAYROLL: string;
     PR: string;
   };
   db: Db;
@@ -275,6 +278,58 @@ export async function buildPeoplePrivacyWorld(
     createEmployee(t, tokens, seeded.userIds.other_staff, 'PP-3'),
   ]);
   const [selfEmployee, managerEmployee, otherEmployee] = created;
+  const bankIdToken = await t.issuer.mintIdToken({
+    sub: 'e2e-ppriv-hr',
+    authTime: Math.floor(Date.now() / 1000),
+    audience: '320000000000000002',
+  });
+  const bankAccount = await t
+    .http()
+    .post(`/v1/employees/${selfEmployee.id}/bank-accounts`)
+    .set('authorization', `Bearer ${tokens.hr}`)
+    .set('idempotency-key', randomUUID())
+    .set('x-bos-id-token', bankIdToken)
+    .send({
+      bankName: 'H27 privacy bank',
+      accountName: 'Privacy self',
+      accountNumber: '001234567890',
+      isPrimary: true,
+    });
+  if (bankAccount.status !== 201) {
+    throw new Error(
+      `POST /v1/employees/${selfEmployee.id}/bank-accounts as hr: ${bankAccount.status} ${SUMMARY(bankAccount.body)}`,
+    );
+  }
+  const device = await write(
+    t,
+    tokens,
+    'hr',
+    'POST',
+    '/v1/attendance/devices',
+    {
+      name: 'H27 privacy device',
+      serialNo: `H27-${randomUUID()}`,
+      transport: 'file_import',
+    },
+    201,
+  );
+  const importResponse = await t
+    .http()
+    .post(
+      `/v1/attendance/imports/preview?deviceId=${encodeURIComponent(device.id)}&format=csv_basic&filename=H27%20privacy%20import.csv`,
+    )
+    .set('authorization', `Bearer ${tokens.hr}`)
+    .set('content-type', 'application/octet-stream')
+    .send(
+      Buffer.from(
+        'device_user_id,punched_at,punch_type,verify_mode\nH27-PP-1,2026-01-01 09:00,IN,FP',
+      ),
+    );
+  if (importResponse.status !== 201) {
+    throw new Error(
+      `POST /v1/attendance/imports/preview as hr: ${importResponse.status} ${SUMMARY(importResponse.body)}`,
+    );
+  }
   const personal = await write(
     t,
     tokens,
@@ -355,6 +410,43 @@ export async function buildPeoplePrivacyWorld(
   const D2 = await createDocument('restricted-evidence.pdf', 'hr_only');
 
   const today = kathmanduDateString(new Date());
+  const { bsYear } = bsMonthOfDay(today);
+  const periods = await write(
+    t,
+    tokens,
+    'hr',
+    'POST',
+    '/v1/attendance/periods/ensure',
+    { bsYear },
+    200,
+  );
+  const currentPeriod = periods
+    .filter(
+      (period: { periodEnd?: string }) =>
+        period.periodEnd !== undefined && period.periodEnd < today,
+    )
+    .sort((left: { periodEnd: string }, right: { periodEnd: string }) =>
+      right.periodEnd.localeCompare(left.periodEnd),
+    )[0];
+  if (currentPeriod === undefined) throw new Error(`No ended attendance period in BS ${bsYear}`);
+  const lockedPeriod = await write(
+    t,
+    tokens,
+    'hr',
+    'POST',
+    `/v1/attendance/periods/${currentPeriod.id}/lock`,
+    { expectedVersion: currentPeriod.version },
+    200,
+  );
+  const payrollRegister = await write(
+    t,
+    tokens,
+    'hr',
+    'POST',
+    '/v1/payroll-inputs/registers',
+    { periodId: lockedPeriod.id },
+    201,
+  );
   const leaveTypeReply = await get(t, tokens, 'hr', '/v1/leave/types');
   if (leaveTypeReply.status !== 200 || !Array.isArray(leaveTypeReply.body)) {
     throw new Error(
@@ -881,6 +973,9 @@ export async function buildPeoplePrivacyWorld(
       approvalRequestId: submittedLeave.approvalRequestId,
       DAY: today,
       EC: claim.id,
+      BANK: bankAccount.body.id,
+      IMPORT: importResponse.body.id,
+      PAYROLL: payrollRegister.id,
       PR,
     },
     get: (viewer, path) => get(t, tokens, viewer, path),

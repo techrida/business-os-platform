@@ -11,7 +11,8 @@ test('HR sees the go-live checklist', async ({ browser, baseURL }) => {
     const { page } = hr;
     await page.goto('/settings/people/go-live');
     await expect(page.getByRole('heading', { level: 1, name: 'Go-live checklist' })).toBeVisible();
-    const rows = page.getByRole('listitem');
+    const checklist = page.getByRole('region', { name: 'Go-live checklist' });
+    const rows = checklist.getByRole('listitem');
     await expect(rows).toHaveCount(21);
     for (const row of await rows.all()) {
       await expect(row.getByText(/^(Empty|Not confirmed|Done)$/)).toBeVisible();
