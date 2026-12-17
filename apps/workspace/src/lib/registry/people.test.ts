@@ -33,6 +33,7 @@ const READY_SETTINGS = [
   'people.expense-setup',
   'people.attendance-setup',
   'people.positions',
+  'people.go-live',
 ];
 
 describe('People menu registry (P7, H01)', () => {
