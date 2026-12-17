@@ -1,5 +1,7 @@
 import { PEOPLE_AUDIT_RECORD_TYPES } from '@bos/contracts';
 
+// Supertest exposes route JSON as `any`; row probes inspect the live payloads by field name.
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
 import type { PrivacyViewer } from '../../../src/test/people-privacy-matrix';
 import type { PeoplePrivacyWorld } from './people-privacy-world';
 

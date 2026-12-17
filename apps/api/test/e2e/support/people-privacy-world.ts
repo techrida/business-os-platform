@@ -1,3 +1,5 @@
+// Supertest exposes route JSON as `any`; this e2e builds fixtures from the live route contracts.
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unnecessary-type-assertion, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
 import { randomUUID } from 'node:crypto';
 
 import {

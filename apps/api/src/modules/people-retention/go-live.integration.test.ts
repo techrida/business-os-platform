@@ -25,13 +25,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Db } from '../../platform/db/db.module';
-import {
-  READ_ONLY,
-  systemActor,
-  withTx,
-  type DbTransaction,
-  type TxScope,
-} from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { PeopleGoLiveService } from './go-live.service';
 import { RetentionService } from './retention.service';
