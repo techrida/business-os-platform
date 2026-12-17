@@ -46,14 +46,11 @@ test('finance edits VAT posting, previews an invoice and submits the rules', asy
     await chooseOption(selectByLabel(page, 'Kind of document'), 'invoice_issued');
     await expect(page).toHaveURL((url) => url.searchParams.get('event') === 'invoice_issued');
 
-    const vatLine = editor
-      .getByRole('row')
-      .filter({ has: page.locator('input[aria-label="Line"][value="2"]') })
-      .filter({
-        has: page
-          .locator('button[aria-label="Part"]')
-          .filter({ hasText: 'Output VAT of the document' }),
-      });
+    const vatLine = editor.getByRole('row').filter({
+      has: page
+        .locator('button[aria-label="Part"]')
+        .filter({ hasText: 'Output VAT of the document' }),
+    });
     await chooseOption(selectByLabel(vatLine, 'Account from'), 'role');
     await chooseOption(selectByLabel(vatLine, 'Role'), 'vat_settlement');
     await page.getByRole('button', { name: 'Save rules', exact: true }).click();

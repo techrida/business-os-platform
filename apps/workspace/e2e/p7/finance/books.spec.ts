@@ -2,23 +2,14 @@ import { expect, test } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
 import { fits } from '../../helpers/p5-project';
+import { ensureTrialBooks } from './books-helpers';
 
 test('Finance starts the trial and reads the tie-outs', async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   const finance = await signInAs(browser, baseURL ?? 'https://app.localhost', 'finance');
   try {
     const { page } = finance;
-    await page.goto('/accounting/books');
-    await expect(page.getByRole('heading', { level: 1, name: 'Books' })).toBeVisible();
-    const setup = page.getByText('Setup', { exact: true });
-    if (await setup.isVisible()) {
-      await page.getByRole('button', { name: 'Start trial', exact: true }).click();
-      await page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Start trial', exact: true })
-        .click();
-    }
-    await expect(page.getByText('Trial', { exact: true })).toBeVisible({ timeout: 120_000 });
+    await ensureTrialBooks(page);
     await expect(page.getByRole('heading', { name: /Last run: generation/ })).toBeVisible({
       timeout: 120_000,
     });
@@ -40,6 +31,7 @@ test('Finance ignores a posting exception with a reason', async ({ browser, base
   const finance = await signInAs(browser, baseURL ?? 'https://app.localhost', 'finance');
   try {
     const { page } = finance;
+    await ensureTrialBooks(page);
     await page.goto('/accounting/exceptions?status=open');
     await expect(page.getByRole('heading', { level: 1, name: 'Posting exceptions' })).toBeVisible();
     const table = page.getByRole('table', { name: 'Posting exceptions' });

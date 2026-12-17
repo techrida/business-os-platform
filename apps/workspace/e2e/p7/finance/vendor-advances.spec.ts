@@ -90,17 +90,28 @@ test('E1 finance requests, pays and applies a vendor advance', async ({ browser,
       await warehouse.getByRole('button', { name: 'Confirm receipt', exact: true }).click();
       const dialog = warehouse.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Confirm receipt', exact: true }).click();
-      await expect(dialog.getByRole('button', { name: 'Done', exact: true })).toBeVisible({
-        timeout: 30_000,
-      });
-      await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+      const done = dialog.getByRole('button', { name: 'Done', exact: true });
+      const confirmButton = warehouse.getByRole('button', { name: 'Confirm receipt', exact: true });
+      await expect
+        .poll(async () => (await done.isVisible()) || (await confirmButton.count()) === 0, {
+          timeout: 30_000,
+        })
+        .toBe(true);
+      if (await done.isVisible()) {
+        await done.click();
+      }
+      await expect(confirmButton).toHaveCount(0, { timeout: 30_000 });
+      await expect(warehouse.getByText('Confirmed', { exact: true }).first()).toBeVisible();
     });
 
     await test.step('an approved 20,000.00 bill exists on the seeded advance order', async () => {
       const enterer = await as('founder');
       await enterer.goto(`/payables/bills/new?po=${ORDER_ID}`);
       await enterer.waitForLoadState('networkidle');
-      await expect(enterer.getByRole('heading', { level: 1 })).toContainText(ORDER_NUMBER);
+      await expect(enterer.getByRole('heading', { level: 1, name: 'New bill' })).toBeVisible();
+      await expect(
+        enterer.getByRole('heading', { level: 2, name: new RegExp(ORDER_NUMBER) }),
+      ).toBeVisible();
       await enterer.locator('input[name="vendorInvoiceNo"]').fill(`F13-${run}`);
       await enterer.locator('input[type="file"]').setInputFiles({
         name: `f13-invoice-${run}.pdf`,
@@ -174,7 +185,7 @@ test('E1 finance requests, pays and applies a vendor advance', async ({ browser,
       await finance.goto(`/payables/payouts/${payoutId}`);
       await expect(finance.getByText('Advance', { exact: true }).first()).toBeVisible();
       await expect(finance.getByText('Still open', { exact: true })).toBeVisible();
-      await expect(finance.getByText('15,000.00')).toBeVisible();
+      await expect(finance.getByText('15,000.00').first()).toBeVisible();
       const bill = selectByLabel(finance, 'Bill');
       await chooseOption(bill, { label: billNumber });
       await finance.getByLabel('Amount', { exact: true }).fill('15000.00');

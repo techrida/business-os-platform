@@ -63,7 +63,10 @@ test('an accountant defines components and a band table and runs a test calculat
       await expect(dialog.getByRole('status')).toBeVisible();
       await dialog.getByRole('button', { name: 'Done', exact: true }).click();
       await expect(dialog).toBeHidden();
-      const panel = page.getByRole('region', { name: `tax_${r}` });
+      const panel = page
+        .getByRole('region', { name: `tax_${r}` })
+        .filter({ has: page.getByRole('table', { name: `Band tables for tax_${r}` }) })
+        .first();
       await expect(panel).toBeVisible();
       await expect(panel.getByText('Everyone', { exact: true })).toBeVisible();
       await expect(panel.getByText('Open', { exact: true })).toBeVisible();

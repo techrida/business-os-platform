@@ -40,7 +40,12 @@ async function addStructure(page: Page, name: string, componentLabel: string): P
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Name', { exact: true }).fill(name);
   await dialog.getByRole('checkbox', { name: componentLabel }).click();
-  await dialog.getByLabel('Default amount', { exact: true }).fill('20000.00');
+  const checkboxName = await dialog
+    .getByRole('checkbox', { name: componentLabel })
+    .getAttribute('name');
+  const componentIndex = /component:(\d+):componentId/.exec(checkboxName ?? '')?.[1];
+  expect(componentIndex, 'selected component has a matching amount field').toBeDefined();
+  await dialog.locator(`input[name="component:${componentIndex}:defaultAmount"]`).fill('20000.00');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   await expect(
@@ -96,7 +101,7 @@ async function ensureSalaries(browser: Parameters<typeof signInAs>[0], app: stri
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await fillDateField(page, 'From', '2026-01-01');
-      await chooseOption(selectByLabel(dialog, 'Salary structure'), structureName);
+      await chooseOption(selectByLabel(dialog, 'Salary structure'), { label: structureName });
       await dialog.getByLabel(componentLabel, { exact: true }).fill('20000.00');
       await dialog.getByLabel('Reason', { exact: true }).fill('E2E payroll run setup');
       await dialog.getByRole('button', { name: 'Send for approval', exact: true }).click();
