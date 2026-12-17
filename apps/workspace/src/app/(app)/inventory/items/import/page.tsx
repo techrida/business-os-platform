@@ -125,7 +125,7 @@ export default async function ItemsImportPage({
       const rows = await listWarehouses(session, { status: ['active'] });
       warehouses = rows.map((warehouse) => ({
         id: warehouse.id,
-        label: `${warehouse.code} ${warehouse.name}`,
+        label: `${warehouse.code} ${warehouse.name}${warehouse.isDefault ? ' (default)' : ''}`,
       }));
     } catch {
       warehouseError = 'Active warehouses could not be loaded. Try again.';

@@ -126,14 +126,10 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
     let deliveryOrderUrl = '';
     await test.step('PMO plans and reserves 2 units on the confirmed order', async () => {
       const page = pmo.page;
-      await page.goto('/sales-orders?q=SO-QA-S29-T');
-      const orderLink = page.getByRole('link', { name: 'SO-QA-S29-T', exact: true }).first();
-      await expect(orderLink).toBeVisible();
-      await orderLink.click();
-      await page
-        .getByRole('region', { name: 'Deliveries' })
-        .getByRole('link', { name: 'Create delivery order' })
-        .click();
+      await page.goto('/inventory/deliveries/new');
+      await page.getByLabel('Sales order', { exact: true }).fill('SO-QA-S29-T');
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
+      await expect(page).toHaveURL(/\/inventory\/deliveries\/new\?salesOrderNumber=SO-QA-S29-T$/);
       await expect(
         page.getByRole('heading', { level: 1, name: 'New delivery order' }),
       ).toBeVisible();
@@ -144,7 +140,7 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
       await page.getByRole('button', { name: 'Create delivery order', exact: true }).click();
       await expect(page).toHaveURL(/\/inventory\/deliveries\/[0-9a-f-]{36}\?created=1$/);
       deliveryOrderUrl = page.url().split('?')[0]!;
-      await chooseOption(page.getByRole('combobox', { name: 'Location' }), {
+      await chooseOption(selectByLabel(page, 'Location'), {
         label: new RegExp(escapeRegExp(locationCode)),
       });
       await page.getByRole('button', { name: 'Reserve', exact: true }).click();
@@ -174,8 +170,6 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
       await page.getByRole('spinbutton', { name: 'Quantity' }).fill('1');
       await page.getByLabel('Reason').fill('Damaged box');
       await page.getByRole('button', { name: 'Authorise', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Authorise this return?' });
-      await dialog.getByRole('button', { name: 'Authorise', exact: true }).click();
       await expect(page).toHaveURL(/\/inventory\/returns\/[0-9a-f-]{36}$/);
       returnUrl = page.url();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Return RMA/);
@@ -192,6 +186,7 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
       const row = page
         .getByRole('table', { name: 'Stock on hand' })
         .getByRole('row')
+        .filter({ hasText: warehouseCode })
         .filter({ hasText: 'Quarantine' })
         .filter({ hasText: itemCode });
       await expect(row).toBeVisible();
@@ -204,7 +199,7 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
       await page.getByRole('button', { name: 'Decide', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: /^Decide:/ });
       await dialog.getByRole('radio', { name: 'Restock' }).click();
-      await chooseOption(dialog.getByRole('combobox', { name: 'Restock into' }), {
+      await chooseOption(selectByLabel(dialog, 'Restock into'), {
         label: new RegExp(escapeRegExp(locationCode)),
       });
       await dialog.getByRole('button', { name: 'Save decision', exact: true }).click();

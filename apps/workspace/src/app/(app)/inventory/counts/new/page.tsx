@@ -5,7 +5,7 @@ import type { Metadata } from 'next';
 
 import { Alert } from '@/components/ui/alert';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
-import { getSetting } from '@/lib/api-admin';
+import { getInventoryCountBlindDefault } from '@/lib/api-admin';
 import { listCatalogCategories } from '@/lib/api-catalogue';
 import { requireStaffSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
@@ -34,7 +34,7 @@ export default async function NewCountPage() {
   const loadFormData = () =>
     Promise.all([
       listCatalogCategories(session, ['active']),
-      getSetting(session, 'inventory.count.blind_default'),
+      getInventoryCountBlindDefault(session),
     ]);
   let formData: Awaited<ReturnType<typeof loadFormData>>;
   try {

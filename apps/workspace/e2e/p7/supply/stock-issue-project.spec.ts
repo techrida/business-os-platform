@@ -1,13 +1,38 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
+import { p7Api } from '../../helpers/p7-fixtures';
 import { selectByLabel } from '../../helpers/select';
 
 const shortSha = (process.env.GITHUB_SHA ?? 'local').slice(0, 7);
 
-test('the warehouse person opens issues and the new issue form', async ({ browser, baseURL }) => {
+async function ensureOpenProject(request: APIRequestContext): Promise<void> {
+  const api = await p7Api(request, 'founder');
+  const existing = await api.get<{ items: unknown[]; total: number }>(
+    '/api/projects?status=planned&status=active&status=on_hold&status=awaiting_customer&status=uat',
+  );
+  if (existing.total > 0) return;
+  const me = await api.get<{ userId: string }>('/dev/api/whoami');
+  const created = await api.post<{ id: string; version: number }>('/api/projects', {
+    name: `E2E stock issue project ${Date.now()}`,
+    type: 'service',
+    customerPartyId: null,
+    projectManagerUserId: me.userId,
+    description: 'Open project for stock issue form browser check',
+  });
+  await api.post(`/api/projects/${encodeURIComponent(created.id)}/plan`, {
+    expectedVersion: created.version,
+  });
+}
+
+test('the warehouse person opens issues and the new issue form', async ({
+  browser,
+  baseURL,
+  request,
+}) => {
   test.setTimeout(120_000);
+  await ensureOpenProject(request);
   const founder = await signInAs(browser, baseURL ?? 'https://app.localhost', 'founder');
   const { page } = founder;
   try {

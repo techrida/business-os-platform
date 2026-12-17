@@ -86,7 +86,7 @@ export function DeliveryOrderForm({
                   { value: '', label: 'Choose a warehouse' },
                   ...warehouses.map((warehouse) => ({
                     value: warehouse.id,
-                    label: `${warehouse.code} ${warehouse.name}`,
+                    label: `${warehouse.code} ${warehouse.name}${warehouse.isDefault ? ' (default)' : ''}`,
                   })),
                 ]}
               />

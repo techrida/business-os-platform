@@ -33,9 +33,7 @@ async function openAndIssueOrder(page: Page, number: string) {
 async function chooseMainWarehouseAndLocations(page: Page, lineNos: readonly number[]) {
   await chooseDefaultWarehouse(selectByLabel(page, 'Warehouse'));
   for (const lineNo of lineNos) {
-    await chooseFirstAvailableOption(
-      selectByLabel(page, new RegExp(`Location \\(line ${lineNo}\\)`)),
-    );
+    await chooseFirstAvailableOption(selectByLabel(page, `Location (line ${lineNo})`));
   }
 }
 

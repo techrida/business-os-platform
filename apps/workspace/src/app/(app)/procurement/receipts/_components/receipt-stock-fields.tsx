@@ -55,6 +55,7 @@ export function ReceiptStockFields(props: {
           <>
             <LocationPicker
               name={`locationPick:${poLineId}`}
+              label={`Location (line ${lineNo})`}
               warehouseId={warehouseId}
               value={locationId === '' ? null : locationId}
               onChange={(id) => onLocationChange(id ?? '')}
@@ -90,6 +91,11 @@ export function ReceiptStockFields(props: {
             <>
               <SerialEntry
                 name={`serialEntry:${poLineId}`}
+                label={
+                  <>
+                    Serial numbers<span className="sr-only"> (line {lineNo})</span>
+                  </>
+                }
                 count={units ?? 0}
                 value={serials}
                 onChange={onSerialsChange}
