@@ -135,8 +135,10 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
       await chooseOption(selectByLabel(page, `${className} ${purpose}`), { label: account });
     }
     await page.getByRole('button', { name: 'Save links', exact: true }).click();
-    const linkStatus = page.getByRole('status');
-    await expect(linkStatus).toContainText(/Links saved|Sent for approval/);
+    const linkStatus = page
+      .getByRole('status')
+      .filter({ hasText: /Links saved|Sent for approval/ });
+    await expect(linkStatus).toBeVisible();
     if (await linkStatus.innerText().then((text) => text.includes('Sent for approval'))) {
       const changeLink = page.getByRole('link').filter({ hasText: className }).first();
       await expect(changeLink).toBeVisible();
