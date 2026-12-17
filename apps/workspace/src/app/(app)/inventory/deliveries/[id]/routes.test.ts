@@ -3,6 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@/lib/session';
 import type { SignedFileOptions } from '@/lib/signed-file-route';
 
+import {
+  staffSession,
+  TEST_DOCUMENT_ID,
+  TEST_ID as ID,
+  TEST_VERSION_ID,
+} from '../../_test/helpers';
+
 type CreatedDocument = {
   documentId: string;
   versionId: string;
@@ -66,21 +73,10 @@ import { POST as retryNote } from './note/retry/route';
 import { GET as getSignedNote, POST as uploadSignedNote } from './signed-note/route';
 import { DELETE as removeSignedNote } from './signed-note/[documentId]/route';
 
-const ID = '11111111-1111-4111-8111-111111111111';
-const session: Session = {
-  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-  sub: 's29-test-user',
-  orgId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-  orgKind: 'staff',
-  roles: [],
-  accessToken: 'session-token',
-  accessExp: 0,
-  createdAt: 0,
-  lastSeenAt: 0,
-};
+const session = staffSession({ sub: 's29-test-user' });
 const created = {
-  documentId: '22222222-2222-4222-8222-222222222222',
-  versionId: '33333333-3333-4333-8333-333333333333',
+  documentId: TEST_DOCUMENT_ID,
+  versionId: TEST_VERSION_ID,
   uploadPath: '/v1/files/content/test',
 };
 const version = {

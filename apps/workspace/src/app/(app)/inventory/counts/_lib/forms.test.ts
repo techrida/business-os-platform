@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { form } from '../../_test/helpers';
 import { parseCountLinesForm } from './forms';
 
 const LINE = '11111111-1111-4111-8111-111111111111';
-
-function form(entries: [string, string][]): FormData {
-  const data = new FormData();
-  for (const [name, value] of entries) data.append(name, value);
-  return data;
-}
 
 describe('stock count form parsing', () => {
   it('uses the serial list length when a serial quantity is blank', () => {

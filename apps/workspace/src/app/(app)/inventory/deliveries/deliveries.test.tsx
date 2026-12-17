@@ -58,7 +58,6 @@ vi.mock('@/components/ui/hub-layout', () => ({
   ),
   HubDescription: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
 }));
-vi.mock('../procurement/orders/_lib/state', () => ({}));
 vi.mock('./actions', () => ({
   createDeliveryOrderAction: vi.fn(),
   reserveDeliveryOrderAction: vi.fn(),
@@ -217,5 +216,97 @@ describe('W4 delivery order pages', () => {
     output = html(await DetailPage({ params: Promise.resolve({ id: ID }) }));
     expect(output).toContain('Release');
     expect(output).not.toContain('Reserve stock');
+  });
+});
+
+describe('W10 delivery dispatch detail page', () => {
+  const renderDetail = () => DetailPage({ params: Promise.resolve({ id: ID }) });
+
+  it('shows the hold, released state, dispatch, acknowledgement and note actions', async () => {
+    state.can.mockImplementation((permission: string) =>
+      [
+        'inventory.stock.read',
+        'inventory.delivery.dispatch',
+        'inventory.delivery.acknowledge',
+      ].includes(permission),
+    );
+    api.getDeliveryOrder.mockResolvedValue({
+      ...delivery('reserved'),
+      number: 'DO-2083-0001',
+      version: 3,
+      can: {
+        edit: false,
+        reserve: false,
+        release: false,
+        cancel: false,
+        dispatch: true,
+        acknowledge: false,
+        openReturn: false,
+      },
+    });
+    const held = html(await renderDetail());
+    expect(held).toContain('Delivery hold');
+    expect(held).toContain('This order is on hold');
+    expect(held).toContain('Open the sales order');
+    expect(held).toContain('Dispatch');
+
+    api.getDeliveryHold.mockResolvedValue({
+      held: false,
+      kind: 'manual',
+      reason: 'Released for test',
+      releasedBy: ID,
+      releasedAt: '2026-12-14T09:00:00.000Z',
+    });
+    expect(html(await renderDetail())).toContain('No hold · Released by Rich Moneyworth');
+    api.getSalesOrder.mockRejectedValueOnce(new Error('sales order unavailable'));
+    expect(html(await renderDetail())).toContain('No hold · Released');
+
+    api.getDeliveryOrder.mockResolvedValue({
+      ...delivery('dispatched'),
+      number: 'DO-2083-0001',
+      version: 3,
+      can: {
+        edit: false,
+        reserve: false,
+        release: false,
+        cancel: false,
+        dispatch: false,
+        acknowledge: true,
+        openReturn: false,
+      },
+    });
+    const pending = html(await renderDetail());
+    expect(pending).toContain('No hold · Advance paid');
+    expect(pending).toContain('The delivery note is being prepared.');
+    expect(pending).toContain('Try again');
+    expect(pending).toContain('Record delivery');
+    expect(pending).not.toContain('>Dispatch</button>');
+
+    api.getDeliveryOrder.mockResolvedValue({
+      ...delivery('dispatched'),
+      number: 'DO-2083-0001',
+      version: 3,
+      note: { status: 'ready' },
+    });
+    const ready = html(await renderDetail());
+    expect(ready).toContain('Download delivery note');
+    expect(ready).toContain(`/inventory/deliveries/${ID}/note`);
+
+    api.getDeliveryOrder.mockResolvedValue({
+      ...delivery('cancelled'),
+      number: 'DO-2083-0001',
+      cancelledAt: '2026-12-14T09:00:00.000Z',
+      cancelReason: 'Test',
+      version: 3,
+    });
+    expect(html(await renderDetail())).not.toContain('Delivery hold');
+
+    api.getDeliveryOrder.mockResolvedValue({
+      ...delivery('reserved'),
+      number: 'DO-2083-0001',
+      version: 3,
+      can: { ...delivery('reserved').can, dispatch: false },
+    });
+    expect(html(await renderDetail())).not.toContain('>Dispatch</button>');
   });
 });
