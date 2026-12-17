@@ -29,11 +29,13 @@ test('Finance opens the trial balance and its totals stay visible on a phone', a
     await expect(cells.nth(1)).toHaveText(debitTotal);
 
     await page.goto(`/invoices/${invoiceId}`);
-    const invoiceNumber = await page.getByRole('heading', { level: 1 }).innerText();
+    const invoiceHeading = page.getByRole('heading', { level: 1 });
+    await expect(invoiceHeading).toContainText(/INV-/i);
+    const invoiceNumber = (await invoiceHeading.innerText()).trim();
     await page.goto('/accounting/trial-balance');
     await page.getByRole('link', { name: /Trade receivables/ }).click();
     const ledger = page.getByRole('table');
-    const invoiceLine = ledger.getByRole('row').filter({ hasText: invoiceNumber });
+    const invoiceLine = ledger.getByRole('row').filter({ hasText: invoiceNumber }).first();
     await expect(invoiceLine).toBeVisible();
     await invoiceLine.getByRole('link').click();
     await expect(page.getByRole('heading', { level: 1, name: /Journal/ })).toBeVisible();

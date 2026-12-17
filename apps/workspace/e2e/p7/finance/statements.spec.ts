@@ -97,11 +97,14 @@ test('management reads both statements with a comparison and drills to an accoun
     expect(currentPeriodId).toMatch(/^[0-9a-f-]{36}$/i);
     const comparePeriodId = await previousPeriodId(page, currentPeriodId);
     await chooseOption(selectByLabel(page, 'Compare with'), comparePeriodId);
+    await expect(page).toHaveURL(
+      (url) => new URL(url).searchParams.get('compare') === comparePeriodId,
+    );
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
     await expect(page).toHaveURL((url) => {
       const params = new URL(url).searchParams;
       return params.get('period') === currentPeriodId && params.get('compare') === comparePeriodId;
     });
-    await page.getByRole('button', { name: 'Show', exact: true }).click();
 
     const profitTable = page.getByRole('table', { name: 'Profit and loss' });
     await expect(profitTable.getByRole('columnheader', { name: 'Comparison' })).toBeVisible();

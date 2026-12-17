@@ -101,6 +101,7 @@ export default async function VatReturnDetailPage({
     latest === undefined
       ? []
       : [
+          { key: 'status', label: 'Status', value: RETURN_STATUS[latest.status].text },
           { key: 'revision', label: 'Revision', value: latest.revision },
           { key: 'filedOn', label: 'Filed on', value: latest.filedOn ?? '-' },
           {

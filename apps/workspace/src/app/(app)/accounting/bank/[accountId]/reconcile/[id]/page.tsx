@@ -9,8 +9,6 @@ import { RecordApprovalPanel } from '@/components/ui/record-approval-panel';
 import { Alert } from '@/components/ui/alert';
 import { HubLayout } from '@/components/ui/hub-layout';
 import { Panel } from '@/components/ui/panel';
-import { TransactionFormDialog } from '@/components/p3/transaction-form-dialog';
-import { Field, Textarea } from '@/components/ui/field';
 import { LinkButton } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
 import { getBankReconciliation } from '@/lib/api-bank-reconciliations';
@@ -18,12 +16,11 @@ import { requireStaffSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
 import { loadRecordApproval } from '@/lib/record-approval.server';
 
-import { reopenReconciliationAction } from '../../../reconciliations/actions';
-import { initialReconciliationFormState } from '../../../reconciliations/_lib/state';
 import { reconciliationFailure } from '../../../reconciliations/_lib/failure';
 import { MatchBoard } from './match-board';
 import { ReconciliationSubmit } from './reconciliation-submit';
 import { ReconciliationTotals } from './reconciliation-totals';
+import { ReopenReconciliationDialog } from './reopen-reconciliation-dialog';
 
 export const metadata: Metadata = { title: 'Reconciliation · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -103,27 +100,13 @@ export default async function ReconciliationPage({
         </>
       ) : null}
       {canReopen && status.data === 'approved' ? (
-        <TransactionFormDialog
+        <ReopenReconciliationDialog
           key={rec.version}
-          trigger="Reopen"
-          title="Reopen this reconciliation"
-          description="Give a reason to return the latest approved reconciliation to in progress."
-          submit="Reopen"
-          successMessage="Reconciliation reopened"
-          initial={initialReconciliationFormState(randomUUID())}
-          action={reopenReconciliationAction}
+          reconciliationId={rec.id}
+          expectedVersion={rec.version}
+          idempotencyKey={randomUUID()}
           reloadHref={path}
-        >
-          {(state) => (
-            <>
-              <input type="hidden" name="id" value={rec.id} />
-              <input type="hidden" name="expectedVersion" value={rec.version} />
-              <Field label="Reason" error={state.errors?.reason}>
-                {(control) => <Textarea required maxLength={500} name="reason" {...control} />}
-              </Field>
-            </>
-          )}
-        </TransactionFormDialog>
+        />
       ) : null}
     </>
   );

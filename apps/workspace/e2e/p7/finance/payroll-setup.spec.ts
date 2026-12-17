@@ -90,7 +90,7 @@ test('an accountant defines components and a band table and runs a test calculat
       await chooseOption(selectByLabel(dialog, 'Worked out by'), options.calc);
       await fillDateField(page, 'Starts on', today);
       if (options.formula !== undefined) {
-        await dialog.getByLabel('Formula', { exact: true }).fill(options.formula);
+        await dialog.getByRole('textbox', { name: 'Formula', exact: true }).fill(options.formula);
       }
       if (options.params !== undefined) {
         await dialog.getByLabel('Parameters', { exact: true }).fill(options.params);
@@ -172,7 +172,7 @@ test('an accountant defines components and a band table and runs a test calculat
       await expect(dialog).toBeVisible();
       await fillDateField(page, 'Starts on', tomorrow);
       await dialog
-        .getByLabel('Formula', { exact: true })
+        .getByRole('textbox', { name: 'Formula', exact: true })
         .fill(`round(BASIC_${R} * pct / 100, 2) + nope`);
       await dialog.getByRole('button', { name: 'Save version', exact: true }).click();
       await expect(dialog.getByText(/Unknown name nope/)).toBeVisible();

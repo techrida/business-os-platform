@@ -95,14 +95,19 @@ test('Finance ignores a posting exception with a reason', async ({ browser, base
       }).toPass({ timeout: 60_000 });
     }
 
-    const row = table.getByRole('row').filter({ has: ignoreButtons }).first();
+    const row = table
+      .getByRole('row')
+      .filter({ has: page.getByRole('button', { name: 'Ignore', exact: true }) })
+      .first();
     await expect(row).toBeVisible();
     const document = (await row.locator('td').nth(1).innerText()).trim();
+    const matchingRows = table.getByRole('row').filter({ hasText: document });
+    const beforeCount = await matchingRows.count();
     await row.getByRole('button', { name: 'Ignore', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Reason', { exact: true }).fill('Reviewed during the books rebuild.');
     await dialog.getByRole('button', { name: 'Ignore', exact: true }).click();
-    await expect(table.getByRole('row').filter({ hasText: document })).toHaveCount(0);
+    await expect(matchingRows).toHaveCount(beforeCount - 1);
     await page.getByRole('link', { name: 'Ignored', exact: true }).click();
     await expect(
       page

@@ -2,7 +2,7 @@
 // employee of a published payslip whose rendered PDF is clean in the temp FILES_ROOT of the e2e run, so tenant A's
 // control call reaches the file and tenant B's Founder gets 404. Every build gets its own run, payslip, document
 // and file; the Founder's employee row is reused when one exists (one live employee per user and entity).
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -24,7 +24,6 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         throw new Error('cross-tenant payslip builder: filesRoot is not set');
       return inBuilderTx(ctx, scope, async (client) => {
         const suffix = randomUUID().slice(0, 8);
-        const dayOffset = randomInt(0, 20_000);
         const existing = await client.query<{ id: string }>(
           `SELECT id FROM app.employees
             WHERE tenant_id = $1 AND organization_id = $2 AND user_id = $3 AND status <> 'exited'
@@ -77,19 +76,24 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
             fiscalYear.start_date,
           ],
         );
+        const attendanceSeed = await client.query<{ start_date: string; bs_year: number }>(
+          `SELECT GREATEST(COALESCE(MAX(period_end) + 1, DATE '2200-01-01'), DATE '2200-01-01')::text AS start_date,
+                  GREATEST(COALESCE(MAX(bs_year), 2999), 2999) + 1 AS bs_year
+           FROM app.attendance_periods WHERE tenant_id = $1 AND organization_id = $2`,
+          [scope.tenantId, scope.organizationId],
+        );
+        const attendancePeriod = attendanceSeed.rows[0]!;
         const ap = await client.query<{ id: string }>(
           `INSERT INTO app.attendance_periods
              (tenant_id, organization_id, period_start, period_end, bs_year, bs_month, status, locked_at, locked_by)
-           SELECT $1, $2, d, d + 30, $3, $4, 'locked', now(), $5
-             FROM (SELECT DATE '2200-01-01' + $6::int AS d) AS pick
+           VALUES ($1, $2, $3::date, $3::date + 30, $4, 1, 'locked', now(), $5)
            RETURNING id`,
           [
             scope.tenantId,
             scope.organizationId,
-            randomInt(3000, 9000),
-            randomInt(1, 13),
+            attendancePeriod.start_date,
+            attendancePeriod.bs_year,
             ctx.userA,
-            dayOffset,
           ],
         );
         const reg = await client.query<{ id: string }>(

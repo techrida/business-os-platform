@@ -1,6 +1,6 @@
 // Record builders of the cross-tenant suite for the payroll-input register routes (P7 H23): one manual input, one
 // draft register and one exception of tenant A. Each build uses its own period, employee and number.
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { inBuilderTx, type CrossTenantBuilder, type CrossTenantContext } from './builder';
 
@@ -16,20 +16,24 @@ async function buildPeriodAndEmployee(
        VALUES ($1, $2, $3, 'Cross tenant payroll fixture', 'active', $4) RETURNING id`,
       [scope.tenantId, scope.organizationId, `XT-${randomUUID()}`, ctx.userA],
     );
-    const dayOffset = randomInt(0, 20_000);
+    const attendanceSeed = await client.query<{ start_date: string; bs_year: number }>(
+      `SELECT GREATEST(COALESCE(MAX(period_end) + 1, DATE '2200-01-01'), DATE '2200-01-01')::text AS start_date,
+              GREATEST(COALESCE(MAX(bs_year), 2999), 2999) + 1 AS bs_year
+       FROM app.attendance_periods WHERE tenant_id = $1 AND organization_id = $2`,
+      [scope.tenantId, scope.organizationId],
+    );
+    const attendancePeriod = attendanceSeed.rows[0]!;
     const period = await client.query<{ id: string }>(
       `INSERT INTO app.attendance_periods
          (tenant_id, organization_id, period_start, period_end, bs_year, bs_month, status, lock_count, locked_by, locked_at)
-       SELECT $1, $2, d, d + 10, $3, $4, 'locked', 1, $5, now()
-         FROM (SELECT DATE '2200-01-01' + $6::int AS d) AS pick
+       VALUES ($1, $2, $3::date, $3::date + 10, $4, 1, 'locked', 1, $5, now())
        RETURNING id`,
       [
         scope.tenantId,
         scope.organizationId,
-        randomInt(3000, 30000),
-        randomInt(1, 13),
+        attendancePeriod.start_date,
+        attendancePeriod.bs_year,
         ctx.userA,
-        dayOffset,
       ],
     );
     return {
