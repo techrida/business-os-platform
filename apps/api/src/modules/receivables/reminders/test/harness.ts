@@ -1,7 +1,7 @@
 import { customerContacts, invoiceHolds, invoiceReminders, outbox } from '@bos/db';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
-import { systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
 import type { Harness } from '../../../leads/test/harness';
 import { LedgerService } from '../../../ledger/ledger.service';
 
@@ -107,30 +107,43 @@ export function createRemindersHelpers(getHarness: () => Harness, getFinance: ()
 
   const remindersOf = (invoiceId: string) => {
     const h = getHarness();
-    return withTx(h.db, h.scopeA, system, (tx) =>
-      tx
-        .select()
-        .from(invoiceReminders)
-        .where(
-          and(eq(invoiceReminders.tenantId, h.tenantId), eq(invoiceReminders.invoiceId, invoiceId)),
-        )
-        .orderBy(asc(invoiceReminders.dueOn), asc(invoiceReminders.stepKey)),
+    return withTx(
+      h.db,
+      h.scopeA,
+      system,
+      (tx) =>
+        tx
+          .select()
+          .from(invoiceReminders)
+          .where(
+            and(
+              eq(invoiceReminders.tenantId, h.tenantId),
+              eq(invoiceReminders.invoiceId, invoiceId),
+            ),
+          )
+          .orderBy(asc(invoiceReminders.dueOn), asc(invoiceReminders.stepKey)),
+      READ_ONLY,
     );
   };
 
   const mailsTo = (email: string) => {
     const h = getHarness();
-    return withTx(h.db, h.scopeA, system, (tx) =>
-      tx
-        .select()
-        .from(outbox)
-        .where(
-          and(
-            eq(outbox.tenantId, h.tenantId),
-            eq(outbox.template, 'invoice.reminder'),
-            eq(outbox.toEmail, email),
+    return withTx(
+      h.db,
+      h.scopeA,
+      system,
+      (tx) =>
+        tx
+          .select()
+          .from(outbox)
+          .where(
+            and(
+              eq(outbox.tenantId, h.tenantId),
+              eq(outbox.template, 'invoice.reminder'),
+              eq(outbox.toEmail, email),
+            ),
           ),
-        ),
+      READ_ONLY,
     );
   };
 
