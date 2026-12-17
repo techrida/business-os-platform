@@ -94,7 +94,17 @@ export function CountSheet({
                     <p aria-live="polite">{line.serialNos.length} counted</p>
                   </>
                 ) : (
-                  <Field label="Counted">
+                  <Field
+                    label={
+                      <>
+                        Counted
+                        <span className="sr-only">
+                          {' '}
+                          {line.itemCode} at {line.locationCode}
+                        </span>
+                      </>
+                    }
+                  >
                     {(control) => (
                       <QuantityInput
                         {...control}
@@ -106,7 +116,6 @@ export function CountSheet({
                         uom={line.unitCode}
                         step="0.0001"
                         min="0"
-                        aria-label={`Counted ${line.itemCode} at ${line.locationCode}`}
                       />
                     )}
                   </Field>

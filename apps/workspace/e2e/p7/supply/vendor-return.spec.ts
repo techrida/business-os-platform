@@ -40,7 +40,9 @@ async function receiveCable(page: Page, poId: string, quantity: string) {
   await page.getByRole('button', { name: 'Save draft receipt', exact: true }).click();
   await expect(page).toHaveURL(/\/procurement\/receipts\/[0-9a-f-]{36}\?created=1$/);
   const receiptId = idFromUrl(page);
-  const receiptNumber = (await page.getByRole('heading', { level: 1 }).innerText()).trim();
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText(/^GRN-/);
+  const receiptNumber = (await heading.innerText()).trim();
   await page.getByRole('button', { name: 'Confirm receipt', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Confirm receipt', exact: true }).click();

@@ -138,13 +138,13 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
       });
       await page.getByLabel('Quantity for line 1').fill('2');
       await page.getByRole('button', { name: 'Create delivery order', exact: true }).click();
-      await expect(page).toHaveURL(/\/inventory\/deliveries\/[0-9a-f-]{36}\?created=1$/);
+      await expect(page).toHaveURL(/\/inventory\/deliveries\/[0-9a-f-]{36}$/);
       deliveryOrderUrl = page.url().split('?')[0]!;
       await chooseOption(selectByLabel(page, 'Location'), {
         label: new RegExp(escapeRegExp(locationCode)),
       });
       await page.getByRole('button', { name: 'Reserve', exact: true }).click();
-      await expect(page.getByText('Reserved', { exact: true })).toBeVisible();
+      await expect(page.getByText('Reserved', { exact: true }).first()).toBeVisible();
     });
 
     const warehouse = await signInAs(browser, app, 'warehouse');
@@ -154,7 +154,7 @@ test("a dispatched order's goods come back into quarantine and are restocked", a
       await page.goto(deliveryOrderUrl);
       await page.getByRole('button', { name: 'Dispatch', exact: true }).first().click();
       await page.getByRole('dialog').getByRole('button', { name: 'Dispatch', exact: true }).click();
-      await expect(page.getByText('Dispatched', { exact: true })).toBeVisible();
+      await expect(page.getByText('Dispatched', { exact: true }).first()).toBeVisible();
     });
 
     const sales = await signInAs(browser, app, 'sales');

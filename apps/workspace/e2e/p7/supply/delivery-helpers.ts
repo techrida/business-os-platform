@@ -51,11 +51,11 @@ export async function createAndReserveDelivery(
   await chooseDefaultWarehouse(selectByLabel(page, 'Warehouse'));
   await page.getByLabel('Quantity for line 1').fill('1');
   await page.getByRole('button', { name: 'Create delivery order', exact: true }).click();
-  await expect(page).toHaveURL(/\/inventory\/deliveries\/[0-9a-f-]{36}\?created=1$/);
+  await expect(page).toHaveURL(/\/inventory\/deliveries\/[0-9a-f-]{36}$/);
   const deliveryOrderId = idFromUrl(page);
   await chooseFirstAvailableOption(selectByLabel(page, 'Location'));
   await page.getByRole('button', { name: 'Reserve', exact: true }).click();
-  await expect(page.getByText('Reserved', { exact: true })).toBeVisible();
+  await expect(page.getByText('Reserved', { exact: true }).first()).toBeVisible();
   return deliveryOrderId;
 }
 
