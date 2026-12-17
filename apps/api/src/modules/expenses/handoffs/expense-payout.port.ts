@@ -57,10 +57,8 @@ export class ExpensePayoutPort {
     return rows.reverse().map(toPayoutHandoff);
   }
 
-  async getHandoff(tx: DbTransaction, scope: TxScope, handoffId: string): Promise<PayoutHandoff> {
-    const handoff = await this.reload(tx, scope, handoffId);
-    if (handoff === null) throw handoffNotFound();
-    return handoff;
+  getHandoff(tx: DbTransaction, scope: TxScope, handoffId: string): Promise<PayoutHandoff> {
+    return this.reloadRequired(tx, scope, handoffId);
   }
 
   async markPicked(
@@ -240,22 +238,13 @@ export class ExpensePayoutPort {
     return row ?? null;
   }
 
-  private async reload(
-    tx: DbTransaction,
-    scope: TxScope,
-    handoffId: string,
-  ): Promise<PayoutHandoff | null> {
-    const { rows } = await readHandoffs(tx, scope, { ids: [handoffId] });
-    return rows[0] === undefined ? null : toPayoutHandoff(rows[0]);
-  }
-
   private async reloadRequired(
     tx: DbTransaction,
     scope: TxScope,
     handoffId: string,
   ): Promise<PayoutHandoff> {
-    const handoff = await this.reload(tx, scope, handoffId);
-    if (handoff === null) throw handoffNotFound();
-    return handoff;
+    const { rows } = await readHandoffs(tx, scope, { ids: [handoffId] });
+    if (rows[0] === undefined) throw handoffNotFound();
+    return toPayoutHandoff(rows[0]);
   }
 }

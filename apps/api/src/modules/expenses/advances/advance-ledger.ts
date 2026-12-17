@@ -51,6 +51,22 @@ export async function writeLedgerEntry(
   return entry ?? null;
 }
 
+export async function outstandingForAdvance(
+  tx: DbTransaction,
+  scope: TxScope,
+  advanceId: string,
+): Promise<string> {
+  const [total] = await tx
+    .select({
+      amount: sql<string>`coalesce(sum(${advanceLedgerEntries.amountNpr}), 0)::numeric(18, 2)::text`,
+    })
+    .from(advanceLedgerEntries)
+    .where(
+      scoped(scope).where(advanceLedgerEntries, eq(advanceLedgerEntries.advanceId, advanceId)),
+    );
+  return total?.amount ?? '0.00';
+}
+
 export async function lockAdvance(
   tx: DbTransaction,
   scope: TxScope,
@@ -62,15 +78,7 @@ export async function lockAdvance(
     .where(scoped(scope).where(travelAdvances, eq(travelAdvances.id, advanceId)))
     .for('update');
   if (row === undefined) return null;
-  const [total] = await tx
-    .select({
-      amount: sql<string>`coalesce(sum(${advanceLedgerEntries.amountNpr}), 0)::numeric(18, 2)::text`,
-    })
-    .from(advanceLedgerEntries)
-    .where(
-      scoped(scope).where(advanceLedgerEntries, eq(advanceLedgerEntries.advanceId, advanceId)),
-    );
-  return { row, outstandingNpr: total?.amount ?? '0.00' };
+  return { row, outstandingNpr: await outstandingForAdvance(tx, scope, advanceId) };
 }
 
 /** Move a zero-balance disbursed advance to settled and cancel unpicked collection handoffs. */

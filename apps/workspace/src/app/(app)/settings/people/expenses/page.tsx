@@ -23,6 +23,7 @@ import { listExpenseAccounts } from '@/lib/api-company-accounts';
 import { listDepartments } from '@/lib/api-departments';
 import { listExpenseCategories, listExpenseLimits } from '@/lib/api-expenses';
 
+import { parseSettlementDays } from '@/app/(app)/expenses/advances/advance-form-data';
 import { BackToSettings } from '../../_components/back-link';
 import styles from '../../_components/settings.module.css';
 import admin from '../../admin.module.css';
@@ -181,17 +182,9 @@ export default async function ExpenseSetupPage() {
     savedManagement !== undefined &&
     savedFounder !== undefined &&
     new Dec(savedFounder).lt(savedManagement);
-  const settlementDaysValue = settlementDays.ok
-    ? typeof settlementDays.data.value === 'number'
-      ? settlementDays.data.value
-      : typeof settlementDays.data.value === 'string'
-        ? Number(settlementDays.data.value)
-        : NaN
-    : NaN;
-  const savedSettlementDays =
-    Number.isInteger(settlementDaysValue) && settlementDaysValue >= 1 && settlementDaysValue <= 365
-      ? settlementDaysValue
-      : null;
+  const savedSettlementDays = settlementDays.ok
+    ? parseSettlementDays(settlementDays.data.value)
+    : null;
   const savedWriteOff = writeOff.ok && writeOff.data.value === true;
 
   return (

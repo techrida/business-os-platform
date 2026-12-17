@@ -10,7 +10,6 @@ export type HandoffRow = typeof expensePaymentHandoffs.$inferSelect;
 
 export interface HandoffWithNames {
   row: HandoffRow;
-  employeeName: string;
   employee: { id: string; employeeNo: string; displayName: string; userId: string | null };
   sourceNumber: string;
 }
@@ -24,7 +23,6 @@ export async function readHandoffs(
     status?: readonly string[];
     kind?: readonly string[];
     employeeId?: string;
-    sourceIds?: readonly string[];
   },
   page?: { limit: number; offset: number },
 ): Promise<{ rows: HandoffWithNames[]; total: number }> {
@@ -41,9 +39,6 @@ export async function readHandoffs(
         ] as typeof expensePaymentHandoffs.kind.enumValues)
       : undefined,
     where.employeeId ? eq(expensePaymentHandoffs.employeeId, where.employeeId) : undefined,
-    where.sourceIds?.length
-      ? inArray(expensePaymentHandoffs.sourceId, [...where.sourceIds])
-      : undefined,
   ];
   const condition = scoped(scope).where(expensePaymentHandoffs, and(...filters));
   const base = tx
@@ -76,26 +71,24 @@ export async function readHandoffs(
     desc(expensePaymentHandoffs.id),
   );
   const query = page === undefined ? ordered : ordered.limit(page.limit).offset(page.offset);
-  const [rows, total] = await Promise.all([
+  const [rows, totalRows] = await Promise.all([
     query,
-    tx.select({ total: count() }).from(expensePaymentHandoffs).where(condition),
+    page === undefined
+      ? Promise.resolve(null)
+      : tx.select({ total: count() }).from(expensePaymentHandoffs).where(condition),
   ]);
   return {
-    rows: rows.map(({ row, employee, sourceNumber }) => {
-      const employeeRef = {
+    rows: rows.map(({ row, employee, sourceNumber }) => ({
+      row,
+      employee: {
         id: employee.id,
         employeeNo: employee.employeeNo,
         displayName: displayNameOf(employee),
         userId: employee.userId,
-      };
-      return {
-        row,
-        employeeName: employeeRef.displayName,
-        employee: employeeRef,
-        sourceNumber: sourceNumber ?? '',
-      };
-    }),
-    total: total[0]?.total ?? 0,
+      },
+      sourceNumber: sourceNumber ?? '',
+    })),
+    total: totalRows === null ? rows.length : (totalRows[0]?.total ?? 0),
   };
 }
 
@@ -127,7 +120,7 @@ export function toPayoutHandoff(handoff: HandoffWithNames): PayoutHandoff {
     sourceId: row.sourceId,
     sourceNumber: handoff.sourceNumber,
     employeeId: row.employeeId,
-    employeeName: handoff.employeeName,
+    employeeName: handoff.employee.displayName,
     direction: row.direction,
     amountNpr: row.amountNpr,
     status: row.status,

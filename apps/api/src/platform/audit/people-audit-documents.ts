@@ -128,12 +128,11 @@ interface EmployeeRow {
   organizationId: string;
 }
 
-interface ExpenseClaimRow {
+interface EmployeeOwnedRow {
   id: string;
-  employeeId: string;
   tenantId: string;
   organizationId: string;
-  userId: string | null;
+  employeeUserId: string | null;
 }
 
 interface AttendanceCheckinRow {
@@ -143,13 +142,6 @@ interface AttendanceCheckinRow {
   photoDocumentId: string | null;
 }
 
-interface LeaveRequestOwnerRow {
-  id: string;
-  tenantId: string;
-  organizationId: string;
-  employeeUserId: string | null;
-}
-
 interface VisibilityContext {
   scope: TxScope;
   principal: Principal;
@@ -157,10 +149,10 @@ interface VisibilityContext {
   versions: ReadonlyMap<string, VersionRow>;
   employeeDocuments: ReadonlyMap<string, EmployeeDocumentRow>;
   employees: ReadonlyMap<string, EmployeeRow>;
-  expenseClaims: ReadonlyMap<string, ExpenseClaimRow>;
-  travelAdvances: ReadonlyMap<string, ExpenseClaimRow>;
+  expenseClaims: ReadonlyMap<string, EmployeeOwnedRow>;
+  travelAdvances: ReadonlyMap<string, EmployeeOwnedRow>;
   attendanceCheckins: ReadonlyMap<string, AttendanceCheckinRow>;
-  leaveRequests: ReadonlyMap<string, LeaveRequestOwnerRow>;
+  leaveRequests: ReadonlyMap<string, EmployeeOwnedRow>;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -187,13 +179,15 @@ function staffAt(principal: Principal | undefined, scope: TxScope): principal is
   );
 }
 
-/** The owner pair of a trigger row image (`owner_type`, `owner_id`). `null` means present but malformed. */
-function imageOwner(side: Record<string, unknown>): OwnerIdentity | undefined | null {
-  const hasType = 'owner_type' in side;
-  const hasId = 'owner_id' in side;
-  if (!hasType && !hasId) return undefined;
-  const ownerType = side['owner_type'];
-  const ownerId = side['owner_id'];
+/** Reads an `(ownerType, ownerId)` pair from a row image or metadata object. `null` means malformed. */
+function readOwnerPair(
+  obj: Record<string, unknown>,
+  typeKey: string,
+  idKey: string,
+): OwnerIdentity | undefined | null {
+  if (!(typeKey in obj) && !(idKey in obj)) return undefined;
+  const ownerType = obj[typeKey];
+  const ownerId = obj[idKey];
   if (
     typeof ownerType !== 'string' ||
     !OWNER_TYPE.test(ownerType) ||
@@ -205,23 +199,8 @@ function imageOwner(side: Record<string, unknown>): OwnerIdentity | undefined | 
   return { ownerType, ownerId };
 }
 
-/** The owner pair of a service event's metadata (`ownerType`, `ownerId`). `null` means malformed. */
-function metaOwner(meta: Record<string, unknown>): OwnerIdentity | undefined | null {
-  const hasType = 'ownerType' in meta;
-  const hasId = 'ownerId' in meta;
-  if (!hasType && !hasId) return undefined;
-  const ownerType = meta['ownerType'];
-  const ownerId = meta['ownerId'];
-  if (
-    typeof ownerType !== 'string' ||
-    !OWNER_TYPE.test(ownerType) ||
-    typeof ownerId !== 'string' ||
-    !UUID.test(ownerId)
-  ) {
-    return null;
-  }
-  return { ownerType, ownerId };
-}
+const imageOwner = (side: Record<string, unknown>) => readOwnerPair(side, 'owner_type', 'owner_id');
+const metaOwner = (meta: Record<string, unknown>) => readOwnerPair(meta, 'ownerType', 'ownerId');
 
 /**
  * Every owner identity a service event names in its meta or its present before/after sides. All must agree.
@@ -309,22 +288,15 @@ function ownerVisible(
     if (employee === undefined) return false;
     return canReadEmployee(employee, context);
   }
-  if (owner.ownerType === 'expense_claim') {
-    const claim = context.expenseClaims.get(owner.ownerId);
-    if (claim === undefined || !can(context.principal, 'audit.read').allowed) return false;
+  if (owner.ownerType === 'expense_claim' || owner.ownerType === 'travel_advance') {
+    const record = (
+      owner.ownerType === 'expense_claim' ? context.expenseClaims : context.travelAdvances
+    ).get(owner.ownerId);
+    if (record === undefined || !can(context.principal, 'audit.read').allowed) return false;
     return can(context.principal, 'expense.read', {
-      tenantId: claim.tenantId,
-      organizationId: claim.organizationId,
-      ownerUserId: claim.userId ?? null,
-    }).allowed;
-  }
-  if (owner.ownerType === 'travel_advance') {
-    const advance = context.travelAdvances.get(owner.ownerId);
-    if (advance === undefined || !can(context.principal, 'audit.read').allowed) return false;
-    return can(context.principal, 'expense.read', {
-      tenantId: advance.tenantId,
-      organizationId: advance.organizationId,
-      ownerUserId: advance.userId ?? null,
+      tenantId: record.tenantId,
+      organizationId: record.organizationId,
+      ownerUserId: record.employeeUserId,
     }).allowed;
   }
   if (owner.ownerType === ATTENDANCE_CHECKIN_OWNER_TYPE) {
@@ -408,26 +380,12 @@ function documentVersionsEventVisible(event: AuditEventDto, context: VisibilityC
   return documentVisible(version.documentId, context);
 }
 
-/** `document` service events: the entity id resolves to the row, and any meta image must name that same owner. */
-function serviceDocumentVisible(event: AuditEventDto, context: VisibilityContext): boolean {
-  const document = context.documents.get(event.entityId);
-  if (document === undefined) return false;
-  const claimed = claimedIdentity(event);
-  if (claimed === null) return false;
-  if (
-    claimed !== undefined &&
-    (claimed.ownerType !== document.ownerType || claimed.ownerId !== document.ownerId)
-  ) {
-    return false;
-  }
-  return ownerVisible(document, context, document.id);
-}
-
-/** `document_version` service events: entity id -> version -> document, with any meta image naming the same owner. */
-function serviceDocumentVersionVisible(event: AuditEventDto, context: VisibilityContext): boolean {
-  const version = context.versions.get(event.entityId);
-  if (version === undefined) return false;
-  const document = context.documents.get(version.documentId);
+/** `document` / `document_version` service events: resolved document must match any claimed owner. */
+function serviceEventVisible(
+  event: AuditEventDto,
+  document: DocumentRow | undefined,
+  context: VisibilityContext,
+): boolean {
   if (document === undefined) return false;
   const claimed = claimedIdentity(event);
   if (claimed === null) return false;
@@ -448,9 +406,15 @@ function candidateVisible(event: AuditEventDto, context: VisibilityContext): boo
     case 'document_versions':
       return documentVersionsEventVisible(event, context);
     case 'document':
-      return serviceDocumentVisible(event, context);
-    case 'document_version':
-      return serviceDocumentVersionVisible(event, context);
+      return serviceEventVisible(event, context.documents.get(event.entityId), context);
+    case 'document_version': {
+      const version = context.versions.get(event.entityId);
+      return serviceEventVisible(
+        event,
+        version === undefined ? undefined : context.documents.get(version.documentId),
+        context,
+      );
+    }
     default:
       return false;
   }
@@ -472,6 +436,32 @@ export function documentAuditEventVisible(
   return !isDocumentAuditEvent(event) || visibility.get(event.id) === true;
 }
 
+async function loadEmployeeOwnedRows(
+  tx: DbTransaction,
+  scope: TxScope,
+  table: typeof expenseClaims | typeof travelAdvances | typeof leaveRequests,
+  ids: ReadonlySet<string>,
+): Promise<EmployeeOwnedRow[]> {
+  if (ids.size === 0) return [];
+  return tx
+    .select({
+      id: table.id,
+      tenantId: table.tenantId,
+      organizationId: table.organizationId,
+      employeeUserId: employees.userId,
+    })
+    .from(table)
+    .innerJoin(
+      employees,
+      and(
+        eq(employees.tenantId, table.tenantId),
+        eq(employees.organizationId, table.organizationId),
+        eq(employees.id, table.employeeId),
+      ),
+    )
+    .where(scoped(scope).where(table, inArray(table.id, [...ids])));
+}
+
 /**
  * Resolves every candidate event's document/version/owner link in the caller's transaction and returns one entry
  * per candidate id. Queries are bounded to one per linked table using the page's ids, and none when the principal
@@ -491,11 +481,18 @@ export async function loadDocumentAuditVisibility(
 
   const documentIds = new Set<string>();
   const versionIds = new Set<string>();
-  const employeeOwnerIds = new Set<string>();
-  const expenseOwnerIds = new Set<string>();
-  const travelAdvanceOwnerIds = new Set<string>();
-  const attendanceOwnerIds = new Set<string>();
-  const leaveRequestOwnerIds = new Set<string>();
+  const ownersByType: Record<string, Set<string>> = {
+    [EMPLOYEE_DOCUMENT_OWNER_TYPE]: new Set<string>(),
+    expense_claim: new Set<string>(),
+    travel_advance: new Set<string>(),
+    [ATTENDANCE_CHECKIN_OWNER_TYPE]: new Set<string>(),
+    leave_request: new Set<string>(),
+  };
+  const addOwner = (ownerType: string, ownerId: string) => {
+    const bucket = ownersByType[ownerType];
+    if (bucket !== undefined && UUID.test(ownerId)) bucket.add(ownerId);
+  };
+
   for (const event of candidates) {
     if (!eventInScope(event, scope) || !UUID.test(event.entityId)) continue;
     if (event.entityType === 'documents' || event.entityType === 'document') {
@@ -503,13 +500,7 @@ export async function loadDocumentAuditVisibility(
     } else {
       versionIds.add(event.entityId);
     }
-    for (const owner of nameableOwners(event)) {
-      if (owner.ownerType === EMPLOYEE_DOCUMENT_OWNER_TYPE) employeeOwnerIds.add(owner.ownerId);
-      if (owner.ownerType === 'expense_claim') expenseOwnerIds.add(owner.ownerId);
-      if (owner.ownerType === 'travel_advance') travelAdvanceOwnerIds.add(owner.ownerId);
-      if (owner.ownerType === ATTENDANCE_CHECKIN_OWNER_TYPE) attendanceOwnerIds.add(owner.ownerId);
-      if (owner.ownerType === 'leave_request') leaveRequestOwnerIds.add(owner.ownerId);
-    }
+    for (const owner of nameableOwners(event)) addOwner(owner.ownerType, owner.ownerId);
   }
 
   const versionRows: VersionRow[] =
@@ -530,24 +521,9 @@ export async function loadDocumentAuditVisibility(
           .select({ id: documents.id, ownerType: documents.ownerType, ownerId: documents.ownerId })
           .from(documents)
           .where(scoped(scope).where(documents, inArray(documents.id, [...documentIds])));
-  for (const document of documentRows) {
-    if (document.ownerType === EMPLOYEE_DOCUMENT_OWNER_TYPE && UUID.test(document.ownerId)) {
-      employeeOwnerIds.add(document.ownerId);
-    }
-    if (document.ownerType === 'expense_claim' && UUID.test(document.ownerId)) {
-      expenseOwnerIds.add(document.ownerId);
-    }
-    if (document.ownerType === 'travel_advance' && UUID.test(document.ownerId)) {
-      travelAdvanceOwnerIds.add(document.ownerId);
-    }
-    if (document.ownerType === ATTENDANCE_CHECKIN_OWNER_TYPE && UUID.test(document.ownerId)) {
-      attendanceOwnerIds.add(document.ownerId);
-    }
-    if (document.ownerType === 'leave_request' && UUID.test(document.ownerId)) {
-      leaveRequestOwnerIds.add(document.ownerId);
-    }
-  }
+  for (const document of documentRows) addOwner(document.ownerType, document.ownerId);
 
+  const employeeOwnerIds = ownersByType[EMPLOYEE_DOCUMENT_OWNER_TYPE]!;
   const employeeDocumentRows: EmployeeDocumentRow[] =
     employeeOwnerIds.size === 0
       ? []
@@ -579,57 +555,19 @@ export async function loadDocumentAuditVisibility(
           .from(employees)
           .where(scoped(scope).where(employees, inArray(employees.id, employeeIds)));
 
-  const expenseRows: ExpenseClaimRow[] =
-    expenseOwnerIds.size === 0
-      ? []
-      : await tx
-          .select({
-            id: expenseClaims.id,
-            employeeId: expenseClaims.employeeId,
-            tenantId: expenseClaims.tenantId,
-            organizationId: expenseClaims.organizationId,
-            userId: employees.userId,
-          })
-          .from(expenseClaims)
-          .innerJoin(
-            employees,
-            and(
-              eq(employees.tenantId, expenseClaims.tenantId),
-              eq(employees.organizationId, expenseClaims.organizationId),
-              eq(employees.id, expenseClaims.employeeId),
-            ),
-          )
-          .where(
-            scoped(scope).where(expenseClaims, inArray(expenseClaims.id, [...expenseOwnerIds])),
-          );
-
-  const travelAdvanceRows: ExpenseClaimRow[] =
-    travelAdvanceOwnerIds.size === 0
-      ? []
-      : await tx
-          .select({
-            id: travelAdvances.id,
-            employeeId: travelAdvances.employeeId,
-            tenantId: travelAdvances.tenantId,
-            organizationId: travelAdvances.organizationId,
-            userId: employees.userId,
-          })
-          .from(travelAdvances)
-          .innerJoin(
-            employees,
-            and(
-              eq(employees.tenantId, travelAdvances.tenantId),
-              eq(employees.organizationId, travelAdvances.organizationId),
-              eq(employees.id, travelAdvances.employeeId),
-            ),
-          )
-          .where(
-            scoped(scope).where(
-              travelAdvances,
-              inArray(travelAdvances.id, [...travelAdvanceOwnerIds]),
-            ),
-          );
-
+  const expenseRows = await loadEmployeeOwnedRows(
+    tx,
+    scope,
+    expenseClaims,
+    ownersByType['expense_claim']!,
+  );
+  const travelAdvanceRows = await loadEmployeeOwnedRows(
+    tx,
+    scope,
+    travelAdvances,
+    ownersByType['travel_advance']!,
+  );
+  const attendanceOwnerIds = ownersByType[ATTENDANCE_CHECKIN_OWNER_TYPE]!;
   const attendanceCheckinRows: AttendanceCheckinRow[] =
     attendanceOwnerIds.size === 0
       ? []
@@ -647,32 +585,12 @@ export async function loadDocumentAuditVisibility(
               inArray(attendanceCheckins.id, [...attendanceOwnerIds]),
             ),
           );
-
-  const leaveRequestRows: LeaveRequestOwnerRow[] =
-    leaveRequestOwnerIds.size === 0
-      ? []
-      : await tx
-          .select({
-            id: leaveRequests.id,
-            tenantId: leaveRequests.tenantId,
-            organizationId: leaveRequests.organizationId,
-            employeeUserId: employees.userId,
-          })
-          .from(leaveRequests)
-          .innerJoin(
-            employees,
-            and(
-              eq(employees.tenantId, leaveRequests.tenantId),
-              eq(employees.organizationId, leaveRequests.organizationId),
-              eq(employees.id, leaveRequests.employeeId),
-            ),
-          )
-          .where(
-            scoped(scope).where(
-              leaveRequests,
-              inArray(leaveRequests.id, [...leaveRequestOwnerIds]),
-            ),
-          );
+  const leaveRequestRows = await loadEmployeeOwnedRows(
+    tx,
+    scope,
+    leaveRequests,
+    ownersByType['leave_request']!,
+  );
 
   const context: VisibilityContext = {
     scope,
@@ -683,14 +601,14 @@ export async function loadDocumentAuditVisibility(
       employeeDocumentRows.map((row) => [row.id, row]),
     ),
     employees: new Map<string, EmployeeRow>(employeeRows.map((row) => [row.id, row])),
-    expenseClaims: new Map<string, ExpenseClaimRow>(expenseRows.map((row) => [row.id, row])),
-    travelAdvances: new Map<string, ExpenseClaimRow>(travelAdvanceRows.map((row) => [row.id, row])),
+    expenseClaims: new Map<string, EmployeeOwnedRow>(expenseRows.map((row) => [row.id, row])),
+    travelAdvances: new Map<string, EmployeeOwnedRow>(
+      travelAdvanceRows.map((row) => [row.id, row]),
+    ),
     attendanceCheckins: new Map<string, AttendanceCheckinRow>(
       attendanceCheckinRows.map((row) => [row.id, row]),
     ),
-    leaveRequests: new Map<string, LeaveRequestOwnerRow>(
-      leaveRequestRows.map((row) => [row.id, row]),
-    ),
+    leaveRequests: new Map<string, EmployeeOwnedRow>(leaveRequestRows.map((row) => [row.id, row])),
   };
 
   return new Map<string, boolean>(

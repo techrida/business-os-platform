@@ -1,10 +1,15 @@
 'use client';
 
-import type { EmployeeDocumentTypeDto, EmployeeDocumentVisibility } from '@bos/contracts';
-import { useActionState, useEffect, useId, useRef } from 'react';
+import {
+  EMPLOYEE_DOCUMENT_RETENTION_CLASSES,
+  EMPLOYEE_DOCUMENT_VISIBILITIES,
+  type EmployeeDocumentTypeDto,
+} from '@bos/contracts';
 import { useRouter } from 'next/navigation';
+import { useActionState, useEffect, useId, useRef } from 'react';
 
 import { IDLE, type ActionState } from '@/app/(app)/settings/action-state';
+import { FormStatus } from '@/app/(app)/settings/form-status';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -12,13 +17,19 @@ import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/field';
 import { Stack } from '@/components/ui/stack';
 import { Table, Td, Th } from '@/components/ui/table';
-import { toast } from '@/components/ui/toast';
 
 import { createDocumentTypeAction, updateDocumentTypeAction } from './actions';
 import { EMPLOYEE_DOCUMENT_VISIBILITY_LABELS, RETENTION_CLASS_LABELS } from './labels';
 
-const VISIBILITIES: readonly EmployeeDocumentVisibility[] = ['shared_with_employee', 'hr_only'];
-const RETENTION_CLASSES = ['employment_file', 'medical', 'identity'] as const;
+function useRefreshOnOk(state: ActionState, pending: boolean) {
+  const router = useRouter();
+  const refreshed = useRef<ActionState | null>(null);
+  useEffect(() => {
+    if (pending || state.status !== 'ok' || refreshed.current === state) return;
+    refreshed.current = state;
+    router.refresh();
+  }, [pending, router, state]);
+}
 
 export function DocumentTypesDialog({ types }: { types: readonly EmployeeDocumentTypeDto[] }) {
   return (
@@ -69,30 +80,14 @@ export function DocumentTypesDialog({ types }: { types: readonly EmployeeDocumen
 function CreateDocumentTypeForm() {
   const [state, formAction, pending] = useActionState(createDocumentTypeAction, IDLE);
   const formId = useId();
-  const router = useRouter();
-  const announced = useRef<ActionState | null>(null);
-
-  useEffect(() => {
-    if (pending || state.status === 'idle' || announced.current === state) return;
-    announced.current = state;
-    if (state.status === 'ok') {
-      toast.success(state.message);
-      router.refresh();
-    } else {
-      toast.error(state.message);
-    }
-  }, [pending, router, state]);
+  useRefreshOnOk(state, pending);
 
   return (
     <section aria-labelledby={`${formId}-heading`}>
       <h3 id={`${formId}-heading`}>Add type</h3>
       <form id={formId} action={formAction} noValidate>
         <Stack gap="medium">
-          {state.status === 'error' ? (
-            <Alert tone="error" role="alert">
-              {state.message}
-            </Alert>
-          ) : null}
+          <FormStatus state={state} pending={pending} />
           <Field label="Name">
             {(control) => <Input {...control} name="name" required maxLength={120} />}
           </Field>
@@ -100,7 +95,7 @@ function CreateDocumentTypeForm() {
             {(control) => (
               <Select name="defaultVisibility" required {...control}>
                 <option value="">Choose visibility</option>
-                {VISIBILITIES.map((visibility) => (
+                {EMPLOYEE_DOCUMENT_VISIBILITIES.map((visibility) => (
                   <option key={visibility} value={visibility}>
                     {EMPLOYEE_DOCUMENT_VISIBILITY_LABELS[visibility]}
                   </option>
@@ -112,7 +107,7 @@ function CreateDocumentTypeForm() {
             {(control) => (
               <Select name="retentionClass" required {...control}>
                 <option value="">Choose retention class</option>
-                {RETENTION_CLASSES.map((retentionClass) => (
+                {EMPLOYEE_DOCUMENT_RETENTION_CLASSES.map((retentionClass) => (
                   <option key={retentionClass} value={retentionClass}>
                     {RETENTION_CLASS_LABELS[retentionClass]}
                   </option>
@@ -137,19 +132,7 @@ function DocumentTypeRow({ type }: { type: EmployeeDocumentTypeDto }) {
   const editFormId = useId();
   const retireFormId = useId();
   const [state, formAction, pending] = useActionState(updateDocumentTypeAction, IDLE);
-  const router = useRouter();
-  const announced = useRef<ActionState | null>(null);
-
-  useEffect(() => {
-    if (pending || state.status === 'idle' || announced.current === state) return;
-    announced.current = state;
-    if (state.status === 'ok') {
-      toast.success(state.message);
-      router.refresh();
-    } else {
-      toast.error(state.message);
-    }
-  }, [pending, router, state]);
+  useRefreshOnOk(state, pending);
 
   return (
     <>
@@ -180,7 +163,7 @@ function DocumentTypeRow({ type }: { type: EmployeeDocumentTypeDto }) {
                 required
                 disabled={type.status === 'retired'}
               >
-                {VISIBILITIES.map((visibility) => (
+                {EMPLOYEE_DOCUMENT_VISIBILITIES.map((visibility) => (
                   <option key={visibility} value={visibility}>
                     {EMPLOYEE_DOCUMENT_VISIBILITY_LABELS[visibility]}
                   </option>
@@ -212,7 +195,7 @@ function DocumentTypeRow({ type }: { type: EmployeeDocumentTypeDto }) {
                 required
                 disabled={type.status === 'retired'}
               >
-                {RETENTION_CLASSES.map((retentionClass) => (
+                {EMPLOYEE_DOCUMENT_RETENTION_CLASSES.map((retentionClass) => (
                   <option key={retentionClass} value={retentionClass}>
                     {RETENTION_CLASS_LABELS[retentionClass]}
                   </option>
@@ -226,6 +209,7 @@ function DocumentTypeRow({ type }: { type: EmployeeDocumentTypeDto }) {
           {type.status === 'retired' ? 'Retired' : 'Active'}
         </Td>
         <Td pinned>
+          <FormStatus state={state} pending={pending} inline={false} />
           <form id={editFormId} action={formAction} noValidate>
             <input type="hidden" name="id" value={type.id} />
             <input type="hidden" name="expectedVersion" value={type.version} />

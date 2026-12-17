@@ -1,12 +1,6 @@
 // Unit tests of the payroll audit rules of the People deny filter (P7 F28; test U2). Fakes, no database.
 // Run with: pnpm --filter @bos/api exec vitest run src/platform/audit/people-redaction-payroll.test.ts
-import {
-  type AuditEventDto,
-  AuditEventDtoSchema,
-  PERMISSIONS,
-  type Permission,
-  type Scope,
-} from '@bos/contracts';
+import { type AuditEventDto, PERMISSIONS } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { Principal } from '../authz/principal';
@@ -15,54 +9,7 @@ import {
   PEOPLE_AUDIT_RECORD_TYPES,
   PEOPLE_AUDIT_RULES,
 } from './people-redaction.js';
-
-const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const caller = { tenantId: id(1), organizationId: id(2) };
-
-function staff(granted: Permission[], scope: Scope = 'all'): Principal {
-  return {
-    userId: id(3),
-    zitadelUserId: 'z-me',
-    tenantId: id(1),
-    organizationId: id(2),
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: id(9),
-    roles: ['finance'],
-    departmentId: null,
-    status: 'active',
-    grants: new Map<Permission, Scope>(granted.map((p) => [p, scope])),
-  };
-}
-
-let seq = 0;
-function event(entityType: string): AuditEventDto {
-  seq += 1;
-  const after = { id: id(100 + seq) };
-  return AuditEventDtoSchema.parse({
-    id: String(seq),
-    tenantId: caller.tenantId,
-    organizationId: caller.organizationId,
-    chainMonth: '2026-11-01',
-    seq,
-    occurredAt: '2026-11-19T10:00:00.000000Z',
-    actorKind: 'user',
-    actorId: id(3),
-    actorDisplayName: 'Asha',
-    action: `${entityType}.insert`,
-    entityType,
-    entityId: id(100 + seq),
-    before: null,
-    after,
-    meta: null,
-    canonical: { before: null, after: JSON.stringify(after), meta: null },
-    ip: null,
-    userAgent: null,
-    correlationId: 'corr-1',
-    prevHash: '00'.repeat(32),
-    hash: 'ab'.repeat(32),
-  });
-}
+import { event, staff } from './people-redaction.test-helpers';
 
 const RUN_TYPES = [
   'payroll_components',
