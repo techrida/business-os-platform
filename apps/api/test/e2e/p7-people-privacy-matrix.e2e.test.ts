@@ -3,7 +3,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { DEFAULT_ROLE_PERMISSIONS, PEOPLE_AUDIT_RECORD_TYPES } from '@bos/contracts';
+import {
+  AttendanceCorrectionSnapshotSchema,
+  DEFAULT_ROLE_PERMISSIONS,
+  ExpenseApprovalSnapshotSchema,
+  LeaveApprovalSnapshotSchema,
+  PEOPLE_AUDIT_RECORD_TYPES,
+  PeriodReopenSnapshotSchema,
+  TravelAdvanceApprovalSnapshotSchema,
+} from '@bos/contracts';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
@@ -128,8 +136,55 @@ describe('H27 X2 audit visibility and redaction', () => {
   });
 });
 
+describe('H27 X3 approval snapshots exclude private fields', () => {
+  it('validates the live leave approval snapshot and contract snapshots', async () => {
+    const approval = await world.get(
+      'founder',
+      `/v1/approvals/requests/${world.ids.approvalRequestId}`,
+    );
+    expect(approval.status, JSON.stringify(approval.body)).toBe(200);
+    const snapshot = approval.body.snapshot as Record<string, unknown>;
+    expect(snapshot).not.toHaveProperty('reason');
+    expect(Object.keys(snapshot).some((key) => key.toLowerCase().includes('type'))).toBe(false);
+    expect(LeaveApprovalSnapshotSchema.safeParse(snapshot).success).toBe(true);
+    expectNoSnapshotFields(LeaveApprovalSnapshotSchema, [
+      'leaveTypeId',
+      'leaveTypeName',
+      'leaveType',
+      'reason',
+      'evidenceDocumentId',
+      'sensitive',
+    ]);
+    expectNoSnapshotFields(AttendanceCorrectionSnapshotSchema, [
+      'latitude',
+      'longitude',
+      'photoDocumentId',
+      'reason',
+    ]);
+    expectNoSnapshotFields(ExpenseApprovalSnapshotSchema, [
+      'receiptDocumentId',
+      'bankAccountId',
+      'accountNumber',
+    ]);
+    expectNoSnapshotFields(TravelAdvanceApprovalSnapshotSchema, [
+      'receiptDocumentId',
+      'bankAccountId',
+      'accountNumber',
+    ]);
+    expectNoSnapshotFields(PeriodReopenSnapshotSchema, ['employeeName', 'employeeId']);
+  });
+});
+
 const rowTestedAuditTypes = new Set(
   [...PEOPLE_AUDIT_RULES.entries()]
     .filter(([, rule]) => rule.rowTest !== undefined || rule.salaryTest !== undefined)
     .map(([entityType]) => entityType),
 );
+
+function expectNoSnapshotFields(
+  schema: { shape: Record<string, unknown> },
+  forbidden: readonly string[],
+): void {
+  const fields = Object.keys(schema.shape);
+  for (const key of forbidden) expect(fields).not.toContain(key);
+}
