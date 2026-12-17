@@ -43,7 +43,7 @@ import {
 } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
-import { and, asc, count, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
@@ -75,15 +75,6 @@ export interface PayrollRunLifecycleHook {
   /** Inside the transaction that starts a supersede AND the one that approves it, before any change. Throws to refuse. */
   beforeSupersede(tx: DbTransaction, scope: TxScope, run: PayrollRunRow): Promise<void>;
 }
-
-export interface PayrollRunPaymentsReader {
-  /** Payslips of the run that a confirmed payout paid. F32 sets it; 0 until then. */
-  paidCount(tx: DbTransaction, scope: TxScope, runId: string): Promise<number>;
-}
-
-const DEFAULT_PAYMENTS: PayrollRunPaymentsReader = {
-  paidCount: () => Promise.resolve(0),
-};
 
 class NoEligibleApprover extends Error {}
 
@@ -128,7 +119,6 @@ function displayNameOf(preferredName: string | null, legalName: string | null): 
 @Injectable()
 export class PayrollRunsService {
   private readonly log = new Logger(PayrollRunsService.name);
-  private payments: PayrollRunPaymentsReader = DEFAULT_PAYMENTS;
   private readonly hooks: PayrollRunLifecycleHook[] = [];
 
   constructor(
@@ -141,10 +131,6 @@ export class PayrollRunsService {
     private readonly calculator: PayrollCalculator,
     @InjectQueue(PAYROLL_QUEUE) private readonly queue: Queue,
   ) {}
-
-  setPaymentsReader(reader: PayrollRunPaymentsReader): void {
-    this.payments = reader;
-  }
 
   registerLifecycleHook(hook: PayrollRunLifecycleHook): void {
     if (this.hooks.some((existing) => existing.key === hook.key)) {
@@ -272,19 +258,21 @@ export class PayrollRunsService {
       const isTrial = body.isTrial || (books?.state ?? 'setup') !== 'live';
       let runId: string;
       try {
-        const [inserted] = await tx
-          .insert(payrollRuns)
-          .values({
-            ...scope,
-            fiscalPeriodId: body.fiscalPeriodId,
-            runVersion,
-            kind: body.kind,
-            isTrial,
-            inputRegisterId: register.id,
-            inputRegisterVersion: register.versionNo,
-            preparedBy: actor.id,
-          })
-          .returning({ id: payrollRuns.id });
+        const [inserted] = await tx.transaction((sp) =>
+          sp
+            .insert(payrollRuns)
+            .values({
+              ...scope,
+              fiscalPeriodId: body.fiscalPeriodId,
+              runVersion,
+              kind: body.kind,
+              isTrial,
+              inputRegisterId: register.id,
+              inputRegisterVersion: register.versionNo,
+              preparedBy: actor.id,
+            })
+            .returning({ id: payrollRuns.id }),
+        );
         if (inserted === undefined) throw new Error('payroll run insert returned no row');
         runId = inserted.id;
       } catch (error) {
@@ -699,12 +687,6 @@ export class PayrollRunsService {
         throw invalidTransition(`A ${run.status} payroll run cannot be superseded`);
       }
       for (const hook of this.hooks) await hook.beforeSupersede(tx, scope, run);
-      if ((await this.payments.paidCount(tx, scope, id)) > 0) {
-        throw new PayrollError(
-          'payroll_run_paid',
-          'A payslip of this run is already paid; correct it in the next month',
-        );
-      }
       if (run.approvalRequestId !== null) {
         const [pending] = await tx
           .select({ status: approvalRequests.status })
@@ -1154,7 +1136,16 @@ export class PayrollRunsService {
           and(eq(payslips.runId, run.id), eq(payslips.status, 'published')),
         ),
       );
-    const paidCount = await this.payments.paidCount(tx, scope, run.id);
+    const [paidCountRow] = await tx
+      .select({ n: count() })
+      .from(payslips)
+      .where(
+        scoped(scope).where(
+          payslips,
+          and(eq(payslips.runId, run.id), isNotNull(payslips.paidPayoutId)),
+        ),
+      );
+    const paidCount = Number(paidCountRow?.n ?? 0);
     const [example] = await tx
       .select({ id: payrollExceptions.id })
       .from(payrollExceptions)

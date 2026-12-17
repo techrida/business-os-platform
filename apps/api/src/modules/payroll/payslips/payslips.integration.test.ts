@@ -974,23 +974,54 @@ describe('payslips publication and lists (F31)', () => {
     expect(afterSupersede.body).toEqual([]);
   });
 
-  it('I9 paid comes from the payout reader', async () => {
+  it('I9 paid comes from payslips.paid_payout_id without a test-only setter', async () => {
     const f = await seedCompany({ books: 'live' });
     await publish(f.users.founder2, f.runId, { expectedVersion: 3, notify: false });
-    payslips.setPaidReader({
-      paidIds: (_tx, _scope, ids) =>
-        Promise.resolve(new Set(ids.filter((id) => id === f.payslips.a))),
+    await inTx(ownerPool, f.scope, async (c) => {
+      const { rows: bankRows } = await c.query<{ id: string }>(
+        `INSERT INTO app.company_bank_accounts (tenant_id, organization_id, name, bank_name, last4, currency)
+         VALUES ($1, $2, 'Payroll Bank', 'Nabil Bank', '1234', 'NPR') RETURNING id`,
+        [f.scope.tenantId, f.scope.organizationId],
+      );
+      const { rows } = await c.query<{ id: string }>(
+        `INSERT INTO app.payouts
+           (tenant_id, organization_id, payee_kind, employee_id, payroll_run_id, method, from_bank_account_id, currency, amount, paid_on, status, recorded_by)
+         VALUES ($1, $2, 'employee', $3, $4, 'bank_transfer', $5, 'NPR', '45000.00', $6, 'recorded', $7)
+         RETURNING id`,
+        [
+          f.scope.tenantId,
+          f.scope.organizationId,
+          f.employees.a,
+          f.runId,
+          bankRows[0]!.id,
+          PERIOD_END,
+          f.users.finance1.id,
+        ],
+      );
+      await c.query(
+        `INSERT INTO app.payout_lines
+           (tenant_id, organization_id, payout_id, line_no, source_kind, payslip_id, amount)
+         VALUES ($1, $2, $3, 1, 'payslip', $4, '45000.00')`,
+        [f.scope.tenantId, f.scope.organizationId, rows[0]!.id, f.payslips.a],
+      );
+      await c.query(
+        `UPDATE app.payouts
+            SET status = 'confirmed', number = 'PV-2083-0001', seq = 1, fiscal_year = '2083/84',
+                fx_rate = '1.000000', amount_npr = '45000.00', confirmed_by = $1, confirmed_at = now()
+          WHERE id = $2`,
+        [f.users.finance2.id, rows[0]!.id],
+      );
+      await c.query(`UPDATE app.payslips SET paid_payout_id = $1 WHERE id = $2`, [
+        rows[0]!.id,
+        f.payslips.a,
+      ]);
     });
-    try {
-      as(f.users.empA);
-      const a = await request(baseUrl).get('/v1/me/payslips');
-      expect(MyPayslipDtoSchema.array().parse(a.body)[0]!.paid).toBe(true);
-      as(f.users.empC);
-      const c = await request(baseUrl).get('/v1/me/payslips');
-      expect(MyPayslipDtoSchema.array().parse(c.body)[0]!.paid).toBe(false);
-    } finally {
-      payslips.setPaidReader({ paidIds: () => Promise.resolve(new Set()) });
-    }
+    as(f.users.empA);
+    const a = await request(baseUrl).get('/v1/me/payslips');
+    expect(MyPayslipDtoSchema.array().parse(a.body)[0]!.paid).toBe(true);
+    as(f.users.empC);
+    const c = await request(baseUrl).get('/v1/me/payslips');
+    expect(MyPayslipDtoSchema.array().parse(c.body)[0]!.paid).toBe(false);
   });
 
   it('W1 the payslip tile on My work shows the newest month without an amount', async () => {

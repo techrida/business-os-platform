@@ -576,7 +576,7 @@ export class PayoutBatchesService {
             normalizeRef(a.reference).localeCompare(normalizeRef(b.reference)),
           )) {
             await tx.execute(
-              sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${batch.fromBankAccountId.toLowerCase()}:`} || ${referenceKeySql(sql`${item.reference}::text`)}, 0))`,
+              sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:bank:${batch.fromBankAccountId.toLowerCase()}:`} || ${referenceKeySql(sql`${item.reference}::text`)}, 0))`,
             );
             const [clash] = await tx
               .select({ id: payouts.id })

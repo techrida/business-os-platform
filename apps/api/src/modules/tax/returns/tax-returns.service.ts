@@ -213,17 +213,19 @@ export class TaxReturnsService {
       }
       let row: TaxReturnRow;
       try {
-        const [inserted] = await tx
-          .insert(taxReturns)
-          .values({
-            ...scope,
-            kind: body.kind,
-            fiscalPeriodId: period.id,
-            revision: 1,
-            status: 'draft',
-            figures: ZERO_VAT_FIGURES,
-          })
-          .returning();
+        const [inserted] = await tx.transaction((sp) =>
+          sp
+            .insert(taxReturns)
+            .values({
+              ...scope,
+              kind: body.kind,
+              fiscalPeriodId: period.id,
+              revision: 1,
+              status: 'draft',
+              figures: ZERO_VAT_FIGURES,
+            })
+            .returning(),
+        );
         if (inserted === undefined) throw new Error('tax return insert returned no row');
         row = inserted;
       } catch (error) {
