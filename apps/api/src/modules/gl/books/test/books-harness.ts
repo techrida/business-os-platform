@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 
 import { glBooks, postingRuns, scoped } from '@bos/db';
 import { CoreConfig } from '../../../../platform/config/config';
 import { AuditService } from '../../../../platform/audit/audit.service';
 import { TenantRunner } from '../../../../platform/db/db.module';
-import { systemActor, withTx } from '../../../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx } from '../../../../platform/db/tx';
 import { UserDirectory } from '../../../../platform/authz/user-directory';
 import { NotifyService } from '../../../../platform/notify/notify.service';
 import { ExampleConfigRegistry } from '../../engine/example-config.registry';
@@ -105,6 +105,30 @@ export async function addRun(
   return row;
 }
 
-export function testId(): string {
-  return randomUUID();
+export async function runGeneration(h: LoaderHarness, w: World, generation: number) {
+  const { rebuild } = await bootBooks(h, w);
+  const run = await withTx(h.db, w.scope, systemActor('books-test'), (tx) =>
+    rebuild.startRun(tx, w.scope, 'rebuild', generation, w.user.id),
+  );
+  await rebuild.run(w.scope, run.id);
+  const [finished] = await withTx(
+    h.db,
+    w.scope,
+    systemActor('books-test'),
+    (tx) =>
+      tx
+        .select()
+        .from(postingRuns)
+        .where(scoped(w.scope).where(postingRuns, eq(postingRuns.id, run.id))),
+    READ_ONLY,
+  );
+  if (!finished) throw new Error('posting run was not found');
+  return finished;
+}
+
+export function errorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('getResponse' in error)) return undefined;
+  const response = (error as { getResponse(): unknown }).getResponse();
+  if (typeof response !== 'object' || response === null || !('code' in response)) return undefined;
+  return String(response.code);
 }

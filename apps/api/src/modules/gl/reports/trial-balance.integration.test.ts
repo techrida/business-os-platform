@@ -14,10 +14,10 @@ import {
 
 import { ExampleConfigRegistry } from '../engine/example-config.registry';
 import { GlJournalsService } from '../journals/gl-journals.service';
-import { AuditService } from '../../../platform/audit/audit.service';
 import { type Db } from '../../../platform/db/db.module';
 import { withTx } from '../../../platform/db/tx';
 import { createLoaderHarness, type LoaderHarness, type World } from '../loaders/test/harness';
+import { createReportCaller } from './test/harness';
 import { TrialBalanceService } from './trial-balance.service';
 
 let harness: LoaderHarness;
@@ -29,15 +29,7 @@ let performanceFixture: {
   creditAccountId: string;
 } | null = null;
 
-const principal = {
-  get grants() {
-    return new Map();
-  },
-};
-const caller = {
-  current: () => ({ scope: current.scope, actor: current.user, principal }),
-};
-const audit = { record: () => Promise.resolve(undefined) } as unknown as AuditService;
+const { caller, audit } = createReportCaller(() => current);
 
 beforeAll(async () => {
   harness = await createLoaderHarness(drizzle);

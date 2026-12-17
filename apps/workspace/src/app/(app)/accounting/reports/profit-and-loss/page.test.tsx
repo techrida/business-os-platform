@@ -1,9 +1,10 @@
-import type { FiscalYearDto, StatementDto } from '@bos/contracts';
+import type { FiscalYearDto } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api';
 
+import { makeStatementDto } from '../_lib/statement-test-fixtures';
 import ProfitAndLossPage from './page';
 
 vi.mock('server-only', () => ({}));
@@ -24,19 +25,10 @@ vi.mock('@/lib/display-settings', () => ({ getNumberSystems: mocks.getNumberSyst
 vi.mock('@/lib/api-gl-reports', () => ({ getProfitAndLoss: mocks.getProfitAndLoss }));
 
 const YEARS: FiscalYearDto[] = [];
-const STATEMENT: StatementDto = {
-  kind: 'profit_and_loss',
-  layoutId: '22222222-2222-4222-8222-222222222222',
-  isExample: true,
-  reviewed: false,
+const STATEMENT = makeStatementDto({
   from: '2026-12-15',
   to: '2026-12-15',
-  compareFrom: null,
-  compareTo: null,
   drillFrom: '2026-12-15',
-  booksState: 'trial',
-  unpostedEvents: 0,
-  unmappedCodes: [],
   lines: [
     {
       lineNo: 1,
@@ -49,7 +41,7 @@ const STATEMENT: StatementDto = {
       accounts: [],
     },
   ],
-};
+});
 
 async function render(params: { period?: string; compare?: string; projectId?: string } = {}) {
   return renderToStaticMarkup(await ProfitAndLossPage({ searchParams: Promise.resolve(params) }));

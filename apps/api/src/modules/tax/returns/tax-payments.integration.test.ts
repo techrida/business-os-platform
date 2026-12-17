@@ -5,63 +5,29 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import type { Permission } from '@bos/contracts';
-import { createCompanyBankAccount, createStaffUser, fiscalPeriods, fiscalYears } from '@bos/db';
-import { bsPeriodsOf } from '@bos/locale';
-import { ForbiddenException, HttpException } from '@nestjs/common';
+import { createCompanyBankAccount } from '@bos/db';
+import { HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from '../../../platform/audit/audit.service';
-import { can } from '../../../platform/authz/can';
-import type { Principal } from '../../../platform/authz/principal';
-import { systemActor, withTx, type Actor } from '../../../platform/db/tx';
-import { DocumentsService } from '../../../platform/documents/documents.service';
-import { EventsService } from '../../../platform/events/events.service';
-import { MoneyService } from '../../../platform/settings/money.service';
-import { NumberingService } from '../../../platform/settings/numbering.service';
+import { systemActor, withTx } from '../../../platform/db/tx';
 import { createLoaderHarness, type LoaderHarness, type World } from '../../gl/loaders/test/harness';
-import { PayoutReadService } from '../../payouts/payout-read.service';
-import { PayoutsService } from '../../payouts/payouts.service';
-import { TaxAuthorityPayeeHandler } from './tax-authority-payee.handler';
 import {
-  TaxPaymentDocumentOwnerPolicy,
-  TaxReturnDocumentOwnerPolicy,
-  drizzleTaxReturnHeadLoader,
-} from './tax-return-owner.policy';
-import { TaxReturnReader } from './tax-return.reader';
-import { TaxPaymentsService } from './tax-payments.service';
-import { TaxReturnsService } from './tax-returns.service';
+  bsOf,
+  createTaxReturnsHelpers,
+  TAX_ACCOUNTANT_PERMS as ACCOUNTANT,
+  TAX_FINANCE_PERMS as FINANCE,
+  type TaxPeriodRow as PeriodRow,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
 
-const NOW = new Date('2026-12-20T04:00:00Z');
 const PAID_ON = '2026-11-20';
 
 let h: LoaderHarness;
 
-const BS = bsPeriodsOf('2083/84');
-const BS_M = BS.find((p) => p.start <= '2026-11-25' && '2026-11-25' <= p.end)!;
-
-type Perm = Permission;
-
-const ACCOUNTANT: readonly Perm[] = ['tax.register.read', 'tax.return.prepare'];
-const FINANCE: readonly Perm[] = [
-  'tax.register.read',
-  'tax.return.prepare',
-  'tax.return.file',
-  'payables.payout.record',
-  'payables.payout.confirm',
-];
-
-interface PeriodRow {
-  id: string;
-  periodNo: number;
-  name: string;
-  startDate: string;
-  endDate: string;
-}
+const BS_M = bsOf('2026-11-25');
 
 interface TaxWorld {
   w: World;
@@ -71,135 +37,15 @@ interface TaxWorld {
   finance2: string;
 }
 
-function principalFor(w: World, userId: string, perms: readonly Perm[]): Principal {
-  return {
-    userId,
-    zitadelUserId: `z-${userId}`,
-    ...w.scope,
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: w.idpOrgId,
-    roles: [],
-    departmentId: null,
-    status: 'active',
-    grants: new Map(perms.map((p) => [p, 'all' as const])),
-  };
-}
-
-function callerFor(w: World, userId: string, perms: readonly Perm[]) {
-  return {
-    current: () => ({
-      scope: w.scope,
-      actor: {
-        kind: 'user' as const,
-        id: userId,
-        correlationId: 'tax-payments-test',
-      } satisfies Actor,
-      principal: principalFor(w, userId, perms),
-    }),
-  };
-}
-
-function authzFor(w: World, userId: string, perms: readonly Perm[]) {
-  const principal = principalFor(w, userId, perms);
-  return {
-    assert: (action: Perm, ref?: Parameters<typeof can>[2]) => {
-      const d = can(principal, action, ref);
-      if (!d.allowed) {
-        throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-      }
-    },
-  };
-}
-
-const quietNotify = () => ({
-  notifyUser: vi.fn(() => Promise.resolve(undefined)),
-  notifyRole: vi.fn(() => Promise.resolve(undefined)),
-});
-
-function documentsFor(w: World, userId: string, perms: readonly Perm[]): DocumentsService {
-  const audit = new AuditService(h.db);
-  const documents = new DocumentsService(
-    h.db,
-    {} as never,
-    {} as never,
-    {} as never,
-    authzFor(w, userId, perms),
-    audit,
-  );
-  documents.registerOwner(new TaxReturnDocumentOwnerPolicy(drizzleTaxReturnHeadLoader(h.db)));
-  documents.registerOwner(new TaxPaymentDocumentOwnerPolicy());
-  return documents;
-}
-
-function payoutsAs(w: World, userId: string, perms: readonly Perm[] = FINANCE): PayoutsService {
-  const caller = callerFor(w, userId, perms);
-  const audit = new AuditService(h.db);
-  const documents = documentsFor(w, userId, perms);
-  const read = new PayoutReadService(h.db);
-  const payouts = new PayoutsService(
-    h.db,
-    audit,
-    authzFor(w, userId, perms) as never,
-    caller,
-    documents,
-    new EventsService(),
-    h.ledger,
-    new MoneyService(h.db, { get: () => Promise.resolve(7) } as never),
-    quietNotify() as never,
-    new NumberingService(),
-    read,
-  );
-  payouts.registerPayeeHandler(new TaxAuthorityPayeeHandler(h.ledger, () => NOW));
-  return payouts;
-}
-
-function paymentsAs(
-  w: World,
-  userId: string,
-  perms: readonly Perm[] = FINANCE,
-): TaxPaymentsService {
-  const caller = callerFor(w, userId, perms);
-  const audit = new AuditService(h.db);
-  const documents = documentsFor(w, userId, perms);
-  const read = new PayoutReadService(h.db);
-  const payouts = new PayoutsService(
-    h.db,
-    audit,
-    authzFor(w, userId, perms) as never,
-    caller,
-    documents,
-    new EventsService(),
-    h.ledger,
-    new MoneyService(h.db, { get: () => Promise.resolve(7) } as never),
-    quietNotify() as never,
-    new NumberingService(),
-    read,
-  );
-  payouts.registerPayeeHandler(new TaxAuthorityPayeeHandler(h.ledger, () => NOW));
-  return new TaxPaymentsService(
-    h.db,
-    audit,
-    caller,
-    documents,
-    quietNotify() as never,
-    payouts,
-    read,
-    new TaxReturnReader(),
-  );
-}
-
-function returnsAs(w: World, userId: string, perms: readonly Perm[]) {
-  return new TaxReturnsService(
-    h.db,
-    new AuditService(h.db),
-    callerFor(w, userId, perms),
-    new TaxReturnReader(),
-    h.ledger,
-    h.poster,
-    () => NOW,
-  );
-}
+const {
+  openWorld: openTaxWorld,
+  returnsAs,
+  payoutsAs,
+  paymentsAs,
+  setFiling,
+  proofDoc,
+  auditActions,
+} = createTaxReturnsHelpers(() => h, 'tax-payments-test');
 
 async function errorBody(promise: Promise<unknown>): Promise<{
   status: number;
@@ -216,89 +62,25 @@ async function errorBody(promise: Promise<unknown>): Promise<{
   throw new Error('expected the call to fail');
 }
 
-async function auditActions(entityId: string): Promise<string[]> {
-  const { rows } = await h.ownerPool.query<{ action: string }>(
-    'SELECT action FROM audit.audit_events WHERE entity_id = $1 ORDER BY id',
-    [entityId],
-  );
-  return rows.map((r) => r.action);
-}
-
 async function openWorld(): Promise<TaxWorld> {
-  const w = await h.newWorld();
-  await h.seedBooks(w);
-  const period = await withTx(h.db, w.scope, systemActor('test'), async (tx) => {
-    const [year] = await tx
-      .insert(fiscalYears)
-      .values({
-        ...w.scope,
-        label: '2083/84',
-        startDate: BS[0]!.start,
-        endDate: BS[11]!.end,
-      })
-      .returning({ id: fiscalYears.id });
-    const rows = await tx
-      .insert(fiscalPeriods)
-      .values(
-        BS.map((p) => ({
-          ...w.scope,
-          fiscalYearId: year!.id,
-          periodNo: p.periodNo,
-          bsYear: p.bsYear,
-          bsMonth: p.bsMonth,
-          name: p.name,
-          startDate: p.start,
-          endDate: p.end,
-        })),
-      )
-      .returning({
-        id: fiscalPeriods.id,
-        periodNo: fiscalPeriods.periodNo,
-        name: fiscalPeriods.name,
-        startDate: fiscalPeriods.startDate,
-        endDate: fiscalPeriods.endDate,
-      });
-    return rows.sort((a, b) => a.periodNo - b.periodNo).find((r) => r.periodNo === BS_M.periodNo)!;
-  });
-  const staff = async (role: 'accountant' | 'finance') =>
-    (
-      await createStaffUser(h.appPool, {
-        ...w.scope,
-        idpOrgId: w.idpOrgId,
-        roleKeys: [role],
-      })
-    ).userId;
+  const tw = await openTaxWorld();
+  const period = tw.periods.find((r) => r.periodNo === BS_M.periodNo)!;
   return {
-    w,
+    w: tw.w,
     period,
-    accountant1: await staff('accountant'),
-    finance1: await staff('finance'),
-    finance2: await staff('finance'),
+    accountant1: tw.accountant1,
+    finance1: tw.finance1,
+    finance2: tw.finance2,
   };
 }
 
 /** A tax_payment (or other) document with one clean version. */
-async function cleanProof(
+const cleanProof = (
   w: World,
   ownerType: string = 'tax_payment',
   ownerId: string = w.scope.organizationId,
   status: 'clean' | 'quarantined' = 'clean',
-): Promise<string> {
-  return withTx(h.db, w.scope, systemActor('test'), async (tx) => {
-    const doc = await tx.execute<{ id: string }>(sql`
-      INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
-      VALUES (${w.scope.tenantId}::uuid, ${w.scope.organizationId}::uuid, ${ownerType}, ${ownerId}::uuid)
-      RETURNING id`);
-    const id = doc.rows[0]!.id;
-    await tx.execute(sql`
-      INSERT INTO app.document_versions
-        (tenant_id, organization_id, document_id, version, filename, declared_mime, size_bytes,
-         storage_key, status)
-      VALUES (${w.scope.tenantId}::uuid, ${w.scope.organizationId}::uuid, ${id}::uuid, 1,
-              'slip.pdf', 'application/pdf', 1024, ${`${w.scope.tenantId}/${randomUUID()}`}, ${status})`);
-    return id;
-  });
-}
+): Promise<string> => proofDoc(w, ownerType, ownerId, status, 'slip.pdf');
 
 /** Opens and prepares the month's return from an invoice and bill giving net payable 1170.00. */
 async function preparedReturn(tw: TaxWorld): Promise<string> {
@@ -316,19 +98,6 @@ async function preparedReturn(tw: TaxWorld): Promise<string> {
   const prepared = await svc.prepare(opened.id, { expectedVersion: 1 }, randomUUID());
   expect(prepared.figures.netPayableNpr).toBe('1170.00');
   return prepared.id;
-}
-
-async function setFiling(w: World, on: boolean): Promise<void> {
-  await withTx(h.db, w.scope, systemActor('test'), async (tx) => {
-    await tx.execute(sql`
-      INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
-      SELECT ${w.scope.tenantId}::uuid, ${w.scope.organizationId}::uuid, 'tax.vat_filing_enabled',
-             coalesce(max(version), 0) + 1, ${JSON.stringify(on)}::jsonb
-        FROM app.settings
-       WHERE tenant_id = ${w.scope.tenantId}::uuid
-         AND organization_id = ${w.scope.organizationId}::uuid
-         AND key = 'tax.vat_filing_enabled'`);
-  });
 }
 
 beforeAll(async () => {

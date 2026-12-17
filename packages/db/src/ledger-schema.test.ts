@@ -21,6 +21,12 @@ import {
   postingEvents,
   withholdingCodes,
 } from './schema/ledger.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+} from './testing/schema-shape.js';
 
 const SQL_TEXT = readFileSync(
   new URL('../migrations/0019_open_items.sql', import.meta.url),
@@ -43,142 +49,14 @@ const OPENING_SOURCE_TYPES_SQL = readFileSync(
   'utf8',
 );
 
-type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
-
-interface Shape {
-  columns: string[];
-  names: Record<Kind, string[]>;
-}
-
-const empty = (): Shape => ({
-  columns: [],
-  names: { foreignKey: [], unique: [], check: [], index: [] },
-});
-
 /** Constraints that live in SQL only (Drizzle 0.45 cannot express EXCLUDE). */
 const SQL_ONLY = ['withholding_codes_no_overlap'];
 
-/** `"a", "b"` -> `a,b`. */
-const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
-
-/** One comparable line per constraint: the name, plus its columns (and parent, for a foreign key). */
-function sqlEntry(kind: Kind, name: string, definition: string): string {
-  if (kind === 'foreignKey') {
-    const m = /^FOREIGN KEY \(([^)]*)\) REFERENCES "app"\."(\w+)"\(([^)]*)\)/.exec(definition);
-    if (!m) throw new Error(`unparsed foreign key ${name}: ${definition}`);
-    return `${name} (${cols(m[1] ?? '')}) -> ${m[2] ?? ''}(${cols(m[3] ?? '')})`;
-  }
-  if (kind === 'unique') {
-    const m = /^UNIQUE\(([^)]*)\)/.exec(definition);
-    if (!m) throw new Error(`unparsed unique key ${name}: ${definition}`);
-    return `${name} (${cols(m[1] ?? '')})`;
-  }
-  return name;
-}
-
-function kindOf(definition: string): Kind {
-  if (definition.startsWith('FOREIGN KEY')) return 'foreignKey';
-  if (definition.startsWith('UNIQUE')) return 'unique';
-  if (definition.startsWith('CHECK')) return 'check';
-  throw new Error(`unknown constraint: ${definition}`);
-}
-
-/** Tables, columns and named constraints/indexes, read from the migration text. */
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  const shapeOf = (table: string) => {
-    const shape = tables.get(table) ?? empty();
-    tables.set(table, shape);
-    return shape;
-  };
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape = shapeOf(block[1] ?? '');
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" (.*)$/.exec(line);
-      if (constraint) {
-        const kind = kindOf(constraint[2] ?? '');
-        shape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
-        continue;
-      }
-      const column = /^\s*"(\w+)" /.exec(line);
-      if (column) shape.columns.push(column[1] ?? '');
-    }
-  }
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
-    if (SQL_ONLY.includes(m[2] ?? '')) continue;
-    const kind = kindOf(m[3] ?? '');
-    shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
-  }
-  for (const m of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
-  )) {
-    shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
-  }
-  return tables;
-}
-
-/** Applies the ALTER TABLE statements of a later migration to tables already parsed: added columns, dropped and
- * added constraints, new indexes. Statements on other tables are ignored. */
-function applyAlters(tables: Map<string, Shape>, text: string): void {
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
-    tables.get(m[1] ?? '')?.columns.push(m[2] ?? '');
-  }
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" DROP CONSTRAINT "(\w+)";/g)) {
-    const shape = tables.get(m[1] ?? '');
-    if (!shape) continue;
-    const name = m[2] ?? '';
-    for (const kind of Object.keys(shape.names) as Kind[]) {
-      shape.names[kind] = shape.names[kind].filter((e) => e !== name && !e.startsWith(`${name} `));
-    }
-  }
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
-    const shape = tables.get(m[1] ?? '');
-    if (!shape || SQL_ONLY.includes(m[2] ?? '')) continue;
-    const kind = kindOf(m[3] ?? '');
-    shape.names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
-  }
-  for (const m of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
-  )) {
-    tables.get(m[2] ?? '')?.names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
-  }
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    names: {
-      foreignKey: config.foreignKeys.map((fk) => {
-        const ref = fk.reference();
-        const parent = getTableConfig(ref.foreignTable).name;
-        const own = ref.columns.map((c) => c.name).join(',');
-        const theirs = ref.foreignColumns.map((c) => c.name).join(',');
-        return `${fk.getName()} (${own}) -> ${parent}(${theirs})`;
-      }),
-      unique: config.uniqueConstraints.map(
-        (u) => `${u.getName() ?? '(unnamed)'} (${u.columns.map((c) => c.name).join(',')})`,
-      ),
-      check: config.checks.map((c) => c.name),
-      index: config.indexes.map(
-        (i) =>
-          `${i.config.name ?? '(unnamed)'} (${i.config.columns
-            .map((c) => ('name' in c ? c.name : '(sql)'))
-            .join(',')})`,
-      ),
-    },
-  };
-}
-
-const sorted = (shape: Shape): Shape => ({
-  columns: [...shape.columns].sort(),
-  names: {
-    foreignKey: [...shape.names.foreignKey].sort(),
-    unique: [...shape.names.unique].sort(),
-    check: [...shape.names.check].sort(),
-    index: [...shape.names.index].sort(),
-  },
-});
+const SHAPE_OPTIONS = {
+  includeColumnTypes: false,
+  alterMode: 'existing',
+  sqlOnlyConstraints: SQL_ONLY,
+} as const;
 
 const DRIZZLE: Record<string, PgTable> = {
   withholding_codes: withholdingCodes,
@@ -215,10 +93,17 @@ function viewColumns(): string[] {
 }
 
 describe('0019_open_items and src/schema/ledger.ts', () => {
-  const parsed = parseSql(SQL_TEXT);
-  applyAlters(parsed, POSTING_CONTRACT_SQL);
-  applyAlters(parsed, TAX_CODE_FLAGS_SQL);
-  applyAlters(parsed, CREDIT_NOTE_ITEMS_SQL);
+  const stripCreateTables = (text: string) =>
+    text.replace(/CREATE TABLE "app"\."\w+" \(\n[\s\S]*?\n\);/g, '');
+  const parsed = parseSql(
+    [
+      SQL_TEXT,
+      stripCreateTables(POSTING_CONTRACT_SQL),
+      stripCreateTables(TAX_CODE_FLAGS_SQL),
+      stripCreateTables(CREDIT_NOTE_ITEMS_SQL),
+    ].join('\n'),
+    SHAPE_OPTIONS,
+  );
 
   it('create the same four tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
@@ -228,7 +113,9 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
     const table = DRIZZLE[name];
     if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
     expect(getTableConfig(table).schema).toBe('app');
-    expect(sorted(drizzleShape(table))).toEqual(sorted(parsed.get(name) ?? empty()));
+    expect(sortedTableShape(drizzleShape(table, SHAPE_OPTIONS))).toEqual(
+      sortedTableShape(parsed.get(name) ?? emptyTableShape()),
+    );
   });
 
   it('declares the view open_item_balances with the columns the SQL selects', () => {
