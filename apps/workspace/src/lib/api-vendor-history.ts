@@ -8,17 +8,8 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { call, seg } from './api-call';
+import { call, listQuery, seg } from './api-call';
 import type { Session } from './session';
-
-function withQuery(path: string, params: Record<string, string | number | undefined>): string {
-  const query = new URLSearchParams();
-  for (const [name, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') query.set(name, String(value));
-  }
-  const text = query.toString();
-  return text === '' ? path : `${path}?${text}`;
-}
 
 export function listVendorHistory(
   session: Session,
@@ -27,7 +18,7 @@ export function listVendorHistory(
 ): Promise<VendorHistoryRow[]> {
   return call(
     session,
-    withQuery(`/v1/vendors/${seg(vendorId)}/history`, { page }),
+    listQuery(`/v1/vendors/${seg(vendorId)}/history`, { page }),
     z.array(VendorHistoryRowSchema),
   );
 }

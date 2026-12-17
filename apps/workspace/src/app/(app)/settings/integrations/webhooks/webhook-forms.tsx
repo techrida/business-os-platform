@@ -1,14 +1,14 @@
 'use client';
 
-import { useActionState, useId, useRef, useState, useTransition } from 'react';
+import { useActionState, useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ConfirmDialog, Dialog, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
-import { toast } from '@/components/ui/toast';
 
 import { FormStatus } from '../../ui';
+import { AsyncActionButton, ConfirmedActionButton } from '../_components/action-buttons';
 import { TokenOnce } from '../_components/token-once';
 import area from '../integrations.module.css';
 import {
@@ -189,128 +189,57 @@ function AddWebhookDialog({
 
 /** Send a signed test to one webhook. A test changes nothing, so it runs without a confirm. */
 export function SendTestButton({ id, name }: { id: string; name: string }) {
-  const [pending, start] = useTransition();
   return (
-    <Button
-      variant="secondary"
-      size="small"
-      aria-label={`Send test to ${name}`}
-      disabled={pending}
-      aria-busy={pending || undefined}
-      onClick={() =>
-        start(async () => {
-          try {
-            const result = await sendWebhookTestAction(id);
-            if (result.status === 'ok') toast.success(result.message);
-            else toast.error('Test delivery', { description: result.message });
-          } catch {
-            toast.error('Test delivery', { description: 'Check your connection and try again.' });
-          }
-        })
-      }
-    >
-      Send test
-    </Button>
+    <AsyncActionButton
+      label="Send test"
+      ariaLabel={`Send test to ${name}`}
+      errorTitle="Test delivery"
+      action={() => sendWebhookTestAction(id)}
+    />
   );
 }
 
 /** Pause one active webhook. The version from the row guards against a stale page. */
 export function PauseButton({ id, name, version }: { id: string; name: string; version: number }) {
-  const [pending, start] = useTransition();
   const key = useRef(crypto.randomUUID());
   return (
-    <Button
-      variant="secondary"
-      size="small"
-      aria-label={`Pause ${name}`}
-      disabled={pending}
-      aria-busy={pending || undefined}
-      onClick={() =>
-        start(async () => {
-          try {
-            const result = await pauseWebhookAction(id, version, key.current);
-            if (result.status === 'ok') toast.success(result.message);
-            else toast.error('Could not pause the webhook', { description: result.message });
-          } catch {
-            toast.error('Could not pause the webhook', {
-              description: 'Check your connection and try again.',
-            });
-          }
-        })
-      }
-    >
-      Pause
-    </Button>
+    <AsyncActionButton
+      label="Pause"
+      ariaLabel={`Pause ${name}`}
+      errorTitle="Could not pause the webhook"
+      action={() => pauseWebhookAction(id, version, key.current)}
+    />
   );
 }
 
 /** Resume a paused or switched-off webhook: a test delivery must be answered first. */
 export function ResumeButton({ id, name, version }: { id: string; name: string; version: number }) {
-  const key = useRef<string | null>(null);
   return (
-    <ConfirmDialog
-      trigger={
-        <Button variant="secondary" size="small" aria-label={`Resume ${name}`}>
-          Resume
-        </Button>
-      }
+    <ConfirmedActionButton
+      label="Resume"
+      ariaLabel={`Resume ${name}`}
       title={`Resume ${name}?`}
       description={RESUME_EXPLAINED}
       confirmLabel="Send test and resume"
-      onConfirm={async () => {
-        key.current ??= crypto.randomUUID();
-        try {
-          const result = await resumeWebhookAction(id, version, key.current);
-          if (result.status === 'ok') {
-            toast.success(result.message);
-            key.current = null;
-            return true;
-          }
-          toast.error('Could not resume the webhook', { description: result.message });
-          key.current = null;
-        } catch {
-          // The action never answered (a dropped connection, a server restart): say so, and keep the dialog open.
-          toast.error('Could not resume the webhook', {
-            description: 'Check your connection and try again.',
-          });
-        }
-        return false;
-      }}
+      errorTitle="Could not resume the webhook"
+      resetKeyOnError
+      action={(key) => resumeWebhookAction(id, version, key)}
     />
   );
 }
 
 /** Delete one webhook: asks first; deliveries are kept. */
 export function DeleteWebhookButton({ id, name }: { id: string; name: string }) {
-  const key = useRef<string | null>(null);
   return (
-    <ConfirmDialog
-      trigger={
-        <Button variant="secondary" size="small" aria-label={`Delete ${name}`}>
-          Delete
-        </Button>
-      }
+    <ConfirmedActionButton
+      label="Delete"
+      ariaLabel={`Delete ${name}`}
       title={`Delete ${name}?`}
       description={DELETE_EXPLAINED}
       confirmLabel="Delete webhook"
+      errorTitle="Could not delete the webhook"
       destructive
-      onConfirm={async () => {
-        key.current ??= crypto.randomUUID();
-        try {
-          const result = await deleteWebhookAction(id, key.current);
-          if (result.status === 'ok') {
-            toast.success(result.message);
-            key.current = null;
-            return true;
-          }
-          toast.error('Could not delete the webhook', { description: result.message });
-        } catch {
-          toast.error('Could not delete the webhook', {
-            description: 'Check your connection and try again.',
-          });
-        }
-        return false;
-      }}
+      action={(key) => deleteWebhookAction(id, key)}
     />
   );
 }
@@ -325,34 +254,15 @@ export function ReplayButton({
   deliveryId: string;
   label: string;
 }) {
-  const key = useRef<string | null>(null);
   return (
-    <ConfirmDialog
-      trigger={
-        <Button variant="secondary" size="small" aria-label={`Replay ${label}`}>
-          Replay
-        </Button>
-      }
+    <ConfirmedActionButton
+      label="Replay"
+      ariaLabel={`Replay ${label}`}
       title="Send this delivery again?"
       description="A new delivery of the same event is sent, with a fresh set of tries. The audit log records who sent it."
       confirmLabel="Replay delivery"
-      onConfirm={async () => {
-        key.current ??= crypto.randomUUID();
-        try {
-          const result = await replayDeliveryAction(subscriptionId, deliveryId, key.current);
-          if (result.status === 'ok') {
-            toast.success(result.message);
-            key.current = null;
-            return true;
-          }
-          toast.error('Could not replay the delivery', { description: result.message });
-        } catch {
-          toast.error('Could not replay the delivery', {
-            description: 'Check your connection and try again.',
-          });
-        }
-        return false;
-      }}
+      errorTitle="Could not replay the delivery"
+      action={(key) => replayDeliveryAction(subscriptionId, deliveryId, key)}
     />
   );
 }

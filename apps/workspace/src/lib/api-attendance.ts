@@ -15,8 +15,8 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
-import { seg } from './api-call';
+import { ApiError, apiFetch, readBody } from './api';
+import { call, jsonInit, seg } from './api-call';
 import type { Session } from './session';
 
 export type AttendanceDaysQuery = { from: string; to: string } & Partial<
@@ -24,49 +24,6 @@ export type AttendanceDaysQuery = { from: string; to: string } & Partial<
 >;
 
 export const ATTENDANCE_REGISTER_MAX_PAGES = 10;
-
-async function send(
-  session: Session,
-  path: string,
-  init?: RequestInit,
-): Promise<{ res: Response; body: unknown }> {
-  const res = await apiFetch(session, path, init);
-  const text = await res.text();
-  let body: unknown = text || undefined;
-  try {
-    body = JSON.parse(text) as unknown;
-  } catch {
-    /* Keep a non-JSON error body as text. */
-  }
-  if (!res.ok) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  }
-  return { res, body };
-}
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const { body } = await send(session, path, init);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
-function json(method: string, body: unknown): RequestInit {
-  return {
-    method,
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  };
-}
 
 export async function listAttendanceDays(
   session: Session,
@@ -82,7 +39,11 @@ export async function listAttendanceDays(
   for (const status of query.status ?? []) params.append('status', status);
 
   const path = `/v1/attendance/days?${params}`;
-  const { res, body } = await send(session, path);
+  const res = await apiFetch(session, path, undefined);
+  const body = await readBody(res);
+  if (!res.ok) {
+    throw new ApiError(res.status, `GET /v1/attendance/days failed with ${res.status}`, body);
+  }
   const parsed = z.array(AttendanceDayDtoSchema).safeParse(body);
   if (!parsed.success) {
     throw new ApiError(
@@ -153,6 +114,6 @@ export function recalculateAttendance(
     session,
     '/v1/attendance/recalculate',
     RecalculateAttendanceResultSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }

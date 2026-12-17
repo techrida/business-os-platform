@@ -33,7 +33,7 @@ import { z } from 'zod';
 import { ApiError, apiFetch, readBody } from './api';
 import { readMoneyTotals } from './money-totals';
 import type { Session } from './session';
-import { call, seg } from './api-call';
+import { call, jsonInit, seg } from './api-call';
 
 /**
  * Typed calls from the workspace BFF to the payment and receivable routes (P3 U7 and U8). Server-only:
@@ -49,14 +49,6 @@ import { call, seg } from './api-call';
  * Paths are assumed (the routes are not built yet): payments live at `/v1/payments`, the ledger
  * reads at `/v1/receivables`.
  */
-
-function command(body: unknown, key: string): RequestInit {
-  return {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'idempotency-key': key },
-    body: JSON.stringify(body),
-  };
-}
 
 function withQuery(path: string, params: Record<string, string | undefined>): string {
   const query = new URLSearchParams();
@@ -159,17 +151,27 @@ export function listPaymentAllocations(session: Session, id: string) {
 
 /** `POST /v1/payments`: staff entry. The customer is named in the body. */
 export function submitPayment(session: Session, body: SubmitPaymentBody, key: string) {
-  return call(session, '/v1/payments', PaymentDtoSchema, command(body, key));
+  return call(session, '/v1/payments', PaymentDtoSchema, jsonInit('POST', body, key));
 }
 
 /** `POST /v1/payments/:id/verify`. The server refuses (403) the person who recorded the payment. */
 export function verifyPayment(session: Session, id: string, body: VerifyPaymentBody, key: string) {
-  return call(session, `/v1/payments/${seg(id)}/verify`, PaymentDtoSchema, command(body, key));
+  return call(
+    session,
+    `/v1/payments/${seg(id)}/verify`,
+    PaymentDtoSchema,
+    jsonInit('POST', body, key),
+  );
 }
 
 /** `POST /v1/payments/:id/reject`. A reason is required. */
 export function rejectPayment(session: Session, id: string, body: RejectPaymentBody, key: string) {
-  return call(session, `/v1/payments/${seg(id)}/reject`, PaymentDtoSchema, command(body, key));
+  return call(
+    session,
+    `/v1/payments/${seg(id)}/reject`,
+    PaymentDtoSchema,
+    jsonInit('POST', body, key),
+  );
 }
 
 /** `POST /v1/payments/:id/reverse`: a bounced cheque or an erroneous receipt. Deallocates first. */
@@ -179,7 +181,12 @@ export function reversePayment(
   body: ReversePaymentBody,
   key: string,
 ) {
-  return call(session, `/v1/payments/${seg(id)}/reverse`, PaymentDtoSchema, command(body, key));
+  return call(
+    session,
+    `/v1/payments/${seg(id)}/reverse`,
+    PaymentDtoSchema,
+    jsonInit('POST', body, key),
+  );
 }
 
 /** `POST /v1/payments/:id/allocations`: spread a verified payment over open invoices. */
@@ -193,7 +200,7 @@ export function allocatePayment(
     session,
     `/v1/payments/${seg(id)}/allocations`,
     z.array(AllocationDtoSchema),
-    command(body, key),
+    jsonInit('POST', body, key),
   );
 }
 
@@ -209,7 +216,7 @@ export function deallocate(
     session,
     `/v1/payments/${seg(id)}/allocations/${seg(allocationId)}/reverse`,
     AllocationDtoSchema,
-    command(body, key),
+    jsonInit('POST', body, key),
   );
 }
 
@@ -318,7 +325,7 @@ export function sendInvoiceReminder(
     session,
     `/v1/receivables/invoices/${seg(invoiceId)}/reminders`,
     InvoiceReminderDtoSchema,
-    command(body, key),
+    jsonInit('POST', body, key),
   );
 }
 

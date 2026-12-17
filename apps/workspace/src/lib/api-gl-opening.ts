@@ -10,7 +10,7 @@ import {
   type OpeningStatusDto,
 } from '@bos/contracts';
 
-import { call, jsonInit, seg } from './api-procurement';
+import { call, jsonInit, seg } from './api-call';
 import type { Session } from './session';
 
 const ROOT = '/v1/gl/opening';

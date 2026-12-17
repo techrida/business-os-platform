@@ -10,7 +10,6 @@ import {
   type StockTransferStatus,
   type StockTransferVersionBody,
   type StockTransferView,
-  type UpdateStockTransferBody,
 } from '@bos/contracts';
 
 import { call, callList, jsonInit, listQuery, seg } from './api-procurement';
@@ -53,20 +52,6 @@ export function createStockTransfer(
   idempotencyKey: string,
 ): Promise<StockTransferView> {
   return call(session, PATH, StockTransferViewSchema, jsonInit('POST', body, idempotencyKey));
-}
-
-export function updateStockTransfer(
-  session: Session,
-  id: string,
-  body: UpdateStockTransferBody,
-  idempotencyKey: string,
-): Promise<StockTransferView> {
-  return call(
-    session,
-    `${PATH}/${seg(id)}`,
-    StockTransferViewSchema,
-    jsonInit('PATCH', body, idempotencyKey),
-  );
 }
 
 export function dispatchStockTransfer(

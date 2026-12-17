@@ -1,7 +1,6 @@
 import type { IconName } from '@/components/ui/icon';
 import type { NavItem } from '@/lib/nav';
 import type { SettingsSection, SettingsIconName } from '@/lib/settings-nav';
-import type { LaneIconName } from '@/components/ui/icons/lanes';
 
 export type LaneId = 'core' | 'platform' | 'finance' | 'people' | 'supply' | 'commercial';
 
@@ -68,7 +67,7 @@ export interface SettingsGroupDef {
   id: SettingsGroupId;
   label: string;
   href: string;
-  icon: SettingsIconName | LaneIconName;
+  icon: SettingsIconName;
   description: string;
 }
 

@@ -15,8 +15,7 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
-import { seg } from './api-call';
+import { call, jsonInit, seg } from './api-call';
 import type { Session } from './session';
 
 // The workspace's client of `/v1/employees/:id/documents` and `/v1/people/document-types` (P7 unit H07): the files HR
@@ -24,46 +23,6 @@ import type { Session } from './session';
 // `createEmployeeDocument` only reserves the row and returns where the bytes go.
 
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
-
-async function send(
-  session: Session,
-  path: string,
-  init?: RequestInit,
-): Promise<{ res: Response; body: unknown }> {
-  const res = await apiFetch(session, path, init);
-  const text = await res.text();
-  let body: unknown = text || undefined;
-  try {
-    body = JSON.parse(text) as unknown;
-  } catch {
-    /* Keep a non-JSON error body as text. */
-  }
-  if (!res.ok) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  }
-  return { res, body };
-}
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const { body } = await send(session, path, init);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
-/** A JSON body; this unit's writes carry no Idempotency-Key. */
-function json(method: string, body: unknown): RequestInit {
-  return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
-}
 
 export function listEmployeeDocuments(
   session: Session,
@@ -85,7 +44,7 @@ export function createEmployeeDocument(
     session,
     `/v1/employees/${seg(employeeId)}/documents`,
     CreatedEmployeeDocumentDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -99,7 +58,7 @@ export function updateEmployeeDocument(
     session,
     `/v1/employees/${seg(employeeId)}/documents/${seg(docId)}`,
     EmployeeDocumentDtoSchema,
-    json('PATCH', body),
+    jsonInit('PATCH', body),
   );
 }
 
@@ -113,7 +72,7 @@ export function removeEmployeeDocument(
     session,
     `/v1/employees/${seg(employeeId)}/documents/${seg(docId)}/remove`,
     EmployeeDocumentDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -129,7 +88,7 @@ export function createEmployeeDocumentType(
     session,
     '/v1/people/document-types',
     EmployeeDocumentTypeDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -142,6 +101,6 @@ export function updateEmployeeDocumentType(
     session,
     `/v1/people/document-types/${seg(id)}`,
     EmployeeDocumentTypeDtoSchema,
-    json('PATCH', body),
+    jsonInit('PATCH', body),
   );
 }

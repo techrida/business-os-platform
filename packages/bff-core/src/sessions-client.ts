@@ -122,12 +122,19 @@ export function createSessionsClient<TSession extends SessionsClientSession>(
       currentRef: deps.sessionRef(session.id),
     });
 
+  function seg(value: string): string {
+    if (value === '.' || value === '..') {
+      throw deps.createError(404, 'Invalid path segment');
+    }
+    return encodeURIComponent(value);
+  }
+
   const revokeMySession = (
     session: TSession,
     ref: string,
     idToken: string | undefined,
   ): Promise<void> =>
-    call(session, 'POST', `/v1/me/sessions/${encodeURIComponent(ref)}/revoke`, null, {
+    call(session, 'POST', `/v1/me/sessions/${seg(ref)}/revoke`, null, {
       idToken,
       currentRef: deps.sessionRef(session.id),
     });
