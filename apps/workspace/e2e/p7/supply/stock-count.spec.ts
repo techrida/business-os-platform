@@ -142,8 +142,9 @@ test('a blind count entered at phone width ends in an adjustment waiting for app
       await page.waitForURL(/\/inventory\/counts\/[0-9a-f-]{36}$/);
       countUrl = page.url();
       await page.getByRole('button', { name: 'Start', exact: true }).click();
-      await expect(page.getByRole('heading', { name: 'Count lines', exact: true })).toBeVisible();
       const heading = page.getByRole('heading', { level: 1 });
+      await expect(heading).toHaveText(/^Count CNT-/);
+      await expect(page.getByRole('heading', { name: 'Count lines', exact: true })).toBeVisible();
       countNumber = (await heading.innerText()).trim().replace(/^Count\s+/, '');
     });
 

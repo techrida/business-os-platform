@@ -23,7 +23,7 @@ test('a held delivery stays reserved until its sales order is released, then dis
     await expect(
       page.getByRole('alert').filter({ hasText: 'Dispatch is blocked: the order is on hold' }),
     ).toBeVisible();
-    await expect(page.getByText('Reserved', { exact: true })).toBeVisible();
+    await expect(page.getByText('Reserved', { exact: true }).first()).toBeVisible();
     await holdPanel.getByRole('link', { name: 'Open the sales order' }).click();
     const release = page.getByRole('button', { name: 'Release delivery', exact: true }).first();
     await expect(release).toBeEnabled();
@@ -36,7 +36,7 @@ test('a held delivery stays reserved until its sales order is released, then dis
     await page.goto(`/inventory/deliveries/${deliveryOrderId}`);
     await expect(page.getByText(/No hold · Released by/)).toBeVisible();
     await dispatchFromDialog(page);
-    await expect(page.getByText('Dispatched', { exact: true })).toBeVisible();
+    await expect(page.getByText('Dispatched', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'Delivery note' })).toBeVisible({
       timeout: 60_000,
     });

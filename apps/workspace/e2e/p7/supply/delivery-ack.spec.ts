@@ -18,7 +18,7 @@ test('records a dispatched delivery with the customer’s signed note', async ({
     await receiveCables(page, 1);
     const deliveryOrderId = await createAndReserveDelivery(page, 'SO-QA-S29-T');
     await dispatchFromDialog(page);
-    await expect(page.getByText('Dispatched', { exact: true })).toBeVisible();
+    await expect(page.getByText('Dispatched', { exact: true }).first()).toBeVisible();
 
     const noteLink = page.getByRole('link', { name: 'Download delivery note', exact: true });
     for (
@@ -38,17 +38,14 @@ test('records a dispatched delivery with the customer’s signed note', async ({
       mimeType: 'application/pdf',
       buffer: SIGNED_PDF,
     });
+    await expect(dialog.getByText('Checks passed', { exact: true })).toBeVisible({
+      timeout: 60_000,
+    });
+    await dialog.getByRole('button', { name: 'Record delivery', exact: true }).click();
 
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      await dialog.getByRole('button', { name: 'Record delivery', exact: true }).click();
-      const scanning = dialog.getByRole('alert').filter({
-        hasText: 'Wait until the signed delivery note has been checked',
-      });
-      if (!(await scanning.isVisible().catch(() => false))) break;
-      await page.waitForTimeout(3_000);
-    }
-
-    await expect(page.getByText('Delivered', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Delivered', { exact: true }).first()).toBeVisible({
+      timeout: 30_000,
+    });
     await expect(page.getByText('QA Receiver', { exact: true })).toBeVisible();
     await captureBoth(page, `s29-delivered-${shortSha}`);
     expect(deliveryOrderId).toMatch(/^[0-9a-f-]{36}$/i);

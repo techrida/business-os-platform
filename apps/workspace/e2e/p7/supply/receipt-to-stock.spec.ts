@@ -66,7 +66,9 @@ test('receives goods into stock and reverses them', async ({ browser, baseURL })
     await page.getByRole('button', { name: 'Save draft receipt', exact: true }).click();
     await expect(page).toHaveURL(/\/procurement\/receipts\/[0-9a-f-]{36}\?created=1$/);
     const receiptId = idFromUrl(page);
-    const receiptNumber = (await page.getByRole('heading', { level: 1 }).innerText()).trim();
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveText(/^GRN-/);
+    const receiptNumber = (await heading.innerText()).trim();
 
     await page.getByRole('button', { name: 'Confirm receipt', exact: true }).click();
     const confirmDialog = page.getByRole('dialog');
@@ -82,7 +84,7 @@ test('receives goods into stock and reverses them', async ({ browser, baseURL })
         name: receiptNumber,
         exact: true,
       }),
-    ).toBeVisible();
+    ).toHaveCount(4);
 
     // The main order has received all two routers. A one-unit QA order gives this duplicate serial
     // a valid remaining quantity, so the check reaches the stock serial register.
