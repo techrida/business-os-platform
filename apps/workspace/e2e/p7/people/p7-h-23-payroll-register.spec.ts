@@ -1,6 +1,7 @@
 // H23 payroll-input register browser check (E1): HR builds, waives the blockers, a second person locks, and the
 // register downloads. Demo seed; re-runnable: skips to the Download check when the register is already locked.
 import { expect, test } from '@playwright/test';
+import { bsMonthOfDay, kathmanduDateString } from '@bos/locale';
 
 import { signInAs, type Signed } from '../../helpers/memo-flow';
 import { chooseOption, selectByLabel } from '../../helpers/select';
@@ -23,30 +24,32 @@ test('HR builds, waives, a second person locks, and the register downloads', asy
     let periodLabel = '';
     await test.step('find the latest locked attendance period, locking one if none is locked', async () => {
       const page = hrHead.page;
-      await page.goto('/attendance/periods');
-      await expect(page.getByRole('heading', { level: 1, name: 'Attendance' })).toBeVisible();
       const table = page.getByRole('table', { name: 'Attendance periods' });
-      await expect(table).toBeVisible();
-      const lockedRows = table.getByRole('row').filter({ hasText: 'Locked' });
-      if ((await lockedRows.count()) === 0) {
+      const currentBsYear = bsMonthOfDay(kathmanduDateString(new Date())).bsYear;
+      for (let offset = 0; offset <= 6 && periodLabel === ''; offset += 1) {
+        await page.goto(`/attendance/periods?bsYear=${currentBsYear - offset}`);
+        await expect(page.getByRole('heading', { level: 1, name: 'Attendance' })).toBeVisible();
+        await expect(table).toBeVisible();
+        const lockedRows = table.getByRole('row').filter({ hasText: 'Locked' });
+        if ((await lockedRows.count()) > 0) {
+          periodLabel = (await lockedRows.first().locator('td').first().innerText()).trim();
+          break;
+        }
+
+        // Current year can include open future months; lock only an expired period.
         const lock = table.getByRole('button', { name: 'Lock', exact: true }).first();
-        await expect(lock).toBeVisible();
+        if ((await lock.count()) === 0) continue;
+        const row = lock.locator('xpath=ancestor::tr');
+        const label = (await row.locator('td').first().innerText()).trim();
         await lock.click();
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
         await dialog.getByRole('button', { name: 'Lock', exact: true }).click();
         await expect(page.getByText('Period locked.')).toBeVisible();
+        const lockedRow = table.getByRole('row').filter({ hasText: label });
+        await expect(lockedRow.getByText('Locked', { exact: true })).toBeVisible();
+        periodLabel = label;
       }
-      await expect(table.getByRole('row').filter({ hasText: 'Locked' }).first()).toBeVisible();
-      periodLabel = (
-        await table
-          .getByRole('row')
-          .filter({ hasText: 'Locked' })
-          .first()
-          .locator('td')
-          .first()
-          .innerText()
-      ).trim();
       expect(periodLabel).not.toBe('');
     });
 

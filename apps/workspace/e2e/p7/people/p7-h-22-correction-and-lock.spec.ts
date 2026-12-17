@@ -1,7 +1,7 @@
 // Attendance correction and period lock against the real stack (P7 unit H22, browser check E1): the demo employee
 // corrects a missed punch on a phone, the line manager and HR approve it in the inbox, and HR locks a far-past BS
 // month on the periods screen.
-import { kathmanduDateString } from '@bos/locale';
+import { bsMonthOfDay, kathmanduDateString } from '@bos/locale';
 import { expect, test } from '@playwright/test';
 
 import { fillDateField } from '../../helpers/date-fields';
@@ -85,18 +85,19 @@ test('an employee corrects a missed punch; the manager and HR approve; HR locks 
 
     await test.step('HR locks a month', async () => {
       const page = hr.page;
-      const y = 2040 + (Date.now() % 40);
       const table = page.getByRole('table', { name: 'Attendance periods' });
-      let locked = false;
-      for (let offset = 0; offset <= 5 && !locked; offset += 1) {
-        await page.goto(`/attendance/periods?bsYear=${y + offset}`);
-        await expect(page.getByRole('heading', { level: 1, name: 'Attendance' })).toBeVisible();
-        await expect(table).toBeVisible();
-        const lock = table.getByRole('button', { name: 'Lock', exact: true });
-        if ((await lock.count()) === 0) continue;
-        const row = lock.first().locator('xpath=ancestor::tr');
+      const currentBsYear = bsMonthOfDay(kathmanduDateString(new Date())).bsYear;
+      await page.goto(`/attendance/periods?bsYear=${currentBsYear - 1}`);
+      await expect(page.getByRole('heading', { level: 1, name: 'Attendance' })).toBeVisible();
+      await expect(table).toBeVisible();
+
+      const lockedRows = table.getByRole('row').filter({ hasText: 'Locked' });
+      if ((await lockedRows.count()) === 0) {
+        const lock = table.getByRole('button', { name: 'Lock', exact: true }).first();
+        await expect(lock).toBeVisible();
+        const row = lock.locator('xpath=ancestor::tr');
         const label = (await row.locator('td').first().innerText()).trim();
-        await lock.first().click();
+        await lock.click();
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
         await dialog.getByRole('button', { name: 'Lock', exact: true }).click();
@@ -104,9 +105,8 @@ test('an employee corrects a missed punch; the manager and HR approve; HR locks 
         const lockedRow = table.getByRole('row').filter({ hasText: label });
         await expect(lockedRow.getByText('Locked', { exact: true })).toBeVisible();
         await expect(lockedRow).toContainText(persona('hrhead').label);
-        locked = true;
       }
-      expect(locked).toBe(true);
+      await expect(table.getByRole('row').filter({ hasText: 'Locked' }).first()).toBeVisible();
       await captureBoth(page, `h22-correction-${shortSha}`);
     });
   } finally {

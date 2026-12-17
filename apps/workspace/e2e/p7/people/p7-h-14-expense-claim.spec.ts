@@ -106,7 +106,7 @@ test('a three-currency claim with receipts', async ({ browser, baseURL }) => {
       await expect(
         page.getByRole('heading', { level: 1, name: /^Expense claim EXP-/ }),
       ).toBeVisible();
-      await expect(page.getByText('Submitted', { exact: true })).toBeVisible();
+      await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
       await fits(page);
       await captureBoth(page, `h14-expense-claim-${shortSha}`);
     });

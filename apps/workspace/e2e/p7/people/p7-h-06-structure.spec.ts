@@ -14,9 +14,7 @@ test('everyone sees the structure and a manager sees direct reports only', async
     await expect(employee.page.getByRole('link', { name: 'Manny Jer' })).toBeVisible();
     await expect(employee.page.getByRole('link', { name: 'Anita Break' })).toBeVisible();
     await employee.page.goto('/people');
-    await expect(
-      employee.page.getByRole('row').filter({ hasText: 'Tim Sheet' }).locator('td').first(),
-    ).toHaveText('');
+    await expect(employee.page.getByRole('row').filter({ hasText: 'Tim Sheet' })).toHaveCount(0);
     await employee.page.setViewportSize({ width: 390, height: 844 });
     await fits(employee.page);
     await employee.page.screenshot({
