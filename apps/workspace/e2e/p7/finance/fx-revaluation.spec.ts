@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { fillDateField } from '../../helpers/date-fields';
 import { approveInboxRequest } from '../../helpers/fixture-flow';
 import { signInAs } from '../../helpers/memo-flow';
+import { chooseOption, selectByLabel } from '../../helpers/select';
 import { captureBoth, fits } from '../../helpers/p5-project';
 
 function futureUniqueDate(): string {
@@ -22,7 +23,7 @@ test('finance corrects a rate and runs a revaluation', async ({ browser, baseURL
     await expect(
       page.getByRole('heading', { level: 1, name: 'Currencies and exchange rates' }),
     ).toBeVisible();
-    await page.getByLabel('Currency', { exact: true }).selectOption('USD');
+    await chooseOption(selectByLabel(page, 'Currency'), 'USD');
     await page.getByLabel('Rate (NPR for 1 unit)', { exact: true }).fill('133');
     await fillDateField(page, 'Applies from', rateDate);
     await page.getByLabel('Source', { exact: true }).fill('e2e');

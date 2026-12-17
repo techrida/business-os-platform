@@ -34,7 +34,12 @@ test('employee and manager run a review', async ({ browser, baseURL }) => {
 
     await pickFromCombobox(hr.page, 'Participant', 'Anita', 'Anita Break');
     await hr.page.getByRole('button', { name: 'Add participant', exact: true }).click();
-    await expect(hr.page.getByRole('cell', { name: 'Anita Break' })).toBeVisible();
+    const participant = hr.page
+      .getByRole('table', { name: 'Participants' })
+      .getByRole('row')
+      .filter({ hasText: 'Anita Break' });
+    await expect(participant).toHaveCount(1);
+    await expect(participant.getByRole('cell').first()).toBeVisible();
 
     await hr.page.getByRole('button', { name: 'Open cycle', exact: true }).click();
     const confirm = hr.page.getByRole('dialog', { name: 'Open this cycle?' });

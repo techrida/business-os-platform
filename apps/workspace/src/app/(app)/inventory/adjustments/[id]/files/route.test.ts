@@ -3,16 +3,16 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { Session } from '@/lib/session';
 
 const mocks = vi.hoisted(() => ({
-  createDocument: vi.fn(),
-  uploadDocumentContent: vi.fn(),
+  createInventoryOwnerDocument: vi.fn(),
+  uploadInventoryOwnerDocumentContent: vi.fn(),
   linkStockAdjustmentFile: vi.fn(),
   routeSession: vi.fn(),
   isSameOrigin: vi.fn(),
 }));
 
 vi.mock('@/lib/api-kernel', () => ({
-  createDocument: mocks.createDocument,
-  uploadDocumentContent: mocks.uploadDocumentContent,
+  createInventoryOwnerDocument: mocks.createInventoryOwnerDocument,
+  uploadInventoryOwnerDocumentContent: mocks.uploadInventoryOwnerDocumentContent,
 }));
 vi.mock('@/lib/api-stock-adjustments', () => ({
   linkStockAdjustmentFile: mocks.linkStockAdjustmentFile,
@@ -29,6 +29,7 @@ import { POST } from './route';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const DOCUMENT_ID = '22222222-2222-4222-8222-222222222222';
+const VERSION_ID = '33333333-3333-4333-8333-333333333333';
 const session: Session = {
   id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   sub: 's32-test-user',
@@ -42,8 +43,8 @@ const session: Session = {
 };
 const created = {
   documentId: DOCUMENT_ID,
-  versionId: '33333333-3333-4333-8333-333333333333',
-  uploadPath: '/v1/files/content/test',
+  versionId: VERSION_ID,
+  uploadPath: `/v1/inventory/adjustments/${ID}/evidence/${DOCUMENT_ID}/versions/${VERSION_ID}/content`,
 };
 const view = {
   id: ID,
@@ -54,8 +55,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.isSameOrigin.mockReturnValue(true);
   mocks.routeSession.mockResolvedValue(session);
-  mocks.createDocument.mockResolvedValue(created);
-  mocks.uploadDocumentContent.mockResolvedValue({ id: created.versionId });
+  mocks.createInventoryOwnerDocument.mockResolvedValue(created);
+  mocks.uploadInventoryOwnerDocumentContent.mockResolvedValue({ id: created.versionId });
   mocks.linkStockAdjustmentFile.mockResolvedValue(view);
 });
 
@@ -70,7 +71,7 @@ it('rejects an invalid adjustment id before creating a document', async () => {
   );
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: { message: 'That is not an adjustment id.' } });
-  expect(mocks.createDocument).not.toHaveBeenCalled();
+  expect(mocks.createInventoryOwnerDocument).not.toHaveBeenCalled();
 });
 
 it('uploads a file to the adjustment and links it', async () => {
@@ -88,16 +89,20 @@ it('uploads a file to the adjustment and links it', async () => {
     { params: Promise.resolve({ id: ID }) },
   );
   expect(response.status).toBe(201);
-  expect(mocks.createDocument).toHaveBeenCalledWith(
+  expect(mocks.createInventoryOwnerDocument).toHaveBeenCalledWith(
     session,
+    'adjustments',
+    ID,
     expect.objectContaining({
       ownerType: 'stock_adjustment',
       ownerId: ID,
       filename: 'evidence.pdf',
     }),
   );
-  expect(mocks.uploadDocumentContent).toHaveBeenCalledWith(
+  expect(mocks.uploadInventoryOwnerDocumentContent).toHaveBeenCalledWith(
     session,
+    'adjustments',
+    ID,
     created,
     expect.objectContaining({ contentLength: 3, contentType: 'application/pdf' }),
   );

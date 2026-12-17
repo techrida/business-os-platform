@@ -7,6 +7,7 @@ import { fits } from '../../helpers/p5-project';
 import { signInAs } from '../../helpers/memo-flow';
 import { chooseOption, selectByLabel } from '../../helpers/select';
 import { fillDateField } from '../../helpers/date-fields';
+import { ensureTrialBooks } from './books-helpers';
 
 const HEADER = 'side,party_code,document_number,document_date,due_date,currency,amount,fx_rate';
 const VALID_ROWS = [
@@ -19,16 +20,7 @@ test('enter opening balances and import open items', async ({ browser, baseURL }
   const finance = await signInAs(browser, baseURL ?? 'https://app.localhost', 'finance');
   try {
     const { page } = finance;
-    await page.goto('/accounting/books');
-    await expect(page.getByRole('heading', { level: 1, name: 'Books' })).toBeVisible();
-    if (await page.getByText('Setup', { exact: true }).isVisible()) {
-      await page.getByRole('button', { name: 'Start trial', exact: true }).click();
-      await page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Start trial', exact: true })
-        .click();
-    }
-    await expect(page.getByText('Trial', { exact: true })).toBeVisible({ timeout: 120_000 });
+    await ensureTrialBooks(page);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = page.getByRole('dialog');
     await fillDateField(page, 'Books start date', '2026-07-17');

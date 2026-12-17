@@ -58,6 +58,8 @@ const MOVED = [
   'expenseAccountLabel',
   'VENDOR_STATUSES',
   'VENDOR_KINDS',
+  'PAGE_ERROR_ROUTE_MAX',
+  'PAGE_ERROR_DIGEST_PATTERN',
   // The optional pure helpers whose bodies use only moved names, `import type` and built-ins.
   'missingHandoverItems',
   'trimPercent',

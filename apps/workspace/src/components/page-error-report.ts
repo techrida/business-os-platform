@@ -1,4 +1,5 @@
-import { PAGE_ERROR_DIGEST_PATTERN, type PageErrorReport } from '@bos/contracts';
+import type { PageErrorReport } from '@bos/contracts';
+import { PAGE_ERROR_DIGEST_PATTERN } from '@bos/contracts/constants';
 
 /** Where the error page sends its report (the workspace route of `app/telemetry/errors`). */
 export const PAGE_ERROR_ENDPOINT = '/telemetry/errors';

@@ -94,6 +94,19 @@ export async function seedDemoPeople(ctx: DemoSeedContext): Promise<void> {
          ON CONFLICT DO NOTHING`,
         [ctx.tenantId, ctx.organizationId, person.employeeNo, person.legalName, person.userId],
       );
+      // An older demo row may already use this employee number but have no linked login. Attach the persona so
+      // the reporting-line seed below can find it; leave any existing login or alternate-number row untouched.
+      await client.query(
+        `UPDATE app.employees target SET user_id = $4, updated_at = now()
+         WHERE target.tenant_id = $1 AND target.organization_id = $2 AND target.employee_no = $3
+           AND target.user_id IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM app.employees linked
+             WHERE linked.tenant_id = $1 AND linked.organization_id = $2 AND linked.user_id = $4
+               AND linked.status <> 'exited'
+           )`,
+        [ctx.tenantId, ctx.organizationId, person.employeeNo, person.userId],
+      );
     }
     // Found by login, so a row that already existed under another number gets its manager line too.
     for (const report of reports) {

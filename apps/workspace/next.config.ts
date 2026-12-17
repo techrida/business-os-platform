@@ -43,6 +43,15 @@ const contentSecurityDirectives = [
 ];
 const contentSecurityPolicy = [...contentSecurityDirectives, "frame-ancestors 'none'"].join('; ');
 const filePreviewPolicy = [...contentSecurityDirectives, "frame-ancestors 'self'"].join('; ');
+// The pdf.js worker embeds OpenJPEG as WebAssembly to decode JPEG 2000 images in PDFs. Under CSP3,
+// a same-origin HTTP(S) worker enforces its own response's policy, so scoping 'wasm-unsafe-eval'
+// only to the emitted worker asset lets OpenJPEG compile without relaxing any page or allowing eval().
+const pdfWorkerPolicy = [
+  ...contentSecurityDirectives.map((directive) =>
+    directive === "script-src 'self'" ? "script-src 'self' 'wasm-unsafe-eval'" : directive,
+  ),
+  "frame-ancestors 'none'",
+].join('; ');
 
 const nextConfig: NextConfig = {
   // The HTTPS proxy's configured host must also be allowed for the dev websocket.
@@ -215,6 +224,11 @@ const nextConfig: NextConfig = {
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
           { key: 'Content-Security-Policy', value: filePreviewPolicy },
         ],
+      },
+      {
+        // Only the bundled pdf.js worker asset needs WebAssembly compilation for OpenJPEG JPX decoding.
+        source: '/_next/static/media/:file(pdf\\.worker\\..*\\.mjs)',
+        headers: [{ key: 'Content-Security-Policy', value: pdfWorkerPolicy }],
       },
     ]);
   },

@@ -50,7 +50,9 @@ test('management opens the commercial dashboard, filters it and follows a bar', 
         page.getByRole('heading', { level: 1, name: 'Commercial dashboard' }),
       ).toBeVisible();
       await expect(page.getByRole('heading', { level: 2, name: 'Pipeline' })).toBeVisible();
-      await expect(page.getByRole('heading', { level: 2, name: 'Quotations' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Quotations', exact: true }),
+      ).toBeVisible();
       await expect(page.getByRole('button', { name: 'What this shows' })).toHaveCount(4);
     });
 

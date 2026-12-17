@@ -54,7 +54,9 @@ test('HR moderates and releases, the employee acknowledges, HR finalises', async
       .getByLabel('Highlights of the period', { exact: true })
       .fill('Shipped the intake form');
     await self.getByRole('button', { name: 'Submit', exact: true }).click();
-    await expect(self.getByText('Submitted.')).toBeVisible();
+    await employee.page.reload();
+    await expect(self.getByText('Shipped the intake form', { exact: true })).toBeVisible();
+    await expect(self.getByRole('button', { name: 'Submit', exact: true })).toHaveCount(0);
   } finally {
     await employee.context.close();
   }

@@ -39,20 +39,28 @@ test('an accountant prepares the VAT return and finance records the payment', as
     detailPath = new URL(page.url()).pathname;
 
     const start = page.getByRole('button', { name: 'Start return', exact: true });
-    if ((await start.count()) > 0) {
+    const prepare = page.getByRole('button', { name: 'Prepare', exact: true });
+    const figures = page.getByText('Output VAT', { exact: true }).first();
+    await expect
+      .poll(
+        async () =>
+          (await start.isVisible()) || (await prepare.isVisible()) || (await figures.isVisible()),
+      )
+      .toBe(true);
+    if (await start.isVisible()) {
       await start.click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Start', exact: true }).click();
       await expect(dialog.getByText('The return was started.')).toBeVisible();
-      await page.keyboard.press('Escape');
+      await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+      await expect(prepare).toBeVisible();
     }
-    const prepare = page.getByRole('button', { name: 'Prepare', exact: true });
-    if ((await prepare.count()) > 0) {
+    if (await prepare.isVisible()) {
       await prepare.click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Prepare', exact: true }).click();
       await expect(dialog.getByText('The figures were computed.')).toBeVisible();
-      await page.keyboard.press('Escape');
+      await dialog.getByRole('button', { name: 'Done', exact: true }).click();
     }
     await page.goto(detailPath);
     await expect(page.getByRole('heading', { level: 1, name: 'VAT return' })).toBeVisible();

@@ -37,7 +37,8 @@ test('an employee requests a travel advance; the line manager, Accountant and Fi
       const card = fin.page.getByRole('region', { name: 'Advances' });
       await card.getByLabel('Settle within (days)').fill('30');
       await card.getByRole('button', { name: 'Save' }).click();
-      await expect(card.getByText('Advance settings saved.')).toBeVisible();
+      await fin.page.reload();
+      await expect(card.getByLabel('Settle within (days)')).toHaveValue('30');
     });
 
     const emp = await signInAs(browser, app, 'employee');

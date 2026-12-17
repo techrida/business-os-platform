@@ -3,6 +3,7 @@ import { fillDateField } from '../../helpers/date-fields';
 import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
 import { selectByLabel, chooseOption } from '../../helpers/select';
+import type { Page } from '@playwright/test';
 
 function mondayAtLeastDays(days: number): string {
   const date = new Date();
@@ -17,6 +18,67 @@ function addDays(day: string, n: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+async function ensureRequestableLeaveType(page: Page): Promise<string> {
+  await page.goto('/settings/people/leave-types');
+  if (
+    await page
+      .getByText('No leave year yet')
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await page.getByRole('button', { name: 'Open leave year' }).click();
+    await page
+      .getByRole('dialog', { name: 'Open leave year' })
+      .getByRole('button', { name: 'Save' })
+      .click();
+  }
+
+  const types = page.getByRole('table', { name: 'Leave types' });
+  const rows = await types.getByRole('row').all();
+  for (const row of rows) {
+    if ((await row.getByRole('cell', { name: 'Active', exact: true }).count()) > 0) {
+      return (await row.getByRole('link').first().innerText()).trim();
+    }
+  }
+
+  const annual = types.getByRole('link', { name: 'Annual leave', exact: true });
+  if ((await annual.count()) > 0) {
+    await annual.click();
+  } else {
+    const suffix = Date.now().toString();
+    const name = `E2E annual leave ${suffix}`;
+    await page.getByRole('button', { name: 'Add leave type' }).click();
+    const add = page.getByRole('dialog', { name: 'Add leave type' });
+    await add.getByLabel('Key', { exact: true }).fill(`h12_${suffix}`);
+    await add.getByLabel('Name', { exact: true }).fill(name);
+    await add.getByRole('button', { name: 'Save' }).click();
+    await expect(add).toHaveCount(0);
+    await page.getByRole('link', { name, exact: true }).click();
+  }
+
+  const ruleTable = page.getByRole('table', { name: 'Rules' });
+  if ((await ruleTable.count()) === 0 || (await ruleTable.getByRole('row').count()) === 1) {
+    await page.getByRole('button', { name: 'Add rule' }).click();
+    const rule = page.getByRole('dialog', { name: 'Add rule' });
+    await fillDateField(page, 'From', '2000-01-01');
+    await chooseOption(selectByLabel(rule, 'How days are earned'), { label: 'Each BS month' });
+    await rule.getByLabel('Days earned', { exact: true }).fill('1.5');
+    await rule.getByRole('button', { name: 'Save' }).click();
+    await expect(rule).toHaveCount(0);
+  }
+
+  const unconfirmed = ruleTable
+    .getByRole('row')
+    .filter({ has: page.getByText('Not confirmed', { exact: true }) });
+  if ((await unconfirmed.count()) > 0) {
+    await unconfirmed.first().getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(ruleTable.getByRole('cell', { name: 'Confirmed', exact: true })).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Activate', exact: true }).click();
+  await expect(page.getByText('Active', { exact: true })).toBeVisible();
+  return (await page.getByRole('heading', { level: 1 }).innerText()).trim();
+}
+
 test('an employee requests leave and the manager and HR approve', async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   const app = baseURL ?? 'https://app.localhost';
@@ -26,26 +88,14 @@ test('an employee requests leave and the manager and HR approve', async ({ brows
   const employee = await signInAs(browser, app, 'employee');
   const manager = await signInAs(browser, app, 'linemanager');
   try {
-    await hr.page.goto('/settings/people/leave-types');
-    if (
-      await hr.page
-        .getByText('No leave year yet')
-        .isVisible()
-        .catch(() => false)
-    ) {
-      await hr.page.getByRole('button', { name: 'Open leave year' }).click();
-      await hr.page
-        .getByRole('dialog', { name: 'Open leave year' })
-        .getByRole('button', { name: 'Save' })
-        .click();
-    }
+    const leaveType = await ensureRequestableLeaveType(hr.page);
     await hr.page.goto('/leave/admin');
     const opening = await hr.page.getByRole('button', { name: 'Adjust balance' }).count();
     if (opening) {
       await hr.page.getByRole('button', { name: 'Adjust balance' }).click();
       const dialog = hr.page.getByRole('dialog', { name: 'Adjust balance' });
       await chooseOption(selectByLabel(dialog, 'Employee'), { label: 'Anita Break' });
-      await chooseOption(selectByLabel(dialog, 'Leave type'), { label: 'Annual leave' });
+      await chooseOption(selectByLabel(dialog, 'Leave type'), { label: leaveType });
       await chooseOption(selectByLabel(dialog, 'Kind'), { label: 'Opening balance' });
       await dialog.getByLabel('Days', { exact: true }).fill('12');
       await dialog.getByLabel('Reason', { exact: true }).fill('H12 acceptance balance');
@@ -53,7 +103,7 @@ test('an employee requests leave and the manager and HR approve', async ({ brows
     }
 
     await employee.page.goto('/leave/new');
-    await chooseOption(selectByLabel(employee.page, 'Leave type'), { label: 'Annual leave' });
+    await chooseOption(selectByLabel(employee.page, 'Leave type'), { label: leaveType });
     await fillDateField(employee.page, 'From', start);
     await fillDateField(employee.page, 'To', end);
     await expect(employee.page.getByText('2 working days')).toBeVisible();
@@ -81,7 +131,7 @@ test('an employee requests leave and the manager and HR approve', async ({ brows
     await employee.page.reload();
     await expect(employee.page.getByText('Approved')).toBeVisible();
     await employee.page.goto('/leave');
-    await expect(employee.page.getByText('Annual leave')).toBeVisible();
+    await expect(employee.page.getByText(leaveType, { exact: true })).toBeVisible();
     await captureBoth(
       employee.page,
       `h12-leave-request-${process.env.GITHUB_SHA?.slice(0, 7) ?? 'local'}`,

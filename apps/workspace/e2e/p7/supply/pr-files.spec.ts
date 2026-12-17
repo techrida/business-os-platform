@@ -90,7 +90,11 @@ test('a requester attaches emergency evidence, submit is refused without it, and
 
     await test.step('submit succeeds and the files are read-only', async () => {
       await submit(page);
-      await expect(page.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0);
+      await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
+      await page.reload();
+      await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible();
       await expectReadOnlyFiles(page, filename);
     });
 

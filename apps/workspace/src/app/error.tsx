@@ -1,6 +1,6 @@
 'use client';
 
-import { PAGE_ERROR_ROUTE_MAX } from '@bos/contracts';
+import { PAGE_ERROR_ROUTE_MAX } from '@bos/contracts/constants';
 import { useEffect, useState } from 'react';
 
 import { SessionUnavailableNotice } from '@/components/shell/session-unavailable-notice';

@@ -66,7 +66,7 @@ test('procurement records show their history, comments and row actions', async (
     await expect(history.getByText('Sent for approval', { exact: true })).toBeVisible();
     await expect(history.getByText('Request created', { exact: true })).toBeVisible();
     await expect(history.locator('time')).toHaveCount(2);
-    await expect(history.getByText('Dev Founder', { exact: true })).toBeVisible();
+    await expect(history.getByText('Dev Founder', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'Comments' })).toBeVisible();
     await captureWidths(page, 's11-request-history');
 

@@ -29,10 +29,9 @@ async function firstUsablePeriod(page: Page): Promise<OpenPeriod> {
     await page.getByRole('button', { name: 'Create next fiscal year', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /Create fiscal year/ });
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-    await expect(dialog.getByRole('status')).toContainText('Fiscal year created');
-    await dialog.getByRole('button', { name: 'Done', exact: true }).click();
-    await page.reload();
+    await expect(dialog).toBeHidden();
     tables = page.getByRole('table', { name: /Periods of fiscal year/ });
+    await expect(tables.first()).toBeVisible();
   }
 
   const candidates: OpenPeriod[] = [];

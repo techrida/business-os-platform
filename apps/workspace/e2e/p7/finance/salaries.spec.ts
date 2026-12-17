@@ -51,7 +51,14 @@ test('a salary change waits for Finance and the Founder', async ({ browser, base
       await expect(dialog).toBeVisible();
       await dialog.getByLabel('Name', { exact: true }).fill(structureName);
       await dialog.getByRole('checkbox', { name: `${code} ${componentName}` }).click();
-      await dialog.getByLabel('Default amount', { exact: true }).fill('20000.00');
+      const checkboxName = await dialog
+        .getByRole('checkbox', { name: `${code} ${componentName}` })
+        .getAttribute('name');
+      const componentIndex = /component:(\d+):componentId/.exec(checkboxName ?? '')?.[1];
+      expect(componentIndex, 'selected component has a matching amount field').toBeDefined();
+      await dialog
+        .locator(`input[name="component:${componentIndex}:defaultAmount"]`)
+        .fill('20000.00');
       await dialog.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(dialog).toBeHidden({ timeout: 30_000 });
       await expect(

@@ -111,7 +111,7 @@ test('a blind count entered at phone width ends in an adjustment waiting for app
       });
       await expect(async () => {
         await page.reload();
-        await expect(page.getByText('Clean', { exact: true }).first()).toBeVisible({
+        await expect(page.getByText('Checks passed', { exact: true }).first()).toBeVisible({
           timeout: 2_000,
         });
       }).toPass({ timeout: 90_000 });
@@ -178,7 +178,7 @@ test('a blind count entered at phone width ends in an adjustment waiting for app
     await test.step('the accountant reviews the variance into one waiting adjustment', async () => {
       await expect(async () => {
         await page.goto(countUrl);
-        await expect(page.getByText('Clean', { exact: true }).first()).toBeVisible({
+        await expect(page.getByText('Checks passed', { exact: true }).first()).toBeVisible({
           timeout: 2_000,
         });
       }).toPass({ timeout: 90_000 });

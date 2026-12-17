@@ -135,7 +135,9 @@ test('management reads both statements with a comparison and drills to an accoun
   try {
     const { page } = finance;
     await page.goto(`/invoices/${invoiceId}`);
-    invoiceNumber = await page.getByRole('heading', { level: 1 }).innerText();
+    const invoiceHeading = page.getByRole('heading', { level: 1 });
+    await expect(invoiceHeading).toContainText(/INV-/i);
+    invoiceNumber = await invoiceHeading.innerText();
     expect(invoiceNumber).toMatch(/INV-/i);
     await ensureAccountingSetup(page);
     await page.goto('/settings/report-layouts');

@@ -697,7 +697,7 @@ describe('vendor logo', () => {
     const group = logoGroup(await detail());
     expect(group).toContain(`--avatar-fill:${avatarColour(ID)}`);
     expect(group).toContain(`src="${imagePath(LOGO)}"`);
-    expect(group).toContain('aria-label="Replace picture"');
+    expect(group).toMatch(/<button[\s\S]*?Replace picture[\s\S]*?<\/button>/);
   });
 
   it('is the picture only without vendor.write', async () => {

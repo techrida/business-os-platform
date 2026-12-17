@@ -18,7 +18,7 @@ test('an accountant drafts a journal, sees the totals and an unbalanced submit i
     await expect(page.getByRole('heading', { level: 1, name: 'Manual journals' })).toBeVisible();
     await captureBoth(page, 'f10-manual-journal-list');
 
-    await page.getByRole('link', { name: 'New manual journal', exact: true }).click();
+    await page.locator('a[href="/accounting/manual-journals/new"]').first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'New manual journal' })).toBeVisible();
     await chooseOption(selectByLabel(page, 'Kind'), 'adjustment');
     await fillDateField(page, 'Journal date', '2026-12-01');

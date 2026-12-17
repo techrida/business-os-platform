@@ -35,6 +35,11 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
     },
     bodies: {
       'PATCH /v1/inventory/adjustments/:id': { expectedVersion: 1, note: 'Cross tenant probe' },
+      'POST /v1/inventory/adjustments/:id/evidence': {
+        filename: 'evidence.pdf',
+        declaredMime: 'application/pdf',
+        sizeBytes: 1024,
+      },
       'POST /v1/inventory/adjustments/:id/files': { documentId: randomUUID() },
       'POST /v1/inventory/adjustments/:id/submit': { expectedVersion: 1 },
       'POST /v1/inventory/adjustments/:id/discard': { expectedVersion: 1 },

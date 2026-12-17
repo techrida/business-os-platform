@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
 import { fits } from '../../helpers/p5-project';
-import { chooseOption, optionLabels, selectByLabel } from '../../helpers/select';
+import { chooseDefaultWarehouse, optionLabels, selectByLabel } from '../../helpers/select';
 
 function suffix(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -35,7 +35,10 @@ test('an accountant imports items and opening stock from files', async ({ browse
       page.getByRole('navigation', { name: 'Import kind' }).getByRole('link', { name: 'Items' }),
     ).toHaveAttribute('aria-current', 'page');
 
-    await page.getByLabel('CSV file').setInputFiles({
+    const itemsCsv = page
+      .getByRole('group', { name: 'CSV file upload' })
+      .locator('input[type="file"]');
+    await itemsCsv.setInputFiles({
       name: `items-${tag}.csv`,
       mimeType: 'text/csv',
       buffer: Buffer.from(rows),
@@ -46,7 +49,7 @@ test('an accountant imports items and opening stock from files', async ({ browse
     await page.getByRole('button', { name: 'Import 2 rows', exact: true }).click();
     await expect(page.getByRole('heading', { name: '2 created' })).toBeVisible();
 
-    await page.getByLabel('CSV file').setInputFiles({
+    await itemsCsv.setInputFiles({
       name: `items-${tag}.csv`,
       mimeType: 'text/csv',
       buffer: Buffer.from(rows),
@@ -61,15 +64,34 @@ test('an accountant imports items and opening stock from files', async ({ browse
     await expect(page).toHaveURL(/\/inventory\/items\/import\?kind=opening_stock/);
     const warehouse = selectByLabel(page, 'Warehouse');
     const warehouses = await optionLabels(warehouse);
-    expect(warehouses[0], 'The QA seed must include an active default warehouse').toBeDefined();
-    await chooseOption(warehouse, { index: 0 });
-    await page.getByLabel('CSV file').setInputFiles({
+    expect(
+      warehouses.some((label) => /\(default\)$/.test(label)),
+      'The QA seed must include an active default warehouse',
+    ).toBe(true);
+    const defaultWarehouse = await page.evaluate(async () => {
+      const response = await fetch('/inventory/warehouse-options', { cache: 'no-store' });
+      return (await response.json()) as {
+        warehouses: { isDefault: boolean; locations: { code: string; kind: string }[] }[];
+      };
+    });
+    const defaultStorageLocation = defaultWarehouse.warehouses
+      .find((candidate) => candidate.isDefault)
+      ?.locations.find((location) => location.kind === 'storage');
+    expect(
+      defaultStorageLocation,
+      'The default warehouse must offer a storage location',
+    ).toBeDefined();
+    await chooseDefaultWarehouse(warehouse);
+    const openingCsv = page
+      .getByRole('group', { name: 'CSV file upload' })
+      .locator('input[type="file"]');
+    await openingCsv.setInputFiles({
       name: `opening-${tag}.csv`,
       mimeType: 'text/csv',
       buffer: Buffer.from(
         [
           'item_code,location_code,batch_no,expiry_on,serial_no,quantity,unit_value_npr,opening_case',
-          `${itemA},MAIN,,,,3,10.00,`,
+          `${itemA},${defaultStorageLocation!.code},,,,3,10.00,`,
         ].join('\n'),
       ),
     });

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
+import { ensureTrialBooks } from './books-helpers';
 
 const NO_ACCOUNTS = 'No accounts yet. Load the default chart or add the first account.';
 const NO_FISCAL_YEAR = 'No fiscal year yet. Create the first one to date documents into periods.';
@@ -59,16 +60,7 @@ async function ensureAccountingSetup(page: Page): Promise<void> {
       .toBe(true);
   }
 
-  await page.goto('/accounting/books');
-  await expect(page.getByRole('heading', { level: 1, name: 'Books' })).toBeVisible();
-  if (await page.getByText('Setup', { exact: true }).isVisible()) {
-    await page.getByRole('button', { name: 'Start trial', exact: true }).click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Start trial', exact: true })
-      .click();
-  }
-  await expect(page.getByText('Trial', { exact: true })).toBeVisible({ timeout: 120_000 });
+  await ensureTrialBooks(page);
 }
 
 async function createAndActivateCashFlowLayout(page: Page): Promise<void> {

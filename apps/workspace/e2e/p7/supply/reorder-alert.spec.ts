@@ -74,7 +74,7 @@ test('procurement sets a minimum, gets one notice and raises a request from the 
     opened.push(procurement);
     const page = procurement.page;
     await page.goto('/inventory/reorder');
-    await expect(page.getByRole('heading', { name: 'Reorder' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Reorder', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Add rule' }).click();
     const rule = page.getByRole('dialog');
     const itemPicker = rule.getByRole('combobox', { name: 'Item' });

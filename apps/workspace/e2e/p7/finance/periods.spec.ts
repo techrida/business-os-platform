@@ -47,15 +47,16 @@ test('finance creates a fiscal year and sets the late date rule', async ({ brows
       exact: true,
     });
     const originalPolicy = (await movePolicy.isChecked()) ? movePolicy : refusePolicy;
+    const policyForm = page.locator('form').filter({ has: refusePolicy });
     await page
       .getByRole('radio', { name: 'Refuse it, and ask for a date in an open month', exact: true })
       .click();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await policyForm.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 
     if (!(await originalPolicy.isChecked())) {
       await originalPolicy.click();
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await policyForm.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     }
   } finally {

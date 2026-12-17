@@ -5,14 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fill } from '@/test/form-interactions';
 
+import { EmployeesFilters } from '@/app/(app)/people/_components/employees-filters';
 import { FilterBar, ResultCount, useFilterNavigation } from './filter-bar';
 
 let params = new URLSearchParams();
+let pathname = '/leads';
 const router = { push: vi.fn(), replace: vi.fn() };
 
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
-  usePathname: () => '/leads',
+  usePathname: () => pathname,
   useSearchParams: () => params,
 }));
 
@@ -46,11 +48,15 @@ const bar = (children?: ReactNode) => (
 );
 
 async function mount(url = '', children?: ReactNode) {
+  await mountElement(bar(children), url);
+}
+
+async function mountElement(element: ReactNode, url = '') {
   params = new URLSearchParams(url);
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(() => Promise.resolve(root.render(bar(children))));
+  await act(() => Promise.resolve(root.render(element)));
 }
 
 /** The server re-rendered at a new URL: our own echo, or the user pressing Back. */
@@ -76,6 +82,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   router.push.mockClear();
   router.replace.mockClear();
+  pathname = '/leads';
 });
 
 afterEach(async () => {
@@ -215,6 +222,19 @@ describe('search', () => {
 });
 
 describe('filter navigation', () => {
+  it('renders the Employees status filter inside its provider and updates the URL', async () => {
+    pathname = '/people';
+    await mountElement(<EmployeesFilters status={[]} rows="50" incomplete={false} />);
+    const trigger = container.querySelector<HTMLButtonElement>('form button')!;
+    expect(trigger.textContent?.trim()).toBe('All statuses');
+    await click(trigger);
+    const active = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+      (option) => option.textContent?.trim() === 'Active',
+    )!;
+    await click(active);
+    expect(router.push).toHaveBeenCalledWith('/people?status=active', NO_SCROLL);
+  });
+
   it('pushes repeated params, drops page and keeps the search', async () => {
     await mount('q=acme&page=4&rows=50', <Harness />);
     await click(button('pick statuses'));

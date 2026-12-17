@@ -448,7 +448,6 @@ export function ImageUpload({
               data-disabled={disabled ? 'true' : undefined}
               disabled={disabled}
               aria-disabled={busy || undefined}
-              aria-label={hasPicture ? 'Replace picture' : 'Upload picture'}
               onDragOver={dragOver}
               onDragLeave={() => setOver(false)}
               onDrop={drop}

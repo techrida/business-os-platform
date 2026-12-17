@@ -1,6 +1,9 @@
 import { CreateDocumentBodySchema, MAX_UPLOAD_BYTES } from '@bos/contracts';
 
-import { createDocument, uploadDocumentContent } from '@/lib/api-kernel';
+import {
+  createInventoryOwnerDocument,
+  uploadInventoryOwnerDocumentContent,
+} from '@/lib/api-kernel';
 import {
   errorResponse,
   forbiddenOrigin,
@@ -52,8 +55,8 @@ export async function POST(
   if (!parsed.success) return bad('That file name or type is not allowed.');
 
   try {
-    const created = await createDocument(session, parsed.data);
-    await uploadDocumentContent(session, created, {
+    const created = await createInventoryOwnerDocument(session, 'counts', id, parsed.data);
+    await uploadInventoryOwnerDocumentContent(session, 'counts', id, created, {
       body: req.body,
       contentLength: length,
       contentType,
