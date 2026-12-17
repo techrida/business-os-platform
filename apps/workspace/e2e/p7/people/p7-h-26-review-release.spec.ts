@@ -128,7 +128,7 @@ test('HR moderates and releases, the employee acknowledges, HR finalises', async
     await expect(employeeAck.page.getByRole('region', { name: 'Final rating' })).toContainText(
       '3.50',
     );
-    const ack = employeeAck.page.getByRole('region', { name: 'Acknowledge' });
+    const ack = employeeAck.page.getByRole('region', { name: 'Acknowledge', exact: true });
     await ack.getByLabel('Comment').fill('I expected a 4');
     await ack.getByLabel('I disagree with this review').check();
     await ack.getByRole('button', { name: 'Acknowledge', exact: true }).click();

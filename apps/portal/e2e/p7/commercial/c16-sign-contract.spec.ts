@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 
 import { getJson } from '../../../../workspace/e2e/helpers/api';
+import { pickFromCombobox } from '../../../../workspace/e2e/helpers/fixture-flow';
 import { signInAs } from '../../../../workspace/e2e/helpers/memo-flow';
 import { mailOrigin, sentTo, waitForMessage } from '../../../../workspace/e2e/helpers/mailpit';
+import { persona } from '../../../../workspace/e2e/helpers/personas';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -27,33 +29,37 @@ function requireFixture(): string {
 test('staff sends the C16 signing fixture to the customer admin', async ({ browser }) => {
   test.setTimeout(240_000);
   const id = requireFixture();
+  const customerSigner = persona('customer_admin');
+  const companySigner = persona('management');
   const staff = await signInAs(browser, process.env.BASE_URL!, 'management');
   try {
     await staff.page.goto(`/contracts/${id}`);
+    const signers = staff.page.getByRole('table', { name: 'Signers' });
     let sent = false;
     for (let attempt = 0; attempt < 24; attempt += 1) {
+      if (await signers.isVisible().catch(() => false)) {
+        sent = true;
+        break;
+      }
       await staff.page.getByRole('button', { name: 'Send for signature' }).click();
       const dialog = staff.page.getByRole('dialog', { name: 'Send for signature' });
-      const customerSelect = dialog.getByLabel('Customer signers');
-      const companySelect = dialog.getByLabel('Company signatory');
-      const customerOption = await customerSelect
-        .locator('option')
-        .filter({ hasText: 'customer_admin@dev.bos.test' })
-        .getAttribute('value');
-      const companyOption = await companySelect
-        .locator('option')
-        .filter({ hasText: 'management@dev.bos.test' })
-        .getAttribute('value');
-      expect(customerOption).toBeTruthy();
-      expect(companyOption).toBeTruthy();
-      if (customerOption === null || companyOption === null) {
-        throw new Error('A C16 signer choice is missing from the send dialog.');
-      }
-      await customerSelect.selectOption(customerOption);
-      await companySelect.selectOption(companyOption);
+      await expect(dialog).toBeVisible();
+      await pickFromCombobox(
+        staff.page,
+        'Customer signers',
+        customerSigner.username,
+        customerSigner.label,
+      );
+      await pickFromCombobox(
+        staff.page,
+        'Company signatory',
+        companySigner.username,
+        companySigner.label,
+      );
       await dialog.getByRole('button', { name: 'Send', exact: true }).click();
-      const signers = staff.page.getByRole('table', { name: 'Signers' });
-      if (await signers.isVisible().catch(() => false)) {
+      const alert = dialog.getByRole('alert');
+      await expect(signers.or(alert)).toBeVisible({ timeout: 15_000 });
+      if (await signers.isVisible()) {
         sent = true;
         break;
       }
@@ -62,11 +68,10 @@ test('staff sends the C16 signing fixture to the customer admin', async ({ brows
       await staff.page.reload();
     }
     expect(sent, 'the contract should become available for signing').toBe(true);
-    const signers = staff.page.getByRole('table', { name: 'Signers' });
     await expect(signers.getByRole('row')).toHaveCount(3);
-    await expect(
-      signers.getByRole('row').filter({ hasText: 'customer_admin@dev.bos.test' }),
-    ).toContainText('Waiting');
+    await expect(signers.getByRole('row').filter({ hasText: customerSigner.label })).toContainText(
+      'Waiting',
+    );
   } finally {
     await staff.context.close();
   }

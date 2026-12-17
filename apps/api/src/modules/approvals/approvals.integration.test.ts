@@ -940,6 +940,36 @@ describe('versions, inbox and reading', () => {
     me = U.stranger;
     await expect(service.get(requestId)).rejects.toMatchObject({ status: 404 });
   });
+
+  it('lets an active-step approver with act + read:own read only requests waiting on them', async () => {
+    const { requestId } = await submit();
+    grants = new Map<Permission, Scope>([
+      ['approvals.requests.read', 'own'],
+      ['approvals.requests.act', 'all'],
+    ]);
+    // Active step 1 waits on accountant: U.acc reads it; U.fin (step 2) and U.mgmt (unrelated) get 404.
+    me = U.acc;
+    expect((await service.get(requestId)).requestId).toBe(requestId);
+    me = U.fin;
+    await expect(service.get(requestId)).rejects.toMatchObject({ status: 404 });
+    me = U.mgmt;
+    await expect(service.get(requestId)).rejects.toMatchObject({ status: 404 });
+
+    // Once U.both approves step 1, step 2 waits on finance: U.fin reads it, U.both keeps reading via
+    // tookPart, and U.acc (who never acted and is no longer eligible) gets 404.
+    await act(U.both, requestId, { action: 'approve', expectedVersion: 1 });
+    me = U.fin;
+    expect((await service.get(requestId)).requestId).toBe(requestId);
+    me = U.both;
+    expect((await service.get(requestId)).requestId).toBe(requestId);
+    me = U.acc;
+    await expect(service.get(requestId)).rejects.toMatchObject({ status: 404 });
+
+    // Separation of duties: an approver blocked by SoD on the active step is refused with 404 too.
+    const sodBlocked = await submit({ sodUserIds: [U.requester, U.acc] });
+    me = U.acc;
+    await expect(service.get(sodBlocked.requestId)).rejects.toMatchObject({ status: 404 });
+  });
 });
 
 describe('SLA tick (fake clock)', () => {

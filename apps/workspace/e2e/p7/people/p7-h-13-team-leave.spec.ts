@@ -30,8 +30,14 @@ test('a manager sees the team leave month', async ({ browser, baseURL }) => {
     await expect(page).toHaveURL(/\/leave\/team\?month=/);
     await expect(grid).not.toHaveAttribute('aria-label', initialMonth ?? '');
 
-    await employee.page.goto('/leave/team');
-    await expect(employee.page.getByText('This page could not be found')).toBeVisible();
+    const denied = await employee.page.goto('/leave/team');
+    expect(denied?.status()).toBe(404);
+    await expect(
+      employee.page.getByRole('heading', { name: 'Page not found', exact: true }),
+    ).toBeVisible();
+    await expect(
+      employee.page.getByText('This address does not exist, or you no longer have access to it.'),
+    ).toBeVisible();
   } finally {
     await Promise.all([manager.context.close(), employee.context.close()]);
   }
