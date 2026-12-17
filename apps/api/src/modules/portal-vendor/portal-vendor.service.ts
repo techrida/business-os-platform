@@ -37,10 +37,12 @@ import { PayoutReadService } from '../payouts/payout-read.service';
 import { kathmanduDay } from '../quotations/reference/reference.types';
 import { type PoRecord, VENDOR_PORTAL_STORE, type VendorPortalStore } from './portal-vendor.store';
 import {
+  isVisibleBill,
   toBillView,
   toOnboardingView,
   toPurchaseOrderListItem,
   toPurchaseOrderView,
+  type BillSource,
 } from './portal-vendor.views';
 
 /** The document owner type of a purchase order version's rendered PDF (P3b registers its policy). */
@@ -138,22 +140,12 @@ export class VendorPortalService {
   /** The caller's bills in the acting entity, with the coarse status. */
   async listBills(): Promise<VendorPortalBillView[]> {
     const { p } = await this.access('read');
-    const paymentStatusShown = await this.settings.get(
-      { tenantId: p.tenantId, organizationId: p.organizationId },
-      'outbound.vendor_payment_status',
-    );
+    const scope = { tenantId: p.tenantId, organizationId: p.organizationId };
+    const paymentStatusShown = await this.settings.get(scope, 'outbound.vendor_payment_status');
     const views: VendorPortalBillView[] = [];
     for (const bill of await this.store.listBills(p)) {
-      const includePayouts =
-        paymentStatusShown && (bill.status === 'partially_paid' || bill.status === 'paid');
-      const payouts = includePayouts
-        ? await this.payoutRead.listForBill(
-            { tenantId: p.tenantId, organizationId: p.organizationId },
-            bill.id,
-          )
-        : [];
-      const view = toBillView(bill, payouts, paymentStatusShown);
-      if (view !== undefined) views.push(view);
+      if (!isVisibleBill(bill)) continue;
+      views.push(await this.billView(scope, bill, paymentStatusShown));
     }
     return views;
   }
@@ -162,22 +154,21 @@ export class VendorPortalService {
   async getBill(id: string): Promise<VendorPortalBillView> {
     const { p } = await this.access('read');
     const bill = await this.store.loadBill(p, id);
-    if (bill === undefined || toBillView(bill) === undefined) throw notFound();
-    const paymentStatusShown = await this.settings.get(
-      { tenantId: p.tenantId, organizationId: p.organizationId },
-      'outbound.vendor_payment_status',
-    );
+    if (bill === undefined || !isVisibleBill(bill)) throw notFound();
+    const scope = { tenantId: p.tenantId, organizationId: p.organizationId };
+    const paymentStatusShown = await this.settings.get(scope, 'outbound.vendor_payment_status');
+    return this.billView(scope, bill, paymentStatusShown);
+  }
+
+  private async billView(
+    scope: TxScope,
+    bill: BillSource,
+    paymentStatusShown: boolean,
+  ): Promise<VendorPortalBillView> {
     const includePayouts =
       paymentStatusShown && (bill.status === 'partially_paid' || bill.status === 'paid');
-    const payouts = includePayouts
-      ? await this.payoutRead.listForBill(
-          { tenantId: p.tenantId, organizationId: p.organizationId },
-          bill.id,
-        )
-      : [];
-    const view = toBillView(bill, payouts, paymentStatusShown);
-    if (view === undefined) throw notFound();
-    return view;
+    const payouts = includePayouts ? await this.payoutRead.listForBill(scope, bill.id) : [];
+    return toBillView(bill, payouts, paymentStatusShown)!;
   }
 
   /**

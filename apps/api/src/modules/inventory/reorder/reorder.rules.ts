@@ -1,5 +1,8 @@
 import { Dec } from '@bos/money-rules';
 
+import type { TxScope } from '../../../platform/db/tx';
+import type { StockAvailabilityPort } from '../ports/stock-availability.port';
+
 export const REORDER_QUEUE = 'inventory.reorder';
 export const REORDER_SWEEP_JOB = 'inventory.reorder.sweep';
 export const REORDER_JOB_PREFIX = 'inventory-reorder';
@@ -32,4 +35,24 @@ export function quantityText(value: string): string {
 
 export function reorderNoticeKey(alertId: string): string {
   return `reorder_alert:${alertId}:opened`;
+}
+
+/** Groups rows by warehouse and loads available quantities once per warehouse. Key `<warehouseId>:<itemId>`. */
+export async function availabilityByPlace(
+  availability: StockAvailabilityPort,
+  scope: TxScope,
+  rows: readonly { warehouseId: string; itemId: string }[],
+): Promise<Map<string, string>> {
+  const byWarehouse = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const items = byWarehouse.get(row.warehouseId) ?? new Set<string>();
+    items.add(row.itemId);
+    byWarehouse.set(row.warehouseId, items);
+  }
+  const out = new Map<string, string>();
+  for (const [warehouseId, itemIds] of byWarehouse) {
+    const found = await availability.forItems(scope, [...itemIds], warehouseId);
+    for (const item of found) out.set(`${warehouseId}:${item.itemId}`, item.available);
+  }
+  return out;
 }

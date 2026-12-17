@@ -24,34 +24,21 @@ import {
   receiveStockTransfer,
   cancelStockTransfer,
 } from '@/lib/api-stock-transfers';
-import { listStockBatches } from '@/lib/api-serials';
 import { requireStaffSession } from '@/lib/bff';
 
 import type { ActionState } from '../../procurement/orders/_lib/state';
 import { serialCount, TRANSFERS_PATH } from './_lib/model';
 import { transferFailure, type TransferOp } from './_lib/failure';
-import { serialIdsFor } from './_lib/stock-refs';
-
-const INCOMPLETE = 'This form is incomplete. Reload the page and try again.';
-
-function text(formData: FormData, name: string): string {
-  const value = formData.get(name);
-  return typeof value === 'string' ? value : '';
-}
-
-function serials(formData: FormData, key: string): string[] {
-  return formData
-    .getAll(`serials.${key}`)
-    .filter((value): value is string => typeof value === 'string' && value !== '');
-}
+import {
+  actionRefused,
+  formText as text,
+  INCOMPLETE_FORM as INCOMPLETE,
+  postedSerials as serials,
+} from '@/components/supply/form-helpers';
+import { findBatchId, resolveSerialLines } from '@/lib/inventory-actions.server';
 
 function refused(key: string, error: unknown, op: TransferOp): ActionState {
-  const failure = transferFailure(error, op);
-  return {
-    key: failure.definite ? randomUUID() : key,
-    error: failure.message,
-    ...(failure.reload ? { reload: true } : {}),
-  };
+  return actionRefused(key, transferFailure(error, op), randomUUID);
 }
 
 function keyForAction(value: string): string {
@@ -146,20 +133,12 @@ export async function createStockTransferAction(
         continue;
       }
       try {
-        const page = await listStockBatches(session, {
-          itemId: row.itemId,
-          q: batchNo,
-          limit: 100,
-          offset: 0,
-        });
-        const batch = page.items.find(
-          (item) => item.batchNo.toLowerCase() === batchNo.toLowerCase(),
-        );
-        if (!batch) {
+        const batchId = await findBatchId(session, row.itemId, batchNo, 100);
+        if (batchId === undefined) {
           errors[`${row.key}.batch`] = `Batch ${batchNo} is not registered for this item.`;
           continue;
         }
-        line.batchId = batch.id;
+        line.batchId = batchId;
       } catch (error) {
         return refused(key, error, 'load');
       }
@@ -200,40 +179,22 @@ export async function createStockTransferAction(
   if (note.length > 500) errors.note = 'Keep the note to 500 characters or fewer.';
   if (Object.keys(errors).length > 0) return { key, errors };
 
-  const seenSerialIds = new Set<string>();
-  for (const request of serialLines) {
-    let resolved: Awaited<ReturnType<typeof serialIdsFor>>;
-    try {
-      resolved = await serialIdsFor(session, {
+  try {
+    await resolveSerialLines(
+      session,
+      serialLines.map((request) => ({
+        errorKey: `${request.key}.serials`,
         itemId: request.itemId,
         locationId: request.locationId,
-        serialNos: request.names,
-      });
-    } catch (error) {
-      return refused(key, error, 'load');
-    }
-    const { ids, missing } = resolved;
-    if (missing.length > 0) {
-      const first = missing[0];
-      if (first !== undefined) {
-        errors[`${request.key}.serials`] = `Serial ${first} is not in stock at this location.`;
-      }
-      continue;
-    }
-    let duplicate: string | undefined;
-    for (let index = 0; index < ids.length; index += 1) {
-      const id = ids[index]?.toLowerCase();
-      if (id && seenSerialIds.has(id)) {
-        duplicate = request.names[index];
-        break;
-      }
-      if (id) seenSerialIds.add(id);
-    }
-    if (duplicate !== undefined) {
-      errors[`${request.key}.serials`] = `Serial ${duplicate} is listed twice.`;
-      continue;
-    }
-    request.line.serialIds = ids;
+        names: request.names,
+        assign: (ids) => {
+          request.line.serialIds = ids;
+        },
+      })),
+      errors,
+    );
+  } catch (error) {
+    return refused(key, error, 'load');
   }
   if (Object.keys(errors).length > 0) return { key, errors };
 

@@ -17,6 +17,7 @@ import { StockStatusBadge } from '@/components/supply/stock-status-badge';
 import { getStockCount } from '@/lib/api-stock-counts';
 import { ApiError } from '@/lib/api';
 import { requireStaffSession } from '@/lib/bff';
+import { quantityText } from '@/components/supply/format';
 import { money, when } from '@/lib/kernel-format';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
@@ -26,12 +27,6 @@ import styles from '../counts.module.css';
 
 export const metadata: Metadata = { title: 'Count · Business OS' };
 export const dynamic = 'force-dynamic';
-
-function quantityText(value: string): string {
-  if (!/^-?\d+(\.\d+)?$/.test(value)) return value;
-  const trimmed = value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
-  return /^-0+$/.test(trimmed) ? '0' : trimmed;
-}
 
 function scopeText(view: StockCountView): string {
   const label = STOCK_COUNT_SCOPE_LABEL[view.scope.kind];

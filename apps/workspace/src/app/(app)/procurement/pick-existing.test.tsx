@@ -140,71 +140,47 @@ describe('PickExisting', () => {
     expect(document.body.textContent).not.toContain(SEARCH_FAILED_TEXT);
   });
 
-  it('asks again, and says the search is on its way, when returning to words whose search was refused', async () => {
-    const pending: { resolve?: (items: ComboboxOption[]) => void } = {};
-    let lap = 0;
-    const search = vi.fn<PickSearcher>((q) => {
-      if (q === 'lap' && lap++ === 0) return Promise.reject(new Error('502'));
-      return new Promise<ComboboxOption[]>((resolve) => {
-        pending.resolve = resolve;
+  it.each([
+    ['words whose search was refused', () => Promise.reject(new Error('502')), SEARCH_FAILED_TEXT],
+    [
+      'words that matched nothing',
+      () => Promise.resolve<ComboboxOption[]>([]),
+      'No vendor matches.',
+    ],
+  ])(
+    'asks again, and says the search is on its way, when returning to %s',
+    async (_label, firstResult, staleText) => {
+      const pending: { resolve?: (items: ComboboxOption[]) => void } = {};
+      let lap = 0;
+      const search = vi.fn<PickSearcher>((q) => {
+        if (q === 'lap' && lap++ === 0) return firstResult();
+        return new Promise<ComboboxOption[]>((resolve) => {
+          pending.resolve = resolve;
+        });
       });
-    });
-    mounted = await mountForm(<Host search={search} />);
-    const { container } = mounted;
-    await fill(pickBox(container, 'vendorId'), 'lap');
-    await settle();
-    expect(document.body.textContent).toContain(SEARCH_FAILED_TEXT);
+      mounted = await mountForm(<Host search={search} />);
+      const { container } = mounted;
+      await fill(pickBox(container, 'vendorId'), 'lap');
+      await settle();
+      expect(document.body.textContent).toContain(staleText);
 
-    await fill(pickBox(container, 'vendorId'), 'cable');
-    await settle();
-    await fill(pickBox(container, 'vendorId'), 'lap');
-    await settle();
-    expect(search.mock.calls.filter(([q]) => q === 'lap')).toHaveLength(2);
-    // The first lap search was refused; this second one has not answered, so say Searching, not the old error.
-    expect(document.body.textContent).toContain(SEARCHING_TEXT);
-    expect(document.body.textContent).not.toContain(SEARCH_FAILED_TEXT);
+      await fill(pickBox(container, 'vendorId'), 'cable');
+      await settle();
+      await fill(pickBox(container, 'vendorId'), 'lap');
+      await settle();
+      expect(search.mock.calls.filter(([q]) => q === 'lap')).toHaveLength(2);
+      expect(document.body.textContent).toContain(SEARCHING_TEXT);
+      expect(document.body.textContent).not.toContain(staleText);
 
-    await act(async () => {
-      pending.resolve?.([KARNALI]);
-      await Promise.resolve();
-    });
-    await settle();
-    expect(listedOptions()).toEqual(['Karnali MetalsPAN 999999999']);
-    expect(document.body.textContent).not.toContain(SEARCHING_TEXT);
-  });
-
-  it('asks again, and says the search is on its way, when returning to words that matched nothing', async () => {
-    const pending: { resolve?: (items: ComboboxOption[]) => void } = {};
-    let lap = 0;
-    const search = vi.fn<PickSearcher>((q) => {
-      if (q === 'lap' && lap++ === 0) return Promise.resolve([]);
-      return new Promise<ComboboxOption[]>((resolve) => {
-        pending.resolve = resolve;
+      await act(async () => {
+        pending.resolve?.([KARNALI]);
+        await Promise.resolve();
       });
-    });
-    mounted = await mountForm(<Host search={search} />);
-    const { container } = mounted;
-    await fill(pickBox(container, 'vendorId'), 'lap');
-    await settle();
-    expect(document.body.textContent).toContain('No vendor matches.');
-
-    await fill(pickBox(container, 'vendorId'), 'cable');
-    await settle();
-    await fill(pickBox(container, 'vendorId'), 'lap');
-    await settle();
-    expect(search.mock.calls.filter(([q]) => q === 'lap')).toHaveLength(2);
-    // Its first search matched nothing, but this second one has not answered: that is not a no-match.
-    expect(document.body.textContent).toContain(SEARCHING_TEXT);
-    expect(document.body.textContent).not.toContain('No vendor matches.');
-
-    await act(async () => {
-      pending.resolve?.([KARNALI]);
-      await Promise.resolve();
-    });
-    await settle();
-    expect(listedOptions()).toEqual(['Karnali MetalsPAN 999999999']);
-    expect(document.body.textContent).not.toContain(SEARCHING_TEXT);
-  });
+      await settle();
+      expect(listedOptions()).toEqual(['Karnali MetalsPAN 999999999']);
+      expect(document.body.textContent).not.toContain(SEARCHING_TEXT);
+    },
+  );
 
   it('shows a chosen label instead of searching it: neither a pick nor an already-chosen value asks the server', async () => {
     const search = vi.fn<PickSearcher>().mockResolvedValue([KARNALI]);

@@ -22,7 +22,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/lib/api-stock-issues', () => api);
 const refs = vi.hoisted(() => ({ listStockBatches: vi.fn(), serialIdsFor: vi.fn() }));
 vi.mock('@/lib/api-serials', () => ({ listStockBatches: refs.listStockBatches }));
-vi.mock('./_lib/stock-refs', () => ({ serialIdsFor: refs.serialIdsFor }));
+vi.mock('@/lib/inventory-serials.server', () => ({ serialIdsFor: refs.serialIdsFor }));
 
 const {
   createStockIssueAction,

@@ -171,10 +171,6 @@ const setVendorEmails = (on: boolean) =>
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });

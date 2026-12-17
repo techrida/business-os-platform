@@ -1,17 +1,14 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState, type JSX } from 'react';
 
-import { Alert } from '@/components/ui/alert';
+import { ActionProblem } from '@/components/supply/action-problem';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
-import { toast } from '@/components/ui/toast';
 
 import { linkCreditAction, type ReturnActionState } from '../actions';
-
-const newKey = () => globalThis.crypto.randomUUID();
+import { useReturnAction } from './return-action-dialogs';
 
 export interface CreditDialogProps {
   returnId: string;
@@ -20,32 +17,17 @@ export interface CreditDialogProps {
 }
 
 export function CreditDialog({ returnId, version, options }: CreditDialogProps): JSX.Element {
-  const router = useRouter();
+  const { pending, run, reload } = useReturnAction();
   const [open, setOpen] = useState(false);
   const [creditDocumentId, setCreditDocumentId] = useState('');
-  const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<ReturnActionState | null>(null);
 
-  async function link(): Promise<void> {
-    if (pending) return;
-    setPending(true);
-    setProblem(null);
-    try {
-      const result = await linkCreditAction(returnId, version, creditDocumentId, newKey());
-      if (result.done) {
-        setProblem(null);
-        setOpen(false);
-        toast.success(result.done);
-        router.refresh();
-        return;
-      }
-      setProblem(result);
-    } catch {
-      setProblem({ key: newKey(), error: 'The server did not respond. Try again.' });
-    } finally {
-      setPending(false);
-    }
-  }
+  const link = () =>
+    run(
+      (key) => linkCreditAction(returnId, version, creditDocumentId, key),
+      setProblem,
+      () => setOpen(false),
+    );
 
   return (
     <Dialog
@@ -108,16 +90,7 @@ export function CreditDialog({ returnId, version, options }: CreditDialogProps):
           />
         </form>
       )}
-      {problem?.error ? (
-        <Alert tone="error" role="alert">
-          {problem.error}
-          {problem.reload ? (
-            <Button type="button" variant="secondary" onClick={() => router.refresh()}>
-              Reload
-            </Button>
-          ) : null}
-        </Alert>
-      ) : null}
+      <ActionProblem state={problem} onReload={reload} />
     </Dialog>
   );
 }

@@ -10,20 +10,17 @@ import {
 } from '../../../../platform/render/document-render.constants';
 import { enqueueRenderOne } from '../../../quotations/render/render-nudge';
 
-export const DELIVERY_NOTE_RENDER_QUEUE = DOCUMENT_RENDER_QUEUE;
-export const DELIVERY_NOTE_RENDER_ONE_JOB = DOCUMENT_RENDER_ONE_JOB;
-
 @Injectable()
 export class DeliveryNoteRenderNudge {
   private readonly log = new Logger(DeliveryNoteRenderNudge.name);
 
-  constructor(@InjectQueue(DELIVERY_NOTE_RENDER_QUEUE) private readonly queue: Queue) {}
+  constructor(@InjectQueue(DOCUMENT_RENDER_QUEUE) private readonly queue: Queue) {}
 
   async nudge(scope: TxScope, deliveryOrderId: string): Promise<void> {
     await enqueueRenderOne(
       this.queue,
       this.log,
-      DELIVERY_NOTE_RENDER_ONE_JOB,
+      DOCUMENT_RENDER_ONE_JOB,
       {
         kind: 'delivery_order',
         tenantId: scope.tenantId,
@@ -36,7 +33,7 @@ export class DeliveryNoteRenderNudge {
 }
 
 @Module({
-  imports: [BullModule.registerQueue({ name: DELIVERY_NOTE_RENDER_QUEUE })],
+  imports: [BullModule.registerQueue({ name: DOCUMENT_RENDER_QUEUE })],
   providers: [DeliveryNoteRenderNudge],
   exports: [DeliveryNoteRenderNudge],
 })

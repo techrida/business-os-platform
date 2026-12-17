@@ -319,7 +319,6 @@ describe('receipt stock fields', () => {
     code: 'CABLE',
     itemType: 'stock',
     tracking,
-    categoryId: id(33),
   });
 
   it('values a line at unit price x quantity x PO rate, half-up', () => {

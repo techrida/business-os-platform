@@ -15,6 +15,7 @@ import {
 import {
   REORDER_LINK,
   REORDER_AUDIT_ALERTS,
+  availabilityByPlace,
   decideAlert,
   quantityText,
   reorderNoticeKey,
@@ -106,18 +107,11 @@ export class ReorderAlertWriter {
     scope: TxScope,
     states: readonly RuleState[],
   ): Promise<EvaluateResult> {
-    const availability = new Map<string, string>();
-    const byWarehouse = new Map<string, Set<string>>();
-    for (const state of states) {
-      if (!state.active) continue;
-      const items = byWarehouse.get(state.warehouseId) ?? new Set<string>();
-      items.add(state.itemId);
-      byWarehouse.set(state.warehouseId, items);
-    }
-    for (const [warehouseId, itemIds] of byWarehouse) {
-      const rows = await this.availability.forItems(scope, [...itemIds], warehouseId);
-      for (const row of rows) availability.set(`${warehouseId}:${row.itemId}`, row.available);
-    }
+    const availability = await availabilityByPlace(
+      this.availability,
+      scope,
+      states.filter((state) => state.active),
+    );
 
     const result: EvaluateResult = { opened: 0, resolved: 0 };
     for (const state of states) {

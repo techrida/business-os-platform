@@ -21,18 +21,18 @@ import {
   salesUnits,
   scoped,
   stockBatches,
-  stockSerials,
   vSalesOrderLineDelivery,
   warehouses,
   warehouseLocations,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import { ConflictException } from '@nestjs/common';
 import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 
 import { can, type Principal } from '../../../platform/authz/can';
 import { escapeLike } from '../../customers/customers.normalize';
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
+import { lockVersionedRow } from '../_shared/lock';
+import { loadLineSerials } from '../_shared/queries';
 import {
   deliveryCan,
   invalidTransition,
@@ -59,25 +59,16 @@ export function deliveryViewOpts(principal: Principal): DeliveryViewOpts {
   };
 }
 
-export async function lockDeliveryOrder(
+export function lockDeliveryOrder(
   tx: DbTransaction,
   scope: TxScope,
   id: string,
   expectedVersion: number,
 ) {
-  const [row] = await tx
-    .select()
-    .from(deliveryOrders)
-    .where(scoped(scope).where(deliveryOrders, eq(deliveryOrders.id, id)))
-    .for('update');
-  if (!row) throw notFound('Delivery order');
-  if (row.version !== expectedVersion) {
-    throw new ConflictException({
-      code: 'conflict',
-      message: 'This record was changed by someone else; reload it and try again',
-    });
-  }
-  return row;
+  return lockVersionedRow(tx, deliveryOrders, scope, id, {
+    expectedVersion,
+    notFoundError: () => notFound('Delivery order'),
+  });
 }
 
 export async function loadDeliveryOrderView(
@@ -154,7 +145,6 @@ export async function loadDeliveryOrderView(
       quantity: deliveryOrderLines.quantity,
       orderedQuantity: vSalesOrderLineDelivery.orderedQuantity,
       dispatchedQuantity: vSalesOrderLineDelivery.dispatchedQuantity,
-      returnedQuantity: vSalesOrderLineDelivery.returnedQuantity,
       locationId: deliveryOrderLines.locationId,
       locationCode: warehouseLocations.code,
       batchId: deliveryOrderLines.batchId,
@@ -215,40 +205,14 @@ export async function loadDeliveryOrderView(
     )
     .orderBy(asc(deliveryOrderLines.lineNo));
 
-  const lineIds = lineRows.map((l) => l.id);
-  const serialRows =
-    lineIds.length === 0
-      ? []
-      : await tx
-          .select({
-            lineId: deliveryOrderSerials.deliveryOrderLineId,
-            id: stockSerials.id,
-            serialNo: stockSerials.serialNo,
-          })
-          .from(deliveryOrderSerials)
-          .innerJoin(
-            stockSerials,
-            and(
-              eq(stockSerials.tenantId, deliveryOrderSerials.tenantId),
-              eq(stockSerials.organizationId, deliveryOrderSerials.organizationId),
-              eq(stockSerials.id, deliveryOrderSerials.serialId),
-            ),
-          )
-          .where(
-            and(
-              eq(deliveryOrderSerials.tenantId, scope.tenantId),
-              eq(deliveryOrderSerials.organizationId, scope.organizationId),
-              inArray(deliveryOrderSerials.deliveryOrderLineId, lineIds),
-            ),
-          )
-          .orderBy(asc(sql`lower(${stockSerials.serialNo})`));
-
-  const serialsByLine = new Map<string, { id: string; serialNo: string }[]>();
-  for (const row of serialRows) {
-    const list = serialsByLine.get(row.lineId) ?? [];
-    list.push({ id: row.id, serialNo: row.serialNo });
-    serialsByLine.set(row.lineId, list);
-  }
+  const serialsByLine = await loadLineSerials(
+    tx,
+    scope,
+    deliveryOrderSerials,
+    deliveryOrderSerials.deliveryOrderLineId,
+    lineRows.map((l) => l.id),
+    { localeSort: true },
+  );
 
   const lines = lineRows.map((line) => {
     const ordered = new Dec(line.orderedQuantity);
@@ -360,7 +324,6 @@ export async function listDeliveryOrders(
       status: deliveryOrders.status,
       lineCount,
       dispatchedAt: deliveryOrders.dispatchedAt,
-      createdAt: deliveryOrders.createdAt,
     })
     .from(deliveryOrders)
     .innerJoin(
@@ -376,14 +339,6 @@ export async function listDeliveryOrders(
       and(
         eq(customers.tenantId, deliveryOrders.tenantId),
         eq(customers.id, deliveryOrders.customerPartyId),
-      ),
-    )
-    .innerJoin(
-      warehouses,
-      and(
-        eq(warehouses.tenantId, deliveryOrders.tenantId),
-        eq(warehouses.organizationId, deliveryOrders.organizationId),
-        eq(warehouses.id, deliveryOrders.warehouseId),
       ),
     )
     .where(where);
@@ -404,14 +359,6 @@ export async function listDeliveryOrders(
       and(
         eq(customers.tenantId, deliveryOrders.tenantId),
         eq(customers.id, deliveryOrders.customerPartyId),
-      ),
-    )
-    .innerJoin(
-      warehouses,
-      and(
-        eq(warehouses.tenantId, deliveryOrders.tenantId),
-        eq(warehouses.organizationId, deliveryOrders.organizationId),
-        eq(warehouses.id, deliveryOrders.warehouseId),
       ),
     )
     .where(where);

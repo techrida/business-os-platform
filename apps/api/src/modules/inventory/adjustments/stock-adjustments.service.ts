@@ -1,7 +1,6 @@
 // Stock adjustments service (P7 unit S32): drafts, evidence files, submit, approval effect and opening balances.
 import type {
   CreateStockAdjustmentBody,
-  DocumentVersionDto,
   LegacySerialView,
   LinkStockAdjustmentFileBody,
   ListLegacySerialsQuery,
@@ -41,7 +40,6 @@ import {
 import { kathmanduDateString } from '@bos/locale';
 import { allocateLargestRemainder, Dec, roundMoney } from '@bos/money-rules';
 import {
-  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -55,15 +53,24 @@ import type { Principal } from '../../../platform/authz/principal';
 import { can } from '../../../platform/authz/can';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
-import { withIdempotency, updateVersioned } from '../../../platform/db/idempotency';
+import { updateVersioned } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
-import { assertNotInfected, DocumentsService } from '../../../platform/documents/documents.service';
+import {
+  assertNotInfected,
+  DocumentsService,
+  newestNonRejected,
+} from '../../../platform/documents/documents.service';
 import { readTxContext } from '../../../platform/documents/tx-context';
 import { EventsService } from '../../../platform/events/events.service';
+import { escapeLike } from '../../../platform/list';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { runIdempotentCommand } from '../_shared/command';
+import { badRequest } from '../_shared/errors';
+import { lockVersionedRow } from '../_shared/lock';
+import { ownerFilesFromVersions } from '../_shared/queries';
 import { STOCK_POSTING_PORT, type StockPostingPort } from '../ports/stock-posting.port';
 import { StockLedgerService } from '../stock/stock-ledger.service';
 import { StockAdjustmentsCaller } from './stock-adjustments.caller';
@@ -104,17 +111,6 @@ export type StockAdjustmentDecidedHandler = (
 
 const notFound = () =>
   new NotFoundException({ code: 'not_found', message: 'Adjustment not found' });
-const conflict = (message: string) =>
-  new ConflictException({
-    code: 'conflict',
-    message,
-  });
-const invalidTransition = () =>
-  new ConflictException({
-    code: 'invalid_transition',
-    message: 'Only a draft adjustment can be changed.',
-  });
-const badRequest = (message: string) => new BadRequestException({ code: 'bad_request', message });
 const unprocessable = (code: string, message: string) =>
   new UnprocessableEntityException({ code, message });
 
@@ -164,9 +160,6 @@ interface StoredLine {
   expenseAccountId: string | null;
 }
 
-/** `q` for ILIKE: `%`, `_` and `\` match themselves. */
-const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
-
 @Injectable()
 export class StockAdjustmentsService {
   private readonly decidedHandlers = new Map<
@@ -212,7 +205,8 @@ export class StockAdjustmentsService {
         if (query.source?.length) where.push(inArray(stockAdjustments.source, query.source));
         if (query.warehouseId?.length)
           where.push(inArray(stockAdjustments.warehouseId, query.warehouseId));
-        if (query.q !== undefined) where.push(ilike(stockAdjustments.number, likePattern(query.q)));
+        if (query.q !== undefined)
+          where.push(ilike(stockAdjustments.number, `%${escapeLike(query.q)}%`));
         const filter = and(...where);
 
         const rows = await tx
@@ -252,21 +246,6 @@ export class StockAdjustmentsService {
         const [{ value: total } = { value: 0 }] = await tx
           .select({ value: count() })
           .from(stockAdjustments)
-          .innerJoin(
-            warehouses,
-            and(
-              eq(warehouses.tenantId, stockAdjustments.tenantId),
-              eq(warehouses.organizationId, stockAdjustments.organizationId),
-              eq(warehouses.id, stockAdjustments.warehouseId),
-            ),
-          )
-          .innerJoin(
-            users,
-            and(
-              eq(users.tenantId, stockAdjustments.tenantId),
-              eq(users.id, stockAdjustments.requestedBy),
-            ),
-          )
           .where(scoped(scope).where(stockAdjustments, filter));
 
         const ids = rows.map((r) => r.id);
@@ -339,7 +318,8 @@ export class StockAdjustmentsService {
           inArray(receipts.status, ['confirmed', 'reversed']),
           sql`${receiptLines.quantity} > 0`,
         ];
-        if (query.q !== undefined) where.push(ilike(receiptSerials.serialNo, likePattern(query.q)));
+        if (query.q !== undefined)
+          where.push(ilike(receiptSerials.serialNo, `%${escapeLike(query.q)}%`));
         const filter = and(...where);
 
         const duplicate = sql<boolean>`count(*) over (partition by lower(${receiptSerials.serialNo})) > 1`;
@@ -376,17 +356,7 @@ export class StockAdjustmentsService {
           .innerJoin(purchaseOrderLines, eq(purchaseOrderLines.id, receiptLines.poLineId))
           .where(scoped(scope).where(receiptSerials, filter));
 
-        return {
-          rows: rows.map((r) => ({
-            serialNo: r.serialNo,
-            receiptNumber: r.receiptNumber,
-            receivedAt: r.receivedAt,
-            description: r.description,
-            duplicate: r.duplicate,
-            inRegister: r.inRegister,
-          })),
-          total,
-        };
+        return { rows, total };
       },
       READ_ONLY,
     );
@@ -465,18 +435,7 @@ export class StockAdjustmentsService {
       body,
       200,
       async (tx) => {
-        await this.lockDraft(tx, scope, id, undefined);
-        const doc = await this.documents.getOwnedBy(
-          scope,
-          { ownerType: STOCK_ADJUSTMENT_OWNER_TYPE, ownerId: id },
-          body.documentId,
-        );
-        if (doc === null) {
-          throw new NotFoundException({
-            code: 'not_found',
-            message: 'File not found on this adjustment',
-          });
-        }
+        await this.assertDraftOwnedFile(tx, scope, id, body.documentId);
         await assertNotInfected(tx, scope, [body.documentId]);
         return this.toView(tx, scope, id, principal);
       },
@@ -492,18 +451,7 @@ export class StockAdjustmentsService {
       { documentId },
       204,
       async (tx) => {
-        await this.lockDraft(tx, scope, id, undefined);
-        const doc = await this.documents.getOwnedBy(
-          scope,
-          { ownerType: STOCK_ADJUSTMENT_OWNER_TYPE, ownerId: id },
-          documentId,
-        );
-        if (doc === null) {
-          throw new NotFoundException({
-            code: 'not_found',
-            message: 'File not found on this adjustment',
-          });
-        }
+        await this.assertDraftOwnedFile(tx, scope, id, documentId);
         await this.documents.removeInTransaction(tx, scope, documentId);
       },
     );
@@ -594,49 +542,28 @@ export class StockAdjustmentsService {
       throw new Error(`stock adjustment: source ${input.source} needs the right sourceId`);
     }
     const now = this.clock();
-    const [row] = await tx
-      .insert(stockAdjustments)
-      .values({
-        ...scope,
+    const adjustmentId = await this.insertAdjustmentWithLines(
+      tx,
+      scope,
+      actor.id,
+      {
         reasonCode: input.reasonCode,
         source: input.source,
         sourceId: input.sourceId,
         warehouseId: input.warehouseId,
         note: input.note,
         occurredOn: input.occurredOn,
-        requestedBy: actor.id,
-      })
-      .returning({ id: stockAdjustments.id });
-    if (row === undefined) throw new Error('stock adjustment: the insert returned no row');
-    const total = await this.writeLines(
-      tx,
-      scope,
-      row.id,
-      {
-        reasonCode: input.reasonCode,
-        warehouseId: input.warehouseId,
-        source: input.source,
+        lines: input.lines,
       },
-      input.lines,
+      now,
     );
-    await tx
-      .update(stockAdjustments)
-      .set({ totalValueNpr: total, updatedAt: now })
-      .where(
-        and(
-          eq(stockAdjustments.tenantId, scope.tenantId),
-          eq(stockAdjustments.organizationId, scope.organizationId),
-          eq(stockAdjustments.id, row.id),
-        ),
-      );
     if (input.submit) {
-      await this.submitInTx(tx, scope, actor, row.id, undefined, now, {
+      await this.submitInTx(tx, scope, actor, adjustmentId, undefined, now, {
         evidenceDocumentIds: input.evidenceDocumentIds,
         sodExtra: input.sodUserIds,
-        fromSource: true,
       });
     }
-    return { id: row.id };
+    return { id: adjustmentId };
   }
 
   registerDecidedHandler(
@@ -988,7 +915,7 @@ export class StockAdjustmentsService {
     id: string,
     expectedVersion: number | undefined,
     now: Date,
-    extras?: { evidenceDocumentIds?: string[]; sodExtra?: string[]; fromSource?: boolean },
+    extras?: { evidenceDocumentIds?: string[]; sodExtra?: string[] },
   ): Promise<void> {
     const row = await this.lockDraft(tx, scope, id, expectedVersion);
     // Decrease values are re-estimated from today's pool; the total is the sum of the final line values.
@@ -1023,7 +950,7 @@ export class StockAdjustmentsService {
     if (given.length > 0) {
       const versions = await this.versionsOf(tx, scope, given);
       for (const id_ of given) {
-        const newest = newestNonRejectedStatus(versions.filter((v) => v.documentId === id_));
+        const newest = newestNonRejected(versions.filter((v) => v.documentId === id_))?.status;
         if (newest !== 'clean') {
           throw unprocessable(
             'evidence_required',
@@ -1149,15 +1076,78 @@ export class StockAdjustmentsService {
     status: number,
     work: (tx: DbTransaction) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async (inner) => ({ status, response: await work(inner) }),
+    return runIdempotentCommand(this.db, this.caller, { command, key, id, body, status }, (tx) =>
+      work(tx),
+    );
+  }
+
+  private async assertDraftOwnedFile(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+    documentId: string,
+  ): Promise<void> {
+    await this.lockDraft(tx, scope, id, undefined);
+    const doc = await this.documents.getOwnedBy(
+      scope,
+      { ownerType: STOCK_ADJUSTMENT_OWNER_TYPE, ownerId: id },
+      documentId,
+    );
+    if (doc === null) {
+      throw new NotFoundException({
+        code: 'not_found',
+        message: 'File not found on this adjustment',
+      });
+    }
+  }
+
+  private async insertAdjustmentWithLines(
+    tx: DbTransaction,
+    scope: TxScope,
+    requestedBy: string,
+    input: {
+      reasonCode: StockAdjustmentReasonCode;
+      source: StockAdjustmentSource;
+      sourceId: string | null;
+      warehouseId: string;
+      note: string | null;
+      occurredOn: string | null;
+      lines: StockAdjustmentLineBody[];
+    },
+    now: Date,
+  ): Promise<string> {
+    const [row] = await tx
+      .insert(stockAdjustments)
+      .values({
+        ...scope,
+        reasonCode: input.reasonCode,
+        source: input.source,
+        sourceId: input.sourceId,
+        warehouseId: input.warehouseId,
+        note: input.note,
+        requestedBy,
+        occurredOn: input.occurredOn,
+      })
+      .returning({ id: stockAdjustments.id });
+    if (row === undefined) throw new Error('stock adjustment: the insert returned no row');
+    const total = await this.writeLines(
+      tx,
+      scope,
+      row.id,
+      { reasonCode: input.reasonCode, warehouseId: input.warehouseId, source: input.source },
+      input.lines,
+    );
+    await tx
+      .update(stockAdjustments)
+      .set({ totalValueNpr: total, updatedAt: now })
+      .where(
+        and(
+          eq(stockAdjustments.tenantId, scope.tenantId),
+          eq(stockAdjustments.organizationId, scope.organizationId),
+          eq(stockAdjustments.id, row.id),
+        ),
       );
-      return done.response;
-    });
+    return row.id;
   }
 
   private async createInTx(
@@ -1179,63 +1169,36 @@ export class StockAdjustmentsService {
         ),
       );
     if (warehouse === undefined) throw badRequest('Choose a warehouse of this company.');
-    const [row] = await tx
-      .insert(stockAdjustments)
-      .values({
-        ...scope,
+    const id = await this.insertAdjustmentWithLines(
+      tx,
+      scope,
+      actor.id,
+      {
         reasonCode: body.reasonCode,
         source: 'manual',
         sourceId: null,
         warehouseId: body.warehouseId,
         note: body.note ?? null,
-        requestedBy: actor.id,
         occurredOn: body.occurredOn ?? null,
-      })
-      .returning({ id: stockAdjustments.id });
-    if (row === undefined) throw new Error('stock adjustment: the insert returned no row');
-    const total = await this.writeLines(
-      tx,
-      scope,
-      row.id,
-      { reasonCode: body.reasonCode, warehouseId: body.warehouseId, source: 'manual' },
-      body.lines,
+        lines: body.lines,
+      },
+      now,
     );
-    await tx
-      .update(stockAdjustments)
-      .set({ totalValueNpr: total, updatedAt: now })
-      .where(
-        and(
-          eq(stockAdjustments.tenantId, scope.tenantId),
-          eq(stockAdjustments.organizationId, scope.organizationId),
-          eq(stockAdjustments.id, row.id),
-        ),
-      );
-    return this.toView(tx, scope, row.id, principal);
+    return this.toView(tx, scope, id, principal);
   }
 
-  private async lockDraft(
+  private lockDraft(
     tx: DbTransaction,
     scope: TxScope,
     id: string,
     expectedVersion: number | undefined,
   ): Promise<AdjustmentRow> {
-    const [row] = await tx
-      .select()
-      .from(stockAdjustments)
-      .where(
-        and(
-          eq(stockAdjustments.tenantId, scope.tenantId),
-          eq(stockAdjustments.organizationId, scope.organizationId),
-          eq(stockAdjustments.id, id),
-        ),
-      )
-      .for('update');
-    if (row === undefined) throw notFound();
-    if (row.status !== 'draft') throw invalidTransition();
-    if (expectedVersion !== undefined && row.version !== expectedVersion) {
-      throw conflict('This adjustment was changed by someone else. Reload and try again.');
-    }
-    return row;
+    return lockVersionedRow(tx, stockAdjustments, scope, id, {
+      ...(expectedVersion === undefined ? {} : { expectedVersion }),
+      notFoundError: notFound,
+      conflictMessage: 'This adjustment was changed by someone else. Reload and try again.',
+      requiredStatus: { status: 'draft', message: 'Only a draft adjustment can be changed.' },
+    });
   }
 
   private async writeLines(
@@ -1330,12 +1293,10 @@ export class StockAdjustmentsService {
             ),
           );
         if (batch === undefined) throw badRequest('That batch is not a batch of this item.');
-        batchIds.set(line.itemId + ':' + line.batchId, line.batchId);
         continue;
       }
-      if (line.batchNo === undefined) continue;
       const created = await this.ledger.ensureBatch(tx, scope, line.itemId, {
-        batchNo: line.batchNo,
+        batchNo: line.batchNo!,
         expiryOn: line.expiryOn ?? null,
         manufacturedOn: null,
         vendorId: null,
@@ -1362,13 +1323,16 @@ export class StockAdjustmentsService {
           : (batchIds.get(line.itemId + ':' + line.batchNo) ?? null));
 
       let value = new Dec(0);
+      let negativeUnits: Awaited<ReturnType<StockAdjustmentsService['serialUnitsOf']>> = [];
       if (quantity.isZero()) {
         value = new Dec(line.valueNpr ?? '0').abs();
       } else if (quantity.greaterThan(0)) {
         value = roundMoney(quantity.times(new Dec(line.unitValueNpr ?? '0')));
       } else if (tracking === 'serial') {
-        const units = await this.serialUnitsOf(tx, scope, line);
-        value = units.reduce((sum, u) => sum.plus(new Dec(u.costNpr)), new Dec(0)).times(-1);
+        negativeUnits = await this.serialUnitsOf(tx, scope, line);
+        value = negativeUnits
+          .reduce((sum, u) => sum.plus(new Dec(u.costNpr)), new Dec(0))
+          .times(-1);
       } else {
         const onHand = new Dec(pool.get(line.itemId)?.onHand ?? '0');
         const poolValue = new Dec(pool.get(line.itemId)?.poolValueNpr ?? '0');
@@ -1392,13 +1356,13 @@ export class StockAdjustmentsService {
 
       if (tracking === 'serial' && (line.serialNos?.length ?? 0) > 0) {
         const named = line.serialNos ?? [];
-        const units = quantity.lessThan(0) ? await this.serialUnitsOf(tx, scope, line) : [];
         serialRowsByLine.set(
           lineNo,
           named.map((serialNo) => ({
             serialNo,
             serialId:
-              units.find((u) => u.serialNo.toLowerCase() === serialNo.toLowerCase())?.id ?? null,
+              negativeUnits.find((u) => u.serialNo.toLowerCase() === serialNo.toLowerCase())?.id ??
+              null,
           })),
         );
       }
@@ -1642,19 +1606,25 @@ export class StockAdjustmentsService {
     return row?.code ?? '';
   }
 
-  private async snapshotLines(tx: DbTransaction, scope: TxScope, id: string) {
-    const rows = await tx
+  private async loadDetailedLines(q: Db | DbTransaction, scope: TxScope, id: string) {
+    return q
       .select({
+        id: stockAdjustmentLines.id,
         lineNo: stockAdjustmentLines.lineNo,
+        itemId: stockAdjustmentLines.itemId,
         itemCode: catalogItems.code,
         itemName: catalogItems.name,
+        tracking: catalogItems.tracking,
+        unitCode: salesUnits.code,
+        locationId: stockAdjustmentLines.locationId,
         locationCode: warehouseLocations.code,
+        batchId: stockAdjustmentLines.batchId,
         batchNo: stockBatches.batchNo,
         quantityDelta: stockAdjustmentLines.quantityDelta,
         unitValueNpr: stockAdjustmentLines.unitValueNpr,
         valueNpr: stockAdjustmentLines.valueNpr,
         openingCase: stockAdjustmentLines.openingCase,
-        lineId: stockAdjustmentLines.id,
+        expenseAccountId: stockAdjustmentLines.expenseAccountId,
       })
       .from(stockAdjustmentLines)
       .innerJoin(
@@ -1663,6 +1633,10 @@ export class StockAdjustmentsService {
           eq(catalogItems.tenantId, stockAdjustmentLines.tenantId),
           eq(catalogItems.id, stockAdjustmentLines.itemId),
         ),
+      )
+      .innerJoin(
+        salesUnits,
+        and(eq(salesUnits.tenantId, catalogItems.tenantId), eq(salesUnits.id, catalogItems.unitId)),
       )
       .leftJoin(
         warehouseLocations,
@@ -1688,10 +1662,14 @@ export class StockAdjustmentsService {
         ),
       )
       .orderBy(asc(stockAdjustmentLines.lineNo));
+  }
+
+  private async snapshotLines(tx: DbTransaction, scope: TxScope, id: string) {
+    const rows = await this.loadDetailedLines(tx, scope, id);
     const serials = await this.serialRowsOf(
       tx,
       scope,
-      rows.map((r) => r.lineId),
+      rows.map((r) => r.id),
     );
     return rows.map((r) => ({
       lineNo: r.lineNo,
@@ -1703,7 +1681,7 @@ export class StockAdjustmentsService {
       unitValueNpr: r.unitValueNpr,
       valueNpr: r.valueNpr,
       openingCase: r.openingCase,
-      serialNos: (serials.get(r.lineId) ?? []).map((s) => s.serialNo),
+      serialNos: (serials.get(r.id) ?? []).map((s) => s.serialNo),
     }));
   }
 
@@ -1759,61 +1737,7 @@ export class StockAdjustmentsService {
       );
     if (row === undefined) throw notFound();
 
-    const lines = await q
-      .select({
-        id: stockAdjustmentLines.id,
-        lineNo: stockAdjustmentLines.lineNo,
-        itemId: stockAdjustmentLines.itemId,
-        itemCode: catalogItems.code,
-        itemName: catalogItems.name,
-        tracking: catalogItems.tracking,
-        unitCode: salesUnits.code,
-        locationId: stockAdjustmentLines.locationId,
-        locationCode: warehouseLocations.code,
-        batchId: stockAdjustmentLines.batchId,
-        batchNo: stockBatches.batchNo,
-        quantityDelta: stockAdjustmentLines.quantityDelta,
-        unitValueNpr: stockAdjustmentLines.unitValueNpr,
-        valueNpr: stockAdjustmentLines.valueNpr,
-        openingCase: stockAdjustmentLines.openingCase,
-        expenseAccountId: stockAdjustmentLines.expenseAccountId,
-      })
-      .from(stockAdjustmentLines)
-      .innerJoin(
-        catalogItems,
-        and(
-          eq(catalogItems.tenantId, stockAdjustmentLines.tenantId),
-          eq(catalogItems.id, stockAdjustmentLines.itemId),
-        ),
-      )
-      .innerJoin(
-        salesUnits,
-        and(eq(salesUnits.tenantId, catalogItems.tenantId), eq(salesUnits.id, catalogItems.unitId)),
-      )
-      .leftJoin(
-        warehouseLocations,
-        and(
-          eq(warehouseLocations.tenantId, stockAdjustmentLines.tenantId),
-          eq(warehouseLocations.organizationId, stockAdjustmentLines.organizationId),
-          eq(warehouseLocations.id, stockAdjustmentLines.locationId),
-        ),
-      )
-      .leftJoin(
-        stockBatches,
-        and(
-          eq(stockBatches.tenantId, stockAdjustmentLines.tenantId),
-          eq(stockBatches.organizationId, stockAdjustmentLines.organizationId),
-          eq(stockBatches.id, stockAdjustmentLines.batchId),
-        ),
-      )
-      .where(
-        and(
-          eq(stockAdjustmentLines.tenantId, scope.tenantId),
-          eq(stockAdjustmentLines.organizationId, scope.organizationId),
-          eq(stockAdjustmentLines.stockAdjustmentId, id),
-        ),
-      )
-      .orderBy(asc(stockAdjustmentLines.lineNo));
+    const lines = await this.loadDetailedLines(q, scope, id);
 
     const serials = await this.serialRowsOf(
       q,
@@ -1822,21 +1746,7 @@ export class StockAdjustmentsService {
     );
 
     const versions = await this.documents.listForOwner(scope, STOCK_ADJUSTMENT_OWNER_TYPE, id, q);
-    const newest = new Map<string, DocumentVersionDto>();
-    for (const version of versions) {
-      if (version.status === 'rejected') continue;
-      const current = newest.get(version.documentId);
-      if (current === undefined || version.version > current.version) {
-        newest.set(version.documentId, version);
-      }
-    }
-    const files = [...newest.values()]
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((v) => ({
-        documentId: v.documentId,
-        filename: v.filename,
-        scanStatus: v.status,
-      }));
+    const files = ownerFilesFromVersions(versions);
 
     let management: boolean;
     if (row.status === 'draft') {
@@ -1934,15 +1844,4 @@ export class StockAdjustmentsService {
       });
     }
   }
-}
-
-function newestNonRejectedStatus(
-  versions: readonly { version: number; status: string }[],
-): string | undefined {
-  let newest: { version: number; status: string } | undefined;
-  for (const version of versions) {
-    if (version.status === 'rejected') continue;
-    if (newest === undefined || version.version > newest.version) newest = version;
-  }
-  return newest?.status;
 }

@@ -1,4 +1,4 @@
-import { DEFAULT_CUSTOMER_DATE_FORMAT, DEFAULT_NUMBER_SYSTEMS } from '@bos/locale';
+import { DEFAULT_CUSTOMER_DATE_FORMAT } from '@bos/locale';
 import { describe, expect, it } from 'vitest';
 
 import type { DeliveryNoteRenderView } from './delivery-note-view';
@@ -43,7 +43,6 @@ const view: DeliveryNoteRenderView = {
 describe('delivery note PDF', () => {
   it('prints lines, serials and warranty, and escapes text without prices', () => {
     const html = renderDeliveryNoteHtml(view, {
-      numberSystems: DEFAULT_NUMBER_SYSTEMS,
       dateFormat: DEFAULT_CUSTOMER_DATE_FORMAT,
       logoDataUrl: null,
     });

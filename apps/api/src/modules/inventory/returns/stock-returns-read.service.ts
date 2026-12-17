@@ -17,7 +17,6 @@ import {
   stockReturnLines,
   stockReturnSerials,
   stockReturns,
-  stockSerials,
   vendors,
   warehouseLocations,
 } from '@bos/db';
@@ -29,6 +28,7 @@ import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { escapeLike } from '../../customers/customers.normalize';
+import { loadLineSerials } from '../_shared/queries';
 import { customerReturnCan, notFound, type LineDecisionState } from './stock-return.rules';
 import { StockReturnsCaller } from './stock-returns.caller';
 
@@ -298,35 +298,14 @@ export class StockReturnsReadService {
       .where(s.where(stockReturnLines, eq(stockReturnLines.stockReturnId, id)))
       .orderBy(asc(stockReturnLines.lineNo));
 
-    const lineIds = lineRows.map((l) => l.id);
-    const serialRows =
-      lineIds.length === 0
-        ? []
-        : await tx
-            .select({
-              lineId: stockReturnSerials.stockReturnLineId,
-              id: stockSerials.id,
-              serialNo: stockSerials.serialNo,
-            })
-            .from(stockReturnSerials)
-            .innerJoin(
-              stockSerials,
-              and(
-                eq(stockSerials.tenantId, stockReturnSerials.tenantId),
-                eq(stockSerials.organizationId, stockReturnSerials.organizationId),
-                eq(stockSerials.id, stockReturnSerials.serialId),
-              ),
-            )
-            .where(
-              s.where(stockReturnSerials, inArray(stockReturnSerials.stockReturnLineId, lineIds)),
-            )
-            .orderBy(asc(sql`lower(${stockSerials.serialNo})`), asc(stockSerials.id));
-    const serialsByLine = new Map<string, { id: string; serialNo: string }[]>();
-    for (const row of serialRows) {
-      const list = serialsByLine.get(row.lineId) ?? [];
-      list.push({ id: row.id, serialNo: row.serialNo });
-      serialsByLine.set(row.lineId, list);
-    }
+    const serialsByLine = await loadLineSerials(
+      tx,
+      scope,
+      stockReturnSerials,
+      stockReturnSerials.stockReturnLineId,
+      lineRows.map((l) => l.id),
+      { localeSort: true },
+    );
 
     const lines: StockReturnLineView[] = lineRows.map((l) => ({
       id: l.id,

@@ -43,7 +43,9 @@ export function dispatchComponents(input: DispatchPostingInput): PostingComponen
     });
 }
 
-export function dispatchPostingEvent(input: DispatchPostingInput): PostingEventV2 {
+export function dispatchPostingEvent(input: DispatchPostingInput): PostingEventV2 | null {
+  const components = dispatchComponents(input);
+  if (components.length === 0) return null;
   return PostingEventV2Schema.parse({
     eventType: SUPPLY_DISPATCH_CONFIRMED,
     sourceType: 'delivery_order',
@@ -54,6 +56,6 @@ export function dispatchPostingEvent(input: DispatchPostingInput): PostingEventV
     currency: 'NPR',
     fxRate: '1',
     party: { kind: 'customer', id: input.customerPartyId },
-    components: dispatchComponents(input),
+    components,
   });
 }

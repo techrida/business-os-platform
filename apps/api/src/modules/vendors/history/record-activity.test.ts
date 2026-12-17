@@ -2,10 +2,6 @@ import type { AuditEventDto } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { activityDetail, activityLabel, toActivityRows } from './record-activity';
-import {
-  ACTIVITY_LABEL_FALLBACK_EXAMPLE,
-  KIND_COUNTRY_DETAIL_EXAMPLE,
-} from './record-activity.examples';
 
 const BASE_EVENT: AuditEventDto = {
   id: '1',
@@ -62,17 +58,18 @@ describe('activityLabel (S11 section 11 H1–H2)', () => {
   });
 
   it('falls back to a readable label', () => {
-    expect(activityLabel(ACTIVITY_LABEL_FALLBACK_EXAMPLE.action)).toBe(
-      ACTIVITY_LABEL_FALLBACK_EXAMPLE.expected,
-    );
+    expect(activityLabel('procurement.po.amendment_approved')).toBe('Amendment approved');
   });
 });
 
 describe('activityDetail (S11 section 11 H3)', () => {
   it('shows kind and country changes without the PAN', () => {
-    const example = KIND_COUNTRY_DETAIL_EXAMPLE;
-    const detail = activityDetail(example.action, example.before, example.after);
-    expect(detail).toBe(example.expected);
+    const detail = activityDetail(
+      'vendor.kind_country_changed',
+      { kind: 'local', country: 'NP', pan: '123' },
+      { kind: 'foreign', country: 'US' },
+    );
+    expect(detail).toBe('Kind: local to foreign; Country: NP to US');
     expect(detail).not.toContain('123');
   });
 
@@ -95,11 +92,10 @@ describe('activityDetail (S11 section 11 H3)', () => {
   });
 
   it('returns only the activity row fields and never copies audit values', () => {
-    const example = KIND_COUNTRY_DETAIL_EXAMPLE;
     const [row] = toActivityRows([
-      event(example.action, '1', {
-        before: example.before,
-        after: example.after,
+      event('vendor.kind_country_changed', '1', {
+        before: { kind: 'local', country: 'NP', pan: '123' },
+        after: { kind: 'foreign', country: 'US' },
         meta: { pan: '123' },
       }),
     ]);

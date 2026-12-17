@@ -1,11 +1,10 @@
+import { isGuid } from '@/components/p2/customers/format';
 import { getDocument } from '@/components/p2/crm/verification-api';
 import { removeDocument } from '@/lib/api-kernel';
 import { errorResponse, forbiddenOrigin, isSameOrigin, routeSession } from '@/lib/bff';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function DELETE(
   req: Request,
@@ -15,7 +14,7 @@ export async function DELETE(
   const session = await routeSession();
   if (session instanceof Response) return session;
   const { id, documentId } = await params;
-  if (![id, documentId].every((value) => UUID.test(value))) {
+  if (![id, documentId].every((value) => isGuid(value))) {
     return Response.json(
       { error: { message: 'That is not a delivery order or document id.' } },
       { status: 400 },

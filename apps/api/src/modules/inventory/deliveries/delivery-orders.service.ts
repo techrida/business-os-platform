@@ -27,12 +27,12 @@ import {
   warehouses,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import { Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db } from '../../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
+import { updateVersioned } from '../../../platform/db/idempotency';
 import {
   READ_ONLY,
   withTx,
@@ -41,6 +41,8 @@ import {
   type TxScope,
 } from '../../../platform/db/tx';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { runIdempotentCommand } from '../_shared/command';
+import { assertLineBijection, loadActiveStockItems } from '../_shared/queries';
 import { StockLedgerService } from '../stock/stock-ledger.service';
 import {
   DELIVERY_ORDER_AUDIT_ENTITY,
@@ -199,7 +201,7 @@ export class DeliveryOrdersService {
             eq(deliveryOrderLines.deliveryOrderId, id),
           ),
         );
-      this.assertReserveBody(docLines, body);
+      assertLineBijection(docLines, body.lines);
       await this.assertUnitsOnReserve(tx, scope, docLines);
       const locationIds = body.lines.map((l) => l.locationId);
       const locations = await tx
@@ -220,7 +222,6 @@ export class DeliveryOrdersService {
       const lineById = new Map(docLines.map((l) => [l.id, l]));
       const seenSerials = new Set<string>();
       for (const bl of body.lines) {
-        if (!lineById.has(bl.lineId)) throw unprocessable('Choose a location for every line.');
         const location = locationById.get(bl.locationId);
         if (!location || location.warehouseId !== row.warehouseId) throw notFound('Location');
         if (location.kind !== 'storage') {
@@ -360,15 +361,7 @@ export class DeliveryOrdersService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope) }),
-      );
-      return done.response;
-    });
+    return runIdempotentCommand(this.db, this.caller, { command, key, id, body, status }, work);
   }
 
   private view(tx: DbTransaction, scope: TxScope, id: string): Promise<DeliveryOrderView> {
@@ -449,20 +442,12 @@ export class DeliveryOrdersService {
       scope,
       orderLines.map((l) => l.uom),
     );
-    const itemIds = lines.map((l) => l.itemId);
-    const items = await tx
-      .select({
-        id: catalogItems.id,
-        code: catalogItems.code,
-        name: catalogItems.name,
-        itemType: catalogItems.itemType,
-        status: catalogItems.status,
-        warrantyMonths: catalogItems.warrantyMonths,
-        unitId: catalogItems.unitId,
-      })
-      .from(catalogItems)
-      .where(and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, itemIds)));
-    const itemById = new Map(items.map((i) => [i.id, i]));
+    const itemById = await loadActiveStockItems(
+      tx,
+      scope,
+      lines.map((l) => l.itemId),
+      () => notFound('Item'),
+    );
     const checked: LineCheck = new Map();
     for (const bodyLine of lines) {
       const orderLine = orderById.get(bodyLine.salesOrderLineId)!;
@@ -474,26 +459,8 @@ export class DeliveryOrdersService {
       if (orderLine.catalogItemId !== null && orderLine.catalogItemId !== bodyLine.itemId) {
         throw unprocessable(`Line ${orderLine.lineNo} of the order is for another item.`);
       }
-      const item = itemById.get(bodyLine.itemId);
-      if (!item) throw notFound('Item');
-      if (item.itemType !== 'stock') {
-        throw new UnprocessableEntityException({
-          code: 'item_not_stock',
-          message: `${item.code} ${item.name} is not a stock item.`,
-        });
-      }
-      if (item.status === 'retired') {
-        throw new UnprocessableEntityException({
-          code: 'item_retired',
-          message: `${item.code} ${item.name} is retired.`,
-        });
-      }
-      const orderUnitId = unitIds.get(orderLine.uom.toLowerCase());
-      if (!orderUnitId || orderUnitId !== item.unitId) {
-        throw unprocessable(
-          `Line ${orderLine.lineNo} of the order uses a different unit than the item.`,
-        );
-      }
+      const item = itemById.get(bodyLine.itemId)!;
+      this.assertUnitMatches(orderLine, item.unitId, unitIds);
       checked.set(bodyLine.salesOrderLineId, {
         lineNo: orderLine.lineNo,
         warrantyMonths: item.warrantyMonths,
@@ -541,16 +508,16 @@ export class DeliveryOrdersService {
     }
   }
 
-  private assertReserveBody(docLines: readonly { id: string }[], body: ReserveDeliveryOrderBody) {
-    if (body.lines.length !== docLines.length)
-      throw unprocessable('Choose a location for every line.');
-    const docIds = new Set(docLines.map((l) => l.id));
-    const seen = new Set<string>();
-    for (const bl of body.lines) {
-      if (!docIds.has(bl.lineId) || seen.has(bl.lineId)) {
-        throw unprocessable('Choose a location for every line.');
-      }
-      seen.add(bl.lineId);
+  private assertUnitMatches(
+    orderLine: { lineNo: number; uom: string },
+    itemUnitId: string | undefined,
+    unitIds: Map<string, string>,
+  ) {
+    const orderUnitId = unitIds.get(orderLine.uom.toLowerCase());
+    if (!itemUnitId || !orderUnitId || orderUnitId !== itemUnitId) {
+      throw unprocessable(
+        `Line ${orderLine.lineNo} of the order uses a different unit than the item.`,
+      );
     }
   }
 
@@ -590,14 +557,11 @@ export class DeliveryOrdersService {
       );
     const itemById = new Map(items.map((i) => [i.id, i]));
     for (const line of docLines) {
-      const orderLine = orderById.get(line.salesOrderLineId)!;
-      const item = itemById.get(line.itemId);
-      const orderUnitId = unitIds.get(orderLine.uom.toLowerCase());
-      if (!item || !orderUnitId || orderUnitId !== item.unitId) {
-        throw unprocessable(
-          `Line ${orderLine.lineNo} of the order uses a different unit than the item.`,
-        );
-      }
+      this.assertUnitMatches(
+        orderById.get(line.salesOrderLineId)!,
+        itemById.get(line.itemId)?.unitId,
+        unitIds,
+      );
     }
   }
 

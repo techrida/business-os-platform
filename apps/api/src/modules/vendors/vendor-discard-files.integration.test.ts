@@ -153,8 +153,6 @@ async function ownerTx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin.end();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });

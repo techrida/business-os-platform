@@ -11,7 +11,7 @@ import { Field, Input } from '@/components/ui/field';
 import { Select, type SelectOption } from '@/components/ui/select';
 
 import { raiseReorderRequestAction } from '../actions';
-import { quantityText } from '../_lib/model';
+import { quantityText } from '@/components/supply/format';
 
 export interface RaiseRequestDialogProps {
   alert: ReorderAlertView;

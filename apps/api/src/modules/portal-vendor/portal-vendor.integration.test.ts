@@ -283,10 +283,6 @@ async function bill(
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
 
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
@@ -694,15 +690,9 @@ describe('vendor bill payment status switch (unit S09)', () => {
     payoutRows: ReadonlyMap<string, BillPayoutView[]> = new Map(),
   ) {
     const byId = new Map(bills.map((item) => [item.id, item]));
-    let activePayoutReads = 0;
-    let maxActivePayoutReads = 0;
-    const listForBill = vi.fn(async (_scope: TxScope, id: string) => {
-      activePayoutReads += 1;
-      maxActivePayoutReads = Math.max(maxActivePayoutReads, activePayoutReads);
-      await Promise.resolve();
-      activePayoutReads -= 1;
-      return payoutRows.get(id) ?? [];
-    });
+    const listForBill = vi.fn((_scope: TxScope, id: string) =>
+      Promise.resolve(payoutRows.get(id) ?? []),
+    );
     const settingsGet = vi.fn(() => Promise.resolve(enabled));
     const store = {
       vendorStatus: vi.fn(() => Promise.resolve('approved' as const)),
@@ -725,7 +715,6 @@ describe('vendor bill payment status switch (unit S09)', () => {
       listForBill,
       settingsGet,
       store,
-      maxActivePayoutReads: () => maxActivePayoutReads,
     };
   }
 
@@ -763,7 +752,7 @@ describe('vendor bill payment status switch (unit S09)', () => {
         taxWithheld: '0.00',
       },
     ];
-    const { paymentService, listForBill, settingsGet, maxActivePayoutReads } = makeService(
+    const { paymentService, listForBill, settingsGet } = makeService(
       [partial, paid, approved],
       true,
       new Map([
@@ -782,7 +771,6 @@ describe('vendor bill payment status switch (unit S09)', () => {
     ]);
     expect(settingsGet).toHaveBeenCalledTimes(1);
     expect(listForBill.mock.calls.map((call) => call[1])).toEqual([partial.id, paid.id]);
-    expect(maxActivePayoutReads()).toBe(1);
     expect(views[0]).toMatchObject({ paidAmount: '25.00', lastPaidOn: '2026-11-08' });
   });
 
