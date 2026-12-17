@@ -31,9 +31,28 @@ const ids = (tabs: readonly PeopleHubTab[]) => tabs.map((t) => t.id);
 
 /** The tabs whose pages have shipped; every other tab stays not ready. */
 const SHIPPED_TABS: readonly string[] = [
+  'people.attendance.mine',
+  'people.attendance.team',
+  'people.attendance.all',
+  'people.attendance.admin.register',
+  'people.attendance.admin.exceptions',
   'people.performance.cycles',
+  'people.performance.mine',
+  'people.performance.team',
+  'people.leave.mine',
+  'people.leave.team',
+  'people.leave.requests',
   'people.leave.balances',
   'people.expenses.mine',
+  'people.expenses.advances',
+  'people.expenses.team',
+  'people.expenses.all',
+  'people.attendance.admin.imports',
+  'people.attendance.corrections',
+  'people.attendance.admin.periods',
+  'people.employees.directory',
+  'people.employees.structure',
+  'people.employees.gaps',
 ];
 
 describe('People hub tabs', () => {
@@ -94,6 +113,9 @@ describe('People hub tabs', () => {
       ['performance.read', 'all'],
     ];
     expect(peopleHubTabs('leave', viewer(all, 1)).map((t) => t.id)).toEqual([
+      'people.leave.mine',
+      'people.leave.team',
+      'people.leave.requests',
       'people.leave.balances',
     ]);
     expect(PEOPLE_HUB_TABS.filter((t) => t.hub === 'leave').map((t) => t.id)).toEqual([

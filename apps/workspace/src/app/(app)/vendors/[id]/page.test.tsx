@@ -156,8 +156,8 @@ describe('vendor detail: pending bank decisions at the top right', () => {
 
   it('does not offer Verify on an account the viewer proposed, and says another person verifies it', async () => {
     session.roles = ['finance'];
-    const mine = { verify: false, verifyBlockedBySod: true };
-    const theirs = { verify: true, verifyBlockedBySod: false };
+    const mine = { verify: false, verifyBlockedBySod: true, withdraw: false };
+    const theirs = { verify: true, verifyBlockedBySod: false, withdraw: false };
     api.listBankAccounts.mockResolvedValue([
       bank(1, { status: 'proposed', verifiedAt: null, can: mine }),
       bank(2, { status: 'proposed', verifiedAt: null, can: theirs }),

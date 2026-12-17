@@ -750,3 +750,45 @@ test('run-dev.sh --compiled portal rebuilds when only production .next/BUILD_ID 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('run-dev.sh forwards --with-clamav to build-devtools.sh only when WITH_CLAMAV=1', () => {
+  const { dir, bin, log } = makeStubRepo();
+  try {
+    rmSync(join(dir, '.env'));
+    writeFileSync(
+      join(dir, 'infra', 'scripts', 'build-devtools.sh'),
+      `#!/usr/bin/env bash\necho "build-devtools.sh $*" >> '${log}'\n`,
+      { mode: 0o755 },
+    );
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+
+    const withoutClam = spawnSync('bash', [join(dir, 'infra/scripts/run-dev.sh'), '-y', 'api'], {
+      cwd: dir,
+      env,
+      encoding: 'utf8',
+    });
+    assert.equal(withoutClam.status, 0, withoutClam.stderr);
+
+    const withClam = spawnSync(
+      'bash',
+      [join(dir, 'infra/scripts/run-dev.sh'), '-y', '--with-clamav', 'api'],
+      {
+        cwd: dir,
+        env,
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(withClam.status, 0, withClam.stderr);
+
+    const lines = readFileSync(log, 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('build-devtools.sh '));
+    assert.equal(lines.length, 2);
+    assert.doesNotMatch(lines[0], /--with-clamav/);
+    assert.match(lines[0], /--project bos/);
+    assert.match(lines[1], /--with-clamav/);
+    assert.match(lines[1], /--project bos/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

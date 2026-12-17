@@ -1,0 +1,112 @@
+/* Attendance screens (P7 unit H17): only what the shared components do not cover. Colours, spacing,
+   type and radii come from styles/tokens.css; the screens themselves use Page, Panel, Table, Field,
+   Button and Badge. */
+
+/* Contain intrinsically wide tables and their absolutely positioned accessible labels (the same
+   guard settings/admin.module.css .page gives the settings screens). */
+.page {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---- counts: New / Duplicate / Invalid --------------------------------------------------------- */
+
+/* A row of counts: gap from the shared spacing token; the spec's --space-6 name with that value as
+   the fallback, as the neighbouring modules do. */
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6, var(--spacing-section));
+  margin: 0;
+  padding: 0;
+}
+
+/* The number carries the page-title type of components/ui/page.module.css; its label is .muted. */
+.count {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: min(24px, var(--font-size-h2));
+  font-weight: var(--font-weight-semibold);
+  line-height: min(32px, var(--line-height-h2));
+  letter-spacing: var(--letter-spacing-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+/* Inside a count the label stays quiet while the value keeps the title type. */
+.count .muted {
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-body-small);
+  letter-spacing: normal;
+}
+
+/* ---- upload ----------------------------------------------------------------------------------- */
+
+.upload {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  max-width: 36rem;
+}
+
+.form {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
+
+.alert {
+  margin: 0;
+  color: var(--alert-error-text);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+  overflow-wrap: anywhere;
+}
+
+/* The drop area around the native file chooser: a dashed surface that highlights while focused, so
+   keyboard and screen-reader users keep the browser's own file control. */
+.drop {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  padding: var(--spacing-content-gap);
+  border: var(--border-width-thin) dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-subtle);
+}
+
+.drop:focus-within {
+  border-color: var(--border-focus);
+  background: var(--surface-default);
+}
+
+.file {
+  max-width: 100%;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.file::file-selector-button {
+  margin-right: var(--spacing-content-gap);
+  padding: 6px 12px;
+  border: var(--border-width-thin) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-default);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.file::file-selector-button:hover {
+  background: var(--interactive-hover);
+}
+
+.dropHint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}

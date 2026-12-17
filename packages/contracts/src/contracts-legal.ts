@@ -1,6 +1,8 @@
 // Filled by units C11 (CONTRACT_TYPES) and C14 (names/commercial/api.md section 3.6). Created empty by C00 so that unit adds no index line.
 import { z } from 'zod';
 
+import { SignerDtoSchema, SignatureRequestDtoSchema, Sha256HexSchema } from './contract-signing.js';
+
 import { limitOffset } from './list-query.js';
 import { CurrencySchema, DecimalString } from './money.js';
 
@@ -226,8 +228,8 @@ export const ContractDtoSchema = z.object({
       createdAt: isoDateTime,
     }),
   ),
-  /** Always null until C16 fills it with its SignatureRequestDto. */
-  signatureRequest: z.null(),
+  /** The newest signing request of the current version, any status; null when none was sent. */
+  signatureRequest: SignatureRequestDtoSchema.nullable(),
   can: ContractCapabilitiesSchema,
   version: z.number().int().min(1),
 });
@@ -236,3 +238,39 @@ export type ContractDto = z.infer<typeof ContractDtoSchema>;
 /** What the PDF retry answers (202). */
 export const ContractPdfRetryDtoSchema = z.object({ state: z.literal('queued') });
 export type ContractPdfRetryDto = z.infer<typeof ContractPdfRetryDtoSchema>;
+
+export const PORTAL_CONTRACT_STATES = [
+  'awaiting_signature',
+  'signed',
+  'declined',
+  'expired',
+  'ended',
+] as const;
+export const PortalContractStateSchema = z.enum(PORTAL_CONTRACT_STATES);
+export type PortalContractState = z.infer<typeof PortalContractStateSchema>;
+
+export const PortalContractListItemSchema = z.object({
+  id: guid,
+  number: z.string(),
+  title: z.string(),
+  contractType: ContractTypeSchema,
+  state: PortalContractStateSchema,
+  sentAt: isoDateTime.nullable(),
+  signedAt: isoDateTime.nullable(),
+  effectiveTo: isoDate.nullable(),
+});
+export type PortalContractListItem = z.infer<typeof PortalContractListItemSchema>;
+
+export const PortalContractDtoSchema = PortalContractListItemSchema.extend({
+  documentSha256: Sha256HexSchema.nullable(),
+  expiresAt: isoDateTime.nullable(),
+  signers: z.array(SignerDtoSchema),
+  canSign: z.boolean(),
+  canDecline: z.boolean(),
+  consentText: z.string(),
+  consentTextVersion: z.string(),
+  signerName: z.string().nullable(),
+  signerTitle: z.string().nullable(),
+  companyName: z.string(),
+});
+export type PortalContractDto = z.infer<typeof PortalContractDtoSchema>;

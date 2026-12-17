@@ -18,7 +18,35 @@ import {
   payouts,
 } from './schema/payouts.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0525_payouts.sql', import.meta.url), 'utf8');
+const SQL_0525 = readFileSync(
+  new URL('../migrations/0525_payouts.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_0560 = readFileSync(
+  new URL('../migrations/0560_payout_batches.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_0586 = readFileSync(
+  new URL('../migrations/0586_deposit_and_cash_links.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_0605 = readFileSync(
+  new URL('../migrations/0605_employee_payouts.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_0615 = readFileSync(
+  new URL('../migrations/0615_tax_returns.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_0660 = readFileSync(
+  new URL('../migrations/0660_payslip_payout_links.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_TEXT = `${SQL_0525}\n${SQL_0560}\n${SQL_0586}\n${SQL_0605}\n${SQL_0615}\n${SQL_0660}`;
+const PAYOUT_ADVANCE_SQL_TEXT = readFileSync(
+  new URL('../migrations/0555_payout_advance_lines.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
 
 const DRIZZLE: Record<string, PgTable> = {
   payouts,
@@ -38,8 +66,12 @@ const empty = (): Shape => ({
   names: { foreignKey: [], unique: [], check: [], index: [] },
 });
 
-/** Constraints that live in SQL only: none in 0525. */
-const SQL_ONLY: string[] = [];
+/** Constraints that live in SQL only: cash account and cheque FKs from 0586. */
+const SQL_ONLY: string[] = [
+  'payouts_from_cash_account_fk',
+  'payouts_cheque_fk',
+  'payout_lines_tax_payment_fk',
+];
 
 /** `"a", "b"` -> `a,b`. */
 const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
@@ -75,6 +107,7 @@ function parseSql(text: string): Map<string, Shape> {
     return shape;
   };
   for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
+    if (!((block[1] ?? '') in DRIZZLE)) continue;
     const shape = shapeOf(block[1] ?? '');
     for (const line of (block[2] ?? '').split('\n')) {
       const constraint = /^\s*CONSTRAINT "(\w+)" (.*)$/.exec(line);
@@ -87,16 +120,30 @@ function parseSql(text: string): Map<string, Shape> {
       if (column) shape.columns.push(column[1] ?? '');
     }
   }
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
-    if (SQL_ONLY.includes(m[2] ?? '')) continue;
-    // 0525 also adds a unique key to payment_request_lines; payables-schema.test.ts compares that table.
-    if (!((m[1] ?? '') in DRIZZLE)) continue;
-    const kind = kindOf(m[3] ?? '');
-    shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
+  // Add columns, constraints and drops in the order the migrations write them, so a drop then add of one
+  // constraint name leaves one entry.
+  const alter =
+    /ALTER TABLE "app"\."(\w+)" (?:ADD COLUMN "(\w+)" [^;]+|DROP CONSTRAINT "(\w+)";|ADD CONSTRAINT "(\w+)" (.*);)/g;
+  for (const m of text.matchAll(alter)) {
+    const table = m[1] ?? '';
+    if (!(table in DRIZZLE)) continue;
+    if (m[2] !== undefined) {
+      shapeOf(table).columns.push(m[2]);
+    } else if (m[3] !== undefined) {
+      for (const names of Object.values(shapeOf(table).names)) {
+        const index = names.findIndex((entry) => entry.startsWith(`${m[3]} `) || entry === m[3]);
+        if (index >= 0) names.splice(index, 1);
+      }
+    } else if (m[4] !== undefined && !SQL_ONLY.includes(m[4])) {
+      // 0525 also adds a unique key to payment_request_lines; payables-schema.test.ts compares that table.
+      const kind = kindOf(m[5] ?? '');
+      shapeOf(table).names[kind].push(sqlEntry(kind, m[4], m[5] ?? ''));
+    }
   }
   for (const m of text.matchAll(
     /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
   )) {
+    if (!((m[2] ?? '') in DRIZZLE)) continue;
     shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
   }
   return tables;
@@ -139,10 +186,15 @@ const sorted = (shape: Shape): Shape => ({
 });
 
 /** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint. */
-function checkList(constraint: string, column: string): string[] {
-  const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\),?$`, 'm').exec(SQL_TEXT);
-  if (!line) throw new Error(`no CHECK ${constraint} in 0525`);
-  const list = new RegExp(`"${column}" in \\(([^)]*)\\)`).exec(line[1] ?? '');
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function checkList(constraint: string, column: string, text: string = SQL_TEXT): string[] {
+  const line = new RegExp(
+    `(?:CONSTRAINT|ADD CONSTRAINT) "${escapeRegExp(constraint)}" CHECK \\((.*)\\)[,;]?$`,
+    'm',
+  ).exec(text);
+  if (!line) throw new Error(`no CHECK ${constraint} in SQL text`);
+  const list = new RegExp(`"${escapeRegExp(column)}" in \\(([^)]*)\\)`).exec(line[1] ?? '');
   if (!list) throw new Error(`no "${column}" in (...) in ${constraint}`);
   return [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');
 }
@@ -161,7 +213,7 @@ describe('0525_payouts and src/schema/payouts.ts', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
 
-  it('S1 payouts matches 0525', () => {
+  it('S1 payouts matches 0525, 0560, and the 0586 links', () => {
     same('payouts');
   });
 
@@ -169,18 +221,27 @@ describe('0525_payouts and src/schema/payouts.ts', () => {
     same('payout_lines');
   });
 
-  it('S3 payout_proofs matches 0525, and the enum lists equal the CHECK lists', () => {
+  it('S3 payout_proofs matches 0525, and the payout kind checks match 0605', () => {
     same('payout_proofs');
     expect(checkList('payouts_status_check', 'status')).toEqual([...PAYOUT_STATUSES]);
     expect(checkList('payouts_method_check', 'method')).toEqual([...PAYOUT_METHODS]);
-    expect(checkList('payouts_payee_kind_check', 'payee_kind')).toEqual([...PAYOUT_PAYEE_KINDS]);
-    expect(checkList('payout_lines_source_kind_check', 'source_kind')).toEqual([
+    expect(checkList('payouts_payee_kind_check', 'payee_kind', SQL_0605)).toEqual([
+      'vendor',
+      'employee',
+    ]);
+    expect(checkList('payouts_payee_kind_check', 'payee_kind', SQL_0615)).toEqual([
+      ...PAYOUT_PAYEE_KINDS,
+    ]);
+    expect(checkList('payout_lines_source_kind_check', 'source_kind', SQL_0660)).toEqual([
       ...PAYOUT_LINE_SOURCE_KINDS,
     ]);
+    expect(
+      checkList('payout_lines_source_kind_check', 'source_kind', PAYOUT_ADVANCE_SQL_TEXT),
+    ).toContain('advance');
   });
 
   it('audits every table it creates', () => {
-    const attached = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'\);/g)].map(
+    const attached = [...SQL_0525.matchAll(/SELECT audit\.attach\('app\.(\w+)'\);/g)].map(
       (m) => m[1],
     );
     expect(attached.sort()).toEqual(Object.keys(DRIZZLE).sort());

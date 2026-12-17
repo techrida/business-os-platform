@@ -646,7 +646,7 @@ export const quotationLines = appSchema.table(
     organizationId: uuid('organization_id').notNull(),
     versionId: uuid('version_id').notNull(),
     lineNo: integer('line_no').notNull(),
-    /** No FK until a catalogue table exists. */
+    /** A catalogue item (FK quotation_lines_catalog_item_fk, migration 0945, SQL only: supply-catalogue.ts imports this file). */
     catalogItemId: uuid('catalog_item_id'),
     description: text('description').notNull(),
     supplyKind: text('supply_kind').$type<'goods' | 'service'>(),

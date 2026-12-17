@@ -9,6 +9,7 @@
 // does not express) and timesheet_entries_work_item_fk, which 0225 adds in SQL
 // with the work items (src/schema/pm.ts imports this file). The sales_orders key the two customer-bound foreign keys
 // point at (sales_orders_tenant_org_id_customer_unique) is added by 0224 in SQL only, like 0021's FK onto 0020.
+// projects_contract_fk (projects -> contracts, 0970) is not modelled either: src/schema/contracts.ts imports this file.
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -49,6 +50,16 @@ export const PROJECT_STATUSES = [
 ] as const;
 export const PROJECT_ORIGINS = ['handover', 'manual'] as const;
 export const PROJECT_TYPES = ['service', 'hardware', 'software', 'mixed'] as const;
+export const PROJECT_BUSINESS_CATEGORIES = [
+  'custom_software',
+  'website',
+  'mobile_app',
+  'erp',
+  'ai_automation',
+  'consulting',
+  'support_amc',
+  'hardware_supply',
+] as const;
 export const PROJECT_HANDOVER_STATUSES = ['draft', 'submitted', 'returned', 'accepted'] as const;
 /** D-P5-02: the five closure checklist items; Completed needs every one done or waived. */
 export const PROJECT_CLOSURE_ITEMS = [
@@ -178,12 +189,16 @@ export const projects = appSchema.table(
     status: text('status', { enum: PROJECT_STATUSES }).notNull().default('draft'),
     origin: text('origin', { enum: PROJECT_ORIGINS }).notNull(),
     type: text('type', { enum: PROJECT_TYPES }).notNull(),
+    // 0895 (C29): optional business category (US-207).
+    businessCategory: text('business_category', { enum: PROJECT_BUSINESS_CATEGORIES }),
     customerPartyId: uuid('customer_party_id'),
     customerPartyKind: text('customer_party_kind').generatedAlwaysAs(sql`'customer'`),
     customerContactId: uuid('customer_contact_id'),
     salesOrderId: uuid('sales_order_id'),
     quotationId: uuid('quotation_id'),
     handoverId: uuid('handover_id'),
+    /** The signed contract of the sales order (C17, 0970). Its foreign key projects_contract_fk is SQL only. */
+    contractId: uuid('contract_id'),
     projectManagerUserId: uuid('project_manager_user_id').notNull(),
     departmentId: uuid('department_id'),
     scope: text('scope').notNull().default(''),
@@ -294,6 +309,10 @@ export const projects = appSchema.table(
     ),
     check('projects_origin_check', sql`${t.origin} in ('handover', 'manual')`),
     check('projects_type_check', sql`${t.type} in ('service', 'hardware', 'software', 'mixed')`),
+    check(
+      'projects_business_category_check',
+      sql`${t.businessCategory} in ('custom_software', 'website', 'mobile_app', 'erp', 'ai_automation', 'consulting', 'support_amc', 'hardware_supply')`,
+    ),
     check(
       'projects_customer_check',
       sql`${t.customerPartyId} IS NOT NULL OR (${t.origin} = 'manual' AND ${t.salesOrderId} IS NULL AND ${t.customerContactId} IS NULL AND ${t.quotationId} IS NULL)`,
@@ -809,7 +828,9 @@ export const projectMilestones = appSchema.table(
     signOffDocumentId: uuid('sign_off_document_id'),
     billableMarkedAt: timestamp('billable_marked_at', { withTimezone: true }),
     version: integer('version').notNull().default(1),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

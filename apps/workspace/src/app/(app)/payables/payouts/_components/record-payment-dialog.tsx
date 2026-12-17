@@ -1,6 +1,6 @@
 'use client';
 
-import type { CompanyBankAccount } from '@bos/contracts';
+import type { CashAccountDto, CompanyBankAccount } from '@bos/contracts';
 import { PAYMENT_METHODS } from '@bos/contracts/constants';
 import { kathmanduDateString } from '@bos/locale';
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -31,6 +31,7 @@ type Props = {
   request: PaymentRequestDetail;
   lines: readonly Line[];
   accounts: readonly CompanyBankAccount[];
+  cashAccounts?: readonly CashAccountDto[];
   idempotencyKey: string;
 };
 
@@ -68,6 +69,7 @@ function RecordPaymentForm({
   request,
   lines,
   accounts,
+  cashAccounts = [],
   idempotencyKey,
   onDoneClosed,
 }: Props & { onDoneClosed: () => void }) {
@@ -77,7 +79,10 @@ function RecordPaymentForm({
   const [proofs, setProofs] = useState<{ documentId: string; filename: string }[]>([]);
   const [uploading, setUploading] = useState(0);
   const [uploadProblems, setUploadProblems] = useState<string[]>([]);
-  const [paidOn] = useState(() => kathmanduDateString(new Date()));
+  const [paidOn, setPaidOn] = useState(() => kathmanduDateString(new Date()));
+  const [chequeDate, setChequeDate] = useState(paidOn);
+  const [method, setMethod] = useState<string>('bank_transfer');
+  const [cashAccountId, setCashAccountId] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   const uploadBusy = useRef(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -85,6 +90,9 @@ function RecordPaymentForm({
   useFocusOnProblem(state, wrap, summary);
   const formId = useId();
   const usable = accounts.filter(
+    (account) => account.currency === request.currency && account.status === 'active',
+  );
+  const usableCashAccounts = cashAccounts.filter(
     (account) => account.currency === request.currency && account.status === 'active',
   );
   const open = lines.filter((line) => Number(line.left) > 0);
@@ -144,7 +152,7 @@ function RecordPaymentForm({
       formId={formId}
       pending={pending}
       done={state.done !== undefined}
-      blocked={uploading > 0}
+      blocked={uploading > 0 || (method === 'cash' && usableCashAccounts.length === 0)}
       refreshOnDone
       triggerVariant="primary"
       triggerLabel="Record payment"
@@ -184,39 +192,107 @@ function RecordPaymentForm({
             ) : null}
             <Field label="Paid on" error={errors['paidOn']}>
               {(control) => (
-                <DatePicker {...control} name="paidOn" required defaultValue={paidOn} />
-              )}
-            </Field>
-            <Field label="From account" error={errors['fromBankAccountId']}>
-              {(control) => (
-                <Select
-                  name="fromBankAccountId"
-                  defaultValue={
-                    usable.some((a) => a.id === request.fromBankAccountId)
-                      ? request.fromBankAccountId
-                      : (usable[0]?.id ?? '')
-                  }
+                <DatePicker
                   {...control}
-                >
-                  {usable.map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {accountLabel('bank', account.id, accounts)}
-                    </option>
-                  ))}
-                </Select>
+                  name="paidOn"
+                  required
+                  value={paidOn}
+                  onChange={setPaidOn}
+                />
               )}
             </Field>
+            {method === 'cash' ? (
+              <Field
+                label="Cash account"
+                error={errors['fromCashAccountId']}
+                hint={
+                  usableCashAccounts.length === 0
+                    ? `No cash account in ${request.currency}.`
+                    : undefined
+                }
+              >
+                {(control) => (
+                  <Select
+                    name="fromCashAccountId"
+                    disabled={usableCashAccounts.length === 0}
+                    value={
+                      usableCashAccounts.some((account) => account.id === cashAccountId)
+                        ? cashAccountId
+                        : (usableCashAccounts[0]?.id ?? '')
+                    }
+                    {...control}
+                    onChange={(event) => setCashAccountId(event.target.value)}
+                  >
+                    {usableCashAccounts.length === 0 ? (
+                      <option value="">No cash account</option>
+                    ) : null}
+                    {usableCashAccounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            ) : (
+              <Field label="From account" error={errors['fromBankAccountId']}>
+                {(control) => (
+                  <Select
+                    name="fromBankAccountId"
+                    defaultValue={
+                      usable.some((a) => a.id === request.fromBankAccountId)
+                        ? request.fromBankAccountId
+                        : (usable[0]?.id ?? '')
+                    }
+                    {...control}
+                  >
+                    {usable.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {accountLabel('bank', account.id, accounts)}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            )}
             <Field label="Method" error={errors['method']}>
               {(control) => (
-                <Select name="method" defaultValue="bank_transfer" {...control}>
-                  {PAYMENT_METHODS.map((method) => (
-                    <option key={method} value={method}>
-                      {methodLabel(method)}
+                <Select
+                  name="method"
+                  value={method}
+                  {...control}
+                  onChange={(event) => {
+                    const nextMethod = event.target.value;
+                    setMethod(nextMethod);
+                    if (nextMethod === 'cheque') setChequeDate(paidOn);
+                  }}
+                >
+                  {PAYMENT_METHODS.map((paymentMethod) => (
+                    <option key={paymentMethod} value={paymentMethod}>
+                      {methodLabel(paymentMethod)}
                     </option>
                   ))}
                 </Select>
               )}
             </Field>
+            {method === 'cheque' ? (
+              <>
+                <Field label="Cheque number" error={errors['chequeNo']}>
+                  {(control) => <Input name="chequeNo" maxLength={40} {...control} />}
+                </Field>
+                <Field label="Cheque date" error={errors['chequeDate']}>
+                  {(control) => (
+                    <DatePicker
+                      {...control}
+                      name="chequeDate"
+                      required
+                      value={chequeDate}
+                      onChange={setChequeDate}
+                    />
+                  )}
+                </Field>
+              </>
+            ) : null}
             <Field label="Reference" error={errors['bankReference']}>
               {(control) => <Input name="bankReference" maxLength={80} {...control} />}
             </Field>

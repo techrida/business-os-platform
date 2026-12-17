@@ -4,6 +4,8 @@ export const API_CLIENTS_EXPIRY_SWEEP_JOB = 'api-clients.expiry.sweep';
 export const API_CLIENTS_EXPIRY_EVERY_MS = 3_600_000;
 /** ZITADEL user name of a machine: this prefix plus the api_clients id. */
 export const MACHINE_USERNAME_PREFIX = 'bos-api-';
+/** Only a canonical UUID can follow the prefix: API client ids are generated with randomUUID(). */
+export const MACHINE_USERNAME_PATTERN = /^bos-api-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const RATE_MINUTE_WINDOW_S = 60;
 export const RATE_DAY_WINDOW_S = 86_400;
 export const LAST_USED_WRITE_INTERVAL_MS = 60_000;
@@ -16,4 +18,5 @@ export const rateMinuteKey = (tenantId: string, apiClientId: string): string =>
   `t:${tenantId}:api-rl:${apiClientId}:m`;
 export const rateDayKey = (tenantId: string, apiClientId: string): string =>
   `t:${tenantId}:api-rl:${apiClientId}:d`;
-export const uploadDayKey = (tenantId: string): string => `t:${tenantId}:upload-mb:d`;
+export const uploadDayKey = (tenantId: string, organizationId: string): string =>
+  `t:${tenantId}:o:${organizationId}:upload-mb:d`;

@@ -199,6 +199,14 @@ it('requires evidence and confirmation before showing the accepted milestone', a
   expect(host.textContent).toContain('100% complete');
   expect(host.textContent).toContain('Milestone signed off.');
 });
+it('offers no sign-off on a milestone that is not delivered', async () => {
+  api.milestones.mockResolvedValue([{ ...milestone, status: 'in_progress' }]);
+  await render();
+  expect(host.textContent).toContain(milestone.title);
+  expect(
+    [...host.querySelectorAll('button')].some((candidate) => candidate.textContent === 'Sign off'),
+  ).toBe(false);
+});
 it('shows no sign-off to a customer user without the grant', async () => {
   api.me.mockResolvedValue({ permissions: [{ permission: 'portal.document.upload' }] });
   await render();

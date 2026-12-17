@@ -11,6 +11,7 @@ import {
 
 const DEPT = '11111111-1111-4111-8111-111111111111';
 const COST = '22222222-2222-4222-8222-222222222222';
+const ITEM = '33333333-3333-4333-8333-333333333333';
 
 const valid = (over: Partial<PrValues> = {}): PrValues => ({
   ...EMPTY_PR_VALUES,
@@ -206,6 +207,58 @@ describe('parsePrValues', () => {
       expect(r.errors['lines.0.quantity']).toBe('Remove the space inside the number.');
       expect(r.errors['lines.0.estimatedUnitPrice']).toBe('Remove the space inside the number.');
     }
+  });
+});
+
+describe('item links (S25)', () => {
+  it('reads and sends an item id, and keeps a free-text line without one', () => {
+    const input = valid();
+    const form = new FormData();
+    for (const [name, value] of Object.entries(input)) {
+      if (typeof value === 'string') form.set(name, value);
+    }
+    for (const [name, value] of Object.entries(input.lines[0]!)) {
+      if (typeof value === 'string') form.set(`lines.0.${name}`, value);
+    }
+    form.set('lines.0.itemId', ITEM);
+    const linked = parsePrValues(valuesFromForm(form));
+    expect(linked.ok && linked.data.lines[0]?.itemId).toBe(ITEM);
+
+    form.delete('lines.0.itemId');
+    const free = parsePrValues(valuesFromForm(form));
+    expect(free.ok && free.data.lines[0]).not.toHaveProperty('itemId');
+  });
+
+  it('round-trips a stored item into the edit form, only on a linked line', () => {
+    const base = {
+      requestType: 'goods' as const,
+      departmentId: DEPT,
+      costCenterId: COST,
+      justification: 'x',
+      requiredBy: '2026-12-01',
+      deliveryLocation: null,
+      budgetCode: 'B',
+      projectId: null,
+      currency: 'NPR' as const,
+      isEmergency: false,
+      emergencyReason: null,
+    };
+    const line = {
+      description: 'Laptop',
+      specification: null,
+      uom: 'pcs',
+      quantity: '1.0000',
+      estimatedUnitPrice: '90000.00',
+    };
+    const linked = valuesFromDto({
+      ...base,
+      lines: [{ ...line, itemId: ITEM, itemCode: 'LAP-01' }],
+    });
+    expect(linked.lines[0]).toMatchObject({ itemId: ITEM, itemLabel: 'LAP-01' });
+
+    const free = valuesFromDto({ ...base, lines: [line] });
+    expect(free.lines[0]).not.toHaveProperty('itemId');
+    expect(free.lines[0]).not.toHaveProperty('itemLabel');
   });
 });
 

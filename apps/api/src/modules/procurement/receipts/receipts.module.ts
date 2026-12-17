@@ -9,6 +9,7 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import { SettingsModule } from '../../../platform/settings/settings.module';
 import { ApprovalsModule } from '../../approvals/approvals.module';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { PortalVendorDeliveryNoticesModule } from '../../portal-vendor/delivery-notices/portal-vendor-delivery-notices.module';
 import { EmergencyReviewSubject } from './emergency-review';
 import {
   PurchaseOrderProgressController,
@@ -23,7 +24,7 @@ import { ReceiptsService } from './receipts.service';
 import { RequestedOrdersService } from './requested-orders.service';
 
 @Module({
-  imports: [AuditModule, SettingsModule, ApprovalsModule],
+  imports: [AuditModule, SettingsModule, ApprovalsModule, PortalVendorDeliveryNoticesModule],
   controllers: [
     ReceiptsController,
     PurchaseOrderProgressController,

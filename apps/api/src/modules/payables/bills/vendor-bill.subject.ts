@@ -16,6 +16,7 @@
 //   (net, VAT, TDS, payable), all in this transaction.
 // - approved again on a bill that is already approved (a replayed decision): openItem and recordEvent run again from
 //   the stored totals. Both are idempotent, so the bill keeps one item and one event and nothing is recomputed.
+// - approved, stock lines (P7 S27): StockMatchService clears receipt value, revalues stock and posts the variance.
 // A bill or exception that is not waiting for this decision is refused (409), never silently skipped.
 import type { ApprovalContext } from '@bos/contracts';
 import {
@@ -40,7 +41,9 @@ import type { ApprovalSubject } from '../../approvals/requests.service';
 import { evidenceOwnerPolicyFor } from '../../evidence/evidence-owner.policy';
 import { LedgerService } from '../../ledger/ledger.service';
 import { idAt, procurementReferenceNames } from '../../procurement/reference-names';
+import type { StockMatchService } from './stock-match/stock-match.service';
 import { billContext } from './bill-approval-context';
+import { VendorCreditNotesService } from './vendor-credit-notes.service';
 import {
   BILL_AUDIT_ENTITY,
   MATCH_EXCEPTION_AUDIT_ENTITY,
@@ -71,6 +74,8 @@ export class VendorBillSubject implements ApprovalSubject {
     private readonly audit: AuditService,
     private readonly clock: () => Date = () => new Date(),
     private readonly ledger: LedgerService = new LedgerService(),
+    private readonly creditNotes: VendorCreditNotesService = new VendorCreditNotesService(ledger),
+    private readonly stockMatch: Pick<StockMatchService, 'onBillApproved'> | null = null,
   ) {}
 
   /** The vendor and the order the submitted bill names, by name and number. */
@@ -212,6 +217,7 @@ export class VendorBillSubject implements ApprovalSubject {
       .returning();
     if (approved === undefined) throw new Error(`bill ${bill.id} changed under its row lock`);
     await this.post(tx, scope, actor, approved);
+    await this.stockMatch?.onBillApproved(tx, scope, actor, bill.id);
     await this.audit.record(tx, {
       action: 'payables.bill.approved',
       entityType: BILL_AUDIT_ENTITY,
@@ -229,6 +235,10 @@ export class VendorBillSubject implements ApprovalSubject {
 
   /** The payable credit item and `vendor_bill_posted`, from the bill's stored totals. Both calls are idempotent. */
   private async post(tx: DbTransaction, scope: TxScope, actor: Actor, bill: Bill): Promise<void> {
+    if (bill.kind === 'vendor_credit_note') {
+      await this.creditNotes.post(tx, scope, actor, bill);
+      return;
+    }
     const { item } = await this.ledger.openItem(tx, scope, actor, {
       side: 'payable',
       direction: 'credit',
@@ -243,11 +253,13 @@ export class VendorBillSubject implements ApprovalSubject {
       fxDate: bill.fxDate,
       documentDate: bill.invoiceDate,
       dueDate: bill.dueDate,
+      accountingDate: bill.invoiceDate,
     });
-    await this.ledger.recordEvent(tx, scope, actor, {
+    const { created, accountingDate } = await this.ledger.recordEvent(tx, scope, actor, {
       sourceType: 'vendor_bill',
       sourceId: bill.id,
       event: 'vendor_bill_posted',
+      accountingDate: bill.invoiceDate,
       payload: {
         vendorPartyId: bill.vendorId,
         currency: bill.currency,
@@ -261,6 +273,12 @@ export class VendorBillSubject implements ApprovalSubject {
         openItemId: item.id,
       },
     });
+    if (created) {
+      await tx
+        .update(vendorBills)
+        .set({ taxPeriodDate: accountingDate })
+        .where(scoped(scope).where(vendorBills, eq(vendorBills.id, bill.id)));
+    }
   }
 }
 

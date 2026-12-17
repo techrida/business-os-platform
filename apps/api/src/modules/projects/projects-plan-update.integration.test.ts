@@ -12,6 +12,8 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
+import { PROJECT_BUSINESS_CATEGORIES as CON_LIST } from '@bos/contracts';
+import { PROJECT_BUSINESS_CATEGORIES as DB_LIST } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -74,6 +76,22 @@ async function planAudits(
   return rows;
 }
 
+async function businessAudits(
+  projectId: string,
+): Promise<{ action: string; before: Record<string, unknown>; after: Record<string, unknown> }[]> {
+  const { rows } = await ownerPool.query<{
+    action: string;
+    before: Record<string, unknown>;
+    after: Record<string, unknown>;
+  }>(
+    `SELECT action, before, after FROM audit.audit_events
+      WHERE entity_id = $1 AND action IN ('project.type_changed', 'project.category_changed')
+      ORDER BY occurred_at, id`,
+    [projectId],
+  );
+  return rows;
+}
+
 /** The project's team rows as stored, user ids sorted. */
 async function teamRows(projectId: string): Promise<string[]> {
   const { rows } = await ownerPool.query<{ user_id: string }>(
@@ -100,6 +118,86 @@ async function assignWork(projectId: string, userId: string): Promise<void> {
 }
 
 describe('ProjectsLifecycleService.updatePlan', () => {
+  it('keeps the category list of contracts and db equal', () => {
+    expect([...DB_LIST]).toEqual([...CON_LIST]);
+  });
+
+  it('changes the type and category of a Draft and a Planned project, audited', async () => {
+    for (const status of ['draft', 'planned'] as const) {
+      const { projectId } = await f.seedProject(status);
+      const before = await f.readProject(projectId);
+      if (status === 'planned') {
+        await f.lifecycle.updatePlan(projectId, {
+          expectedVersion: before.version,
+          businessCategory: 'erp',
+        });
+      }
+      const beforeChange = await f.readProject(projectId);
+      const businessCategory = status === 'draft' ? 'website' : null;
+      const updated = await f.lifecycle.updatePlan(projectId, {
+        expectedVersion: beforeChange.version,
+        type: 'hardware',
+        businessCategory,
+      });
+      expect(updated).toMatchObject({ type: 'hardware', businessCategory });
+
+      const events = await businessAudits(projectId);
+      const typeEvent = events.find((event) => event.action === 'project.type_changed');
+      const categoryEvent = events
+        .filter((event) => event.action === 'project.category_changed')
+        .at(-1);
+      expect(typeEvent).toMatchObject({
+        before: { type: beforeChange.type },
+        after: { type: 'hardware' },
+      });
+      expect(categoryEvent).toMatchObject({
+        before: { businessCategory: status === 'draft' ? null : 'erp' },
+        after: { businessCategory },
+      });
+    }
+  });
+
+  it('refuses a type change once the project is active (409 project_type_locked)', async () => {
+    const { projectId } = await f.seedProject('active');
+    const before = await f.readProject(projectId);
+    expect(
+      await refusal(
+        f.lifecycle.updatePlan(projectId, {
+          expectedVersion: before.version,
+          type: 'hardware',
+        }),
+      ),
+    ).toEqual({ status: 409, code: 'project_type_locked' });
+    expect((await f.readProject(projectId)).type).toBe(before.type);
+
+    expect(
+      await refusal(
+        f.lifecycle.updatePlan(projectId, {
+          expectedVersion: before.version,
+          type: before.type,
+          name: 'Still locked',
+        }),
+      ),
+    ).toEqual({ status: 409, code: 'invalid_transition' });
+  });
+
+  it('leaves type and category alone when the body omits them', async () => {
+    const { projectId } = await f.seedProject('draft');
+    await f.lifecycle.updatePlan(projectId, {
+      expectedVersion: await versionOf(projectId),
+      businessCategory: 'erp',
+    });
+    const before = await f.readProject(projectId);
+    const beforeAudits = await businessAudits(projectId);
+
+    const updated = await f.lifecycle.updatePlan(projectId, {
+      expectedVersion: before.version,
+      name: 'ERP deployment',
+    });
+    expect(updated).toMatchObject({ type: 'software', businessCategory: 'erp' });
+    expect(await businessAudits(projectId)).toEqual(beforeAudits);
+  });
+
   it('sets the dates on a draft, keeps them through markPlanned and activate, and audits the change', async () => {
     const { projectId } = await f.seedProject('draft');
     const planned = await f.lifecycle.updatePlan(projectId, {

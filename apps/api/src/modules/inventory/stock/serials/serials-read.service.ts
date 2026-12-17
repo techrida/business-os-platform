@@ -3,6 +3,8 @@
 import type { ListStockSerialsQuery, StockSerialListItem, StockSerialView } from '@bos/contracts';
 import {
   catalogItems,
+  deliveryOrderLines,
+  deliveryOrders,
   parties,
   projects,
   receiptLines,
@@ -228,11 +230,39 @@ export class SerialsReadService {
               customerPartyId: stockSerials.customerPartyId,
               salesOrderId: stockSerials.salesOrderId,
               projectId: stockSerials.projectId,
+              deliveryOrderId: deliveryOrders.id,
+              deliveryOrderNumber: deliveryOrders.number,
             })
             .from(stockSerials)
             .where(scoped(scope).where(stockSerials, eq(stockSerials.id, id)))
             .$dynamic(),
         )
+          .leftJoin(
+            deliveryOrderLines,
+            and(
+              eq(deliveryOrderLines.tenantId, stockSerials.tenantId),
+              eq(deliveryOrderLines.organizationId, stockSerials.organizationId),
+              eq(
+                deliveryOrderLines.id,
+                sql`coalesce(${stockSerials.deliveryOrderLineId}, (
+                  select dos.delivery_order_line_id from app.delivery_order_serials dos
+                  where dos.tenant_id = ${stockSerials.tenantId}
+                    and dos.organization_id = ${stockSerials.organizationId}
+                    and dos.serial_id = ${stockSerials.id}
+                  order by dos.created_at desc
+                  limit 1
+                ))`,
+              ),
+            ),
+          )
+          .leftJoin(
+            deliveryOrders,
+            and(
+              eq(deliveryOrders.tenantId, deliveryOrderLines.tenantId),
+              eq(deliveryOrders.organizationId, deliveryOrderLines.organizationId),
+              eq(deliveryOrders.id, deliveryOrderLines.deliveryOrderId),
+            ),
+          )
           .leftJoin(
             receiptLines,
             and(
@@ -300,6 +330,8 @@ export class SerialsReadService {
           customerPartyId,
           salesOrderId,
           projectId,
+          deliveryOrderId,
+          deliveryOrderNumber,
           ...listed
         } = found as ListRow & {
           receiptId: string | null;
@@ -309,6 +341,8 @@ export class SerialsReadService {
           customerPartyId: string | null;
           salesOrderId: string | null;
           projectId: string | null;
+          deliveryOrderId: string | null;
+          deliveryOrderNumber: string | null;
         };
         return {
           ...toListItem(listed, showCost),
@@ -319,8 +353,8 @@ export class SerialsReadService {
           customerPartyId,
           salesOrderId,
           projectId,
-          deliveryOrderId: null,
-          deliveryOrderNumber: null,
+          deliveryOrderId: deliveryOrderId ?? null,
+          deliveryOrderNumber: deliveryOrderNumber ?? null,
           events: events.map((e) => ({
             id: e.id,
             fromStatus: e.fromStatus,

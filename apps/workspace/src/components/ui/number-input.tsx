@@ -125,7 +125,7 @@ const plainOf = (text: string) => ungroup(text).replace(/\.$/, '');
 const withoutTrailingZeros = (plain: string) =>
   plain.includes('.') ? plain.replace(/0+$/, '').replace(/\.$/, '') : plain;
 /** What the hidden input posts for typed text: the plain number, the same before and after padding. */
-const canonicalOf = (text: string) => withoutTrailingZeros(plainOf(text));
+const canonicalOf = (text: string) => withoutTrailingZeros(plainOf(text)).replace(/^0+(?=\d)/, '');
 
 // A three-letter code at either end of pasted text (`USD 100.00`, `100.00 USD`).
 const CURRENCY_CODE = /^([a-z]{3})(?=[\s\d.,])|[\s\d.,]([a-z]{3})$/i;
@@ -163,6 +163,17 @@ function display(raw: string, grouping: NumberSystem | null): string {
   if (raw === '' || raw === '.') return raw;
   const [whole = '', fraction] = raw.split('.');
   const grouped = groupWhole(whole.replace(/^0+(?=\d)/, '') || '0', grouping);
+  return fraction === undefined ? grouped : `${grouped}.${fraction}`;
+}
+
+/**
+ * `display` for the text left right after a deletion: leading zeros stay, so removing the first digit of `1,000,000`
+ * leaves `000,000` to type over instead of `0`. Blur tidies it with `display`; `canonicalOf` posts it without them.
+ */
+function displayKeepingZeros(raw: string, grouping: NumberSystem | null): string {
+  if (!/^0\d/.test(raw)) return display(raw, grouping);
+  const [whole = '', fraction] = raw.split('.');
+  const grouped = groupWhole(whole, grouping);
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
@@ -568,12 +579,20 @@ function NumberBox({
           : (refusedText(plain, limits.scale, false) ?? 'not_a_number'),
       );
     }
-    const next = display(plain, grouping);
+    const typedBefore = ungroup(raw.slice(0, caret)).length;
+    const deletion = ungroup(raw).length < ungroup(current).length;
+    const next = deletion ? displayKeepingZeros(plain, grouping) : display(plain, grouping);
     const check = withinLimits(postedOf(next), limits);
     if (hasMax && check.ok && new Dec(check.value).gt(new Dec(max))) {
       return refuseEdit('above_max');
     }
-    accept(next, caretAfter(next, displayCount(plain, ungroup(raw.slice(0, caret)).length)));
+    accept(
+      next,
+      caretAfter(
+        next,
+        next === display(plain, grouping) ? displayCount(plain, typedBefore) : typedBefore,
+      ),
+    );
   }
 
   /** The number to step from: the value as posted, or null when it is not a plain number. */

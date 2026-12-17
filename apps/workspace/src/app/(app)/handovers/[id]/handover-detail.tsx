@@ -8,6 +8,7 @@ import {
   missingHandoverItems,
   handoverNeedsEscalation,
   type HandoverDto,
+  type SalesOrderDetail,
 } from '@bos/contracts';
 import { type FileView, previewHref, downloadHref } from '@/components/p2/crm/verification-file';
 import { Page, PageHeader, Breadcrumb } from '@/components/ui/page';
@@ -23,6 +24,7 @@ import { ViewDocument } from '@/components/ui/view-document';
 import { Tooltip } from '@/components/ui/tooltip';
 import { toast } from '@/components/ui/toast';
 import { command, statusMeta } from '../shared';
+import { LinkedContractCard } from '../../sales-orders/[id]/linked-contract-card';
 import styles from '../handover.module.css';
 
 const labels = {
@@ -38,6 +40,7 @@ const labels = {
 
 type Props = {
   handover: HandoverDto;
+  contract?: SalesOrderDetail['contract'];
   people: MemberOption[];
   files: FileView[];
   availableEvidence: string[];
@@ -52,6 +55,7 @@ type Props = {
 
 export function HandoverDetail({
   handover,
+  contract = null,
   people,
   files,
   availableEvidence,
@@ -103,6 +107,17 @@ export function HandoverDetail({
   const [reason, setReason] = useState('');
   const [replacement, setReplacement] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{
+    reason?: string | undefined;
+    manager?: string | undefined;
+  }>({});
+  const decisionFormRef = useRef<HTMLFormElement>(null);
+  // Bumped on every refused decision: focus moves to the first field in error.
+  const [refusals, setRefusals] = useState(0);
+  useEffect(() => {
+    if (refusals > 0)
+      decisionFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [refusals]);
   const editable = canWrite && (record.status === 'draft' || record.status === 'returned');
   const commercial = checklist.find((entry) => entry.item === 'commercial_terms')!;
   const missing = missingHandoverItems(checklist);
@@ -192,6 +207,7 @@ export function HandoverDetail({
   function openDialog(action: 'accept' | 'return' | 'reassign') {
     setReason('');
     setError('');
+    setFieldErrors({});
     setReplacement('');
     decisionKey.current = action === 'reassign' ? null : crypto.randomUUID();
     setDialog(action);
@@ -202,14 +218,16 @@ export function HandoverDetail({
   }
   async function decide() {
     if (!dialog || busy) return;
-    if (dialog !== 'accept' && !reason.trim()) {
-      setError('Enter a reason.');
+    const next: { reason?: string; manager?: string } = {};
+    if (dialog !== 'accept' && !reason.trim()) next.reason = 'Enter a reason.';
+    if (dialog === 'reassign' && !replacement) next.manager = 'Choose a Project Manager.';
+    if (next.reason !== undefined || next.manager !== undefined) {
+      setFieldErrors(next);
+      setRefusals((n) => n + 1);
       return;
     }
-    if (dialog === 'reassign' && !replacement) {
-      setError('Choose a Project Manager.');
-      return;
-    }
+    setFieldErrors({});
+    setError('');
     setBusy(true);
     try {
       const result =
@@ -335,6 +353,7 @@ export function HandoverDetail({
           void save(event);
         }}
       >
+        {contract ? <LinkedContractCard contract={contract} /> : null}
         <Panel title="Proposed Project Manager">
           {editable ? (
             <MemberPicker
@@ -494,6 +513,7 @@ export function HandoverDetail({
         }
       >
         <form
+          ref={decisionFormRef}
           noValidate
           id="handover-decision"
           className={styles.stack}
@@ -503,23 +523,34 @@ export function HandoverDetail({
           }}
         >
           {dialog === 'reassign' && (
-            <MemberPicker
-              label="New Project Manager"
-              people={people}
-              value={replacement}
-              onChange={setReplacement}
-              disabled={busy}
-            />
+            <Field label="New Project Manager" error={fieldErrors.manager}>
+              {(control) => (
+                <MemberPicker
+                  id={control.id}
+                  labelledBy={control['aria-labelledby']}
+                  describedBy={control['aria-describedby']}
+                  invalid={control['aria-invalid'] === true}
+                  people={people}
+                  value={replacement}
+                  onChange={(next) => {
+                    setReplacement(next);
+                    setFieldErrors((all) => ({ ...all, manager: undefined }));
+                  }}
+                  disabled={busy}
+                  required
+                />
+              )}
+            </Field>
           )}
           {dialog !== 'accept' && (
-            <Field label="Reason" error={error || undefined}>
+            <Field label="Reason" error={fieldErrors.reason}>
               {(control) => (
                 <Textarea
                   {...control}
                   value={reason}
                   onChange={(event) => {
                     setReason(event.target.value);
-                    setError('');
+                    setFieldErrors((all) => ({ ...all, reason: undefined }));
                   }}
                   maxLength={2000}
                   disabled={busy}
@@ -527,7 +558,7 @@ export function HandoverDetail({
               )}
             </Field>
           )}
-          {dialog === 'accept' && error && (
+          {error && (
             <Alert tone="error" role="alert">
               {error}
             </Alert>

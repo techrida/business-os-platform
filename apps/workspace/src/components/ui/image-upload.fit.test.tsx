@@ -81,7 +81,10 @@ afterEach(async () => {
 });
 
 async function choose(file: File) {
-  await click(document.querySelector('button[aria-label="Upload picture"]'));
+  const trigger = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+    button.textContent?.includes('Upload picture'),
+  );
+  await click(trigger ?? null);
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error('No file input');
   Object.defineProperty(input, 'files', { value: [file], configurable: true });

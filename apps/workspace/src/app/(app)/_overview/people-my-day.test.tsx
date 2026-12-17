@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({ getWorkSummary: vi.fn() }));
 vi.mock('@/lib/api-people-me', () => ({ getWorkSummary: mocks.getWorkSummary }));
 
 const { MyDayCard } = await import('./people-my-day');
+const { OnLeaveTodayCard, TeamLeaveCard } = await import('./people-leave');
+const { PeopleDeskCard } = await import('./people-desk');
 const { PEOPLE_OVERVIEW_CARDS } = await import('./people');
 
 const props = { session: {} as Session, can: () => true };
@@ -86,7 +88,28 @@ describe('My day card', () => {
 
   it('is registered for every staff member in the your-day slot', () => {
     expect(PEOPLE_OVERVIEW_CARDS).toEqual([
+      {
+        id: 'people.people-desk',
+        slot: 'needs-you',
+        order: 20,
+        permission: 'people.structure.manage',
+        Card: PeopleDeskCard,
+      },
       { id: 'people.my-day', slot: 'your-day', order: 10, permission: null, Card: MyDayCard },
+      {
+        id: 'people.leave.today',
+        slot: 'your-numbers',
+        order: 20,
+        permission: ['approvals.definitions.publish', 'leave.balance.adjust'],
+        Card: OnLeaveTodayCard,
+      },
+      {
+        id: 'people.leave.team',
+        slot: 'your-numbers',
+        order: 30,
+        permission: 'project.write',
+        Card: TeamLeaveCard,
+      },
     ]);
   });
 });

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { dropUnknownGrants, ErrorBodySchema, MeResponseSchema, VitalsSchema } from './index.js';
+import {
+  dropUnknownGrants,
+  ErrorBodySchema,
+  MeResponseSchema,
+  PageErrorReportSchema,
+  VitalsSchema,
+} from './index.js';
 
 const validMe = {
   userId: '312345678901234567',
@@ -116,6 +122,28 @@ describe('VitalsSchema', () => {
     expect(VitalsSchema.safeParse({ ...valid, name: 'FID' }).success).toBe(false);
     expect(VitalsSchema.safeParse({ ...valid, value: -1 }).success).toBe(false);
     expect(VitalsSchema.safeParse({ ...valid, route: '' }).success).toBe(false);
+  });
+});
+
+describe('PageErrorReportSchema', () => {
+  const valid = {
+    correlationId: '2b1f6c1e-4b8a-4d0e-9f0a-3c2d1e0f9a8b',
+    digest: '1234567890',
+    route: '/invoices/42',
+  };
+
+  it.each([
+    [valid, true],
+    [{ ...valid, digest: null }, true],
+    [{ ...valid, route: '/' + 'a'.repeat(199) }, true],
+    [{ ...valid, route: '/invoices?page=2' }, false],
+    [{ ...valid, route: 'invoices' }, false],
+    [{ ...valid, route: '/' + 'a'.repeat(200) }, false],
+    [{ ...valid, correlationId: 'short' }, false],
+    [{ ...valid, digest: 'has space' }, false],
+    [{ ...valid, message: 'x' }, false],
+  ])('accepts a reference, a digest and a path, and nothing else: %j', (report, accepted) => {
+    expect(PageErrorReportSchema.safeParse(report).success).toBe(accepted);
   });
 });
 

@@ -6,6 +6,18 @@ import {
   LeaveBalanceEntryDtoSchema,
   LeaveTypeDtoSchema,
   LeaveYearDtoSchema,
+  LeaveRequestDtoSchema,
+  LeaveRequestPreviewDtoSchema,
+  LeaveOverviewDtoSchema,
+  LeaveTeamCalendarDtoSchema,
+  type LeaveRequestDto,
+  type LeaveRequestPreviewDto,
+  type LeaveRequestInput,
+  type CreateLeaveRequestBody,
+  type UpdateLeaveRequestBody,
+  type LeaveCancelRequestBody,
+  type DecideLeaveCancelBody,
+  type ListLeaveRequestsQuery,
   type CreateLeaveAdjustmentBody,
   type CreateLeavePolicyBody,
   type CreateLeaveTypeBody,
@@ -20,10 +32,12 @@ import {
   type PeopleVersionBodySchema,
   type RunLeaveAccrualBody,
   type UpdateLeaveTypeBody,
+  type LeaveTeamCalendarDto,
 } from '@bos/contracts';
 import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
+import { seg } from './api-call';
 import type { Session } from './session';
 
 // The workspace's client of `/v1/leave` (P7 unit H11): leave types and their dated rules, leave years,
@@ -66,8 +80,6 @@ async function call<T>(
   }
   return parsed.data;
 }
-
-const seg = encodeURIComponent;
 
 function write(method: string, idempotencyKey: string, body?: unknown): RequestInit {
   return {
@@ -239,4 +251,136 @@ export function runLeaveAccrual(
   body: RunLeaveAccrualBody,
 ): Promise<LeaveAccrualRunDto> {
   return call(session, '/v1/leave/accrual-runs', LeaveAccrualRunDtoSchema, json('POST', body));
+}
+
+// ------------------------------------------------------------------------------------ leave requests
+
+export function previewLeaveRequest(
+  session: Session,
+  body: LeaveRequestInput,
+): Promise<LeaveRequestPreviewDto> {
+  return call(
+    session,
+    '/v1/leave/requests/preview',
+    LeaveRequestPreviewDtoSchema,
+    json('POST', body),
+  );
+}
+
+export function createLeaveRequest(
+  session: Session,
+  body: CreateLeaveRequestBody,
+): Promise<LeaveRequestDto> {
+  return call(session, '/v1/leave/requests', LeaveRequestDtoSchema, json('POST', body));
+}
+
+export function updateLeaveRequest(
+  session: Session,
+  id: string,
+  body: UpdateLeaveRequestBody,
+): Promise<LeaveRequestDto> {
+  return call(session, `/v1/leave/requests/${seg(id)}`, LeaveRequestDtoSchema, json('PATCH', body));
+}
+
+export function submitLeaveRequest(
+  session: Session,
+  id: string,
+  body: PeopleVersionBody,
+  idempotencyKey: string,
+): Promise<LeaveRequestDto> {
+  return call(
+    session,
+    `/v1/leave/requests/${seg(id)}/submit`,
+    LeaveRequestDtoSchema,
+    write('POST', idempotencyKey, body),
+  );
+}
+
+export function cancelLeaveRequest(
+  session: Session,
+  id: string,
+  body: PeopleVersionBody,
+): Promise<LeaveRequestDto> {
+  return call(
+    session,
+    `/v1/leave/requests/${seg(id)}/cancel`,
+    LeaveRequestDtoSchema,
+    json('POST', body),
+  );
+}
+
+export function askToCancelLeaveRequest(
+  session: Session,
+  id: string,
+  body: LeaveCancelRequestBody,
+): Promise<LeaveRequestDto> {
+  return call(
+    session,
+    `/v1/leave/requests/${seg(id)}/cancel-request`,
+    LeaveRequestDtoSchema,
+    json('POST', body),
+  );
+}
+
+export function decideLeaveCancel(
+  session: Session,
+  id: string,
+  body: DecideLeaveCancelBody,
+): Promise<LeaveRequestDto> {
+  return call(
+    session,
+    `/v1/leave/requests/${seg(id)}/cancel-request/decide`,
+    LeaveRequestDtoSchema,
+    json('POST', body),
+  );
+}
+
+export function markLeaveEvidenceSeen(
+  session: Session,
+  id: string,
+  body: PeopleVersionBody,
+): Promise<LeaveRequestDto> {
+  return call(
+    session,
+    `/v1/leave/requests/${seg(id)}/evidence-seen`,
+    LeaveRequestDtoSchema,
+    json('POST', body),
+  );
+}
+
+export async function listLeaveRequests(
+  session: Session,
+  q: Partial<ListLeaveRequestsQuery> = {},
+): Promise<{ items: LeaveRequestDto[]; total: number }> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(q)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) for (const item of value) params.append(key, String(item));
+    else params.set(key, String(value));
+  }
+  const path = `/v1/leave/requests${params.size ? `?${params.toString()}` : ''}`;
+  const label = 'GET /v1/leave/requests';
+  const { res, body } = await send(session, path);
+  const parsed = z.array(LeaveRequestDtoSchema).safeParse(body);
+  if (!parsed.success)
+    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
+  return { items: parsed.data, total: totalOf(res, label) };
+}
+
+export function getLeaveRequest(session: Session, id: string): Promise<LeaveRequestDto> {
+  return call(session, `/v1/leave/requests/${seg(id)}`, LeaveRequestDtoSchema);
+}
+
+export function getLeaveOverview(
+  session: Session,
+): Promise<import('@bos/contracts').LeaveOverviewDto> {
+  return call(session, '/v1/leave/overview', LeaveOverviewDtoSchema);
+}
+
+export function getLeaveTeamCalendar(
+  session: Session,
+  month: string,
+): Promise<LeaveTeamCalendarDto> {
+  const params = new URLSearchParams({ month });
+  return call(session, `/v1/leave/team-calendar?${params.toString()}`, LeaveTeamCalendarDtoSchema);
 }

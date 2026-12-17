@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { LOCK_RANKS, LockOrderError, planLocks, sortedIds } from './lock-order';
 
 describe('LOCK_RANKS', () => {
-  it('follows the plan: SO, schedule lines, payment, invoices and open items, number_series last', () => {
+  it('orders fiscal periods after open items and before number_series', () => {
     expect(LOCK_RANKS).toEqual([
       'sales_order',
       'schedule_line',
       'payment',
       'invoice',
       'open_item',
+      'fiscal_period',
       'number_series',
     ]);
   });
@@ -71,5 +72,9 @@ describe('planLocks', () => {
 
   it('refuses number_series: NumberingService.issue takes that lock itself, last', () => {
     expect(() => planLocks([{ rank: 'number_series', ids: ['n1'] }])).toThrow(LockOrderError);
+  });
+
+  it('refuses fiscal_period: PeriodGuard.resolve takes that lock itself', () => {
+    expect(() => planLocks([{ rank: 'fiscal_period', ids: ['p1'] }])).toThrow(LockOrderError);
   });
 });

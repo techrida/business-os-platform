@@ -10,7 +10,7 @@ import type { PortalTodoSource } from './types';
  * answer, and only an open order (issued or partly received) takes one.
  */
 const poToAnswer: PortalTodoSource = {
-  id: 'supply.po-to-answer',
+  id: 'supply.purchase-orders-to-acknowledge',
   audience: 'vendor',
   async load(session) {
     try {
@@ -27,7 +27,8 @@ const poToAnswer: PortalTodoSource = {
           id: po.id,
           title: `Purchase order ${po.number} needs your answer`,
           href: `/vendor/purchase-orders/${po.id}`,
-          action: 'Answer',
+          action: 'Acknowledge',
+          dueOn: null,
         }));
     } catch {
       return [];

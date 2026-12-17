@@ -18,18 +18,25 @@
 // review it (emergency-review.ts), in the same transaction.
 import { type Permission, type PoStatus, type ReverseReceiptBody } from '@bos/contracts';
 import {
+  catalogItems,
   purchaseOrderLines,
   purchaseOrders,
   purchaseRequests,
   receiptLines,
+  receiptLineBatches,
   receiptSerials,
   receipts,
   scoped,
+  stockSerials,
+  vendorDeliveryNotices,
   vendors,
+  warehouseLocations,
+  warehouses,
 } from '@bos/db';
 import { kathmanduDate, kathmanduDateString } from '@bos/locale';
 import {
   ConflictException,
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -38,16 +45,23 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import Decimal from 'decimal.js';
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService } from '../../../platform/authz/authz.service';
 import type { ResourceRef } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
-import { withTx, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { EventsService } from '../../../platform/events/events.service';
 import { ApprovalsService } from '../../approvals/requests.service';
+import {
+  STOCK_RECEIVING_PORT,
+  type StockReceivingPort,
+} from '../../inventory/ports/stock-receiving.port';
+import { NoopStockReceivingAdapter } from '../../inventory/ports/noop-stock-receiving.adapter';
+import { VendorDeliveryNoticesService } from '../../portal-vendor/delivery-notices/vendor-delivery-notices.service';
 import { holdsPoRead, mayReadPo, mayReceiveKind } from '../orders/po-read-access';
 import { emergencyReviewDue, requestEmergencyReview } from './emergency-review';
 import {
@@ -60,8 +74,11 @@ import {
   overReceiptMessage,
   progressRowsOf,
   receiptCan,
+  receiptLineValue,
   repeatedSerialAcrossLines,
   reversalLinesOf,
+  stockFieldViolation,
+  commonWarranty,
   serialOnTwoLines,
   serialViolation,
   toReceiptDto,
@@ -71,8 +88,10 @@ import {
   type PoLineFacts,
   type PoProgress,
   type ReceiptDto,
+  type ReceiptItemFacts,
   type ReceiptLineRow,
   type ReceiptRow,
+  type ReceiptStockView,
   type ReceiptViolation,
 } from './receipt.rules';
 import { ReceiptsCaller } from './receipts.caller';
@@ -157,6 +176,7 @@ const poFacts = (l: PoLineRow): PoLineFacts => ({
   orderedQuantity: l.orderedQuantity,
   cancelledQuantity: l.cancelledQuantity,
   requiresSerials: l.requiresSerials,
+  itemId: l.itemId,
 });
 
 @Injectable()
@@ -172,6 +192,11 @@ export class ReceiptsService {
     private readonly clock: () => Date = () => new Date(),
     /** Asks for the review of an emergency purchase (F1-Q41); absent in tests that do not look. */
     @Optional() private readonly approvals?: ApprovalsService,
+    @Optional()
+    @Inject(STOCK_RECEIVING_PORT)
+    private readonly stock: StockReceivingPort = new NoopStockReceivingAdapter(),
+    @Optional() private readonly events?: EventsService,
+    @Optional() private readonly notices?: VendorDeliveryNoticesService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------- reads
@@ -179,42 +204,60 @@ export class ReceiptsService {
   /** The receipts of one PO, newest first, each with what the caller may do with it. 404 for another entity's PO. */
   async list(purchaseOrderId: string): Promise<ReceiptDto[]> {
     this.assertStaffWithAccess();
-    const { scope, principal } = this.caller.current();
-    const po = await this.readPo(this.db, scope, purchaseOrderId);
-    const request = await this.requestOf(this.db, scope, po);
-    this.assertMayRead(request);
-    const rows = await this.db
-      .select()
-      .from(receipts)
-      .where(scoped(scope).where(receipts, eq(receipts.purchaseOrderId, po.id)))
-      .orderBy(desc(receipts.createdAt), desc(receipts.id));
-    const lines = await this.db
-      .select()
-      .from(receiptLines)
-      .where(scoped(scope).where(receiptLines, eq(receiptLines.purchaseOrderId, po.id)));
-    const serials = await this.serialsOf(this.db, scope, lines);
-    return rows.map((r) => ({
-      ...toReceiptDto(
-        r,
-        lines.filter((l) => l.receiptId === r.id),
-        serials,
-      ),
-      can: receiptCan(mayReceiveKind(principal, r.kind, request), r, po.status),
-    }));
+    const { scope, actor, principal } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const po = await this.readPo(tx, scope, purchaseOrderId);
+        const request = await this.requestOf(tx, scope, po);
+        this.assertMayRead(request);
+        const rows = await tx
+          .select()
+          .from(receipts)
+          .where(scoped(scope).where(receipts, eq(receipts.purchaseOrderId, po.id)))
+          .orderBy(desc(receipts.createdAt), desc(receipts.id));
+        const lines = await tx
+          .select()
+          .from(receiptLines)
+          .where(scoped(scope).where(receiptLines, eq(receiptLines.purchaseOrderId, po.id)));
+        const serials = await this.serialsOf(tx, scope, lines);
+        const view = await this.stockViewOf(tx, scope, rows, lines);
+        return rows.map((r) => ({
+          ...toReceiptDto(
+            r,
+            lines.filter((l) => l.receiptId === r.id),
+            serials,
+            view,
+          ),
+          can: receiptCan(mayReceiveKind(principal, r.kind, request), r, po.status),
+        }));
+      },
+      READ_ONLY,
+    );
   }
 
   /** One receipt with its lines and serials; 404 outside the caller's entity or reach. */
   async get(id: string): Promise<ReceiptDto> {
     this.assertStaffWithAccess();
-    const { scope, principal } = this.caller.current();
-    const row = await this.readReceipt(this.db, scope, id);
-    const po = await this.readPo(this.db, scope, row.purchaseOrderId);
-    const request = await this.requestOf(this.db, scope, po);
-    this.assertMayRead(request);
-    return {
-      ...(await this.dtoOf(this.db, scope, row)),
-      can: receiptCan(mayReceiveKind(principal, row.kind, request), row, po.status),
-    };
+    const { scope, actor, principal } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const row = await this.readReceipt(tx, scope, id);
+        const po = await this.readPo(tx, scope, row.purchaseOrderId);
+        const request = await this.requestOf(tx, scope, po);
+        this.assertMayRead(request);
+        return {
+          ...(await this.dtoOf(tx, scope, row)),
+          can: receiptCan(mayReceiveKind(principal, row.kind, request), row, po.status),
+        };
+      },
+      READ_ONLY,
+    );
   }
 
   /**
@@ -222,40 +265,54 @@ export class ReceiptsService {
    * the order itself (F1-Q52: the read-only purchase order page shows it to finance, who reads bills).
    */
   async progress(purchaseOrderId: string): Promise<PoProgress> {
-    const { scope, principal } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     const readsOrders = holdsPoRead(principal);
     if (!readsOrders) this.assertStaffWithAccess(true);
-    const [row] = await this.db
-      .select({ po: purchaseOrders, vendorName: vendors.legalName })
-      .from(purchaseOrders)
-      .innerJoin(
-        vendors,
-        and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
-      )
-      .where(scoped(scope).where(purchaseOrders, eq(purchaseOrders.id, purchaseOrderId)))
-      .limit(1);
-    if (row === undefined) throw notFound('Purchase order');
-    const { po, vendorName } = row;
-    const request = await this.requestOf(this.db, scope, po);
-    if (!readsOrders || !mayReadPo(principal, request)) this.assertMayRead(request, true);
-    const lines = await this.db
-      .select()
-      .from(purchaseOrderLines)
-      .where(scoped(scope).where(purchaseOrderLines, eq(purchaseOrderLines.purchaseOrderId, po.id)))
-      .orderBy(asc(purchaseOrderLines.lineNo));
-    const quantities = await this.quantitiesOf(this.db, scope, po.id);
-    return {
-      purchaseOrderId: po.id,
-      vendorId: po.vendorId,
-      vendorName,
-      number: po.number,
-      status: po.status,
-      lines: progressRowsOf(lines.map(poFacts), quantities),
-      can: {
-        goods: mayReceiveKind(principal, 'goods', request),
-        service: mayReceiveKind(principal, 'service', request),
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [row] = await tx
+          .select({ po: purchaseOrders, vendorName: vendors.legalName })
+          .from(purchaseOrders)
+          .innerJoin(
+            vendors,
+            and(
+              eq(vendors.tenantId, purchaseOrders.tenantId),
+              eq(vendors.id, purchaseOrders.vendorId),
+            ),
+          )
+          .where(scoped(scope).where(purchaseOrders, eq(purchaseOrders.id, purchaseOrderId)))
+          .limit(1);
+        if (row === undefined) throw notFound('Purchase order');
+        const { po, vendorName } = row;
+        const request = await this.requestOf(tx, scope, po);
+        if (!readsOrders || !mayReadPo(principal, request)) this.assertMayRead(request, true);
+        const lines = await tx
+          .select()
+          .from(purchaseOrderLines)
+          .where(
+            scoped(scope).where(purchaseOrderLines, eq(purchaseOrderLines.purchaseOrderId, po.id)),
+          )
+          .orderBy(asc(purchaseOrderLines.lineNo));
+        const quantities = await this.quantitiesOf(tx, scope, po.id);
+        const items = await this.itemFactsOf(tx, scope, lines);
+        return {
+          purchaseOrderId: po.id,
+          vendorId: po.vendorId,
+          vendorName,
+          number: po.number,
+          status: po.status,
+          lines: progressRowsOf(lines.map(poFacts), quantities, items),
+          can: {
+            goods: mayReceiveKind(principal, 'goods', request),
+            service: mayReceiveKind(principal, 'service', request),
+          },
+        };
       },
-    };
+      READ_ONLY,
+    );
   }
 
   // ------------------------------------------------------------------------------------------------- create
@@ -313,6 +370,135 @@ export class ReceiptsService {
       net,
     );
     if (violation !== null) throw unprocessable(violation);
+    const items = await this.itemFactsOf(tx, scope, poLines);
+    const stockViolation = stockFieldViolation(
+      body.lines,
+      new Map(poLines.map((line) => [line.id, poFacts(line)])),
+      items,
+      body.warehouseId,
+    );
+    if (stockViolation !== null) {
+      const details = { code: stockViolation.code, message: stockViolation.message };
+      if (stockViolation.status === 422) throw new UnprocessableEntityException(details);
+      throw new BadRequestException(details);
+    }
+
+    if (body.warehouseId !== undefined) {
+      const [warehouse] = await tx
+        .select({ id: warehouses.id })
+        .from(warehouses)
+        .where(
+          scoped(scope).where(
+            warehouses,
+            and(eq(warehouses.id, body.warehouseId), eq(warehouses.status, 'active')),
+          ),
+        )
+        .limit(1);
+      if (warehouse === undefined) throw notFound('Warehouse');
+
+      const locationIds = [
+        ...new Set(body.lines.flatMap((line) => (line.locationId ? [line.locationId] : []))),
+      ];
+      const locations =
+        locationIds.length === 0
+          ? []
+          : await tx
+              .select({ id: warehouseLocations.id, warehouseId: warehouseLocations.warehouseId })
+              .from(warehouseLocations)
+              .where(
+                scoped(scope).where(
+                  warehouseLocations,
+                  and(
+                    inArray(warehouseLocations.id, locationIds),
+                    eq(warehouseLocations.status, 'active'),
+                  ),
+                ),
+              );
+      const locationsById = new Map(locations.map((location) => [location.id, location]));
+      if (
+        body.lines.some((line) => {
+          if (line.locationId === undefined) return false;
+          const location = locationsById.get(line.locationId);
+          return location === undefined || location.warehouseId !== body.warehouseId;
+        })
+      ) {
+        throw notFound('Location');
+      }
+    }
+
+    for (const line of body.lines) {
+      const poLine = poLines.find((candidate) => candidate.id === line.poLineId);
+      const item =
+        poLine?.itemId === null || poLine?.itemId === undefined
+          ? undefined
+          : items.get(poLine.itemId);
+      if (poLine === undefined || item?.itemType !== 'stock' || item.tracking !== 'serial')
+        continue;
+      const serialNos = (line.serials ?? []).map((serial) => serial.serialNo);
+      if (serialNos.length === 0) continue;
+      const [existing] = await tx
+        .select({ serialNo: stockSerials.serialNo, receiptLineId: stockSerials.receiptLineId })
+        .from(stockSerials)
+        .where(
+          scoped(scope).where(
+            stockSerials,
+            and(
+              eq(stockSerials.itemId, poLine.itemId!),
+              inArray(stockSerials.serialNo, serialNos),
+              notInArray(stockSerials.status, ['removed', 'returned_to_vendor']),
+            ),
+          ),
+        )
+        .limit(1);
+      if (existing !== undefined) {
+        let receiptNumber: string | null = null;
+        if (existing.receiptLineId !== null) {
+          const [source] = await tx
+            .select({ number: receipts.number })
+            .from(receiptLines)
+            .innerJoin(
+              receipts,
+              and(
+                eq(receipts.tenantId, receiptLines.tenantId),
+                eq(receipts.organizationId, receiptLines.organizationId),
+                eq(receipts.id, receiptLines.receiptId),
+              ),
+            )
+            .where(scoped(scope).where(receiptLines, eq(receiptLines.id, existing.receiptLineId)))
+            .limit(1);
+          receiptNumber = source?.number ?? null;
+        }
+        throw new UnprocessableEntityException({
+          code: 'serial_duplicate',
+          message:
+            receiptNumber === null
+              ? `Serial ${existing.serialNo} is already recorded for this item.`
+              : `Serial ${existing.serialNo} is already in stock. It came in on receipt ${receiptNumber}.`,
+        });
+      }
+    }
+
+    if (body.deliveryNoticeId !== undefined) {
+      const [notice] = await tx
+        .select({
+          id: vendorDeliveryNotices.id,
+          purchaseOrderId: vendorDeliveryNotices.purchaseOrderId,
+        })
+        .from(vendorDeliveryNotices)
+        .where(
+          scoped(scope).where(
+            vendorDeliveryNotices,
+            eq(vendorDeliveryNotices.id, body.deliveryNoticeId),
+          ),
+        )
+        .limit(1);
+      if (notice === undefined || notice.purchaseOrderId !== po.id) {
+        throw notFound('Delivery notice');
+      }
+      if (this.notices === undefined) {
+        throw new Error('receipts: delivery notices are not wired');
+      }
+    }
     await this.assertSerialsFree(tx, scope, body);
 
     // The number is the last lock: nothing above can be refused after it is taken.
@@ -328,6 +514,7 @@ export class ReceiptsService {
         kind: body.kind,
         receivedAt: body.receivedAt,
         location: body.location ?? null,
+        warehouseId: body.warehouseId ?? null,
         status: 'draft',
         createdBy: userId,
         createdAt: now,
@@ -344,6 +531,7 @@ export class ReceiptsService {
           poLineId: l.poLineId,
           lineNo: i + 1,
           quantity: new Decimal(l.quantity).toFixed(4),
+          locationId: l.locationId ?? null,
           inspection: l.inspection ?? null,
           discrepancyNote: l.discrepancyNote ?? null,
           overReceiptExceptionId: null,
@@ -362,15 +550,35 @@ export class ReceiptsService {
         createdAt: now,
       })),
     );
-    const serials =
-      serialRows.length === 0 ? [] : await tx.insert(receiptSerials).values(serialRows).returning();
+    if (serialRows.length > 0) await tx.insert(receiptSerials).values(serialRows);
+    const batchRows = body.lines.flatMap((line, index) =>
+      (line.batches ?? []).map((batch) => ({
+        ...scope,
+        receiptLineId: lines[index]!.id,
+        batchNo: batch.batchNo.trim(),
+        quantity: new Decimal(batch.quantity).toFixed(4),
+        expiryOn: batch.expiryOn ?? null,
+        createdAt: now,
+      })),
+    );
+    if (batchRows.length > 0) await tx.insert(receiptLineBatches).values(batchRows);
+    if (body.deliveryNoticeId !== undefined) {
+      await this.notices!.markReceived(tx, scope, body.deliveryNoticeId, row!.id);
+    }
     await this.audit.record(tx, {
       action: 'procurement.receipt.created',
       entityType: RECEIPT_AUDIT_ENTITY,
       entityId: row!.id,
-      after: { number: row!.number, purchaseOrderId: po.id, kind: body.kind, lines: lines.length },
+      after: {
+        number: row!.number,
+        purchaseOrderId: po.id,
+        kind: body.kind,
+        lines: lines.length,
+        warehouseId: body.warehouseId ?? null,
+        ...(body.deliveryNoticeId === undefined ? {} : { deliveryNoticeId: body.deliveryNoticeId }),
+      },
     });
-    return toReceiptDto(row!, lines, serials);
+    return this.dtoOf(tx, scope, row!);
   }
 
   /** Discards a draft while holding the same PO, line and receipt locks as confirmation. */
@@ -418,7 +626,7 @@ export class ReceiptsService {
   /** Confirms a draft. See the controller for the answers. */
   async confirm(id: string, idempotencyKey: string): Promise<ReceiptDto> {
     this.assertStaffWithAccess();
-    const { scope, actor, principal } = this.caller.current();
+    const { scope, actor } = this.caller.current();
     const now = this.clock();
     try {
       return await withTx(this.db, scope, actor, async (tx) => {
@@ -427,7 +635,7 @@ export class ReceiptsService {
           { command: 'procurement.receipt.confirm', key: idempotencyKey, body: { id } },
           async () => ({
             status: 200,
-            response: await this.confirmInTx(tx, scope, principal.userId, id, now),
+            response: await this.confirmInTx(tx, scope, actor, id, now),
           }),
         );
         return done.response;
@@ -440,7 +648,7 @@ export class ReceiptsService {
   private async confirmInTx(
     tx: DbTransaction,
     scope: TxScope,
-    userId: string,
+    actor: Actor,
     id: string,
     now: Date,
   ): Promise<ReceiptDto> {
@@ -494,7 +702,7 @@ export class ReceiptsService {
 
     const row = await updateVersioned(tx, receipts, id, receipt.version, {
       status: 'confirmed',
-      confirmedBy: userId,
+      confirmedBy: actor.id,
       confirmedAt: now,
       updatedAt: now,
     });
@@ -505,17 +713,146 @@ export class ReceiptsService {
         scope,
         { approvals: this.approvals, audit: this.audit },
         po,
-        userId,
+        actor.id,
       );
     }
+
+    const items = await this.itemFactsOf(tx, scope, poLines);
+    const poLineById = new Map(poLines.map((line) => [line.id, line]));
+    const stockLines = lines.filter((line) => {
+      const poLine = poLineById.get(line.poLineId);
+      return (
+        poLine?.itemId !== null &&
+        poLine?.itemId !== undefined &&
+        items.get(poLine.itemId)?.itemType === 'stock'
+      );
+    });
+    if (
+      stockLines.length > 0 &&
+      (receipt.warehouseId === null || stockLines.some((line) => line.locationId === null))
+    ) {
+      throw invalidTransition(
+        'This draft was saved before stock locations existed. Discard it and record it again.',
+      );
+    }
+
+    const stockLineIds = stockLines.map((line) => line.id);
+    const batchRows =
+      stockLineIds.length === 0
+        ? []
+        : await tx
+            .select()
+            .from(receiptLineBatches)
+            .where(
+              scoped(scope).where(
+                receiptLineBatches,
+                inArray(receiptLineBatches.receiptLineId, stockLineIds),
+              ),
+            )
+            .orderBy(asc(receiptLineBatches.batchNo));
+    const requestIds = [
+      ...new Set(
+        stockLines.flatMap((line) => {
+          const requestId = poLineById.get(line.poLineId)?.purchaseRequestId;
+          return requestId === undefined ? [] : [requestId];
+        }),
+      ),
+    ];
+    const projectRows =
+      requestIds.length === 0
+        ? []
+        : await tx
+            .select({ id: purchaseRequests.id, projectId: purchaseRequests.projectId })
+            .from(purchaseRequests)
+            .where(scoped(scope).where(purchaseRequests, inArray(purchaseRequests.id, requestIds)));
+    const projectByRequest = new Map(projectRows.map((row) => [row.id, row.projectId]));
+    const valueByLine = new Map<string, string>();
+    const stockInputLines = stockLines.map((line) => {
+      const poLine = poLineById.get(line.poLineId)!;
+      const value = receiptLineValue(poLine.unitPrice, line.quantity, po.fxRate);
+      valueByLine.set(line.id, value.valueNpr);
+      const warranty = commonWarranty(
+        serials
+          .filter((serial) => serial.receiptLineId === line.id)
+          .map((serial) => ({ warrantyUntil: serial.warrantyUntil })),
+      );
+      return {
+        receiptLineId: line.id,
+        itemId: poLine.itemId!,
+        locationId: line.locationId!,
+        quantity: line.quantity,
+        valueNpr: value.valueNpr,
+        amount: value.amount,
+        projectId: projectByRequest.get(poLine.purchaseRequestId) ?? null,
+        serialNos: serials
+          .filter((serial) => serial.receiptLineId === line.id)
+          .map((serial) => serial.serialNo)
+          .sort((a, b) => a.localeCompare(b)),
+        vendorWarrantyUntil: warranty ?? null,
+        batches: batchRows
+          .filter((batch) => batch.receiptLineId === line.id)
+          .map((batch) => ({
+            batchNo: batch.batchNo,
+            quantity: batch.quantity,
+            expiryOn: batch.expiryOn,
+          })),
+      };
+    });
+    if (stockInputLines.length > 0) {
+      if (receipt.warehouseId === null) {
+        throw invalidTransition(
+          'This draft was saved before stock locations existed. Discard it and record it again.',
+        );
+      }
+      await this.stock.postReceipt(tx, scope, actor, {
+        receiptId: id,
+        receiptNumber: row.number,
+        occurredOn: receipt.receivedAt,
+        warehouseId: receipt.warehouseId,
+        vendorId: po.vendorId,
+        currency: po.currency as 'NPR' | 'INR' | 'USD',
+        fxRate: po.fxRate,
+        fxSource: po.fxSource,
+        fxDate: po.fxDate,
+        lines: stockInputLines,
+      });
+      for (const line of stockLines) {
+        await tx
+          .update(receiptLines)
+          .set({ stockValueNpr: valueByLine.get(line.id)!, stockPosted: true, updatedAt: now })
+          .where(scoped(scope).where(receiptLines, eq(receiptLines.id, line.id)));
+      }
+    }
+    const stockValueNpr = stockLines
+      .reduce((total, line) => total.plus(valueByLine.get(line.id) ?? '0'), new Decimal(0))
+      .toFixed(2);
     await this.audit.record(tx, {
       action: 'procurement.receipt.confirmed',
       entityType: RECEIPT_AUDIT_ENTITY,
       entityId: id,
       before: { status: 'draft' },
       after: { status: 'confirmed', number: row.number, purchaseOrderStatus: poStatus },
+      meta: { warehouseId: receipt.warehouseId, stockValueNpr },
     });
-    return toReceiptDto(row, lines, serials);
+    if (head.kind === 'goods' && this.events !== undefined) {
+      await this.events.publish(tx, {
+        type: 'goods_receipt.confirmed',
+        entityId: id,
+        payload: {
+          receiptId: id,
+          number: row.number,
+          purchaseOrderId: po.id,
+          warehouseId: receipt.warehouseId,
+          receivedOn: receipt.receivedAt,
+          lines: lines.map((line) => ({
+            itemId: poLineById.get(line.poLineId)?.itemId ?? null,
+            quantity: line.quantity,
+          })),
+        },
+      });
+    }
+    const confirmed = await this.readReceipt(tx, scope, id);
+    return this.dtoOf(tx, scope, confirmed);
   }
 
   // ------------------------------------------------------------------------------------------------- reverse
@@ -523,7 +860,7 @@ export class ReceiptsService {
   /** Reverses a confirmed receipt with a new negative one. See the controller for the answers. */
   async reverse(id: string, body: ReverseReceiptBody, idempotencyKey: string): Promise<ReceiptDto> {
     this.assertStaffWithAccess();
-    const { scope, actor, principal } = this.caller.current();
+    const { scope, actor } = this.caller.current();
     const now = this.clock();
     try {
       return await withTx(this.db, scope, actor, async (tx) => {
@@ -532,7 +869,7 @@ export class ReceiptsService {
           { command: 'procurement.receipt.reverse', key: idempotencyKey, body: { id, body } },
           async () => ({
             status: 200,
-            response: await this.reverseInTx(tx, scope, principal.userId, id, body.reason, now),
+            response: await this.reverseInTx(tx, scope, actor, id, body.reason, now),
           }),
         );
         return done.response;
@@ -545,7 +882,7 @@ export class ReceiptsService {
   private async reverseInTx(
     tx: DbTransaction,
     scope: TxScope,
-    userId: string,
+    actor: Actor,
     id: string,
     reason: string,
     now: Date,
@@ -580,9 +917,10 @@ export class ReceiptsService {
         kind: original.kind,
         receivedAt: `${today.y}-${String(today.m).padStart(2, '0')}-${String(today.d).padStart(2, '0')}`,
         location: original.location,
+        warehouseId: original.warehouseId,
         status: 'confirmed',
-        createdBy: userId,
-        confirmedBy: userId,
+        createdBy: actor.id,
+        confirmedBy: actor.id,
         confirmedAt: now,
         reversesReceiptId: original.id,
         reversalReason: reason,
@@ -591,19 +929,46 @@ export class ReceiptsService {
       })
       .returning();
     const originalLines = await this.linesOf(tx, scope, id);
+    const originalLineById = new Map(originalLines.map((line) => [line.id, line]));
     const lines = await tx
       .insert(receiptLines)
       .values(
-        reversalLinesOf(originalLines).map((l) => ({
-          ...scope,
-          receiptId: reversal!.id,
-          purchaseOrderId: po.id,
-          ...l,
-          createdAt: now,
-          updatedAt: now,
-        })),
+        reversalLinesOf(originalLines).map((line) => {
+          const originalLine = originalLineById.get(line.reversesReceiptLineId)!;
+          return {
+            ...scope,
+            receiptId: reversal!.id,
+            purchaseOrderId: po.id,
+            ...line,
+            locationId: originalLine.locationId,
+            stockValueNpr: originalLine.stockPosted
+              ? new Decimal(originalLine.stockValueNpr ?? '0').negated().toFixed(2)
+              : null,
+            stockPosted: originalLine.stockPosted,
+            createdAt: now,
+            updatedAt: now,
+          };
+        }),
       )
       .returning();
+    const posted = originalLines.filter((line) => line.stockPosted);
+    if (posted.length > 0) {
+      const reversalLineByOriginal = new Map(
+        lines.map((line) => [line.reversesReceiptLineId, line.id]),
+      );
+      await this.stock.postReceiptReversal(tx, scope, actor, {
+        receiptId: reversal!.id,
+        receiptNumber: reversal!.number,
+        reversesReceiptId: original.id,
+        occurredOn: reversal!.receivedAt,
+        vendorId: po.vendorId,
+        forwardPosted: posted.some((line) => new Decimal(line.stockValueNpr ?? 0).greaterThan(0)),
+        lines: posted.map((line) => ({
+          receiptLineId: reversalLineByOriginal.get(line.id)!,
+          reversesReceiptLineId: line.id,
+        })),
+      });
+    }
     await updateVersioned(tx, receipts, id, original.version, {
       status: 'reversed',
       updatedAt: now,
@@ -621,8 +986,15 @@ export class ReceiptsService {
         reason,
         purchaseOrderStatus: poStatus,
       },
+      meta: {
+        warehouseId: original.warehouseId,
+        stockValueNpr: posted
+          .reduce((total, line) => total.plus(line.stockValueNpr ?? '0'), new Decimal(0))
+          .negated()
+          .toFixed(2),
+      },
     });
-    return toReceiptDto(reversal!, lines, []);
+    return this.dtoOf(tx, scope, reversal!);
   }
 
   // ------------------------------------------------------------------------------------------------- helpers
@@ -704,9 +1076,118 @@ export class ReceiptsService {
       .orderBy(asc(receiptSerials.serialNo));
   }
 
-  private async dtoOf(q: Reader, scope: TxScope, row: ReceiptRow): Promise<ReceiptDto> {
-    const lines = await this.linesOf(q, scope, row.id);
-    return toReceiptDto(row, lines, await this.serialsOf(q, scope, lines));
+  private async itemFactsOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    poLines: readonly PoLineRow[],
+  ): Promise<Map<string, ReceiptItemFacts>> {
+    const itemIds = [
+      ...new Set(poLines.flatMap((line) => (line.itemId === null ? [] : [line.itemId]))),
+    ];
+    if (itemIds.length === 0) return new Map();
+    const rows = await tx
+      .select({
+        id: catalogItems.id,
+        code: catalogItems.code,
+        itemType: catalogItems.itemType,
+        tracking: catalogItems.tracking,
+        categoryId: catalogItems.categoryId,
+      })
+      .from(catalogItems)
+      .where(and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, itemIds)));
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  private async stockViewOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    rows: readonly ReceiptRow[],
+    lines: readonly ReceiptLineRow[],
+  ): Promise<ReceiptStockView> {
+    const poLineIds = [...new Set(lines.map((line) => line.poLineId))];
+    const warehouseIds = [
+      ...new Set(rows.flatMap((row) => (row.warehouseId === null ? [] : [row.warehouseId]))),
+    ];
+    const locationIds = [
+      ...new Set(lines.flatMap((line) => (line.locationId === null ? [] : [line.locationId]))),
+    ];
+    const receiptIds = [...new Set(rows.map((row) => row.id))];
+    const receiptLineIds = [...new Set(lines.map((line) => line.id))];
+
+    const poLineRows =
+      poLineIds.length === 0
+        ? []
+        : await tx
+            .select({ id: purchaseOrderLines.id, itemId: purchaseOrderLines.itemId })
+            .from(purchaseOrderLines)
+            .where(
+              scoped(scope).where(purchaseOrderLines, inArray(purchaseOrderLines.id, poLineIds)),
+            );
+    const warehouseRows =
+      warehouseIds.length === 0
+        ? []
+        : await tx
+            .select({ id: warehouses.id, code: warehouses.code })
+            .from(warehouses)
+            .where(scoped(scope).where(warehouses, inArray(warehouses.id, warehouseIds)));
+    const locationRows =
+      locationIds.length === 0
+        ? []
+        : await tx
+            .select({ id: warehouseLocations.id, code: warehouseLocations.code })
+            .from(warehouseLocations)
+            .where(
+              scoped(scope).where(warehouseLocations, inArray(warehouseLocations.id, locationIds)),
+            );
+    const noticeRows =
+      receiptIds.length === 0
+        ? []
+        : await tx
+            .select({ id: vendorDeliveryNotices.id, receiptId: vendorDeliveryNotices.receiptId })
+            .from(vendorDeliveryNotices)
+            .where(
+              scoped(scope).where(
+                vendorDeliveryNotices,
+                inArray(vendorDeliveryNotices.receiptId, receiptIds),
+              ),
+            );
+    const batchRows =
+      receiptLineIds.length === 0
+        ? []
+        : await tx
+            .select()
+            .from(receiptLineBatches)
+            .where(
+              scoped(scope).where(
+                receiptLineBatches,
+                inArray(receiptLineBatches.receiptLineId, receiptLineIds),
+              ),
+            );
+
+    return {
+      itemIdByPoLine: new Map(
+        poLineRows.flatMap((line) =>
+          line.itemId === null ? [] : [[line.id, line.itemId] as const],
+        ),
+      ),
+      warehouseCodes: new Map(warehouseRows.map((warehouse) => [warehouse.id, warehouse.code])),
+      locationCodes: new Map(locationRows.map((location) => [location.id, location.code])),
+      noticeByReceipt: new Map(
+        noticeRows.flatMap((notice) =>
+          notice.receiptId === null ? [] : [[notice.receiptId, notice.id] as const],
+        ),
+      ),
+      batches: batchRows,
+    };
+  }
+
+  private async dtoOf(tx: DbTransaction, scope: TxScope, row: ReceiptRow): Promise<ReceiptDto> {
+    const lines = await this.linesOf(tx, scope, row.id);
+    const [serials, view] = await Promise.all([
+      this.serialsOf(tx, scope, lines),
+      this.stockViewOf(tx, scope, [row], lines),
+    ]);
+    return toReceiptDto(row, lines, serials, view);
   }
 
   /** The purchase request the PO was raised from: its requester decides who may confirm a service. */
@@ -824,6 +1305,15 @@ export class ReceiptsService {
             eq(receipts.id, receiptLines.receiptId),
           ),
         )
+        .leftJoin(
+          stockSerials,
+          and(
+            eq(stockSerials.tenantId, receiptSerials.tenantId),
+            eq(stockSerials.organizationId, receiptSerials.organizationId),
+            eq(stockSerials.receiptLineId, receiptSerials.receiptLineId),
+            sql`lower(${stockSerials.serialNo}) = lower(${receiptSerials.serialNo})`,
+          ),
+        )
         .where(
           scoped(scope).where(
             receiptSerials,
@@ -832,6 +1322,10 @@ export class ReceiptsService {
               ne(receipts.status, 'reversed'),
               ne(receipts.status, 'discarded'),
               inArray(receiptSerials.serialNo, serialNos),
+              or(
+                isNull(stockSerials.id),
+                notInArray(stockSerials.status, ['removed', 'returned_to_vendor']),
+              ),
             ),
           ),
         )

@@ -29,6 +29,7 @@ import {
   DiscardBillDialog,
   VoidDialog,
 } from '../../_components/bill-actions';
+import { StockMatchRows } from './_components/stock-match-rows';
 import { ApprovalHistory, loadApproval } from '../../_components/approval-history';
 import { InvoiceReplacement } from '../../_components/invoice-replacement';
 import { billFailure } from '../../_lib/failure';
@@ -89,7 +90,9 @@ function Lines({
                 <span className={styles.long}>{l.description}</span>
               </Td>
               <Td>
-                {accounts === null ? (
+                {l.stockMatched || l.accountId === null ? (
+                  <span className={styles.long}>Stock receipt</span>
+                ) : accounts === null ? (
                   <span className={styles.quiet}>Not loaded</span>
                 ) : (
                   <span className={styles.long}>
@@ -278,6 +281,7 @@ export default async function BillPage({
     bill.status === 'variance' &&
     bill.matchStatus === 'variance';
 
+  const numberSystems = await numberSystemsRead;
   const facts: Fact[] = [
     {
       key: 'vendor',
@@ -316,6 +320,36 @@ export default async function BillPage({
           (orderNumber ?? 'An order')
         ),
     },
+    ...(bill.kind === 'vendor_credit_note'
+      ? [
+          {
+            key: 'creditsBill',
+            label: 'Credits bill',
+            value:
+              bill.creditsBillId != null ? (
+                <Link href={`/payables/bills/${encodeURIComponent(bill.creditsBillId)}`}>
+                  {bill.creditsBillNumber ?? 'Bill'}
+                </Link>
+              ) : (
+                <span className={styles.quiet}>None</span>
+              ),
+          },
+        ]
+      : []),
+    ...(bill.currency !== 'NPR'
+      ? [
+          {
+            key: 'fxRate',
+            label: 'Exchange rate',
+            value: `${bill.fxRate ?? '1'} NPR per ${bill.currency} (${bill.fxSource ?? ''}, ${bill.fxDate ?? ''})`,
+          },
+          {
+            key: 'payableTotalNpr',
+            label: 'Payable in NPR',
+            value: poMoney(bill.payableTotalNpr ?? bill.payableTotal, 'NPR', numberSystems),
+          },
+        ]
+      : []),
     { key: 'match', label: 'Match', value: <Badge tone={match.tone}>{match.text}</Badge> },
     {
       key: 'approval',
@@ -330,7 +364,6 @@ export default async function BillPage({
         ),
     },
   ];
-  const numberSystems = await numberSystemsRead;
   const totals: Fact[] = [
     { key: 'net', label: 'Net', value: poMoney(bill.netTotal, bill.currency, numberSystems) },
     { key: 'vat', label: 'VAT', value: poMoney(bill.vatTotal, bill.currency, numberSystems) },
@@ -351,12 +384,20 @@ export default async function BillPage({
       <Breadcrumb
         items={[
           { label: 'Bills', href: '/payables/bills' },
-          { label: bill.number ?? 'Draft bill' },
+          {
+            label:
+              bill.number ??
+              (bill.kind === 'vendor_credit_note' ? 'Draft credit note' : 'Draft bill'),
+          },
         ]}
       />
       <PageHeader
         title={
-          <span className={styles.long}>{bill.number ?? `Invoice ${bill.vendorInvoiceNo}`}</span>
+          <span className={styles.long}>
+            {bill.kind === 'vendor_credit_note'
+              ? `Credit note ${bill.number ?? bill.vendorInvoiceNo}`
+              : (bill.number ?? `Invoice ${bill.vendorInvoiceNo}`)}
+          </span>
         }
         status={<Badge tone={status.tone}>{status.text}</Badge>}
         description={
@@ -414,6 +455,7 @@ export default async function BillPage({
           </aside>
           <div className={`${styles.stack} ${styles.billTables}`}>
             <Lines numberSystems={numberSystems} bill={bill} accounts={accounts} />
+            <StockMatchRows bill={bill} numberSystems={numberSystems} />
             <MatchPanel numberSystems={numberSystems} bill={bill} />
           </div>
         </div>

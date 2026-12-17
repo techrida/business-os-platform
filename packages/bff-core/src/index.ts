@@ -4,5 +4,6 @@ export * from './oidc-client';
 export * from './return-to';
 export * from './session-crypto';
 export * from './session-store';
+export * from './sessions-client';
 export * from './valkey-client';
 export * from './valkey-health';

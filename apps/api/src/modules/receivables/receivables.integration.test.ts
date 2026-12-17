@@ -22,47 +22,35 @@ import {
   type Scope,
   SETTLEMENT_STATUSES,
 } from '@bos/contracts';
-import {
-  createParty,
-  createStaffUser,
-  createTenantWithEntity,
-  documents,
-  documentVersions,
-} from '@bos/db';
+import { fiscalPeriods, fiscalYears, glBooks } from '@bos/db';
+import { bsPeriodsOf, bsYearRange, fiscalYearOf } from '@bos/locale';
 import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
-import { type Db } from '../../platform/db/db.module';
-import { type Actor, type TxScope, systemActor, withTx } from '../../platform/db/tx';
-import type { NotifyService } from '../../platform/notify/notify.service';
-import { MoneyService } from '../../platform/settings/money.service';
-import { NumberingService } from '../../platform/settings/numbering.service';
-import type { SettingsService } from '../../platform/settings/settings.service';
+import type { Db } from '../../platform/db/db.module';
+import { type TxScope, withTx } from '../../platform/db/tx';
 import type { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
 import { InvoiceDraftingService } from '../invoices/invoice-drafting.service';
-import type { InvoiceCaller } from '../invoices/invoice-support';
-import { LedgerService } from '../ledger/ledger.service';
-import { PAYMENT_INTAKE_OWNER_TYPE } from '../payments/payment-owner.policy';
-import { PaymentsService } from '../payments/payments.service';
+import { kathmanduDay, type InvoiceCaller } from '../invoices/invoice-support';
+import type { PaymentsService } from '../payments/payments.service';
 import { AgingService } from './aging/aging.service';
-import { AllocationsService } from './allocations.service';
+import type { AllocationsService } from './allocations.service';
 import { drizzlePromiseStore, PaymentPromiseSweeper } from './promises/payment-promise.sweeper';
 import { PaymentPromisesService } from './promises/payment-promises.service';
 import { ReceivablesService } from './receivables.service';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { createReceivablesHarness, type ReceivablesWorld as World } from './test/harness';
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 180_000 });
 
 /** 11:45 in Kathmandu on 2026-11-09; seeded invoices are issued 2026-11-01 and due 2026-12-01. */
 const NOW = new Date('2026-11-09T06:00:00Z');
+const harness = createReceivablesHarness(NOW);
+const { ledger, system, newWorld, otherEntity, issuedInvoice, submitted, verified, allocate } =
+  harness;
 
-let testDb: TestDatabase;
-let appPool: Pool;
 let db: Db;
 let payments: PaymentsService;
 let allocations: AllocationsService;
@@ -70,179 +58,6 @@ let receivables: ReceivablesService;
 let aging: AgingService;
 let promises: PaymentPromisesService;
 let audit: AuditService;
-const ledger = new LedgerService();
-const system = systemActor('receivables-test');
-let nextSeq = 1;
-
-function userActor(id: string): Actor {
-  return { kind: 'user', id, correlationId: `test-${randomUUID()}` };
-}
-
-interface World {
-  scope: TxScope;
-  customer: string;
-  otherCustomer: string;
-  recorder: Actor;
-  verifier: Actor;
-}
-
-async function newWorld(): Promise<World> {
-  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
-  const customer = await createParty(appPool, { tenantId, kind: 'customer' });
-  const otherCustomer = await createParty(appPool, { tenantId, kind: 'customer' });
-  const recorder = await createStaffUser(appPool, { tenantId, organizationId, idpOrgId });
-  const verifier = await createStaffUser(appPool, { tenantId, organizationId, idpOrgId });
-  // invoices.customer_party_id references app.customers (the CRM record behind the party).
-  const address = { line: 'Durbar Marg 1', city: 'Kathmandu' };
-  for (const partyId of [customer.partyId, otherCustomer.partyId]) {
-    await withTx(db, { tenantId, organizationId }, system, (tx) =>
-      tx.execute(
-        sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-            VALUES (${partyId}, ${tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', ${`acme-${partyId}`},
-                    ${address.line}, ${address.city})`,
-      ),
-    );
-  }
-  return {
-    scope: { tenantId, organizationId },
-    customer: customer.partyId,
-    otherCustomer: otherCustomer.partyId,
-    recorder: userActor(recorder.userId),
-    verifier: userActor(verifier.userId),
-  };
-}
-
-/** A second legal entity of the same tenant. */
-async function otherEntity(w: World): Promise<TxScope> {
-  const id = randomUUID();
-  const other: TxScope = { tenantId: w.scope.tenantId, organizationId: id };
-  await withTx(db, other, system, (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, code, name, legal_name, is_default)
-          VALUES (${id}, ${w.scope.tenantId}, ${id}, ${`X${id.slice(0, 6)}`}, 'Other', 'Other', false)`,
-    ),
-  );
-  return other;
-}
-
-/**
- * An issued invoice of `kind` for `customer` with total `total` NPR (no discount, no tax). A tax invoice or debit note
- * also gets its debit open item, as U6's issue writes it; a proforma gets none (A12).
- */
-async function issuedInvoice(
-  scope: TxScope,
-  customer: string,
-  total: string,
-  kind: 'tax_invoice' | 'proforma' | 'debit_note' = 'tax_invoice',
-  original?: string,
-): Promise<string> {
-  return withTx(db, scope, system, async (tx) => {
-    const inserted = await tx.execute<{ id: string }>(
-      sql`INSERT INTO app.invoices
-            (tenant_id, organization_id, kind, customer_party_id, original_invoice_id, manual_reason, note_reason,
-             currency, subtotal, discount_amount, taxable_vat_amount, tax_amount, total)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${kind}, ${customer}, ${original ?? null},
-                  ${kind === 'tax_invoice' ? 'One-off sale' : null},
-                  ${kind === 'debit_note' ? 'Price correction' : null},
-                  'NPR', ${total}, 0, ${total}, 0, ${total})
-          RETURNING id`,
-    );
-    const id = inserted.rows[0]?.id;
-    if (id === undefined) throw new Error('invoice insert returned no row');
-    const seq = nextSeq++;
-    const prefix = kind === 'proforma' ? 'PI' : kind === 'debit_note' ? 'DN' : 'INV';
-    await tx.execute(
-      sql`UPDATE app.invoices
-             SET status = 'issued', number = ${`${prefix}-2083/84-${String(seq).padStart(5, '0')}`}, seq = ${seq},
-                 fiscal_year = '2083/84', issue_date = '2026-11-01', issue_date_bs = '2083-07-15',
-                 due_date = '2026-12-01', fx_rate = 1, amount_npr = total,
-                 seller_snapshot = '{"name": "Techrida Pvt. Ltd."}', buyer_snapshot = '{"name": "Acme"}',
-                 content_hash = decode(repeat('ab', 32), 'hex'), issued_at = now()
-           WHERE id = ${id}`,
-    );
-    if (kind !== 'proforma') {
-      await ledger.openItem(tx, scope, system, {
-        side: 'receivable',
-        direction: 'debit',
-        partyId: customer,
-        sourceType: kind,
-        sourceId: id,
-        currency: 'NPR',
-        amount: total,
-        amountNpr: total,
-        fxRate: '1',
-        documentDate: '2026-11-01',
-        dueDate: '2026-12-01',
-      });
-    }
-    return id;
-  });
-}
-
-async function proof(w: World, customerId: string): Promise<string> {
-  const documentId = randomUUID();
-  const versionId = randomUUID();
-  await withTx(db, w.scope, w.recorder, async (tx) => {
-    await tx.insert(documents).values({
-      id: documentId,
-      tenantId: w.scope.tenantId,
-      organizationId: w.scope.organizationId,
-      ownerType: PAYMENT_INTAKE_OWNER_TYPE,
-      ownerId: customerId,
-      createdBy: w.recorder.id,
-    });
-    await tx.insert(documentVersions).values({
-      id: versionId,
-      tenantId: w.scope.tenantId,
-      organizationId: w.scope.organizationId,
-      documentId,
-      version: 1,
-      filename: 'slip.pdf',
-      declaredMime: 'application/pdf',
-      sizeBytes: 1000,
-      storageKey: `${w.scope.tenantId}/${versionId}`,
-      status: 'clean',
-      uploadedBy: w.recorder.id,
-    });
-  });
-  return documentId;
-}
-
-async function submitted(w: World, amount: string, customerId = w.customer): Promise<string> {
-  const p = await payments.submit(
-    w.scope,
-    w.recorder,
-    {
-      customerId,
-      currency: 'NPR',
-      amount,
-      tdsWithheld: '0.00',
-      method: 'bank_transfer',
-      receivedOn: '2026-11-08',
-      proofDocumentIds: [await proof(w, customerId)],
-      intendedInvoiceIds: [],
-    },
-    'staff',
-    randomUUID(),
-  );
-  return p.id;
-}
-
-/** A verified NPR payment of `amount`: one credit open item, nothing allocated. */
-async function verified(w: World, amount: string, customerId = w.customer): Promise<string> {
-  const id = await submitted(w, amount, customerId);
-  await payments.verify(w.scope, w.verifier, id, { expectedVersion: 1 }, randomUUID());
-  return id;
-}
-
-function allocate(
-  w: World,
-  paymentId: string,
-  lines: { invoiceId: string; amount: string }[],
-  key = randomUUID(),
-) {
-  return allocations.allocate(w.scope, w.verifier, paymentId, { lines }, key);
-}
 
 async function statementOf(w: World, invoiceId: string) {
   const rows = z
@@ -254,42 +69,18 @@ async function statementOf(w: World, invoiceId: string) {
 }
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
-
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 14 });
-  appPool.on('error', () => undefined);
-  db = drizzle({ client: appPool });
-  const settings = { get: () => Promise.resolve(7) } as unknown as SettingsService;
-  const authz = { assert: () => undefined } as unknown as AuthzService;
-  audit = new AuditService(db);
-  const notifyStub = {
-    notifyUser: () => Promise.resolve(),
-    notifyEmail: () => Promise.resolve(),
-    nudge: () => Promise.resolve(),
-  } as unknown as NotifyService;
-  payments = new PaymentsService(
-    db,
-    authz,
-    new MoneyService(db, settings),
-    new NumberingService(),
-    audit,
-    ledger,
-    notifyStub,
-    () => NOW,
-  );
-  allocations = new AllocationsService(db, authz, audit, ledger);
-  receivables = new ReceivablesService(db, authz, () => NOW);
-  aging = new AgingService(db, authz, () => NOW);
-  promises = new PaymentPromisesService(db, authz, audit, () => NOW);
+  await harness.setup();
+  db = harness.db;
+  payments = harness.payments;
+  allocations = harness.allocations;
+  audit = harness.audit;
+  receivables = new ReceivablesService(db, harness.authz, () => NOW);
+  aging = new AgingService(db, harness.authz, () => NOW);
+  promises = new PaymentPromisesService(db, harness.authz, audit, () => NOW);
 }, 180_000);
 
 afterAll(async () => {
-  await appPool?.end();
-  await testDb?.drop();
+  await harness.teardown();
 });
 
 describe('paid is derived (check 8)', () => {
@@ -458,6 +249,36 @@ describe('allocation refusals', () => {
     const p = await verified(w, '200.00');
     await allocate(w, p, [{ invoiceId: note, amount: '200.00' }]);
     expect(await statementOf(w, note)).toMatchObject({ kind: 'debit_note', settlement: 'paid' });
+  });
+
+  it('uses one Kathmandu accounting date when an allocation batch crosses midnight', async () => {
+    const w = await newWorld();
+    const first = await issuedInvoice(w.scope, w.customer, '100.00');
+    const second = await issuedInvoice(w.scope, w.customer, '100.00');
+    const payment = await verified(w, '200.00');
+    vi.useFakeTimers({ now: new Date('2026-11-09T18:14:59.900Z') });
+    const original = ledger.allocate.bind(ledger);
+    const allocateLedger = vi.spyOn(ledger, 'allocate');
+    allocateLedger.mockImplementation(async (...args) => {
+      const result = await original(...args);
+      if (allocateLedger.mock.calls.length === 1) {
+        vi.setSystemTime(new Date('2026-11-09T18:15:00.100Z'));
+      }
+      return result;
+    });
+    try {
+      await allocate(w, payment, [
+        { invoiceId: first, amount: '100.00' },
+        { invoiceId: second, amount: '100.00' },
+      ]);
+      expect(allocateLedger.mock.calls.map((call) => call[3].accountingDate)).toEqual([
+        '2026-11-09',
+        '2026-11-09',
+      ]);
+    } finally {
+      allocateLedger.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('refuses a system actor (403): created_by must be a user', async () => {
@@ -723,5 +544,64 @@ describe("the invoice list carries each row's paid state (U15b-Q2)", () => {
       settlement: 'partly_paid',
       openAmount: '400.00',
     });
+  });
+});
+
+describe('closed period (P7 F05)', () => {
+  it("allocate and reverse allocation are refused while today's month is closed", async () => {
+    const w = await newWorld();
+    const invoice = await issuedInvoice(w.scope, w.customer, '1000.00');
+    const advance = await verified(w, '600.00');
+    const [allocated] = await allocate(w, advance, [{ invoiceId: invoice, amount: '200.00' }]);
+
+    const now = new Date();
+    const today = kathmanduDay(now);
+    const fy = fiscalYearOf(now);
+    const range = bsYearRange(fy);
+    const months = bsPeriodsOf(fy);
+    await withTx(db, w.scope, system, async (tx) => {
+      await tx.insert(glBooks).values({ ...w.scope, lateDatePolicy: 'refuse' });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...w.scope, label: fy, startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((m) => ({
+          ...w.scope,
+          fiscalYearId: year!.id,
+          periodNo: m.periodNo,
+          bsYear: m.bsYear,
+          bsMonth: m.bsMonth,
+          name: m.name,
+          startDate: m.start,
+          endDate: m.end,
+          ...(m.start <= today && today <= m.end
+            ? {
+                status: 'hard_closed' as const,
+                softClosedAt: closedAt,
+                softClosedBy: w.verifier.id,
+                hardClosedAt: closedAt,
+                hardClosedBy: w.verifier.id,
+              }
+            : { status: 'open' as const }),
+        })),
+      );
+    });
+
+    await expect(
+      allocate(w, advance, [{ invoiceId: invoice, amount: '100.00' }]),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'PERIOD_CLOSED' } });
+
+    await expect(
+      allocations.reverse(
+        w.scope,
+        w.verifier,
+        advance,
+        allocated!.id,
+        { reason: 'After close' },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'PERIOD_CLOSED' } });
   });
 });

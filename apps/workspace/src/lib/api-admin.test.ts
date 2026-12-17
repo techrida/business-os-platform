@@ -5,6 +5,7 @@ import {
   addWorkflowVersion,
   createDelegation,
   getApprovalSlaDefaults,
+  getInventoryCountBlindDefault,
   getSetting,
   inviteUser,
   listApprovalGroups,
@@ -237,6 +238,15 @@ describe('settings, number series and FX', () => {
     const s = await getApprovalSlaDefaults(session);
     expect(s).toEqual({ key: 'approvals.sla_defaults', value, version: 3 });
     expect(lastCall().url.pathname).toBe('/v1/admin/approval-sla-defaults');
+  });
+
+  it('reads the blind-count default from the stock-count route, not the admin settings route', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ key: 'inventory.count.blind_default', value: false, version: 2 }),
+    );
+    const s = await getInventoryCountBlindDefault(session);
+    expect(s).toEqual({ key: 'inventory.count.blind_default', value: false, version: 2 });
+    expect(lastCall().url.pathname).toBe('/v1/admin/inventory-count-defaults');
   });
 
   it('writes a setting as { value }', async () => {

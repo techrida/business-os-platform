@@ -1,4 +1,4 @@
-// The Drizzle schema of 0019_open_items, with the posting_events changes of 0350_posting_contract (src/schema/ledger.ts),
+// The Drizzle schema of 0019_open_items, with the posting_events changes of 0350_posting_contract, 0530_tax_code_example_flags, and 0565_vendor_credit_note_open_items (src/schema/ledger.ts),
 // must describe the SQL: the same tables and columns,
 // the same foreign keys (name, columns, parent table and parent columns), unique keys and indexes (name and columns)
 // and checks (name only), the same view columns, and the same allow-lists as the exported catalogues that
@@ -12,7 +12,6 @@ import { describe, expect, it } from 'vitest';
 import * as api from './index.js';
 import {
   OPEN_ITEM_SOURCE_TYPES,
-  POSTING_EVENT_SOURCE_TYPES,
   POSTING_EVENTS,
   RECEIVABLE_SOURCE_TYPES,
   WITHHOLDING_APPLIES_TO,
@@ -33,6 +32,14 @@ const POSTING_CONTRACT_SQL = readFileSync(
 );
 const TAX_CODE_FLAGS_SQL = readFileSync(
   new URL('../migrations/0530_tax_code_example_flags.sql', import.meta.url),
+  'utf8',
+);
+const CREDIT_NOTE_ITEMS_SQL = readFileSync(
+  new URL('../migrations/0565_vendor_credit_note_open_items.sql', import.meta.url),
+  'utf8',
+);
+const OPENING_SOURCE_TYPES_SQL = readFileSync(
+  new URL('../migrations/0641_open_item_opening_source_types.sql', import.meta.url),
   'utf8',
 );
 
@@ -183,10 +190,15 @@ const DRIZZLE: Record<string, PgTable> = {
 const APPEND_ONLY = ['open_items', 'open_item_allocations', 'posting_events'];
 
 /** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint. */
-function checkList(constraint: string, column: string): string[] {
-  const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\),?$`, 'm').exec(SQL_TEXT);
-  if (!line) throw new Error(`no CHECK ${constraint} in 0019`);
-  const list = new RegExp(`"${column}" in \\(([^)]*)\\)`).exec(line[1] ?? '');
+function checkList(constraint: string, column: string, text = SQL_TEXT): string[] {
+  const escapedConstraint = constraint.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapedColumn = column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const line = new RegExp(
+    `(?:ADD )?CONSTRAINT "${escapedConstraint}" CHECK \\((.*)\\)[,;]?$`,
+    'm',
+  ).exec(text);
+  if (!line) throw new Error(`no CHECK ${constraint} in the migration`);
+  const list = new RegExp(`"${escapedColumn}" in \\(([^)]*)\\)`).exec(line[1] ?? '');
   if (!list) throw new Error(`no "${column}" in (...) in ${constraint}`);
   return [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');
 }
@@ -206,6 +218,7 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
   const parsed = parseSql(SQL_TEXT);
   applyAlters(parsed, POSTING_CONTRACT_SQL);
   applyAlters(parsed, TAX_CODE_FLAGS_SQL);
+  applyAlters(parsed, CREDIT_NOTE_ITEMS_SQL);
 
   it('create the same four tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
@@ -229,14 +242,22 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
   });
 
   it('keeps the SQL allow-lists equal to the exported catalogues', () => {
-    expect(checkList('open_items_source_type_check', 'source_type')).toEqual([
-      ...OPEN_ITEM_SOURCE_TYPES,
-    ]);
-    expect(checkList('open_items_source_side_check', 'source_type')).toEqual([
-      ...RECEIVABLE_SOURCE_TYPES,
-    ]);
+    expect(
+      checkList('open_items_source_type_check', 'source_type', OPENING_SOURCE_TYPES_SQL).sort(),
+    ).toEqual([...OPEN_ITEM_SOURCE_TYPES].sort());
+    expect(
+      checkList('open_items_source_side_check', 'source_type', OPENING_SOURCE_TYPES_SQL).sort(),
+    ).toEqual([...RECEIVABLE_SOURCE_TYPES].sort());
+    // 0350 dropped this check; it documents only the seven 0019 open-item sources plus allocation.
     expect(checkList('posting_events_source_type_check', 'source_type')).toEqual([
-      ...POSTING_EVENT_SOURCE_TYPES,
+      'tax_invoice',
+      'debit_note',
+      'credit_note',
+      'payment',
+      'vendor_bill',
+      'vendor_payment',
+      'vendor_debit_note',
+      'allocation',
     ]);
     expect(checkList('posting_events_event_check', 'event')).toEqual([...POSTING_EVENTS]);
     expect(checkList('withholding_codes_applies_to_check', 'applies_to')).toEqual([
@@ -322,5 +343,25 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
     expect(config.columns.map((c) => c.name)).toEqual(
       expect.arrayContaining(['is_example', 'signoff_id']),
     );
+  });
+
+  it('0565 adds vendor_credit_note before F33 widens the list', () => {
+    expect(checkList('open_items_source_type_check', 'source_type', CREDIT_NOTE_ITEMS_SQL)).toEqual(
+      [
+        'tax_invoice',
+        'debit_note',
+        'credit_note',
+        'payment',
+        'vendor_bill',
+        'vendor_payment',
+        'vendor_debit_note',
+        'vendor_credit_note',
+      ],
+    );
+    expect(OPEN_ITEM_SOURCE_TYPES).toContain('vendor_credit_note');
+    expect(checkList('open_items_source_side_check', 'source_type', CREDIT_NOTE_ITEMS_SQL)).toEqual(
+      ['tax_invoice', 'debit_note', 'credit_note', 'payment'],
+    );
+    expect(RECEIVABLE_SOURCE_TYPES).not.toContain('vendor_credit_note');
   });
 });

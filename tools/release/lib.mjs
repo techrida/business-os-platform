@@ -40,13 +40,14 @@ export const COMPOSE_DIR = 'infra/compose';
 export const DEV_COMPOSE = 'infra/compose/compose.dev.yaml';
 // Operator scripts the server runbook runs from the unpacked bundle, relative to infra/. No compose file mounts
 // them, so they are listed here rather than found through the mounts. bos-dc.sh is the compose invocation every
-// RELEASE.md step uses.
+// RELEASE.md step uses. token-expiry.sh is the monthly check of "Tokens that expire".
 export const BUNDLE_SCRIPTS = Object.freeze([
   'scripts/bos-dc.sh',
   'scripts/export-ca.sh',
   'scripts/make-prod-env.sh',
   // Gives the read-only role bos_system its grants; run after migrate (first install) and before deploy (upgrade).
   'postgres/provision-system-role.sh',
+  'scripts/token-expiry.sh',
 ]);
 
 const TAG_RE = /^v\d+\.\d+\.\d+$/;
@@ -598,6 +599,7 @@ export function releaseNotesVars({
   migrations,
   envDiff,
   manualSteps,
+  destructive = [],
 }) {
   const first = !prevTag;
   const bullets = (xs) => xs.map((x) => `- \`${x}\``).join('\n');
@@ -627,6 +629,10 @@ export function releaseNotesVars({
     prev_tag: first ? 'none (first release)' : prevTag,
     images: images.map((i) => `- \`${i}\``).join('\n'),
     migrations: migrationText,
+    // From the fragments' first lines (X-P07); 'none' when no fragment says yes.
+    destructive_migrations: destructive.length
+      ? `yes, in ${destructive.join(', ')}. Read their manual steps below and take the backup they ask for before you upgrade.`
+      : 'none',
     env_changes: envText,
     // tools/release/manual-steps/<tag>.md when the release lead wrote one.
     manual_steps:
@@ -634,6 +640,19 @@ export function releaseNotesVars({
         ? manualSteps.trim()
         : `No release-specific manual steps were recorded for ${tag}.`,
   };
+}
+
+/**
+ * The unit ids whose manual-step fragment says `destructive migration: yes`, in the order the joiner printed them.
+ * `fragmentText` is the output of joinManualStepFragments ('' when there are no fragments).
+ * @param {string} fragmentText
+ * @returns {string[]}
+ */
+export function destructiveUnits(fragmentText) {
+  const matches = fragmentText.matchAll(/^### ([A-Z0-9-]+)\n\ndestructive migration: (yes|no)$/gm);
+  return Array.from(matches, ([, unit, destructive]) =>
+    destructive === 'yes' ? unit : null,
+  ).filter((unit) => unit !== null);
 }
 
 export function sha256sumsText(entries) {

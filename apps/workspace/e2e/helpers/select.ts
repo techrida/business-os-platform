@@ -97,3 +97,25 @@ export async function optionLabels(trigger: Locator): Promise<string[]> {
   await waitClosed(trigger, list);
   return labels;
 }
+
+/** Choose the warehouse marked as default in the current form's real option list. */
+export async function chooseDefaultWarehouse(trigger: Locator): Promise<string> {
+  const labels = await optionLabels(trigger);
+  const label = labels.find((candidate) => /\(default\)$/.test(candidate));
+  expect(label, 'The form must offer a default warehouse').toBeDefined();
+  await chooseOption(trigger, { label: new RegExp(`^${escapeRegExp(label!)}$`) });
+  return label!;
+}
+
+/** Choose the first actual option after a required select's placeholder. */
+export async function chooseFirstAvailableOption(trigger: Locator): Promise<string> {
+  const labels = await optionLabels(trigger);
+  const label = labels.find((candidate) => !/^Choose\b|^Loading\b/.test(candidate));
+  expect(label, 'The form must offer an available option').toBeDefined();
+  await chooseOption(trigger, { label: new RegExp(`^${escapeRegExp(label!)}$`) });
+  return label!;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

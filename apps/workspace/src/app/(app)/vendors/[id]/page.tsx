@@ -26,6 +26,7 @@ import { LinkButton } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { CappedList } from '@/components/ui/capped-list';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
@@ -40,9 +41,12 @@ import {
 import { requireStaffSession } from '@/lib/bff';
 import { when } from '@/lib/kernel-format';
 import { getPermissionCheck } from '@/lib/live-permissions';
+import { getNumberSystems } from '@/lib/display-settings';
+import { listVendorActivity, listVendorHistory } from '@/lib/api-vendor-history';
 
 import {
   BankDecision,
+  BankWithdraw,
   ContactForm,
   LifecycleForm,
   PortalForm,
@@ -62,6 +66,9 @@ import {
 } from '../_lib/model';
 import styles from '../vendors.module.css';
 import layout from './vendor-detail.module.css';
+import { BlockedVendorBanner } from '../../procurement/blocked-vendor-banner';
+import { RecordActivityPanel } from '../../procurement/record-activity-panel';
+import { VendorHistory } from './_components/vendor-history';
 
 export const metadata: Metadata = { title: 'Vendor · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -381,12 +388,15 @@ function BankSummary({ account: a }: { account: VendorBankAccountDto }) {
   );
 }
 
-function BankList({ rows }: { rows: readonly VendorBankAccountDto[] }) {
+function BankList({ rows, vendorId }: { rows: readonly VendorBankAccountDto[]; vendorId: string }) {
   return (
     <ul className={styles.stack}>
       {rows.map((a) => (
         <li key={a.id} className={styles.account}>
           <BankSummary account={a} />
+          {a.can?.withdraw ? (
+            <BankWithdraw vendorId={vendorId} accountId={a.id} idempotencyKey={randomUUID()} />
+          ) : null}
         </li>
       ))}
     </ul>
@@ -463,7 +473,7 @@ function Banks({
       ) : (
         <>
           <CappedList items={result.value} limit={LIST_LIMIT} title="Bank accounts">
-            {(shown) => <BankList rows={shown} />}
+            {(shown) => <BankList rows={shown} vendorId={vendor.id} />}
           </CappedList>
         </>
       )}
@@ -482,14 +492,23 @@ export default async function VendorPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string | string[]; saved?: string | string[] }>;
+  searchParams: Promise<{
+    created?: string | string[];
+    saved?: string | string[];
+    historyPage?: string | string[];
+  }>;
 }) {
   const { id } = await params;
   // An id that is not a GUID cannot be a vendor, so it never reaches the API.
   if (!isGuid(id)) notFound();
   const here = `/vendors/${id}`;
   const session = await requireStaffSession(here);
+  const numberSystemsRead = getNumberSystems();
   const flags = await searchParams;
+  const rawHistoryPage = Array.isArray(flags.historyPage)
+    ? flags.historyPage[0]
+    : flags.historyPage;
+  const historyPage = Math.max(1, Number(rawHistoryPage) || 1);
 
   let vendor: VendorDto;
   try {
@@ -527,13 +546,18 @@ export default async function VendorPage({
   // "Send for review" needs the KYB case submitted, the state the API checks; asked only when it could show.
   const askReadiness = vendor.status === 'pending_kyc' && lifecycleCan.write;
   // The panels below load on their own: one failing leaves the profile and the other panels usable.
-  const [contacts, accounts, banks, cases, readiness] = await Promise.allSettled([
-    listVendorContacts(session, id),
-    listVendorAccounts(session, id),
-    listBankAccounts(session, id),
-    maySeeKyb ? listVerificationCases(session, { partyId: id }) : Promise.resolve(null),
-    askReadiness ? getVendorReviewReadiness(session, id) : Promise.resolve(null),
-  ]);
+  const [contacts, accounts, banks, cases, readiness, history, activity] = await Promise.allSettled(
+    [
+      listVendorContacts(session, id),
+      listVendorAccounts(session, id),
+      listBankAccounts(session, id),
+      maySeeKyb ? listVerificationCases(session, { partyId: id }) : Promise.resolve(null),
+      askReadiness ? getVendorReviewReadiness(session, id) : Promise.resolve(null),
+      listVendorHistory(session, id, historyPage),
+      listVendorActivity(session, id),
+    ],
+  );
+  const numberSystems = await numberSystemsRead;
   // Unknown (not asked, or the read failed) counts as not submitted: the button stays hidden.
   const kybSubmitted =
     readiness.status === 'fulfilled' && readiness.value !== null
@@ -672,6 +696,7 @@ export default async function VendorPage({
           {activationBlock.message}
         </Alert>
       ) : null}
+      {vendor.status === 'blocked' ? <BlockedVendorBanner /> : null}
 
       <div
         className={[styles.columns, pendingBanks.length > 0 ? layout.withPending : undefined]
@@ -712,6 +737,13 @@ export default async function VendorPage({
           />
           <Accounts result={accounts} here={here} />
           <Banks result={banks} here={here} vendor={vendor} grants={grants} />
+          <VendorHistory
+            result={history}
+            page={historyPage}
+            here={here}
+            numberSystems={numberSystems}
+          />
+          <RecordActivityPanel title="Changes" result={activity} what="changes" retry={here} />
         </div>
 
         <div className={styles.sideStack}>
@@ -754,6 +786,7 @@ export default async function VendorPage({
           ) : null}
         </div>
       </div>
+      <RecordComments subjectType="vendor" subjectId={vendor.id} />
     </Page>
   );
 }

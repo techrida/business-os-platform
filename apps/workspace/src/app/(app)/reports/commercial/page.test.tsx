@@ -95,6 +95,32 @@ beforeEach(() => {
 });
 
 describe('commercial dashboard', () => {
+  it('asks for the four sections with their filters', async () => {
+    const html = await render({ expiringWithin: 'd7', owner: OWNER });
+    expect(mocks.getReport).toHaveBeenCalledWith(expect.anything(), 'approval_aging', {
+      owner: OWNER,
+    });
+    expect(mocks.getReport).toHaveBeenCalledWith(expect.anything(), 'quotations_expiring', {
+      owner: OWNER,
+      groupBy: 'd7',
+    });
+    expect(html).toContain('>Approvals waiting</h2>');
+    expect(html).toContain('>Quotations expiring</h2>');
+  });
+  it('Export CSV shows only for holders of reports.export', async () => {
+    mocks.getGrants.mockResolvedValue(
+      new Map([
+        ['reports.commercial.read', 'all'],
+        ['reports.export', 'all'],
+      ]),
+    );
+    const html = await render({});
+    expect(html.match(/>Export CSV</g)).toHaveLength(4);
+    expect(html).toContain('href="/reports/export/approval_aging"');
+    mocks.getGrants.mockResolvedValue(new Map([['reports.commercial.read', 'all']]));
+    expect(await render({})).not.toContain('>Export CSV<');
+  });
+
   it('asks the API with the filters and the grouping', async () => {
     await render({ owner: OWNER, pipelineBy: 'owner' });
     const calls = mocks.getReport.mock.calls.map(([, key, filters]) => [key, filters]) as [
@@ -107,7 +133,7 @@ describe('commercial dashboard', () => {
         ['quotations', { owner: OWNER, groupBy: 'status' }],
       ]),
     );
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(4);
   });
 
   it('one failed section does not hide the other', async () => {

@@ -222,4 +222,146 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
       ],
     },
   ],
+  stock_adjustment: [
+    { key: 'totalValueNpr', label: 'Adjustment value (NPR)', kind: 'money' },
+    { key: 'needsManagement', label: 'Needs Management', kind: 'boolean' },
+    {
+      key: 'reasonCode',
+      label: 'Reason',
+      kind: 'choice',
+      options: [
+        { value: 'damage', label: 'Damage' },
+        { value: 'loss', label: 'Loss' },
+        { value: 'found', label: 'Found' },
+        { value: 'count_variance', label: 'Count variance' },
+        { value: 'opening_balance', label: 'Opening balance' },
+        { value: 'scrap', label: 'Scrap' },
+        { value: 'correction', label: 'Correction' },
+        { value: 'landed_cost', label: 'Landed cost' },
+      ],
+    },
+    {
+      key: 'source',
+      label: 'Source',
+      kind: 'choice',
+      options: [
+        { value: 'manual', label: 'Entered by hand' },
+        { value: 'count', label: 'Stock count' },
+        { value: 'return', label: 'Customer return' },
+        { value: 'import', label: 'Opening stock import' },
+        { value: 'activation', label: 'Stock valuation start' },
+      ],
+    },
+  ],
+  expense_claim: [
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+    { key: 'amountNpr', label: 'Total amount (NPR)', kind: 'money' },
+    {
+      key: 'band',
+      label: 'Approval band',
+      kind: 'choice',
+      options: [
+        { value: 'none', label: 'Below the Management band' },
+        { value: 'management', label: 'Management band' },
+        { value: 'founder', label: 'Founder band' },
+      ],
+    },
+    { key: 'overPolicy', label: 'Over a policy limit', kind: 'boolean' },
+  ],
+  leave_request: [
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+    { key: 'days', label: 'Days of leave', kind: 'number' },
+    { key: 'paid', label: 'Paid leave', kind: 'boolean' },
+  ],
+  asset_depreciation_run: [{ key: 'amountNpr', label: 'Depreciation total (NPR)', kind: 'money' }],
+  asset_disposal: [
+    { key: 'amountNpr', label: 'Asset cost (NPR)', kind: 'money' },
+    {
+      key: 'kind',
+      label: 'Disposal type',
+      kind: 'choice',
+      options: [
+        { value: 'sale', label: 'Sale' },
+        { value: 'scrap', label: 'Scrap' },
+        { value: 'loss', label: 'Loss' },
+      ],
+    },
+  ],
+  fx_rate_correction: [
+    {
+      key: 'currency',
+      label: 'Currency',
+      kind: 'choice',
+      options: [
+        { value: 'INR', label: 'INR' },
+        { value: 'USD', label: 'USD' },
+      ],
+    },
+  ],
+  fx_revaluation: [{ key: 'amountNpr', label: 'Gains and losses together (NPR)', kind: 'money' }],
+  gl_manual_journal: [
+    AMOUNT_NPR,
+    {
+      key: 'kind',
+      label: 'Kind of journal',
+      kind: 'choice',
+      options: [
+        { value: 'adjustment', label: 'Adjustment' },
+        { value: 'accrual', label: 'Accrual' },
+        { value: 'reclass', label: 'Reclassification' },
+        { value: 'opening', label: 'Opening balances' },
+      ],
+    },
+    RAISED_BY_FOUNDER,
+  ],
+  travel_advance: [
+    { key: 'amountNpr', label: 'Total amount (NPR)', kind: 'money' },
+    {
+      key: 'band',
+      label: 'Approval band',
+      kind: 'choice',
+      options: [
+        { value: 'none', label: 'Below the Management band' },
+        { value: 'management', label: 'Management band' },
+        { value: 'founder', label: 'Founder band' },
+      ],
+    },
+    { key: 'overPolicy', label: 'Over a policy limit', kind: 'boolean' },
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+  ],
+  attendance_correction: [
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+    { key: 'lockedPeriod', label: 'The period is locked', kind: 'boolean' },
+  ],
+  payroll_period_reopen: [
+    {
+      key: 'scope',
+      label: 'What is reopened',
+      kind: 'choice',
+      options: [
+        { value: 'period_and_register', label: 'Attendance period and register' },
+        { value: 'register_only', label: 'Register only' },
+      ],
+    },
+  ],
+  payroll_run: [
+    {
+      key: 'action',
+      label: 'Action',
+      kind: 'choice',
+      options: [
+        { value: 'lock', label: 'Lock the run' },
+        { value: 'supersede', label: 'Replace a locked run' },
+      ],
+    },
+    {
+      key: 'kind',
+      label: 'Run kind',
+      kind: 'choice',
+      options: [
+        { value: 'regular', label: 'Regular' },
+        { value: 'off_cycle', label: 'Off-cycle' },
+      ],
+    },
+  ],
 };

@@ -318,9 +318,9 @@ describe('the list', () => {
     );
     const out = await list();
     expect(out).toContain('>Action</th>');
-    expect(out).toContain('aria-label="View PR-2082/83-00001"');
+    expect(out).toContain('aria-label="Actions for PR-2082/83-00001"');
     expect(out).toContain(
-      'aria-label="View draft request of NPR 45,00,000.00 needed by 01 Dec 2026: Chairs for the new office"',
+      'aria-label="Actions for draft request of NPR 45,00,000.00 needed by 01 Dec 2026: Chairs for the new office"',
     );
   });
 
@@ -344,6 +344,27 @@ describe('the detail', () => {
     expect(out).toContain('45,00,000.00');
     expect(out).toContain('Office chair');
     expect(out).toContain('Ergonomic, black');
+  });
+
+  it('shows the item code of a linked line', async () => {
+    api.getPurchaseRequest.mockResolvedValue({
+      ...detail(),
+      lines: [
+        {
+          id: DEPT,
+          lineNo: 1,
+          description: 'Office chair',
+          specification: null,
+          uom: 'pcs',
+          quantity: '10.0000',
+          estimatedUnitPrice: '450000.00',
+          estimatedAmount: '4500000.00',
+          itemId: '33333333-3333-4333-8333-333333333333',
+          itemCode: 'LAP-01',
+        },
+      ],
+    });
+    expect(await detailHtml()).toContain('Item LAP-01');
   });
 
   it('respects server pr.can overrides and hides Submit when can.submit is false', async () => {

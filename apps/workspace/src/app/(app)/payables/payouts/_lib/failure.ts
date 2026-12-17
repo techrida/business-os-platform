@@ -17,6 +17,7 @@ const CODES: Record<string, string> = {
   PAYOUT_LINES_INVALID:
     'Check the amounts and the exchange rate: each bill can appear once, and the payment must be worth at least NPR 0.01.',
   DUPLICATE_BANK_REFERENCE: 'Another payment from this account already has this reference.',
+  CHEQUE_NUMBER_TAKEN: 'This cheque number is already registered for this account.',
   PAYOUT_PROOF_INVALID: 'A proof file was not accepted. Upload it again.',
   PAYOUT_PROOF_REQUIRED: 'Add a proof file that has passed the virus scan before confirming.',
   PAYOUT_EXCEEDS_OPEN_ITEM: 'The bill has less left to pay than this payment.',

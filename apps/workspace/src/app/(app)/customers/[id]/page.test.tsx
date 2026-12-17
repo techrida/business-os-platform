@@ -179,7 +179,7 @@ describe('customer detail logo', () => {
     const group = logoGroup(await renderHtml());
     expect(group).toContain(`--avatar-fill:${avatarColour(CUSTOMER)}`);
     expect(group).toContain(`src="${imagePath(LOGO)}"`);
-    expect(group).toContain('aria-label="Replace picture"');
+    expect(group).toMatch(/<button[\s\S]*?Replace picture[\s\S]*?<\/button>/);
   });
 
   it('shows the initials, still seeded from the id, when the customer has no logo', async () => {

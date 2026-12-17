@@ -417,6 +417,36 @@ export const EMERGENCY_REVIEW_WORKFLOW_SPEC: unknown = {
   sla: { remindAfterHours: 72, escalateAfterHours: 168, escalateTo: { role: 'founder' } },
 };
 
+/** Copy of STOCK_ADJUSTMENT_WORKFLOW_SPEC (apps/api/src/modules/inventory/adjustments/stock-adjustment.rules.ts). */
+export const STOCK_ADJUSTMENT_WORKFLOW_SPEC: unknown = {
+  documentType: 'stock_adjustment',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Base route: Finance approves every stock adjustment',
+    },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: { all: [{ field: 'needsManagement', op: 'eq', value: true }] },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason:
+          'Management approval because no limit is set in Settings or the adjustment is above it',
+      },
+      position: 'end',
+      reason: 'Stock adjustment of NPR {totalValueNpr} needs Management',
+    },
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
 // --- P5 (migration 0224 seeds the first three for entities that existed before it, 0227 the timesheet one) ---
 // Copies of P5_WORKFLOW_SEEDS (apps/api/src/modules/access-settings/access-catalogue.ts), with the AD8 split written
 // out: above NPR 1,000,000 the Founder approves, unless the Founder raised the request; then a second Management
@@ -562,10 +592,10 @@ export const UAT_WAIVER_WORKFLOW_SPEC: unknown = {
         id: 'founder',
         kind: 'role',
         role: 'founder',
-        reason: 'Founder approval because the billing it unblocks exceeds NPR 1,000,000.00',
+        reason: 'Founder approval because the project value exceeds NPR 1,000,000.00',
       },
       position: 'end',
-      reason: 'Billing unblocked of NPR {amountNpr} is above NPR 1,000,000.00',
+      reason: 'Project value of NPR {amountNpr} is above NPR 1,000,000.00',
     },
     {
       id: 'management_second',
@@ -908,7 +938,12 @@ export const GL_MANUAL_JOURNAL_WORKFLOW_SPEC: unknown = {
     },
     {
       id: 'founder',
-      when: { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: false },
+        ],
+      },
       add: {
         id: 'founder',
         kind: 'role',
@@ -917,6 +952,25 @@ export const GL_MANUAL_JOURNAL_WORKFLOW_SPEC: unknown = {
       },
       position: 'end',
       reason: 'Manual journal of NPR {amountNpr} is above NPR 1,000,000.00',
+    },
+    {
+      id: 'management_second',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: true },
+        ],
+      },
+      add: {
+        id: 'management_second',
+        kind: 'role',
+        role: 'management',
+        reason:
+          'A second Management approval replaces the Founder, who prepared this manual journal (AD8)',
+      },
+      position: 'end',
+      reason:
+        'The Founder prepared this manual journal, of NPR {amountNpr}, above NPR 1,000,000.00',
     },
   ],
   distinctApprovers: true,

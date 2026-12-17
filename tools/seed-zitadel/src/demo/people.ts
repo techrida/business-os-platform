@@ -13,6 +13,58 @@ const DEMO_EMPLOYEES = [
 /** The two people who report to `linemanager`. */
 const DEMO_REPORTS = ['employee', 'employee2'] as const;
 
+const DEMO_REVIEW_SPEC = {
+  ratingScale: {
+    min: 1,
+    max: 5,
+    labels: [
+      { value: 1, label: 'Well below expectations' },
+      { value: 2, label: 'Below expectations' },
+      { value: 3, label: 'Meets expectations' },
+      { value: 4, label: 'Above expectations' },
+      { value: 5, label: 'Well above expectations' },
+    ],
+  },
+  sections: [
+    {
+      id: 'overall',
+      title: 'Overall',
+      answeredBy: ['self', 'manager'],
+      questions: [
+        {
+          id: 'overall_rating',
+          label: 'Overall rating',
+          kind: 'rating',
+          required: true,
+          weight: null,
+        },
+        {
+          id: 'highlights',
+          label: 'Highlights of the period',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
+      ],
+    },
+    {
+      id: 'project_work',
+      title: 'Project work',
+      answeredBy: ['pm_feedback'],
+      questions: [
+        {
+          id: 'collaboration',
+          label: 'How was working together?',
+          kind: 'text',
+          required: true,
+          weight: null,
+        },
+      ],
+    },
+  ],
+  goalsEnabled: true,
+};
+
 function userOf(ctx: DemoSeedContext, key: string): string {
   const userId = ctx.users.get(key);
   if (userId === undefined)
@@ -42,6 +94,19 @@ export async function seedDemoPeople(ctx: DemoSeedContext): Promise<void> {
          ON CONFLICT DO NOTHING`,
         [ctx.tenantId, ctx.organizationId, person.employeeNo, person.legalName, person.userId],
       );
+      // An older demo row may already use this employee number but have no linked login. Attach the persona so
+      // the reporting-line seed below can find it; leave any existing login or alternate-number row untouched.
+      await client.query(
+        `UPDATE app.employees target SET user_id = $4, updated_at = now()
+         WHERE target.tenant_id = $1 AND target.organization_id = $2 AND target.employee_no = $3
+           AND target.user_id IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM app.employees linked
+             WHERE linked.tenant_id = $1 AND linked.organization_id = $2 AND linked.user_id = $4
+               AND linked.status <> 'exited'
+           )`,
+        [ctx.tenantId, ctx.organizationId, person.employeeNo, person.userId],
+      );
     }
     // Found by login, so a row that already existed under another number gets its manager line too.
     for (const report of reports) {
@@ -57,6 +122,39 @@ export async function seedDemoPeople(ctx: DemoSeedContext): Promise<void> {
              WHERE a.tenant_id = $1 AND a.organization_id = $2 AND a.employee_id = e.id AND a.kind = 'functional')`,
         [ctx.tenantId, ctx.organizationId, recordedBy, report, manager],
       );
+    }
+    // The demo review template the browser check opens a cycle on, only when the seed has none.
+    const existing = await client.query<{ id: string }>(
+      `SELECT id FROM app.performance_templates
+       WHERE tenant_id = $1 AND organization_id = $2 AND status = 'active'
+         AND lower(btrim(name)) = 'annual review'`,
+      [ctx.tenantId, ctx.organizationId],
+    );
+    let templateId = existing.rows[0]?.id;
+    if (templateId === undefined) {
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO app.performance_templates (tenant_id, organization_id, name, created_by)
+         VALUES ($1, $2, 'Annual review', $3)
+         ON CONFLICT DO NOTHING
+         RETURNING id`,
+        [ctx.tenantId, ctx.organizationId, recordedBy],
+      );
+      templateId = inserted.rows[0]?.id;
+      if (templateId !== undefined) {
+        await client.query(
+          `INSERT INTO app.performance_template_versions
+             (tenant_id, organization_id, template_id, version_no, spec, status, published_by, published_at, created_by)
+           VALUES ($1, $2, $3, 1, $4, 'published', $5, now(), $5)
+           ON CONFLICT DO NOTHING`,
+          [
+            ctx.tenantId,
+            ctx.organizationId,
+            templateId,
+            JSON.stringify(DEMO_REVIEW_SPEC),
+            recordedBy,
+          ],
+        );
+      }
     }
   });
 }

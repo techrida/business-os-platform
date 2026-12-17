@@ -56,6 +56,8 @@ before(() => {
   fs.chmodSync(path.join(repo, 'infra/scripts/export-ca.sh'), 0o755);
   write('infra/postgres/provision-system-role.sh', '#!/bin/sh\n');
   fs.chmodSync(path.join(repo, 'infra/postgres/provision-system-role.sh'), 0o755);
+  write('infra/scripts/token-expiry.sh', '#!/bin/sh\necho expiry\n');
+  fs.chmodSync(path.join(repo, 'infra/scripts/token-expiry.sh'), 0o755);
   // The real file with its real mode: the bundle must not depend on a chmod done here.
   if (fs.existsSync(REAL_BOS_DC)) {
     fs.copyFileSync(REAL_BOS_DC, path.join(repo, 'infra/scripts/bos-dc.sh'));
@@ -252,6 +254,25 @@ test('the upgrade dumps stop the app writers, run under set -e and umask 077, an
   const publishAt = up.indexOf('ln ', dumpAt);
   assert.ok(listAt > dumpAt, 'the whole dump is read back with pg_restore -f /dev/null');
   assert.ok(publishAt > listAt, 'the checked dump is then renamed to its final name');
+});
+
+test('RELEASE.md says how to check the two year-long tokens and how to renew each', () => {
+  const t = section('Tokens that expire');
+  for (const s of [
+    'scripts/token-expiry.sh',
+    'ZITADEL_PROVISIONER_TOKEN_EXPIRES',
+    'ZITADEL_LOGIN_CLIENT_PAT_EXPIRATION',
+    'force-recreate api worker',
+    'zitadel-login',
+    'calendar',
+  ]) {
+    assert.ok(t.includes(s), `the section names ${s}`);
+  }
+  // The check comes before the upgrade, so an operator reads it on the way in.
+  const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
+  const at = notes.indexOf('\n## Tokens that expire\n');
+  const upgrade = notes.indexOf('\n## Upgrade\n');
+  assert.ok(at >= 0 && at < upgrade, 'the section sits before "## Upgrade"');
 });
 
 test('the rollback reads both whole dumps back with pg_restore -f /dev/null before the first dropdb, and stops on any error', () => {
@@ -538,4 +559,53 @@ test('the fresh VPS quick start covers DNS, firewall, Compose, the standalone en
   const install = section('First install');
   assert.match(install, /\n4\. Edge and proxy modes only[^\n]*\n[^]*scripts\/export-ca\.sh/);
   assert.match(freshHostRestore(), /\n6\. Edge and proxy modes only/);
+});
+
+test('migrations and the three database checks run before the writers start', () => {
+  const up = section('Upgrade');
+  const dumpAt = up.indexOf('pg_dump');
+  const migrateAt = up.indexOf('run --rm --no-deps migrate');
+  const checksAt = up.indexOf('check-tenancy check-audit check-rls');
+  const reopenAt = up.indexOf(
+    '$DC --profile core --profile app --profile files up -d --wait',
+    migrateAt,
+  );
+
+  assert.ok(migrateAt >= 0, 'the migrations run separately with writers stopped');
+  assert.ok(checksAt >= 0, 'all three database checks run before the writers start');
+  assert.ok(
+    dumpAt < migrateAt && migrateAt < reopenAt,
+    'migrations run after the dump and before reopen',
+  );
+  assert.ok(checksAt < reopenAt, 'the database checks run before reopen');
+});
+
+test('the upgrade names the last safe point at the step that starts the writers', () => {
+  const up = section('Upgrade');
+  const startAt = up.indexOf('\n5. ');
+  const reopenAt = up.indexOf('up -d --wait', startAt);
+
+  assert.ok(startAt >= 0, 'the new step 5 starts the writers');
+  assert.ok(reopenAt > startAt, 'step 5 contains the command that starts the writers');
+  assert.match(up.slice(startAt, reopenAt), /last safe point/i);
+});
+
+test('the rollback states the last safe point and what to enter again by hand', () => {
+  const rollback = section('Rollback');
+
+  assert.ok(rollback.includes('### Last safe point'));
+  assert.ok(rollback.includes('Only Kuu decides a rollback after that point'));
+  for (const text of [
+    'documents issued',
+    'payments recorded',
+    'bank actions',
+    'rehearse-rollback.sh',
+  ]) {
+    assert.ok(rollback.includes(text), `the rollback covers ${text}`);
+  }
+  assert.ok(rollback.indexOf('### Last safe point') < rollback.indexOf('dropdb'));
+});
+
+test('the upgrade reinstalls the restore drill timer', () => {
+  assert.ok(section('Upgrade').includes('bash backup/install-drill-timer.sh'));
 });

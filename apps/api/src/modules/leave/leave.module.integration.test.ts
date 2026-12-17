@@ -27,6 +27,10 @@ import { WorkSummaryService } from '../me/work-summary.service';
 import { HolidaysService } from '../work-calendar/holidays.service';
 import { WorkCalendarCaller } from '../work-calendar/work-calendar.caller';
 import { WorkCalendarService } from '../work-calendar/work-calendar.service';
+import { DocumentsCoreModule } from '../../platform/documents/documents.core.module';
+import { DocumentsModule } from '../../platform/documents/documents.module';
+import { DocumentsService } from '../../platform/documents/documents.service';
+import { CoreConfig } from '../../platform/config/config';
 import { LeaveCaller } from './leave.caller';
 import { LeaveModule } from './leave.module';
 
@@ -72,13 +76,40 @@ beforeAll(async () => {
   hrUserId = (await createStaffUser(seedPool, { ...scope, idpOrgId: tenant.idpOrgId })).userId;
 
   @Global()
-  @Module({ providers: [{ provide: DB, useValue: db }], exports: [DB] })
+  @Module({
+    providers: [
+      { provide: DB, useValue: db },
+      {
+        provide: CoreConfig,
+        useValue: {
+          FILES_ROOT: 'test-files',
+          VALKEY_URL: 'redis://127.0.0.1:1',
+          DOCUMENTS_SCAN_MODE: 'off',
+        },
+      },
+    ],
+    exports: [DB, CoreConfig],
+  })
   class TestPlatformModule {}
+
+  @Module({
+    providers: [{ provide: DocumentsService, useValue: { registerOwner: vi.fn() } }],
+    exports: [DocumentsService],
+  })
+  class TestDocumentsCoreModule {}
+  @Module({
+    providers: [{ provide: DocumentsService, useValue: { registerOwner: vi.fn() } }],
+    exports: [DocumentsService],
+  })
+  class TestDocumentsModule {}
 
   @Module({ providers: [{ provide: NotifyService, useValue: {} }], exports: [NotifyService] })
   class TestNotifyModule {}
 
-  @Module({ providers: [{ provide: ApprovalsService, useValue: {} }], exports: [ApprovalsService] })
+  @Module({
+    providers: [{ provide: ApprovalsService, useValue: { registerSubject: vi.fn() } }],
+    exports: [ApprovalsService],
+  })
   class TestApprovalsModule {}
 
   moduleRef = await Test.createTestingModule({ imports: [TestPlatformModule, LeaveModule] })
@@ -86,6 +117,10 @@ beforeAll(async () => {
     .useModule(TestNotifyModule)
     .overrideModule(ApprovalsModule)
     .useModule(TestApprovalsModule)
+    .overrideModule(DocumentsCoreModule)
+    .useModule(TestDocumentsCoreModule)
+    .overrideModule(DocumentsModule)
+    .useModule(TestDocumentsModule)
     .overrideProvider(LeaveCaller)
     .useValue(caller)
     .overrideProvider(WorkCalendarCaller)

@@ -324,6 +324,23 @@ export const CheckPersonQuerySchema = z.strictObject({
 });
 export type CheckPersonQuery = z.infer<typeof CheckPersonQuerySchema>;
 
+// --- People for the Check a person picker (GET /v1/admin/access/people, admin.roles.read) ---
+
+export const AccessPersonSchema = z.object({
+  id: z.guid(),
+  name: z.string(),
+  email: z.string().nullable(),
+  status: z.enum(['invited', 'active', 'inactive']),
+  roles: z.array(RoleKeySchema),
+  departmentName: z.string().nullable(),
+});
+export type AccessPerson = z.infer<typeof AccessPersonSchema>;
+
+export const AccessPeopleResponseSchema = z.object({
+  items: z.array(AccessPersonSchema),
+});
+export type AccessPeopleResponse = z.infer<typeof AccessPeopleResponseSchema>;
+
 // --- Request & response bodies ---
 
 export const AccessPreviewRequestSchema = z.object({

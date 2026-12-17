@@ -112,6 +112,12 @@ export const salesOrders = appSchema.table(
     check('sales_orders_supply_type_check', sql`${t.supplyType} IN ('goods','service','mixed')`),
     unique('sales_orders_tenant_id_unique').on(t.tenantId, t.id),
     unique('sales_orders_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('sales_orders_tenant_org_id_customer_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+      t.customerPartyId,
+    ),
     unique('sales_orders_tenant_org_number_unique').on(t.tenantId, t.organizationId, t.number),
     unique('sales_orders_tenant_org_fy_seq_unique').on(
       t.tenantId,
@@ -251,11 +257,18 @@ export const salesOrderLines = appSchema.table(
       foreignColumns: [catalogItems.tenantId, catalogItems.id],
     }),
     unique('sales_order_lines_tenant_id_unique').on(t.tenantId, t.id),
+    unique('sales_order_lines_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     unique('sales_order_lines_tenant_org_order_line_no_unique').on(
       t.tenantId,
       t.organizationId,
       t.salesOrderId,
       t.lineNo,
+    ),
+    unique('sales_order_lines_tenant_org_so_id_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.salesOrderId,
+      t.id,
     ),
     foreignKey({
       name: 'sales_order_lines_tenant_org_fk',

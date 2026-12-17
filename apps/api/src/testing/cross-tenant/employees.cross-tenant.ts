@@ -116,6 +116,14 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         kind: 'functional',
         effectiveFrom: '2026-12-01',
       },
+      // P7 unit H07: a syntactically valid create body, so tenant B's 404 comes from the employee lookup, not the
+      // body check. The type id is a placeholder: it is never read on the refused request.
+      'POST /v1/employees/:id/documents': {
+        docTypeId: '00000000-0000-4000-8000-000000000004',
+        filename: 'cross-tenant.pdf',
+        declaredMime: 'application/pdf',
+        sizeBytes: 20,
+      },
     },
   },
 ];

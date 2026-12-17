@@ -188,6 +188,87 @@ export function renderMemo(
   return text === '' ? null : text;
 }
 
+export interface FoldableLine {
+  side: GlSide;
+  glAccountId: string;
+  amountNpr: string;
+  amount: string;
+  currency?: string;
+  fxRate?: string;
+  componentKey: string | null;
+  sourceProvenance?: string;
+  memo: string | null;
+  dims: object;
+}
+
+function lineIdentity(line: FoldableLine): string {
+  const dims = Object.entries(line.dims as Record<string, string | undefined>)
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, value]) => `${key}=${value}`)
+    .join('|');
+  return [
+    line.side,
+    line.glAccountId,
+    line.currency ?? '',
+    line.fxRate ?? '',
+    line.componentKey ?? '',
+    line.sourceProvenance ?? '',
+    line.memo ?? '',
+    dims,
+  ].join('\u001f');
+}
+
+/**
+ * Sum lines that are the same posting. A positive document amount whose NPR is still zero after that
+ * sum cannot be stored, so the whole event is refused before any line is written.
+ */
+export function foldEquivalentLines<T extends FoldableLine>(
+  lines: readonly T[],
+  eventType: string,
+): { ok: true; lines: T[] } | EngineFailure {
+  const grouped: T[] = [];
+  const index = new Map<string, number>();
+  for (const line of lines) {
+    const key = lineIdentity(line);
+    const at = index.get(key);
+    if (at === undefined) {
+      index.set(key, grouped.length);
+      grouped.push({ ...line });
+      continue;
+    }
+    const prior = grouped[at]!;
+    grouped[at] = {
+      ...prior,
+      amount: moneyToString(parseMoney(prior.amount).plus(parseMoney(line.amount))),
+      amountNpr: moneyToString(parseMoney(prior.amountNpr).plus(parseMoney(line.amountNpr))),
+    };
+  }
+  if (
+    grouped.some((line) => parseMoney(line.amount).gt(0) && parseMoney(line.amountNpr).isZero())
+  ) {
+    return {
+      ok: false,
+      code: 'POSTING_REFUSED_BY_DATABASE',
+      detail: {
+        eventType,
+        cause: 'ZERO_NPR',
+        phase: 'preflight',
+        constraint: 'journal_lines_amounts_check',
+      },
+    };
+  }
+  return { ok: true, lines: grouped.filter((line) => !parseMoney(line.amountNpr).isZero()) };
+}
+
+/** A loader attaches this when consumption cannot be proved. It is not part of the public event schema. */
+export function sourceFailureOf(event: object): EngineFailure | undefined {
+  const failure = (event as { sourceFailure?: EngineFailure }).sourceFailure;
+  if (failure === undefined || failure.ok !== false || typeof failure.code !== 'string')
+    return undefined;
+  return failure;
+}
+
 /** The plain words of an exception: the bell notice body and the preview's reason. */
 export function exceptionReason(
   code: PostingExceptionCode,
@@ -213,12 +294,18 @@ export function exceptionReason(
     case 'PERIOD_NOT_SET_UP':
       return `No accounting period covers ${detail.accountingDate ?? ''}`;
     case 'SOURCE_MISSING':
+      if (detail.cause !== undefined) {
+        return `NPR consumption cannot be proved (${detail.cause})`;
+      }
       return detail.originalEventId !== undefined
         ? 'The document it reverses has no journal yet'
         : 'The source document could not be read';
     case 'EXAMPLE_CONFIG':
       return 'Example rules or accounts cannot post to live books';
     case 'POSTING_REFUSED_BY_DATABASE':
+      if (detail.cause === 'ZERO_NPR') {
+        return 'A positive source amount has no NPR value; this event needs a lossless line match before it can post';
+      }
       return `The database refused the journal (${detail.constraint ?? detail.sqlState ?? ''})`;
   }
 }

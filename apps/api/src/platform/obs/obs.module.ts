@@ -12,9 +12,11 @@ import { HttpMetricsMiddleware } from './http-metrics.middleware';
 import { buildLoggerParams } from './logger';
 import { MetricsServer } from './metrics.server';
 import { MetricsService } from './metrics.service';
+import { ServerErrorWatch } from './server-errors';
 
 export { MetricsService } from './metrics.service';
 export { MetricsServer } from './metrics.server';
+export { ServerErrorWatch } from './server-errors';
 
 /**
  * Logging (pino), metrics (prom-client) and the HTTP latency middleware.
@@ -32,8 +34,8 @@ export class ObsModule implements NestModule {
           useFactory: (config: CoreConfig) => buildLoggerParams(config, options.service),
         }),
       ],
-      providers: [MetricsService, MetricsServer],
-      exports: [MetricsService, MetricsServer, LoggerModule],
+      providers: [MetricsService, MetricsServer, ServerErrorWatch],
+      exports: [MetricsService, MetricsServer, ServerErrorWatch, LoggerModule],
     };
   }
 

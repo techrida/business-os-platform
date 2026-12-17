@@ -108,6 +108,9 @@ export const PaymentDtoSchema = z
     settles: PositiveDecimalString,
     receivedOn: isoDate,
     bankReference: z.string().nullable(),
+    /** The account the receipt landed in (P7 F17); empty until Finance assigns it. Optional for old fixtures. */
+    depositBankAccountId: z.guid().nullable().optional(),
+    depositCashAccountId: z.guid().nullable().optional(),
     /** Frozen when Finance verifies the payment; null before. */
     npr: NprSnapshotSchema.nullable(),
     submittedBy: z.guid(),

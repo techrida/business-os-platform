@@ -105,6 +105,7 @@ export class RequestLimiter implements OnApplicationShutdown {
 
   async addUpload(
     tenantId: string,
+    organizationId: string,
     megabytes: number,
     budgetMbPerDay: number,
   ): Promise<RequestLimitResult> {
@@ -112,7 +113,7 @@ export class RequestLimiter implements OnApplicationShutdown {
       const [ok, ttl] = (await this.redis.eval(
         UPLOAD_SCRIPT,
         1,
-        uploadDayKey(tenantId),
+        uploadDayKey(tenantId, organizationId),
         String(megabytes),
         String(budgetMbPerDay),
         String(RATE_DAY_WINDOW_S),

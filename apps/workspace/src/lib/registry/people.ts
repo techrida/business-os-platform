@@ -17,7 +17,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     href: '/attendance',
     icon: 'list-checks',
     permission: 'attendance.read',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.leave',
@@ -56,7 +56,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     href: '/people',
     icon: 'users',
     permission: 'employee.directory.read',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.performance',
@@ -66,7 +66,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     href: '/performance',
     icon: 'target',
     permission: 'performance.read',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.payroll',
@@ -75,7 +75,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     label: 'Payroll',
     href: '/payroll-inputs',
     icon: 'banknote',
-    phase: 'later',
+    phase: 'P7',
   },
 ];
 export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
@@ -104,7 +104,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me/documents',
     order: 30,
     permission: 'employee.document.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.my-record.reviews',
@@ -113,7 +113,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me/reviews',
     order: 40,
     permission: 'performance.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.payroll.inputs',
@@ -122,7 +122,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll-inputs',
     order: 10,
     permission: 'payroll_input.read',
-    ready: false,
+    ready: true,
   },
 ];
 export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
@@ -135,7 +135,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'briefcase',
     description: 'Job positions in each department.',
     permission: 'people.structure.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.calendar',
@@ -179,7 +179,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'list-checks',
     description: 'Devices, device users and web check-in rules.',
     permission: 'attendance.config.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.expense-setup',
@@ -223,7 +223,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'list-checks',
     description: 'What is still empty or unconfirmed before real use.',
     permission: 'people.retention.manage',
-    ready: false,
+    ready: true,
   },
 ];
 export const PEOPLE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
@@ -236,4 +236,17 @@ export const PEOPLE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
     order: 40,
   },
 ];
-export const PEOPLE_INBOX_TYPES: readonly InboxTypeEntry[] = [];
+export const PEOPLE_INBOX_TYPES: readonly InboxTypeEntry[] = [
+  { documentType: 'expense_claim', label: 'Expense claim', chip: 'Expenses' },
+  { documentType: 'travel_advance', label: 'Travel advance', chip: 'Expenses' },
+  {
+    documentType: 'attendance_correction',
+    label: 'Attendance correction',
+    chip: 'Corrections',
+  },
+  {
+    documentType: 'payroll_period_reopen',
+    label: 'Payroll period reopening',
+    chip: 'Payroll',
+  },
+];

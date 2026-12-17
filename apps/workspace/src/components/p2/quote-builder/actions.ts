@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 
 import {
   CreateQuotationBodySchema,
+  LineFromItemQuerySchema,
+  type QuotationLineFromItem,
   QuotationPreviewBodySchema,
   UpdateQuotationDraftBodySchema,
 } from '@bos/contracts';
@@ -262,4 +264,33 @@ export async function submitQuoteAction(
   }
   revalidatePath(`/quotations/${input.quotationId}/edit`);
   return { ok: true };
+}
+
+export type LineFromItemResult =
+  { ok: true; line: QuotationLineFromItem } | { ok: false; message: string };
+
+export async function lineFromItemAction(input: {
+  catalogItemId: string;
+  currency: string;
+}): Promise<LineFromItemResult> {
+  const session = await requireStaffSession('/quotations');
+  const parsed = LineFromItemQuerySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: INCOMPLETE };
+  try {
+    return {
+      ok: true,
+      line: await api.lineFromItem(session, parsed.data.catalogItemId, parsed.data.currency),
+    };
+  } catch (err) {
+    const status = err instanceof ApiError ? err.status : 0;
+    const message =
+      status === 404
+        ? 'The item was not found in the catalogue.'
+        : status === 409
+          ? 'This catalogue item is retired.'
+          : status === 403
+            ? 'You cannot add items to this quotation.'
+            : 'The item could not be loaded. Try again.';
+    return { ok: false, message };
+  }
 }

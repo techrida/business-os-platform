@@ -1,0 +1,31 @@
+.stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.stack > * {
+  min-width: 0;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nameCell {
+  display: grid;
+  gap: 4px;
+}
+
+.link {
+  color: var(--interactive-primary);
+  font-size: var(--font-size-body-small);
+  text-decoration: underline;
+}
+
+.approval {
+  margin-top: 16px;
+}

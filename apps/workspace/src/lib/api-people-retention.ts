@@ -1,8 +1,10 @@
 import 'server-only';
 
 import {
+  PeopleGoLiveDtoSchema,
   RetentionRunDtoSchema,
   RetentionStatusDtoSchema,
+  type PeopleGoLiveDto,
   type RetentionRunDto,
   type RetentionStatusDto,
 } from '@bos/contracts';
@@ -75,4 +77,9 @@ export async function listRetentionRuns(
   if (!parsed.success)
     throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
   return { items: parsed.data, total: totalOf(res, label) };
+}
+
+/** The People go-live checklist of the entity (GET /v1/people/go-live). */
+export function getPeopleGoLive(session: Session): Promise<PeopleGoLiveDto> {
+  return call(session, '/v1/people/go-live', PeopleGoLiveDtoSchema);
 }

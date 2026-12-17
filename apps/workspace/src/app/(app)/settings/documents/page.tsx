@@ -1,4 +1,5 @@
 import {
+  CompanyProfileSchema,
   DEFAULT_DOCUMENT_STYLE,
   DOCUMENT_LAYOUT_LABELS,
   DocumentStyleSchema,
@@ -8,6 +9,7 @@ import type { Metadata } from 'next';
 
 import { isDefaultValue } from '@/components/settings/default-value';
 import { DocumentStyleForm } from '@/components/settings/documents/document-style-form';
+import { SignatureCard } from '@/components/settings/documents/signature-card';
 import { ResetToDefaultButton } from '@/components/settings/reset-to-default';
 import { Page, PageHeader } from '@/components/ui/page';
 import { getSetting } from '@/lib/api-admin';
@@ -38,8 +40,13 @@ export default async function DocumentsSettingsPage() {
   const can = await getPermissionCheck(session);
   // Whether uploads are scanned is a company setting: only a settings writer reads or changes it (X-C11).
   const canChangeScan = can('admin.settings.write');
-  const [loaded, scanFields] = await Promise.all([
+  const [loaded, signature, scanFields] = await Promise.all([
     loadStyle(session),
+    section('view the signature', async () => {
+      const current = await getSetting(session, 'entity.profile');
+      const parsed = CompanyProfileSchema.safeParse(current.value);
+      return { documentId: parsed.success ? parsed.data.signatureDocumentId : null };
+    }),
     canChangeScan ? loadFields(session, ['documents.scan_enabled']) : Promise.resolve(null),
   ]);
 
@@ -72,6 +79,11 @@ export default async function DocumentsSettingsPage() {
           />
         ) : (
           <SectionError message={loaded.message} />
+        )}
+        {signature.ok ? (
+          <SignatureCard organisationId={session.orgId} documentId={signature.data.documentId} />
+        ) : (
+          <SectionError message={signature.message} />
         )}
       </div>
       {scanFields === null ? null : (

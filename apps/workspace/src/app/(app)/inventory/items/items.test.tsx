@@ -50,12 +50,13 @@ vi.mock('@/lib/api-catalogue', () => ({
   getCatalogItemOptions: vi.fn(),
 }));
 
-// The stock sections are async server components, which renderToStaticMarkup cannot render; their own test
-// (_components/item-stock-panel.test.tsx) covers them. Here they stand in with the empty state of a stock item.
+// The stock/reorder sections are async server components, which renderToStaticMarkup cannot render; their own tests
+// cover them. Here the stock section stands in with the empty state of a stock item.
 vi.mock('./_components/item-stock-panel', () => ({
   ItemStockPanel: ({ itemType }: { itemType: string }) =>
     itemType === 'stock' ? <p>No stock yet</p> : null,
 }));
+vi.mock('./_components/item-reorder-panel', () => ({ ItemReorderPanel: () => null }));
 vi.mock('./_components/item-recent-movements', () => ({ ItemRecentMovements: () => null }));
 
 const { default: ItemsPage } = await import('./page');

@@ -5,7 +5,12 @@ import { Module } from '@nestjs/common';
 
 import { CoreConfig } from '../config/config';
 import { DB, type Db } from '../db/db.module';
-import { EMAIL_PROVIDER, type EmailProvider, SmtpEmailProvider } from './email.provider';
+import {
+  EMAIL_PROVIDER,
+  mailDomainOf,
+  type EmailProvider,
+  SmtpEmailProvider,
+} from './email.provider';
 import { NotifyMetrics } from './notify-metrics';
 import { NotifyModule } from './notify.module';
 import { NotifyService } from './notify.service';
@@ -25,14 +30,16 @@ import { OutboxDrainScheduler, OutboxProcessor } from './outbox.processor';
     NotifyMetrics,
     {
       provide: OutboxDrainer,
-      inject: [DB, EMAIL_PROVIDER, OUTBOX_CLOCK, NotifyMetrics, NotifyService],
+      inject: [DB, EMAIL_PROVIDER, OUTBOX_CLOCK, NotifyMetrics, NotifyService, CoreConfig],
       useFactory: (
         db: Db,
         provider: EmailProvider,
         clock: Clock,
         metrics: NotifyMetrics,
         notify: NotifyService,
-      ): OutboxDrainer => new OutboxDrainer(db, provider, clock, metrics, notify),
+        config: CoreConfig,
+      ): OutboxDrainer =>
+        new OutboxDrainer(db, provider, clock, metrics, notify, mailDomainOf(config.MAIL_FROM)),
     },
     OutboxProcessor,
     OutboxDrainScheduler,

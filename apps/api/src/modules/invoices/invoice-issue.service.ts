@@ -280,6 +280,8 @@ export class InvoiceIssueService {
     // The series is the last row lock of the transaction (plan section 2).
     const sourceType = invoice.kind === 'debit_note' ? 'debit_note' : 'tax_invoice';
     const series = sourceType === 'debit_note' ? DEBIT_NOTE_SERIES : TAX_INVOICE_SERIES;
+    // The period check comes after every row lock and before the number, so the series stays the last row lock.
+    const decision = await this.ledger.resolvePeriod(tx, scope, actor, issueDate);
     const { number, seq, fiscalYear } = await this.numbering.issue(tx, series, now);
     const contentHash = await this.contentHashOf(
       tx,
@@ -298,6 +300,7 @@ export class InvoiceIssueService {
       issueDate,
       issueDateBs: formatBs(now, 'YYYY-MM-DD'),
       dueDate,
+      taxPeriodDate: decision.accountingDate,
       issuedAt: now,
       issuedBy: actor.kind === 'user' ? actor.id : null,
       ...snapshot,
@@ -310,6 +313,7 @@ export class InvoiceIssueService {
       partyId: invoice.customerPartyId,
       sourceType,
       sourceId: invoice.id,
+      accountingDate: decision.accountingDate,
       currency: invoice.currency,
       amount: invoice.total,
       amountNpr: snapshot.amountNpr,
@@ -322,6 +326,7 @@ export class InvoiceIssueService {
     await this.ledger.recordEvent(tx, scope, actor, {
       sourceType,
       sourceId: invoice.id,
+      accountingDate: decision.accountingDate,
       event: invoice.kind === 'debit_note' ? 'debit_note_issued' : 'invoice_issued',
       payload: {
         openItemId: item.id,

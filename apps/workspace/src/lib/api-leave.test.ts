@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from './api';
 import {
   addLeavePolicy,
   createLeaveAdjustment,
+  getLeaveTeamCalendar,
   listLeaveBalances,
   runLeaveAccrual,
 } from './api-leave';
@@ -128,6 +130,20 @@ afterEach(() => {
 });
 
 describe('leave client', () => {
+  it('F1 calls the team calendar route with the month', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ month: '2083-08', from: '2026-11-15', to: '2026-12-14', days: [], rows: [] }),
+    );
+
+    const calendar = await getLeaveTeamCalendar(session, '2083-08');
+
+    expect(calendar.month).toBe('2083-08');
+    expect(call(0).method).toBe('GET');
+    expect(`${call(0).url.pathname}${call(0).url.search}`).toBe(
+      '/v1/leave/team-calendar?month=2083-08',
+    );
+  });
+
   it('calls the leave routes with the right method, path, key and body', async () => {
     fetchMock
       .mockResolvedValueOnce(new Response('[]', { status: 200, headers: { 'x-total-count': '0' } }))
@@ -164,5 +180,17 @@ describe('leave client', () => {
     expect(call(3).method).toBe('POST');
     expect(call(3).url.pathname).toBe('/v1/leave/accrual-runs');
     expect(call(3).body).toEqual({ periodStart: '2026-10-18', periodEnd: '2026-11-16' });
+  });
+
+  it.each(['.', '..'])('rejects %s path segment with ApiError(404) without calling fetch', (id) => {
+    let thrown: unknown;
+    try {
+      void addLeavePolicy(session, id, { expectedVersion: 1, policy });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ApiError);
+    expect((thrown as ApiError).status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

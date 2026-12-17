@@ -9,12 +9,13 @@ import { SCANNER_WAKE_PORT } from './clamd.client';
 import { DocumentsController } from './documents.controller';
 import { DocumentsCoreModule } from './documents.core.module';
 import { FilesController } from './files.controller';
+import { InventoryOwnerDocumentsController } from './inventory-owner-documents.controller';
 import { ScannerWarmer } from './scanner-warmer';
 
 @Module({
   // P7 (H05, RESOLUTIONS-R3 R-11): the service and its providers live in DocumentsCoreModule, which the worker imports too.
   imports: [DocumentsCoreModule],
-  controllers: [DocumentsController, FilesController],
+  controllers: [DocumentsController, FilesController, InventoryOwnerDocumentsController],
   providers: [
     // POST /v1/documents/scanner/warm (X-C11). Only the API warms the scanner, so it lives here, not in the core module.
     {

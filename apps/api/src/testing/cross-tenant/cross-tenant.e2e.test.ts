@@ -8,11 +8,13 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join as joinPath, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ErrorBodySchema } from '@bos/contracts';
-import { createStaffUser } from '@bos/db';
+import { createParty, createPortalUser, createStaffUser } from '@bos/db';
 import { TEST_OWNER_PASSWORD } from '@bos/db/testing';
 import { Module, RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
@@ -66,8 +68,13 @@ let appPool: Pool;
 let ctx: CrossTenantContext;
 let routes: RouteInfo[];
 let builders: { file: string; builder: CrossTenantBuilder }[];
+let filesRoot = '';
+let previousFilesRoot: string | undefined;
+let previousDocsLinkSecret: string | undefined;
 let bearerA: string;
 let bearerB: string;
+let portalBearerA: string;
+let portalBearerB: string;
 /** The ZITADEL user id behind each bearer, so every request can carry a fresh ID token of the same user (step-up). */
 const subOf = new Map<string, string>();
 
@@ -139,7 +146,13 @@ async function loadBuilders(): Promise<{ file: string; builder: CrossTenantBuild
   return found;
 }
 
-async function sendAs(route: SweepRoute, path: string, authorization: string, body: unknown) {
+async function sendAs(
+  route: SweepRoute,
+  path: string,
+  authorization: string,
+  body: unknown,
+  query?: Readonly<Record<string, string>>,
+) {
   const sub = subOf.get(authorization);
   if (sub === undefined) throw new Error('cross-tenant: no user for this bearer');
   // Minted per request: a long run never sends a stale sign-in.
@@ -151,16 +164,28 @@ async function sendAs(route: SweepRoute, path: string, authorization: string, bo
   const http = t.http();
   const req =
     route.method === 'GET'
-      ? http.get(path)
+      ? http.get(path).query(query ?? {})
       : route.method === 'POST'
         ? http.post(path).send(body as object)
-        : route.method === 'PUT'
-          ? http.put(path).send(body as object)
-          : route.method === 'PATCH'
-            ? http.patch(path).send(body as object)
-            : route.method === 'DELETE'
-              ? http.delete(path).query(body as object)
-              : undefined;
+        : route.method === 'PUT' &&
+            route.template.endsWith('/proof-files/:docId/versions/:verId/content')
+          ? http
+              .put(path)
+              .set('content-type', 'application/pdf')
+              .send(Buffer.from('%PDF-1.4\n% cross-tenant proof fixture\n'))
+          : route.method === 'PUT' &&
+              route.template.endsWith('/signature-image/:docId/versions/:verId/content')
+            ? http
+                .put(path)
+                .set('content-type', 'image/png')
+                .send(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+            : route.method === 'PUT'
+              ? http.put(path).send(body as object)
+              : route.method === 'PATCH'
+                ? http.patch(path).send(body as object)
+                : route.method === 'DELETE'
+                  ? http.delete(path).query(body as object)
+                  : undefined;
   if (req === undefined)
     throw new Error(`cross-tenant suite cannot send ${route.method} yet; extend sendAs()`);
   return await req
@@ -183,6 +208,15 @@ const routesOf = (builder: CrossTenantBuilder): SweepRoute[] =>
         (x.template < y.template ? -1 : x.template > y.template ? 1 : 0) ||
         (x.method < y.method ? -1 : x.method > y.method ? 1 : 0),
     );
+
+const bodyOf = (
+  builder: CrossTenantBuilder,
+  route: SweepRoute,
+  params: Readonly<Record<string, string>>,
+): unknown => {
+  const key = routeKey(route);
+  return builder.body?.(key, params) ?? builder.bodies?.[key] ?? {};
+};
 
 beforeAll(async () => {
   const e2e = inject('e2e');
@@ -209,15 +243,33 @@ beforeAll(async () => {
   }
   const userA = (await createStaffUser(ownerPool, { ...a, roleKeys: ['founder'] })).userId;
   const userB = (await createStaffUser(ownerPool, { ...b, roleKeys: ['founder'] })).userId;
+  const partyA = await createParty(ownerPool, {
+    tenantId: a.tenantId,
+    kind: 'customer',
+    organizationId: a.organizationId,
+  });
+  const partyB = await createParty(ownerPool, {
+    tenantId: b.tenantId,
+    kind: 'customer',
+    organizationId: b.organizationId,
+  });
+  const portalUserA = await createPortalUser(ownerPool, {
+    tenantId: a.tenantId,
+    idpOrgId: partyA.idpOrgId,
+  });
+  const portalUserB = await createPortalUser(ownerPool, {
+    tenantId: b.tenantId,
+    idpOrgId: partyB.idpOrgId,
+  });
 
   // The fixtures mint random ZITADEL ids; a token must carry the stored ones.
   const { rows: userRows } = await ownerPool.query<{ id: string; zitadel_user_id: string }>(
     'SELECT id, zitadel_user_id FROM app.users WHERE id = ANY($1::uuid[])',
-    [[userA, userB]],
+    [[userA, userB, portalUserA.userId, portalUserB.userId]],
   );
   const { rows: orgRows } = await ownerPool.query<{ id: string; zitadel_org_id: string }>(
     'SELECT id, zitadel_org_id FROM app.idp_orgs WHERE id = ANY($1::uuid[])',
-    [[a.idpOrgId, b.idpOrgId]],
+    [[a.idpOrgId, b.idpOrgId, partyA.idpOrgId, partyB.idpOrgId]],
   );
   const zitadelUserOf = (id: string): string => {
     const found = userRows.find((r) => r.id === id)?.zitadel_user_id;
@@ -230,7 +282,23 @@ beforeAll(async () => {
     return found;
   };
 
-  ctx = { ownerPool, tenantA: a, tenantB: b, userA };
+  // The files root of this e2e run is a fresh temp directory, set before startApp so Config reads it.
+  previousFilesRoot = process.env.FILES_ROOT;
+  previousDocsLinkSecret = process.env.DOCS_LINK_SECRET;
+  filesRoot = await mkdtemp(joinPath(tmpdir(), 'bos-e2e-cross-tenant-'));
+  process.env.FILES_ROOT = filesRoot;
+  process.env.DOCS_LINK_SECRET = randomUUID().repeat(3);
+
+  ctx = {
+    ownerPool,
+    tenantA: a,
+    tenantB: b,
+    userA,
+    userB,
+    portalA: { ...portalUserA, ...partyA },
+    portalB: { ...portalUserB, ...partyB },
+    filesRoot,
+  };
 
   // DiscoveryService lives in DiscoveryModule, which AppModule does not import: wrap it.
   t = await startApp({
@@ -254,8 +322,23 @@ beforeAll(async () => {
       { userId: zitadelUserOf(userB), roles: ['founder'] },
     ));
 
+  portalBearerA =
+    'Bearer ' +
+    (await t.token(
+      { zitadelOrgId: zitadelOrgOf(partyA.idpOrgId) },
+      { userId: zitadelUserOf(portalUserA.userId), roles: ['customer_admin'] },
+    ));
+  portalBearerB =
+    'Bearer ' +
+    (await t.token(
+      { zitadelOrgId: zitadelOrgOf(partyB.idpOrgId) },
+      { userId: zitadelUserOf(portalUserB.userId), roles: ['customer_admin'] },
+    ));
+
   subOf.set(bearerA, zitadelUserOf(userA));
   subOf.set(bearerB, zitadelUserOf(userB));
+  subOf.set(portalBearerA, zitadelUserOf(portalUserA.userId));
+  subOf.set(portalBearerB, zitadelUserOf(portalUserB.userId));
 
   routes = listRoutes();
   builders = await loadBuilders();
@@ -265,6 +348,11 @@ afterAll(async () => {
   await t?.close();
   await appPool?.end();
   await ownerPool?.end();
+  if (previousFilesRoot === undefined) delete process.env.FILES_ROOT;
+  else process.env.FILES_ROOT = previousFilesRoot;
+  if (previousDocsLinkSecret === undefined) delete process.env.DOCS_LINK_SECRET;
+  else process.env.DOCS_LINK_SECRET = previousDocsLinkSecret;
+  if (filesRoot !== '') await rm(filesRoot, { recursive: true, force: true });
 });
 
 interface Mismatch {
@@ -292,7 +380,7 @@ describe('cross-tenant suite', () => {
       expect.arrayContaining(['GET /v1/me', 'GET /v1/admin/departments/:id']),
     );
     expect(builders.map((b) => b.file)).toContain(
-      'testing/cross-tenant/departments.cross-tenant.ts',
+      joinPath('testing', 'cross-tenant', 'departments.cross-tenant.ts'),
     );
     for (const { builder } of builders) {
       expect(builder.families.length).toBeGreaterThan(0);
@@ -382,8 +470,17 @@ describe('cross-tenant suite', () => {
       paramsOf.set(builder, params);
       for (const route of routesOf(builder)) {
         const path = fillTemplate(route.template, params);
-        const body = builder.bodies?.[routeKey(route)] ?? {};
-        const res = await sendAs(route, path, bearerB, body);
+        const body = bodyOf(builder, route, params);
+        const authorization = route.template.startsWith('/v1/portal/contracts/')
+          ? portalBearerB
+          : bearerB;
+        const res = await sendAs(
+          route,
+          path,
+          authorization,
+          body,
+          builder.queries?.[routeKey(route)],
+        );
         sent += 1;
         const refused = res.status === 403 || res.status === 404;
         if (!refused || !ErrorBodySchema.safeParse(res.body).success) {
@@ -406,15 +503,27 @@ describe('cross-tenant suite', () => {
   it('tenant A reaches its own record on the control route of every builder', async () => {
     const failures: (Mismatch | string)[] = [];
     for (const { file, builder } of builders) {
-      const control = pickControlRoute(routesOf(builder));
+      const control =
+        builder.controlRoute !== undefined
+          ? routesOf(builder).find((r) => routeKey(r) === builder.controlRoute)
+          : pickControlRoute(routesOf(builder));
       if (control === undefined) {
         failures.push(`no route for ${file}`);
         continue;
       }
       const params = paramsOf.get(builder) ?? (await builder.build(ctx));
       const path = fillTemplate(control.template, params);
-      const body = builder.bodies?.[routeKey(control)] ?? {};
-      const res = await sendAs(control, path, bearerA, body);
+      const body = bodyOf(builder, control, params);
+      const authorization = control.template.startsWith('/v1/portal/contracts/')
+        ? portalBearerA
+        : bearerA;
+      const res = await sendAs(
+        control,
+        path,
+        authorization,
+        body,
+        builder.queries?.[routeKey(control)],
+      );
       if (res.status < 200 || res.status > 299) {
         failures.push({
           route: routeKey(control),

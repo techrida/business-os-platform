@@ -4,6 +4,7 @@ import type { ReceiptKind } from '@bos/contracts';
 import { useActionState, useRef, useState } from 'react';
 
 import { useFocusOnProblem } from '@/components/p2/quotations/action-dialog';
+import { WarehousePicker } from '@/components/supply/warehouse-picker';
 import { Alert } from '@/components/ui/alert';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field, Input, Textarea } from '@/components/ui/field';
@@ -18,6 +19,8 @@ import { createReceiptAction } from '../actions';
 import rows from '../../rfqs/_components/line-rows.module.css';
 import styles from '../receipts.module.css';
 import { Radio, RadioGroup } from '@/components/ui/checkbox';
+import { ReceiptStockFields } from './receipt-stock-fields';
+import { splitSerials, type BatchValues } from '../_lib/forms';
 
 /**
  * The new-receipt form. The page works out, on the server, what each line has room for (open minus
@@ -35,6 +38,9 @@ export interface FormLine {
   description: string;
   uom: string;
   requiresSerials: boolean;
+  stockItem: boolean;
+  tracking: 'none' | 'serial' | 'batch' | null;
+  itemCode: string | null;
   /** Everything below is display text from the server, e.g. `10`, `4`, `1`, `5`. */
   ordered: string;
   received: string;
@@ -45,7 +51,9 @@ export interface FormLine {
 
 interface LineValues {
   quantity: string;
+  locationId: string;
   serials: string;
+  batches: BatchValues[];
   inspection: string;
   note: string;
 }
@@ -55,7 +63,14 @@ const KIND_TEXT: Record<ReceiptKind, string> = {
   service: 'A service (work done or a visit made)',
 };
 
-const blank = (): LineValues => ({ quantity: '', serials: '', inspection: '', note: '' });
+const blank = (): LineValues => ({
+  quantity: '',
+  locationId: '',
+  serials: '',
+  batches: [],
+  inspection: '',
+  note: '',
+});
 
 /** Display only: how many serial numbers are typed, one per line. */
 const serialCount = (text: string): number =>
@@ -68,6 +83,7 @@ export function ReceiptForm({
   today,
   kinds,
   lines,
+  notice,
   cancelHref,
   reloadHref,
 }: {
@@ -79,6 +95,7 @@ export function ReceiptForm({
   /** The kinds this person can start now; never empty. */
   kinds: readonly [ReceiptKind, ...ReceiptKind[]];
   lines: readonly FormLine[];
+  notice?: { id: string; vendorReference: string; quantities: Readonly<Record<string, string>> };
   cancelHref: string;
   reloadHref: string;
 }) {
@@ -88,15 +105,26 @@ export function ReceiptForm({
   const [kind, setKind] = useState<ReceiptKind>(kinds[0]);
   const [receivedAt, setReceivedAt] = useState(today);
   const [location, setLocation] = useState('');
-  const [values, setValues] = useState<Record<string, LineValues>>({});
+  const [warehouseId, setWarehouseId] = useState<string | null>(null);
+  const [values, setValues] = useState<Record<string, LineValues>>(() =>
+    Object.fromEntries(
+      lines.map((line) => [
+        line.poLineId,
+        { ...blank(), quantity: notice?.quantities[line.poLineId] ?? '' },
+      ]),
+    ),
+  );
   const wrapRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   useFocusOnProblem(state, wrapRef, summaryRef);
 
   const errors = state.errors ?? {};
   const valueOf = (id: string): LineValues => values[id] ?? blank();
-  const set = (id: string, field: keyof LineValues, value: string): void =>
-    setValues((v) => ({ ...v, [id]: { ...blank(), ...v[id], [field]: value } }));
+  function set(id: string, field: 'batches', value: BatchValues[]): void;
+  function set(id: string, field: Exclude<keyof LineValues, 'batches'>, value: string): void;
+  function set(id: string, field: keyof LineValues, value: string | BatchValues[]): void {
+    setValues((current) => ({ ...current, [id]: { ...blank(), ...current[id], [field]: value } }));
+  }
   const shown = lines.filter((l) => l.kind === kind);
 
   return (
@@ -139,6 +167,12 @@ export function ReceiptForm({
         ) : null}
 
         <Panel title="Receipt details">
+          {notice !== undefined ? (
+            <p className={styles.note}>Started from delivery notice {notice.vendorReference}</p>
+          ) : null}
+          {notice !== undefined ? (
+            <input type="hidden" name="deliveryNoticeId" value={notice.id} />
+          ) : null}
           {kinds.length > 1 ? (
             <RadioGroup
               asChild
@@ -170,6 +204,32 @@ export function ReceiptForm({
           )}
 
           <div className={styles.formRow}>
+            {shown.some((line) => line.stockItem) ? (
+              <Field label="Warehouse" error={errors['warehouseId']}>
+                {() => (
+                  <>
+                    <WarehousePicker
+                      name="warehousePick"
+                      value={warehouseId}
+                      onChange={(next) => {
+                        if (next === warehouseId) return;
+                        setWarehouseId(next);
+                        setValues((current) =>
+                          Object.fromEntries(
+                            Object.entries(current).map(([id, line]) => [
+                              id,
+                              { ...line, locationId: '' },
+                            ]),
+                          ),
+                        );
+                      }}
+                      disabled={pending}
+                    />
+                    <input type="hidden" name="warehouseId" value={warehouseId ?? ''} />
+                  </>
+                )}
+              </Field>
+            ) : null}
             <Field
               label="Received on"
               hint="The day it arrived. Today, in Kathmandu, unless you change it."
@@ -186,11 +246,11 @@ export function ReceiptForm({
                 />
               )}
             </Field>
-            <Field label="Location" optional error={errors['location']}>
+            <Field label="Storage note" optional error={errors['location']}>
               {(c) => (
                 <Input
                   name="location"
-                  placeholder="Main store, rack B2"
+                  placeholder="Rack B2, left side"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   maxLength={200}
@@ -236,7 +296,9 @@ export function ReceiptForm({
                     </span>
                     <div className={rows.fields}>
                       <div className={rows.item}>
-                        <span className={rows.itemName}>{l.description}</span>
+                        <span className={rows.itemName}>
+                          {l.itemCode !== null ? `${l.itemCode} ${l.description}` : l.description}
+                        </span>
                         <span className={rows.itemNote}>
                           Ordered {l.ordered} {l.uom}. Received {l.received}
                           {l.pending !== '0'
@@ -295,7 +357,29 @@ export function ReceiptForm({
                               />
                             )}
                           </Field>
-                          {l.requiresSerials ? (
+                          {l.stockItem ? (
+                            <div className={`${styles.stockFields} ${rows.full ?? ''}`}>
+                              <ReceiptStockFields
+                                poLineId={l.poLineId}
+                                lineNo={l.lineNo}
+                                tracking={l.tracking ?? 'none'}
+                                warehouseId={warehouseId}
+                                units={units}
+                                locationId={v.locationId}
+                                onLocationChange={(id) => set(l.poLineId, 'locationId', id)}
+                                serials={splitSerials(v.serials)}
+                                onSerialsChange={(serialNos) =>
+                                  set(l.poLineId, 'serials', serialNos.join('\n'))
+                                }
+                                batches={v.batches}
+                                onBatchesChange={(batchValues) =>
+                                  set(l.poLineId, 'batches', batchValues)
+                                }
+                                errors={errors}
+                                disabled={pending}
+                              />
+                            </div>
+                          ) : l.requiresSerials ? (
                             <Field
                               className={rows.full ?? ''}
                               label={lineLabel('Serial numbers')}
@@ -336,6 +420,9 @@ export function ReceiptForm({
             The receipt is saved as a draft. Nothing counts as received on {number} until it is
             confirmed.
           </p>
+          {lines.some((line) => line.stockItem) ? (
+            <p className={styles.note}>Stock lines go into stock when the receipt is confirmed.</p>
+          ) : null}
         </Panel>
       </form>
     </div>

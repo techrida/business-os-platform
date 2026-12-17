@@ -8,6 +8,7 @@ import {
   type RoutePlan,
   type WorkflowSpec,
 } from '@bos/contracts';
+import type { NumberSystems } from '@bos/locale';
 import { describe, expect, it } from 'vitest';
 
 import * as seeded from '../../../../../tools/seed-zitadel/src/workflow-specs';
@@ -264,6 +265,41 @@ describe('route: groups, users, delegation and separation of duties', () => {
     const step = (user: string) => ({ id: 'u', kind: 'user' as const, user, reason: 'Named' });
     expect(d.eligible(step('gone-1'))).toEqual([]);
     expect(d.eligible(step('acc-1'))).toEqual(['acc-1']);
+  });
+
+  it('excludes non-Founder delegates from Founder steps on gl_period_reopen while keeping direct Founders', () => {
+    const reopenSpec = WorkflowSpecSchema.parse({
+      documentType: 'gl_period_reopen',
+      steps: [
+        { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance review' },
+        { id: 'founder', kind: 'role', role: 'founder', reason: 'Founder approval' },
+      ],
+    });
+    const d = buildDirectory(
+      {
+        roleMembers: new Map([
+          ['finance', ['fin-1']],
+          ['founder', ['founder-1', 'founder-2']],
+        ]),
+        groups: new Map(),
+        delegations: [
+          { ...delegation, fromUserId: 'fin-1', toUserId: 'deputy-1', documentType: null },
+          { ...delegation, fromUserId: 'founder-1', toUserId: 'fin-1', documentType: null },
+        ],
+      },
+      { now: NOW, documentType: 'gl_period_reopen' },
+    );
+    const plan = route(reopenSpec, {}, d, []);
+    expect(plan.steps[0]?.eligibleUserIds).toEqual(['fin-1', 'deputy-1']);
+    expect(plan.steps[1]?.eligibleUserIds).toEqual(['founder-1', 'founder-2']);
+    expect(d.resolveActor(reopenSpec.steps[1]!, 'fin-1')).toEqual({
+      eligible: false,
+      onBehalfOf: null,
+    });
+    expect(d.resolveActor(reopenSpec.steps[1]!, 'founder-2')).toEqual({
+      eligible: true,
+      onBehalfOf: null,
+    });
   });
 });
 
@@ -1128,14 +1164,19 @@ describe('resolveActor: which approver a delegate acts for (R12)', () => {
 });
 
 describe('route: an amount after a currency code in a reason reads as money (U15b-Q7)', () => {
-  const amountSpec = (reason: string): WorkflowSpec =>
+  const INTERNATIONAL: NumberSystems = {
+    NPR: 'international',
+    INR: 'international',
+    USD: 'international',
+  };
+  const amountSpec = (reason: string, threshold = '1000000'): WorkflowSpec =>
     WorkflowSpecSchema.parse({
       documentType: 'vendor_bill',
       steps: [{ id: 'finance', kind: 'role', role: 'finance', reason: 'Finance' }],
       rules: [
         {
           id: 'founder',
-          when: { field: 'amountNpr', op: 'gt', value: '1000000' },
+          when: { field: 'amountNpr', op: 'gt', value: threshold },
           add: { id: 'founder', kind: 'role', role: 'founder', reason: 'Founder' },
           position: 'end',
           reason,
@@ -1143,7 +1184,7 @@ describe('route: an amount after a currency code in a reason reads as money (U15
       ],
     });
   const reasonOf = (reason: string, facts: Record<string, unknown>) =>
-    route(amountSpec(reason), facts, dir, []).steps[1]?.reason;
+    route(amountSpec(reason), facts, dir, [], [], INTERNATIONAL).steps[1]?.reason;
   const billReason = 'Non-PO bill of NPR {amountNpr} is above NPR 1,000,000.00';
 
   it('groups the digits and keeps two decimals, as the limit beside it is written', () => {
@@ -1176,6 +1217,68 @@ describe('route: an amount after a currency code in a reason reads as money (U15
     expect(reasonOf('Bill of NPR {note}', { amountNpr: '1500000.00', note: 'n/a' })).toBe(
       'Bill of NPR n/a',
     );
+  });
+
+  describe("route: amounts in a reason follow the company's number system (X-C02)", () => {
+    it.each([
+      [
+        'default number system',
+        billReason,
+        { amountNpr: '139506172.14' },
+        undefined,
+        'Non-PO bill of NPR 13,95,06,172.14 is above NPR 10,00,000.00',
+        undefined,
+      ],
+      [
+        'international number system',
+        billReason,
+        { amountNpr: '139506172.14' },
+        INTERNATIONAL,
+        'Non-PO bill of NPR 139,506,172.14 is above NPR 1,000,000.00',
+        undefined,
+      ],
+      [
+        'USD default remains international',
+        'Paid USD {amount} today',
+        { amountNpr: '2000000', amount: 1500000.5 },
+        undefined,
+        'Paid USD 1,500,000.50 today',
+        undefined,
+      ],
+      [
+        'regroups a literal and keeps its missing fraction',
+        'Commitment of NPR {amountNpr} is above NPR 100000',
+        { amountNpr: '120000.00' },
+        undefined,
+        'Commitment of NPR 1,20,000.00 is above NPR 1,00,000',
+        '100000',
+      ],
+      [
+        'does not regroup a fact value that looks like an amount',
+        'See {note} above NPR 1,000,000.00',
+        { amountNpr: '2000000', note: 'NPR 1,000,000' },
+        undefined,
+        'See NPR 1,000,000 above NPR 10,00,000.00',
+        undefined,
+      ],
+      [
+        'keeps punctuation after a literal amount',
+        'Amount over NPR 1,00,000, discount above 12%',
+        { amountNpr: '2000000' },
+        undefined,
+        'Amount over NPR 1,00,000, discount above 12%',
+        undefined,
+      ],
+    ])('%s', (_name, reason, facts, systems, expected, threshold) => {
+      const plan = route(amountSpec(reason, threshold), facts, dir, [], [], systems);
+      expect(plan.steps[1]?.reason).toBe(expected);
+    });
+
+    it('placeSteps uses the default number system', () => {
+      expect(placeSteps(amountSpec(billReason), { amountNpr: '139506172.14' })[1]?.reason).toBe(
+        'Non-PO bill of NPR 13,95,06,172.14 is above NPR 10,00,000.00',
+      );
+    });
   });
 });
 

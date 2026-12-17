@@ -58,6 +58,7 @@ export default async function DetailPage({ params }: { params: Promise<{ id: str
       handover={handover}
       isProposedPm={me?.id !== null && me?.id === handover.proposedProjectManagerUserId}
       orderReference={order?.order.number ?? handover.salesOrderId}
+      contract={order?.contract ?? null}
       people={people}
       files={files}
       availableEvidence={order?.evidence.map((item) => item.documentId) ?? []}

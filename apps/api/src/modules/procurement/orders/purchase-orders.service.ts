@@ -16,6 +16,7 @@
 import {
   WorkflowSpecSchema,
   canTransitionPo,
+  type RecordActivityRow,
   type PoRemainingValue,
   type PoStatus,
   type VendorEmailNotice,
@@ -47,6 +48,8 @@ import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { BILLABLE_PO_STATUSES } from '../../payables/bills/vendor-bill.rules';
+import { recordActivity } from '../../vendors/history/record-activity';
+import { itemCodesOf, resolveLineItems } from '../line-items';
 import { emergencyReviewDue, requestEmergencyReview } from '../receipts/emergency-review';
 import { purchaseRequestRef } from '../requests/purchase-requests.service';
 import { VendorNoticesService } from '../vendor-notices.service';
@@ -134,6 +137,10 @@ export interface PurchaseOrderLineDto {
   taxAmount: string;
   lineTotal: string;
   requiresSerials: boolean;
+  /** S25: the catalogue item, or null for a free-text line. */
+  itemId: string | null;
+  /** The item's code. Set by the detail read on a linked line only; absent otherwise. */
+  itemCode?: string;
 }
 
 export interface PurchaseOrderDto {
@@ -231,6 +238,7 @@ const toLineDto = (l: PoLineRow): PurchaseOrderLineDto => ({
   taxAmount: l.taxAmount,
   lineTotal: l.lineTotal,
   requiresSerials: l.requiresSerials,
+  itemId: l.itemId,
 });
 
 const toDto = (po: PoRow, lines: readonly PoLineRow[]): PurchaseOrderDto => ({
@@ -423,6 +431,12 @@ export class PurchaseOrdersService {
     throw notFound();
   }
 
+  async activity(id: string): Promise<RecordActivityRow[]> {
+    await this.get(id);
+    const { scope } = this.caller.current();
+    return recordActivity(this.audit, scope, PO_AUDIT_ENTITY, id);
+  }
+
   /** The detail of order `id` in the acting entity, or undefined when it is not there or `reads` refuses its request. */
   private async detail(
     id: string,
@@ -459,6 +473,16 @@ export class PurchaseOrdersService {
                 }),
               )
             : undefined;
+        // Item codes are read here, in the same transaction: catalog_items has the tenant row rule.
+        const codes = await itemCodesOf(
+          tx,
+          scope.tenantId,
+          [...lines, ...(proposed ?? [])].flatMap((l) => (l.itemId ? [l.itemId] : [])),
+        );
+        const withCode = (l: PurchaseOrderLineDto): PurchaseOrderLineDto => {
+          const code = l.itemId === null ? undefined : codes.get(l.itemId);
+          return code === undefined ? l : { ...l, itemCode: code };
+        };
         const received = await receivedOf(tx, scope, id);
         const source = proposed !== undefined ? proposed : lines;
         const remaining = remainingValue(
@@ -490,15 +514,17 @@ export class PurchaseOrdersService {
           row.po.status === 'draft' && row.po.termsText === null
             ? await this.defaultTerms(scope)
             : row.po.termsText;
+        const base = toDto(row.po, lines);
         return {
-          ...toDto(row.po, lines),
+          ...base,
+          lines: base.lines.map(withCode),
           termsText,
           replacesPoNumber: replaces?.number ?? null,
           replacedByPoId: replacedBy?.id ?? null,
           replacedByPoNumber: replacedBy?.number ?? null,
           remaining,
           vendorName: row.vendorName,
-          ...(proposed !== undefined ? { proposedLines: proposed } : {}),
+          ...(proposed !== undefined ? { proposedLines: proposed.map(withCode) } : {}),
           ...(row.po.status === 'draft'
             ? { pendingVendorChange: await pendingVendorChangeOf(tx, scope, id) }
             : {}),
@@ -878,17 +904,32 @@ export class PurchaseOrdersService {
               scope,
               lines.map((l) => l.taxCodeId),
             );
+            // The new items an amendment names have to exist, be bought and fit the line's kind before any write.
+            const byLine = new Map(lines.map((l) => [l.id, l]));
+            const wanted = body.lines.flatMap((c) => {
+              const l = byLine.get(c.poLineId);
+              return c.itemId && l && c.itemId !== l.itemId
+                ? [{ itemId: c.itemId, kind: l.kind }]
+                : [];
+            });
+            // `wanted` holds only an item its own line does not already name, so each is a new choice on that line:
+            // an id a sibling line holds never makes it the line's old item (S25 ruling).
+            const items = await resolveLineItems(tx, scope.tenantId, wanted, new Set<string>());
             const verdict = amendLines(
               lines.map((l) => ({
                 id: l.id,
+                kind: l.kind,
                 orderedQuantity: l.orderedQuantity,
                 cancelledQuantity: l.cancelledQuantity,
                 unitPrice: l.unitPrice,
                 taxCodeId: l.taxCodeId,
                 receivedQuantity: received.all.get(l.id) ?? '0',
+                itemId: l.itemId,
+                requiresSerials: l.requiresSerials,
               })),
               body.lines,
               (taxCodeId) => rates.get(taxCodeId) ?? 0,
+              (itemId) => items.get(itemId)?.tracking === 'serial',
             );
             if (!verdict.ok) {
               throw new UnprocessableEntityException({
@@ -907,7 +948,7 @@ export class PurchaseOrdersService {
               throw new UnprocessableEntityException({
                 code: 'PO_AMENDMENT_INVALID',
                 message:
-                  'The amendment changes no quantity, price, payment terms or terms and conditions',
+                  'The amendment changes no quantity, price, item, the payment terms or the terms and conditions',
               });
             }
             const totals = versionTotals(

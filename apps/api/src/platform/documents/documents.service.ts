@@ -76,7 +76,7 @@ import { SYSTEM_DB, type SystemDb } from '../db/system-db';
 import { runUnscoped, runWithTenantScope } from '../db/tenant-scope';
 import { readDefaultEntityProfile } from '../settings/company-branding';
 import { readSettingAt } from '../settings/tenant-wide-settings';
-import { READ_ONLY, withTx, requestTx, type Actor, type TxScope } from '../db/tx';
+import { READ_ONLY, withTx, requestTx, systemActor, type Actor, type TxScope } from '../db/tx';
 import type { Principal, ResourceRef } from '../authz/can';
 import {
   queueCallWithin,
@@ -97,6 +97,7 @@ import {
   type CounterpartyKind,
   type CounterpartyPrincipal,
   type DocumentOwnerPolicy,
+  REAUTHORIZED_OWNER_TYPES,
   type ScanJobData,
 } from './documents.ports';
 import { finishUnscanned, UNSCANNED_ENGINE } from './finish-unscanned';
@@ -104,7 +105,7 @@ import { isTenantWideImageOwner, TENANT_WIDE_IMAGE_OWNERS } from './image-scope'
 import { GENERATED_ENGINE, markVersionClean, stillQuarantined } from './mark-version-clean';
 import { ScanQueueDeferredError } from './scan-queue-deferred.error';
 import { SCAN_JOB_OPTIONS } from './scan.processor';
-import { LinkError, SignedLinks } from './signed-link';
+import { LinkError, SignedLinks, type RedeemedLink, type SignedReader } from './signed-link';
 import {
   PayloadTooLargeError,
   STORAGE_ADAPTER,
@@ -1407,16 +1408,24 @@ export class DocumentsService {
 
   // ---------------------------------------------------------------------------------------- links
 
-  /** A 60 s single-use link for a clean version. 409 for any other status. */
+  /**
+   * A 60 s single-use link for a clean version. 409 for any other status. For an owner whose policy reauthorizes
+   * a redeemed link, the request's staff principal is signed into the token as the reader (no principal means no
+   * link: a download nobody could reauthorize would be a permanent grant).
+   */
   async issueLink(scope: TxScope, versionId: string, documentId?: string): Promise<SignedLinkDto> {
     const row = await this.loadVersion(this.db, scope, versionId, documentId);
-    await this.assertOwner(scope, row.ownerType, row.ownerId, 'documents.read');
+    const policy = await this.assertOwner(scope, row.ownerType, row.ownerId, 'documents.read');
     if (row.version.status !== 'clean') {
       throw new ConflictException(
         `This file cannot be downloaded: its status is ${row.version.status}, not clean`,
       );
     }
-    return this.signLink(versionId);
+    const reader = policy.reauthorizeDownload === undefined ? undefined : this.staffReader(scope);
+    if (policy.reauthorizeDownload !== undefined && reader === undefined) {
+      throw new ForbiddenException({ code: 'forbidden', reason: 'no_permission' });
+    }
+    return this.signLink(versionId, reader);
   }
 
   /**
@@ -1444,6 +1453,7 @@ export class DocumentsService {
     ) {
       throw new NotFoundException(OWNER_LINK_NOT_FOUND);
     }
+    const policy = this.owners.get(owner.ownerType);
     const s = scoped(scope);
     const [row] = await this.db
       .select({ version: documentVersions })
@@ -1468,22 +1478,31 @@ export class DocumentsService {
     if (row === undefined || row.version.status !== 'clean') {
       throw new NotFoundException(OWNER_LINK_NOT_FOUND);
     }
-    return this.signLink(row.version.id);
+    // Like `issueLink`, an owner that reauthorizes a redeemed link gets the request's staff reader signed in;
+    // without one the link could never be redeemed, so it is refused here, with the same 404 as every refusal.
+    const reader = policy?.reauthorizeDownload === undefined ? undefined : this.staffReader(scope);
+    if (policy?.reauthorizeDownload !== undefined && reader === undefined) {
+      throw new NotFoundException(OWNER_LINK_NOT_FOUND);
+    }
+    return this.signLink(row.version.id, reader);
   }
 
   /**
-   * Redeems a link and opens the file. This is the one read without a scope: the signed token IS the
-   * credential (it was issued to someone who passed the read check), and the public route has no identity.
+   * Redeems a link and opens the file. This is the one read without a request principal: the signed token is the
+   * credential, and the public route has no identity. For an owner that reauthorizes its readers (P7 H07), the
+   * token's signed reader is checked against the live rows again here, before the storage is opened: issuing a
+   * link never grants a permanent read.
    */
   async openDownload(token: string): Promise<DownloadHandle> {
-    let versionId: string;
+    let redeemed: RedeemedLink;
     try {
-      versionId = await this.links.redeem(token);
+      redeemed = await this.links.redeem(token);
     } catch (error) {
       if (error instanceof LinkError)
         throw new UnauthorizedException('Invalid or expired download link');
       throw error;
     }
+    const { versionId, reader } = redeemed;
     // The link names only the version: its tenant comes from SYSTEM_DB, then the file is read in that tenant.
     const [owner] = await runUnscoped(
       'signed link: tenant of a version',
@@ -1499,21 +1518,41 @@ export class DocumentsService {
       owner.tenantId,
       async () =>
         await this.db
-          .select({ v: documentVersions })
+          .select({
+            v: documentVersions,
+            documentId: documents.id,
+            documentTenantId: documents.tenantId,
+            documentOrganizationId: documents.organizationId,
+            ownerType: documents.ownerType,
+            ownerId: documents.ownerId,
+            removedAt: documents.removedAt,
+          })
           .from(documentVersions)
           .innerJoin(documents, eq(documents.id, documentVersions.documentId))
           .where(
             and(
               eq(documentVersions.id, versionId),
               eq(documentVersions.tenantId, owner.tenantId),
+              eq(documents.tenantId, owner.tenantId),
               isNull(documents.removedAt),
             ),
           )
           .limit(1),
     );
-    const v = found?.v;
-    // The status and the removal are checked again here, not only when the link was issued.
-    if (v === undefined || v.status !== 'clean') throw new NotFoundException('File not found');
+    // The status, the removal and the document/version/tenant identities are checked again here, not only when
+    // the link was issued, so a row that changed since cannot be served as another one.
+    if (
+      found === undefined ||
+      found.v.status !== 'clean' ||
+      found.removedAt !== null ||
+      found.v.tenantId !== owner.tenantId ||
+      found.documentTenantId !== owner.tenantId ||
+      found.v.documentId !== found.documentId
+    ) {
+      throw new NotFoundException('File not found');
+    }
+    const v = found.v;
+    await this.reauthorizeDownload(found, versionId, reader);
     try {
       const stream = await this.storage.openClean(v.storageKey);
       return {
@@ -1526,6 +1565,58 @@ export class DocumentsService {
       if (error instanceof StoredFileNotFoundError) throw new NotFoundException('File not found');
       throw error;
     }
+  }
+
+  /**
+   * The second half of a protected owner's download (P7 H07 security correction): the link was issued while the
+   * reader could read the file, and the reader may have lost that since — a revoked grant, an inactive user, a
+   * changed owner. The token carries the reader's identifiers, signed; the owner policy decides again against
+   * the live rows, in a READ_ONLY transaction of the document's own tenant and entity, before any bytes are read.
+   *
+   * Classification is the stored owner type of the row, never the shape of the token: `REAUTHORIZED_OWNER_TYPES`
+   * names the owners that must reauthorize, so one whose policy is not registered (or has no hook) refuses
+   * instead of falling back to "the link is the credential". An owner outside that list that declares the hook
+   * is held to it too; every other registered owner keeps the old rule. Every refusal is the same 404.
+   */
+  private async reauthorizeDownload(
+    found: {
+      documentId: string;
+      documentTenantId: string;
+      documentOrganizationId: string;
+      ownerType: string;
+      ownerId: string;
+    },
+    versionId: string,
+    reader: SignedReader | undefined,
+  ): Promise<void> {
+    const policy = this.owners.get(found.ownerType);
+    if (policy === undefined || policy.reauthorizeDownload === undefined) {
+      if (REAUTHORIZED_OWNER_TYPES.includes(found.ownerType)) {
+        throw new NotFoundException('File not found');
+      }
+      return;
+    }
+    const reauthorize = policy.reauthorizeDownload.bind(policy);
+    if (
+      reader === undefined ||
+      reader.tenantId.toLowerCase() !== found.documentTenantId.toLowerCase() ||
+      reader.organizationId.toLowerCase() !== found.documentOrganizationId.toLowerCase()
+    ) {
+      throw new NotFoundException('File not found');
+    }
+    const scope: TxScope = {
+      tenantId: found.documentTenantId,
+      organizationId: found.documentOrganizationId,
+    };
+    const allowed = await withTx(
+      this.db,
+      scope,
+      // The token holder is not a request principal here: the transaction names the download as what it is.
+      systemActor('documents.download-link'),
+      (tx) => reauthorize(tx, scope, found.ownerId, found.documentId, versionId, reader.userId),
+      READ_ONLY,
+    );
+    if (!allowed) throw new NotFoundException('File not found');
   }
 
   /**
@@ -1673,10 +1764,12 @@ export class DocumentsService {
     });
   }
 
-  /** Signs a link to one version. Fails closed: no secret means no links, never an unsigned one. */
-  private signLink(versionId: string): SignedLinkDto {
+  /** Signs a link to one version, naming the reader when the owner reauthorizes one. Fails closed: no secret means no links, never an unsigned one. */
+  private signLink(versionId: string, reader?: SignedReader): SignedLinkDto {
     try {
-      const { token, expiresAt } = this.links.issue(versionId);
+      // With no reader this is the one-argument call it always was, and the token carries no pointer.
+      const { token, expiresAt } =
+        reader === undefined ? this.links.issue(versionId) : this.links.issue(versionId, reader);
       return { url: `/v1/files/${token}`, expiresAt: expiresAt.toISOString() };
     } catch (error) {
       if (error instanceof LinkError && error.kind === 'secret_missing') {
@@ -1686,12 +1779,25 @@ export class DocumentsService {
     }
   }
 
+  /**
+   * The request's staff principal as the reader a signed link names, when it belongs to the scope being signed.
+   * A link is issued from inside the request that read the file, so anything else (a worker, a portal caller, a
+   * principal of another tenant or entity) is no reader at all.
+   */
+  private staffReader(scope: TxScope): SignedReader | undefined {
+    const p = currentPrincipal();
+    if (p === undefined || p.orgKind !== 'staff' || p.status !== 'active') return undefined;
+    if (p.tenantId.toLowerCase() !== scope.tenantId.toLowerCase()) return undefined;
+    if (p.organizationId.toLowerCase() !== scope.organizationId.toLowerCase()) return undefined;
+    return { userId: p.userId, tenantId: p.tenantId, organizationId: p.organizationId };
+  }
+
   private async assertOwner(
     scope: TxScope,
     ownerType: string,
     ownerId: string,
     action: 'documents.upload' | 'documents.read',
-  ): Promise<void> {
+  ): Promise<DocumentOwnerPolicy> {
     const policy = this.owners.get(ownerType);
     if (policy === undefined) {
       // A row whose owner module is not loaded: refuse rather than guess.
@@ -1701,6 +1807,7 @@ export class DocumentsService {
     if (ref === null) throw new NotFoundException('Owner record not found');
     if (action === 'documents.upload') await this.assertUploadGrant(policy, scope, ownerId, ref);
     else await this.assertReader(policy, scope, ownerId, ref);
+    return policy;
   }
 
   /**

@@ -96,6 +96,7 @@ const FINANCE_NAMES = [
   'finance.opening_item.recorded',
   'finance.year.closed',
   'finance.year.reopened',
+  'finance.receipt.deposit_reversed',
 ];
 
 const AS_BUILT = [
@@ -122,7 +123,7 @@ describe('registry', () => {
     }
   });
 
-  it('declares the 34 Finance event types in order', () => {
+  it('declares the 35 Finance event types in order', () => {
     expect(FINANCE_POSTING_EVENTS.map((e) => e.eventType)).toEqual(FINANCE_NAMES);
     for (const entry of FINANCE_POSTING_EVENTS) {
       expect(entry.owner).toBe('finance');
@@ -185,7 +186,7 @@ describe('account roles and link owners', () => {
     ]);
   });
 
-  it('lists the eight link owner types once each', () => {
+  it('K9 lists the nine link owner types once each', () => {
     expect(GL_LINK_OWNERS.map((o) => o.ownerType)).toEqual([
       'expense_account',
       'company_bank_account',
@@ -195,7 +196,14 @@ describe('account roles and link owners', () => {
       'payroll_component',
       'catalog_category',
       'gl_account',
+      'travel_advance',
     ]);
+    expect(GL_LINK_OWNERS.find((o) => o.ownerType === 'travel_advance')).toEqual({
+      ownerType: 'travel_advance',
+      label: 'Travel advance',
+      purposes: [],
+      lane: 'people',
+    });
     expect(GL_LINK_OWNERS.find((o) => o.ownerType === 'catalog_category')?.lane).toBe('supply');
   });
 });

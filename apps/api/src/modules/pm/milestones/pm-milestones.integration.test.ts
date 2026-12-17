@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { MarkBillableFromDelivery, Permission } from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { type SQL, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -449,7 +449,12 @@ describe('recordMilestoneCustomerSignoff', () => {
       ...(lineSeq === null ? {} : { salesOrderScheduleLineSeq: lineSeq }),
     });
     expect(res.status, res.text).toBe(201);
-    return (res.body as { id: string }).id;
+    const id = (res.body as { id: string }).id;
+    await exec(
+      a.scope,
+      sql`UPDATE app.project_milestones SET status = 'delivered' WHERE id = ${id}::uuid`,
+    );
+    return id;
   }
 
   async function doc(status: SeedScanStatus = 'clean'): Promise<string> {
@@ -481,6 +486,36 @@ describe('recordMilestoneCustomerSignoff', () => {
 
   beforeEach(() => {
     port.markBillableFromDelivery.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('refuses a sign-off before the milestone is delivered (409 milestone_not_delivered) and changes nothing', async () => {
+    const created = await createMilestone({ customerVisible: true });
+    expect(created.status, created.text).toBe(201);
+    const milestoneId = (created.body as { id: string }).id;
+    for (const status of ['planned', 'in_progress'] as const) {
+      if (status === 'in_progress') {
+        await exec(
+          a.scope,
+          sql`UPDATE app.project_milestones SET status = 'in_progress' WHERE id = ${milestoneId}::uuid`,
+        );
+      }
+      const before = await milestoneRow(milestoneId);
+      const refused = await refusal(
+        signOff(service(port), {
+          milestoneId,
+          signoffDocumentId: await doc(),
+          actorUserId: a.memberUserIds[0],
+        }),
+      );
+      expect(refused).toBeInstanceOf(ConflictException);
+      expect((refused as ConflictException).getStatus()).toBe(409);
+      expect((refused as ConflictException).getResponse()).toMatchObject({
+        code: 'milestone_not_delivered',
+      });
+      expect(await milestoneRow(milestoneId)).toEqual(before);
+      expect(before).toMatchObject({ status, signed_off_at: null });
+      expect(port.markBillableFromDelivery).not.toHaveBeenCalled();
+    }
   });
 
   it('marks the line billable once through the port with the contract payload, and is idempotent', async () => {
@@ -559,6 +594,10 @@ describe('recordMilestoneCustomerSignoff', () => {
     );
     expect(res.status, res.text).toBe(201);
     const milestoneId = (res.body as { id: string }).id;
+    await exec(
+      a.scope,
+      sql`UPDATE app.project_milestones SET status = 'delivered' WHERE id = ${milestoneId}::uuid`,
+    );
     const before = await milestoneRow(milestoneId);
     const documentId = (
       await seedPmDocument(db, a.scope, {
@@ -636,7 +675,7 @@ describe('recordMilestoneCustomerSignoff', () => {
         ),
       ),
     ).toBe('sign_off_document_not_in_project');
-    expect((await milestoneRow(visible)).status).toBe('planned');
+    expect((await milestoneRow(visible)).status).toBe('delivered');
     expect(port.markBillableFromDelivery).not.toHaveBeenCalled();
   });
 
@@ -654,7 +693,12 @@ describe('recordMilestoneCustomerSignoff', () => {
         d.projectId,
       );
       expect(res.status, res.text).toBe(201);
-      return (res.body as { id: string }).id;
+      const id = (res.body as { id: string }).id;
+      await exec(
+        a.scope,
+        sql`UPDATE app.project_milestones SET status = 'delivered' WHERE id = ${id}::uuid`,
+      );
+      return id;
     }
 
     async function workItemOf(p: PmSeededProject): Promise<string> {
@@ -742,7 +786,7 @@ describe('recordMilestoneCustomerSignoff', () => {
       expect(port.markBillableFromDelivery.mock.calls[0]![0]).toBe(callerTx);
       // Read in a fresh transaction: nothing of the sign-off survived the caller's rollback.
       expect(await milestoneRow(milestoneId)).toEqual(before);
-      expect(before.status).toBe('planned');
+      expect(before.status).toBe('delivered');
     });
   });
 });

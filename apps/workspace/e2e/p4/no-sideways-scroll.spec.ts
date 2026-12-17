@@ -33,7 +33,9 @@ const STAFF_PAGES = [
   '/procurement/rfqs',
   '/procurement/orders',
   '/procurement/receipts',
+  '/inventory/returns',
   '/activities',
+  '/inventory/returns/new-vendor',
   '/verification',
   '/customers/verification',
   '/vendors/verification',
@@ -44,6 +46,9 @@ const STAFF_PAGES = [
   '/payables/vat-register',
   '/receivables/aging',
   '/settings/integrations/api-clients',
+  '/settings/integrations/webhooks',
+  '/settings/integrations/connections',
+  '/inventory/items/import',
 ] as const;
 
 const VENDOR_PORTAL_PAGES = ['/vendor', '/vendor/account'] as const;

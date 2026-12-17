@@ -1,7 +1,7 @@
 // Renders a `CustomerQuotationView` as one self-contained HTML page for Gotenberg (Chromium) to print as an
 // A4 PDF. Self-contained on purpose: inline CSS only, no external URL, script or font file, and a CSP that
-// forbids anything else, so a render never reaches the network. The one image allowed is the tenant's logo, and
-// only as a data URL that passed the logo schema. Gotenberg's container supplies the Noto fonts. The function
+// forbids anything else, so a render never reaches the network. The logo and company signature are allowed only as
+// data URLs that passed the logo schema. Gotenberg's container supplies the Noto fonts. The function
 // takes the whitelist view and the frozen style snapshot and nothing else, so it cannot print a cost or a rate.
 import {
   DEFAULT_DOCUMENT_STYLE,
@@ -53,6 +53,9 @@ export function renderQuotationHtml(
   const style = opts.snapshot?.style ?? DEFAULT_DOCUMENT_STYLE;
   const profile = opts.snapshot?.profile ?? EMPTY_SNAPSHOT_COMPANY_PROFILE;
   const logo = profile.logoDataUrl ? LogoDataUrlSchema.safeParse(profile.logoDataUrl) : null;
+  const signature = profile.signatureDataUrl
+    ? LogoDataUrlSchema.safeParse(profile.signatureDataUrl)
+    : null;
   // An unknown layout in an old snapshot falls back to the default rather than failing the render.
   // The settings layout prints, not the template's, until C12 offers the layout in the editor (R-84).
   const chosen = style.layout;
@@ -67,6 +70,7 @@ export function renderQuotationHtml(
     showBs: opts.showBsDate !== false,
     logo: logo?.success ? logo.data : null,
     logoChosen: opts.snapshot?.logoForBackground !== undefined,
+    signature: signature?.success ? signature.data : null,
   };
   if (opts.template !== undefined) {
     const blocks = renderTemplateBlocks(opts.template, quotationMergeValues(ctx));

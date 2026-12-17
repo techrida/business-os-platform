@@ -6,7 +6,9 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import type { RoleKey } from '@bos/contracts';
+import { bsPeriodsOf } from '@bos/locale';
 import {
+  createCompanyBankAccount,
   createExpenseAccount,
   createParty,
   createStaffUser,
@@ -105,6 +107,7 @@ async function bill(input: {
   invoiceDate: string;
   kind?: 'bill' | 'vendor_credit_note';
   scope?: TxScope;
+  creditsBillId?: string;
   lines: BillLine[];
 }): Promise<string> {
   const scope = input.scope ?? scopeA;
@@ -122,12 +125,12 @@ async function bill(input: {
       sql`INSERT INTO app.vendor_bills (tenant_id, organization_id, kind, number, vendor_id, vendor_invoice_no,
             invoice_date, fiscal_year, currency, document_id, status, match_status, net_total, vat_total, tds_total,
             payable_total, withholding_code_id, fx_rate, payable_total_npr, entered_by, voided_by, voided_at,
-            void_reason)
+            void_reason, credits_bill_id)
           VALUES (${scope.tenantId}, ${scope.organizationId}, ${kind}, ${`BILL-T-${(billSeq += 1)}`},
             ${input.vendorId}, ${`INV-${randomUUID().slice(0, 8)}`}, ${input.invoiceDate}, '2083/84', 'NPR',
             ${documentId}, ${input.status}, 'not_required', ${money(net)}, ${money(vat)}, ${money(tds)},
             ${payable}, ${firstCode}, '1', ${payable}, ${U.finance}, ${voided ? U.mgmt : null},
-            ${voided ? sql`now()` : null}, ${voided ? 'Entered twice' : null})
+            ${voided ? sql`now()` : null}, ${voided ? 'Entered twice' : null}, ${input.creditsBillId ?? null})
           RETURNING id`,
     ),
   );
@@ -317,7 +320,7 @@ describe('the deducted register', () => {
 
   it('counts a vendor credit note negative', async () => {
     const vendorD = await vendor();
-    await bill({
+    const originalBillId = await bill({
       vendorId: vendorD,
       status: 'approved',
       invoiceDate: '2026-11-20',
@@ -328,6 +331,7 @@ describe('the deducted register', () => {
       status: 'approved',
       invoiceDate: '2026-11-21',
       kind: 'vendor_credit_note',
+      creditsBillId: originalBillId,
       lines: [{ net: '1000.00', tds: '15.00', codeId: TDS_SERVICE }],
     });
     const dto = await service.register('deducted', { from: '2026-11-20', to: '2026-11-21' });
@@ -405,5 +409,159 @@ describe('export and review', () => {
       sql`UPDATE app.withholding_codes SET is_example = false WHERE tenant_id = ${scopeA.tenantId}`,
     );
     expect((await service.register('deducted', NOVEMBER)).reviewed).toBe(true);
+  });
+});
+
+function addDays(day: string, n: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const dt = new Date(Date.UTC(y!, m! - 1, d! + n));
+  return dt.toISOString().slice(0, 10);
+}
+
+describe('deposited', () => {
+  const BS = bsPeriodsOf('2083/84');
+  let periods: { id: string; name: string; startDate: string; endDate: string }[] = [];
+  let bankAccountId = '';
+
+  async function seedPeriods() {
+    if (periods.length > 0) return;
+    const yearId = idOf(
+      await exec(
+        scopeA,
+        sql`INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
+            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, '2083/84', ${BS[0]!.start}, ${BS[11]!.end})
+            RETURNING id`,
+      ),
+    );
+    periods = [];
+    for (const p of BS) {
+      const id = idOf(
+        await exec(
+          scopeA,
+          sql`INSERT INTO app.fiscal_periods (tenant_id, organization_id, fiscal_year_id, period_no, bs_year,
+                bs_month, name, start_date, end_date)
+              VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${yearId}, ${p.periodNo}, ${p.bsYear},
+                ${p.bsMonth}, ${p.name}, ${p.start}, ${p.end}) RETURNING id`,
+        ),
+      );
+      periods.push({ id, name: p.name, startDate: p.start, endDate: p.end });
+    }
+    bankAccountId = (
+      await createCompanyBankAccount(appPool, {
+        ...scopeA,
+        name: 'Operating',
+      })
+    ).id;
+  }
+
+  function periodByName(name: string) {
+    const hit = periods.find((p) => p.name === name);
+    if (hit === undefined) throw new Error(`no period ${name}`);
+    return hit;
+  }
+
+  async function tdsPayment(
+    period: { id: string; startDate: string },
+    amount: string,
+    status: 'recorded' | 'confirmed',
+    number: string,
+  ) {
+    await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      const payout = await tx.execute<{ id: string }>(
+        sql`INSERT INTO app.payouts (tenant_id, organization_id, number, seq, fiscal_year, payee_kind,
+              direction, method, from_bank_account_id, currency, amount, paid_on, status, recorded_by,
+              fx_rate, amount_npr)
+            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, null, null, null, 'tax_authority',
+              'pay', 'bank_transfer', ${bankAccountId}, 'NPR', ${amount}, ${addDays(period.startDate, 8)},
+              'recorded', ${U.finance}, null, null) RETURNING id`,
+      );
+      const payoutId = payout.rows[0]!.id;
+      const tp = await tx.execute<{ id: string }>(
+        sql`INSERT INTO app.tax_payments (tenant_id, organization_id, kind, fiscal_period_id, amount, payout_id,
+              created_by)
+            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'tds', ${period.id}, ${amount}, ${payoutId},
+              ${U.finance}) RETURNING id`,
+      );
+      const tpId = tp.rows[0]!.id;
+      await tx.execute(
+        sql`INSERT INTO app.payout_lines (tenant_id, organization_id, payout_id, line_no, source_kind,
+              tax_payment_id, amount)
+            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${payoutId}, 1, 'tax_liability', ${tpId},
+              ${amount})`,
+      );
+      if (status === 'confirmed') {
+        await tx.execute(
+          sql`UPDATE app.payouts SET status = 'confirmed', number = ${number},
+                seq = ${Number(number.split('-')[2])}, fiscal_year = '2083/84',
+                confirmed_by = ${U.mgmt}, confirmed_at = now(), fx_rate = 1, amount_npr = ${amount}
+              WHERE id = ${payoutId}::uuid`,
+        );
+      }
+    });
+  }
+
+  it('T1 confirmed TDS payments fill Deposited first in, first out', async () => {
+    await seedPeriods();
+    const period = periodByName('Magh 2083');
+    const vendorA = await vendor();
+    const vendorB = await vendor();
+    const billA = await bill({
+      vendorId: vendorA,
+      status: 'approved',
+      invoiceDate: addDays(period.startDate, 2),
+      lines: [{ net: '10000.00', tds: '150.00', codeId: TDS_SERVICE }],
+    });
+    const billB = await bill({
+      vendorId: vendorB,
+      status: 'approved',
+      invoiceDate: addDays(period.startDate, 4),
+      lines: [{ net: '10000.00', tds: '100.00', codeId: TDS_SERVICE }],
+    });
+    await tdsPayment(period, '200.00', 'confirmed', 'PV-2083-00001');
+    await tdsPayment(period, '50.00', 'recorded', 'PV-2083-00002');
+    current = scopeA;
+    const dto = await service.register('deducted', {
+      from: period.startDate,
+      to: period.endDate,
+    });
+    expect(dto.rows.find((r) => r.sourceId === billA)?.paidNpr).toBe('150.00');
+    expect(dto.rows.find((r) => r.sourceId === billB)?.paidNpr).toBe('50.00');
+    const filtered = await service.register('deducted', {
+      from: period.startDate,
+      to: period.endDate,
+      partyId: vendorB,
+    });
+    expect(filtered.rows).toHaveLength(1);
+    expect(filtered.rows[0]?.paidNpr).toBe('50.00');
+  });
+
+  it('T2 the deducted register selects by tax period', async () => {
+    await seedPeriods();
+    const period = periodByName('Falgun 2083');
+    const prev = periodByName('Magh 2083');
+    const vendorC = await vendor();
+    const billId = await bill({
+      vendorId: vendorC,
+      status: 'approved',
+      invoiceDate: addDays(prev.startDate, 10),
+      lines: [{ net: '2000.00', tds: '30.00', codeId: TDS_SERVICE }],
+    });
+    await exec(
+      scopeA,
+      sql`UPDATE app.vendor_bills SET tax_period_date = ${period.startDate}::date WHERE id = ${billId}::uuid`,
+    );
+    current = scopeA;
+    const inM = await service.register('deducted', {
+      from: period.startDate,
+      to: period.endDate,
+    });
+    const row = inM.rows.find((r) => r.sourceId === billId);
+    expect(row).toBeDefined();
+    expect(row?.date).toBe(addDays(prev.startDate, 10));
+    const inPrev = await service.register('deducted', {
+      from: prev.startDate,
+      to: prev.endDate,
+    });
+    expect(inPrev.rows.find((r) => r.sourceId === billId)).toBeUndefined();
   });
 });

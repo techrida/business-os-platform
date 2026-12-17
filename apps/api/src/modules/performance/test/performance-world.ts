@@ -25,6 +25,7 @@ import {
 import { ReportingLineService } from '../../employees/structure/reporting-line.service';
 import { PerformanceCyclesService } from '../cycles.service';
 import { PerformanceTemplatesService } from '../templates.service';
+import { PerformanceReleaseService } from '../moderation/review-release.service';
 
 export const PERFORMANCE_GRANTS = new Map<string, Scope>([['performance.manage', 'all']]);
 
@@ -76,6 +77,7 @@ function servicesOf(w: StructureWorld, notify: NotifyStub) {
       new ReportingLineService(),
       notify as unknown as NotifyService,
       CLOCK,
+      new PerformanceReleaseService(notify as unknown as NotifyService, employees),
     ),
   };
 }

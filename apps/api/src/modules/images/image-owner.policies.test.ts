@@ -174,6 +174,27 @@ describe('entity_logo', () => {
   });
 });
 
+describe('entity_signature', () => {
+  it('needs admin.settings.write, belongs to the own entity only, and no job may add it', async () => {
+    const policy = all.find((p) => p.ownerType === 'entity_signature');
+    expect(policy).toBeDefined();
+    if (policy === undefined) return;
+
+    expect(policy.uploadPermission).toBe('admin.settings.write');
+    await expect(policy.resource(scope, scope.organizationId)).resolves.toEqual({
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+    });
+    await expect(policy.resource(scope, randomUUID())).resolves.toBeNull();
+    await expect(
+      policy.allowsSystemActor?.(scope, scope.organizationId, {
+        kind: 'system',
+        id: 'system:legacy-logo',
+      }),
+    ).resolves.toBe(false);
+  });
+});
+
 describe('user_avatar', () => {
   it('is uploaded with profile.avatar.write against a ref owned by the pictured user', async () => {
     expect(userAvatar.uploadPermission).toBe('profile.avatar.write');
