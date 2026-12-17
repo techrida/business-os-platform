@@ -25,9 +25,10 @@ export async function lockVersionedRow<TTable extends VersionedTable>(
     requiredStatus?: { status: string; message: string };
   },
 ): Promise<TTable['$inferSelect']> {
+  const pgTable: PgTable = table;
   const [row] = await tx
     .select()
-    .from(table as PgTable)
+    .from(pgTable)
     .where(scoped(scope).where(table, eq(table.id, id)))
     .for('update');
   if (!row) throw opts.notFoundError();
