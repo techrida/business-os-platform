@@ -183,7 +183,7 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
       .filter({ hasText: period.name })
       .first();
     await expect(requestRow).toBeVisible();
-    await requestRow.getByRole('link').click();
+    await requestRow.getByRole('link').first().click();
     await finance2.page.waitForURL(/\/inbox\/[0-9a-f-]{36}$/i);
     await finance2.page.getByRole('button', { name: 'Approve', exact: true }).click();
     const approval = finance2.page.getByRole('dialog', { name: 'Approve request' });
@@ -194,7 +194,7 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
     await finance2.page.waitForURL(/\/inbox\?decided=approve/);
 
     await page.goto(`/assets/depreciation/${runId}`);
-    await expect(page.getByText('Posted', { exact: true })).toBeVisible();
+    await expect(page.getByText('Posted', { exact: true }).first()).toBeVisible();
     await page.goto(`/assets/${assetId}`);
     const posted = page.getByRole('table', { name: 'Posted depreciation by period' });
     await expect(posted.getByRole('row').filter({ hasText: period.name })).toBeVisible();
