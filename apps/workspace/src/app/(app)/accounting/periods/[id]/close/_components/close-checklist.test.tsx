@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { CloseChecklistDto } from '@bos/contracts';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { click, fill, mountForm } from '@/test/form-interactions';
@@ -162,6 +163,50 @@ describe('CloseChecklist', () => {
       const submitted = actions.waiveCloseItemAction.mock.calls[0]?.[1] as FormData;
       expect(submitted.get('key')).toBe('bank_reconciliations');
       expect(submitted.get('note')).toBe('Checked and accepted for this month');
+    } finally {
+      await mounted.unmount();
+    }
+  });
+
+  it('closes the dialog when revalidation bumps the signed item version in the same transition', async () => {
+    let bumpVersion: (() => void) | undefined;
+    actions.signCloseItemAction.mockImplementation(async () => {
+      await act(() => {
+        bumpVersion?.();
+        return Promise.resolve();
+      });
+      return { key: 'next-key', done: true };
+    });
+
+    function RevalidatingHarness() {
+      const [checklist, setChecklist] = useState(CHECKLIST);
+      bumpVersion = () =>
+        setChecklist((prev) => ({
+          ...prev,
+          items: prev.items.map((item) =>
+            item.key === 'inventory'
+              ? { ...item, state: 'done' as const, version: item.version + 1 }
+              : item,
+          ),
+        }));
+      return <CloseChecklist checklist={checklist} canSign />;
+    }
+
+    const mounted = await mountForm(<RevalidatingHarness />);
+    try {
+      const signTrigger = [...mounted.container.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Sign' && !button.disabled,
+      );
+      await click(signTrigger ?? null);
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+      const submitButton = document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] button[type="submit"]',
+      );
+      await click(submitButton);
+
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(router.refresh).toHaveBeenCalledTimes(1);
     } finally {
       await mounted.unmount();
     }

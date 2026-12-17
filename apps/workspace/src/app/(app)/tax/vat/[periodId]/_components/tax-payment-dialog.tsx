@@ -205,6 +205,13 @@ export function TaxPaymentDialog(props: {
                 </div>
               )}
             </Field>
+            {proofs.length > 0 ? (
+              <ul aria-label="Uploaded proof">
+                {proofs.map((proof) => (
+                  <li key={proof.documentId}>{proof.filename}</li>
+                ))}
+              </ul>
+            ) : null}
             {uploading ? (
               <p className={formStyles.status} role="status">
                 Uploading the proof…

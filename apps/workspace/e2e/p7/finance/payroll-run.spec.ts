@@ -39,9 +39,10 @@ async function addStructure(page: Page, name: string, componentLabel: string): P
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Name', { exact: true }).fill(name);
-  await dialog.getByRole('checkbox', { name: componentLabel }).click();
-  const checkboxName = await dialog
-    .getByRole('checkbox', { name: componentLabel })
+  const checkbox = dialog.getByRole('checkbox', { name: componentLabel });
+  await checkbox.click();
+  const checkboxName = await checkbox
+    .locator('xpath=following-sibling::input[@name][1]')
     .getAttribute('name');
   const componentIndex = /component:(\d+):componentId/.exec(checkboxName ?? '')?.[1];
   expect(componentIndex, 'selected component has a matching amount field').toBeDefined();

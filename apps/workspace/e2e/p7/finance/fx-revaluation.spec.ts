@@ -40,7 +40,8 @@ test('finance corrects a rate and runs a revaluation', async ({ browser, baseURL
     await dialog.getByLabel('Correct rate (NPR)', { exact: true }).fill('135.5');
     await dialog.getByLabel('Reason', { exact: true }).fill('Typed the wrong rate');
     await dialog.getByRole('button', { name: 'Send for approval', exact: true }).click();
-    await expect(page.getByText('The correction was sent for approval.')).toBeVisible();
+    // CorrectRateDialog unmounts on revalidatePath when the row switches to pending approval.
+    await expect(dialog).toBeHidden();
     await expect(row.getByText('Correction waiting for approval')).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await fits(page);
@@ -72,12 +73,12 @@ test('finance corrects a rate and runs a revaluation', async ({ browser, baseURL
 
     await page.goto('/accounting/revaluation');
     await expect(page.getByRole('heading', { level: 1, name: 'Revaluation' })).toBeVisible();
-    const period = page.getByLabel('Period', { exact: true });
+    const period = selectByLabel(page, 'Period');
     if ((await period.count()) === 0) {
       await expect(page.getByText('No month has ended yet.')).toBeVisible();
       return;
     }
-    await period.selectOption({ index: 0 });
+    await chooseOption(period, { index: 0 });
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: /^Revaluation / })).toBeVisible();
     await expect(

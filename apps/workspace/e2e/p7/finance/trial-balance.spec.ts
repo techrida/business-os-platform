@@ -14,32 +14,6 @@ test('Finance opens the trial balance and its totals stay visible on a phone', a
   const finance = await signInAs(browser, baseURL ?? 'https://app.localhost', 'finance');
   try {
     const { page } = finance;
-    await page.goto('/accounting/accounts');
-    const emptyChart = page.getByRole('heading', {
-      name: 'No accounts yet. Load the default chart or add the first account.',
-    });
-    const chart = page.getByRole('table', { name: 'Chart of accounts' });
-    await expect(emptyChart.or(chart)).toBeVisible();
-    if (await emptyChart.isVisible()) {
-      await page.getByRole('button', { name: 'Load default chart', exact: true }).click();
-      await page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Load default chart', exact: true })
-        .click();
-      await expect(chart).toBeVisible();
-    }
-
-    await page.goto('/accounting/periods');
-    const noYear = page.getByRole('heading', {
-      name: 'No fiscal year yet. Create the first one to date documents into periods.',
-    });
-    await expect(noYear.or(page.getByRole('table').first())).toBeVisible();
-    if (await noYear.isVisible()) {
-      await page.getByRole('button', { name: 'Create next fiscal year', exact: true }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click();
-      await expect(page.getByRole('table').first()).toBeVisible();
-    }
-
     await ensureTrialBooks(page);
 
     await page.goto('/accounting/trial-balance');

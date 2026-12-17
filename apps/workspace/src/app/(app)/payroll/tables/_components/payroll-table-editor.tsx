@@ -3,13 +3,13 @@
 import type { PayrollTableDto } from '@bos/contracts';
 import { useActionState, useState } from 'react';
 
-import { ActionDialog } from '@/components/p2/quotations/action-dialog';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { todayInKathmandu } from '@/components/settings/number-format';
 
+import { ResettableDialog } from '../../_components/resettable-dialog';
 import { nameValueLines } from '../../_lib/params';
 import { idleState } from '../../_lib/state';
 import { saveTableAction } from '../actions';
@@ -21,7 +21,13 @@ interface BandRow {
   fixed: string;
 }
 
-export function PayrollTableEditor({ initial }: { initial?: PayrollTableDto }) {
+function PayrollTableEditorForm({
+  initial,
+  onDoneClose,
+}: {
+  initial?: PayrollTableDto | undefined;
+  onDoneClose: () => void;
+}) {
   const [state, formAction, pending] = useActionState(saveTableAction, idleState);
   const [key] = useState(() => crypto.randomUUID());
   const [rows, setRows] = useState<BandRow[]>(() =>
@@ -51,7 +57,7 @@ export function PayrollTableEditor({ initial }: { initial?: PayrollTableDto }) {
     })),
   );
   return (
-    <ActionDialog
+    <ResettableDialog
       triggerLabel={initial ? 'New version' : 'New band table'}
       title="Band table"
       intro="Saving adds a new dated version. The version before it, for the same key and the same people, ends on the new start date."
@@ -59,7 +65,7 @@ export function PayrollTableEditor({ initial }: { initial?: PayrollTableDto }) {
       submitLabel="Save table"
       pending={pending}
       done={done}
-      refreshOnDone
+      onDoneClose={onDoneClose}
     >
       {done ? (
         <p role="status">{state.message}</p>
@@ -206,6 +212,17 @@ export function PayrollTableEditor({ initial }: { initial?: PayrollTableDto }) {
           </div>
         </form>
       )}
-    </ActionDialog>
+    </ResettableDialog>
+  );
+}
+
+export function PayrollTableEditor({ initial }: { initial?: PayrollTableDto }) {
+  const [cycle, setCycle] = useState(0);
+  return (
+    <PayrollTableEditorForm
+      key={cycle}
+      initial={initial}
+      onDoneClose={() => setCycle((c) => c + 1)}
+    />
   );
 }

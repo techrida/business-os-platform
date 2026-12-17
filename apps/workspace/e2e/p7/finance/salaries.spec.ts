@@ -50,9 +50,10 @@ test('a salary change waits for Finance and the Founder', async ({ browser, base
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await dialog.getByLabel('Name', { exact: true }).fill(structureName);
-      await dialog.getByRole('checkbox', { name: `${code} ${componentName}` }).click();
-      const checkboxName = await dialog
-        .getByRole('checkbox', { name: `${code} ${componentName}` })
+      const checkbox = dialog.getByRole('checkbox', { name: `${code} ${componentName}` });
+      await checkbox.click();
+      const checkboxName = await checkbox
+        .locator('xpath=following-sibling::input[@name][1]')
         .getAttribute('name');
       const componentIndex = /component:(\d+):componentId/.exec(checkboxName ?? '')?.[1];
       expect(componentIndex, 'selected component has a matching amount field').toBeDefined();
@@ -94,7 +95,7 @@ test('a salary change waits for Finance and the Founder', async ({ browser, base
       await page.getByRole('button', { name: 'Change salary', exact: true }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
-      await chooseOption(selectByLabel(dialog, 'Salary structure'), structureName);
+      await chooseOption(selectByLabel(dialog, 'Salary structure'), { label: structureName });
       await dialog.getByLabel(`${code} ${componentName}`, { exact: true }).fill('123456.78');
       await dialog.getByLabel('Reason', { exact: true }).fill('Promotion');
       await dialog.getByRole('button', { name: 'Send for approval', exact: true }).click();
