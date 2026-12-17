@@ -138,7 +138,9 @@ async function ensureSalaries(
     const missing: { href: string; name: string; pending: boolean }[] = [];
     for (const href of hrefs) {
       await page.goto(href);
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Current salary', exact: true }),
+      ).toBeVisible();
       if ((await page.getByText('No salary yet.').count()) > 0) {
         missing.push({
           href,
@@ -339,12 +341,14 @@ test('prepare a payroll run to approval', async ({ browser, baseURL }) => {
 
     await expect(async () => {
       await page.reload();
-      await expect(page.getByRole('region', { name: 'Problems' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Problems', exact: true })).toBeVisible();
       await expect(page.getByText('Calculating. Reload in a moment.')).toHaveCount(0);
     }).toPass({ timeout: 60_000 });
-    await expect(page.getByRole('region', { name: 'Payslips' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Payslips', exact: true })).toBeVisible();
     await expect(
-      page.getByRole('region', { name: 'Payslips' }).getByRole('table', { name: 'Payslips' }),
+      page
+        .getByRole('region', { name: 'Payslips', exact: true })
+        .getByRole('table', { name: 'Payslips' }),
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
@@ -355,7 +359,7 @@ test('prepare a payroll run to approval', async ({ browser, baseURL }) => {
     await expect(page.getByText('Waiting for approval', { exact: true }).first()).toBeVisible({
       timeout: 30_000,
     });
-    await expect(page.getByRole('region', { name: 'Approval' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Approval', exact: true })).toBeVisible();
 
     await captureBoth(page, 'f30-payroll-run');
     await page.setViewportSize({ width: 390, height: 844 });

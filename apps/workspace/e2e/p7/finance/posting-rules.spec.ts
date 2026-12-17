@@ -59,7 +59,7 @@ test('finance edits VAT posting, previews an invoice and submits the rules', asy
     await chooseOption(vatLine.locator('button[aria-label="Account from"]'), 'role');
     await chooseOption(vatLine.locator('button[aria-label="Role"]'), 'vat_settlement');
     await page.getByRole('button', { name: 'Save rules', exact: true }).click();
-    await expect(page.getByRole('status').getByText('Rules saved', { exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^Rules saved$/ })).toBeVisible();
 
     const stored = page.getByRole('table', { name: 'Stored documents' });
     const firstPreview = stored.getByRole('link', { name: 'Preview', exact: true }).first();
