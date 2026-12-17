@@ -37,7 +37,10 @@ test('shell renders: typing in the menu and collapsing leave the page untouched'
 
     const expandSidebar = page.getByRole('button', { name: 'Expand sidebar' });
     if (await expandSidebar.isVisible()) await expandSidebar.click();
-    const search = page.getByRole('searchbox', { name: 'Search menu' });
+    // On wide screens the header GlobalSearch drives the shell navQuery store; the sidebar drawer search is mobile-only.
+    const search = page
+      .locator('header[data-shell-header]')
+      .getByRole('searchbox', { name: 'Search', exact: true });
     await search.pressSequentially('Inb');
     await search.clear();
     await page.getByRole('button', { name: 'Collapse sidebar' }).click();
@@ -50,6 +53,9 @@ test('shell renders: typing in the menu and collapsing leave the page untouched'
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Open menu' }).click();
+    const drawerSearch = page.getByRole('searchbox', { name: 'Search menu', exact: true });
+    await drawerSearch.pressSequentially('Inb');
+    await drawerSearch.clear();
     await page.getByRole('button', { name: 'Close menu' }).click();
     await expect.poll(mutationCount).toBe(0);
     await fits(page);

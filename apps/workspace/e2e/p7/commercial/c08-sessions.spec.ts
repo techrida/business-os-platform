@@ -76,7 +76,8 @@ test('a person signs out their other session from the profile dialog', async ({
       await expect(items).toHaveCount(2);
       await expect(sessions.getByText('This device', { exact: true })).toHaveCount(1);
       await captureBoth(a.page, `c08-sessions-${testedSha()}`);
-      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await dialog.locator('footer').getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(dialog).toBeHidden();
       await a.page.setViewportSize({ width: 390, height: 844 });
       await fits(a.page);
     });
