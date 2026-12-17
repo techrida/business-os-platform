@@ -29,7 +29,6 @@ import {
   type LegacyAllocationFact,
   type LegacyAuditAnchor,
   type LegacyOpenItem,
-  parseAllocationConsumption,
   type PostedJournalFact,
   resolveLegacyAllocationTake,
   reversalIdentity,
@@ -146,7 +145,7 @@ export class AllocationPostingLoader implements PostingLoader {
       );
       if (!reversalCheck.ok) return blocked(shell, reversalCheck.cause);
       if (reversalCheck.hasConsumption) {
-        const parsedReversal = parseExplicitConsumption(event.payload);
+        const parsedReversal = consumptionForPosting(event.payload);
         if (!parsedReversal.ok) return blocked(shell, parsedReversal.cause);
       }
 
@@ -636,19 +635,6 @@ function toLegacyOpenItem(item: OpenItemRow): LegacyOpenItem {
     customerPartyId: item.customerPartyId,
     vendorPartyId: item.vendorPartyId,
   };
-}
-
-function parseExplicitConsumption(
-  payload: unknown,
-): { ok: true } | { ok: false; cause: UnresolvedReason } {
-  const body = payload as Record<string, unknown>;
-  try {
-    const parsed = parseAllocationConsumption(body.consumption);
-    if ('unresolved' in parsed) return { ok: false, cause: parsed.unresolved };
-    return { ok: true };
-  } catch {
-    return { ok: false, cause: 'malformed_history' };
-  }
 }
 
 /** Visible posting block. No `reverses`, so a missed check cannot copy a journal the take does not prove. */

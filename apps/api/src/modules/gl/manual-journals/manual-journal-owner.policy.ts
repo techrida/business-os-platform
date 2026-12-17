@@ -25,16 +25,6 @@ export type ManualJournalHeadLoader = (
 
 export function drizzleManualJournalHeadLoader(db: Db): ManualJournalHeadLoader {
   return async (scope, id, tx) => {
-    const query = (tx ?? db)
-      .select({
-        tenantId: manualJournals.tenantId,
-        organizationId: manualJournals.organizationId,
-        preparedBy: manualJournals.preparedBy,
-        status: manualJournals.status,
-      })
-      .from(manualJournals)
-      .where(scoped(scope).where(manualJournals, eq(manualJournals.id, id)))
-      .limit(1);
     const [found] =
       tx === undefined
         ? await withTx(
@@ -48,7 +38,7 @@ export function drizzleManualJournalHeadLoader(db: Db): ManualJournalHeadLoader 
             (readTx) => queryOn(readTx, scope, id),
             READ_ONLY,
           )
-        : await query.for('share');
+        : await queryOn(tx, scope, id).for('share');
     return found;
   };
 }

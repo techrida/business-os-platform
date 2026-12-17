@@ -8,7 +8,6 @@ import {
 import {
   fiscalPeriods,
   glAccountRoles,
-  glBooks,
   invoices,
   journalLines,
   journals,
@@ -28,6 +27,7 @@ import { and, asc, between, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { readSetting } from '../../../platform/settings/settings.service';
 import type { BillLineInput } from '../../gl/loaders/bill-npr';
+import { readBooks } from '../../gl/engine/journal-builder';
 import { vatReturnFigures, type VatPurchaseDoc, type VatSalesDoc } from './vat-figures';
 
 export interface VatPeriod {
@@ -42,6 +42,36 @@ export interface VatPeriod {
 const PURCHASE_VAT_STATUSES = ['approved', 'partially_paid', 'paid'] as const;
 
 const zero = (value: string | null | undefined) => new Dec(value ?? '0');
+
+export async function paidNpr(
+  tx: DbTransaction,
+  scope: TxScope,
+  kind: TaxPaymentKind,
+  periodId: string,
+): Promise<string> {
+  const [row] = await tx
+    .select({ total: sql<string>`coalesce(sum(${taxPayments.amount}), 0)` })
+    .from(taxPayments)
+    .innerJoin(
+      payouts,
+      and(
+        eq(payouts.tenantId, taxPayments.tenantId),
+        eq(payouts.organizationId, taxPayments.organizationId),
+        eq(payouts.id, taxPayments.payoutId),
+      ),
+    )
+    .where(
+      scoped(scope).where(
+        taxPayments,
+        and(
+          eq(taxPayments.kind, kind),
+          eq(taxPayments.fiscalPeriodId, periodId),
+          eq(payouts.status, 'confirmed'),
+        ),
+      ),
+    );
+  return zero(row?.total).toFixed(2);
+}
 
 @Injectable()
 export class TaxReturnReader {
@@ -219,12 +249,7 @@ export class TaxReturnReader {
   }
 
   async booksState(tx: DbTransaction, scope: TxScope): Promise<'setup' | 'trial' | 'live'> {
-    const [book] = await tx
-      .select({ state: glBooks.state })
-      .from(glBooks)
-      .where(scoped(scope).where(glBooks))
-      .limit(1);
-    return book?.state ?? 'setup';
+    return (await readBooks(tx, scope)).state;
   }
 
   async ledgerVat(
@@ -232,12 +257,8 @@ export class TaxReturnReader {
     scope: TxScope,
     period: VatPeriod,
   ): Promise<TaxReturnTieOut | null> {
-    const [book] = await tx
-      .select({ state: glBooks.state, generation: glBooks.currentGeneration })
-      .from(glBooks)
-      .where(scoped(scope).where(glBooks))
-      .limit(1);
-    if (book === undefined || book.state === 'setup') return null;
+    const book = await readBooks(tx, scope);
+    if (book.state === 'setup') return null;
     const roleAccounts = async (roleKey: string) => {
       const rows = await tx
         .select({ id: glAccountRoles.glAccountId })
@@ -286,36 +307,6 @@ export class TaxReturnReader {
     };
   }
 
-  async paidNpr(
-    tx: DbTransaction,
-    scope: TxScope,
-    kind: TaxPaymentKind,
-    periodId: string,
-  ): Promise<string> {
-    const [row] = await tx
-      .select({ total: sql<string>`coalesce(sum(${taxPayments.amount}), 0)` })
-      .from(taxPayments)
-      .innerJoin(
-        payouts,
-        and(
-          eq(payouts.tenantId, taxPayments.tenantId),
-          eq(payouts.organizationId, taxPayments.organizationId),
-          eq(payouts.id, taxPayments.payoutId),
-        ),
-      )
-      .where(
-        scoped(scope).where(
-          taxPayments,
-          and(
-            eq(taxPayments.kind, kind),
-            eq(taxPayments.fiscalPeriodId, periodId),
-            eq(payouts.status, 'confirmed'),
-          ),
-        ),
-      );
-    return zero(row?.total).toFixed(2);
-  }
-
   async toDtos(
     tx: DbTransaction,
     scope: TxScope,
@@ -345,7 +336,7 @@ export class TaxReturnReader {
     for (const row of rows) {
       const period = periods.get(row.fiscalPeriodId);
       const figures = VatReturnFiguresSchema.parse(row.figures);
-      const paidNpr = await this.paidNpr(tx, scope, 'vat', row.fiscalPeriodId);
+      const paid = await paidNpr(tx, scope, 'vat', row.fiscalPeriodId);
       const tieOut =
         withTieOut && period !== undefined ? await this.ledgerVat(tx, scope, period) : null;
       out.push({
@@ -366,7 +357,7 @@ export class TaxReturnReader {
         updatedAt: row.updatedAt.toISOString(),
         periodName: period?.name ?? '',
         isExample: example !== undefined,
-        paidNpr,
+        paidNpr: paid,
         filingEnabled,
         tieOut,
       });

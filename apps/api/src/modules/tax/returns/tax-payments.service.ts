@@ -372,7 +372,7 @@ export class TaxPaymentsService {
         from: period.startDate,
         to: period.endDate,
       });
-      owed = rows.reduce((sum, r) => sum.plus(new Dec(r.row.tdsNpr)), new Dec(0));
+      owed = rows.reduce((sum, r) => sum.plus(new Dec(r.tdsNpr)), new Dec(0));
     }
     const [liveRow] = await tx
       .select({ total: sql<string>`coalesce(sum(${taxPayments.amount}), 0)` })

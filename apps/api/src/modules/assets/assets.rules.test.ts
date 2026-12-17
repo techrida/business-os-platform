@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { escapeLike } from '../../platform/list/search-page';
 import {
-  escapeLike,
   lockedFieldsChanged,
   missingLinkPurposes,
   netBookValue,

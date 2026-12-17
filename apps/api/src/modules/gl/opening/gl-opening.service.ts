@@ -15,7 +15,6 @@ import { Dec, moneyToString, parseMoney, toNpr } from '@bos/money-rules';
 import {
   glAccounts,
   glAccountLinks,
-  glBooks,
   manualJournals,
   openItems,
   openingItemImports,
@@ -47,6 +46,7 @@ import {
 import { LedgerService } from '../../ledger/ledger.service';
 import { GlBooksError } from '../books/gl-books.errors';
 import { lockBooks } from '../engine/books-lock';
+import { readBooks } from '../engine/journal-builder';
 import {
   GlManualJournalsService,
   ManualJournalError,
@@ -108,7 +108,7 @@ export class GlOpeningService {
       scope,
       actor,
       async (tx) => {
-        const books = await this.books(tx, scope);
+        const books = await readBooks(tx, scope);
         const journalId = await this.liveOpeningJournalId(tx, scope);
         let openingJournal: OpeningStatusDto['openingJournal'] = null;
         if (journalId !== null) {
@@ -143,7 +143,7 @@ export class GlOpeningService {
                 controlDifferenceArNpr: '0.00',
                 controlDifferenceApNpr: '0.00',
               }
-            : await this.startTotals(tx, scope, books.booksStartDate);
+            : await this.calculateStartTotals(tx, scope, books.booksStartDate);
         return {
           booksStartDate: books.booksStartDate,
           openingJournal,
@@ -449,7 +449,7 @@ export class GlOpeningService {
         );
       }
 
-      const carried = await this.carryExisting(tx, scope, actor, booksStartDate, openingDate);
+      const carried = await this.carryExistingItems(tx, scope, actor, booksStartDate, openingDate);
       const [updated] = await tx
         .update(openingItemImports)
         .set({ status: 'committed', committedBy: actor.id, committedAt: now })
@@ -479,22 +479,8 @@ export class GlOpeningService {
     return outcome.dto;
   }
 
-  private async books(
-    tx: DbTransaction,
-    scope: TxScope,
-  ): Promise<{ state: 'setup' | 'trial' | 'live'; booksStartDate: string | null }> {
-    const [row] = await tx
-      .select({ state: glBooks.state, booksStartDate: glBooks.booksStartDate })
-      .from(glBooks)
-      .where(
-        and(eq(glBooks.tenantId, scope.tenantId), eq(glBooks.organizationId, scope.organizationId)),
-      )
-      .limit(1);
-    return row ?? { state: 'setup', booksStartDate: null };
-  }
-
   private async requireStart(tx: DbTransaction, scope: TxScope): Promise<string> {
-    const books = await this.books(tx, scope);
+    const books = await readBooks(tx, scope);
     if (books.state === 'live')
       throw new GlBooksError('books_live', 'The books are open, so opening balances cannot change');
     if (books.booksStartDate === null)
@@ -548,48 +534,6 @@ export class GlOpeningService {
       });
   }
 
-  private carryExisting(
-    tx: DbTransaction,
-    scope: TxScope,
-    actor: Actor,
-    booksStartDate: string,
-    openingDate: string,
-  ): Promise<number> {
-    return this.carryExistingItems(tx, scope, actor, booksStartDate, openingDate);
-  }
-
-  private startTotals(
-    tx: DbTransaction,
-    scope: TxScope,
-    booksStartDate: string,
-  ): Promise<{
-    receivablesNpr: string;
-    payablesNpr: string;
-    customerAdvancesNpr: string;
-    vendorAdvancesNpr: string;
-    controlDifferenceArNpr: string;
-    controlDifferenceApNpr: string;
-  }> {
-    return this.calculateStartTotals(tx, scope, booksStartDate);
-  }
-
-  private preStartItems(
-    tx: DbTransaction,
-    scope: TxScope,
-    booksStartDate: string,
-  ): Promise<OpenItemRow[]> {
-    return this.loadPreStartItems(tx, scope, booksStartDate);
-  }
-
-  private allocatedBeforeStart(
-    tx: DbTransaction,
-    scope: TxScope,
-    items: readonly OpenItemRow[],
-    booksStartDate: string,
-  ): Promise<Map<string, string>> {
-    return this.loadAllocationsBeforeStart(tx, scope, items, booksStartDate);
-  }
-
   private async carryExistingItems(
     tx: DbTransaction,
     scope: TxScope,
@@ -597,8 +541,8 @@ export class GlOpeningService {
     booksStartDate: string,
     openingDate: string,
   ): Promise<number> {
-    const items = await this.preStartItems(tx, scope, booksStartDate);
-    const allocatedBefore = await this.allocatedBeforeStart(tx, scope, items, booksStartDate);
+    const items = await this.loadPreStartItems(tx, scope, booksStartDate);
+    const allocatedBefore = await this.loadAllocationsBeforeStart(tx, scope, items, booksStartDate);
     let carried = 0;
     for (const item of items) {
       if (item.sourceType === 'opening_receivable' || item.sourceType === 'opening_payable')
@@ -654,8 +598,8 @@ export class GlOpeningService {
     controlDifferenceArNpr: string;
     controlDifferenceApNpr: string;
   }> {
-    const items = await this.preStartItems(tx, scope, booksStartDate);
-    const allocatedBefore = await this.allocatedBeforeStart(tx, scope, items, booksStartDate);
+    const items = await this.loadPreStartItems(tx, scope, booksStartDate);
+    const allocatedBefore = await this.loadAllocationsBeforeStart(tx, scope, items, booksStartDate);
     let receivables = new Dec(0);
     let payables = new Dec(0);
     let customerAdvances = new Dec(0);
