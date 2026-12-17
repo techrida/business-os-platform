@@ -106,7 +106,7 @@ test('an accountant prepares the VAT return and finance records the payment', as
       });
       await expect(dialog.getByText('payment-proof.pdf')).toBeVisible({ timeout: 60_000 });
       await dialog.getByRole('button', { name: 'Record payment', exact: true }).click();
-      await expect(dialog.getByText('Enter an amount for VAT or TDS.')).toBeVisible();
+      await expect(dialog.getByText('Enter an amount for VAT or TDS.').first()).toBeVisible();
     }
   } finally {
     await finance.context.close();

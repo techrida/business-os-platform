@@ -44,10 +44,10 @@ test('finance reads the cash flow and the project profitability', async ({ brows
     await expect(cashFlow.getByText('Net change in cash', { exact: true })).toBeVisible();
     const netChange = cashFlow
       .getByRole('row')
-      .filter({ has: cashFlow.getByText('Net change in cash', { exact: true }) });
+      .filter({ has: page.getByText('Net change in cash', { exact: true }) });
     const bankCash = cashFlow
       .getByRole('row')
-      .filter({ has: cashFlow.getByText('Change in bank and cash', { exact: true }) });
+      .filter({ has: page.getByText('Change in bank and cash', { exact: true }) });
     await expect(bankCash).toBeVisible();
     await expect(netChange.getByRole('cell').nth(1)).toHaveText(
       await bankCash.getByRole('cell').nth(1).innerText(),

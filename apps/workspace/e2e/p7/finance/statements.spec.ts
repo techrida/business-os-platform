@@ -111,7 +111,7 @@ test('management reads both statements with a comparison and drills to an accoun
     await expect(profitTable.getByText('Net profit', { exact: true })).toBeVisible();
     const income = profitTable
       .getByRole('row')
-      .filter({ has: profitTable.getByText('Income', { exact: true }) });
+      .filter({ has: page.getByText('Income', { exact: true }) });
     await income.getByText('Accounts', { exact: true }).click();
     const revenueAccount = income.getByRole('link').first();
     await expect(revenueAccount).toBeVisible();
@@ -127,11 +127,11 @@ test('management reads both statements with a comparison and drills to an accoun
     const balanceTable = page.getByRole('table', { name: 'Balance sheet' });
     const assets = balanceTable
       .getByRole('row')
-      .filter({ has: balanceTable.getByText('Assets', { exact: true }) })
+      .filter({ has: page.getByText('Assets', { exact: true }) })
       .first();
     const totalLiabilitiesAndEquity = balanceTable
       .getByRole('row')
-      .filter({ has: balanceTable.getByText('Total liabilities and equity', { exact: true }) });
+      .filter({ has: page.getByText('Total liabilities and equity', { exact: true }) });
     await expect(assets).toBeVisible();
     await expect(totalLiabilitiesAndEquity).toBeVisible();
     await expect(assets.getByRole('cell').nth(1)).toHaveText(

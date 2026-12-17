@@ -87,17 +87,24 @@ test('a salary change waits for Finance and the Founder', async ({ browser, base
       await expect(page.getByRole('heading', { level: 1, name: 'Salaries' })).toBeVisible();
       // The list holds no amount column.
       await expect(page.getByRole('columnheader', { name: /amount/i })).toHaveCount(0);
-      const links = page
-        .getByRole('table', { name: 'Salaries' })
-        .locator('tbody a[href^="/payroll/employees/"]');
-      await expect(links.first()).toBeVisible();
+      const rows = page.getByRole('table', { name: 'Salaries' }).locator('tbody tr');
+      await expect(rows.first()).toBeVisible();
+      const eligibleLinks = rows
+        .filter({ hasNot: page.getByText('Waiting for approval', { exact: true }) })
+        .locator('a[href^="/payroll/employees/"]');
+      const links =
+        (await eligibleLinks.count()) > 0
+          ? eligibleLinks
+          : rows.locator('a[href^="/payroll/employees/"]');
       const hrefs = await links.evaluateAll((els) =>
         els.map((el) => el.getAttribute('href') ?? ''),
       );
       let opened = false;
       for (const href of hrefs) {
         await page.goto(href);
-        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(
+          page.getByRole('heading', { level: 2, name: 'Current salary', exact: true }),
+        ).toBeVisible();
         const change = page.getByRole('button', { name: 'Change salary', exact: true });
         if (await change.isVisible().catch(() => false)) {
           opened = true;

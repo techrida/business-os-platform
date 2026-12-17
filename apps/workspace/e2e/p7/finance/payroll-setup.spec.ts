@@ -103,7 +103,7 @@ test('an accountant defines components and a band table and runs a test calculat
         page
           .getByRole('table', { name: 'Payroll components' })
           .getByRole('row')
-          .filter({ hasText: options.code }),
+          .filter({ has: page.getByRole('cell', { name: options.code, exact: true }) }),
       ).toBeVisible();
     }
 
@@ -134,7 +134,10 @@ test('an accountant defines components and a band table and runs a test calculat
       const table = page.getByRole('table', { name: 'Payroll components' });
       for (const code of [`BASIC_${R}`, `HRA_${R}`, `TAX_${R}`]) {
         await expect(
-          table.getByRole('row').filter({ hasText: code }).getByText('Example', { exact: true }),
+          table
+            .getByRole('row')
+            .filter({ has: page.getByRole('cell', { name: code, exact: true }) })
+            .getByText('Example', { exact: true }),
         ).toBeVisible();
       }
     });
@@ -165,8 +168,7 @@ test('an accountant defines components and a band table and runs a test calculat
       const table = page.getByRole('table', { name: 'Payroll components' });
       const hraRow = table
         .getByRole('row')
-        .filter({ hasText: `HRA_${R}` })
-        .first();
+        .filter({ has: page.getByRole('cell', { name: `HRA_${R}`, exact: true }) });
       await hraRow.getByRole('button', { name: 'New version', exact: true }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
