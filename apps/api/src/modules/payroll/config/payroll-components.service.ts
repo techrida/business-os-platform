@@ -35,6 +35,7 @@ import {
   type DbTransaction,
   type TxScope,
 } from '../../../platform/db/tx';
+import { pgError } from '../../invoices/invoice-support';
 import type { CalcComponent, CalcTable } from '../formula/evaluator';
 import { FormulaError, formulaNames, parseFormula } from '../formula/parser';
 import {
@@ -115,25 +116,6 @@ function asPayrollError(error: unknown): never {
     });
   }
   throw error;
-}
-
-function pgError(error: unknown): { code?: string; constraint?: string } | undefined {
-  for (
-    let e: unknown = error, depth = 0;
-    typeof e === 'object' && e !== null && depth < 3;
-    depth++
-  ) {
-    const { code, constraint, cause } = e as {
-      code?: unknown;
-      constraint?: unknown;
-      cause?: unknown;
-    };
-    if (typeof code === 'string' && code.length === 5) {
-      return { code, ...(typeof constraint === 'string' ? { constraint } : {}) };
-    }
-    e = cause;
-  }
-  return undefined;
 }
 
 const isUnique = (error: unknown, constraint: string): boolean => {

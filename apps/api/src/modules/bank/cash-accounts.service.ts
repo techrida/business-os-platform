@@ -5,22 +5,16 @@ import type {
   UpdateCashAccountBody,
 } from '@bos/contracts';
 import { cashAccounts, scoped, users } from '@bos/db';
-import {
-  ConflictException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { can } from '../../platform/authz/can';
 import { DB, type Db } from '../../platform/db/db.module';
-import { withIdempotency, updateVersioned } from '../../platform/db/idempotency';
+import { updateVersioned } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { FINANCE_SETTINGS_EDITORS } from '../../platform/settings/settings-access';
-import { BankError } from './bank-entries.service';
+import { BankError, invalidTransition, runBankCommand, staleVersion } from './bank-commands';
 import { BankCaller } from './bank.caller';
 import { BankBookService } from './bank-book.service';
 
@@ -28,12 +22,6 @@ type CashAccountRow = typeof cashAccounts.$inferSelect;
 
 const forbidden = (reason: 'no_permission' | 'inactive_user') =>
   new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason });
-
-const staleVersion = () =>
-  new ConflictException({
-    code: 'conflict',
-    message: 'This record was changed by someone else; reload it and try again',
-  });
 
 @Injectable()
 export class CashAccountsService {
@@ -111,10 +99,7 @@ export class CashAccountsService {
     return this.command('bank.cash_account.update', key, id, body, 200, async (tx, scope) => {
       const before = await this.lock(tx, scope, id);
       if (before.status !== 'active') {
-        throw new ConflictException({
-          code: 'invalid_transition',
-          message: 'A retired cash account cannot be changed',
-        });
+        throw invalidTransition('A retired cash account cannot be changed');
       }
       if (before.version !== body.expectedVersion) throw staleVersion();
       const custodianUserId = body.account.custodianUserId;
@@ -188,14 +173,9 @@ export class CashAccountsService {
       throw forbidden(principal.status === 'active' ? 'no_permission' : 'inactive_user');
     if (!FINANCE_SETTINGS_EDITORS.some((action) => can(principal, action).allowed))
       throw forbidden('no_permission');
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope) }),
-      );
-      return done.response;
-    });
+    return runBankCommand(this.db, { scope, actor }, { command, key, id, body, status }, (tx) =>
+      work(tx, scope),
+    );
   }
 
   private async assertCustodian(

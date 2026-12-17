@@ -13,7 +13,6 @@ import {
 } from '@bos/contracts';
 import {
   attendancePeriods,
-  employees,
   payrollInputExceptions,
   payrollInputLines,
   payrollInputRegisters,
@@ -35,7 +34,7 @@ import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platf
 import { NotifyService } from '../../platform/notify/notify.service';
 import { AttendancePeriodsAdminService } from '../attendance/periods/periods-admin.service';
 import { AttendancePeriodsService } from '../attendance/periods/periods.service';
-import { displayNameOf } from '../employees/employees.rules';
+import { loadEmployeeRefs } from './employee-refs';
 import { PayrollInputsCaller } from './payroll-inputs.caller';
 import {
   documentNumberOf,
@@ -54,12 +53,6 @@ import { PayrollRegisterBuilder } from './register-builder';
 
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
 type RegisterRow = typeof payrollInputRegisters.$inferSelect;
-interface Ref {
-  id: string;
-  employeeNo: string;
-  displayName: string;
-  userId: string | null;
-}
 interface KeptWaiver {
   waivedBy: string;
   waivedAt: Date;
@@ -433,7 +426,7 @@ export class PayrollRegistersService {
         asc(payrollInputExceptions.code),
         sql`${payrollInputExceptions.employeeId} asc nulls first`,
       );
-    const refs = await this.refs(tx, scope, [
+    const refs = await loadEmployeeRefs(tx, scope, [
       ...lineRows.map((l) => l.employeeId),
       ...exceptionRows.map((e) => e.employeeId).filter((id): id is string => id !== null),
     ]);
@@ -673,35 +666,5 @@ export class PayrollRegistersService {
       if (parsed.success) roles.add(parsed.data);
     }
     return [...roles];
-  }
-
-  private async refs(
-    tx: DbTransaction,
-    scope: TxScope,
-    ids: readonly string[],
-  ): Promise<Map<string, Ref>> {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return new Map();
-    const rows = await tx
-      .select({
-        id: employees.id,
-        employeeNo: employees.employeeNo,
-        legalName: employees.legalName,
-        preferredName: employees.preferredName,
-        userId: employees.userId,
-      })
-      .from(employees)
-      .where(scoped(scope).where(employees, inArray(employees.id, unique)));
-    return new Map(
-      rows.map((row) => [
-        row.id,
-        {
-          id: row.id,
-          employeeNo: row.employeeNo,
-          displayName: displayNameOf(row),
-          userId: row.userId,
-        },
-      ]),
-    );
   }
 }
