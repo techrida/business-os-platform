@@ -6,7 +6,6 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import {
-  DEFAULT_ROLE_PERMISSIONS,
   FiscalPeriodDtoSchema,
   FiscalYearDtoSchema,
   GL_PERIOD_REOPEN_DOCUMENT_TYPE,
@@ -16,38 +15,38 @@ import {
   type FiscalPeriodDto,
   type FiscalYearDto,
   type PeriodCloseItemKey,
-  type Permission,
   type RoleKey,
-  type Scope,
 } from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { bsPeriodsOf } from '@bos/locale';
-import { HttpException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool, type PoolClient } from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { AuditService } from '../../../platform/audit/audit.service';
-import type { Principal } from '../../../platform/authz/principal';
 import { RoleCache } from '../../../platform/authz/role-cache';
-import { DB, type Db } from '../../../platform/db/db.module';
-import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { DB } from '../../../platform/db/db.module';
+import { systemActor, withTx } from '../../../platform/db/tx';
 import { EventsService } from '../../../platform/events/events.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { GlPosterService } from '../engine/gl-poster.service';
-import { PostingGateRegistry } from '../engine/posting-gate.registry';
-import { PostingLoaderRegistry } from '../engine/posting-loader.registry';
 import { CloseCheckRegistry } from './close-check.registry';
 import { GlPeriodReopenSubject } from './gl-period-reopen.subject';
 import { GlPeriodsCaller } from './gl-periods.caller';
 import { GlPeriodsController } from './gl-periods.controller';
 import { GL_PERIOD_REOPEN_WORKFLOW_SPEC } from './gl-periods.rules';
 import { GlPeriodError, GlPeriodsService, type PeriodCloseHook } from './gl-periods.service';
+import {
+  bodyOf,
+  createPeriodsHarness,
+  dummyGlPoster,
+  httpErrorOf,
+  key,
+  type PeriodsHarness,
+  type PeriodsWorld as World,
+} from './test/harness';
 
 // F05's own hard close tests run without F25's checklist. This stand-in applies the registry rules F05's step 4 had
 // (R-17: a missing key, then a failing check). The real hook is GlCloseService (P7 unit F25), tested in gl-close.*.test.ts.
@@ -87,185 +86,45 @@ function registryOnlyHook(checks: CloseCheckRegistry): PeriodCloseHook {
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 180_000 });
 
-let testDb: TestDatabase;
-let ownerPool: Pool;
-let appPool: Pool;
-let db: Db;
-let audit: AuditService;
-let approvals: ApprovalsService;
+let h: PeriodsHarness;
+let ownerPool: PeriodsHarness['ownerPool'];
+let appPool: PeriodsHarness['appPool'];
+let db: PeriodsHarness['db'];
+let audit: PeriodsHarness['audit'];
+let approvals: PeriodsHarness['approvals'];
+let caller: PeriodsHarness['caller'];
+let rolesOf: PeriodsHarness['rolesOf'];
 let controller: GlPeriodsController;
 let periodsService: GlPeriodsService;
 const answers = new Map<PeriodCloseItemKey, CloseCheckResult>();
 
-interface World {
-  scope: TxScope;
-  idpOrgId: string;
-  finance1: string;
-  finance2: string | null;
-  founder: string;
-}
-
-const current: {
-  world: World | null;
-  userId: string;
-  role: RoleKey;
-  orgKind: 'staff' | 'customer';
-} = {
-  world: null,
-  userId: '',
-  role: 'finance',
-  orgKind: 'staff',
-};
-
-function as(
+const as = (
   w: World,
   userId: string,
   role: RoleKey = 'finance',
   orgKind: 'staff' | 'customer' = 'staff',
-): void {
-  current.world = w;
-  current.userId = userId;
-  current.role = role;
-  current.orgKind = orgKind;
-}
-
-const principalNow = (): Principal => ({
-  userId: current.userId,
-  zitadelUserId: `z-${current.userId}`,
-  ...current.world!.scope,
-  orgKind: current.orgKind,
-  partyId: null,
-  idpOrgId: current.world!.idpOrgId,
-  roles: [current.role],
-  departmentId: null,
-  status: 'active',
-  grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[current.role])) as Map<Permission, Scope>,
-});
-
-const caller = {
-  current: () => ({
-    scope: current.world!.scope,
-    actor: { kind: 'user' as const, id: current.userId, correlationId: 'gl-periods-test' },
-    principal: principalNow(),
-  }),
-};
-
-const notify = {
-  notifyUser: vi.fn(() => Promise.resolve(undefined)),
-  notifyRole: vi.fn(() => Promise.resolve(undefined)),
-};
-
-const rolesOf = new Map<string, Record<string, string[]>>();
-const directory = {
-  userIdsWithRole: vi.fn((scope: TxScope, role: string) =>
-    Promise.resolve(rolesOf.get(scope.tenantId)?.[role] ?? []),
-  ),
-  resolve: vi.fn(),
-  emailOf: vi.fn(() => Promise.resolve(null)),
-};
-
-const key = () => randomUUID();
-
-async function httpErrorOf(run: () => Promise<unknown>): Promise<HttpException> {
-  try {
-    await run();
-  } catch (error) {
-    if (error instanceof HttpException) return error;
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
-
-const bodyOf = (e: HttpException) =>
-  e.getResponse() as {
-    code?: string;
-    message?: string;
-    reason?: string;
-    details?: Record<string, string>;
-  };
-
-async function asSystem(w: World, work: (c: PoolClient) => Promise<unknown>): Promise<void> {
-  const c = await ownerPool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [k, v] of Object.entries({
-      'bos.tenant_id': w.scope.tenantId,
-      'bos.organization_id': w.scope.organizationId,
-      'bos.actor_kind': 'system',
-      'bos.actor_id': 'system:gl-periods-test',
-      'bos.correlation_id': randomUUID(),
-    })) {
-      await c.query('SELECT set_config($1, $2, true)', [k, v]);
-    }
-    await work(c);
-    await c.query('COMMIT');
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
-
-async function setBooks(
+) => h.as(w, userId, role, { orgKind });
+const setBooks = (w: World, state: 'setup' | 'trial' | 'live', generation = 1) =>
+  h.setBooks(w, state, generation);
+const publishWorkflow = (w: World, spec: unknown = GL_PERIOD_REOPEN_WORKFLOW_SPEC, version = 1) =>
+  h.publishWorkflow(w, spec, version);
+const newWorld = (opts?: {
+  onlyFinance1?: boolean;
+  soloFounderOnly?: boolean;
+  skipWorkflow?: boolean;
+}) => h.newWorld(opts);
+const decide = (
   w: World,
-  state: 'setup' | 'trial' | 'live',
-  generation = 1,
-): Promise<void> {
-  const live = state === 'live';
-  await asSystem(w, (c) =>
-    c.query(
-      `INSERT INTO app.gl_books (tenant_id, organization_id, state, opened_at, opened_by, current_generation)
-       VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END, CASE WHEN $4 THEN $5::uuid END, $6)
-       ON CONFLICT (tenant_id, organization_id) DO UPDATE
-         SET state = EXCLUDED.state, opened_at = EXCLUDED.opened_at, opened_by = EXCLUDED.opened_by`,
-      [w.scope.tenantId, w.scope.organizationId, state, live, w.finance1, generation],
-    ),
-  );
-}
+  userId: string,
+  role: RoleKey,
+  requestId: string,
+  action: 'approve' | 'reject',
+) => h.decide(w, userId, role, requestId, action);
+const auditCount = (w: World, action: string, entityId?: string) =>
+  h.auditCount(w, action, entityId);
+const asSystem: PeriodsHarness['asSystem'] = (w, work) => h.asSystem(w, work);
 
-async function publishWorkflow(
-  w: World,
-  spec: unknown = GL_PERIOD_REOPEN_WORKFLOW_SPEC,
-  version = 1,
-): Promise<void> {
-  as(w, w.founder, 'founder');
-  const clock = () => new Date();
-  const admin = new ApprovalsAdminService(db, audit, caller, clock);
-  const publisher = new ApprovalsAdminService(db, audit, asSecondPerson(caller), clock);
-  if (version === 1) {
-    await admin.createWorkflow({
-      key: GL_PERIOD_REOPEN_DOCUMENT_TYPE,
-      name: 'Period reopen',
-      spec,
-    });
-  } else {
-    await admin.addVersion(GL_PERIOD_REOPEN_DOCUMENT_TYPE, spec);
-  }
-  await publisher.publish(GL_PERIOD_REOPEN_DOCUMENT_TYPE, version, SKIP_LIVE_PUBLISHER_CHECK);
-}
-
-async function newWorld(
-  opts: { onlyFinance1?: boolean; soloFounderOnly?: boolean; skipWorkflow?: boolean } = {},
-): Promise<World> {
-  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
-  const scope = { tenantId, organizationId };
-  const staff = async (roleKey: string) =>
-    (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: [roleKey] })).userId;
-  const founder = await staff('founder');
-  const finance1 = opts.soloFounderOnly ? founder : await staff('finance');
-  const finance2 = opts.onlyFinance1 || opts.soloFounderOnly ? null : await staff('finance');
-  rolesOf.set(tenantId, {
-    finance: opts.soloFounderOnly ? [] : finance2 === null ? [finance1] : [finance1, finance2],
-    founder: [founder],
-  });
-  const w: World = { scope, idpOrgId, finance1, finance2, founder };
-  if (!opts.skipWorkflow) await publishWorkflow(w);
-  as(w, finance1, opts.soloFounderOnly ? 'founder' : 'finance');
-  return w;
-}
-
-async function createYear(w: World, fiscalYear = '2082/83'): Promise<FiscalYearDto> {
+async function createYear(_w: World, fiscalYear = '2082/83'): Promise<FiscalYearDto> {
   return controller.createYear(key(), { fiscalYear });
 }
 
@@ -273,36 +132,6 @@ async function softCloseFirst(w: World, fiscalYear = '2082/83'): Promise<FiscalP
   const created = await createYear(w, fiscalYear);
   const first = created.periods[0]!;
   return controller.softClose(first.id, key(), { expectedVersion: first.version });
-}
-
-async function decide(
-  w: World,
-  userId: string,
-  role: RoleKey,
-  requestId: string,
-  action: 'approve' | 'reject',
-): Promise<void> {
-  as(w, userId, role);
-  const { rows } = await ownerPool.query<{ version: number }>(
-    'SELECT version FROM app.approval_requests WHERE id = $1',
-    [requestId],
-  );
-  await approvals.act(
-    requestId,
-    action === 'approve'
-      ? { action, expectedVersion: rows[0]!.version }
-      : { action, comment: 'Not ready', expectedVersion: rows[0]!.version },
-    key(),
-  );
-}
-
-async function auditCount(w: World, action: string, entityId?: string): Promise<number> {
-  const { rows } = await ownerPool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM audit.audit_events
-      WHERE tenant_id = $1 AND action = $2 AND ($3::text IS NULL OR entity_id = $3::text)`,
-    [w.scope.tenantId, action, entityId ?? null],
-  );
-  return rows[0]!.n;
 }
 
 function installChecks(registry: CloseCheckRegistry): void {
@@ -315,45 +144,32 @@ function installChecks(registry: CloseCheckRegistry): void {
 }
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 10 });
-  appPool.on('error', () => undefined);
-  db = drizzle({ client: appPool });
-  audit = new AuditService(db);
-  approvals = new ApprovalsService(db, audit, notify, directory, caller, () => new Date());
+  h = await createPeriodsHarness({ maxAppPool: 10, correlationId: 'gl-periods-test' });
+  ({ ownerPool, appPool, db, audit, approvals, caller, rolesOf } = h);
   const events = new EventsService();
   const checks = new CloseCheckRegistry();
   installChecks(checks);
-  const roleCache = new RoleCache(db);
+  const roleCache = new RoleCache(h.db);
 
-  const moduleRef = await Test.createTestingModule({
-    controllers: [GlPeriodsController],
-    providers: [
-      GlPeriodsService,
-      { provide: DB, useValue: db },
-      { provide: GlPeriodsCaller, useValue: caller },
-      { provide: AuditService, useValue: audit },
-      { provide: ApprovalsService, useValue: approvals },
-      { provide: EventsService, useValue: events },
-      { provide: CloseCheckRegistry, useValue: checks },
-      {
-        provide: GlPosterService,
-        useValue: new GlPosterService(
-          {} as never,
-          {} as never,
-          new PostingLoaderRegistry(),
-          new PostingGateRegistry(),
-          {} as never,
-          {} as never,
-        ),
-      },
-      { provide: RoleCache, useValue: roleCache },
-    ],
-  }).compile();
+  const moduleRef = h.trackModule(
+    await Test.createTestingModule({
+      controllers: [GlPeriodsController],
+      providers: [
+        GlPeriodsService,
+        { provide: DB, useValue: h.db },
+        { provide: GlPeriodsCaller, useValue: h.caller },
+        { provide: AuditService, useValue: h.audit },
+        { provide: ApprovalsService, useValue: h.approvals },
+        { provide: EventsService, useValue: events },
+        { provide: CloseCheckRegistry, useValue: checks },
+        { provide: GlPosterService, useValue: dummyGlPoster() },
+        { provide: RoleCache, useValue: roleCache },
+      ],
+    }).compile(),
+  );
   moduleRef.get(GlPeriodsService).setCloseHook(registryOnlyHook(moduleRef.get(CloseCheckRegistry)));
   periodsService = moduleRef.get(GlPeriodsService);
-  approvals.registerSubject(new GlPeriodReopenSubject(periodsService));
+  h.approvals.registerSubject(new GlPeriodReopenSubject(periodsService));
   controller = moduleRef.get(GlPeriodsController);
 }, 180_000);
 
@@ -363,9 +179,7 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  await h?.close();
 });
 
 describe('fiscal years', () => {

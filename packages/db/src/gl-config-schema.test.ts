@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -23,7 +23,14 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  inFixtureTx,
 } from './testing/fixtures.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = readFileSync(
@@ -31,61 +38,7 @@ const SQL_TEXT = readFileSync(
   'utf8',
 );
 
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
-
-const indexColumns = (list: string[]) =>
-  list.map((c) => (c.includes('(') ? '(sql)' : c.replaceAll('"', '').trim())).join(',');
-
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape: Shape = { columns: [], constraints: [], indexes: [] };
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
-      if (constraint) shape.constraints.push(constraint[1] ?? '');
-      else {
-        const column = /^\s*"(\w+)" /.exec(line);
-        if (column) shape.columns.push(column[1] ?? '');
-      }
-    }
-    tables.set(block[1] ?? '', shape);
-  }
-  for (const m of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
-  )) {
-    const parts = (m[3] ?? '').split(/,(?![^(]*\))/);
-    tables.get(m[2] ?? '')?.indexes.push(`${m[1] ?? ''} (${indexColumns(parts)})`);
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    constraints: [
-      ...config.foreignKeys.map((fk) => fk.getName()),
-      ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
-      ...config.checks.map((c) => c.name),
-    ],
-    indexes: config.indexes.map(
-      (i) =>
-        `${i.config.name ?? '(unnamed)'} (${i.config.columns
-          .map((c) => ('name' in c ? c.name : '(sql)'))
-          .join(',')})`,
-    ),
-  };
-}
-
-const sorted = (s: Shape): Shape => ({
-  columns: [...s.columns].sort(),
-  constraints: [...s.constraints].sort(),
-  indexes: [...s.indexes].sort(),
-});
+const SHAPE_OPTIONS = { includeColumnTypes: false } as const;
 
 let testDb: TestDatabase;
 let owner: Pool;
@@ -98,29 +51,8 @@ interface Scope {
 }
 
 /** Runs fn in one transaction on `pool`, with the actor and the tenant set (like withTx). */
-async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:gl-config-schema-test'],
-      ['bos.correlation_id', `gl-config-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = <T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, { ...scope, actor: { id: 'system:gl-config-schema-test' } }, fn);
 
 /** A draft vendor bill of the scope's entity with everything its lines need; `line` adds one line. */
 async function seedBill(pool: Pool, scope: Scope & { idpOrgId: string }) {
@@ -215,16 +147,21 @@ afterAll(async () => {
 
 describe('0535 and src/schema/gl-config.ts', () => {
   it('gl_config_changes has its keys, checks, index, audit and tenant rule', async () => {
-    const parsed = parseSql(SQL_TEXT);
+    const parsed = parseSql(SQL_TEXT, SHAPE_OPTIONS);
     expect([...parsed.keys()]).toEqual(['gl_config_changes']);
     expect(getTableConfig(glConfigChanges).schema).toBe('app');
-    const sqlShape = parsed.get('gl_config_changes') ?? {
-      columns: [],
-      constraints: [],
-      indexes: [],
-    };
-    expect(sorted(drizzleShape(glConfigChanges))).toEqual(sorted(sqlShape));
-    expect(sqlShape.constraints.sort()).toEqual(
+    const sqlShape = parsed.get('gl_config_changes') ?? emptyTableShape();
+    expect(sortedTableShape(drizzleShape(glConfigChanges, SHAPE_OPTIONS))).toEqual(
+      sortedTableShape(sqlShape),
+    );
+    const constraintNames = [
+      ...sqlShape.names.foreignKey,
+      ...sqlShape.names.unique,
+      ...sqlShape.names.check,
+    ]
+      .map((entry) => entry.split(' ')[0] ?? '')
+      .sort();
+    expect(constraintNames).toEqual(
       [
         'gl_config_changes_tenant_id_tenants_id_fk',
         'gl_config_changes_tenant_org_fk',
@@ -238,7 +175,7 @@ describe('0535 and src/schema/gl-config.ts', () => {
         'gl_config_changes_applied_check',
       ].sort(),
     );
-    expect(sqlShape.indexes).toEqual([
+    expect(sqlShape.names.index).toEqual([
       'gl_config_changes_tenant_org_status_idx (tenant_id,organization_id,status)',
     ]);
     expect(SQL_TEXT).toContain("SELECT audit.attach('app.gl_config_changes');");

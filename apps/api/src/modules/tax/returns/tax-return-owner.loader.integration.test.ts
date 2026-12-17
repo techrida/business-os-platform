@@ -11,20 +11,17 @@ import { drizzleTaxReturnHeadLoader } from './tax-return-owner.policy';
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
 
 let testDb: TestDatabase;
-let owner: Pool;
 let appPool: Pool;
 let appDb: ReturnType<typeof drizzle>;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appUrl, max: 2 });
   appDb = drizzle({ client: appPool });
 });
 
 afterAll(async () => {
   await appPool?.end();
-  await owner?.end();
   await testDb?.drop();
 });
 

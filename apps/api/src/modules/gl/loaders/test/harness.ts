@@ -2,7 +2,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { GL_ACCOUNT_ROLES } from '@bos/contracts';
+import { GL_ACCOUNT_ROLES, type PostingEventV2 } from '@bos/contracts';
 import {
   createCompanyBankAccount,
   createDb,
@@ -200,10 +200,47 @@ export interface LoaderHarness {
     w: World,
     asOf: string,
   ) => Promise<{ key: string; label: string; left: string; right: string; difference: string }[]>;
+  loadEvent: (scope: TxScope, eventId: string) => Promise<PostingEventV2 | null>;
   stop: () => Promise<void>;
 }
 
 export type Drizzle = (options: { client: never }) => Db;
+
+export async function seedAccountRoles(
+  tx: Parameters<Parameters<typeof withTx>[3]>[0],
+  scope: TxScope,
+  options: { codePrefix?: string; createdBy?: string } = {},
+): Promise<void> {
+  const prefix = options.codePrefix ?? 'R-';
+  for (const role of GL_ACCOUNT_ROLES) {
+    const normalSide =
+      role.accountType === 'asset' || role.accountType === 'expense' ? 'debit' : 'credit';
+    const isControl =
+      role.key === 'ar_control' ||
+      role.key === 'customer_advances' ||
+      role.key === 'ap_control' ||
+      role.key === 'vendor_advances';
+    const [account] = await tx
+      .insert(glAccounts)
+      .values({
+        ...scope,
+        code: `${prefix}${role.key}`,
+        name: role.label,
+        type: role.accountType,
+        normalSide,
+        isControl,
+        effectiveFrom: '2000-01-01',
+      })
+      .returning({ id: glAccounts.id });
+    await tx.insert(glAccountRoles).values({
+      ...scope,
+      roleKey: role.key,
+      glAccountId: account!.id,
+      effectiveFrom: '2000-01-01',
+      ...(options.createdBy === undefined ? {} : { createdBy: options.createdBy }),
+    });
+  }
+}
 
 export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarness> {
   const testDb = await createTestDatabase();
@@ -332,33 +369,7 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         booksStartDate,
         ...(state === 'live' ? { openedAt: new Date(), openedBy: w.user.id } : {}),
       });
-      for (const role of GL_ACCOUNT_ROLES) {
-        const normalSide =
-          role.accountType === 'asset' || role.accountType === 'expense' ? 'debit' : 'credit';
-        const isControl =
-          role.key === 'ar_control' ||
-          role.key === 'customer_advances' ||
-          role.key === 'ap_control' ||
-          role.key === 'vendor_advances';
-        const [account] = await tx
-          .insert(glAccounts)
-          .values({
-            ...w.scope,
-            code: `R-${role.key}`,
-            name: role.label,
-            type: role.accountType,
-            normalSide,
-            isControl,
-            effectiveFrom: '2000-01-01',
-          })
-          .returning({ id: glAccounts.id });
-        await tx.insert(glAccountRoles).values({
-          ...w.scope,
-          roleKey: role.key,
-          glAccountId: account!.id,
-          effectiveFrom: '2000-01-01',
-        });
-      }
+      await seedAccountRoles(tx, w.scope);
       const [expenseGl] = await tx
         .insert(glAccounts)
         .values({
@@ -1258,6 +1269,24 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
     );
   };
 
+  const loadEvent = async (scope: TxScope, eventId: string) =>
+    withTx(
+      db,
+      scope,
+      systemActor('loader-harness'),
+      async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(postingEvents)
+          .where(scoped(scope).where(postingEvents, eq(postingEvents.id, eventId)));
+        if (!row) throw new Error(`event ${eventId} not found`);
+        const loader = loaders.loaderFor(row.event);
+        if (!loader) throw new Error(`no loader for ${row.event}`);
+        return loader.load(tx, scope, row);
+      },
+      READ_ONLY,
+    );
+
   return {
     testDb,
     appPool,
@@ -1280,6 +1309,7 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
     voidBill,
     postAll,
     tieOuts,
+    loadEvent,
     stop: async () => {
       await moduleRef.close();
       await appPool.end();

@@ -1,20 +1,15 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { GL_ACCOUNT_ROLES } from '@bos/contracts';
-import {
-  fiscalPeriods,
-  fiscalYears,
-  glAccountRoles,
-  glAccounts,
-  glBooks,
-  postingRuleSets,
-  postingRuns,
-  scoped,
-} from '@bos/db';
+import { fiscalPeriods, fiscalYears, glBooks, postingRuleSets, postingRuns, scoped } from '@bos/db';
 import { systemActor, withTx } from '../../../platform/db/tx';
-import { createLoaderHarness, type LoaderHarness, type World } from '../loaders/test/harness';
-import { addRun, bootBooks, setBooks } from './test/books-harness';
+import {
+  createLoaderHarness,
+  seedAccountRoles,
+  type LoaderHarness,
+  type World,
+} from '../loaders/test/harness';
+import { addRun, bootBooks, errorCode, setBooks } from './test/books-harness';
 
 let h: LoaderHarness;
 
@@ -35,33 +30,7 @@ async function prepare(
   const period = options.period ?? true;
   await withTx(h.db, w.scope, systemActor('books-test'), async (tx) => {
     if (roles) {
-      for (const role of GL_ACCOUNT_ROLES) {
-        const [account] = await tx
-          .insert(glAccounts)
-          .values({
-            ...w.scope,
-            code: `B-${role.key}`,
-            name: role.label,
-            type: role.accountType,
-            normalSide:
-              role.accountType === 'asset' || role.accountType === 'expense' ? 'debit' : 'credit',
-            isControl: [
-              'ar_control',
-              'customer_advances',
-              'ap_control',
-              'vendor_advances',
-            ].includes(role.key),
-            effectiveFrom: '2000-01-01',
-          })
-          .returning({ id: glAccounts.id });
-        await tx.insert(glAccountRoles).values({
-          ...w.scope,
-          roleKey: role.key,
-          glAccountId: account!.id,
-          effectiveFrom: '2000-01-01',
-          createdBy: w.user.id,
-        });
-      }
+      await seedAccountRoles(tx, w.scope, { codePrefix: 'B-', createdBy: w.user.id });
     }
     if (rules) {
       await tx.insert(postingRuleSets).values({
@@ -100,13 +69,6 @@ async function prepare(
       .values({ ...w.scope })
       .onConflictDoNothing();
   });
-}
-
-function errorCode(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null || !('getResponse' in error)) return undefined;
-  const response = (error as { getResponse(): unknown }).getResponse();
-  if (typeof response !== 'object' || response === null || !('code' in response)) return undefined;
-  return String(response.code);
 }
 
 describe('Books commands', () => {

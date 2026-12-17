@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { AS_BUILT_POSTING_EVENT_TYPES } from '@bos/contracts';
 import {
   journalLines,
   journals,
@@ -15,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { type DbTransaction, systemActor, withTx } from '../../../platform/db/tx';
 import type { PostingEventRow } from '../../ledger/ledger.service';
+import { AS_BUILT_TIE_OUT_LABELS } from './as-built-tie-outs';
 import { createLoaderHarness, type LoaderHarness } from './test/harness';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
@@ -29,18 +31,8 @@ afterAll(async () => {
   await h?.stop();
 });
 
-async function loadEvent(scope: { tenantId: string; organizationId: string }, eventId: string) {
-  return withTx(h.db, scope, systemActor('loaders-test'), async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(postingEvents)
-      .where(scoped(scope).where(postingEvents, eq(postingEvents.id, eventId)));
-    if (!row) throw new Error(`event ${eventId} not found`);
-    const loader = h.loaders.loaderFor(row.event);
-    if (!loader) throw new Error(`no loader for ${row.event}`);
-    return loader.load(tx, scope, row);
-  });
-}
+const loadEvent = (scope: { tenantId: string; organizationId: string }, eventId: string) =>
+  h.loadEvent(scope, eventId);
 
 async function eventRow(
   scope: { tenantId: string; organizationId: string },
@@ -55,6 +47,25 @@ async function eventRow(
   if (!row) throw new Error(`event ${eventId} not found`);
   return row;
 }
+
+describe('GlLoadersModule wiring', () => {
+  it('W1 the module registers loaders for the ten as-built events and tie-outs T2 to T8', () => {
+    for (const eventType of AS_BUILT_POSTING_EVENT_TYPES) {
+      expect(h.loaders.loaderFor(eventType)).toBeDefined();
+    }
+    const checks = h.tieOutRegistry.checks();
+    expect(checks.map((c) => c.key)).toEqual(['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8']);
+    expect(checks.map((c) => c.label)).toEqual([
+      AS_BUILT_TIE_OUT_LABELS.T2,
+      AS_BUILT_TIE_OUT_LABELS.T3,
+      AS_BUILT_TIE_OUT_LABELS.T4,
+      AS_BUILT_TIE_OUT_LABELS.T5,
+      AS_BUILT_TIE_OUT_LABELS.T6,
+      AS_BUILT_TIE_OUT_LABELS.T7,
+      AS_BUILT_TIE_OUT_LABELS.T8,
+    ]);
+  });
+});
 
 describe('invoice and note loaders', () => {
   it('L1 an NPR invoice with goods and services lines gives three components', async () => {
