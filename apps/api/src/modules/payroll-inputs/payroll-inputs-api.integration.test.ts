@@ -45,7 +45,6 @@ import { ApprovalsService } from '../approvals/requests.service';
 import { AttendancePeriodsAdminService } from '../attendance/periods/periods-admin.service';
 import { PeriodReopenSubject } from '../attendance/periods/period-reopen.subject';
 import { AttendancePeriodsService } from '../attendance/periods/periods.service';
-import type { AttendanceDayRow } from '../attendance/days/attendance-days-read.service';
 import { SKIP_LIVE_PUBLISHER_CHECK, asSecondPerson } from '../../../test/support/second-person';
 import { PayrollManualInputsService } from './manual-inputs.service';
 import { PayrollInputsController } from './payroll-inputs.controller';
@@ -54,6 +53,7 @@ import { buildPayrollWorld, type PayrollWorld } from './payroll-inputs.test-supp
 import { LockedByDefaultRunStatus } from './payroll-run-status.port';
 import { RegisterReopenListener } from './register-reopen.listener';
 import { PayrollRegistersService } from './registers.service';
+import { buildLockedRegisterFixture } from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -63,87 +63,7 @@ let app: INestApplication;
 let baseUrl: string;
 let locked: Awaited<ReturnType<typeof buildLocked>>;
 
-function datesInclusive(from: string, to: string): string[] {
-  const out: string[] = [];
-  for (
-    let t = Date.parse(`${from}T00:00:00Z`);
-    t <= Date.parse(`${to}T00:00:00Z`);
-    t += 86_400_000
-  ) {
-    out.push(new Date(t).toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-function day(employeeId: string, workDate: string): AttendanceDayRow {
-  return {
-    employeeId,
-    workDate,
-    dayKind: 'workday',
-    status: 'present',
-    workedMinutes: 480,
-    lateMinutes: 0,
-    earlyMinutes: 0,
-    overtimeMinutes: 0,
-    leaveRequestId: null,
-    exceptionCodes: [],
-  };
-}
-
-async function buildLocked(world: PayrollWorld) {
-  const handoffId = randomUUID();
-  await world.addCorrection({
-    employeeId: world.employees.E1,
-    workDate: '2026-11-10',
-    kind: 'remote_work',
-    number: 'ATC-1',
-    status: 'approved',
-    lockedPeriod: true,
-    filedBy: world.users.UH,
-  });
-  const rows: AttendanceDayRow[] = [];
-  for (const date of datesInclusive(world.P.periodStart, world.P.periodEnd)) {
-    rows.push(day(world.employees.E1, date));
-    rows.push(day(world.employees.E2, date));
-  }
-  rows.push({ ...day(world.employees.E1, '2026-11-10'), status: 'absent', workedMinutes: 0 });
-  world.dayRows = rows;
-  world.handoffs = [
-    {
-      id: handoffId,
-      kind: 'advance_payroll_recovery',
-      sourceType: 'travel_advance',
-      sourceId: 'a1',
-      sourceNumber: 'ADV-1',
-      employeeId: world.employees.E1,
-      employeeName: 'Employee One',
-      direction: 'collect_from_employee',
-      amountNpr: '5000.00',
-      status: 'open',
-      financeRefId: null,
-      version: 1,
-    },
-  ];
-  world.as('UH');
-  const manual = await world.manualInputs.create({
-    employeeId: world.employees.E1,
-    periodId: world.P.id,
-    kind: 'deduction',
-    amountNpr: '250.00',
-    reason: 'Uniform',
-  });
-  world.as('UF');
-  await world.manualInputs.approve(manual.id, { expectedVersion: manual.version });
-  world.as('UH');
-  const built = await world.registers.build({ periodId: world.P.id });
-  const blocker = built.exceptions.find((e) => e.code === 'no_join_date')!;
-  const waived = await world.registers.waive(blocker.id, {
-    expectedVersion: blocker.version,
-    reason: 'Known',
-  });
-  world.as('UL');
-  return await world.registers.lock(built.id, { expectedVersion: waived.version });
-}
+const buildLocked = async (world: PayrollWorld) => (await buildLockedRegisterFixture(world)).locked;
 
 class RouteGrantGuard implements CanActivate {
   constructor(

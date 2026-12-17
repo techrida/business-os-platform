@@ -26,7 +26,12 @@ import {
   employees,
   peopleJobRuns,
 } from './schema/people.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import {
+  catalogShape,
+  drizzleCatalogShape,
+  sortedCatalogShape,
+} from './testing/catalog-shape.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = ['0370_employees', '0372_people_ops_tables']
@@ -41,58 +46,6 @@ const DRIZZLE: Record<string, PgTable> = {
   'ops.people_job_runs': peopleJobRuns,
 };
 
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
-
-const sorted = (s: Shape): Shape => ({
-  columns: [...s.columns].sort(),
-  constraints: [...s.constraints].sort(),
-  indexes: [...s.indexes].sort(),
-});
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    constraints: [
-      ...config.foreignKeys.map((fk) => fk.getName()),
-      ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
-      ...config.checks.map((c) => c.name),
-    ],
-    indexes: config.indexes.map((i) => i.config.name ?? '(unnamed)'),
-  };
-}
-
-/** The live table: columns, its foreign key, unique and check constraints, and the indexes no constraint owns. */
-async function catalogShape(pool: Pool, qualified: string): Promise<Shape> {
-  const [schema, table] = qualified.split('.');
-  const columns = await pool.query<{ name: string }>(
-    `SELECT column_name AS name FROM information_schema.columns
-      WHERE table_schema = $1 AND table_name = $2`,
-    [schema, table],
-  );
-  const constraints = await pool.query<{ name: string }>(
-    `SELECT conname AS name FROM pg_catalog.pg_constraint
-      WHERE conrelid = $1::regclass AND contype IN ('f', 'u', 'c')`,
-    [qualified],
-  );
-  const indexes = await pool.query<{ name: string }>(
-    `SELECT i.relname AS name
-       FROM pg_catalog.pg_index x JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
-      WHERE x.indrelid = $1::regclass
-        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint c WHERE c.conindid = x.indexrelid)`,
-    [qualified],
-  );
-  return {
-    columns: columns.rows.map((r) => r.name),
-    constraints: constraints.rows.map((r) => r.name),
-    indexes: indexes.rows.map((r) => r.name),
-  };
-}
-
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
@@ -103,34 +56,11 @@ interface Scope {
   idpOrgId: string;
 }
 
-/** Runs fn in one transaction on `pool`, with the actor and acting entity set (like withTx). */
-async function inTx<T>(
+const inTx = <T>(
   pool: Pool,
   scope: Pick<Scope, 'tenantId' | 'organizationId'>,
   fn: (c: PoolClient) => Promise<T>,
-): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:people-schema-test'],
-      ['bos.correlation_id', `people-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+): Promise<T> => inFixtureTx(pool, scope, fn);
 
 const newScope = (): Promise<Scope> => createTenantWithEntity(app);
 
@@ -198,8 +128,8 @@ describe('0370/0372 and src/schema/people.ts', () => {
     expect(created.sort()).toEqual(Object.keys(DRIZZLE).sort());
     for (const [qualified, table] of Object.entries(DRIZZLE)) {
       expect(getTableConfig(table).schema, qualified).toBe(qualified.split('.')[0]);
-      expect(sorted(drizzleShape(table)), qualified).toEqual(
-        sorted(await catalogShape(owner, qualified)),
+      expect(sortedCatalogShape(drizzleCatalogShape(table)), qualified).toEqual(
+        sortedCatalogShape(await catalogShape(owner, qualified)),
       );
     }
   });

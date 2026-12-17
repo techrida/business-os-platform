@@ -8,8 +8,6 @@
 //   * weekend rules never overlap and a day is never both a weekend day and a half day.
 // Setup mirrors company-accounts-schema.test.ts: migrate as bos_owner, write as bos_app with the acting entity set per
 // transaction.
-import { randomUUID } from 'node:crypto';
-
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -23,7 +21,12 @@ import {
   workCalendars,
   workCalendarWeekendRules,
 } from './schema/work-calendar.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import {
+  catalogShape,
+  drizzleCatalogShape,
+  sortedCatalogShape,
+} from './testing/catalog-shape.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const DRIZZLE: Record<string, PgTable> = {
@@ -32,12 +35,6 @@ const DRIZZLE: Record<string, PgTable> = {
   holidays,
   holiday_years: holidayYears,
 };
-
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
 
 interface Scope {
   tenantId: string;
@@ -48,30 +45,8 @@ let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
 
-/** Runs fn in one transaction on `pool`, with the actor and acting entity set (like withTx). */
-async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:work-calendar-test'],
-      ['bos.correlation_id', `work-calendar-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = <T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, scope, fn);
 
 /** A tenant with its default entity, one staff user, and a default calendar holding the open Saturday rule. */
 async function newCalendar(): Promise<Scope & { userId: string; calendarId: string }> {
@@ -95,61 +70,8 @@ async function newCalendar(): Promise<Scope & { userId: string; calendarId: stri
   return { ...scope, userId, calendarId };
 }
 
-async function liveShape(table: string): Promise<Shape> {
-  const columns = await owner.query<{ name: string }>(
-    `SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'app' AND table_name = $1`,
-    [table],
-  );
-  const constraints = await owner.query<{ name: string; type: string }>(
-    `SELECT conname AS name, contype AS type FROM pg_constraint WHERE conrelid = ('app.' || $1)::regclass`,
-    [table],
-  );
-  const indexes = await owner.query<{ name: string }>(
-    `SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'app' AND tablename = $1`,
-    [table],
-  );
-  const constraintNames = new Set(constraints.rows.map((r) => r.name));
-  return {
-    columns: columns.rows.map((r) => r.name),
-    constraints: constraints.rows
-      .filter((r) => ['f', 'u', 'c'].includes(r.type))
-      .map((r) => r.name),
-    // Indexes that back a constraint (the primary key, the unique keys, the EXCLUDE) are compared as constraints.
-    indexes: indexes.rows.map((r) => r.name).filter((name) => !constraintNames.has(name)),
-  };
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    constraints: [
-      ...config.foreignKeys.map((fk) => fk.getName()),
-      ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
-      ...config.checks.map((c) => c.name),
-    ],
-    indexes: config.indexes.map((i) => i.config.name ?? '(unnamed)'),
-  };
-}
-
-const sorted = (s: Shape): Shape => ({
-  columns: [...s.columns].sort(),
-  constraints: [...s.constraints].sort(),
-  indexes: [...s.indexes].sort(),
-});
-
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  // The audit trigger refuses a write with no actor; plain app.query() calls get one from the role.
-  for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:work-calendar-test'],
-    ['bos.correlation_id', 'work-calendar-test-0001'],
-  ]) {
-    await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
-  }
-  await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   app = new Pool({ connectionString: testDb.appUrl, max: 2 });
 });
@@ -165,7 +87,9 @@ describe('0375 and src/schema/work-calendar.ts', () => {
     const table = DRIZZLE[name];
     if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
     expect(getTableConfig(table).schema).toBe('app');
-    expect(sorted(drizzleShape(table))).toEqual(sorted(await liveShape(name)));
+    expect(sortedCatalogShape(drizzleCatalogShape(table))).toEqual(
+      sortedCatalogShape(await catalogShape(owner, name)),
+    );
   });
 
   it('keeps the EXCLUDE constraint of the weekend rules', async () => {

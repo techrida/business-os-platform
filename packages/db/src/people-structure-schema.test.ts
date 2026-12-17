@@ -28,10 +28,16 @@ import {
   positions,
 } from './schema/people-structure.js';
 import {
+  catalogShape,
+  drizzleCatalogShape,
+  sortedCatalogShape,
+} from './testing/catalog-shape.js';
+import {
   createDepartment,
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  inFixtureTx,
 } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
@@ -46,58 +52,6 @@ const DRIZZLE: Record<string, PgTable> = {
   'app.employee_manager_assignments': employeeManagerAssignments,
 };
 
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
-
-const sorted = (s: Shape): Shape => ({
-  columns: [...s.columns].sort(),
-  constraints: [...s.constraints].sort(),
-  indexes: [...s.indexes].sort(),
-});
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    constraints: [
-      ...config.foreignKeys.map((fk) => fk.getName()),
-      ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
-      ...config.checks.map((c) => c.name),
-    ],
-    indexes: config.indexes.map((i) => i.config.name ?? '(unnamed)'),
-  };
-}
-
-/** The live table: columns, its foreign key, unique and check constraints, and the indexes no constraint owns. */
-async function catalogShape(pool: Pool, qualified: string): Promise<Shape> {
-  const [schema, table] = qualified.split('.');
-  const columns = await pool.query<{ name: string }>(
-    `SELECT column_name AS name FROM information_schema.columns
-      WHERE table_schema = $1 AND table_name = $2`,
-    [schema, table],
-  );
-  const constraints = await pool.query<{ name: string }>(
-    `SELECT conname AS name FROM pg_catalog.pg_constraint
-      WHERE conrelid = $1::regclass AND contype IN ('f', 'u', 'c')`,
-    [qualified],
-  );
-  const indexes = await pool.query<{ name: string }>(
-    `SELECT i.relname AS name
-       FROM pg_catalog.pg_index x JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
-      WHERE x.indrelid = $1::regclass
-        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint c WHERE c.conindid = x.indexrelid)`,
-    [qualified],
-  );
-  return {
-    columns: columns.rows.map((r) => r.name),
-    constraints: constraints.rows.map((r) => r.name),
-    indexes: indexes.rows.map((r) => r.name),
-  };
-}
-
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
@@ -108,7 +62,7 @@ interface Scope {
   idpOrgId: string;
 }
 
-/** Opens a transaction on `c` with the actor and acting entity set (like withTx). */
+/** Opens a transaction on `c` with the actor and acting entity set (used for concurrent-tx lock tests). */
 async function begin(c: PoolClient, scope: Scope): Promise<void> {
   await c.query('BEGIN');
   for (const [key, value] of [
@@ -122,21 +76,8 @@ async function begin(c: PoolClient, scope: Scope): Promise<void> {
   }
 }
 
-/** Runs fn in one transaction on the app pool. */
-async function inTx<T>(scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await app.connect();
-  try {
-    await begin(c, scope);
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = <T>(scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(app, scope, fn);
 
 /** The INSERT text and values of one row; column names are SQL names. */
 function insertSql(
@@ -256,8 +197,8 @@ describe('people structure constraints', () => {
     expect(created.sort()).toEqual(Object.keys(DRIZZLE).sort());
     for (const [qualified, table] of Object.entries(DRIZZLE)) {
       expect(getTableConfig(table).schema, qualified).toBe('app');
-      expect(sorted(drizzleShape(table)), qualified).toEqual(
-        sorted(await catalogShape(owner, qualified)),
+      expect(sortedCatalogShape(drizzleCatalogShape(table)), qualified).toEqual(
+        sortedCatalogShape(await catalogShape(owner, qualified)),
       );
     }
     const tenancy = await checkTenancy(owner);

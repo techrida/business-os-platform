@@ -1,117 +1,49 @@
 // 0460_performance_review_freeze (P7 unit H26).
 // Run with: pnpm --filter @bos/db exec vitest run src/performance-review-freeze.test.ts
-import { randomUUID } from 'node:crypto';
-
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { inFixtureTx, type TenantWithEntity } from './testing/fixtures.js';
+import {
+  createPerformanceReviewBaseWorld,
+  insertScopedRow,
+  type PerformanceReviewBaseWorld,
+} from './testing/performance-fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 let testDb: TestDatabase;
 let owner: Pool;
 
-interface Scope {
-  tenantId: string;
-  organizationId: string;
-  idpOrgId: string;
-}
+type Scope = TenantWithEntity;
 
-interface ReviewWorld {
-  scope: Scope;
-  userId: string;
-  employeeId: string;
-  otherEmployeeId: string;
-  cycleId: string;
-  reviewId: string;
+interface ReviewWorld extends PerformanceReviewBaseWorld {
   selfPartId: string;
   goalId: string;
 }
 
-const SPEC = {
-  ratingScale: { min: 1, max: 5, labels: [{ value: 3, label: 'Meets expectations' }] },
-  sections: [
-    {
-      id: 'overall',
-      title: 'Overall',
-      answeredBy: ['self', 'manager'],
-      questions: [
-        {
-          id: 'overall_rating',
-          label: 'Overall rating',
-          kind: 'rating',
-          required: true,
-          weight: null,
-        },
-      ],
-    },
-  ],
-  goalsEnabled: true,
-};
+const inTx = <T>(scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(owner, scope, fn);
 
-async function begin(client: PoolClient, scope: Scope): Promise<void> {
-  await client.query('BEGIN');
-  for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:performance-review-freeze-test'],
-    ['bos.correlation_id', `performance-review-freeze-test:${randomUUID()}`],
-    ['bos.tenant_id', scope.tenantId],
-    ['bos.organization_id', scope.organizationId],
-  ]) {
-    await client.query('SELECT set_config($1, $2, true)', [key, value]);
-  }
-}
-
-async function inTx<T>(scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await owner.connect();
-  try {
-    await begin(client, scope);
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-async function insertRow(
+const insertRow = (
   scope: Scope,
   table: string,
   values: Record<string, unknown>,
-): Promise<string> {
-  const row = { tenant_id: scope.tenantId, organization_id: scope.organizationId, ...values };
-  const columns = Object.keys(row);
-  const sql = `INSERT INTO ${table} (${columns.map((key) => `"${key}"`).join(', ')})
-    VALUES (${columns.map((_, index) => `$${index + 1}`).join(', ')}) RETURNING id`;
-  const { rows } = await inTx(scope, (client) =>
-    client.query<{ id: string }>(sql, Object.values(row)),
-  );
-  const id = rows[0]?.id;
-  if (id === undefined) throw new Error(`no row inserted into ${table}`);
-  return id;
-}
+): Promise<string> => insertScopedRow(owner, scope, table, values);
 
 async function probeError(
   scope: Scope,
   action: (client: PoolClient) => Promise<unknown>,
 ): Promise<unknown> {
-  const client = await owner.connect();
+  const sentinel = Symbol('no-error');
   try {
-    await begin(client, scope);
-    let error: unknown;
-    try {
+    await inTx(scope, async (client) => {
       await action(client);
-    } catch (caught) {
-      error = caught;
-    }
-    await client.query('ROLLBACK');
-    return error;
-  } finally {
-    client.release();
+      throw sentinel;
+    });
+  } catch (error) {
+    return error === sentinel ? undefined : error;
   }
+  return undefined;
 }
 
 async function expectGuardError(
@@ -124,65 +56,20 @@ async function expectGuardError(
 }
 
 async function createReviewWorld(): Promise<ReviewWorld> {
-  const scope = await createTenantWithEntity(owner);
-  const { userId } = await createStaffUser(owner, scope);
-  const employeeId = await insertRow(scope, 'app.employees', {
-    employee_no: `E-${randomUUID().slice(0, 8)}`,
-    legal_name: 'Anita Break',
-  });
-  const otherEmployeeId = await insertRow(scope, 'app.employees', {
-    employee_no: `E-${randomUUID().slice(0, 8)}`,
-    legal_name: 'Manny Jer',
-  });
-  const templateId = await insertRow(scope, 'app.performance_templates', {
-    name: 'Annual review',
-    created_by: userId,
-  });
-  const versionId = await insertRow(scope, 'app.performance_template_versions', {
-    template_id: templateId,
-    version_no: 1,
-    spec: JSON.stringify(SPEC),
-    status: 'published',
-    published_by: userId,
-    published_at: new Date().toISOString(),
-    created_by: userId,
-  });
-  const cycleId = await insertRow(scope, 'app.performance_cycles', {
-    name: 'Annual review 2026',
-    period_start: '2026-01-01',
-    period_end: '2026-12-31',
-    template_version_id: versionId,
-    status: 'self_review',
-    opened_at: new Date().toISOString(),
-    created_by: userId,
-  });
-  const reviewId = await insertRow(scope, 'app.performance_reviews', {
-    cycle_id: cycleId,
-    employee_id: employeeId,
-    manager_employee_id: otherEmployeeId,
-  });
-  const selfPartId = await insertRow(scope, 'app.performance_review_parts', {
-    review_id: reviewId,
+  const base = await createPerformanceReviewBaseWorld(owner);
+  const selfPartId = await insertRow(base.scope, 'app.performance_review_parts', {
+    review_id: base.reviewId,
     part_kind: 'self',
-    author_employee_id: employeeId,
+    author_employee_id: base.employeeId,
     status: 'submitted',
     submitted_at: new Date().toISOString(),
     answers: JSON.stringify({ overall_rating: { rating: 3, text: null } }),
   });
-  const goalId = await insertRow(scope, 'app.performance_goals', {
-    review_id: reviewId,
+  const goalId = await insertRow(base.scope, 'app.performance_goals', {
+    review_id: base.reviewId,
     title: 'Ship the intake form',
   });
-  return {
-    scope,
-    userId,
-    employeeId,
-    otherEmployeeId,
-    cycleId,
-    reviewId,
-    selfPartId,
-    goalId,
-  };
+  return { ...base, selfPartId, goalId };
 }
 
 async function finaliseReview(world: ReviewWorld): Promise<void> {

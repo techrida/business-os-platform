@@ -10,6 +10,7 @@ import { MIGRATIONS_FOLDER, runMigrations } from './migrate.js';
 import {
   createStaffUser,
   createTenantWithEntity,
+  inFixtureTx,
   type TenantWithEntity,
 } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
@@ -97,32 +98,10 @@ let statements: string[] = [];
 let withWorkflow: TenantWithEntity;
 let withoutWorkflow: TenantWithEntity;
 
-async function writeAs<T>(
+const writeAs = <T>(
   org: TenantWithEntity,
   fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:h22-workflow-test'],
-      ['bos.correlation_id', randomUUID()],
-      ['bos.tenant_id', org.tenantId],
-      ['bos.organization_id', org.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+): Promise<T> => inFixtureTx(pool, org, fn);
 
 async function seedEntity(withDefinition: boolean): Promise<TenantWithEntity> {
   const entity = await createTenantWithEntity(pool);

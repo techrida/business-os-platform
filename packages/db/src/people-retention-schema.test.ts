@@ -3,12 +3,10 @@
 //
 // What must hold: one run row per entity, Kathmandu day and data class; a not_set row carries no months and no
 // cut-off; a purged row carries a count and only a purged row does.
-import { randomUUID } from 'node:crypto';
-
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createTenantWithEntity } from './testing/fixtures.js';
+import { createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 let testDb: TestDatabase;
@@ -19,30 +17,8 @@ interface Scope {
   organizationId: string;
 }
 
-/** Runs fn in one transaction on the owner pool with the actor and acting entity set (like withTx). */
-async function inTx<T>(scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await owner.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:retention-schema-test'],
-      ['bos.correlation_id', `retention-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = <T>(scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(owner, scope, fn);
 
 interface RunRow {
   run_date?: string;
