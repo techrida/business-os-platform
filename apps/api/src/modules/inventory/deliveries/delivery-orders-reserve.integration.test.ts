@@ -7,33 +7,16 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
-import {
-  type Actor,
-  type DbTransaction,
-  systemActor,
-  type TxScope,
-  withTx,
-} from '../../../platform/db/tx';
-import { NumberingService } from '../../../platform/settings/numbering.service';
-import {
-  seedQuotationFixture,
-  type QuotationFixture,
-  type QuotationFixtureDb,
-} from '../../quotations/drafting/quotation.fixture';
-import { SerialRegisterService } from '../stock/serials/serial-register.service';
+import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { SerialsReadService } from '../stock/serials/serials-read.service';
-import { StockLedgerService } from '../stock/stock-ledger.service';
 import type { StockPlace } from '../stock/stock-ledger.types';
-import { DeliveryOrdersService } from './delivery-orders.service';
+import { failure } from '../test/harness';
+import { createDeliveryHarness, type DeliveryHarness } from './test/harness';
 import {
   insertConfirmedSalesOrder,
   insertDeliveryOrderLine,
@@ -41,14 +24,18 @@ import {
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-let testDb: TestDatabase;
-let appPool: Pool;
-let ownerPool: Pool;
-let db: QuotationFixtureDb;
-let f: QuotationFixture;
+const READ_PREPARE: Principal['grants'] = new Map([
+  ['inventory.stock.read', 'all'],
+  ['inventory.delivery.prepare', 'all'],
+]);
+
+let h: DeliveryHarness;
+let ownerPool: DeliveryHarness['ownerPool'];
+let f: DeliveryHarness['f'];
 let scopeA: TxScope;
-let unitId = '';
-let categoryId = '';
+let service: DeliveryHarness['orders'];
+let ledger: DeliveryHarness['ledger'];
+let serials: SerialsReadService;
 let warehouseId = '';
 let otherWarehouseId = '';
 let otherLocationId = '';
@@ -59,94 +46,12 @@ let cab = '';
 let lap = '';
 let cem = '';
 
-const READ_PREPARE: Principal['grants'] = new Map([
-  ['inventory.stock.read', 'all'],
-  ['inventory.delivery.prepare', 'all'],
-]);
-const current: { scope: TxScope; grants: Principal['grants'] } = {
-  scope: { tenantId: '', organizationId: '' },
-  grants: READ_PREPARE,
-};
-const caller = {
-  current: () => ({
-    scope: current.scope,
-    actor: { kind: 'user' as const, id: f.ownerUserId, correlationId: 'test-corr' },
-    principal: {
-      userId: f.ownerUserId,
-      zitadelUserId: 'z-user-1',
-      ...current.scope,
-      orgKind: 'staff' as const,
-      partyId: null,
-      idpOrgId: 'unused',
-      roles: [],
-      departmentId: null,
-      status: 'active' as const,
-      grants: current.grants,
-    } satisfies Principal,
-  }),
-} as unknown as ConstructorParameters<typeof DeliveryOrdersService>[1];
-const register = new SerialRegisterService();
-const ledger = new StockLedgerService(register);
-let service: DeliveryOrdersService;
-let serials: SerialsReadService;
-
-const userActor = (): Actor => ({
-  kind: 'user',
-  id: f.ownerUserId,
-  correlationId: `test-${randomUUID()}`,
-});
-const run = <T>(fn: (tx: DbTransaction) => Promise<T>, scope: TxScope = scopeA): Promise<T> =>
-  withTx(db, scope, userActor(), fn);
+const run = <T>(fn: (tx: DbTransaction) => Promise<T>, scope?: TxScope): Promise<T> =>
+  h.run(fn, scope);
+const newItem: DeliveryHarness['newItem'] = (input) => h.newItem(input);
+const seed = () => h.seed();
 const today = '2026-12-12';
-const doc = (sourceType: 'receipt' | 'stock_issue') => ({
-  sourceType,
-  sourceId: randomUUID(),
-  occurredOn: today,
-});
-
-async function failure(
-  promise: Promise<unknown>,
-): Promise<{ status?: number; code?: string | undefined; message: string }> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      const body = error.getResponse() as { code?: string; message?: string };
-      return { status: error.getStatus(), code: body.code, message: body.message ?? '' };
-    }
-    return { message: error instanceof Error ? error.message : String(error) };
-  }
-  throw new Error('expected a failure');
-}
-
-async function insertId(scope: TxScope, query: ReturnType<typeof sql>): Promise<string> {
-  return withTx(db, scope, systemActor('test'), async (tx) => {
-    const result = await tx.execute<{ id: string }>(query);
-    return result.rows[0]?.id ?? '';
-  });
-}
-
-function newItem(input: {
-  code: string;
-  tracking?: 'none' | 'serial' | 'batch';
-  warrantyMonths?: number | null;
-}): Promise<string> {
-  const code = `${input.code}-${randomUUID().slice(0, 8)}`;
-  return insertId(
-    scopeA,
-    sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id, warranty_months)
-        VALUES (${scopeA.tenantId}, ${code}, ${code}, 'stock', ${input.tracking ?? 'none'},
-                ${unitId}, ${categoryId}, ${input.warrantyMonths ?? null}) RETURNING id`,
-  );
-}
-
-const seed = (): { customerPartyId: string; opportunityId: string; taxCodeId: string } => ({
-  customerPartyId: f.customerPartyId,
-  opportunityId: f.opportunityId,
-  taxCodeId: f.taxCodeVat13Id,
-});
-
-const main = (): StockPlace => ({ warehouseId, locationId: mainId, batchId: null });
+const main = (): StockPlace => h.mainPlace;
 
 async function receive(
   itemId: string,
@@ -155,20 +60,7 @@ async function receive(
   place: StockPlace = main(),
   newSerials?: { serialNo: string; costNpr: string }[],
 ): Promise<Map<string, string>> {
-  const [posted] = await run((tx) =>
-    ledger.postIn(tx, scopeA, userActor(), doc('receipt'), [
-      {
-        sourceLineId: randomUUID(),
-        movementType: 'receipt',
-        itemId,
-        place,
-        quantity,
-        valueNpr,
-        ...(newSerials ? { newSerials } : {}),
-      },
-    ]),
-  );
-  return new Map((posted?.serials ?? []).map((s) => [s.serialNo, s.serialId]));
+  return h.receive({ itemId, quantity, valueNpr, place, occurredOn: today, newSerials });
 }
 
 async function balance(
@@ -194,8 +86,7 @@ async function insertSecondLine(input: {
   itemId: string;
   quantity?: string;
 }): Promise<string> {
-  return insertId(
-    scopeA,
+  return h.insertId(
     sql`INSERT INTO app.delivery_order_lines (tenant_id, organization_id, delivery_order_id, sales_order_id,
           line_no, sales_order_line_id, item_id, quantity)
         VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${input.deliveryOrderId}, ${input.salesOrderId},
@@ -209,11 +100,7 @@ async function draftOrder(
   itemId: string,
   orderedQuantity = '10',
 ): Promise<{ salesOrderId: string; deliveryOrderId: string; lineId: string }> {
-  const order = await run((tx) =>
-    insertConfirmedSalesOrder(tx, scopeA, seed(), [
-      { quantity: orderedQuantity, supplyKind: 'goods' },
-    ]),
-  );
+  const order = await h.seedConfirmedOrder([{ quantity: orderedQuantity, supplyKind: 'goods' }]);
   const created = await service.create(
     {
       salesOrderId: order.salesOrderId,
@@ -230,65 +117,31 @@ async function draftOrder(
 }
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool.on('error', () => undefined);
-  ownerPool.on('error', () => undefined);
-  db = drizzle({ client: appPool });
-  f = await seedQuotationFixture(db);
-  scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
-  current.scope = scopeA;
-  unitId = await insertId(
-    scopeA,
-    sql`SELECT id FROM app.sales_units WHERE tenant_id = ${scopeA.tenantId} AND code = 'pcs'`,
-  );
-  categoryId = await insertId(
-    scopeA,
-    sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
-        VALUES (${scopeA.tenantId}, 'HW', 'Hardware') RETURNING id`,
-  );
-  warehouseId = await insertId(
-    scopeA,
-    sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'W1', 'W1', true) RETURNING id`,
-  );
+  h = await createDeliveryHarness({ grants: READ_PREPARE });
+  ({ ownerPool, f, scopeA, orders: service, ledger, warehouseId, mainId } = h);
   const location = (code: string, kind: 'storage' | 'quarantine'): Promise<string> =>
-    insertId(
-      scopeA,
+    h.insertId(
       sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
           VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${warehouseId}, ${code}, ${code}, ${kind}) RETURNING id`,
     );
-  mainId = await location('MAIN', 'storage');
   shelfId = await location('SHELF', 'storage');
   quarantineId = await location('QUARANTINE', 'quarantine');
-  otherWarehouseId = await insertId(
-    scopeA,
+  otherWarehouseId = await h.insertId(
     sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
         VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'W2', 'W2', false) RETURNING id`,
   );
-  otherLocationId = await insertId(
-    scopeA,
+  otherLocationId = await h.insertId(
     sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
         VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${otherWarehouseId}, 'SECOND', 'SECOND', 'storage') RETURNING id`,
   );
-  cab = await newItem({ code: 'CAB', warrantyMonths: 12 });
-  lap = await newItem({ code: 'LAP', tracking: 'serial' });
-  cem = await newItem({ code: 'CEM', tracking: 'batch' });
-  service = new DeliveryOrdersService(
-    db,
-    caller,
-    ledger,
-    new NumberingService(),
-    new AuditService(db),
-  );
-  serials = new SerialsReadService(db, caller);
+  cab = await h.newItem({ code: 'CAB', warrantyMonths: 12 });
+  lap = await h.newItem({ code: 'LAP', tracking: 'serial' });
+  cem = await h.newItem({ code: 'CEM', tracking: 'batch' });
+  serials = new SerialsReadService(h.db, h.caller);
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  if (h) await h.close();
 });
 
 describe('reserving sets stock aside and numbers the delivery order', () => {

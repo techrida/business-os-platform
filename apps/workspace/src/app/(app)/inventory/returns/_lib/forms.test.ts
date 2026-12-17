@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { form } from '../../_test/helpers';
 import { parseCustomerReturnForm } from './forms';
 
 const ORDER = '11111111-1111-4111-8111-111111111111';
@@ -7,15 +8,6 @@ const CAB = '22222222-2222-4222-8222-222222222222';
 const PHN = '33333333-3333-4333-8333-333333333333';
 const P1 = '44444444-4444-4444-8444-444444444444';
 const P2 = '55555555-5555-4555-8555-555555555555';
-
-function form(fields: Record<string, string>, repeated: Record<string, readonly string[]> = {}) {
-  const data = new FormData();
-  for (const [name, value] of Object.entries(fields)) data.set(name, value);
-  for (const [name, values] of Object.entries(repeated)) {
-    for (const value of values) data.append(name, value);
-  }
-  return data;
-}
 
 describe('a customer return form reads back into the body the API takes', () => {
   it('reads lines, takes serial quantity from the ticks, and needs a line', () => {

@@ -1,5 +1,6 @@
-import { ApiError } from '@/lib/api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { apiError, form } from '../_test/helpers';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({ orgKind: 'staff' }) }));
@@ -17,18 +18,6 @@ const ID = '11111111-1111-4111-8111-111111111111';
 const DOC = '22222222-2222-4222-8222-222222222222';
 const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const previous = { key: KEY };
-
-function form(fields: Record<string, string>): FormData {
-  const data = new FormData();
-  for (const [name, value] of Object.entries(fields)) data.set(name, value);
-  return data;
-}
-
-function apiError(status: number, code: string, message: string) {
-  return new ApiError(status, 'x', {
-    error: { code, message, correlationId: 'corr-12345678' },
-  });
-}
 
 beforeEach(() => {
   api.dispatchDeliveryOrder.mockReset();

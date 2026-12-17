@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { fill, mountForm } from '@/test/form-interactions';
 
 const mocked = vi.hoisted(() => ({
   create: vi.fn(),
@@ -235,35 +236,22 @@ const view = {
   can: { release: false, cancel: false },
   lines: [line()],
 };
-let root: Root;
 let host: HTMLDivElement;
+let unmountMounted: (() => Promise<void>) | null = null;
 Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, configurable: true });
 
 async function render(node: React.ReactNode) {
-  await act(() => Promise.resolve(root.render(node)));
+  if (unmountMounted) {
+    await unmountMounted();
+    unmountMounted = null;
+  }
+  const mounted = await mountForm(node);
+  host = mounted.container;
+  unmountMounted = mounted.unmount;
 }
-async function change(
-  element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
-  value: string,
-) {
-  await act(() => {
-    const prototype =
-      element instanceof HTMLSelectElement
-        ? HTMLSelectElement.prototype
-        : element instanceof HTMLTextAreaElement
-          ? HTMLTextAreaElement.prototype
-          : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
-    setter?.call(element, value);
-    element.dispatchEvent(new Event('change', { bubbles: true }));
-    return Promise.resolve();
-  });
-}
+const change = fill;
 
 beforeEach(() => {
-  host = document.createElement('div');
-  document.body.append(host);
-  root = createRoot(host);
   mocked.create.mockReset();
   mocked.reserve.mockReset();
   mocked.release.mockReset();
@@ -271,8 +259,10 @@ beforeEach(() => {
   mocked.refresh.mockReset();
 });
 afterEach(async () => {
-  await act(() => Promise.resolve(root.unmount()));
-  host.remove();
+  if (unmountMounted) {
+    await unmountMounted();
+    unmountMounted = null;
+  }
 });
 
 describe('delivery form interactions', () => {
@@ -380,7 +370,7 @@ describe('delivery action retries', () => {
         view={{ ...view, can: { release: false, cancel: true } } as never}
       />,
     );
-    await change(host.querySelector<HTMLTextAreaElement>('[name="reason"]')!, 'Duplicate order');
+    await change(host.querySelector('[name="reason"]'), 'Duplicate order');
     const submit = Array.from(host.querySelectorAll('button')).find(
       (button) => button.textContent === 'Cancel delivery order',
     )!;

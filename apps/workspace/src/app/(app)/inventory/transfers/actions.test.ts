@@ -1,5 +1,6 @@
-import { ApiError } from '@/lib/api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { apiError, form } from '../_test/helpers';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/bff', () => ({
@@ -37,17 +38,6 @@ const LINE_2 = '88888888-8888-4888-8888-888888888888';
 const KEY = '99999999-9999-4999-8999-999999999999';
 const ROW = 'row-1';
 const previous = { key: KEY };
-
-const apiError = (status: number, code: string, message: string) =>
-  new ApiError(status, 'x', {
-    error: { code, message, correlationId: 'corr-12345678' },
-  });
-
-function form(fields: Record<string, string>): FormData {
-  const data = new FormData();
-  for (const [name, value] of Object.entries(fields)) data.set(name, value);
-  return data;
-}
 
 function createFields(overrides: Record<string, string> = {}): Record<string, string> {
   return {
