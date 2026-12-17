@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from './api';
 import {
   addLeavePolicy,
   createLeaveAdjustment,
@@ -179,5 +180,17 @@ describe('leave client', () => {
     expect(call(3).method).toBe('POST');
     expect(call(3).url.pathname).toBe('/v1/leave/accrual-runs');
     expect(call(3).body).toEqual({ periodStart: '2026-10-18', periodEnd: '2026-11-16' });
+  });
+
+  it.each(['.', '..'])('rejects %s path segment with ApiError(404) without calling fetch', (id) => {
+    let thrown: unknown;
+    try {
+      void addLeavePolicy(session, id, { expectedVersion: 1, policy });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ApiError);
+    expect((thrown as ApiError).status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

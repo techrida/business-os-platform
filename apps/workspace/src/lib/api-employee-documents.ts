@@ -16,6 +16,7 @@ import {
 import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
+import { seg } from './api-call';
 import type { Session } from './session';
 
 // The workspace's client of `/v1/employees/:id/documents` and `/v1/people/document-types` (P7 unit H07): the files HR
@@ -58,8 +59,6 @@ async function call<T>(
   }
   return parsed.data;
 }
-
-const seg = encodeURIComponent;
 
 /** A JSON body; this unit's writes carry no Idempotency-Key. */
 function json(method: string, body: unknown): RequestInit {

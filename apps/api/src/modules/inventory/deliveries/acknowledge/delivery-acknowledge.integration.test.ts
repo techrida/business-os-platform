@@ -2,6 +2,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
+import type { Permission, Scope } from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { documentVersions, documents } from '@bos/db';
 import { HttpException } from '@nestjs/common';
@@ -47,7 +48,7 @@ let categoryId = '';
 let warehouseId = '';
 let locationId = '';
 
-const grants: Principal['grants'] = new Map([
+const grants = new Map<Permission, Scope>([
   ['inventory.stock.read', 'all'],
   ['inventory.delivery.prepare', 'all'],
   ['inventory.delivery.dispatch', 'all'],
@@ -617,5 +618,17 @@ describe('delivery acknowledgement on a real database', () => {
       [noScheduleOrder.salesOrderId],
     );
     expect(absentSchedule.rows[0]?.count).toBe('0');
+  });
+
+  it('returns can.openReturn === true when caller has inventory.return.manage', async () => {
+    const { created, dispatched } = await prepareOrder('1', false);
+    grants.set('inventory.return.manage', 'all');
+    try {
+      const ack = await acknowledgeWithCleanNote(created.id, dispatched.version);
+      expect(ack.status).toBe('delivered');
+      expect(ack.can.openReturn).toBe(true);
+    } finally {
+      grants.delete('inventory.return.manage');
+    }
   });
 });

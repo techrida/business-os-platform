@@ -1,15 +1,9 @@
 import type { AcknowledgeDeliveryOrderBody, DeliveryOrderView } from '@bos/contracts';
 import { deliveryOrders, documents, documentVersions, scoped } from '@bos/db';
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
-import { can } from '../../../../platform/authz/can';
 import { DB, type Db } from '../../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../../platform/db/idempotency';
 import { type DbTransaction, type TxScope, withTx } from '../../../../platform/db/tx';
@@ -19,9 +13,13 @@ import {
   newestNonRejected,
 } from '../../../../platform/documents/documents.service';
 import { SalesOrdersService } from '../../../sales-orders/sales-orders.service';
-import { DELIVERY_ORDER_AUDIT_ENTITY, invalidTransition, notFound } from '../delivery-order.rules';
+import { DELIVERY_ORDER_AUDIT_ENTITY, invalidTransition } from '../delivery-order.rules';
 import { DeliveryOrdersCaller } from '../delivery-orders.caller';
-import { loadDeliveryOrderView } from '../delivery-orders.read';
+import {
+  deliveryViewOpts,
+  loadDeliveryOrderView,
+  lockDeliveryOrder,
+} from '../delivery-orders.read';
 import { DELIVERY_ORDER_OWNER_TYPE } from '../render/delivery-order-owner.policy';
 import { deliveryLineToBill } from './delivery-billing-line';
 
@@ -42,7 +40,7 @@ export class DeliveryAcknowledgeService {
   ): Promise<DeliveryOrderView> {
     return this.command('inventory.delivery.acknowledge', key, id, body, 200, async (tx, scope) => {
       const { actor } = this.caller.current();
-      const row = await this.lockDeliveryOrder(tx, scope, id, body.expectedVersion);
+      const row = await lockDeliveryOrder(tx, scope, id, body.expectedVersion);
       if (row.status !== 'dispatched') {
         throw invalidTransition('Only a dispatched delivery order can be recorded as delivered.');
       }
@@ -117,7 +115,12 @@ export class DeliveryAcknowledgeService {
           idempotencyKey: `delivery_order:${id}:delivered`,
         });
       }
-      const after = await loadDeliveryOrderView(tx, scope, id, this.opts());
+      const after = await loadDeliveryOrderView(
+        tx,
+        scope,
+        id,
+        deliveryViewOpts(this.caller.current().principal),
+      );
       await this.audit.record(tx, {
         action: 'inventory.delivery.acknowledged',
         entityType: DELIVERY_ORDER_AUDIT_ENTITY,
@@ -127,16 +130,6 @@ export class DeliveryAcknowledgeService {
       });
       return after;
     });
-  }
-
-  private opts() {
-    const { principal } = this.caller.current();
-    return {
-      showCost: can(principal, 'inventory.cost.read').allowed,
-      mayPrepare: can(principal, 'inventory.delivery.prepare').allowed,
-      mayDispatch: can(principal, 'inventory.delivery.dispatch').allowed,
-      mayAcknowledge: can(principal, 'inventory.delivery.acknowledge').allowed,
-    };
   }
 
   private command<T>(
@@ -156,26 +149,5 @@ export class DeliveryAcknowledgeService {
       );
       return done.response;
     });
-  }
-
-  private async lockDeliveryOrder(
-    tx: DbTransaction,
-    scope: TxScope,
-    id: string,
-    expectedVersion: number,
-  ) {
-    const [row] = await tx
-      .select()
-      .from(deliveryOrders)
-      .where(scoped(scope).where(deliveryOrders, eq(deliveryOrders.id, id)))
-      .for('update');
-    if (!row) throw notFound('Delivery order');
-    if (row.version !== expectedVersion) {
-      throw new ConflictException({
-        code: 'conflict',
-        message: 'This record was changed by someone else; reload it and try again',
-      });
-    }
-    return row;
   }
 }

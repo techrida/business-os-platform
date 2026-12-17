@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
+import { keyOf, nextKey } from '@/components/p2/crm/idempotency';
 import { activateReportLayout, createReportLayout, saveReportLayout } from '@/lib/api-gl-reports';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
@@ -17,10 +18,6 @@ const PATH = '/settings/report-layouts';
 function text(form: FormData, name: string): string {
   const value = form.get(name);
   return typeof value === 'string' ? value : '';
-}
-
-function keyOf(value: string): string {
-  return z.string().uuid().safeParse(value).success ? value : crypto.randomUUID();
 }
 
 function errorMessage(error: unknown, action: string): string {
@@ -44,12 +41,6 @@ function errorMessage(error: unknown, action: string): string {
   return describeError(error, action);
 }
 
-function retryKey(error: unknown, key: string): string {
-  const status =
-    typeof error === 'object' && error !== null && 'status' in error ? error.status : null;
-  return typeof status === 'number' && status >= 400 && status < 500 ? crypto.randomUUID() : key;
-}
-
 function denied(): ActionState {
   return { status: 'error', message: "You don't have permission to change report layouts." };
 }
@@ -60,7 +51,7 @@ export async function createLayoutAction(
 ): Promise<ActionState> {
   const session = await requireSection('report-layouts');
   if (!(await getPermissionCheck(session))('settings.finance.write')) return denied();
-  const key = keyOf(text(form, 'idempotencyKey'));
+  const key = keyOf(form);
   const copyFromId = text(form, 'copyFromId');
   const values = {
     kind: text(form, 'kind'),
@@ -94,7 +85,7 @@ export async function createLayoutAction(
     return {
       status: 'error',
       message: errorMessage(error, 'create report layouts'),
-      fields: { ...values, idempotencyKey: retryKey(error, key) },
+      fields: { ...values, idempotencyKey: nextKey(error, key) },
     };
   }
   revalidatePath(PATH);
@@ -107,7 +98,7 @@ export async function saveLayoutAction(
 ): Promise<ActionState> {
   const session = await requireSection('report-layouts');
   if (!(await getPermissionCheck(session))('settings.finance.write')) return denied();
-  const key = keyOf(text(form, 'idempotencyKey'));
+  const key = keyOf(form);
   const id = z.string().uuid().safeParse(text(form, 'id'));
   const expectedVersion = z.coerce
     .number()
@@ -146,7 +137,7 @@ export async function saveLayoutAction(
         id: id.data,
         name,
         lines: text(form, 'lines'),
-        idempotencyKey: retryKey(error, key),
+        idempotencyKey: nextKey(error, key),
       },
     };
   }
@@ -160,7 +151,7 @@ export async function activateLayoutAction(
 ): Promise<ActionState> {
   const session = await requireSection('report-layouts');
   if (!(await getPermissionCheck(session))('settings.finance.write')) return denied();
-  const key = keyOf(text(form, 'idempotencyKey'));
+  const key = keyOf(form);
   const id = z.string().uuid().safeParse(text(form, 'id'));
   const body = VersionBodySchema.safeParse({
     expectedVersion: Number(text(form, 'expectedVersion')),
@@ -178,7 +169,7 @@ export async function activateLayoutAction(
       fields: {
         id: id.data,
         expectedVersion: text(form, 'expectedVersion'),
-        idempotencyKey: retryKey(error, key),
+        idempotencyKey: nextKey(error, key),
       },
     };
   }
