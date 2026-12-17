@@ -369,8 +369,7 @@ BEGIN
       100000, 100000, 0, 100000, 1, 100000, 100000);
     UPDATE app.quotations SET current_version_id = v_version WHERE id = v_quote;
 
-    SELECT COALESCE(max(seq), 0) + 1 INTO v_seq FROM app.sales_orders
-     WHERE tenant_id = v_tenant AND organization_id = v_org AND fiscal_year = '2083/84';
+    v_seq := CASE v_number WHEN 'SO-QA-S29' THEN 900029 ELSE 900030 END;
     INSERT INTO app.sales_orders (tenant_id, organization_id, customer_party_id, quotation_id, quotation_version_id,
       supply_type, status, currency, subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr,
       credit_days, created_by)
