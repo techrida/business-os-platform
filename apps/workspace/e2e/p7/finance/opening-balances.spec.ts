@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
@@ -53,7 +54,7 @@ test('enter opening balances and import open items', async ({ browser, baseURL }
     await expect(page.getByText(/Waiting for approval/)).toBeVisible();
 
     const fixture = await readFile(
-      new URL('./fixtures/opening-items.csv', import.meta.url),
+      resolve(process.cwd(), 'e2e/p7/finance/fixtures/opening-items.csv'),
       'utf8',
     );
     await page.locator('input[type="file"][name="file"]').setInputFiles({
