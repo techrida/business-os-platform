@@ -25,11 +25,7 @@ import {
   leaveTypes,
   leaveYears,
 } from './schema/leave.js';
-import {
-  catalogShape,
-  drizzleCatalogShape,
-  sortedCatalogShape,
-} from './testing/catalog-shape.js';
+import { catalogShape, drizzleCatalogShape, sortedCatalogShape } from './testing/catalog-shape.js';
 import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 

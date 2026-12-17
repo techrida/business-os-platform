@@ -98,10 +98,8 @@ let statements: string[] = [];
 let withWorkflow: TenantWithEntity;
 let withoutWorkflow: TenantWithEntity;
 
-const writeAs = <T>(
-  org: TenantWithEntity,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> => inFixtureTx(pool, org, fn);
+const writeAs = <T>(org: TenantWithEntity, fn: (client: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, org, fn);
 
 async function seedEntity(withDefinition: boolean): Promise<TenantWithEntity> {
   const entity = await createTenantWithEntity(pool);

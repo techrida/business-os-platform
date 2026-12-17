@@ -27,11 +27,7 @@ import {
   employeePositionAssignments,
   positions,
 } from './schema/people-structure.js';
-import {
-  catalogShape,
-  drizzleCatalogShape,
-  sortedCatalogShape,
-} from './testing/catalog-shape.js';
+import { catalogShape, drizzleCatalogShape, sortedCatalogShape } from './testing/catalog-shape.js';
 import {
   createDepartment,
   createParty,

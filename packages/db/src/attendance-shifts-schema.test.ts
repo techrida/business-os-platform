@@ -18,11 +18,7 @@ import { checkAudit } from './check-audit.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { SHIFT_STATUSES, shiftAssignments, shifts } from './schema/attendance-shifts.js';
-import {
-  catalogShape,
-  drizzleCatalogShape,
-  sortedCatalogShape,
-} from './testing/catalog-shape.js';
+import { catalogShape, drizzleCatalogShape, sortedCatalogShape } from './testing/catalog-shape.js';
 import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 

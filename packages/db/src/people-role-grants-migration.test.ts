@@ -16,11 +16,7 @@ import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { MIGRATIONS_FOLDER, runMigrations } from './migrate.js';
-import {
-  createTenantWithEntity,
-  inFixtureTx,
-  type TenantWithEntity,
-} from './testing/fixtures.js';
+import { createTenantWithEntity, inFixtureTx, type TenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const TAG = '0355_people_role_grants';
@@ -136,10 +132,8 @@ let empty: TenantWithEntity;
 const versionsBefore = new Map<string, number>();
 
 /** One transaction as bos_owner with the audit settings the role_permissions trigger needs. */
-const writeAs = <T>(
-  org: TenantWithEntity,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> => inFixtureTx(pool, { organizationId: org.organizationId }, fn);
+const writeAs = <T>(org: TenantWithEntity, fn: (client: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, { organizationId: org.organizationId }, fn);
 
 async function seedTenant(rows: Row[]): Promise<TenantWithEntity> {
   const org = await createTenantWithEntity(pool);
