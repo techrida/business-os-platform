@@ -18,7 +18,7 @@ export default async function SettingsDeniedPage() {
         title="You don't have access to Settings"
         action={<LinkButton href="/">Back to overview</LinkButton>}
       >
-        <p>Ask the Founder if you need something changed.</p>
+        Ask the Founder if you need something changed.
       </EmptyState>
     </Page>
   );

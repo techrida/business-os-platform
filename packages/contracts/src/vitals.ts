@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
+import { PAGE_ERROR_DIGEST_PATTERN, PAGE_ERROR_ROUTE_MAX } from './constants/vitals.js';
 import { CorrelationIdSchema } from './me.js';
+
+export { PAGE_ERROR_DIGEST_PATTERN, PAGE_ERROR_ROUTE_MAX } from './constants/vitals.js';
 
 export const VitalNameSchema = z.enum(['LCP', 'CLS', 'INP', 'FCP', 'TTFB']);
 export type VitalName = z.infer<typeof VitalNameSchema>;
@@ -23,12 +26,6 @@ export type Vitals = z.infer<typeof VitalsSchema>;
 /** Body of `POST /telemetry/vitals` (workspace only): the page's samples sent together. The API still takes one sample. */
 export const VitalsBatchSchema = z.array(VitalsSchema).min(1).max(5);
 export type VitalsBatch = z.infer<typeof VitalsBatchSchema>;
-
-/** Longest path a page error report carries. Same limit as a vitals route. */
-export const PAGE_ERROR_ROUTE_MAX = 200;
-
-/** The digest shape the API accepts: what Next.js puts on a server render error. */
-export const PAGE_ERROR_DIGEST_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 
 /**
  * One crash of a staff page, sent by the error page. Body of `POST /telemetry/errors` (workspace) and
