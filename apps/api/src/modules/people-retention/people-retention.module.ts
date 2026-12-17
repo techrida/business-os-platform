@@ -2,11 +2,14 @@
 import { Module } from '@nestjs/common';
 
 import { PeopleRetentionCoreModule } from './people-retention.core.module';
+import { PeopleGoLiveController } from './go-live.controller';
+import { PeopleGoLiveService } from './go-live.service';
 import { PeopleRetentionController } from './retention.controller';
 
 @Module({
   imports: [PeopleRetentionCoreModule],
-  controllers: [PeopleRetentionController],
+  controllers: [PeopleRetentionController, PeopleGoLiveController],
+  providers: [PeopleGoLiveService],
   exports: [PeopleRetentionCoreModule],
 })
 export class PeopleRetentionModule {}

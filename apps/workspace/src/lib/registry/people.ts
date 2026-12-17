@@ -223,7 +223,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'list-checks',
     description: 'What is still empty or unconfirmed before real use.',
     permission: 'people.retention.manage',
-    ready: false,
+    ready: true,
   },
 ];
 export const PEOPLE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
