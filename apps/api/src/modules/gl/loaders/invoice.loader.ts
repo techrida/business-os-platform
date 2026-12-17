@@ -1,6 +1,6 @@
 // Loader of the three customer documents (P7 unit F07): invoice_issued, debit_note_issued and
-// credit_note_issued. The body that builds the v2 event is not written yet; the date provider below is what the
-// poster's sweep filters, orders and counts by, so both agree with the day `load` will return.
+// credit_note_issued. The date provider below is what the poster's sweep filters, orders and counts by,
+// so both agree with the day `load` returns.
 import type { PostingEventV2 } from '@bos/contracts';
 import { invoiceLines, invoices, openItems, scoped } from '@bos/db';
 import { Dec } from '@bos/money-rules';
@@ -79,42 +79,24 @@ export class InvoicePostingLoader implements PostingLoader {
     if (!item) return null;
     const dims = { openItemId: item.id };
     const components: PostingEventV2['components'] = [];
-    if (amounts.goodsNet.gt(0))
-      components.push({
-        key: 'goods_net',
-        amount: money2(amounts.goodsNet),
-        amountNpr: money2(amounts.goodsNpr),
-        dims,
-        sourceMoney: {
-          currency: invoice.currency,
-          fxRate: invoice.fxRate,
-          provenance: `${invoice.id}:goods_net`,
-        },
-      } as PostingEventV2['components'][number]);
-    if (amounts.servicesNet.gt(0))
-      components.push({
-        key: 'services_net',
-        amount: money2(amounts.servicesNet),
-        amountNpr: money2(amounts.servicesNpr),
-        dims,
-        sourceMoney: {
-          currency: invoice.currency,
-          fxRate: invoice.fxRate,
-          provenance: `${invoice.id}:services_net`,
-        },
-      } as PostingEventV2['components'][number]);
-    if (amounts.vat.gt(0))
-      components.push({
-        key: 'vat',
-        amount: money2(amounts.vat),
-        amountNpr: money2(amounts.vatNpr),
-        dims,
-        sourceMoney: {
-          currency: invoice.currency,
-          fxRate: invoice.fxRate,
-          provenance: `${invoice.id}:vat`,
-        },
-      } as PostingEventV2['components'][number]);
+    for (const [key, amount, amountNpr] of [
+      ['goods_net', amounts.goodsNet, amounts.goodsNpr],
+      ['services_net', amounts.servicesNet, amounts.servicesNpr],
+      ['vat', amounts.vat, amounts.vatNpr],
+    ] as const) {
+      if (amount.gt(0))
+        components.push({
+          key,
+          amount: money2(amount),
+          amountNpr: money2(amountNpr),
+          dims,
+          sourceMoney: {
+            currency: invoice.currency,
+            fxRate: invoice.fxRate,
+            provenance: `${invoice.id}:${key}`,
+          },
+        } as PostingEventV2['components'][number]);
+    }
     return {
       eventType: event.event,
       sourceType: event.sourceType,

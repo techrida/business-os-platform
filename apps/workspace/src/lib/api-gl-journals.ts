@@ -73,17 +73,9 @@ export const exportAccountLedger = (
   id: string,
   body: AccountLedgerExportBody,
 ): Promise<AccountLedgerDto> =>
-  call(session, `${ROOT}/accounts/${seg(id)}/ledger/export`, AccountLedgerDtoSchema, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  exportPost(session, `${ROOT}/accounts/${seg(id)}/ledger/export`, AccountLedgerDtoSchema, body);
 export const exportTrialBalance = (
   session: Session,
   body: TrialBalanceExportBody,
 ): Promise<TrialBalanceDto> =>
-  call(session, `${ROOT}/reports/trial-balance/export`, TrialBalanceDtoSchema, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  exportPost(session, `${ROOT}/reports/trial-balance/export`, TrialBalanceDtoSchema, body);

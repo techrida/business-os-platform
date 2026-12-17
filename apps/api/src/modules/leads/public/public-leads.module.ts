@@ -3,7 +3,6 @@ import { Module } from '@nestjs/common';
 import { NotifyModule } from '../../../platform/notify/notify.module';
 import { LeadsModule } from '../leads.module';
 import { PublicLeadsController } from './public-leads.controller';
-import { PublicLeadsCaller } from './public-leads.caller';
 import { PublicLeadsService } from './public-leads.service';
 
 // Public lead route (X-S11): the company website sends leads with an API client's token. Imports LeadsModule for
@@ -11,6 +10,6 @@ import { PublicLeadsService } from './public-leads.service';
 @Module({
   imports: [LeadsModule, NotifyModule],
   controllers: [PublicLeadsController],
-  providers: [PublicLeadsService, PublicLeadsCaller],
+  providers: [PublicLeadsService],
 })
 export class PublicLeadsModule {}

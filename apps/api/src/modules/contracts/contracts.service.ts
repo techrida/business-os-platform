@@ -18,8 +18,6 @@ import {
 import {
   contracts,
   contractVersions,
-  contractSignatureRequests,
-  contractSigners,
   customerContacts,
   customers,
   projects,
@@ -41,7 +39,7 @@ import { READ_ONLY, requestTx, withTx, type Actor, type TxScope } from '../../pl
 import { escapeLike } from '../../platform/list/search-page';
 import { contractNotFound, notActive } from './contracts.errors';
 import { InAppESign } from './esign/in-app-esign';
-import { nextPendingSigner } from './esign/sign-step';
+import { newestRequestOfVersion } from './esign/sign-step';
 
 /** The numbering series of contracts: CON-2083/84-00001. */
 export const CONTRACT_SERIES = 'CON';
@@ -313,45 +311,15 @@ export class ContractsService {
     const allowed = (key: Permission) => can(p, key, ref).allowed;
     const editable = EDITABLE_VERSION_STATUSES.has(current.status);
     const signingScope = { tenantId: c.tenantId, organizationId: c.organizationId };
-    const [request] = await tx
-      .select()
-      .from(contractSignatureRequests)
-      .where(
-        and(
-          eq(contractSignatureRequests.tenantId, c.tenantId),
-          eq(contractSignatureRequests.organizationId, c.organizationId),
-          eq(contractSignatureRequests.contractVersionId, current.id),
-        ),
-      )
-      .orderBy(desc(contractSignatureRequests.sentAt), desc(contractSignatureRequests.id))
-      .limit(1);
+    const request = await newestRequestOfVersion(tx, signingScope, current.id);
     const signatureRequest =
       request === undefined
         ? null
-        : await this.esign.status(tx, signingScope, request.id).then(async (dto) => {
-            const signerRows = await tx
-              .select({ id: contractSigners.id, userId: contractSigners.userId })
-              .from(contractSigners)
-              .where(
-                and(
-                  eq(contractSigners.tenantId, c.tenantId),
-                  eq(contractSigners.organizationId, c.organizationId),
-                  eq(contractSigners.requestId, request.id),
-                ),
-              );
-            const callerSignerIds = new Set(
-              signerRows.filter((signer) => signer.userId === p.userId).map((signer) => signer.id),
-            );
-            return {
-              ...dto,
-              signers: dto.signers.map((signer) => ({
-                ...signer,
-                isCaller: callerSignerIds.has(signer.id),
-              })),
-            };
-          });
+        : await this.esign.status(tx, signingScope, request.id, p.userId);
     const open = request?.status === 'sent' || request?.status === 'partially_signed';
-    const next = open ? await nextPendingSigner(tx, signingScope, request.id) : undefined;
+    const next = open
+      ? signatureRequest?.signers.find((signer) => signer.status === 'pending')
+      : undefined;
     const capabilities: ContractCapabilities = {
       edit: editable && allowed('contract.draft'),
       submit: editable && allowed('contract.submit'),
@@ -362,8 +330,7 @@ export class ContractsService {
         c.status !== 'cancelled' &&
         allowed('contract.draft'),
       send: current.status === 'approved' && !open && allowed('contract.send'),
-      countersign:
-        open && next?.party === 'company' && next.userId === p.userId && allowed('contract.sign'),
+      countersign: open && next?.party === 'company' && next.isCaller && allowed('contract.sign'),
       voidRequest: open && allowed('contract.send'),
       remind: open && allowed('contract.send'),
       recordSignedCopy: current.status === 'approved' && allowed('contract.sign'),

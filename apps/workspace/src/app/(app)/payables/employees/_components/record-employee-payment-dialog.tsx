@@ -3,7 +3,7 @@
 import type { CompanyBankAccount } from '@bos/contracts';
 import { PAYMENT_METHODS } from '@bos/contracts/constants';
 import { kathmanduDateString } from '@bos/locale';
-import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useActionState, useId, useRef, useState, type ReactNode } from 'react';
 
 import {
   ActionDialog,
@@ -11,20 +11,17 @@ import {
   useFocusOnProblem,
 } from '@/components/p2/quotations/action-dialog';
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field, Input, Select } from '@/components/ui/field';
-import { Icon } from '@/components/ui/icon';
 import { accountLabel } from '@/lib/company-account-options';
 
 import { methodLabel } from '../../../payments/_lib/status';
 import formStyles from '../../../payments/new/payment-form.module.css';
-import { PROOF_ACCEPT, proofProblem } from '../../../payments/new/proof-rules';
+import { DoneNote, PayoutProofPicker } from '../../_components/payout-proof-picker';
 import styles from '../../payables.module.css';
 import { recordEmployeePaymentAction } from '../actions';
 import type { PayableGroup } from '../_lib/group';
-import { MAX_PAYOUT_PROOFS } from '../../payouts/_lib/model';
 import type { ActionState } from '../../payouts/_lib/state';
 
 type Props = {
@@ -45,17 +42,6 @@ export function RecordEmployeePaymentDialog(props: Props): ReactNode {
   );
 }
 
-function DoneNote({ text, onGone }: { text: string; onGone: () => void }) {
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => {
-    clearTimeout(timer.current);
-    return () => {
-      timer.current = setTimeout(onGone, 0);
-    };
-  }, [onGone]);
-  return <p role="status">{text}</p>;
-}
-
 function EmployeePaymentForm({
   group,
   accounts,
@@ -66,13 +52,9 @@ function EmployeePaymentForm({
     recordEmployeePaymentAction,
     { key: idempotencyKey },
   );
-  const [proofs, setProofs] = useState<{ documentId: string; filename: string }[]>([]);
-  const [uploading, setUploading] = useState(0);
-  const [uploadProblems, setUploadProblems] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [paidOn, setPaidOn] = useState(() => kathmanduDateString(new Date()));
   const [method, setMethod] = useState<string>('bank_transfer');
-  const picker = useRef<HTMLInputElement>(null);
-  const uploadBusy = useRef(false);
   const wrap = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   useFocusOnProblem(state, wrap, summary);
@@ -83,60 +65,13 @@ function EmployeePaymentForm({
     (paymentMethod) => paymentMethod !== 'cash' && paymentMethod !== 'cheque',
   );
 
-  async function addFiles(files: FileList | null) {
-    if (files === null || uploadBusy.current) return;
-    uploadBusy.current = true;
-    const picked = [...files];
-    const room = MAX_PAYOUT_PROOFS - proofs.length;
-    const found: string[] = [];
-    const accepted = picked.slice(0, Math.max(room, 0));
-    if (picked.length > accepted.length)
-      found.push(`You can add up to ${MAX_PAYOUT_PROOFS} files.`);
-    for (const file of accepted) {
-      const problem = proofProblem(file);
-      if (problem !== null) {
-        found.push(problem);
-        continue;
-      }
-      setUploading((count) => count + 1);
-      try {
-        const response = await fetch('/payables/employees/proofs', {
-          method: 'POST',
-          headers: {
-            'content-type': file.type,
-            'x-file-name': encodeURIComponent(file.name),
-            'x-employee-id': group.employeeId,
-            'idempotency-key': crypto.randomUUID(),
-          },
-          body: file,
-        });
-        const body = (await response.json().catch(() => null)) as {
-          documentId?: string;
-          error?: { message?: string };
-        } | null;
-        if (response.ok && typeof body?.documentId === 'string') {
-          setProofs((list) => [...list, { documentId: body.documentId!, filename: file.name }]);
-        } else {
-          found.push(`${file.name}: ${body?.error?.message ?? 'the upload failed. Try again.'}`);
-        }
-      } catch {
-        found.push(`${file.name}: the upload failed. Check the connection and try again.`);
-      } finally {
-        setUploading((count) => count - 1);
-      }
-    }
-    uploadBusy.current = false;
-    setUploadProblems(found);
-    if (picker.current) picker.current.value = '';
-  }
-
   const triggerLabel = group.direction === 'pay' ? 'Record payment' : 'Record money received';
   return (
     <ActionDialog
       formId={formId}
       pending={pending}
       done={state.done !== undefined}
-      blocked={uploading > 0}
+      blocked={uploading}
       refreshOnDone
       triggerVariant="primary"
       triggerLabel={triggerLabel}
@@ -161,14 +96,6 @@ function EmployeePaymentForm({
                 type="hidden"
                 name="availableHandoffIds"
                 value={item.handoffId}
-              />
-            ))}
-            {proofs.map((proof) => (
-              <input
-                key={proof.documentId}
-                type="hidden"
-                name="proofDocumentIds"
-                value={proof.documentId}
               />
             ))}
             {state.error ? (
@@ -246,58 +173,15 @@ function EmployeePaymentForm({
             <Field label="Reference" optional error={errors['bankReference']}>
               {(control) => <Input name="bankReference" maxLength={80} {...control} />}
             </Field>
-            <Field
-              label="Proof"
+            <PayoutProofPicker
+              endpoint="/payables/employees/proofs"
+              ownerHeaderName="x-employee-id"
+              ownerId={group.employeeId}
               optional
-              hint={`A bank slip or receipt, as a PDF or a picture, up to ${MAX_PAYOUT_PROOFS} files.`}
+              pending={pending}
               error={errors['proofDocumentIds']}
-            >
-              {(control) => (
-                <div className={formStyles.drop}>
-                  <Icon name="file-text" size={24} />
-                  <span>Choose files</span>
-                  <input
-                    {...control}
-                    ref={picker}
-                    type="file"
-                    multiple
-                    accept={PROOF_ACCEPT}
-                    disabled={pending || proofs.length >= MAX_PAYOUT_PROOFS}
-                    onChange={(event) => void addFiles(event.target.files)}
-                  />
-                </div>
-              )}
-            </Field>
-            <p className={formStyles.status} role="status">
-              {uploading > 0 ? `Uploading ${uploading} ${uploading === 1 ? 'file' : 'files'}…` : ''}
-            </p>
-            {uploadProblems.length > 0 ? (
-              <Alert tone="error" role="alert">
-                {uploadProblems.join(' ')}
-              </Alert>
-            ) : null}
-            {proofs.length > 0 ? (
-              <ul className={formStyles.proofs} aria-label="Uploaded proof">
-                {proofs.map((proof) => (
-                  <li key={proof.documentId}>
-                    <span>{proof.filename}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="small"
-                      aria-label={`Remove ${proof.filename}`}
-                      onClick={() =>
-                        setProofs((list) =>
-                          list.filter((item) => item.documentId !== proof.documentId),
-                        )
-                      }
-                    >
-                      <Icon name="x" size={18} />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+              onUploadingChange={setUploading}
+            />
             <PendingLine pending={pending} words="Recording the employee payment" />
           </form>
         )}

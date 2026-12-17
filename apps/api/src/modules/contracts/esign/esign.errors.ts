@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 
 import { pgErrorCode } from '../../../platform/db/busy';
+import { pgConstraintOf } from '../contracts.errors';
 
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
 
@@ -84,23 +85,10 @@ export const badExpiry = () =>
   });
 export const requestNotFound = () =>
   new NotFoundException({ code: 'not_found', message: 'Signing request not found' });
-export const stepUpRequired = () =>
-  new HttpException({ code: 'step_up_required', message: 'Sign in again to countersign.' }, 401);
-
-function constraintOf(error: unknown): string | undefined {
-  let current = error;
-  for (let depth = 0; depth < 5; depth += 1) {
-    if (typeof current !== 'object' || current === null) return undefined;
-    const value = current as { constraint?: unknown; cause?: unknown };
-    if (typeof value.constraint === 'string') return value.constraint;
-    current = value.cause;
-  }
-  return undefined;
-}
 
 export function contractDbError(error: unknown): Error | undefined {
   return pgErrorCode(error) === '23505' &&
-    constraintOf(error) === 'contract_signature_requests_one_open_idx'
+    pgConstraintOf(error) === 'contract_signature_requests_one_open_idx'
     ? requestOpen()
     : undefined;
 }

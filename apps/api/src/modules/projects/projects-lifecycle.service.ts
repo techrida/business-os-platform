@@ -1424,16 +1424,7 @@ export class ProjectsLifecycleService {
     scope: TxScope,
     projectId: string,
   ): Promise<ProjectTeamMember[]> {
-    const team = await tx
-      .select()
-      .from(projectTeamMembers)
-      .where(scoped(scope).where(projectTeamMembers, eq(projectTeamMembers.projectId, projectId)))
-      .orderBy(asc(projectTeamMembers.joinedOn), asc(projectTeamMembers.createdAt));
-    return team.map((m) => ({
-      userId: m.userId,
-      projectRole: m.projectRole,
-      joinedOn: m.joinedOn,
-    }));
+    return (await this.teamsOf(tx, scope, [projectId])).get(projectId) ?? [];
   }
 
   /** A page's teams in one scoped read; every requested project receives a map entry. */

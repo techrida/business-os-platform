@@ -2,7 +2,8 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from '@/lib/api';
+import { ApiError, apiFetch, readBody } from '@/lib/api';
+import { call } from '@/lib/api-procurement';
 import type { Session } from '@/lib/session';
 
 const UploadStartSchema = z.object({
@@ -12,16 +13,6 @@ const UploadStartSchema = z.object({
 });
 
 const UPLOAD_PATH = /^\/v1\/tax\/proof-files\/[0-9a-f-]{36}\/versions\/[0-9a-f-]{36}\/content$/i;
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
 
 export async function uploadTaxProof(
   session: Session,
@@ -34,7 +25,7 @@ export async function uploadTaxProof(
     body: ReadableStream<Uint8Array>;
   },
 ): Promise<string> {
-  const startRes = await apiFetch(session, '/v1/tax/proof-files', {
+  const started = await call(session, '/v1/tax/proof-files', UploadStartSchema, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -45,22 +36,10 @@ export async function uploadTaxProof(
       sizeBytes: file.size,
     }),
   });
-  const startBody = await readBody(startRes);
-  if (!startRes.ok) {
-    throw new ApiError(
-      startRes.status,
-      `POST /v1/tax/proof-files failed with ${startRes.status}`,
-      startBody,
-    );
-  }
-  const started = UploadStartSchema.safeParse(startBody);
-  if (!started.success) {
-    throw new ApiError(502, 'POST /v1/tax/proof-files returned an invalid body');
-  }
-  if (!UPLOAD_PATH.test(started.data.uploadPath)) {
+  if (!UPLOAD_PATH.test(started.uploadPath)) {
     throw new ApiError(502, 'The API returned an upload path in an unexpected form');
   }
-  const res = await apiFetch(session, started.data.uploadPath, {
+  const res = await apiFetch(session, started.uploadPath, {
     method: 'PUT',
     headers: { 'content-type': file.mime, 'content-length': String(file.size) },
     body: file.body,
@@ -73,5 +52,5 @@ export async function uploadTaxProof(
       await readBody(res),
     );
   }
-  return started.data.documentId;
+  return started.documentId;
 }

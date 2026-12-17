@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 import { DecimalString } from '../money.js';
+import { PAYROLL_INPUT_LINE_KINDS } from '../people/payroll-inputs.js';
 
 const id = z.guid();
 const date = z.iso.date();
@@ -25,21 +26,7 @@ export const PayrollComponentStatusSchema = z.enum(PAYROLL_COMPONENT_STATUSES);
 export type PayrollComponentStatus = z.infer<typeof PayrollComponentStatusSchema>;
 
 /** Names a formula may read from the month's inputs (People's PAYROLL_INPUT_LINE_KINDS, names/people/tables.md:1806). */
-export const PAYROLL_FORMULA_INPUTS = [
-  'period_days',
-  'working_days',
-  'present_days',
-  'paid_leave_days',
-  'unpaid_leave_days',
-  'absent_days',
-  'late_minutes',
-  'overtime_minutes',
-  'worked_non_working_days',
-  'advance_recovery',
-  'manual_deduction',
-  'manual_addition',
-  'prior_period_adjustment',
-] as const;
+export const PAYROLL_FORMULA_INPUTS = PAYROLL_INPUT_LINE_KINDS;
 
 /** A lower-case name: parameter keys, input names, table keys inside a formula. */
 const LowerName = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);

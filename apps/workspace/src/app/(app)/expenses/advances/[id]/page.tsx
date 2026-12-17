@@ -50,14 +50,7 @@ export default async function TravelAdvancePage({ params }: { params: Promise<{ 
   const canClaim = isEmployee && hasGrant(grants, 'expense.claim');
   const canRecover = hasGrant(grants, 'expense.advance.recover');
   const title = `Travel advance ${advance.number}`;
-  const actions = (
-    <AdvanceActions
-      advance={advance}
-      canClaim={canClaim}
-      canRecover={canRecover}
-      today={kathmanduDateString(new Date())}
-    />
-  );
+  const actions = <AdvanceActions advance={advance} canClaim={canClaim} canRecover={canRecover} />;
   const approval = advance.approvalRequestId
     ? await loadRecordApproval(session, advance.approvalRequestId)
     : null;

@@ -42,7 +42,6 @@ export class ContractLinksService implements ContractSignedHook {
     const [contract] = await tx
       .select({
         id: contracts.id,
-        number: contracts.number,
         status: contracts.status,
         quotationId: contracts.quotationId,
         effectiveFrom: contracts.effectiveFrom,
@@ -99,11 +98,10 @@ export class ContractLinksService implements ContractSignedHook {
       return { evidenceFiled: false };
     }
 
-    const filed = await fileSystemContractEvidence(tx, scope, actor, {
+    const filed = await fileSystemContractEvidence(tx, scope, {
       salesOrderId: order.id,
       documentId: input.documentId,
       contractId: contract.id,
-      requestId: input.requestId,
     });
     if (filed.created) {
       await this.audit.record(tx, {

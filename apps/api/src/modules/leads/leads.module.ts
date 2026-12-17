@@ -51,7 +51,7 @@ import { LeadIntakeService } from './lead-intake.service';
     LeadDuplicatesService,
     LeadIntakeService,
   ],
-  exports: [LeadsService, LeadLostReasonsService, LeadIntakeService],
+  exports: [LeadsService, LeadLostReasonsService, LeadIntakeService, LeadsCaller],
 })
 export class LeadsModule implements OnModuleInit {
   constructor(

@@ -1,5 +1,6 @@
 import { getTaxReturn } from '@/lib/api-tax-returns';
 import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
+import { csvResponse } from '@/lib/csv';
 import { getGrants, hasGrant } from '@/lib/grants';
 
 import { vatReturnCsv } from '../../_lib/vat-return-csv';
@@ -26,14 +27,7 @@ export async function GET(
       return jsonResponse({ error: { message: 'Tax return not found' } }, 404);
     }
     const filename = `vat-return-${dto.periodName.replace(/\s+/g, '-')}-r${dto.revision}.csv`;
-    return new Response(vatReturnCsv(dto), {
-      headers: {
-        'content-type': 'text/csv; charset=utf-8',
-        'cache-control': 'no-store',
-        'content-disposition': `attachment; filename="${filename}"`,
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    return csvResponse(vatReturnCsv(dto), filename);
   } catch (err) {
     return errorResponse(err);
   }

@@ -11,28 +11,11 @@ import {
   type ImportBankStatementBody,
   type SaveBankImportProfileBody,
 } from '@bos/contracts';
-import { z } from 'zod';
-
-import { ApiError, apiFetch } from './api';
+import { ApiError } from './api';
 import { call, callList, jsonInit, listQuery, seg } from './api-procurement';
 import type { Session } from './session';
 
 const PATH = '/v1/bank/statements';
-
-async function parse<T>(res: Response, what: string, schema: z.ZodType<T>): Promise<T> {
-  const text = await res.text();
-  let body: unknown;
-  try {
-    body = text === '' ? undefined : (JSON.parse(text) as unknown);
-  } catch {
-    body = text;
-  }
-  if (!res.ok) throw new ApiError(res.status, `${what} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success)
-    throw new ApiError(502, `${what} returned an invalid body`, parsed.error.issues);
-  return parsed.data;
-}
 
 export function listBankStatements(
   session: Session,
@@ -54,7 +37,7 @@ export function getBankStatement(session: Session, id: string): Promise<BankStat
   return call(session, `${PATH}/${seg(id)}`, BankStatementDetailDtoSchema);
 }
 
-export async function previewBankStatement(
+export function previewBankStatement(
   session: Session,
   bankAccountId: string,
   filename: string,
@@ -62,21 +45,27 @@ export async function previewBankStatement(
 ): Promise<BankStatementDetailDto> {
   const path = `${PATH}?${new URLSearchParams({ bankAccountId, filename: filename.slice(0, 200) })}`;
   const body = new Uint8Array(csv).buffer;
-  const res = await apiFetch(session, path, {
+  return call(session, path, BankStatementDetailDtoSchema, {
     method: 'POST',
     headers: { 'content-type': 'text/csv' },
     body,
   });
-  return parse(res, 'POST /v1/bank/statements', BankStatementDetailDtoSchema);
 }
 
 export async function getBankImportProfile(
   session: Session,
   bankAccountId: string,
 ): Promise<BankImportProfileDto | null> {
-  const res = await apiFetch(session, `${PATH}/profiles/${seg(bankAccountId)}`, { method: 'GET' });
-  if (res.status === 404) return null;
-  return parse(res, 'GET /v1/bank/statements/profiles/:bankAccountId', BankImportProfileDtoSchema);
+  try {
+    return await call(
+      session,
+      `${PATH}/profiles/${seg(bankAccountId)}`,
+      BankImportProfileDtoSchema,
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 export function saveBankImportProfile(

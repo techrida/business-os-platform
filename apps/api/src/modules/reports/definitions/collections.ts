@@ -1,9 +1,8 @@
 import type { ReportColumn } from '@bos/contracts';
 import { payments } from '@bos/db';
-import { and, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
-import type { Principal } from '../../../platform/authz/principal';
+import { and, eq, gte, lte, sql } from 'drizzle-orm';
 import { kathmanduDay } from '../../receivables/receivables.rules';
-import { monthsBack, seriesByCurrency } from '../reports.rules';
+import { billingReach, monthsBack, seriesByCurrency } from '../reports.rules';
 import type { ReportDefinition } from '../report-definition';
 const COLUMNS: readonly ReportColumn[] = [
   { key: 'month', label: 'Month', kind: 'text' },
@@ -11,12 +10,6 @@ const COLUMNS: readonly ReportColumn[] = [
   { key: 'count', label: 'Payments', kind: 'number' },
   { key: 'amount', label: 'Amount', kind: 'money' },
 ];
-function billingReach(
-  principal: Principal,
-  permission: 'invoice.read' | 'payment.read',
-): SQL | undefined {
-  return principal.grants.get(permission) === 'all' ? undefined : sql`false`;
-}
 export const COLLECTIONS_REPORT: ReportDefinition = {
   key: 'collections',
   title: 'Collections',

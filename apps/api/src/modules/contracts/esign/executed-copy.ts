@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from '../../quotations/render/layouts/shared';
 import type { ContractRenderView } from '../render/contract-html';
 import { renderContractHtml } from '../render/contract-html';
 
@@ -20,14 +21,6 @@ export interface ExecutedCopyView {
   completedAt: string;
   signers: readonly ExecutedCopySigner[];
 }
-
-const esc = (value: string): string =>
-  value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 
 export function renderExecutedCopyHtml(view: ExecutedCopyView): string {
   const base = renderContractHtml(view.contract);

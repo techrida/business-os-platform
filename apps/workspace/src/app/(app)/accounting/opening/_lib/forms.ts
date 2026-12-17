@@ -1,10 +1,7 @@
 import { CreateOpeningJournalBodySchema, type CreateOpeningJournalBody } from '@bos/contracts';
 import { z } from 'zod';
 
-const text = (form: FormData, name: string): string => {
-  const value = form.get(name);
-  return typeof value === 'string' ? value : '';
-};
+import { formText as text } from '../../_lib/request-helpers';
 
 const lineIndexes = (form: FormData): number[] => {
   const indexes = new Set<number>();
