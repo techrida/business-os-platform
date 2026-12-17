@@ -21,29 +21,19 @@ import { FactList } from '@/components/ui/panel';
 import { RecordApprovalPanel } from '@/components/ui/record-approval-panel';
 import { Table, Td, Th } from '@/components/ui/table';
 import { ApiError } from '@/lib/api';
-import { getSetting, type SettingCurrent } from '@/lib/api-admin';
 import { getTravelAdvance } from '@/lib/api-expenses';
-import { listCostCenters } from '@/lib/api-procurement';
-import { listProjects } from '@/lib/api-projects';
 import { requireStaffSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
 import { getMeOrNull } from '@/lib/live-permissions';
 import { loadRecordApproval } from '@/lib/record-approval.server';
 
 import { nprText } from '@/components/people/labels/expenses';
-import { section } from '../../../settings/section';
 import { SectionError } from '../../../settings/ui';
+import { loadAdvanceFormData } from '../advance-form-data';
 
 export const metadata: Metadata = { title: 'Travel advance · Business OS' };
 
 const EDITABLE: ReadonlySet<TravelAdvanceDto['status']> = new Set(['draft', 'returned']);
-
-function settingDays(setting: SettingCurrent): number | null {
-  const value = setting.value;
-  const numeric =
-    typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
-  return Number.isInteger(numeric) && numeric >= 1 && numeric <= 365 ? numeric : null;
-}
 
 export default async function TravelAdvancePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -73,23 +63,7 @@ export default async function TravelAdvancePage({ params }: { params: Promise<{ 
     : null;
 
   if (canClaim && EDITABLE.has(advance.status)) {
-    const [costCenters, projects, setting] = await Promise.all([
-      section('view cost centres', () =>
-        listCostCenters(session).then((all) =>
-          all
-            .filter((center) => center.active)
-            .map(({ id: centerId, name }) => ({ id: centerId, name })),
-        ),
-      ),
-      section('view projects', () =>
-        listProjects(session).then((page) =>
-          page.items.map(({ id: projectId, name }) => ({ id: projectId, name })),
-        ),
-      ),
-      section('view the advance settlement period', () =>
-        getSetting(session, 'expense.advance.settlement_days'),
-      ),
-    ]);
+    const { costCenters, projects, settlementDays } = await loadAdvanceFormData(session);
     return (
       <Page width="narrow">
         <Breadcrumb items={[{ href: '/expenses/advances', label: 'Advances' }, { label: title }]} />
@@ -102,7 +76,7 @@ export default async function TravelAdvancePage({ params }: { params: Promise<{ 
             costCenters={costCenters.data}
             projects={projects.ok ? projects.data : []}
             today={kathmanduDateString(new Date())}
-            settlementDays={setting.ok ? settingDays(setting.data) : undefined}
+            settlementDays={settlementDays}
           />
         ) : null}
         {approval ? (

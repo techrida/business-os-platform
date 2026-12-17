@@ -5,7 +5,6 @@ import {
   type FxRevaluationRunDetailDto,
   type FxRevaluationRunDto,
   PEGGED_CURRENCIES,
-  type Permission,
   type VersionBody,
 } from '@bos/contracts';
 import {
@@ -29,7 +28,6 @@ import { Dec, moneyToString } from '@bos/money-rules';
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -38,7 +36,6 @@ import {
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
-import { can } from '../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
@@ -49,7 +46,7 @@ import { kathmanduDay } from '../invoices/invoice-support';
 import { ApprovalsService } from '../approvals/requests.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { FX_REVALUATION_DOCUMENT_TYPE } from './fx-rules';
-import { FxCaller } from './fx.caller';
+import { assertAny, FxCaller } from './fx.caller';
 import { FxError } from './fx.errors';
 import {
   bankBalance,
@@ -76,8 +73,6 @@ type NewLine = {
   differenceNpr: string;
 };
 
-const forbidden = (reason: 'no_permission' | 'inactive_user') =>
-  new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason });
 const notFound = (what: string) =>
   new NotFoundException({ code: 'not_found', message: `${what} not found` });
 const invalid = (message: string, details?: Record<string, string | number>) =>
@@ -120,25 +115,10 @@ export class FxRevaluationsService {
     private readonly poster: GlPosterService,
   ) {}
 
-  private assertAny(actions: readonly Permission[]): { scope: TxScope; actor: Actor } {
-    const { scope, actor, principal } = this.caller.current();
-    if (principal.orgKind !== 'staff') throw forbidden('no_permission');
-    if (principal.status !== 'active') throw forbidden('inactive_user');
-    const decisions = actions.map((action) => can(principal, action));
-    if (!decisions.some((decision) => decision.allowed)) {
-      throw forbidden(
-        decisions.some((decision) => !decision.allowed && decision.reason === 'inactive_user')
-          ? 'inactive_user'
-          : 'no_permission',
-      );
-    }
-    return { scope, actor };
-  }
-
   async list(
     query: FxRevaluationListQuery,
   ): Promise<{ items: FxRevaluationRunDto[]; total: number }> {
-    const { scope, actor } = this.assertAny(['fx.revalue', 'gl.report.read']);
+    const { scope, actor } = assertAny(this.caller, ['fx.revalue', 'gl.report.read']);
     return withTx(
       this.db,
       scope,
@@ -174,7 +154,7 @@ export class FxRevaluationsService {
   }
 
   async detail(id: string): Promise<FxRevaluationRunDetailDto> {
-    const { scope, actor } = this.assertAny(['fx.revalue', 'gl.report.read']);
+    const { scope, actor } = assertAny(this.caller, ['fx.revalue', 'gl.report.read']);
     return withTx(this.db, scope, actor, (tx) => this.detailInTx(tx, scope, id), READ_ONLY);
   }
 
@@ -999,7 +979,7 @@ export class FxRevaluationsService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<FxRevaluationRunDetailDto>,
   ): Promise<FxRevaluationRunDetailDto> {
-    const { scope, actor } = this.assertAny(['fx.revalue']);
+    const { scope, actor } = assertAny(this.caller, ['fx.revalue']);
     const run = async (tx: DbTransaction): Promise<FxRevaluationRunDetailDto> => {
       const done = await withIdempotency(
         tx,

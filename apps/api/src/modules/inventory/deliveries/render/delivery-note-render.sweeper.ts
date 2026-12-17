@@ -467,6 +467,9 @@ export function drizzleDeliveryNoteRenderStore(db: Db): RenderStore {
         view = await loadDeliveryOrderView(tx, scope, c.deliveryOrderId, {
           showCost: false,
           mayPrepare: false,
+          mayDispatch: false,
+          mayAcknowledge: false,
+          mayReturn: false,
         });
       } catch (error) {
         if (error instanceof HttpException && error.getStatus() === 404) return undefined;

@@ -37,6 +37,7 @@ import {
 import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
+import { seg } from './api-call';
 import type { Session } from './session';
 
 // The workspace's client of `/v1/leave` (P7 unit H11): leave types and their dated rules, leave years,
@@ -79,8 +80,6 @@ async function call<T>(
   }
   return parsed.data;
 }
-
-const seg = encodeURIComponent;
 
 function write(method: string, idempotencyKey: string, body?: unknown): RequestInit {
   return {

@@ -33,7 +33,7 @@ test('records a dispatched delivery with the customer’s signed note', async ({
     await page.getByRole('button', { name: 'Record delivery', exact: true }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Received by').fill('QA Receiver');
-    await dialog.getByLabel('Signed delivery note').setInputFiles({
+    await dialog.locator('input[type="file"]').setInputFiles({
       name: 'signed.pdf',
       mimeType: 'application/pdf',
       buffer: SIGNED_PDF,

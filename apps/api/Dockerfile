@@ -61,7 +61,7 @@ RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter 
       -o -name 'delivery-order-fixture.js*' -o -name 'inventory-report-fixture.js*' \
       -o -name 'dispatched-delivery-fixture.js*' -o -name 'received-goods-fixture.js*' \
       -o -name 'payroll-outputs.fixture.js*' \
-     -o -name 'payroll-inputs.test-support.js*' \
+      -o -name '*.test-helpers.js*' -o -name '*.test-support.js*' \
       -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \
       -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \) -delete
 
@@ -75,6 +75,7 @@ RUN --mount=type=cache,id=bos-pnpm-store,target=/pnpm-store \
 # file needs its name in the delete above).
 RUN test -z "$(find apps/api/dist \( -name '*.map' -o -name '*fake*' -o -name '*fixture*' -o -name 'harness.js*' \
       -o -name '*-test-rows.js*' -o -name 'probe-clamd.js*' -o -name '*.seed.js*' -o -name '*.test.js*' \
+      -o -name '*.test-helpers.js*' -o -name '*.test-support.js*' \
       -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \))" \
  && test -f apps/api/dist/main.js \
  && test -f apps/api/dist/worker.js \

@@ -27,8 +27,10 @@ import {
   warehouseLocations,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
+import { ConflictException } from '@nestjs/common';
 import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 
+import { can, type Principal } from '../../../platform/authz/can';
 import { escapeLike } from '../../customers/customers.normalize';
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import {
@@ -39,17 +41,50 @@ import {
 } from './delivery-order.rules';
 import { deliveryNoteStatus } from './render/delivery-note-state';
 
+export type DeliveryViewOpts = {
+  showCost: boolean;
+  mayPrepare: boolean;
+  mayDispatch: boolean;
+  mayAcknowledge: boolean;
+  mayReturn: boolean;
+};
+
+export function deliveryViewOpts(principal: Principal): DeliveryViewOpts {
+  return {
+    showCost: can(principal, 'inventory.cost.read').allowed,
+    mayPrepare: can(principal, 'inventory.delivery.prepare').allowed,
+    mayDispatch: can(principal, 'inventory.delivery.dispatch').allowed,
+    mayAcknowledge: can(principal, 'inventory.delivery.acknowledge').allowed,
+    mayReturn: can(principal, 'inventory.return.manage').allowed,
+  };
+}
+
+export async function lockDeliveryOrder(
+  tx: DbTransaction,
+  scope: TxScope,
+  id: string,
+  expectedVersion: number,
+) {
+  const [row] = await tx
+    .select()
+    .from(deliveryOrders)
+    .where(scoped(scope).where(deliveryOrders, eq(deliveryOrders.id, id)))
+    .for('update');
+  if (!row) throw notFound('Delivery order');
+  if (row.version !== expectedVersion) {
+    throw new ConflictException({
+      code: 'conflict',
+      message: 'This record was changed by someone else; reload it and try again',
+    });
+  }
+  return row;
+}
+
 export async function loadDeliveryOrderView(
   tx: DbTransaction,
   scope: TxScope,
   id: string,
-  opts: {
-    showCost: boolean;
-    mayPrepare: boolean;
-    mayDispatch?: boolean;
-    mayAcknowledge?: boolean;
-    mayReturn?: boolean;
-  },
+  opts: DeliveryViewOpts,
 ): Promise<DeliveryOrderView> {
   const [head] = await tx
     .select({
@@ -277,7 +312,7 @@ export async function loadDeliveryOrderView(
       opts.mayPrepare,
       opts.mayDispatch,
       opts.mayAcknowledge,
-      opts.mayReturn ?? false,
+      opts.mayReturn,
     ),
     lines,
   };

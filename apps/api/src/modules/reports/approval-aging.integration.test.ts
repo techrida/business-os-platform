@@ -10,7 +10,7 @@ import {
   seedApproval,
   expiringQuotation,
   reports,
-} from './harness';
+} from './test/harness';
 
 describe('approvals waiting', () => {
   it('the hub lists the two new reports with definitions', async () => {

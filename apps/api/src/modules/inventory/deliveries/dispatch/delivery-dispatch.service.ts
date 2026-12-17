@@ -5,11 +5,10 @@ import type {
 } from '@bos/contracts';
 import { deliveryOrderLines, deliveryOrderSerials, deliveryOrders, scoped } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
-import { can } from '../../../../platform/authz/can';
 import { DB, type Db } from '../../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../../platform/db/idempotency';
 import {
@@ -25,7 +24,11 @@ import { StockLedgerService } from '../../stock/stock-ledger.service';
 import { STOCK_POSTING_PORT, type StockPostingPort } from '../../ports/stock-posting.port';
 import { DELIVERY_ORDER_AUDIT_ENTITY, invalidTransition, notFound } from '../delivery-order.rules';
 import { DeliveryOrdersCaller } from '../delivery-orders.caller';
-import { loadDeliveryOrderView } from '../delivery-orders.read';
+import {
+  deliveryViewOpts,
+  loadDeliveryOrderView,
+  lockDeliveryOrder,
+} from '../delivery-orders.read';
 import { DeliveryNoteRenderNudge } from '../render/delivery-note-render.nudge';
 import { dispatchComponents, dispatchPostingEvent } from './dispatch-posting';
 import { holdStateFromGate, warrantyEnd } from './hold-state';
@@ -68,7 +71,7 @@ export class DeliveryDispatchService {
 
           // Lock the sales order before the delivery order. Sales order release takes the same first lock.
           await this.gate.assertReleasable(tx, txScope, head.salesOrderId);
-          const row = await this.lockDeliveryOrder(tx, txScope, id, body.expectedVersion);
+          const row = await lockDeliveryOrder(tx, txScope, id, body.expectedVersion);
           if (row.status !== 'reserved') {
             throw invalidTransition('Only a reserved delivery order can be dispatched.');
           }
@@ -201,7 +204,12 @@ export class DeliveryDispatchService {
               })),
             },
           });
-          const after = await loadDeliveryOrderView(tx, txScope, id, this.opts());
+          const after = await loadDeliveryOrderView(
+            tx,
+            txScope,
+            id,
+            deliveryViewOpts(this.caller.current().principal),
+          );
           await this.audit.record(tx, {
             action: 'inventory.delivery.dispatched',
             entityType: DELIVERY_ORDER_AUDIT_ENTITY,
@@ -239,16 +247,6 @@ export class DeliveryDispatchService {
     return this.gate.status(scope, salesOrderId);
   }
 
-  private opts() {
-    const { principal } = this.caller.current();
-    return {
-      showCost: can(principal, 'inventory.cost.read').allowed,
-      mayPrepare: can(principal, 'inventory.delivery.prepare').allowed,
-      mayDispatch: can(principal, 'inventory.delivery.dispatch').allowed,
-      mayAcknowledge: can(principal, 'inventory.delivery.acknowledge').allowed,
-    };
-  }
-
   private command<T>(
     command: string,
     key: string,
@@ -266,27 +264,6 @@ export class DeliveryDispatchService {
       );
       return done.response;
     });
-  }
-
-  private async lockDeliveryOrder(
-    tx: DbTransaction,
-    scope: TxScope,
-    id: string,
-    expectedVersion: number,
-  ) {
-    const [row] = await tx
-      .select()
-      .from(deliveryOrders)
-      .where(scoped(scope).where(deliveryOrders, eq(deliveryOrders.id, id)))
-      .for('update');
-    if (!row) throw notFound('Delivery order');
-    if (row.version !== expectedVersion) {
-      throw new ConflictException({
-        code: 'conflict',
-        message: 'This record was changed by someone else; reload it and try again',
-      });
-    }
-    return row;
   }
 
   private codeOf(error: unknown): string | undefined {

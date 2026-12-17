@@ -15,7 +15,7 @@ import type { PostingEventRow } from '../../ledger/ledger.service';
 import { GlPosterService } from '../engine/gl-poster.service';
 import { lockBooks } from '../engine/books-lock';
 import { readBooks } from '../engine/journal-builder';
-import { kathmanduDay } from '../../invoices/invoice-support';
+import { kathmanduDay, pgError } from '../../invoices/invoice-support';
 import {
   GL_REBUILD_JOB_OPTIONS,
   GL_REBUILD_QUEUE,
@@ -56,14 +56,8 @@ export class GlRebuildService {
         return run;
       })
       .catch((error: unknown) => {
-        if (
-          typeof error === 'object' &&
-          error !== null &&
-          'code' in error &&
-          error.code === '23505' &&
-          'constraint' in error &&
-          error.constraint === 'posting_runs_tenant_org_running_unique'
-        ) {
+        const pg = pgError(error);
+        if (pg?.code === '23505' && pg.constraint === 'posting_runs_tenant_org_running_unique') {
           throw new GlBooksError('rebuild_running', 'A rebuild of the books is already running');
         }
         throw error;

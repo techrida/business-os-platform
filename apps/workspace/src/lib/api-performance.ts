@@ -33,6 +33,7 @@ import {
 import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
+import { seg } from './api-call';
 import { listQuery } from './api-procurement';
 import type { Session } from './session';
 
@@ -73,8 +74,6 @@ async function call<T>(
   }
   return parsed.data;
 }
-
-const seg = encodeURIComponent;
 
 function json(method: string, body: unknown): RequestInit {
   return {

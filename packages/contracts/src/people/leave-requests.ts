@@ -151,13 +151,6 @@ export const LeaveRequestDtoSchema = z.strictObject({
 });
 export type LeaveRequestDto = z.infer<typeof LeaveRequestDtoSchema>;
 
-export const LeaveApprovalFactsSchema = z.strictObject({
-  lineManagerUserId: peopleId.nullable(),
-  days: z.string(),
-  paid: z.boolean(),
-});
-export type LeaveApprovalFacts = z.infer<typeof LeaveApprovalFactsSchema>;
-
 /** The approval request's frozen snapshot. No leave type, reason or evidence (PPL-K3). */
 export const LeaveApprovalSnapshotSchema = z.strictObject({
   employeeName: z.string(),

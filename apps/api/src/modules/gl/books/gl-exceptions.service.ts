@@ -42,25 +42,12 @@ export class GlExceptionsService {
         const books = await readBooks(tx, scope);
         const where = this.listWhere(scope, books.generation, query);
         const event = aliasedTable(postingEvents, 'pe');
-        const rows = await tx
-          .select({
-            exception: postingExceptions,
-            eventType: event.event,
-            sourceType: event.sourceType,
-            sourceId: event.sourceId,
-            sourceNumber: event.payload,
-            accountingDate: this.poster.eventDateSql(scope),
-          })
-          .from(postingExceptions)
-          .innerJoin(
-            event,
-            and(
-              eq(event.tenantId, postingExceptions.tenantId),
-              eq(event.organizationId, postingExceptions.organizationId),
-              eq(event.id, postingExceptions.postingEventId),
-            ),
-          )
-          .where(and(where, scoped(scope).where(event)))
+        const rows = await this.selectWithEvent(
+          tx,
+          scope,
+          event,
+          and(where, scoped(scope).where(event))!,
+        )
           .orderBy(
             asc(this.poster.eventDateSql(scope)),
             asc(postingExceptions.createdAt),
@@ -81,21 +68,7 @@ export class GlExceptionsService {
           )
           .where(and(where, scoped(scope).where(event)));
         return {
-          items: rows.map(
-            ({ exception, eventType, sourceType, sourceId, sourceNumber, accountingDate }) =>
-              this.dto(exception, {
-                eventType,
-                sourceType,
-                sourceId,
-                sourceNumber:
-                  typeof sourceNumber === 'object' &&
-                  sourceNumber !== null &&
-                  'documentNumber' in sourceNumber
-                    ? String(sourceNumber.documentNumber)
-                    : null,
-                accountingDate: String(accountingDate),
-              }),
-          ),
+          items: rows.map((row) => this.rowToDto(row)),
           total: total?.total ?? 0,
         };
       },
@@ -207,7 +180,20 @@ export class GlExceptionsService {
     id: string,
   ): Promise<PostingExceptionDto> {
     const event = aliasedTable(postingEvents, 'pe');
-    const [row] = await tx
+    const [row] = await this.selectWithEvent(tx, scope, event, eq(postingExceptions.id, id)).limit(
+      1,
+    );
+    if (!row) throw new NotFoundException({ code: 'not_found', message: 'Not found' });
+    return this.rowToDto(row);
+  }
+
+  private selectWithEvent(
+    tx: DbTransaction,
+    scope: TxScope,
+    event: ReturnType<typeof aliasedTable<typeof postingEvents>>,
+    where: SQL,
+  ) {
+    return tx
       .select({
         exception: postingExceptions,
         eventType: event.event,
@@ -225,19 +211,28 @@ export class GlExceptionsService {
           eq(event.id, postingExceptions.postingEventId),
         ),
       )
-      .where(and(scoped(scope).where(postingExceptions), eq(postingExceptions.id, id)))
-      .limit(1);
-    if (!row) throw new NotFoundException({ code: 'not_found', message: 'Not found' });
+      .where(scoped(scope).where(postingExceptions, where));
+  }
+
+  private rowToDto(row: {
+    exception: typeof postingExceptions.$inferSelect;
+    eventType: string;
+    sourceType: string;
+    sourceId: string;
+    sourceNumber: unknown;
+    accountingDate: unknown;
+  }): PostingExceptionDto {
+    const sourceNumber =
+      typeof row.sourceNumber === 'object' &&
+      row.sourceNumber !== null &&
+      'documentNumber' in row.sourceNumber
+        ? String(row.sourceNumber.documentNumber)
+        : null;
     return this.dto(row.exception, {
       eventType: row.eventType,
       sourceType: row.sourceType,
       sourceId: row.sourceId,
-      sourceNumber:
-        typeof row.sourceNumber === 'object' &&
-        row.sourceNumber !== null &&
-        'documentNumber' in row.sourceNumber
-          ? String(row.sourceNumber.documentNumber)
-          : null,
+      sourceNumber,
       accountingDate: String(row.accountingDate),
     });
   }

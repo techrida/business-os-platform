@@ -1,5 +1,6 @@
 // The period check of recordPosting (P7 unit F01). F05 added the FOR SHARE row lock and the soft-closed exception;
 // R-16 refuses an uncovered date once the entity has a period.
+import { dayBefore } from '@bos/contracts';
 import { fiscalPeriods, glBooks } from '@bos/db';
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gte, lte } from 'drizzle-orm';
@@ -24,12 +25,6 @@ export interface PeriodGuardOptions {
    * entry may carry the day before the books start date when no period covers it. Left out: false.
    */
   opening?: boolean;
-}
-
-function dayBefore(day: string): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
 }
 
 @Injectable()

@@ -1650,4 +1650,38 @@ describe('payment batches: salary batches and reads (I19-I23)', () => {
       'payables.payout_batch.created',
     );
   });
+
+  it('BUG-A6 batch confirm and single payout record serialize on the same bank: advisory lock key', async () => {
+    const { req: req1 } = await payable();
+    const { req: req2 } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req1, '400.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+    const sharedRef = `UTR-RACE-${randomUUID().slice(0, 8)}`;
+
+    const results = await Promise.allSettled([
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            results: [{ payoutId: p1.id, outcome: 'paid', bankReference: sharedRef }],
+          },
+          randomUUID(),
+        ),
+      ),
+      recordPayout(U.acct, 'accountant', req2, '400.00', { bankReference: sharedRef }),
+    ]);
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    const err = rejected[0]!.reason as { getStatus?: () => number; getResponse?: () => unknown };
+    expect(err.getStatus?.()).toBe(409);
+    expect((err.getResponse?.() as { code?: string }).code).toBe('DUPLICATE_BANK_REFERENCE');
+  });
 });

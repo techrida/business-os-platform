@@ -4,9 +4,7 @@
 // Other lanes' events are in other-lanes.ts (F35).
 import type { Condition, PostingDimensionKey, PostingRuleInput } from '@bos/contracts';
 
-import { OTHER_LANE_POSTING_RULES } from './other-lanes';
-
-type Side = PostingRuleInput['side'];
+import { link, NO_LINK, OTHER_LANE_POSTING_RULES, role, type Side } from './other-lanes';
 
 /** Control-account lines carry the party and the open item, so T3 to T5 can compare per customer and vendor. */
 const CONTROL: PostingDimensionKey[] = ['party', 'openItemId'];
@@ -26,50 +24,6 @@ const CASH: Condition = {
     { field: 'linkOwnerType', op: 'eq', value: 'cash_account' },
   ],
 };
-const NO_LINK: Condition = { field: 'hasLink', op: 'eq', value: false };
-
-function role(
-  eventType: string,
-  componentKey: string,
-  lineNo: number,
-  side: Side,
-  roleKey: NonNullable<PostingRuleInput['roleKey']>,
-  carryDimensions: PostingDimensionKey[] = [],
-  condition?: Condition,
-): PostingRuleInput {
-  return {
-    eventType,
-    componentKey,
-    lineNo,
-    side,
-    accountSource: 'role',
-    roleKey,
-    carryDimensions,
-    ...(condition === undefined ? {} : { condition }),
-  };
-}
-
-function link(
-  eventType: string,
-  componentKey: string,
-  lineNo: number,
-  side: Side,
-  linkPurpose: string,
-  carryDimensions: PostingDimensionKey[] = [],
-  condition?: Condition,
-): PostingRuleInput {
-  return {
-    eventType,
-    componentKey,
-    lineNo,
-    side,
-    accountSource: 'link',
-    linkPurpose,
-    carryDimensions,
-    ...(condition === undefined ? {} : { condition }),
-  };
-}
-
 /** The two rows of "link bank or cash" (keys.md 7, "Bank or cash link"). */
 function bankOrCash(
   eventType: string,

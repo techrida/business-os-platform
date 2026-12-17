@@ -657,6 +657,26 @@ describe('stock adjustments integration', () => {
     expect(await policy.canAttach(f.scopeA, draft.id)).toBe(true);
     expect(await policy.allowsSystemActor()).toBe(false);
   });
+
+  it('A23 versionsOf isolates document versions by organizationId within the same tenant', async () => {
+    f.useScope(f.scopeB);
+    const docInOrgB = await f.file(randomUUID(), 'clean');
+
+    const readVersions = f.service as unknown as {
+      versionsOf: (
+        tx: unknown,
+        scope: typeof f.scopeA,
+        documentIds: readonly string[],
+      ) => Promise<{ documentId: string; version: number; status: string }[]>;
+    };
+
+    const seenByOrgB = await f.run((tx) => readVersions.versionsOf(tx, f.scopeB, [docInOrgB]));
+    expect(seenByOrgB).toEqual([{ documentId: docInOrgB, version: 1, status: 'clean' }]);
+
+    f.useScope(f.scopeA);
+    const seenByOrgA = await f.run((tx) => readVersions.versionsOf(tx, f.scopeA, [docInOrgB]));
+    expect(seenByOrgA).toEqual([]);
+  });
 });
 
 function sqlMovements(adjustmentId: string): SQL {

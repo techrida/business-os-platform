@@ -18,7 +18,6 @@ function tab(over: Partial<PeopleHubTab> & Pick<PeopleHubTab, 'id'>): PeopleHubT
     order: 10,
     permission: 'leave.read',
     scope: 'any',
-    ready: true,
     ...over,
   };
 }
@@ -56,9 +55,9 @@ const SHIPPED_TABS: readonly string[] = [
 ];
 
 describe('People hub tabs', () => {
-  it('declares every tab not ready, except the shipped ones', () => {
-    for (const t of [...PEOPLE_HUB_TABS, ...ATTENDANCE_ADMIN_LINKS])
-      expect([t.id, t.ready]).toEqual([t.id, SHIPPED_TABS.includes(t.id)]);
+  it('declares every shipped tab', () => {
+    const all = ids([...PEOPLE_HUB_TABS, ...ATTENDANCE_ADMIN_LINKS]);
+    expect([...all].sort()).toEqual([...SHIPPED_TABS].sort());
   });
 
   it('gives every tab a unique id', () => {
@@ -85,11 +84,6 @@ describe('People hub tabs', () => {
     const tabs = [tab({ id: 'x', scope: 'all' })];
     expect(ids(visiblePeopleTabs(tabs, viewer([['leave.read', 'own']], 3)))).toEqual([]);
     expect(ids(visiblePeopleTabs(tabs, viewer([['leave.read', 'all']])))).toEqual(['x']);
-  });
-
-  it('hides a tab that is not ready', () => {
-    const tabs = [tab({ id: 'n', ready: false })];
-    expect(ids(visiblePeopleTabs(tabs, viewer([['leave.read', 'all']], 1)))).toEqual([]);
   });
 
   it('sorts by order', () => {

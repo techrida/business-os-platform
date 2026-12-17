@@ -673,4 +673,21 @@ describe('Books rebuild', () => {
       }),
     );
   });
+
+  it('BUG-A5 startRun maps Drizzle-wrapped 23505 on running unique index to 409 rebuild_running', async () => {
+    const w = await h.newWorld();
+    await h.seedBooks(w, { generation: 1, booksStartDate: '2026-01-01' });
+    const { rebuild } = await bootBooks(h, w);
+    await withTx(h.db, w.scope, systemActor('books-test'), (tx) =>
+      rebuild.startRun(tx, w.scope, 'rebuild', 2, w.user.id),
+    );
+    await expect(
+      withTx(h.db, w.scope, systemActor('books-test'), (tx) =>
+        rebuild.startRun(tx, w.scope, 'rebuild', 3, w.user.id),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'rebuild_running' },
+    });
+  });
 });

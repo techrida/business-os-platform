@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { ApiError } from './api';
 import {
   createPerformanceTemplate,
   acknowledgeReview,
@@ -303,4 +304,16 @@ it('F2 calls all moderation routes with their bodies', async () => {
       body: JSON.stringify(bodies[i]),
     });
   }
+});
+
+it.each(['.', '..'])('rejects %s path segment with ApiError(404) without calling fetch', (id) => {
+  let thrown: unknown;
+  try {
+    void releaseReview(session, id, { expectedVersion: 1 });
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown).toBeInstanceOf(ApiError);
+  expect((thrown as ApiError).status).toBe(404);
+  expect(fetchMock).not.toHaveBeenCalled();
 });

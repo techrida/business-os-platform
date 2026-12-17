@@ -3,10 +3,11 @@ import type { CashAccountDto, CompanyBankAccount } from '@bos/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { PaymentRequestDetail } from '@/lib/api-payables';
-import { click, mountForm } from '@/test/form-interactions';
+import { click, mountForm, submit } from '@/test/form-interactions';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock('../actions', () => ({ recordPaymentAction: vi.fn() }));
+const recordPaymentAction = vi.hoisted(() => vi.fn());
+vi.mock('../actions', () => ({ recordPaymentAction }));
 // The real dialog, with the props each render handed it recorded.
 const dialog = vi.hoisted(() => ({ props: vi.fn<(p: Record<string, unknown>) => void>() }));
 vi.mock('@/components/p2/quotations/action-dialog', async (original) => {
@@ -178,4 +179,32 @@ it('blocks a cash payout when no active account matches the request currency', a
   await chooseMethod(open, 'Bank transfer', 'Cash');
   expect(open.textContent).toContain('No cash account in NPR.');
   expect(open.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+});
+
+it('BUG-A8 renders chequeDate validation errors under the Cheque date field', async () => {
+  recordPaymentAction.mockResolvedValueOnce({
+    key: '55555555-5555-4555-8555-555555555555',
+    errors: { chequeDate: 'Pick a valid cheque date' },
+  });
+  mounted = await mountForm(
+    <RecordPaymentDialog
+      request={request}
+      lines={[{ id: LINE, lineNo: 1, label: 'BILL-1', left: '600.00' }]}
+      accounts={[account]}
+      idempotencyKey="55555555-5555-4555-8555-555555555555"
+    />,
+  );
+  await click(button('Record payment'));
+  const open = document.querySelector('[role="dialog"]')!;
+  await chooseMethod(open, 'Bank transfer', 'Cheque');
+  await submit(open as HTMLElement);
+
+  const chequeNoField = Array.from(open.querySelectorAll('label')).find(
+    (l) => l.textContent?.trim() === 'Cheque number',
+  )?.parentElement?.parentElement;
+  const chequeDateField = Array.from(open.querySelectorAll('label')).find(
+    (l) => l.textContent?.trim() === 'Cheque date',
+  )?.parentElement?.parentElement;
+  expect(chequeNoField?.textContent).not.toContain('Pick a valid cheque date');
+  expect(chequeDateField?.textContent).toContain('Pick a valid cheque date');
 });

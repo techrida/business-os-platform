@@ -28,7 +28,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
@@ -213,17 +213,19 @@ export class TaxReturnsService {
       }
       let row: TaxReturnRow;
       try {
-        const [inserted] = await tx
-          .insert(taxReturns)
-          .values({
-            ...scope,
-            kind: body.kind,
-            fiscalPeriodId: period.id,
-            revision: 1,
-            status: 'draft',
-            figures: ZERO_VAT_FIGURES,
-          })
-          .returning();
+        const [inserted] = await tx.transaction((sp) =>
+          sp
+            .insert(taxReturns)
+            .values({
+              ...scope,
+              kind: body.kind,
+              fiscalPeriodId: period.id,
+              revision: 1,
+              status: 'draft',
+              figures: ZERO_VAT_FIGURES,
+            })
+            .returning(),
+        );
         if (inserted === undefined) throw new Error('tax return insert returned no row');
         row = inserted;
       } catch (error) {
@@ -354,7 +356,7 @@ export class TaxReturnsService {
             ),
           )
           .limit(1);
-        if (doc === undefined || !(await this.allClean(tx, scope, [doc.id]))) {
+        if (doc === undefined || !(await this.isClean(tx, scope, doc.id))) {
           throw new TaxReturnError('TAX_RETURN_PROOF_REQUIRED', 'Attach the filing proof');
         }
         const now = this.clock();
@@ -547,40 +549,16 @@ export class TaxReturnsService {
     return { row, all };
   }
 
-  private async allClean(
-    tx: DbTransaction,
-    scope: TxScope,
-    documentIds: readonly string[],
-  ): Promise<boolean> {
-    const live = await tx
-      .select({ id: documents.id })
-      .from(documents)
-      .where(
-        and(
-          scoped(scope).where(documents, inArray(documents.id, [...documentIds])),
-          isNull(documents.removedAt),
-        ),
-      );
-    if (live.length !== new Set(documentIds).size) return false;
+  private async isClean(tx: DbTransaction, scope: TxScope, documentId: string): Promise<boolean> {
     const versions = await tx
-      .select({
-        documentId: documentVersions.documentId,
-        version: documentVersions.version,
-        status: documentVersions.status,
-      })
+      .select({ version: documentVersions.version, status: documentVersions.status })
       .from(documentVersions)
-      .where(
-        scoped(scope).where(
-          documentVersions,
-          inArray(documentVersions.documentId, [...documentIds]),
-        ),
-      );
-    const latest = new Map<string, { version: number; status: string }>();
+      .where(scoped(scope).where(documentVersions, eq(documentVersions.documentId, documentId)));
+    let latest: { version: number; status: string } | undefined;
     for (const v of versions) {
       if (v.status === 'rejected') continue;
-      const seen = latest.get(v.documentId);
-      if (seen === undefined || v.version > seen.version) latest.set(v.documentId, v);
+      if (latest === undefined || v.version > latest.version) latest = v;
     }
-    return documentIds.every((id) => latest.get(id)?.status === 'clean');
+    return latest?.status === 'clean';
   }
 }

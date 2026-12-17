@@ -1,8 +1,5 @@
 import { Dec, moneyToString, parseMoney } from '@bos/money-rules';
-import type { AssetDepreciationMethod } from '@bos/contracts';
 export const FIXED_ASSET_SERIES = 'FA';
-export const FIXED_ASSET_OWNER_TYPE = 'fixed_asset';
-export const ASSET_CLASS_OWNER_TYPE = 'asset_class';
 export const REQUIRED_CLASS_LINK_PURPOSES = [
   'cost',
   'accumulated_depreciation',
@@ -47,20 +44,6 @@ export function lockedFieldsChanged(
         : row[key] !== patch[key]),
   );
 }
-export function escapeLike(text: string): string {
-  return text.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
-}
 export function defined<T extends object>(value: T): Partial<T> {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
-}
-export function assetMethodIssue(v: {
-  method?: AssetDepreciationMethod;
-  rateBp?: number | null;
-  usefulLifeMonths?: number | null;
-}): string | null {
-  if (v.method === 'straight_line' && v.usefulLifeMonths == null)
-    return 'A straight-line class needs a useful life in months';
-  if (v.method === 'diminishing_balance' && (v.rateBp == null || v.rateBp < 1))
-    return 'A diminishing-balance class needs a yearly rate above zero';
-  return null;
 }

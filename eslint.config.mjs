@@ -190,6 +190,8 @@ export default defineConfig([
     files: ['apps/api/src/**/*.ts'],
     ignores: [
       'apps/api/src/**/*.test.ts',
+      'apps/api/src/**/*.test-helpers.ts',
+      'apps/api/src/**/*.test-support.ts',
       'apps/api/src/**/test/**',
       'apps/api/src/**/testing/**',
       'apps/api/src/**/*fake*.ts',

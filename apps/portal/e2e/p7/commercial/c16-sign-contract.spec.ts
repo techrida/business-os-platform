@@ -120,7 +120,9 @@ test('the customer signs with the emailed code and can download the contract', a
     await page.getByRole('button', { name: 'Send code' }).click();
     const message = await waitForMessage(
       (item) =>
-        sentTo(item, 'customer_admin@dev.bos.test') && Date.parse(item.Created) >= since - 5_000,
+        sentTo(item, 'customer_admin@dev.bos.test') &&
+        item.Subject.includes('Your signing code') &&
+        Date.parse(item.Created) >= since - 5_000,
       'the signing code',
     );
     const full = await getJson<{ Text: string }>(`${mailOrigin()}/api/v1/message/${message.ID}`);

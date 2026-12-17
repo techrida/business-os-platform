@@ -44,19 +44,6 @@ import { PayrollRunsService } from '../runs/payroll-runs.service';
 import { PayslipRenderNudge } from './payslip-render.nudge';
 import { MY_PAYSLIPS_PATH, PAYSLIP_OWNER_TYPE, payslipPublishedDedupe } from './payslips.constants';
 
-/** F32 sets this to read `paid_payout_id`; until then nothing is paid. */
-export interface PayslipPaidReader {
-  paidIds(
-    tx: DbTransaction,
-    scope: TxScope,
-    payslipIds: readonly string[],
-  ): Promise<ReadonlySet<string>>;
-}
-
-const DEFAULT_PAID: PayslipPaidReader = {
-  paidIds: () => Promise.resolve(new Set<string>()),
-};
-
 export interface PayslipsCallerInfo {
   scope: TxScope;
   actor: Actor;
@@ -138,8 +125,6 @@ function rowDto(row: {
 
 @Injectable()
 export class PayslipsService {
-  private paidReader: PayslipPaidReader = DEFAULT_PAID;
-
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly caller: PayslipsCaller,
@@ -150,10 +135,6 @@ export class PayslipsService {
     private readonly documents: DocumentsService,
     private readonly render: PayslipRenderNudge,
   ) {}
-
-  setPaidReader(reader: PayslipPaidReader): void {
-    this.paidReader = reader;
-  }
 
   async publish(
     runId: string,
@@ -313,6 +294,7 @@ export class PayslipsService {
             deductions: payslips.deductions,
             net: payslips.net,
             publishedAt: payslips.publishedAt,
+            paidPayoutId: payslips.paidPayoutId,
             documentReady: sql<boolean>`(${payslips.documentId} IS NOT NULL AND ${exists(
               newestCleanVersion(tx),
             )})`,
@@ -336,11 +318,6 @@ export class PayslipsService {
           .from(payslips)
           .innerJoin(payrollRuns, joinedRun)
           .where(where);
-        const paid = await this.paidReader.paidIds(
-          tx,
-          scope,
-          rows.map((row) => row.id),
-        );
         return {
           rows: rows.map((row) => ({
             id: row.id,
@@ -351,7 +328,7 @@ export class PayslipsService {
             net: row.net,
             publishedAt: row.publishedAt!.toISOString(),
             documentReady: row.documentReady,
-            paid: paid.has(row.id),
+            paid: row.paidPayoutId !== null,
           })),
           total: Number(totalRow?.n ?? 0),
         };

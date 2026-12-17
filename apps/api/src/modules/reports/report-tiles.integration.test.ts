@@ -10,17 +10,14 @@ import { reportsFixture } from './test/c05.fixture';
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 let testDb: TestDatabase;
 let pool: Pool;
-let ownerPool: Pool;
 let db: Db;
 beforeAll(async () => {
   testDb = await createTestDatabase();
   pool = new Pool({ connectionString: testDb.appUrl, max: 4 });
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   db = drizzle({ client: pool });
 });
 afterAll(async () => {
   await pool?.end();
-  await ownerPool?.end();
   await testDb?.drop();
 });
 

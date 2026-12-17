@@ -2,14 +2,12 @@ import type {
   CorrectFxRateBody,
   FxRateCorrectionDto,
   FxRateCorrectionListQuery,
-  Permission,
 } from '@bos/contracts';
 import { fxRateCorrections, fxRates, scoped, users } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -18,18 +16,15 @@ import {
 import { and, desc, eq, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
-import { can } from '../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { readTxContext } from '../../platform/documents/tx-context';
 import { ApprovalsService } from '../approvals/requests.service';
 import { FX_RATE_CORRECTION_DOCUMENT_TYPE } from './fx-rules';
-import { FxCaller } from './fx.caller';
+import { assertAny, FxCaller } from './fx.caller';
 import { FxError } from './fx.errors';
 
-const forbidden = (reason: 'no_permission' | 'inactive_user') =>
-  new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason });
 const notFound = (what: string) =>
   new NotFoundException({ code: 'not_found', message: `${what} not found` });
 const invalid = (message: string) => new ConflictException({ code: 'invalid_transition', message });
@@ -65,21 +60,6 @@ export class FxRateCorrectionsService {
     private readonly audit: AuditService,
     private readonly approvals: ApprovalsService,
   ) {}
-
-  private assertAny(actions: readonly Permission[]): { scope: TxScope; actor: Actor } {
-    const { scope, actor, principal } = this.caller.current();
-    if (principal.orgKind !== 'staff') throw forbidden('no_permission');
-    if (principal.status !== 'active') throw forbidden('inactive_user');
-    const decisions = actions.map((action) => can(principal, action));
-    if (!decisions.some((decision) => decision.allowed)) {
-      throw forbidden(
-        decisions.some((decision) => !decision.allowed && decision.reason === 'inactive_user')
-          ? 'inactive_user'
-          : 'no_permission',
-      );
-    }
-    return { scope, actor };
-  }
 
   request(fxRateId: string, body: CorrectFxRateBody, key: string): Promise<FxRateCorrectionDto> {
     return this.command(
@@ -184,7 +164,7 @@ export class FxRateCorrectionsService {
   async list(
     query: FxRateCorrectionListQuery,
   ): Promise<{ items: FxRateCorrectionDto[]; total: number }> {
-    const { scope, actor } = this.assertAny(['settings.fx_rate.write', 'fx.revalue']);
+    const { scope, actor } = assertAny(this.caller, ['settings.fx_rate.write', 'fx.revalue']);
     return withTx(
       this.db,
       scope,
@@ -345,7 +325,7 @@ export class FxRateCorrectionsService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.assertAny(['settings.fx_rate.write']);
+    const { scope, actor } = assertAny(this.caller, ['settings.fx_rate.write']);
     const run = async (tx: DbTransaction): Promise<T> => {
       const done = await withIdempotency(
         tx,

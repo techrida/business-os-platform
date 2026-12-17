@@ -41,41 +41,26 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { withIdempotency } from '../../platform/db/idempotency';
 import { withTx, READ_ONLY, type TxScope } from '../../platform/db/tx';
 import type { DbTransaction } from '../../platform/db/tx';
+import { escapeLike } from '../../platform/list/search-page';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { AssetsCaller } from './assets.caller';
 import {
   BILL_STATUSES_FOR_ASSETS,
   FIXED_ASSET_SERIES,
-  escapeLike,
+  LIVE_EMPLOYEE_STATUSES,
   missingLinkPurposes,
   lockedFieldsChanged,
   netBookValue,
   numberingInstant,
   sourceCapacity,
 } from './assets.rules';
-function sourcesOptional(r: {
-  serialNo: string | null;
-  location: string | null;
-  costCenterId: string | null;
-  projectId: string | null;
-  purchaseOrderLineId: string | null;
-  receiptLineId: string | null;
-  receiptSerialId: string | null;
-  vendorBillLineId: string | null;
-  openingAccumulated: string;
-}) {
-  return {
-    serialNo: r.serialNo ?? undefined,
-    location: r.location ?? undefined,
-    costCenterId: r.costCenterId ?? undefined,
-    projectId: r.projectId ?? undefined,
-    purchaseOrderLineId: r.purchaseOrderLineId ?? undefined,
-    receiptLineId: r.receiptLineId ?? undefined,
-    receiptSerialId: r.receiptSerialId ?? undefined,
-    vendorBillLineId: r.vendorBillLineId ?? undefined,
-    openingAccumulated: r.openingAccumulated,
-  };
-}
+type AssetSourceInput = {
+  purchaseOrderLineId?: string | null | undefined;
+  receiptLineId?: string | null | undefined;
+  receiptSerialId?: string | null | undefined;
+  vendorBillLineId?: string | null | undefined;
+  serialNo?: string | null | undefined;
+};
 export const ASSET_ERROR_CODES = {
   asset_class_name_taken: 409,
   ASSET_SOURCE_TAKEN: 409,
@@ -340,19 +325,7 @@ export class AssetsService {
   }
   create(body: CreateAssetBody, key: string): Promise<FixedAssetDetailDto> {
     return this.command('asset.create', key, body, async (tx, scope) => {
-      const [cl] = await tx
-        .select()
-        .from(assetClasses)
-        .where(
-          and(
-            eq(assetClasses.tenantId, scope.tenantId),
-            eq(assetClasses.organizationId, scope.organizationId),
-            eq(assetClasses.id, body.assetClassId),
-            eq(assetClasses.status, 'active'),
-          ),
-        )
-        .limit(1);
-      if (!cl) throw new AssetError('unprocessable', 'Choose an active asset class');
+      await this.requireActiveClass(tx, scope, body.assetClassId);
       if (
         parseMoney(body.openingAccumulated ?? '0').lt(0) ||
         parseMoney(body.openingAccumulated ?? '0').gt(parseMoney(body.cost))
@@ -361,35 +334,7 @@ export class AssetsService {
           code: 'bad_request',
           message: 'Opening depreciation must be between zero and the cost',
         });
-      if (body.costCenterId) {
-        const [c] = await tx
-          .select({ id: costCenters.id })
-          .from(costCenters)
-          .where(
-            and(
-              eq(costCenters.tenantId, scope.tenantId),
-              eq(costCenters.organizationId, scope.organizationId),
-              eq(costCenters.id, body.costCenterId),
-              eq(costCenters.active, true),
-            ),
-          )
-          .limit(1);
-        if (!c) throw new AssetError('unprocessable', 'Choose an active cost centre');
-      }
-      if (body.projectId) {
-        const [p] = await tx
-          .select({ id: projects.id })
-          .from(projects)
-          .where(
-            and(
-              eq(projects.tenantId, scope.tenantId),
-              eq(projects.organizationId, scope.organizationId),
-              eq(projects.id, body.projectId),
-            ),
-          )
-          .limit(1);
-        if (!p) throw new AssetError('unprocessable', 'The project was not found');
-      }
+      await this.requireRef(tx, scope, body.costCenterId, body.projectId);
       const source = await this.resolveSources(tx, scope, body, null);
       const { number, seq, fiscalYear } = await this.numbering.issue(
         tx,
@@ -423,18 +368,7 @@ export class AssetsService {
   }
   update(id: string, body: UpdateAssetBody, key: string): Promise<FixedAssetDetailDto> {
     return this.command('asset.update', key, { id, ...body }, async (tx, scope) => {
-      const [r] = await tx
-        .select()
-        .from(fixedAssets)
-        .where(
-          and(
-            eq(fixedAssets.tenantId, scope.tenantId),
-            eq(fixedAssets.organizationId, scope.organizationId),
-            eq(fixedAssets.id, id),
-          ),
-        )
-        .for('update');
-      if (!r) throw new NotFoundException();
+      const r = await this.lockAsset(tx, scope, id);
       if (r.status === 'disposed')
         throw new AssetError('invalid_transition', 'A disposed asset cannot change');
       if (r.version !== body.expectedVersion)
@@ -443,19 +377,7 @@ export class AssetsService {
       if (r.status === 'active' && lockedFieldsChanged(r, patch).length)
         throw new AssetError('ASSET_COST_LOCKED', 'The cost of an active asset cannot change');
       if (patch.assetClassId && patch.assetClassId !== r.assetClassId) {
-        const [cl] = await tx
-          .select({ id: assetClasses.id })
-          .from(assetClasses)
-          .where(
-            and(
-              eq(assetClasses.tenantId, scope.tenantId),
-              eq(assetClasses.organizationId, scope.organizationId),
-              eq(assetClasses.id, patch.assetClassId),
-              eq(assetClasses.status, 'active'),
-            ),
-          )
-          .limit(1);
-        if (!cl) throw new AssetError('unprocessable', 'Choose an active asset class');
+        await this.requireActiveClass(tx, scope, patch.assetClassId);
       }
       if (
         [
@@ -466,38 +388,21 @@ export class AssetsService {
           'serialNo',
         ].some((k) => patch[k as keyof typeof patch] !== undefined)
       ) {
-        const merged = {
-          name: patch.name === undefined ? r.name : patch.name,
-          assetClassId: patch.assetClassId === undefined ? r.assetClassId : patch.assetClassId,
-          acquiredOn: patch.acquiredOn === undefined ? r.acquiredOn : patch.acquiredOn,
-          cost: patch.cost === undefined ? r.cost : patch.cost,
-          serialNo: patch.serialNo === undefined ? r.serialNo : patch.serialNo,
-          location: patch.location === undefined ? r.location : patch.location,
-          costCenterId: patch.costCenterId === undefined ? r.costCenterId : patch.costCenterId,
-          projectId: patch.projectId === undefined ? r.projectId : patch.projectId,
-          purchaseOrderLineId:
-            patch.purchaseOrderLineId === undefined
-              ? r.purchaseOrderLineId
-              : patch.purchaseOrderLineId,
-          receiptLineId: patch.receiptLineId === undefined ? r.receiptLineId : patch.receiptLineId,
-          receiptSerialId:
-            patch.receiptSerialId === undefined ? r.receiptSerialId : patch.receiptSerialId,
-          vendorBillLineId:
-            patch.vendorBillLineId === undefined ? r.vendorBillLineId : patch.vendorBillLineId,
-          openingAccumulated:
-            patch.openingAccumulated === undefined
-              ? r.openingAccumulated
-              : patch.openingAccumulated,
-        };
         const sources = await this.resolveSources(
           tx,
           scope,
           {
-            name: merged.name,
-            assetClassId: merged.assetClassId,
-            acquiredOn: merged.acquiredOn,
-            cost: merged.cost,
-            ...sourcesOptional(merged),
+            purchaseOrderLineId:
+              patch.purchaseOrderLineId === undefined
+                ? r.purchaseOrderLineId
+                : patch.purchaseOrderLineId,
+            receiptLineId:
+              patch.receiptLineId === undefined ? r.receiptLineId : patch.receiptLineId,
+            receiptSerialId:
+              patch.receiptSerialId === undefined ? r.receiptSerialId : patch.receiptSerialId,
+            vendorBillLineId:
+              patch.vendorBillLineId === undefined ? r.vendorBillLineId : patch.vendorBillLineId,
+            serialNo: patch.serialNo === undefined ? r.serialNo : patch.serialNo,
           },
           id,
         );
@@ -512,35 +417,7 @@ export class AssetsService {
           code: 'bad_request',
           message: 'Opening depreciation must be between zero and the cost',
         });
-      if (patch.costCenterId) {
-        const [c] = await tx
-          .select({ id: costCenters.id })
-          .from(costCenters)
-          .where(
-            and(
-              eq(costCenters.tenantId, scope.tenantId),
-              eq(costCenters.organizationId, scope.organizationId),
-              eq(costCenters.id, patch.costCenterId),
-              eq(costCenters.active, true),
-            ),
-          )
-          .limit(1);
-        if (!c) throw new AssetError('unprocessable', 'Choose an active cost centre');
-      }
-      if (patch.projectId) {
-        const [p] = await tx
-          .select({ id: projects.id })
-          .from(projects)
-          .where(
-            and(
-              eq(projects.tenantId, scope.tenantId),
-              eq(projects.organizationId, scope.organizationId),
-              eq(projects.id, patch.projectId),
-            ),
-          )
-          .limit(1);
-        if (!p) throw new AssetError('unprocessable', 'The project was not found');
-      }
+      await this.requireRef(tx, scope, patch.costCenterId, patch.projectId);
       const [after] = await tx
         .update(fixedAssets)
         .set({ ...patch, updatedAt: new Date(), version: r.version + 1 })
@@ -564,18 +441,7 @@ export class AssetsService {
   }
   activate(id: string, body: ActivateAssetBody, key: string): Promise<FixedAssetDetailDto> {
     return this.command('asset.activate', key, { id, ...body }, async (tx, scope) => {
-      const [r] = await tx
-        .select()
-        .from(fixedAssets)
-        .where(
-          and(
-            eq(fixedAssets.tenantId, scope.tenantId),
-            eq(fixedAssets.organizationId, scope.organizationId),
-            eq(fixedAssets.id, id),
-          ),
-        )
-        .for('update');
-      if (!r) throw new NotFoundException();
+      const r = await this.lockAsset(tx, scope, id);
       if (r.version !== body.expectedVersion) throw new AssetError('conflict');
       if (r.status !== 'draft')
         throw new AssetError('invalid_transition', 'Only a draft asset can be put into use');
@@ -627,20 +493,10 @@ export class AssetsService {
   }
   assign(id: string, body: AssignAssetBody, key: string): Promise<FixedAssetDetailDto> {
     return this.command('asset.assign', key, { id, ...body }, async (tx, scope) => {
-      const [r] = await tx
-        .select()
-        .from(fixedAssets)
-        .where(
-          and(
-            eq(fixedAssets.tenantId, scope.tenantId),
-            eq(fixedAssets.organizationId, scope.organizationId),
-            eq(fixedAssets.id, id),
-          ),
-        )
-        .for('update');
-      if (!r) throw new NotFoundException();
+      const r = await this.lockAsset(tx, scope, id);
       if (r.version !== body.expectedVersion) throw new AssetError('conflict');
       if (r.status === 'disposed') throw new AssetError('invalid_transition');
+      await this.assertValidHolder(tx, scope, body);
       const [open] = await tx
         .select()
         .from(assetAssignments)
@@ -706,10 +562,128 @@ export class AssetsService {
       return id;
     });
   }
+  private async assertValidHolder(
+    tx: DbTransaction,
+    scope: TxScope,
+    body: Pick<AssignAssetBody, 'holderKind' | 'holderId' | 'holderLabel'>,
+  ): Promise<void> {
+    if (body.holderKind === 'location') {
+      if (!body.holderLabel?.trim()) {
+        throw new AssetError('ASSET_HOLDER_INVALID', 'Location holder must have a name');
+      }
+      return;
+    }
+    if (!body.holderId) {
+      throw new AssetError('ASSET_HOLDER_INVALID', 'Asset holder is required');
+    }
+    if (body.holderKind === 'employee') {
+      const [emp] = await tx
+        .select({ status: employees.status })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.tenantId, scope.tenantId),
+            eq(employees.organizationId, scope.organizationId),
+            eq(employees.id, body.holderId),
+          ),
+        )
+        .limit(1);
+      if (!emp || !(LIVE_EMPLOYEE_STATUSES as readonly string[]).includes(emp.status)) {
+        throw new AssetError(
+          'ASSET_HOLDER_INVALID',
+          'Asset can only be assigned to an onboarding or active employee',
+        );
+      }
+      return;
+    }
+    const [dept] = await tx
+      .select({ status: departments.status })
+      .from(departments)
+      .where(
+        and(
+          eq(departments.tenantId, scope.tenantId),
+          eq(departments.organizationId, scope.organizationId),
+          eq(departments.id, body.holderId),
+        ),
+      )
+      .limit(1);
+    if (!dept || dept.status !== 'active') {
+      throw new AssetError(
+        'ASSET_HOLDER_INVALID',
+        'Asset can only be assigned to an active department',
+      );
+    }
+  }
+  private async lockAsset(tx: DbTransaction, scope: TxScope, id: string) {
+    const [row] = await tx
+      .select()
+      .from(fixedAssets)
+      .where(
+        and(
+          eq(fixedAssets.tenantId, scope.tenantId),
+          eq(fixedAssets.organizationId, scope.organizationId),
+          eq(fixedAssets.id, id),
+        ),
+      )
+      .for('update');
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+  private async requireActiveClass(tx: DbTransaction, scope: TxScope, assetClassId: string) {
+    const [cl] = await tx
+      .select({ id: assetClasses.id })
+      .from(assetClasses)
+      .where(
+        and(
+          eq(assetClasses.tenantId, scope.tenantId),
+          eq(assetClasses.organizationId, scope.organizationId),
+          eq(assetClasses.id, assetClassId),
+          eq(assetClasses.status, 'active'),
+        ),
+      )
+      .limit(1);
+    if (!cl) throw new AssetError('unprocessable', 'Choose an active asset class');
+  }
+  private async requireRef(
+    tx: DbTransaction,
+    scope: TxScope,
+    costCenterId?: string | null,
+    projectId?: string | null,
+  ) {
+    if (costCenterId) {
+      const [c] = await tx
+        .select({ id: costCenters.id })
+        .from(costCenters)
+        .where(
+          and(
+            eq(costCenters.tenantId, scope.tenantId),
+            eq(costCenters.organizationId, scope.organizationId),
+            eq(costCenters.id, costCenterId),
+            eq(costCenters.active, true),
+          ),
+        )
+        .limit(1);
+      if (!c) throw new AssetError('unprocessable', 'Choose an active cost centre');
+    }
+    if (projectId) {
+      const [p] = await tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.tenantId, scope.tenantId),
+            eq(projects.organizationId, scope.organizationId),
+            eq(projects.id, projectId),
+          ),
+        )
+        .limit(1);
+      if (!p) throw new AssetError('unprocessable', 'The project was not found');
+    }
+  }
   private async resolveSources(
     tx: DbTransaction,
     scope: TxScope,
-    input: CreateAssetBody,
+    input: AssetSourceInput,
     exceptId: string | null,
   ) {
     let receiptLineId = input.receiptLineId ?? null;

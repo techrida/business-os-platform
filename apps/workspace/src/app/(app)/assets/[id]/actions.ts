@@ -21,48 +21,39 @@ function done(id: string) {
   revalidatePath('/assets');
   return { status: 'done' } as const;
 }
-export async function assignAssetAction(_s: ActionState, f: FormData): Promise<ActionState> {
+type ParsedBody<T> = { ok: true; body: T } | { ok: false; errors: Record<string, string> };
+
+async function runAssetAction<T>(
+  f: FormData,
+  parse: (form: FormData) => ParsedBody<T>,
+  submit: (
+    session: Awaited<ReturnType<typeof requireStaffSession>>,
+    id: string,
+    body: T,
+    key: string,
+  ) => Promise<unknown>,
+): Promise<ActionState> {
   const idValue = f.get('id');
   const id = typeof idValue === 'string' ? idValue : '';
   const { session, yes } = await allowed(id);
   if (!yes) return { status: 'error', message: 'Your roles do not let you change assets.' };
-  const p = readAssignForm(f);
+  const p = parse(f);
   if (!p.ok) return { status: 'invalid', errors: p.errors };
   try {
-    await assignAsset(session, id, p.body, randomUUID());
+    await submit(session, id, p.body, randomUUID());
     return done(id);
   } catch (e) {
     if (e instanceof ApiError) return { status: 'error', message: assetFailure(e) };
     throw e;
   }
+}
+
+export async function assignAssetAction(_s: ActionState, f: FormData): Promise<ActionState> {
+  return runAssetAction(f, readAssignForm, assignAsset);
 }
 export async function activateAssetAction(_s: ActionState, f: FormData): Promise<ActionState> {
-  const idValue = f.get('id');
-  const id = typeof idValue === 'string' ? idValue : '';
-  const { session, yes } = await allowed(id);
-  if (!yes) return { status: 'error', message: 'Your roles do not let you change assets.' };
-  const p = readActivateForm(f);
-  if (!p.ok) return { status: 'invalid', errors: p.errors };
-  try {
-    await activateAsset(session, id, p.body, randomUUID());
-    return done(id);
-  } catch (e) {
-    if (e instanceof ApiError) return { status: 'error', message: assetFailure(e) };
-    throw e;
-  }
+  return runAssetAction(f, readActivateForm, activateAsset);
 }
 export async function updateAssetAction(_s: ActionState, f: FormData): Promise<ActionState> {
-  const idValue = f.get('id');
-  const id = typeof idValue === 'string' ? idValue : '';
-  const { session, yes } = await allowed(id);
-  if (!yes) return { status: 'error', message: 'Your roles do not let you change assets.' };
-  const p = readEditForm(f);
-  if (!p.ok) return { status: 'invalid', errors: p.errors };
-  try {
-    await updateAsset(session, id, p.body, randomUUID());
-    return done(id);
-  } catch (e) {
-    if (e instanceof ApiError) return { status: 'error', message: assetFailure(e) };
-    throw e;
-  }
+  return runAssetAction(f, readEditForm, updateAsset);
 }
