@@ -5,23 +5,17 @@ import { randomUUID } from 'node:crypto';
 import { IgnoreExceptionBodySchema, VersionBodySchema } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 
+import { keyOf } from '@/components/p2/crm/idempotency';
+import { isGuid } from '@/components/p2/customers/format';
 import { requireStaffSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
 import { ignorePostingException, retryPostingException } from '@/lib/api-gl-books';
 
+import { formText as value } from '../_lib/request-helpers';
 import type { ActionState } from '../books/action-state';
 import { booksFailure } from '../books/failure';
 
 const PATH = '/accounting/exceptions';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function value(form: FormData, name: string): string {
-  const item = form.get(name);
-  return typeof item === 'string' ? item : '';
-}
-function keyOf(form: FormData): string {
-  const submitted = value(form, 'idempotencyKey');
-  return /^[A-Za-z0-9-]{8,64}$/.test(submitted) ? submitted : randomUUID();
-}
 
 async function act(
   form: FormData,
@@ -30,8 +24,7 @@ async function act(
   isIgnore: boolean,
 ): Promise<ActionState> {
   const key = keyOf(form);
-  if (!UUID.test(id))
-    return { key, error: 'This form is incomplete. Reload the page.', reload: true };
+  if (!isGuid(id)) return { key, error: 'This form is incomplete. Reload the page.', reload: true };
   const parsed = isIgnore
     ? IgnoreExceptionBodySchema.safeParse(body)
     : VersionBodySchema.safeParse(body);

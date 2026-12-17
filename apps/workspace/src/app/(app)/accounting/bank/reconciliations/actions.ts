@@ -78,102 +78,93 @@ export async function startReconciliationAction(
   redirect(path);
 }
 
-export async function matchReconciliationAction(
-  _prev: ReconciliationFormState,
+async function runReconciliationAction<
+  T extends { ok: true } | { ok: false; errors: Record<string, string> },
+>(
   form: FormData,
+  opts: {
+    permission: Parameters<typeof permitted>[1];
+    parse: (form: FormData) => T;
+    reloadOnParseError?: boolean;
+    run: (
+      session: NonNullable<Awaited<ReturnType<typeof permitted>>>,
+      parsed: Extract<T, { ok: true }>,
+      key: string,
+    ) => Promise<{ bankAccountId: string; id: string }>;
+  },
 ): Promise<ReconciliationFormState> {
   const key = keyOf(form);
-  const session = await permitted(LIST_PATH, 'bank.reconcile');
+  const session = await permitted(LIST_PATH, opts.permission);
   if (session === null) return { key, error: NO_PERMISSION };
-  const parsed = parseMatch(form);
-  if (!parsed.ok) return { key, errors: parsed.errors };
+  const parsed = opts.parse(form);
+  if (!parsed.ok) {
+    return opts.reloadOnParseError
+      ? { key, errors: parsed.errors, reload: true }
+      : { key, errors: parsed.errors };
+  }
   let reconciliation: { bankAccountId: string; id: string };
   try {
-    reconciliation = await matchBankReconciliation(session, parsed.id, parsed.data, key);
+    reconciliation = await opts.run(session, parsed as Extract<T, { ok: true }>, key);
   } catch (err) {
     return refused(key, err);
   }
   revalidate(reconciliation);
   return { key: randomUUID(), done: true };
+}
+
+export async function matchReconciliationAction(
+  _prev: ReconciliationFormState,
+  form: FormData,
+): Promise<ReconciliationFormState> {
+  return runReconciliationAction(form, {
+    permission: 'bank.reconcile',
+    parse: parseMatch,
+    run: (session, parsed, key) => matchBankReconciliation(session, parsed.id, parsed.data, key),
+  });
 }
 
 export async function unmatchReconciliationAction(
   _prev: ReconciliationFormState,
   form: FormData,
 ): Promise<ReconciliationFormState> {
-  const key = keyOf(form);
-  const session = await permitted(LIST_PATH, 'bank.reconcile');
-  if (session === null) return { key, error: NO_PERMISSION };
-  const parsed = parseUnmatch(form);
-  if (!parsed.ok) return { key, errors: parsed.errors };
-  let reconciliation: { bankAccountId: string; id: string };
-  try {
-    reconciliation = await unmatchBankReconciliation(session, parsed.id, parsed.data, key);
-  } catch (err) {
-    return refused(key, err);
-  }
-  revalidate(reconciliation);
-  return { key: randomUUID(), done: true };
+  return runReconciliationAction(form, {
+    permission: 'bank.reconcile',
+    parse: parseUnmatch,
+    run: (session, parsed, key) => unmatchBankReconciliation(session, parsed.id, parsed.data, key),
+  });
 }
 
 export async function excludeStatementLineAction(
   _prev: ReconciliationFormState,
   form: FormData,
 ): Promise<ReconciliationFormState> {
-  const key = keyOf(form);
-  const session = await permitted(LIST_PATH, 'bank.reconcile');
-  if (session === null) return { key, error: NO_PERMISSION };
-  const parsed = parseExclude(form);
-  if (!parsed.ok) return { key, errors: parsed.errors };
-  let reconciliation: { bankAccountId: string; id: string };
-  try {
-    reconciliation = await excludeStatementLine(session, parsed.id, parsed.data, key);
-  } catch (err) {
-    return refused(key, err);
-  }
-  revalidate(reconciliation);
-  return { key: randomUUID(), done: true };
+  return runReconciliationAction(form, {
+    permission: 'bank.reconcile',
+    parse: parseExclude,
+    run: (session, parsed, key) => excludeStatementLine(session, parsed.id, parsed.data, key),
+  });
 }
 
 export async function submitReconciliationAction(
   _prev: ReconciliationFormState,
   form: FormData,
 ): Promise<ReconciliationFormState> {
-  const key = keyOf(form);
-  const session = await permitted(LIST_PATH, 'bank.reconcile');
-  if (session === null) return { key, error: NO_PERMISSION };
-  const parsed = parseVersion(form);
-  if (!parsed.ok) return { key, errors: parsed.errors, reload: true };
-  let reconciliation: { bankAccountId: string; id: string };
-  try {
-    reconciliation = await submitBankReconciliation(
-      session,
-      parsed.id,
-      parsed.expectedVersion,
-      key,
-    );
-  } catch (err) {
-    return refused(key, err);
-  }
-  revalidate(reconciliation);
-  return { key: randomUUID(), done: true };
+  return runReconciliationAction(form, {
+    permission: 'bank.reconcile',
+    parse: parseVersion,
+    reloadOnParseError: true,
+    run: (session, parsed, key) =>
+      submitBankReconciliation(session, parsed.id, parsed.expectedVersion, key),
+  });
 }
 
 export async function reopenReconciliationAction(
   _prev: ReconciliationFormState,
   form: FormData,
 ): Promise<ReconciliationFormState> {
-  const key = keyOf(form);
-  const session = await permitted(LIST_PATH, 'bank.entry.confirm');
-  if (session === null) return { key, error: NO_PERMISSION };
-  const parsed = parseReopen(form);
-  if (!parsed.ok) return { key, errors: parsed.errors };
-  let reconciliation: { bankAccountId: string; id: string };
-  try {
-    reconciliation = await reopenBankReconciliation(session, parsed.id, parsed.data, key);
-  } catch (err) {
-    return refused(key, err);
-  }
-  revalidate(reconciliation);
-  return { key: randomUUID(), done: true };
+  return runReconciliationAction(form, {
+    permission: 'bank.entry.confirm',
+    parse: parseReopen,
+    run: (session, parsed, key) => reopenBankReconciliation(session, parsed.id, parsed.data, key),
+  });
 }

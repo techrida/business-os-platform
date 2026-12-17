@@ -41,12 +41,12 @@ export interface ESignAdapter {
     input: CreateSignatureRequestInput,
   ): Promise<{ requestId: string }>;
   recordEvent(tx: DbTransaction, scope: TxScope, input: SignatureEventInput): Promise<void>;
-  status(tx: DbTransaction, scope: TxScope, requestId: string): Promise<SignatureRequestDto>;
-  completedCopy(
+  status(
     tx: DbTransaction,
     scope: TxScope,
     requestId: string,
-  ): Promise<{ documentId: string; sha256Hex: string } | null>;
+    callerUserId?: string,
+  ): Promise<SignatureRequestDto>;
   void(
     tx: DbTransaction,
     scope: TxScope,

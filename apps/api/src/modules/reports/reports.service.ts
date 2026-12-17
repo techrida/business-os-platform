@@ -90,30 +90,30 @@ export class ReportsService {
     return listItemsFor(principal, this.definitions, this.links, this.groups);
   }
 
-  /** A GET: one read-only transaction, no row lock. */
-  get(key: string, filters: ReportFilters): Promise<ReportResult> {
-    const { scope, actor, principal } = this.caller.current();
+  private resolveReport(key: string, filters: ReportFilters, requireExport = false) {
+    const caller = this.caller.current();
     const def = this.definitions.get(key);
     if (def === undefined) throw reportNotFound();
-    if (!principal.grants.has(def.permission) || principal.status !== 'active') throw forbidden();
-    if (filters.groupBy !== undefined && !def.groupByValues.includes(filters.groupBy)) {
-      throw invalidGroupBy(def.groupByValues);
-    }
-    return withTx(this.db, scope, actor, (tx) => def.run(tx, principal, filters), READ_ONLY);
-  }
-
-  exportCsv(key: string, filters: ReportFilters): Promise<{ filename: string; csv: string }> {
-    const { scope, actor, principal } = this.caller.current();
-    const def = this.definitions.get(key);
-    if (def === undefined) throw reportNotFound();
+    const { principal } = caller;
     if (
       !principal.grants.has(def.permission) ||
-      !principal.grants.has('reports.export') ||
+      (requireExport && !principal.grants.has('reports.export')) ||
       principal.status !== 'active'
     )
       throw forbidden();
     if (filters.groupBy !== undefined && !def.groupByValues.includes(filters.groupBy))
       throw invalidGroupBy(def.groupByValues);
+    return { ...caller, def };
+  }
+
+  /** A GET: one read-only transaction, no row lock. */
+  get(key: string, filters: ReportFilters): Promise<ReportResult> {
+    const { scope, actor, principal, def } = this.resolveReport(key, filters);
+    return withTx(this.db, scope, actor, (tx) => def.run(tx, principal, filters), READ_ONLY);
+  }
+
+  exportCsv(key: string, filters: ReportFilters): Promise<{ filename: string; csv: string }> {
+    const { scope, actor, principal, def } = this.resolveReport(key, filters, true);
     // READ_ONLY defers the audit lock until audit.record; export writes no business rows and takes no row lock.
     return withTx(
       this.db,

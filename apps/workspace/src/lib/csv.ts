@@ -16,3 +16,15 @@ export function csvCell(value: string | null | undefined): string {
 export function csvDocument(rows: readonly (readonly (string | null | undefined)[])[]): string {
   return `${BOM}${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
+
+/** Standard CSV attachment response with no-store and nosniff headers. */
+export function csvResponse(body: string, filename: string): Response {
+  return new Response(body, {
+    headers: {
+      'content-type': 'text/csv; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-disposition': `attachment; filename="${filename}"`,
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}

@@ -173,9 +173,7 @@ describe('travel advance components', () => {
 
   it('G3 shows actions only for the status, permission and handoff state', () => {
     const employee = visible(
-      renderToStaticMarkup(
-        <AdvanceActions advance={advance} canClaim today="2027-02-05" canRecover={false} />,
-      ),
+      renderToStaticMarkup(<AdvanceActions advance={advance} canClaim canRecover={false} />),
     );
     expect(employee).toContain('Settle with a claim');
     expect(employee).toContain('Request refund');
@@ -186,7 +184,6 @@ describe('travel advance components', () => {
         <AdvanceActions
           advance={{ ...advance, openHandoffKinds: ['advance_refund_due'] }}
           canClaim
-          today="2027-02-05"
           canRecover={false}
         />,
       ),
@@ -198,7 +195,6 @@ describe('travel advance components', () => {
         <AdvanceActions
           advance={{ ...advance, writeOffEnabled: true }}
           canClaim={false}
-          today="2027-02-05"
           canRecover
         />,
       ),
@@ -211,7 +207,6 @@ describe('travel advance components', () => {
         <AdvanceActions
           advance={{ ...advance, status: 'settled', overdue: false }}
           canClaim
-          today="2027-02-05"
           canRecover
         />,
       ),

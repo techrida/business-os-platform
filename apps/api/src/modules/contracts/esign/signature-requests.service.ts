@@ -14,13 +14,11 @@ import {
   contractVersions,
   contracts,
   documentTemplates,
-  documents,
-  documentVersions,
   idpOrgs,
   users,
 } from '@bos/db';
 import { ForbiddenException, Inject, Injectable, Optional } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
@@ -51,19 +49,21 @@ import { InAppESign } from './in-app-esign';
 import { CONTRACT_SIGNED_HOOK, type ContractSignedHook } from './esign.adapter';
 import { assertSignatoriesValid } from '../../../platform/settings/contract-signing-switch';
 import { loadAssignmentParties, partyHolds } from '../../leads/lead-assignee';
-import { CONTRACT_VERSION_OWNER_TYPE } from '../contract-document.policy';
 import { CONTRACTS_CLOCK } from '../contracts.service';
 import {
   applySignature,
+  issueCleanVersionLink,
   lockOpenRequest,
   nextPendingSigner,
   notifyTurn,
   openRequestOfVersion,
+  recordReminder,
+  requestContractHead,
   signingContext,
   type SignStepDeps,
 } from './sign-step';
 import { CONTRACT_SIGNING_MAX_DAYS } from './esign.constants';
-import { kathmanduDateString } from '@bos/locale';
+import { addDaysToDay, kathmanduDateString } from '@bos/locale';
 import { pdfNotReady, staleVersion } from '../contracts.errors';
 import { recordSignedCopy } from './signed-copy-upload';
 
@@ -164,8 +164,8 @@ export class SignatureRequestsService {
         const now = this.clock();
         const today = kathmanduDateString(now);
         const defaultDays = (await readSetting(tx, scope, 'contracts.signing_expiry_days')).value;
-        const expiresOn = body.expiresOn ?? addDays(today, defaultDays);
-        if (expiresOn <= today || expiresOn > addDays(today, CONTRACT_SIGNING_MAX_DAYS))
+        const expiresOn = body.expiresOn ?? addDaysToDay(today, defaultDays);
+        if (expiresOn <= today || expiresOn > addDaysToDay(today, CONTRACT_SIGNING_MAX_DAYS))
           throw badExpiry();
         const expiresAt = new Date(`${expiresOn}T23:59:59+05:45`);
 
@@ -194,26 +194,14 @@ export class SignatureRequestsService {
         });
         const context = await signingContext(tx, scope, created.requestId);
         const first = await nextPendingSigner(tx, scope, created.requestId);
-        const [request] = await tx
-          .select()
-          .from(contractSignatureRequests)
-          .where(
-            and(
-              eq(contractSignatureRequests.tenantId, scope.tenantId),
-              eq(contractSignatureRequests.organizationId, scope.organizationId),
-              eq(contractSignatureRequests.id, created.requestId),
-            ),
-          )
-          .limit(1);
-        if (request === undefined) throw requestNotFound();
         await notifyTurn(tx, scope, this.deps, {
-          request,
+          request: { id: created.requestId, expiresAt },
           signer: first,
           ctx: context,
           reminder: false,
           dedupeSuffix: '',
         });
-        return this.callerStatus(tx, scope, created.requestId, p.userId);
+        return this.esign.status(tx, scope, created.requestId, p.userId);
       },
     );
   }
@@ -227,7 +215,7 @@ export class SignatureRequestsService {
       200,
       async (tx, scope, actor, p) => {
         const request = await lockOpenRequest(tx, scope, requestId);
-        const target = await this.contractOfRequest(tx, scope, requestId);
+        const target = await requestContractHead(tx, scope, requestId);
         await this.contracts.loadForWrite(
           tx,
           p,
@@ -237,7 +225,7 @@ export class SignatureRequestsService {
         );
         if (request.version !== body.expectedVersion) throw staleVersion();
         await this.esign.void(tx, scope, actor, requestId, body.reason);
-        return this.callerStatus(tx, scope, requestId, p.userId);
+        return this.esign.status(tx, scope, requestId, p.userId);
       },
     );
   }
@@ -250,7 +238,7 @@ export class SignatureRequestsService {
       204,
       async (tx, scope, actor, p) => {
         const request = await lockOpenRequest(tx, scope, requestId);
-        const target = await this.contractOfRequest(tx, scope, requestId);
+        const target = await requestContractHead(tx, scope, requestId);
         await this.contracts.loadForWrite(
           tx,
           p,
@@ -263,13 +251,6 @@ export class SignatureRequestsService {
         const next = await nextPendingSigner(tx, scope, requestId);
         const now = this.clock();
         const context = await signingContext(tx, scope, requestId);
-        await notifyTurn(tx, scope, this.deps, {
-          request,
-          signer: next,
-          ctx: context,
-          reminder: true,
-          dedupeSuffix: `:${Math.floor(now.getTime() / 1000)}`,
-        });
         await tx
           .update(contractSignatureRequests)
           .set({
@@ -284,18 +265,12 @@ export class SignatureRequestsService {
               eq(contractSignatureRequests.id, requestId),
             ),
           );
-        await this.esign.recordEvent(tx, scope, {
-          requestId,
-          signerId: next?.id ?? null,
-          kind: 'reminded',
-          actor,
-          at: now,
-        });
-        await this.audit.record(tx, {
-          action: 'contract_signature.reminded',
-          entityType: 'contract_signature_requests',
-          entityId: requestId,
-          meta: { signerId: next?.id ?? null },
+        await recordReminder(tx, scope, actor, this.deps, {
+          request,
+          signer: next,
+          ctx: context,
+          dedupeSuffix: `:${Math.floor(now.getTime() / 1000)}`,
+          now,
         });
         return null;
       },
@@ -316,7 +291,7 @@ export class SignatureRequestsService {
       200,
       async (tx, scope, actor, p) => {
         const request = await lockOpenRequest(tx, scope, requestId);
-        const target = await this.contractOfRequest(tx, scope, requestId);
+        const target = await requestContractHead(tx, scope, requestId);
         await this.contracts.loadForWrite(
           tx,
           p,
@@ -351,7 +326,7 @@ export class SignatureRequestsService {
           now: this.clock(),
           ctx: context,
         });
-        return this.callerStatus(tx, scope, requestId, p.userId);
+        return this.esign.status(tx, scope, requestId, p.userId);
       },
     );
   }
@@ -406,27 +381,11 @@ export class SignatureRequestsService {
           .limit(1);
         if (!version) throw requestNotFound();
         if (!version.signedCopyDocumentId) throw pdfNotReady();
-        const [file] = await tx
-          .select({ status: documentVersions.status })
-          .from(documents)
-          .innerJoin(documentVersions, eq(documentVersions.id, documents.currentVersionId))
-          .where(
-            and(
-              eq(documents.tenantId, scope.tenantId),
-              eq(documents.organizationId, scope.organizationId),
-              eq(documents.id, version.signedCopyDocumentId),
-              eq(documents.ownerType, CONTRACT_VERSION_OWNER_TYPE),
-              eq(documents.ownerId, versionId),
-              isNull(documents.removedAt),
-              eq(documentVersions.tenantId, scope.tenantId),
-              eq(documentVersions.organizationId, scope.organizationId),
-            ),
-          )
-          .limit(1);
-        if (file?.status !== 'clean') throw pdfNotReady();
-        return this.documents.issueLinkForOwner(
+        return issueCleanVersionLink(
+          tx,
           scope,
-          { ownerType: CONTRACT_VERSION_OWNER_TYPE, ownerId: versionId },
+          this.documents,
+          versionId,
           version.signedCopyDocumentId,
         );
       },
@@ -514,57 +473,6 @@ export class SignatureRequestsService {
     return result.response;
   }
 
-  private async callerStatus(tx: DbTransaction, scope: TxScope, id: string, userId: string) {
-    const dto = await this.esign.status(tx, scope, id);
-    const rows = await tx
-      .select({ id: contractSigners.id, userId: contractSigners.userId })
-      .from(contractSigners)
-      .where(
-        and(
-          eq(contractSigners.tenantId, scope.tenantId),
-          eq(contractSigners.organizationId, scope.organizationId),
-          eq(contractSigners.requestId, id),
-        ),
-      );
-    const callerIds = new Set(rows.filter((row) => row.userId === userId).map((row) => row.id));
-    return {
-      ...dto,
-      signers: dto.signers.map((signer) => ({ ...signer, isCaller: callerIds.has(signer.id) })),
-    };
-  }
-
-  private async contractOfRequest(tx: DbTransaction, scope: TxScope, requestId: string) {
-    const [row] = await tx
-      .select({ contractId: contracts.id })
-      .from(contractSignatureRequests)
-      .innerJoin(
-        contractVersions,
-        and(
-          eq(contractVersions.tenantId, contractSignatureRequests.tenantId),
-          eq(contractVersions.organizationId, contractSignatureRequests.organizationId),
-          eq(contractVersions.id, contractSignatureRequests.contractVersionId),
-        ),
-      )
-      .innerJoin(
-        contracts,
-        and(
-          eq(contracts.tenantId, contractVersions.tenantId),
-          eq(contracts.organizationId, contractVersions.organizationId),
-          eq(contracts.id, contractVersions.contractId),
-        ),
-      )
-      .where(
-        and(
-          eq(contractSignatureRequests.tenantId, scope.tenantId),
-          eq(contractSignatureRequests.organizationId, scope.organizationId),
-          eq(contractSignatureRequests.id, requestId),
-        ),
-      )
-      .limit(1);
-    if (!row) throw requestNotFound();
-    return row;
-  }
-
   private async customerAdmins(
     tx: DbTransaction,
     scope: TxScope,
@@ -591,10 +499,4 @@ export class SignatureRequestsService {
         : [{ userId: row.userId, name: row.name ?? row.email, email: row.email }],
     );
   }
-}
-
-function addDays(date: string, days: number): string {
-  const value = new Date(`${date}T00:00:00.000Z`);
-  value.setUTCDate(value.getUTCDate() + days);
-  return value.toISOString().slice(0, 10);
 }

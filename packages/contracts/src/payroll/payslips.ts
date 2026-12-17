@@ -50,10 +50,3 @@ export const MyPayslipDtoSchema = z.strictObject({
   paid: z.boolean(),
 });
 export type MyPayslipDto = z.infer<typeof MyPayslipDtoSchema>;
-
-/** Payload of the domain event `payslip.published` (names/finance/keys.md:477). No amount, no employee id. */
-export const PayslipPublishedPayloadSchema = z.strictObject({
-  payslipId: id,
-  periodName: z.string(),
-});
-export type PayslipPublishedPayload = z.infer<typeof PayslipPublishedPayloadSchema>;

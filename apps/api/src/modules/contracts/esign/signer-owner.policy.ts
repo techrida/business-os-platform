@@ -18,12 +18,11 @@ export const CONTRACT_SIGNER_OWNER_TYPE = 'contract_signer';
 
 interface SignerHead {
   signerStatus: string;
+  signerUserId: string;
   requestStatus: string;
   ownerUserId: string;
   departmentId: string | null;
   customerPartyId: string | null;
-  tenantId: string;
-  organizationId: string;
 }
 
 export class ContractSignerOwnerPolicy implements DocumentOwnerPolicy {
@@ -58,46 +57,11 @@ export class ContractSignerOwnerPolicy implements DocumentOwnerPolicy {
     ownerId: string,
     tx: DbTransaction,
   ): Promise<boolean> {
-    const [head] = await tx
-      .select({
-        signerStatus: contractSigners.status,
-        signerUserId: contractSigners.userId,
-        requestStatus: contractSignatureRequests.status,
-        customerPartyId: contracts.customerPartyId,
-      })
-      .from(contractSigners)
-      .innerJoin(
-        contractSignatureRequests,
-        and(
-          eq(contractSignatureRequests.tenantId, contractSigners.tenantId),
-          eq(contractSignatureRequests.organizationId, contractSigners.organizationId),
-          eq(contractSignatureRequests.id, contractSigners.requestId),
-        ),
-      )
-      .innerJoin(
-        contractVersions,
-        and(
-          eq(contractVersions.tenantId, contractSignatureRequests.tenantId),
-          eq(contractVersions.organizationId, contractSignatureRequests.organizationId),
-          eq(contractVersions.id, contractSignatureRequests.contractVersionId),
-        ),
-      )
-      .innerJoin(
-        contracts,
-        and(
-          eq(contracts.tenantId, contractVersions.tenantId),
-          eq(contracts.organizationId, contractVersions.organizationId),
-          eq(contracts.id, contractVersions.contractId),
-        ),
-      )
-      .where(
-        and(
-          eq(contractSigners.tenantId, principal.tenantId),
-          eq(contractSigners.organizationId, principal.organizationId),
-          eq(contractSigners.id, ownerId),
-        ),
-      )
-      .limit(1);
+    const head = await this.head(
+      tx,
+      { tenantId: principal.tenantId, organizationId: principal.organizationId },
+      ownerId,
+    );
     return (
       head !== undefined &&
       head.signerUserId === principal.userId &&
@@ -124,12 +88,11 @@ export class ContractSignerOwnerPolicy implements DocumentOwnerPolicy {
     const [head] = await tx
       .select({
         signerStatus: contractSigners.status,
+        signerUserId: contractSigners.userId,
         requestStatus: contractSignatureRequests.status,
         ownerUserId: contracts.ownerUserId,
         departmentId: contracts.departmentId,
         customerPartyId: contracts.customerPartyId,
-        tenantId: contractSigners.tenantId,
-        organizationId: contractSigners.organizationId,
       })
       .from(contractSigners)
       .innerJoin(

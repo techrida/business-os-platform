@@ -1,8 +1,4 @@
 import {
-  BankEntryKindSchema,
-  BankEntryStatusSchema,
-  CHEQUE_STATUSES,
-  ChequeStatusSchema,
   RecordBankEntryBodySchema,
   type BankEntryKind,
   type BankEntryStatus,
@@ -99,20 +95,3 @@ export function readBankEntryForm(
   if (Object.keys(errors).length === 0 && parsed.success) return { ok: true, body: parsed.data };
   return { ok: false, errors };
 }
-
-export function bankEntryStatus(value: string): BankEntryStatus | null {
-  const parsed = BankEntryStatusSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-export function chequeStatus(value: string): ChequeStatus | null {
-  const parsed = ChequeStatusSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-export function bankEntryKind(value: string): BankEntryKind | null {
-  const parsed = BankEntryKindSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-export const CHEQUE_STATUS_VALUES: readonly ChequeStatus[] = CHEQUE_STATUSES;

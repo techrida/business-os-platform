@@ -1,15 +1,16 @@
 import { contractVersions, contracts, scoped } from '@bos/db';
 import { and, asc, eq, gte, isNotNull, isNull, lte, lt, or, sql } from 'drizzle-orm';
-import { kathmanduDateString } from '@bos/locale';
+import { addDaysToDay, kathmanduDateString } from '@bos/locale';
 
 import type { AuditService } from '../../../platform/audit/audit.service';
 import type { TenantRunner } from '../../../platform/db/tenant-run';
 import { READ_ONLY, type Actor, type TxScope } from '../../../platform/db/tx';
 import type { DbTransaction } from '../../../platform/db/db.module';
 import type { NotifyService } from '../../../platform/notify/notify.service';
-import { addDays } from '../../quotations/expiry/quotation-expiry.sweeper';
 import { CONTRACT_SIGNING_BATCH } from '../esign/contract-signing.sweeper';
-import { CONTRACT_END_NOTICE_DAYS } from './links.constants';
+
+/** Days before `contracts.effective_to` when the owner is told once that the contract ends (C17). */
+const CONTRACT_END_NOTICE_DAYS = 30;
 
 export interface ContractDatesDeps {
   tenants: TenantRunner;
@@ -45,7 +46,7 @@ export function nextContractStatus(
   return null;
 }
 
-export function applyContractStatus(
+export async function applyContractStatus(
   tx: DbTransaction,
   scope: TxScope,
   audit: AuditService,
@@ -57,33 +58,31 @@ export function applyContractStatus(
     meta: Record<string, unknown>;
   },
 ): Promise<boolean> {
-  return (async () => {
-    const [row] = await tx
-      .update(contracts)
-      .set({
-        status: input.to,
-        updatedAt: input.now,
-        version: sql`${contracts.version} + 1`,
-      })
-      .where(
-        scoped(scope).where(
-          contracts,
-          and(eq(contracts.id, input.contractId), eq(contracts.status, input.from)),
-        ),
-      )
-      .returning({ id: contracts.id });
-    if (row === undefined) return false;
+  const [row] = await tx
+    .update(contracts)
+    .set({
+      status: input.to,
+      updatedAt: input.now,
+      version: sql`${contracts.version} + 1`,
+    })
+    .where(
+      scoped(scope).where(
+        contracts,
+        and(eq(contracts.id, input.contractId), eq(contracts.status, input.from)),
+      ),
+    )
+    .returning({ id: contracts.id });
+  if (row === undefined) return false;
 
-    await audit.record(tx, {
-      action: input.to === 'active' ? 'contract.activated' : 'contract.expired',
-      entityType: 'contracts',
-      entityId: input.contractId,
-      before: { status: input.from },
-      after: { status: input.to },
-      meta: input.meta,
-    });
-    return true;
-  })();
+  await audit.record(tx, {
+    action: input.to === 'active' ? 'contract.activated' : 'contract.expired',
+    entityType: 'contracts',
+    entityId: input.contractId,
+    before: { status: input.from },
+    after: { status: input.to },
+    meta: input.meta,
+  });
+  return true;
 }
 
 export async function runContractDates(
@@ -209,7 +208,7 @@ export async function runContractDates(
             isNull(contracts.endNoticeSentAt),
             isNotNull(contracts.effectiveTo),
             gte(contracts.effectiveTo, today),
-            lte(contracts.effectiveTo, addDays(today, CONTRACT_END_NOTICE_DAYS)),
+            lte(contracts.effectiveTo, addDaysToDay(today, CONTRACT_END_NOTICE_DAYS)),
           ),
         )
         .orderBy(asc(contracts.effectiveTo))

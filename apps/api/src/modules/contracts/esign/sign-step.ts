@@ -1,4 +1,4 @@
-import type { CountersignBody } from '@bos/contracts';
+import type { CountersignBody, SignedLinkDto } from '@bos/contracts';
 import {
   CONTRACT_SIGNATURE_OPEN_STATUSES,
   contractSignatureRequests,
@@ -10,19 +10,22 @@ import {
   documentVersions,
   users,
 } from '@bos/db';
-import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned } from '../../../platform/db/idempotency';
 import { type Actor, type TxScope } from '../../../platform/db/tx';
+import type { DocumentsService } from '../../../platform/documents/documents.service';
 import { readBranding } from '../../../platform/settings/company-branding';
 import { readSetting } from '../../../platform/settings/settings.service';
 import { kathmanduDateString } from '@bos/locale';
 import { NotifyService } from '../../../platform/notify/notify.service';
+import { CONTRACT_VERSION_OWNER_TYPE } from '../contract-document.policy';
+import { pdfNotReady } from '../contracts.errors';
 import { CONTRACT_SIGNER_OWNER_TYPE } from './signer-owner.policy';
 import { hashMismatch, requestClosed, requestNotFound, badSignatureImage } from './esign.errors';
-import { InAppESign } from './in-app-esign';
+import type { InAppESign } from './in-app-esign';
 
 export type SignatureRequestRow = typeof contractSignatureRequests.$inferSelect;
 export type ContractSignerRow = typeof contractSigners.$inferSelect;
@@ -39,12 +42,157 @@ export interface SigningContext {
   switchOn: boolean;
 }
 
-const scopeRequest = (scope: TxScope, requestId: string) =>
+export const scopeRequest = (scope: TxScope, requestId: string) =>
   and(
     eq(contractSignatureRequests.tenantId, scope.tenantId),
     eq(contractSignatureRequests.organizationId, scope.organizationId),
     eq(contractSignatureRequests.id, requestId),
   );
+
+export async function ownedDocumentStatus(
+  tx: DbTransaction,
+  scope: TxScope,
+  target: { documentId: string; ownerType: string; ownerId: string },
+): Promise<string | undefined> {
+  const [file] = await tx
+    .select({ status: documentVersions.status })
+    .from(documents)
+    .innerJoin(documentVersions, eq(documentVersions.id, documents.currentVersionId))
+    .where(
+      and(
+        eq(documents.tenantId, scope.tenantId),
+        eq(documents.organizationId, scope.organizationId),
+        eq(documents.id, target.documentId),
+        eq(documents.ownerType, target.ownerType),
+        eq(documents.ownerId, target.ownerId),
+        isNull(documents.removedAt),
+        eq(documentVersions.tenantId, scope.tenantId),
+        eq(documentVersions.organizationId, scope.organizationId),
+      ),
+    )
+    .limit(1);
+  return file?.status;
+}
+
+export async function issueCleanVersionLink(
+  tx: DbTransaction,
+  scope: TxScope,
+  documentsService: DocumentsService,
+  versionId: string,
+  documentId: string,
+): Promise<SignedLinkDto> {
+  const status = await ownedDocumentStatus(tx, scope, {
+    documentId,
+    ownerType: CONTRACT_VERSION_OWNER_TYPE,
+    ownerId: versionId,
+  });
+  if (status !== 'clean') throw pdfNotReady();
+  return documentsService.issueLinkForOwner(
+    scope,
+    { ownerType: CONTRACT_VERSION_OWNER_TYPE, ownerId: versionId },
+    documentId,
+  );
+}
+
+export async function transitionOutForSignatureVersion(
+  tx: DbTransaction,
+  scope: TxScope,
+  versionId: string,
+  set: Omit<Partial<typeof contractVersions.$inferInsert>, 'version'>,
+): Promise<void> {
+  await tx
+    .update(contractVersions)
+    .set({ ...set, version: sql`${contractVersions.version} + 1` })
+    .where(
+      and(
+        eq(contractVersions.tenantId, scope.tenantId),
+        eq(contractVersions.organizationId, scope.organizationId),
+        eq(contractVersions.id, versionId),
+        eq(contractVersions.status, 'out_for_signature'),
+      ),
+    );
+}
+
+export async function newestRequestOfVersion(
+  tx: DbTransaction,
+  scope: TxScope,
+  versionId: string,
+): Promise<SignatureRequestRow | undefined> {
+  const [request] = await tx
+    .select()
+    .from(contractSignatureRequests)
+    .where(
+      and(
+        eq(contractSignatureRequests.tenantId, scope.tenantId),
+        eq(contractSignatureRequests.organizationId, scope.organizationId),
+        eq(contractSignatureRequests.contractVersionId, versionId),
+      ),
+    )
+    .orderBy(desc(contractSignatureRequests.sentAt), desc(contractSignatureRequests.id))
+    .limit(1);
+  return request;
+}
+
+export async function notifyOwnerEmail(
+  tx: DbTransaction,
+  scope: TxScope,
+  notify: NotifyService,
+  input: {
+    ownerUserId: string;
+    template: Parameters<NotifyService['notifyEmail']>[1]['template'];
+    data: Record<string, string>;
+    dedupeKey: string;
+  },
+): Promise<void> {
+  const [owner] = await tx
+    .select({ email: users.email })
+    .from(users)
+    .where(and(eq(users.tenantId, scope.tenantId), eq(users.id, input.ownerUserId)))
+    .limit(1);
+  if (owner?.email) {
+    await notify.notifyEmail(tx, {
+      toEmail: owner.email,
+      template: input.template,
+      data: input.data,
+      dedupeKey: input.dedupeKey,
+    });
+  }
+}
+
+export async function recordReminder(
+  tx: DbTransaction,
+  scope: TxScope,
+  actor: Actor,
+  deps: SignStepDeps,
+  input: {
+    request: Pick<SignatureRequestRow, 'id' | 'expiresAt'>;
+    signer: ContractSignerRow | undefined;
+    ctx: SigningContext;
+    dedupeSuffix: string;
+    now: Date;
+  },
+): Promise<void> {
+  await notifyTurn(tx, scope, deps, {
+    request: input.request,
+    signer: input.signer,
+    ctx: input.ctx,
+    reminder: true,
+    dedupeSuffix: input.dedupeSuffix,
+  });
+  await deps.esign.recordEvent(tx, scope, {
+    requestId: input.request.id,
+    signerId: input.signer?.id ?? null,
+    kind: 'reminded',
+    actor,
+    at: input.now,
+  });
+  await deps.audit.record(tx, {
+    action: 'contract_signature.reminded',
+    entityType: 'contract_signature_requests',
+    entityId: input.request.id,
+    meta: { signerId: input.signer?.id ?? null },
+  });
+}
 
 export async function lockOpenRequest(
   tx: DbTransaction,
@@ -107,11 +255,16 @@ export async function nextPendingSigner(
   return signer;
 }
 
-export async function signingContext(
+export async function requestContractHead(
   tx: DbTransaction,
   scope: TxScope,
   requestId: string,
-): Promise<SigningContext> {
+): Promise<{
+  contractId: string;
+  number: string;
+  ownerUserId: string;
+  customerPartyId: string | null;
+}> {
   const [row] = await tx
     .select({
       contractId: contracts.id,
@@ -139,6 +292,15 @@ export async function signingContext(
     .where(scopeRequest(scope, requestId))
     .limit(1);
   if (row === undefined) throw requestNotFound();
+  return row;
+}
+
+export async function signingContext(
+  tx: DbTransaction,
+  scope: TxScope,
+  requestId: string,
+): Promise<SigningContext> {
+  const row = await requestContractHead(tx, scope, requestId);
   const [customer] = await tx
     .select({ name: customers.legalName })
     .from(customers)
@@ -178,25 +340,12 @@ export async function applySignature(
   if (body.documentSha256 !== request.documentSha256.toString('hex')) throw hashMismatch();
 
   if (body.method === 'drawn') {
-    const [image] = await tx
-      .select({ status: documentVersions.status })
-      .from(documents)
-      .innerJoin(documentVersions, eq(documentVersions.id, documents.currentVersionId))
-      .where(
-        and(
-          eq(documents.tenantId, scope.tenantId),
-          eq(documents.organizationId, scope.organizationId),
-          eq(documents.id, body.signatureDocumentId!),
-          eq(documents.ownerType, CONTRACT_SIGNER_OWNER_TYPE),
-          eq(documents.ownerId, signer.id),
-          isNull(documents.removedAt),
-          eq(documentVersions.tenantId, scope.tenantId),
-          eq(documentVersions.organizationId, scope.organizationId),
-        ),
-      )
-      .limit(1);
-    if (image === undefined || (image.status !== 'quarantined' && image.status !== 'clean'))
-      throw badSignatureImage();
+    const status = await ownedDocumentStatus(tx, scope, {
+      documentId: body.signatureDocumentId!,
+      ownerType: CONTRACT_SIGNER_OWNER_TYPE,
+      ownerId: signer.id,
+    });
+    if (status !== 'quarantined' && status !== 'clean') throw badSignatureImage();
   }
 
   await updateVersioned(tx, contractSigners, signer.id, signer.version, {
@@ -239,23 +388,12 @@ export async function applySignature(
         version: sql`${contractSignatureRequests.version} + 1`,
       })
       .where(scopeRequest(scope, request.id));
-    await tx
-      .update(contractVersions)
-      .set({
-        status: 'signed',
-        signedAt: now,
-        signedVia: 'in_app',
-        updatedAt: now,
-        version: sql`${contractVersions.version} + 1`,
-      })
-      .where(
-        and(
-          eq(contractVersions.tenantId, scope.tenantId),
-          eq(contractVersions.organizationId, scope.organizationId),
-          eq(contractVersions.id, request.contractVersionId),
-          eq(contractVersions.status, 'out_for_signature'),
-        ),
-      );
+    await transitionOutForSignatureVersion(tx, scope, request.contractVersionId, {
+      status: 'signed',
+      signedAt: now,
+      signedVia: 'in_app',
+      updatedAt: now,
+    });
     const [total] = await tx
       .select({ total: count() })
       .from(contractSigners)
@@ -295,23 +433,16 @@ export async function applySignature(
       link,
       dedupeKey: `contract.completed:${request.id}`,
     });
-    const [owner] = await tx
-      .select({ email: users.email })
-      .from(users)
-      .where(and(eq(users.tenantId, scope.tenantId), eq(users.id, ctx.contract.ownerUserId)))
-      .limit(1);
-    if (owner?.email !== null && owner?.email !== undefined) {
-      await deps.notify.notifyEmail(tx, {
-        toEmail: owner.email,
-        template: 'contract.completed',
-        data: {
-          contractNumber: ctx.contract.number,
-          customerName: ctx.contract.customerName,
-          linkPath: link,
-        },
-        dedupeKey: `contract.completed.email:${request.id}`,
-      });
-    }
+    await notifyOwnerEmail(tx, scope, deps.notify, {
+      ownerUserId: ctx.contract.ownerUserId,
+      template: 'contract.completed',
+      data: {
+        contractNumber: ctx.contract.number,
+        customerName: ctx.contract.customerName,
+        linkPath: link,
+      },
+      dedupeKey: `contract.completed.email:${request.id}`,
+    });
     return { completed: true };
   }
 
@@ -347,7 +478,7 @@ export async function notifyTurn(
   scope: TxScope,
   deps: SignStepDeps,
   input: {
-    request: SignatureRequestRow;
+    request: Pick<SignatureRequestRow, 'id' | 'expiresAt'>;
     signer: ContractSignerRow | undefined;
     ctx: SigningContext;
     reminder: boolean;

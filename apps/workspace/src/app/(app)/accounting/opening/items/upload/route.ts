@@ -3,30 +3,13 @@ import { PARTY_IMPORT_MAX_BYTES } from '@bos/contracts';
 import { previewOpeningItems } from '@/lib/api-gl-opening';
 import { forbiddenOrigin, isSameOrigin, routeSession } from '@/lib/bff';
 
+import { readBounded } from '../../../_lib/request-helpers';
 import { openingFailure } from '../../_lib/failure';
 
 export const dynamic = 'force-dynamic';
 
 const MAX_BODY = PARTY_IMPORT_MAX_BYTES + 16_384;
 const TOO_LARGE = 'The file is larger than 2 MB. Split it and upload the parts one by one.';
-
-async function readBounded(req: Request, max: number): Promise<Uint8Array | null> {
-  if (req.body === null) return new Uint8Array();
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
-}
 
 const back = (message: string): Response =>
   new Response(null, {

@@ -1,5 +1,4 @@
 import type {
-  CountersignBody,
   DocumentVersionDto,
   PortalContractDto,
   SignatureImageUpload,
@@ -14,11 +13,9 @@ import {
 import {
   contractSignatureRequests,
   contractSigners,
-  contractVersions,
   contracts,
   documents,
   documentVersions,
-  users,
 } from '@bos/db';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
@@ -62,8 +59,10 @@ import { CONTRACT_SIGNER_OWNER_TYPE } from './signer-owner.policy';
 import {
   applySignature,
   nextPendingSigner,
+  notifyOwnerEmail,
   openRequestOfVersion,
   signingContext,
+  transitionOutForSignatureVersion,
 } from './sign-step';
 import {
   generateSigningCode,
@@ -198,16 +197,7 @@ export class PortalContractSignService {
         });
         return { kind: 'wrong' as const, locked: attempts >= CONTRACT_SIGNING_CODE_MAX_ATTEMPTS };
       }
-      const signature: CountersignBody = {
-        method: body.method,
-        consent: body.consent,
-        consentTextVersion: body.consentTextVersion,
-        documentSha256: body.documentSha256,
-        ...(body.typedName === undefined ? {} : { typedName: body.typedName }),
-        ...(body.signatureDocumentId === undefined
-          ? {}
-          : { signatureDocumentId: body.signatureDocumentId }),
-      };
+      const { code: _code, ...signature } = body;
       const context = await signingContext(tx, scope, request.id);
       await applySignature(
         tx,
@@ -263,17 +253,10 @@ export class PortalContractSignService {
             eq(contractSignatureRequests.id, request.id),
           ),
         );
-      await tx
-        .update(contractVersions)
-        .set({ status: 'declined', updatedAt: now, version: sql`${contractVersions.version} + 1` })
-        .where(
-          and(
-            eq(contractVersions.tenantId, scope.tenantId),
-            eq(contractVersions.organizationId, scope.organizationId),
-            eq(contractVersions.id, request.contractVersionId),
-            eq(contractVersions.status, 'out_for_signature'),
-          ),
-        );
+      await transitionOutForSignatureVersion(tx, scope, request.contractVersionId, {
+        status: 'declined',
+        updatedAt: now,
+      });
       await this.esign.recordEvent(tx, scope, {
         requestId: request.id,
         signerId: signer.id,
@@ -298,24 +281,17 @@ export class PortalContractSignService {
         link,
         dedupeKey: `contract.declined:${request.id}`,
       });
-      const [owner] = await tx
-        .select({ email: users.email })
-        .from(users)
-        .where(and(eq(users.tenantId, scope.tenantId), eq(users.id, context.contract.ownerUserId)))
-        .limit(1);
-      if (owner?.email) {
-        await this.notify.notifyEmail(tx, {
-          toEmail: owner.email,
-          template: 'contract.declined',
-          data: {
-            contractNumber: contract.number,
-            customerName: context.contract.customerName,
-            reason: body.reason,
-            linkPath: link,
-          },
-          dedupeKey: `contract.declined.email:${request.id}`,
-        });
-      }
+      await notifyOwnerEmail(tx, scope, this.notify, {
+        ownerUserId: context.contract.ownerUserId,
+        template: 'contract.declined',
+        data: {
+          contractNumber: contract.number,
+          customerName: context.contract.customerName,
+          reason: body.reason,
+          linkPath: link,
+        },
+        dedupeKey: `contract.declined.email:${request.id}`,
+      });
       return contract.id;
     });
     await this.notify.nudge();
@@ -385,18 +361,16 @@ export class PortalContractSignService {
     const p = this.caller.current();
     assertCustomerCaller(p);
     const { scope, actor } = requestTx();
-    return { p, scope, actor };
+    return { p: p as typeof p & { partyId: string }, scope, actor };
   }
 
   private async callerSigner(
     tx: DbTransaction,
     scope: TxScope,
-    p: ReturnType<PortalCaller['current']>,
+    p: ReturnType<PortalCaller['current']> & { partyId: string },
     contractId: string,
     mode: 'turn' | 'pending',
   ): Promise<CallerSigner> {
-    const partyId = p.partyId;
-    if (partyId === null || partyId === '') throw requestNotFound();
     const [contract] = await tx
       .select()
       .from(contracts)
@@ -405,7 +379,7 @@ export class PortalContractSignService {
           eq(contracts.tenantId, scope.tenantId),
           eq(contracts.organizationId, scope.organizationId),
           eq(contracts.id, contractId),
-          eq(contracts.customerPartyId, partyId),
+          eq(contracts.customerPartyId, p.partyId),
         ),
       )
       .limit(1);

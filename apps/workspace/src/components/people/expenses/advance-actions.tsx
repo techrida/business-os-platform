@@ -4,7 +4,7 @@ import type { TravelAdvanceDto } from '@bos/contracts';
 import { Dec } from '@bos/locale';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { nprText } from '@/components/people/labels/expenses';
 import { Alert } from '@/components/ui/alert';
@@ -30,10 +30,92 @@ export interface AdvanceActionsProps {
   advance: TravelAdvanceDto;
   canClaim: boolean;
   canRecover: boolean;
-  today: string;
 }
 
 const OPEN_COLLECT_KINDS = ['advance_refund_due', 'advance_payroll_recovery'] as const;
+
+function ReasonDialog({
+  open,
+  onOpenChange,
+  onOpen,
+  formId,
+  triggerLabel,
+  title,
+  submitLabel,
+  tone,
+  pending,
+  message,
+  reason,
+  onReasonChange,
+  onSubmit,
+  extraFields,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onOpen: () => void;
+  formId: string;
+  triggerLabel: string;
+  title: string;
+  submitLabel: string;
+  tone?: 'destructive';
+  pending: boolean;
+  message: string | null;
+  reason: string;
+  onReasonChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  extraFields?: ReactNode;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={
+        <Button variant="secondary" onClick={onOpen}>
+          {triggerLabel}
+        </Button>
+      }
+      title={title}
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={pending}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} disabled={pending}>
+            {submitLabel}
+          </Button>
+        </>
+      }
+      tone={tone}
+      locked={pending}
+    >
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(event) => void onSubmit(event)}
+        className={styles.line}
+      >
+        {message ? (
+          <Alert tone="error" role="alert">
+            {message}
+          </Alert>
+        ) : null}
+        {extraFields}
+        <Field label="Reason">
+          {(control) => (
+            <Textarea
+              {...control}
+              required
+              maxLength={1200}
+              rows={3}
+              value={reason}
+              onChange={(event) => onReasonChange(event.target.value)}
+            />
+          )}
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
 
 export function AdvanceActions({
   advance,
@@ -63,74 +145,39 @@ export function AdvanceActions({
     return true;
   }
 
-  async function refund() {
-    const result = await requestRefundAction({ id: advance.id, expectedVersion: advance.version });
+  async function runConfirmed(
+    action: () => Promise<{ ok: true } | { ok: false; message: string }>,
+    successMessage: string,
+  ) {
+    const result = await action();
     if (!result.ok) {
       toast.error(result.message);
       return false;
     }
-    toast.success('Refund requested.');
+    toast.success(successMessage);
     router.refresh();
     return true;
   }
 
-  async function cancel() {
-    const result = await cancelAdvanceAction({ id: advance.id, expectedVersion: advance.version });
-    if (!result.ok) {
-      toast.error(result.message);
-      return false;
-    }
-    toast.success('Advance cancelled.');
-    router.refresh();
-    return true;
-  }
-
-  async function submitRecovery(event: FormEvent<HTMLFormElement>) {
+  async function submitReasonForm<T extends { ok: true } | { ok: false; message: string }>(
+    event: FormEvent<HTMLFormElement>,
+    run: () => Promise<T>,
+    onSuccess: (result: Extract<T, { ok: true }>) => void,
+    successMessage: string,
+  ) {
     event.preventDefault();
     if (pending) return;
     setPending(true);
     try {
-      const result = await sendToRecoveryAction({
-        id: advance.id,
-        expectedVersion: advance.version,
-        reason,
-      });
+      const result = await run();
       if (!result.ok) {
         setMessage(result.message);
         return;
       }
-      setRecoveryOpen(false);
+      onSuccess(result as Extract<T, { ok: true }>);
       setReason('');
       setMessage(null);
-      toast.success('Sent to payroll recovery.');
-      router.refresh();
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function submitWriteOff(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-    setPending(true);
-    try {
-      const result = await writeOffAction({
-        id: advance.id,
-        expectedVersion: advance.version,
-        amountNpr: amount,
-        reason,
-        key: writeOffKey,
-      });
-      if (!result.ok) {
-        setMessage(result.message);
-        return;
-      }
-      setWriteOffOpen(false);
-      setReason('');
-      setAmount(result.advance.outstandingNpr);
-      setWriteOffKey(crypto.randomUUID());
-      setMessage(null);
-      toast.success('Written off.');
+      toast.success(successMessage);
       router.refresh();
     } finally {
       setPending(false);
@@ -148,104 +195,60 @@ export function AdvanceActions({
           title="Request a refund?"
           description={`${nprText(advance.outstandingNpr)} will be collected from you by Finance.`}
           confirmLabel="Request refund"
-          onConfirm={refund}
+          onConfirm={() =>
+            runConfirmed(
+              () => requestRefundAction({ id: advance.id, expectedVersion: advance.version }),
+              'Refund requested.',
+            )
+          }
         />
       ) : null}
       {canRecover && advance.overdue && !collectOpen ? (
-        <Dialog
+        <ReasonDialog
           open={recoveryOpen}
           onOpenChange={setRecoveryOpen}
-          trigger={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setMessage(null);
-                setReason('');
-              }}
-            >
-              Send to recovery
-            </Button>
-          }
+          onOpen={() => {
+            setMessage(null);
+            setReason('');
+          }}
+          formId="advance-recovery-form"
+          triggerLabel="Send to recovery"
           title="Send to recovery"
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setRecoveryOpen(false)} disabled={pending}>
-                Cancel
-              </Button>
-              <Button type="submit" form="advance-recovery-form" disabled={pending}>
-                Send to recovery
-              </Button>
-            </>
+          submitLabel="Send to recovery"
+          pending={pending}
+          message={message}
+          reason={reason}
+          onReasonChange={setReason}
+          onSubmit={(event) =>
+            submitReasonForm(
+              event,
+              () =>
+                sendToRecoveryAction({ id: advance.id, expectedVersion: advance.version, reason }),
+              () => setRecoveryOpen(false),
+              'Sent to payroll recovery.',
+            )
           }
-          locked={pending}
-        >
-          <form
-            id="advance-recovery-form"
-            noValidate
-            onSubmit={(event) => void submitRecovery(event)}
-            className={styles.line}
-          >
-            {message ? (
-              <Alert tone="error" role="alert">
-                {message}
-              </Alert>
-            ) : null}
-            <Field label="Reason">
-              {(control) => (
-                <Textarea
-                  {...control}
-                  required
-                  maxLength={1200}
-                  rows={3}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              )}
-            </Field>
-          </form>
-        </Dialog>
+        />
       ) : null}
       {canRecover && advance.writeOffEnabled && advance.status === 'disbursed' && outstanding ? (
-        <Dialog
+        <ReasonDialog
           open={writeOffOpen}
           onOpenChange={setWriteOffOpen}
-          trigger={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setAmount(advance.outstandingNpr);
-                setReason('');
-                setMessage(null);
-              }}
-            >
-              Write off
-            </Button>
-          }
+          onOpen={() => {
+            setAmount(advance.outstandingNpr);
+            setReason('');
+            setMessage(null);
+          }}
+          formId="advance-write-off-form"
+          triggerLabel="Write off"
           title="Write off advance"
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setWriteOffOpen(false)} disabled={pending}>
-                Cancel
-              </Button>
-              <Button type="submit" form="advance-write-off-form" disabled={pending}>
-                Write off
-              </Button>
-            </>
-          }
+          submitLabel="Write off"
           tone="destructive"
-          locked={pending}
-        >
-          <form
-            id="advance-write-off-form"
-            noValidate
-            onSubmit={(event) => void submitWriteOff(event)}
-            className={styles.line}
-          >
-            {message ? (
-              <Alert tone="error" role="alert">
-                {message}
-              </Alert>
-            ) : null}
+          pending={pending}
+          message={message}
+          reason={reason}
+          onReasonChange={setReason}
+          extraFields={
             <Field label="Amount (NPR)">
               {(control) => (
                 <MoneyInput
@@ -258,20 +261,27 @@ export function AdvanceActions({
                 />
               )}
             </Field>
-            <Field label="Reason">
-              {(control) => (
-                <Textarea
-                  {...control}
-                  required
-                  maxLength={1200}
-                  rows={3}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              )}
-            </Field>
-          </form>
-        </Dialog>
+          }
+          onSubmit={(event) =>
+            submitReasonForm(
+              event,
+              () =>
+                writeOffAction({
+                  id: advance.id,
+                  expectedVersion: advance.version,
+                  amountNpr: amount,
+                  reason,
+                  key: writeOffKey,
+                }),
+              (result) => {
+                setWriteOffOpen(false);
+                setAmount(result.advance.outstandingNpr);
+                setWriteOffKey(crypto.randomUUID());
+              },
+              'Written off.',
+            )
+          }
+        />
       ) : null}
       {canClaim && ['draft', 'returned', 'submitted'].includes(advance.status) ? (
         <ConfirmDialog
@@ -279,7 +289,12 @@ export function AdvanceActions({
           title="Cancel this advance?"
           confirmLabel="Cancel advance"
           destructive
-          onConfirm={cancel}
+          onConfirm={() =>
+            runConfirmed(
+              () => cancelAdvanceAction({ id: advance.id, expectedVersion: advance.version }),
+              'Advance cancelled.',
+            )
+          }
         />
       ) : null}
     </div>

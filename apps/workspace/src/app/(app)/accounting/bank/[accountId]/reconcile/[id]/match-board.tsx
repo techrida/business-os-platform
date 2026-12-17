@@ -56,17 +56,70 @@ function stableKey(id: string): string {
   return `recon-${id.replace(/[^A-Za-z0-9-]/g, '')}`;
 }
 
-function MatchActionForm({
+function ReconcileActionForm({
   reconciliationId,
   expectedVersion,
-  statementLineIds,
-  journalLineIds,
   idempotencyKey,
+  actionFn,
+  successMessage,
   label,
+  pendingLabel,
+  size,
   variant,
   disabled,
   onError,
   onClearError,
+  children,
+}: {
+  reconciliationId: string;
+  expectedVersion: number;
+  idempotencyKey?: string;
+  actionFn: (prev: ReconciliationFormState, form: FormData) => Promise<ReconciliationFormState>;
+  successMessage: string;
+  label: string;
+  pendingLabel: string;
+  size?: 'small' | undefined;
+  variant?: 'primary' | 'secondary' | 'tertiary' | undefined;
+  disabled?: boolean | undefined;
+  onError: ErrorHandler;
+  onClearError: () => void;
+  children: React.ReactNode;
+}) {
+  const generated = stableKey(useId());
+  const router = useRouter();
+  const [state, action, pending] = useActionState<ReconciliationFormState, FormData>(
+    actionFn,
+    initialReconciliationFormState(idempotencyKey ?? generated),
+  );
+  const handledKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (state.error) onError(state.error);
+    if (state.done && handledKey.current !== state.key) {
+      handledKey.current = state.key;
+      toast.success(successMessage);
+      router.refresh();
+    }
+  }, [onError, router, state.done, state.error, state.key, successMessage]);
+
+  return (
+    <form noValidate action={action} onSubmit={onClearError} className={styles.actionForm}>
+      <input type="hidden" name="id" value={reconciliationId} />
+      <input type="hidden" name="expectedVersion" value={expectedVersion} />
+      <input type="hidden" name="idempotencyKey" value={state.key} />
+      {children}
+      <Button type="submit" size={size} variant={variant} disabled={pending || disabled}>
+        {pending ? pendingLabel : label}
+      </Button>
+    </form>
+  );
+}
+
+function MatchActionForm({
+  statementLineIds,
+  journalLineIds,
+  label,
+  ...rest
 }: {
   reconciliationId: string;
   expectedVersion: number;
@@ -79,53 +132,28 @@ function MatchActionForm({
   onError: ErrorHandler;
   onClearError: () => void;
 }) {
-  const generated = stableKey(useId());
-  const initialKey = idempotencyKey ?? generated;
-  const router = useRouter();
-  const [state, action, pending] = useActionState<ReconciliationFormState, FormData>(
-    matchReconciliationAction,
-    initialReconciliationFormState(initialKey),
-  );
-  const handledKey = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (state.error) onError(state.error);
-    if (state.done && handledKey.current !== state.key) {
-      handledKey.current = state.key;
-      toast.success(label === 'Match' ? 'Lines matched' : 'Suggested lines matched');
-      router.refresh();
-    }
-  }, [label, onError, router, state.done, state.error, state.key]);
-
   return (
-    <form noValidate action={action} onSubmit={onClearError} className={styles.actionForm}>
-      <input type="hidden" name="id" value={reconciliationId} />
-      <input type="hidden" name="expectedVersion" value={expectedVersion} />
-      <input type="hidden" name="idempotencyKey" value={state.key} />
+    <ReconcileActionForm
+      {...rest}
+      actionFn={matchReconciliationAction}
+      successMessage={label === 'Match' ? 'Lines matched' : 'Suggested lines matched'}
+      label={label}
+      pendingLabel={label === 'Match' ? 'Matching…' : 'Accepting…'}
+      size={label === 'Accept' ? 'small' : undefined}
+    >
       {statementLineIds.map((id) => (
         <input key={`statement-${id}`} type="hidden" name="statementLineIds" value={id} />
       ))}
       {journalLineIds.map((id) => (
         <input key={`book-${id}`} type="hidden" name="journalLineIds" value={id} />
       ))}
-      <Button
-        type="submit"
-        size={label === 'Accept' ? 'small' : undefined}
-        variant={variant}
-        disabled={pending || disabled}
-      >
-        {pending ? (label === 'Match' ? 'Matching…' : 'Accepting…') : label}
-      </Button>
-    </form>
+    </ReconcileActionForm>
   );
 }
 
 function UnmatchActionForm({
-  reconciliationId,
-  expectedVersion,
   groupId,
-  onError,
-  onClearError,
+  ...rest
 }: {
   reconciliationId: string;
   expectedVersion: number;
@@ -133,33 +161,18 @@ function UnmatchActionForm({
   onError: ErrorHandler;
   onClearError: () => void;
 }) {
-  const generated = stableKey(useId());
-  const router = useRouter();
-  const [state, action, pending] = useActionState<ReconciliationFormState, FormData>(
-    unmatchReconciliationAction,
-    initialReconciliationFormState(generated),
-  );
-  const handledKey = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (state.error) onError(state.error);
-    if (state.done && handledKey.current !== state.key) {
-      handledKey.current = state.key;
-      toast.success('Match removed');
-      router.refresh();
-    }
-  }, [onError, router, state.done, state.error, state.key]);
-
   return (
-    <form noValidate action={action} onSubmit={onClearError} className={styles.actionForm}>
-      <input type="hidden" name="id" value={reconciliationId} />
-      <input type="hidden" name="expectedVersion" value={expectedVersion} />
+    <ReconcileActionForm
+      {...rest}
+      actionFn={unmatchReconciliationAction}
+      successMessage="Match removed"
+      label="Unmatch"
+      pendingLabel="Unmatching…"
+      size="small"
+      variant="tertiary"
+    >
       <input type="hidden" name="groupId" value={groupId} />
-      <input type="hidden" name="idempotencyKey" value={state.key} />
-      <Button type="submit" size="small" variant="tertiary" disabled={pending}>
-        {pending ? 'Unmatching…' : 'Unmatch'}
-      </Button>
-    </form>
+    </ReconcileActionForm>
   );
 }
 

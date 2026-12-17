@@ -26,8 +26,8 @@ import { systemActor, type Actor, withTx } from '../../../platform/db/tx';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { LeadIntakeService } from '../lead-intake.service';
+import { LeadsCaller, type LeadCaller } from '../leads.caller';
 import { startHarness, type Harness } from '../test/harness';
-import { PublicLeadsCaller, type PublicLeadCaller } from './public-leads.caller';
 import { PublicLeadsService } from './public-leads.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -38,8 +38,8 @@ let machineUserId: string;
 let machineActor: Actor;
 let machinePrincipal: ReturnType<Harness['caller']['current']>['principal'];
 let personPrincipal: ReturnType<Harness['caller']['current']>['principal'];
-let current: PublicLeadCaller;
-let caller: PublicLeadsCaller;
+let current: LeadCaller;
+let caller: LeadsCaller;
 let svc: PublicLeadsService;
 let nudge: MockInstance<Harness['notify']['nudge']>;
 
