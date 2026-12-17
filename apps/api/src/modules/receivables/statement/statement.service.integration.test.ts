@@ -1,255 +1,43 @@
 import { randomUUID } from 'node:crypto';
 import type { Currency } from '@bos/contracts';
-import {
-  createParty,
-  createStaffUser,
-  createTenantWithEntity,
-  documents,
-  documentVersions,
-} from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import type { TestDatabase } from '@bos/db/testing';
 import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AuditService } from '../../../platform/audit/audit.service';
+import type { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db } from '../../../platform/db/db.module';
-import { type Actor, type TxScope, systemActor, withTx, READ_ONLY } from '../../../platform/db/tx';
-import type { NotifyService } from '../../../platform/notify/notify.service';
-import { MoneyService } from '../../../platform/settings/money.service';
-import { NumberingService } from '../../../platform/settings/numbering.service';
+import { READ_ONLY, withTx } from '../../../platform/db/tx';
 import { SettingsService } from '../../../platform/settings/settings.service';
-import { LedgerService } from '../../ledger/ledger.service';
-import { PAYMENT_INTAKE_OWNER_TYPE } from '../../payments/payment-owner.policy';
-import { PaymentsService, reversalSourceId } from '../../payments/payments.service';
+import { reversalSourceId } from '../../payments/payments.service';
 import { GotenbergError } from '../../quotations/render/gotenberg.client';
-import { AllocationsService } from '../allocations.service';
+import { createReceivablesHarness, type ReceivablesWorld as World } from '../test/harness';
 import { StatementService } from './statement.service';
+
 vi.setConfig({ testTimeout: 90000, hookTimeout: 180000 });
 const NOW = new Date('2026-12-05T06:00:00Z');
 const authz = { assert: vi.fn() } as unknown as AuthzService;
 const pdf = {
   htmlToPdf: vi.fn((html: string) => Promise.resolve(Buffer.from(`%PDF-1.4\n${html.length}`))),
 };
-let service: StatementService;
+const harness = createReceivablesHarness(NOW);
+const { ledger, system, newWorld, otherEntity, issuedInvoice, verified, allocate } = harness;
 let testDb: TestDatabase;
-let appPool: Pool;
+let service: StatementService;
 let db: Db;
-let payments: PaymentsService;
-let allocations: AllocationsService;
 let audit: AuditService;
-const ledger = new LedgerService();
-const system = systemActor('receivables-test');
-let nextSeq = 1;
-
-function userActor(id: string): Actor {
-  return { kind: 'user', id, correlationId: `test-${randomUUID()}` };
-}
-
-interface World {
-  scope: TxScope;
-  customer: string;
-  otherCustomer: string;
-  recorder: Actor;
-  verifier: Actor;
-}
-
-async function newWorld(): Promise<World> {
-  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
-  const customer = await createParty(appPool, { tenantId, kind: 'customer' });
-  const otherCustomer = await createParty(appPool, { tenantId, kind: 'customer' });
-  const recorder = await createStaffUser(appPool, { tenantId, organizationId, idpOrgId });
-  const verifier = await createStaffUser(appPool, { tenantId, organizationId, idpOrgId });
-  // invoices.customer_party_id references app.customers (the CRM record behind the party).
-  const address = { line: 'Durbar Marg 1', city: 'Kathmandu' };
-  for (const partyId of [customer.partyId, otherCustomer.partyId]) {
-    await withTx(db, { tenantId, organizationId }, system, (tx) =>
-      tx.execute(
-        sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-            VALUES (${partyId}, ${tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', ${`acme-${partyId}`},
-                    ${address.line}, ${address.city})`,
-      ),
-    );
-  }
-  return {
-    scope: { tenantId, organizationId },
-    customer: customer.partyId,
-    otherCustomer: otherCustomer.partyId,
-    recorder: userActor(recorder.userId),
-    verifier: userActor(verifier.userId),
-  };
-}
-
-/** A second legal entity of the same tenant. */
-async function otherEntity(w: World): Promise<TxScope> {
-  const id = randomUUID();
-  const other: TxScope = { tenantId: w.scope.tenantId, organizationId: id };
-  await withTx(db, other, system, (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, code, name, legal_name, is_default)
-          VALUES (${id}, ${w.scope.tenantId}, ${id}, ${`X${id.slice(0, 6)}`}, 'Other', 'Other', false)`,
-    ),
-  );
-  return other;
-}
-
-/**
- * An issued invoice of `kind` for `customer` with total `total` NPR (no discount, no tax). A tax invoice or debit note
- * also gets its debit open item, as U6's issue writes it; a proforma gets none (A12).
- */
-async function issuedInvoice(
-  scope: TxScope,
-  customer: string,
-  total: string,
-  kind: 'tax_invoice' | 'proforma' | 'debit_note' = 'tax_invoice',
-  original?: string,
-): Promise<string> {
-  return withTx(db, scope, system, async (tx) => {
-    const inserted = await tx.execute<{ id: string }>(
-      sql`INSERT INTO app.invoices
-            (tenant_id, organization_id, kind, customer_party_id, original_invoice_id, manual_reason, note_reason,
-             currency, subtotal, discount_amount, taxable_vat_amount, tax_amount, total)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${kind}, ${customer}, ${original ?? null},
-                  ${kind === 'tax_invoice' ? 'One-off sale' : null},
-                  ${kind === 'debit_note' ? 'Price correction' : null},
-                  'NPR', ${total}, 0, ${total}, 0, ${total})
-          RETURNING id`,
-    );
-    const id = inserted.rows[0]?.id;
-    if (id === undefined) throw new Error('invoice insert returned no row');
-    const seq = nextSeq++;
-    const prefix = kind === 'proforma' ? 'PI' : kind === 'debit_note' ? 'DN' : 'INV';
-    await tx.execute(
-      sql`UPDATE app.invoices
-             SET status = 'issued', number = ${`${prefix}-2083/84-${String(seq).padStart(5, '0')}`}, seq = ${seq},
-                 fiscal_year = '2083/84', issue_date = '2026-11-01', issue_date_bs = '2083-07-15',
-                 due_date = '2026-12-01', fx_rate = 1, amount_npr = total,
-                 seller_snapshot = '{"name": "Techrida Pvt. Ltd."}', buyer_snapshot = '{"name": "Acme"}',
-                 content_hash = decode(repeat('ab', 32), 'hex'), issued_at = now()
-           WHERE id = ${id}`,
-    );
-    if (kind !== 'proforma') {
-      await ledger.openItem(tx, scope, system, {
-        side: 'receivable',
-        direction: 'debit',
-        partyId: customer,
-        sourceType: kind,
-        sourceId: id,
-        currency: 'NPR',
-        amount: total,
-        amountNpr: total,
-        fxRate: '1',
-        accountingDate: '2026-11-01',
-        documentDate: '2026-11-01',
-        dueDate: '2026-12-01',
-      });
-    }
-    return id;
-  });
-}
-
-async function proof(w: World, customerId: string): Promise<string> {
-  const documentId = randomUUID();
-  const versionId = randomUUID();
-  await withTx(db, w.scope, w.recorder, async (tx) => {
-    await tx.insert(documents).values({
-      id: documentId,
-      tenantId: w.scope.tenantId,
-      organizationId: w.scope.organizationId,
-      ownerType: PAYMENT_INTAKE_OWNER_TYPE,
-      ownerId: customerId,
-      createdBy: w.recorder.id,
-    });
-    await tx.insert(documentVersions).values({
-      id: versionId,
-      tenantId: w.scope.tenantId,
-      organizationId: w.scope.organizationId,
-      documentId,
-      version: 1,
-      filename: 'slip.pdf',
-      declaredMime: 'application/pdf',
-      sizeBytes: 1000,
-      storageKey: `${w.scope.tenantId}/${versionId}`,
-      status: 'clean',
-      uploadedBy: w.recorder.id,
-    });
-  });
-  return documentId;
-}
-
-async function submitted(w: World, amount: string, customerId = w.customer): Promise<string> {
-  const p = await payments.submit(
-    w.scope,
-    w.recorder,
-    {
-      customerId,
-      currency: 'NPR',
-      amount,
-      tdsWithheld: '0.00',
-      method: 'bank_transfer',
-      receivedOn: '2026-11-08',
-      proofDocumentIds: [await proof(w, customerId)],
-      intendedInvoiceIds: [],
-    },
-    'staff',
-    randomUUID(),
-  );
-  return p.id;
-}
-
-/** A verified NPR payment of `amount`: one credit open item, nothing allocated. */
-async function verified(w: World, amount: string, customerId = w.customer): Promise<string> {
-  const id = await submitted(w, amount, customerId);
-  await payments.verify(w.scope, w.verifier, id, { expectedVersion: 1 }, randomUUID());
-  return id;
-}
-
-function allocate(
-  w: World,
-  paymentId: string,
-  lines: { invoiceId: string; amount: string }[],
-  key = randomUUID(),
-) {
-  return allocations.allocate(w.scope, w.verifier, paymentId, { lines }, key);
-}
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
-
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 14 });
-  appPool.on('error', () => undefined);
-  db = drizzle({ client: appPool });
-  const settings = { get: () => Promise.resolve(7) } as unknown as SettingsService;
-  const authz = { assert: () => undefined } as unknown as AuthzService;
-  audit = new AuditService(db);
-  const notifyStub = {
-    notifyUser: () => Promise.resolve(),
-    notifyEmail: () => Promise.resolve(),
-    nudge: () => Promise.resolve(),
-  } as unknown as NotifyService;
-  payments = new PaymentsService(
-    db,
-    authz,
-    new MoneyService(db, settings),
-    new NumberingService(),
-    audit,
-    ledger,
-    notifyStub,
-    () => NOW,
-  );
-  allocations = new AllocationsService(db, authz, audit, ledger);
+  await harness.setup();
+  testDb = harness.testDb;
+  db = harness.db;
+  audit = harness.audit;
   service = new StatementService(db, authz, audit, pdf, () => NOW);
 }, 180_000);
 
 afterAll(async () => {
-  await appPool?.end();
-  await testDb?.drop();
+  await harness.teardown();
 });
 
 const period = { from: '2026-10-01', to: '2026-12-31' };

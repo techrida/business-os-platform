@@ -1,178 +1,72 @@
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 import {
-  DEFAULT_ROLE_PERMISSIONS,
-  DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
   HANDOVER_CHECKLIST_ITEMS,
-  type Permission,
   type RoleKey,
-  type Scope,
   type HandoverChecklistEntry,
 } from '@bos/contracts';
-import { createPortalUser, createStaffUser } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import type { Queue } from 'bullmq';
-import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { createStaffUser } from '@bos/db';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from '../../../platform/audit/audit.service';
-import type { Principal } from '../../../platform/authz/principal';
 import type { RoleCache } from '../../../platform/authz/role-cache';
-import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
-import {
-  DocumentsService,
-  type GeneratedFile,
-} from '../../../platform/documents/documents.service';
-import { SignedLinks, type LinkStore } from '../../../platform/documents/signed-link';
-import { DiskStorageAdapter } from '../../../platform/documents/storage.adapter';
+import { systemActor, withTx } from '../../../platform/db/tx';
+import type { GeneratedFile } from '../../../platform/documents/documents.service';
 import type { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
-import { SettingsService } from '../../../platform/settings/settings.service';
-import { OpportunitiesService } from '../../opportunities/opportunities.service';
-import { QuotationOutcomeService } from '../../quotations/outcome/quotation-outcome.service';
-import {
-  seedQuotationFixture,
-  type QuotationFixture,
-  type QuotationFixtureDb,
-} from '../../quotations/drafting/quotation.fixture';
 import { ContractsService } from '../contracts.service';
-import {
-  CONTRACT_VERSION_OWNER_TYPE,
-  ContractVersionOwnerPolicy,
-} from '../contract-document.policy';
-import { ContractLinksService } from './contract-links.service';
+import { CONTRACT_VERSION_OWNER_TYPE } from '../contract-document.policy';
 import { InAppESign } from '../esign/in-app-esign';
 import { SignatureRequestsService } from '../esign/signature-requests.service';
-import { PortalRespondService } from '../../portal/portal-respond.service';
-import { DrizzlePortalRespondStore } from '../../portal/portal.store';
 import { HandoversService } from '../../projects/handovers.service';
 import { ProjectsLifecycleService } from '../../projects/projects-lifecycle.service';
 import { LedgerService } from '../../ledger/ledger.service';
 import { SalesOrdersService } from '../../sales-orders/sales-orders.service';
+import {
+  CONTRACT_LINKS_NOW as NOW,
+  CONTRACT_LINKS_PDF as PDF,
+  createContractLinksHarness,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-const SECRET = 'an-integration-test-secret-of-32-plus-chars';
-const NOW = new Date('2026-11-10T06:00:00Z');
-const ACCEPTED = { acceptedByName: 'Ram Thapa', confirm: true };
-const PDF = Buffer.concat([
-  Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n'),
-  Buffer.alloc(200, 0x20),
-]);
+const h = createContractLinksHarness({ storagePrefix: 'bos-c17-flow-', now: NOW });
+const {
+  acceptedQuotation,
+  approvedVersion: approvedContract,
+  contractStatus,
+  projectContract,
+  staffPrincipal,
+  staffActor,
+} = h;
 
-class MemoryLinkStore implements LinkStore {
-  private readonly keys = new Set<string>();
-
-  claim(key: string): Promise<boolean> {
-    if (this.keys.has(key)) return Promise.resolve(false);
-    this.keys.add(key);
-    return Promise.resolve(true);
-  }
-}
-
-interface AcceptedQuotation {
-  quotationId: string;
-  versionId: string;
-  orderId: string;
-}
-
-let testDb: TestDatabase;
-let pool: Pool;
-let ownerPool: Pool;
-let db: QuotationFixtureDb;
-let fixture: QuotationFixture;
-let scope: TxScope;
-let audit: AuditService;
-let settings: SettingsService;
-let documents: DocumentsService;
-let storageRoot: string;
-let respond: PortalRespondService;
+let db: typeof h.db;
+let pool: typeof h.pool;
+let ownerPool: typeof h.ownerPool;
+let fixture: typeof h.fixture;
+let scope: typeof h.scope;
+let audit: typeof h.audit;
+let settings: typeof h.settings;
+let documents: typeof h.documents;
 let salesOrders: SalesOrdersService;
 let signatureRequests: SignatureRequestsService;
-let links: ContractLinksService;
+let links: typeof h.links;
 let handovers: HandoversService;
 let projectCallerState: { userId: string; role: RoleKey };
 let projectManagerUserId: string;
-let fixedPriceTemplateId: string;
-let opportunitySequence = 1;
-let contractSequence = 1;
-
-const notify = {
-  notifyUser: vi.fn(() => Promise.resolve()),
-  notifyRole: vi.fn(() => Promise.resolve()),
-  nudge: vi.fn(() => Promise.resolve()),
-};
-
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  db = drizzle({ client: pool });
-  fixture = await seedQuotationFixture(db);
-  scope = { tenantId: fixture.tenantId, organizationId: fixture.entityId };
-
-  audit = new AuditService(db);
-  settings = new SettingsService(db);
-  const opportunities = new OpportunitiesService(db, {} as never, audit, {} as never, {} as never);
-  const outcomes = new QuotationOutcomeService(
-    settings,
-    opportunities,
-    notify as unknown as NotifyService,
-    audit,
-    () => NOW,
-  );
-
-  const customerOrg = await pool.query<{ id: string }>(
-    'SELECT id FROM app.idp_orgs WHERE tenant_id = $1 AND party_id = $2',
-    [fixture.tenantId, fixture.customerPartyId],
-  );
-  const customerOrgId = customerOrg.rows[0]?.id;
-  if (customerOrgId === undefined)
-    throw new Error('expected the seeded customer identity organization');
-  const portalUser = await createPortalUser(pool, {
-    tenantId: fixture.tenantId,
-    idpOrgId: customerOrgId,
-  });
-  const portalPrincipal: Principal = {
-    userId: portalUser.userId,
-    zitadelUserId: `c17-flow-portal-${portalUser.userId}`,
-    tenantId: fixture.tenantId,
-    organizationId: fixture.entityId,
-    orgKind: 'customer',
-    partyId: fixture.customerPartyId,
-    idpOrgId: customerOrgId,
-    roles: ['customer_user'],
-    departmentId: null,
-    status: 'active',
-    grants: new Map([
-      ['portal.quotation.read', 'customer_org'],
-      ['portal.quotation.respond', 'customer_org'],
-    ]),
-  };
-  const portalActor: Actor = {
-    kind: 'user',
-    id: portalUser.userId,
-    correlationId: `c17-flow-portal-${randomUUID()}`,
-  };
-  respond = new PortalRespondService(
-    db,
-    { current: () => portalPrincipal },
-    { current: () => portalActor },
-    new DrizzlePortalRespondStore(),
-    outcomes,
-    notify as unknown as NotifyService,
-    () => NOW,
-  );
+  await h.setup();
+  db = h.db;
+  pool = h.pool;
+  ownerPool = h.ownerPool;
+  fixture = h.fixture;
+  scope = h.scope;
+  audit = h.audit;
+  settings = h.settings;
+  documents = h.documents;
+  links = h.links;
 
   const accountant = staffPrincipal(fixture.ownerUserId, 'accountant');
   const accountantActor = staffActor(fixture.ownerUserId);
@@ -194,7 +88,6 @@ beforeAll(async () => {
   const contractCaller = {
     current: () => ({ scope, actor: contractActor, principal: contractPrincipal }),
   };
-  links = new ContractLinksService(audit);
   const contracts = new ContractsService(
     db,
     contractCaller,
@@ -202,24 +95,13 @@ beforeAll(async () => {
     new InAppESign(audit),
     () => NOW,
   );
-
-  storageRoot = await mkdtemp(join(tmpdir(), 'bos-c17-flow-'));
-  documents = new DocumentsService(
-    db,
-    new DiskStorageAdapter(storageRoot),
-    new SignedLinks(SECRET, new MemoryLinkStore(), () => NOW.getTime()),
-    { add: vi.fn().mockResolvedValue({}) } as unknown as Queue,
-    { assert: vi.fn() },
-    { record: vi.fn().mockResolvedValue(undefined) },
-  );
-  documents.registerOwner(new ContractVersionOwnerPolicy(db));
   signatureRequests = new SignatureRequestsService(
     db,
     contractCaller,
     contracts,
     new InAppESign(audit),
     audit,
-    notify as unknown as NotifyService,
+    h.notify as unknown as NotifyService,
     documents,
     {} as RoleCache,
     links,
@@ -256,7 +138,7 @@ beforeAll(async () => {
     audit,
     new NumberingService(),
     projectCaller,
-    notify as unknown as NotifyService,
+    h.notify as unknown as NotifyService,
     () => NOW,
   );
   handovers = new HandoversService(
@@ -264,17 +146,13 @@ beforeAll(async () => {
     audit,
     projectCaller,
     lifecycle,
-    notify as unknown as NotifyService,
+    h.notify as unknown as NotifyService,
     () => NOW,
   );
-  fixedPriceTemplateId = await createContractTemplate();
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
-  if (storageRoot) await rm(storageRoot, { recursive: true, force: true });
+  await h.teardown();
 });
 
 describe('C17 contract wiring flow', () => {
@@ -345,146 +223,6 @@ describe('C17 contract wiring flow', () => {
   });
 });
 
-function staffPrincipal(userId: string, role: RoleKey): Principal {
-  return {
-    userId,
-    zitadelUserId: `c17-flow-staff-${userId}`,
-    tenantId: fixture.tenantId,
-    organizationId: fixture.entityId,
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: 'unused',
-    roles: [role],
-    departmentId: null,
-    status: 'active',
-    grants: grantsOf(role),
-  };
-}
-
-function staffActor(userId: string): Actor {
-  return { kind: 'user', id: userId, correlationId: `c17-flow-${userId}` };
-}
-
-async function createContractTemplate(): Promise<string> {
-  const result = await withTx(db, scope, systemActor('c17-flow-seed'), (tx) =>
-    tx.execute<{ id: string }>(sql`
-      INSERT INTO app.document_templates (tenant_id, organization_id, document_type, contract_type, name,
-          status, layout, blocks, signature_block, is_default, published_at)
-      VALUES (${scope.tenantId}::uuid, ${scope.organizationId}::uuid, 'contract', 'fixed_price',
-          ${`C17 flow ${randomUUID().slice(0, 8)}`}, 'published', 'banded', '[]'::jsonb,
-          ${JSON.stringify(DEFAULT_TEMPLATE_SIGNATURE_BLOCK)}::jsonb, true, ${NOW})
-      RETURNING id
-    `),
-  );
-  const id = result.rows[0]?.id;
-  if (id === undefined) throw new Error('expected the contract template to be created');
-  return id;
-}
-
-async function acceptedQuotation(): Promise<AcceptedQuotation> {
-  const opportunityId = randomUUID();
-  const quotationId = randomUUID();
-  const versionId = randomUUID();
-  const quotationNumber = `QT-C17-FLOW-${randomUUID().slice(0, 8)}`;
-
-  await withTx(db, scope, systemActor('c17-flow-seed'), async (tx) => {
-    await tx.execute(sql`
-      INSERT INTO app.opportunities (id, tenant_id, organization_id, number, name, customer_id, owner_user_id, stage)
-      VALUES (${opportunityId}::uuid, ${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
-          ${`DEAL-C17-FLOW-${opportunitySequence++}`}, 'C17 contract flow', ${fixture.customerPartyId}::uuid,
-          ${fixture.ownerUserId}::uuid, 'quotation_sent')
-    `);
-    await tx.execute(sql`
-      INSERT INTO app.quotations (id, tenant_id, organization_id, number, customer_party_id, opportunity_id)
-      VALUES (${quotationId}::uuid, ${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
-          ${quotationNumber}, ${fixture.customerPartyId}::uuid, ${opportunityId}::uuid)
-    `);
-    await tx.execute(sql`
-      INSERT INTO app.quotation_versions
-        (id, tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until, scope,
-         delivery_timeline, payment_schedule, subtotal, discount_amount, taxable_amount, tax_amount, total)
-      VALUES (${versionId}::uuid, ${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
-          ${quotationId}::uuid, 1, 'NPR', '2026-11-09', '2026-12-09', 'C17 test scope', '2 weeks',
-          ${JSON.stringify([{ label: 'Advance', percent: '100' }])}::jsonb, 1000, 0, 1000, 130, 1130)
-    `);
-    await tx.execute(sql`
-      INSERT INTO app.quotation_lines
-        (tenant_id, organization_id, version_id, line_no, description, uom, quantity, unit_price, tax_code_id,
-         gross, discount_alloc, taxable)
-      VALUES (${scope.tenantId}::uuid, ${scope.organizationId}::uuid, ${versionId}::uuid,
-          1, 'C17 service', 'lot', 1, 1000, ${fixture.taxCodeVat13Id}::uuid, 1000, 0, 1000)
-    `);
-    await tx.execute(sql`
-      INSERT INTO app.quotation_tax_summary
-        (tenant_id, organization_id, version_id, tax_code_id, label, rate, base, tax)
-      VALUES (${scope.tenantId}::uuid, ${scope.organizationId}::uuid, ${versionId}::uuid,
-          ${fixture.taxCodeVat13Id}::uuid, 'VAT', 13, 1000, 130)
-    `);
-    await tx.execute(sql`
-      UPDATE app.quotation_versions
-         SET status = 'submitted', submitted_at = ${NOW}, fx_rate = 1, amount_npr = total,
-             npr_taxable_amount = taxable_amount, content_sha256 = decode(repeat('ab', 32), 'hex'),
-             snapshot_sha256 = decode(repeat('ab', 32), 'hex')
-       WHERE id = ${versionId}::uuid
-    `);
-    await tx.execute(sql`
-      UPDATE app.quotation_versions SET status = 'approved', approved_at = ${NOW}
-       WHERE id = ${versionId}::uuid
-    `);
-    await tx.execute(sql`
-      UPDATE app.quotation_versions SET status = 'sent', sent_at = ${NOW}
-       WHERE id = ${versionId}::uuid
-    `);
-  });
-
-  await respond.accept(versionId, `c17-flow-accept-${randomUUID()}`, ACCEPTED);
-  const rows = await pool.query<{ id: string }>(
-    "SELECT id FROM app.sales_orders WHERE quotation_id = $1 AND status <> 'cancelled'",
-    [quotationId],
-  );
-  const orderId = rows.rows[0]?.id;
-  if (orderId === undefined) throw new Error('expected portal acceptance to draft the sales order');
-  return { quotationId, versionId, orderId };
-}
-
-async function approvedContract(
-  accepted: AcceptedQuotation,
-): Promise<{ contractId: string; versionId: string }> {
-  const contractId = randomUUID();
-  const versionId = randomUUID();
-  const number = `CON-C17-FLOW-${randomUUID().slice(0, 8)}`;
-
-  await withTx(db, scope, systemActor('c17-flow-seed'), async (tx) => {
-    await tx.execute(sql`
-      INSERT INTO app.contracts
-        (id, tenant_id, organization_id, number, seq, fiscal_year, contract_type, customer_party_id, quotation_id,
-         title, owner_user_id, created_by)
-      VALUES (${contractId}::uuid, ${scope.tenantId}::uuid, ${scope.organizationId}::uuid, ${number},
-          ${contractSequence++}, '2083/84', 'fixed_price', ${fixture.customerPartyId}::uuid,
-          ${accepted.quotationId}::uuid, 'C17 contract flow', ${fixture.ownerUserId}::uuid,
-          ${fixture.ownerUserId}::uuid)
-    `);
-    await tx.execute(sql`
-      INSERT INTO app.contract_versions
-        (id, tenant_id, organization_id, contract_id, version_no, quotation_version_id, template_id,
-         template_snapshot, clauses, merged_values, currency, amount, amount_npr, created_by)
-      VALUES (${versionId}::uuid, ${scope.tenantId}::uuid, ${scope.organizationId}::uuid, ${contractId}::uuid,
-          1, ${accepted.versionId}::uuid, ${fixedPriceTemplateId}::uuid,
-          ${JSON.stringify({ template: 'C17 flow' })}::jsonb, '[]'::jsonb, '{}'::jsonb, 'NPR', 1000, 1000,
-          ${fixture.ownerUserId}::uuid)
-    `);
-    await tx.execute(sql`
-      UPDATE app.contract_versions SET status = 'approved', approved_at = ${NOW}
-       WHERE id = ${versionId}::uuid
-    `);
-    await tx.execute(sql`
-      UPDATE app.contracts SET current_version_id = ${versionId}::uuid
-       WHERE id = ${contractId}::uuid
-    `);
-  });
-  return { contractId, versionId };
-}
-
 function fullChecklist(commercialDocuments: string[]): HandoverChecklistEntry[] {
   return HANDOVER_CHECKLIST_ITEMS.map((item) => ({
     item,
@@ -503,26 +241,10 @@ async function evidenceFor(
   return result.rows;
 }
 
-async function contractStatus(contractId: string): Promise<string | null> {
-  const result = await pool.query<{ status: string }>(
-    'SELECT status FROM app.contracts WHERE id = $1',
-    [contractId],
-  );
-  return result.rows[0]?.status ?? null;
-}
-
 async function projectForHandover(handoverId: string): Promise<string | null> {
   const result = await pool.query<{ project_id: string }>(
     'SELECT project_id FROM app.project_handovers WHERE id = $1',
     [handoverId],
   );
   return result.rows[0]?.project_id ?? null;
-}
-
-async function projectContract(projectId: string): Promise<string | null> {
-  const result = await pool.query<{ contract_id: string | null }>(
-    'SELECT contract_id FROM app.projects WHERE id = $1',
-    [projectId],
-  );
-  return result.rows[0]?.contract_id ?? null;
 }

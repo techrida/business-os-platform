@@ -22,7 +22,16 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
+import {
+  ApiError,
+  apiFetch,
+  call,
+  callWithResponse,
+  parseTotalCount,
+  readBody,
+  seg,
+  uploadPortalDocument,
+} from './api';
 import type { Session } from './session';
 
 /**
@@ -46,45 +55,6 @@ import type { Session } from './session';
  *   GET  /v1/portal/sales-orders                   -> PortalSalesOrder[] (milestones, F1-Q34)
  *   GET  /v1/portal/sales-orders/:id               -> PortalSalesOrder
  */
-
-const seg = (id: string): string => encodeURIComponent(id);
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/** Calls the API and parses the answer with `schema`. A refusal throws `ApiError` with its status; a body off the contract throws 502. */
-async function call<T>(
-  session: Pick<Session, 'accessToken'>,
-  path: string,
-  schema: z.ZodType<T>,
-  init: RequestInit = { method: 'GET' },
-): Promise<T> {
-  return (await callWithResponse(session, path, schema, init)).data;
-}
-
-async function callWithResponse<T>(
-  session: Pick<Session, 'accessToken'>,
-  path: string,
-  schema: z.ZodType<T>,
-  init: RequestInit = { method: 'GET' },
-): Promise<{ data: T; res: Response }> {
-  const res = await apiFetch(session, path, init);
-  const body = await readBody(res);
-  const label = `${init.method ?? 'GET'} ${path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return { data: parsed.data, res };
-}
 
 /**
  * `GET /v1/portal/sales-orders`: the customer's confirmed and completed orders with their milestones (the billing
@@ -128,13 +98,7 @@ export async function listPortalInvoicesPage(
   params.set('offset', String(query.offset));
   const path = `/v1/portal/invoices?${params.toString()}`;
   const { data, res } = await callWithResponse(session, path, z.array(PortalInvoiceListItemSchema));
-  const header = res.headers.get('x-total-count');
-  const total = header !== null && /^\d+$/.test(header) ? Number(header) : Number.NaN;
-  // A missing count would render a wrong pager, so it fails like any other contract drift.
-  if (!Number.isSafeInteger(total)) {
-    throw new ApiError(502, 'GET /v1/portal/invoices returned no valid X-Total-Count', header);
-  }
-  return { items: data, total };
+  return { items: data, total: parseTotalCount(res, 'GET /v1/portal/invoices') };
 }
 
 /**
@@ -227,13 +191,7 @@ export async function listPortalPaymentsPage(
   params.set('limit', String(query.limit));
   const path = `/v1/portal/payments?${params.toString()}`;
   const { data, res } = await callWithResponse(session, path, z.array(PortalPaymentListItemSchema));
-  const header = res.headers.get('x-total-count');
-  const total = header !== null && /^\d+$/.test(header) ? Number(header) : Number.NaN;
-  // A missing count would render a wrong pager, so it fails like any other contract drift.
-  if (!Number.isSafeInteger(total)) {
-    throw new ApiError(502, 'GET /v1/portal/payments returned no valid X-Total-Count', header);
-  }
-  return { items: data, total };
+  return { items: data, total: parseTotalCount(res, 'GET /v1/portal/payments') };
 }
 
 /**
@@ -256,12 +214,6 @@ export async function listPortalPayments(
 // Payment proof upload and payment submit
 // ---------------------------------------------------------------------------------------------
 
-const UploadStartSchema = z.object({
-  documentId: z.guid(),
-  versionId: z.guid(),
-  uploadPath: z.string(),
-});
-
 const UPLOAD_PATH =
   /^\/v1\/portal\/payment-proofs\/[0-9a-f-]{36}\/versions\/[0-9a-f-]{36}\/content$/i;
 
@@ -272,37 +224,17 @@ const UPLOAD_PATH =
  * path the API returns is checked against a strict pattern before the bearer token is sent to it.
  * Returns the document id that goes into `proofDocumentIds`.
  */
-export async function uploadPaymentProof(
+export function uploadPaymentProof(
   session: Pick<Session, 'accessToken'>,
   file: { filename: string; mime: string; size: number; body: ReadableStream<Uint8Array> },
 ): Promise<string> {
-  const started = await call(session, '/v1/portal/payment-proofs', UploadStartSchema, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      filename: file.filename,
-      declaredMime: file.mime,
-      sizeBytes: file.size,
-    }),
+  return uploadPortalDocument(session, {
+    announcePath: '/v1/portal/payment-proofs',
+    uploadPathPattern: UPLOAD_PATH,
+    unexpectedPathMessage: 'The API returned an upload path in an unexpected form',
+    uploadFailedMessage: (status) => `PUT proof content failed with ${status}`,
+    file,
   });
-  if (!UPLOAD_PATH.test(started.uploadPath)) {
-    throw new ApiError(502, 'The API returned an upload path in an unexpected form');
-  }
-  const res = await apiFetch(session, started.uploadPath, {
-    method: 'PUT',
-    headers: { 'content-type': file.mime, 'content-length': String(file.size) },
-    body: file.body,
-    // Node's fetch needs this to stream a request body.
-    duplex: 'half',
-  } as RequestInit);
-  if (!res.ok) {
-    throw new ApiError(
-      res.status,
-      `PUT proof content failed with ${res.status}`,
-      await readBody(res),
-    );
-  }
-  return started.documentId;
 }
 
 /**

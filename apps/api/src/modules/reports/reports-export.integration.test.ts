@@ -17,7 +17,7 @@ import {
   ownerPool,
   scopeB,
   ownerB,
-} from './harness';
+} from './test/harness';
 
 it('export without reports.export is refused', async () => {
   const scope = await freshEntity();

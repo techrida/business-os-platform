@@ -1,3 +1,4 @@
+import { logSignIn as logBffSignIn } from '@bos/bff-core';
 import { cookies } from 'next/headers';
 
 import { ApiError, getMe } from '@/lib/api';
@@ -276,29 +277,20 @@ async function signIn(
 }
 
 /** Adds the new session to the person's sign-in log (C08). Best effort: a failure never fails the sign-in. */
-async function logSignIn(
+function logSignIn(
   accessToken: string,
   sessionId: string,
   seen: { ip: string | null; userAgent: string | null },
 ): Promise<void> {
-  try {
-    await recordSignIn(
-      { accessToken },
-      {
-        app: 'portal',
-        sessionRef: sessionRef(sessionId),
-        ip: seen.ip === null ? null : seen.ip.slice(0, 64),
-        userAgent: seen.userAgent === null ? null : seen.userAgent.slice(0, 500),
-      },
-    );
-  } catch (err) {
-    console.warn(
-      JSON.stringify({
-        event: 'auth.sign_in_log_failed',
-        status: err instanceof ApiError ? err.status : 'unknown',
-      }),
-    );
-  }
+  return logBffSignIn({
+    app: 'portal',
+    accessToken,
+    sessionId,
+    seen,
+    recordSignIn,
+    sessionRef,
+    errorStatus: (err) => (err instanceof ApiError ? err.status : undefined),
+  });
 }
 
 /**

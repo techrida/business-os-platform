@@ -12,189 +12,66 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import {
-  DEFAULT_ROLE_PERMISSIONS,
-  type Permission,
-  type QuotationDto,
-  type RoleKey,
-  type Scope,
-} from '@bos/contracts';
-import {
-  billingScheduleLines,
   documents,
   documentVersions,
   invoices,
-  opportunities,
   salesOrderLines,
-  salesOrders,
   salesOrderTaxSummary,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import { ForbiddenException, HttpException } from '@nestjs/common';
 import { asc, eq, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { outcomeOf, waitForWaiters } from '../../../test/support/race';
-import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
-import { can } from '../../platform/authz/can';
-import type { Principal } from '../../platform/authz/principal';
 import { systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
-import type { NotifyService } from '../../platform/notify/notify.service';
 import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
-import type { MoneyService } from '../../platform/settings/money.service';
-import { NumberingService } from '../../platform/settings/numbering.service';
-import { SettingsService } from '../../platform/settings/settings.service';
 import { InvoiceDraftingService } from '../invoices/invoice-drafting.service';
 import { LedgerService } from '../ledger/ledger.service';
-import { LeadLostReasonsService } from '../leads/lost-reasons.service';
-import { OpportunitiesService } from '../opportunities/opportunities.service';
-import { DraftingService } from '../quotations/drafting/drafting.service';
-import {
-  GOLDEN_ISSUE_DATE,
-  seedQuotationFixture,
-  type QuotationFixture,
-  type QuotationFixtureDb,
-} from '../quotations/drafting/quotation.fixture';
-import { QuotationOutcomeService } from '../quotations/outcome/quotation-outcome.service';
-import { RecordOutcomeService } from '../quotations/outcome/record-outcome.service';
-import { PricingService } from '../quotations/pricing/pricing.service';
 import type { ChangeRequestAmendmentInput, ChangeRequestAmendmentResult } from './cr-amendment';
-import { SalesOrdersService } from './sales-orders.service';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import {
+  SALES_ORDERS_NOW as NOW,
+  createSalesOrdersHarness,
+  grantsOf,
+  statusOf,
+  type QuoteLineInput as QuoteLine,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-const NOW = new Date('2026-11-20T20:00:00Z');
-const DECIDED_ON = '2026-11-21';
-
-let testDb: TestDatabase;
-let ownerPool: Pool;
-let appPool: Pool;
-let db: QuotationFixtureDb;
-let f: QuotationFixture;
+const h = createSalesOrdersHarness({ now: NOW, withNotifyOnService: true });
+const { current, notify, orderRow, lineRows, lineBySeq } = h;
+let db: typeof h.db;
+let ownerPool: typeof h.ownerPool;
+let f: typeof h.f;
 let scopeA: TxScope;
-let drafting: DraftingService;
-let recorder: RecordOutcomeService;
-let opportunitiesService: OpportunitiesService;
-let service: SalesOrdersService;
+let service: typeof h.service;
 let invoicing: InvoiceDraftingService;
 
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-const current: { scope: TxScope; grants: Map<Permission, Scope> } = {
-  scope: { tenantId: '', organizationId: '' },
-  grants: grantsOf('sales'),
-};
-const principalNow = (): Principal => ({
-  userId: f.ownerUserId,
-  zitadelUserId: `z-${f.ownerUserId}`,
-  ...current.scope,
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [],
-  departmentId: null,
-  status: 'active',
-  grants: current.grants,
-});
-const caller = {
-  current: () => ({
-    scope: current.scope,
-    actor: { kind: 'user' as const, id: f.ownerUserId, correlationId: 'test-corr' },
-    principal: principalNow(),
-  }),
-};
-const authz = {
-  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-    const d = can(principalNow(), action, ref);
-    if (!d.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-    }
-  },
-};
-const money = {
-  toNprSnapshot: () => Promise.reject(new Error('MoneyService is not used for NPR quotations')),
-} as unknown as MoneyService;
-const notify = {
-  notifyUser: vi.fn(() => Promise.resolve()),
-  notifyRole: vi.fn(() => Promise.resolve()),
-  nudge: vi.fn(() => Promise.resolve()),
-};
-
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  db = drizzle({ client: appPool });
-
-  f = await seedQuotationFixture(db);
-  scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
-  current.scope = scopeA;
-  const audit = new AuditService(db);
-  const settings = new SettingsService(db);
-  drafting = new DraftingService(
-    db,
-    new NumberingService(),
-    new PricingService(money),
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new CurrencyEnabledService(settings),
-  );
-  opportunitiesService = new OpportunitiesService(
-    db,
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new LeadLostReasonsService(db, audit, caller),
-  );
-  const outcomes = new QuotationOutcomeService(
-    settings,
-    opportunitiesService,
-    notify as unknown as NotifyService,
-    audit,
-    () => NOW,
-  );
-  recorder = new RecordOutcomeService(
-    db,
-    outcomes,
-    authz as unknown as AuthzService,
-    notify as unknown as NotifyService,
-    caller,
-  );
-  service = new SalesOrdersService(
-    db,
-    settings,
-    new NumberingService(),
-    audit,
-    new LedgerService(),
-    caller,
-    () => NOW,
-    undefined,
-    notify as unknown as NotifyService,
-  );
+  await h.setup();
+  db = h.db;
+  ownerPool = h.ownerPool;
+  f = h.f;
+  scopeA = h.scopeA;
+  service = h.service;
   invoicing = new InvoiceDraftingService(
     db,
-    authz as unknown as AuthzService,
-    audit,
-    caller,
+    h.authz as unknown as AuthzService,
+    h.audit,
+    h.caller,
     new LedgerService(),
-    new CurrencyEnabledService(settings),
+    new CurrencyEnabledService(h.settings),
     () => NOW,
   );
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  await h.teardown();
 });
 
 beforeEach(() => {
-  current.scope = scopeA;
-  current.grants = grantsOf('sales');
+  h.resetCaller();
   notify.notifyRole.mockClear();
 });
 
@@ -202,123 +79,10 @@ beforeEach(() => {
 
 const SYSTEM = systemActor('p5-cr-amendment-test');
 
-async function statusOf(promise: Promise<unknown>): Promise<{ status: number; code: unknown }> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      return {
-        status: error.getStatus(),
-        code: (error.getResponse() as { code?: unknown }).code,
-      };
-    }
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
-
-async function seedOpportunity(): Promise<string> {
-  const [row] = await withTx(db, scopeA, systemActor('test'), (tx) =>
-    tx
-      .insert(opportunities)
-      .values({
-        ...scopeA,
-        number: `DEAL-${randomUUID().slice(0, 8)}`,
-        name: 'Acme platform',
-        customerId: f.customerPartyId,
-        ownerUserId: f.ownerUserId,
-        stage: 'qualified',
-      })
-      .returning({ id: opportunities.id }),
-  );
-  return row!.id;
-}
-
-type QuoteLine = { unitPrice: string; taxCodeId: string };
-
-/** A quotation accepted by staff with a signed quote; its draft order has the 60/20/20 schedule. */
-async function acceptedQuotation(lines: readonly QuoteLine[]): Promise<QuotationDto> {
-  const opportunityId = await seedOpportunity();
-  const q = await drafting.create(
-    {
-      supplyType: 'service',
-      opportunityId,
-      currency: 'NPR',
-      issueDate: GOLDEN_ISSUE_DATE,
-      validUntil: '2026-12-09',
-      lines: lines.map((l, i) => ({
-        description: `Platform build ${i + 1}`,
-        uom: 'lot',
-        quantity: '1',
-        unitPrice: l.unitPrice,
-        taxCodeId: l.taxCodeId,
-      })),
-    },
-    `create-${randomUUID()}`,
-  );
-  const versionId = q.currentVersionId;
-  await withTx(db, scopeA, systemActor('test'), async (tx) => {
-    await tx.execute(
-      sql`UPDATE app.quotation_versions
-             SET status = 'submitted', submitted_at = now(), version = version + 1,
-                 content_sha256 = sha256('content'::bytea), snapshot_sha256 = sha256('snapshot'::bytea)
-           WHERE id = ${versionId}`,
-    );
-    await tx.execute(
-      sql`UPDATE app.quotation_versions SET status = 'approved', approved_at = now(), version = version + 1
-           WHERE id = ${versionId}`,
-    );
-    await tx.execute(
-      sql`UPDATE app.quotation_versions SET status = 'sent', sent_at = now(), version = version + 1
-           WHERE id = ${versionId}`,
-    );
-    await opportunitiesService.markQuotationSent(tx, q.opportunityId);
-  });
-  const { rows } = await ownerPool.query<{ version: number }>(
-    'SELECT version FROM app.quotation_versions WHERE id = $1',
-    [versionId],
-  );
-  await recorder.record(
-    q.id,
-    versionId,
-    {
-      outcome: 'accepted',
-      decidedOn: DECIDED_ON,
-      evidenceKinds: ['signed_quote'],
-      expectedVersion: rows[0]!.version,
-    },
-    `accept-${randomUUID()}`,
-  );
-  return q;
-}
-
-/**
- * A confirmed order of 4,465,000.00 + 13% VAT = 5,045,450.00 (one VAT bucket): seq 1 (advance, 3,027,270.00) is
- * billable, seq 2 and 3 (1,009,090.00 each) are planned. `lines` overrides the quotation lines.
- */
-async function confirmedOrderId(
+const confirmedOrderId = (
   lines: readonly QuoteLine[] = [{ unitPrice: '4465000.00', taxCodeId: f.taxCodeVat13Id }],
-): Promise<string> {
-  const q = await acceptedQuotation(lines);
-  current.grants = grantsOf('accountant');
-  const detail = await service.confirmFromQuotation(
-    { quotationVersionId: q.currentVersionId, evidenceDocumentIds: [] },
-    `so-${randomUUID()}`,
-  );
-  current.grants = grantsOf('sales');
-  return detail.order.id;
-}
+): Promise<string> => h.confirmedOrderId({ lines, confirmAs: 'accountant' });
 
-const orderRow = async (id: string) =>
-  (await db.select().from(salesOrders).where(eq(salesOrders.id, id)))[0]!;
-const lineRows = (orderId: string) =>
-  db
-    .select()
-    .from(billingScheduleLines)
-    .where(eq(billingScheduleLines.salesOrderId, orderId))
-    .orderBy(asc(billingScheduleLines.seq));
-const lineBySeq = async (orderId: string, seq: number) =>
-  (await lineRows(orderId)).find((l) => l.seq === seq)!;
 const soLines = (orderId: string) =>
   db
     .select()
