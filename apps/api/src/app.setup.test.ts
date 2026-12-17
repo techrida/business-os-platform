@@ -3,7 +3,16 @@ import 'reflect-metadata';
 import type { Server } from 'node:http';
 
 import { ErrorBodySchema } from '@bos/contracts';
-import { Body, Controller, Get, type INestApplication, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  type INestApplication,
+  Param,
+  Post,
+  Put,
+  Req,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Request } from 'express';
 import request from 'supertest';
@@ -24,6 +33,14 @@ class EchoController {
   }
 }
 
+@Controller('v1/gl/rule-sets')
+class RuleSetsEchoController {
+  @Put(':id/rules')
+  save(@Param('id') id: string, @Body() body: { text?: string }): { id: string; length: number } {
+    return { id, length: body.text?.length ?? 0 };
+  }
+}
+
 describe('configureApp', () => {
   let app: INestApplication | undefined;
 
@@ -32,7 +49,9 @@ describe('configureApp', () => {
   });
 
   async function start(): Promise<Server> {
-    const moduleRef = await Test.createTestingModule({ controllers: [EchoController] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      controllers: [EchoController, RuleSetsEchoController],
+    }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
@@ -116,6 +135,29 @@ describe('configureApp', () => {
         .get('/echo/ip')
         .expect(200);
       expect(['127.0.0.1', '::ffff:127.0.0.1', '::1']).toContain((res.body as { ip: string }).ip);
+    });
+  });
+
+  describe('posting rule-set PUT body limit', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+
+    it('accepts a 45kb JSON body on PUT /v1/gl/rule-sets/:id/rules', async () => {
+      const res = await request(await start())
+        .put(`/v1/gl/rule-sets/${id}/rules`)
+        .send({ text: 'a'.repeat(45_000) })
+        .expect(200);
+      expect(res.body).toEqual({ id, length: 45_000 });
+    });
+
+    it('rejects a body over 256kb on PUT /v1/gl/rule-sets/:id/rules with 413', async () => {
+      const res = await request(await start())
+        .put(`/v1/gl/rule-sets/${id}/rules`)
+        .send({ text: 'a'.repeat(270_000) })
+        .expect(413);
+      expect(ErrorBodySchema.parse(res.body).error).toMatchObject({
+        code: 'payload_too_large',
+        message: 'Request body exceeds 256kb',
+      });
     });
   });
 });

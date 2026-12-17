@@ -19,16 +19,13 @@ const dialog = (page: Page, name: string) => page.getByRole('dialog', { name });
 
 /** Closes any Sonner toast sitting in the bottom-right corner so it cannot intercept table clicks. */
 async function dismissToasts(page: Page): Promise<void> {
-  const dismissButtons = page.locator('li[data-sonner-toast]').getByRole('button', {
-    name: 'Dismiss',
-  });
-  while ((await dismissButtons.count()) > 0) {
-    await dismissButtons
-      .first()
-      .click()
-      .catch(() => undefined);
+  const toasts = page.locator('li[data-sonner-toast]:not([data-removed="true"])');
+  for (let attempt = 0; attempt < 10 && (await toasts.count()) > 0; attempt += 1) {
+    const button = toasts.last().getByRole('button', { name: 'Dismiss' });
+    await button.click({ timeout: 2_000, force: true }).catch(() => undefined);
     await page.waitForTimeout(100);
   }
+  await expect(toasts).toHaveCount(0, { timeout: 6_000 });
 }
 
 test('configure a type, run accrual', async ({ browser, baseURL }) => {
