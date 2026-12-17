@@ -36,6 +36,8 @@ regexes = [
   '''0123456789abcdef''',
   # A made-up idempotency key (a random v4 UUID) assigned to `KEY` in apps/portal/src/lib/api.vendor-delivery-notices.test.ts (S08).
   '''3b241101-e2bb-4255-8caf-4136c566a962''',
+  # Made-up echo adapter credential fixture in apps/workspace/e2e/p7/platform/connections.spec.ts.
+  '''qa-echo-secret-1234567890''',
 ]
 
 [[allowlists]]
