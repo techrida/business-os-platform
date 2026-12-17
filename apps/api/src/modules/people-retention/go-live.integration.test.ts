@@ -1,10 +1,6 @@
 import 'reflect-metadata';
 
-import {
-  RETENTION_DATA_CLASSES,
-  retentionSettingKey,
-  type SettingKey,
-} from '@bos/contracts';
+import { RETENTION_DATA_CLASSES, retentionSettingKey, type SettingKey } from '@bos/contracts';
 import {
   createStaffUser,
   createTenantWithEntity,
@@ -29,7 +25,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Db } from '../../platform/db/db.module';
-import { READ_ONLY, systemActor, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
+import {
+  READ_ONLY,
+  systemActor,
+  withTx,
+  type DbTransaction,
+  type TxScope,
+} from '../../platform/db/tx';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { PeopleGoLiveService } from './go-live.service';
 import { RetentionService } from './retention.service';
@@ -87,7 +89,12 @@ async function newWorld(): Promise<World> {
   const [calendar] = await withTx(db, scope, actor, async (tx) => {
     const [createdCalendar] = await tx
       .insert(workCalendars)
-      .values({ tenantId: scope.tenantId, organizationId: scope.organizationId, name: 'H27 test calendar', isDefault: true })
+      .values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        name: 'H27 test calendar',
+        isDefault: true,
+      })
       .returning({ id: workCalendars.id });
     if (!createdCalendar) throw new Error('H27 test calendar insert returned no row');
 
@@ -128,7 +135,11 @@ async function newWorld(): Promise<World> {
     scope,
     userId,
     calendarId: calendar.id,
-    service: new PeopleGoLiveService(db, new RetentionService(new AuditService(db)), () => new Date(`${TODAY}T12:00:00+05:45`)),
+    service: new PeopleGoLiveService(
+      db,
+      new RetentionService(new AuditService(db)),
+      () => new Date(`${TODAY}T12:00:00+05:45`),
+    ),
   };
 }
 
@@ -171,18 +182,32 @@ describe('People go-live checklist integration (H27 G2, G3)', () => {
     const initial = await checklist(world);
     expect(initial.ready).toBe(false);
     for (const dataClass of RETENTION_DATA_CLASSES) {
-      expect(initial.items.find((item) => item.key === `retention.${dataClass}`)?.state).toBe('empty');
+      expect(initial.items.find((item) => item.key === `retention.${dataClass}`)?.state).toBe(
+        'empty',
+      );
     }
-    expect(initial.items.find((item) => item.key === 'calendar.weekend_rule')?.state).toBe('not_confirmed');
-    expect(initial.items.find((item) => item.key === 'leave.year_basis')?.state).toBe('not_confirmed');
+    expect(initial.items.find((item) => item.key === 'calendar.weekend_rule')?.state).toBe(
+      'not_confirmed',
+    );
+    expect(initial.items.find((item) => item.key === 'leave.year_basis')?.state).toBe(
+      'not_confirmed',
+    );
     expect(initial.items.find((item) => item.key === 'leave.rules_confirmed')?.state).toBe('ok');
-    expect(initial.items.find((item) => item.key === 'documents.types')?.state).toBe('not_confirmed');
+    expect(initial.items.find((item) => item.key === 'documents.types')?.state).toBe(
+      'not_confirmed',
+    );
 
     await withTx(db, world.scope, actorFor(world.userId), async (tx) => {
       const [type] = await tx
         .select({ id: leaveTypes.id })
         .from(leaveTypes)
-        .where(and(eq(leaveTypes.tenantId, world.scope.tenantId), eq(leaveTypes.organizationId, world.scope.organizationId), eq(leaveTypes.key, 'sick')));
+        .where(
+          and(
+            eq(leaveTypes.tenantId, world.scope.tenantId),
+            eq(leaveTypes.organizationId, world.scope.organizationId),
+            eq(leaveTypes.key, 'sick'),
+          ),
+        );
       if (!type) throw new Error('H27 seeded sick leave type is missing');
       await tx.update(leaveTypes).set({ status: 'active' }).where(eq(leaveTypes.id, type.id));
       await tx.insert(leaveTypePolicies).values({
@@ -194,7 +219,9 @@ describe('People go-live checklist integration (H27 G2, G3)', () => {
         confirmedAt: null,
       });
     });
-    expect((await checklist(world)).items.find((item) => item.key === 'leave.rules_confirmed')?.state).toBe('not_confirmed');
+    expect(
+      (await checklist(world)).items.find((item) => item.key === 'leave.rules_confirmed')?.state,
+    ).toBe('not_confirmed');
   });
 
   it('G3 each row turns ok when its value is set', async () => {
@@ -263,7 +290,13 @@ describe('People go-live checklist integration (H27 G2, G3)', () => {
     const [activeType] = await db
       .select({ id: leaveTypes.id })
       .from(leaveTypes)
-      .where(and(eq(leaveTypes.tenantId, world.scope.tenantId), eq(leaveTypes.organizationId, world.scope.organizationId), eq(leaveTypes.key, 'sick')));
+      .where(
+        and(
+          eq(leaveTypes.tenantId, world.scope.tenantId),
+          eq(leaveTypes.organizationId, world.scope.organizationId),
+          eq(leaveTypes.key, 'sick'),
+        ),
+      );
     if (!activeType) throw new Error('H27 active leave type is missing');
     await turnsOk(world, 'leave.rules_confirmed', async () => {
       await withTx(db, world.scope, actorFor(world.userId), async (tx) => {
@@ -308,7 +341,12 @@ describe('People go-live checklist integration (H27 G2, G3)', () => {
       await withTx(db, world.scope, actorFor(world.userId), async (tx) => {
         const [account] = await tx
           .insert(expenseAccounts)
-          .values({ tenantId: world.scope.tenantId, organizationId: world.scope.organizationId, code: 'H27', name: 'H27 test expense account' })
+          .values({
+            tenantId: world.scope.tenantId,
+            organizationId: world.scope.organizationId,
+            code: 'H27',
+            name: 'H27 test expense account',
+          })
           .returning({ id: expenseAccounts.id });
         if (!account) throw new Error('H27 expense account insert returned no row');
         await tx.insert(expenseCategories).values({
@@ -333,7 +371,12 @@ describe('People go-live checklist integration (H27 G2, G3)', () => {
       await withTx(db, world.scope, actorFor(world.userId), async (tx) => {
         const [template] = await tx
           .insert(performanceTemplates)
-          .values({ tenantId: world.scope.tenantId, organizationId: world.scope.organizationId, name: 'H27 test template', createdBy: world.userId })
+          .values({
+            tenantId: world.scope.tenantId,
+            organizationId: world.scope.organizationId,
+            name: 'H27 test template',
+            createdBy: world.userId,
+          })
           .returning({ id: performanceTemplates.id });
         if (!template) throw new Error('H27 performance template insert returned no row');
         await tx.insert(performanceTemplateVersions).values({
@@ -342,7 +385,14 @@ describe('People go-live checklist integration (H27 G2, G3)', () => {
           templateId: template.id,
           versionNo: 1,
           spec: {
-            ratingScale: { min: 1, max: 5, labels: [{ value: 1, label: 'Needs improvement' }, { value: 5, label: 'Excellent' }] },
+            ratingScale: {
+              min: 1,
+              max: 5,
+              labels: [
+                { value: 1, label: 'Needs improvement' },
+                { value: 5, label: 'Excellent' },
+              ],
+            },
             sections: [],
             goalsEnabled: false,
           },

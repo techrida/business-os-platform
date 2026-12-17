@@ -45,7 +45,11 @@ describe('GoLiveList', () => {
     expect(html.match(/>Open<\/a>/g)).toHaveLength(2);
     expect(html).toContain('href="/settings/people/calendar"');
     expect(html).toContain('href="/settings/people/expenses"');
-    expect(GO_LIVE_STATE_LABEL).toEqual({ empty: 'Empty', not_confirmed: 'Not confirmed', ok: 'Done' });
+    expect(GO_LIVE_STATE_LABEL).toEqual({
+      empty: 'Empty',
+      not_confirmed: 'Not confirmed',
+      ok: 'Done',
+    });
   });
 
   it('shows the adviser confirmation heading when ready', () => {

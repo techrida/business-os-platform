@@ -28,9 +28,9 @@ test('HR sees the go-live checklist', async ({ browser, baseURL }) => {
     });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(rows.first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-      true,
-    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
     await page.screenshot({
       path: 'e2e/p7/people/__evidence__/h27-go-live-390.png',
       fullPage: true,

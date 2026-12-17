@@ -137,10 +137,7 @@ export class PeopleGoLiveService {
           leaveTypePolicies,
           and(
             lte(leaveTypePolicies.effectiveFrom, today),
-            or(
-              isNull(leaveTypePolicies.effectiveTo),
-              gte(leaveTypePolicies.effectiveTo, today),
-            ),
+            or(isNull(leaveTypePolicies.effectiveTo), gte(leaveTypePolicies.effectiveTo, today)),
             isNull(leaveTypePolicies.confirmedAt),
           ),
         ),
@@ -183,7 +180,9 @@ export class PeopleGoLiveService {
     const publishedPerformanceTemplates = await tx
       .select({ id: performanceTemplateVersions.id })
       .from(performanceTemplateVersions)
-      .where(s.where(performanceTemplateVersions, eq(performanceTemplateVersions.status, 'published')))
+      .where(
+        s.where(performanceTemplateVersions, eq(performanceTemplateVersions.status, 'published')),
+      )
       .limit(1);
     passed.set('performance.template', publishedPerformanceTemplates.length > 0);
 

@@ -20,7 +20,11 @@ const TONE: Readonly<Record<GoLiveItemState, 'success' | 'warning' | 'error'>> =
 export function GoLiveList({ checklist }: { checklist: PeopleGoLiveDto }): React.JSX.Element {
   return (
     <section aria-label="Go-live checklist">
-      <h2>{checklist.ready ? 'Ready. An adviser must still confirm the values.' : 'Not ready for real use'}</h2>
+      <h2>
+        {checklist.ready
+          ? 'Ready. An adviser must still confirm the values.'
+          : 'Not ready for real use'}
+      </h2>
       <ul className={styles.list}>
         {checklist.items.map((item) => (
           <li className={styles.row} key={item.key}>

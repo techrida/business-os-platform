@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  GO_LIVE_ITEM_KEYS,
-  GO_LIVE_ITEMS,
-  goLiveItems,
-  goLiveReady,
-} from './go-live.items';
+import { GO_LIVE_ITEM_KEYS, GO_LIVE_ITEMS, goLiveItems, goLiveReady } from './go-live.items';
 import type { GoLiveItemKey } from './go-live.items';
 
 const EXPECTED_KEYS = [
