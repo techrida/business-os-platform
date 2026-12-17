@@ -10,14 +10,17 @@ import {
   LeaveApprovalSnapshotSchema,
   PEOPLE_AUDIT_RECORD_TYPES,
   PeriodReopenSnapshotSchema,
+  RETENTION_DATA_CLASSES,
   TravelAdvanceApprovalSnapshotSchema,
 } from '@bos/contracts';
+import { retentionRuns } from '@bos/db';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
 import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fake-clamd';
 import { PEOPLE_AUDIT_RULES } from '../../src/platform/audit/people-redaction';
-import { systemActor, withTx } from '../../src/platform/db/tx';
+import { RetentionService } from '../../src/modules/people-retention/retention.service';
+import { READ_ONLY, systemActor, withTx } from '../../src/platform/db/tx';
 import { startApp, type TestApp } from './support/app';
 import { PRIVACY_VIEWERS, PRIVACY_VIEWER_ROLES } from '../../src/test/people-privacy-matrix';
 import { startWorker, type TestWorker } from './support/worker';
@@ -172,6 +175,72 @@ describe('H27 X3 approval snapshots exclude private fields', () => {
       'accountNumber',
     ]);
     expectNoSnapshotFields(PeriodReopenSnapshotSchema, ['employeeName', 'employeeId']);
+  });
+});
+
+describe('H27 X4 retention handlers run for all six classes', () => {
+  it('records every handler result and detail key', async () => {
+    const retention = t.app.get(RetentionService);
+    const classes = RETENTION_DATA_CLASSES;
+    for (const dataClass of classes) {
+      const setting = await t
+        .http()
+        .put(`/v1/admin/settings/people.retention.${dataClass}`)
+        .set('authorization', `Bearer ${world.tokens.hr}`)
+        .set('idempotency-key', randomUUID())
+        .send({ value: 1 });
+      expect(setting.status, JSON.stringify(setting.body)).toBe(200);
+    }
+    const retentionStatus = await t
+      .http()
+      .get('/v1/people/retention/status')
+      .set('authorization', `Bearer ${world.tokens.hr}`);
+    expect(retentionStatus.status, JSON.stringify(retentionStatus.body)).toBe(200);
+    for (const dataClass of classes) {
+      const status = retentionStatus.body.classes.find(
+        (item: { dataClass: string }) => item.dataClass === dataClass,
+      );
+      expect(status?.months, `retention setting ${dataClass}`).toBe(1);
+    }
+    await withTx(world.db, world.scope, systemActor('people.retention'), (tx) =>
+      retention.runFor(tx, world.scope, world.ids.DAY),
+    );
+    const rows = await withTx(
+      world.db,
+      world.scope,
+      systemActor('people.retention.read'),
+      (tx) =>
+        tx
+          .select()
+          .from(retentionRuns)
+          .where(
+            sql`${retentionRuns.tenantId} = ${world.scope.tenantId} and ${retentionRuns.organizationId} = ${world.scope.organizationId} and ${retentionRuns.runDate} = ${world.ids.DAY}`,
+          ),
+      READ_ONLY,
+    );
+    expect(rows).toHaveLength(6);
+    for (const row of rows) {
+      expect(classes).toContain(row.dataClass);
+      expect(['nothing_due', 'purged'], `${row.dataClass}: ${row.outcome}`).toContain(row.outcome);
+      const expectedKeys = retention
+        .handlersFor(row.dataClass)
+        .map((handler) => handler.key)
+        .sort();
+      expect(Object.keys(row.detail).sort()).toEqual(expectedKeys);
+    }
+    expect(
+      [
+        ...new Set(rows.flatMap((row) => retention.handlersFor(row.dataClass).map((h) => h.key))),
+      ].sort(),
+    ).toEqual([
+      'attendance.checkin_location',
+      'attendance.checkin_photo',
+      'attendance.raw_punches',
+      'employee_documents.file',
+      'employees.file',
+      'leave.evidence',
+      'performance.reviews',
+    ]);
   });
 });
 
