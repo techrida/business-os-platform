@@ -698,49 +698,22 @@ describe('seedKernelRows: P4 purchasing', () => {
     expect(stored).toEqual(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
   });
 
-  it('P2 seeds the expense claim workflow for a new entity', async () => {
+  it.each([
+    ['P2', 'expense_claim', 'Expense claim', EXPENSE_CLAIM_WORKFLOW_SPEC],
+    ['', 'leave_request', 'Leave request', LEAVE_REQUEST_WORKFLOW_SPEC],
+    ['P2', 'travel_advance', 'Travel advance', TRAVEL_ADVANCE_WORKFLOW_SPEC],
+    ['P3', 'attendance_correction', 'Attendance correction', ATTENDANCE_CORRECTION_WORKFLOW_SPEC],
+    [
+      'P3',
+      'payroll_period_reopen',
+      'Payroll period reopening',
+      PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
+    ],
+  ] as const)('%s seeds the %s workflow for a new entity', async (_tag, key, name, spec) => {
     const { client, calls } = fakeClient(firstRun);
     await seedKernelRows(client, scope);
-    expect(definitionOf(calls, 'expense_claim')?.values).toEqual([
-      'tenant-1',
-      'org-1',
-      'expense_claim',
-      'Expense claim',
-      'expense_claim',
-    ]);
-    expect(specOf(calls, 'expense_claim')).toEqual(
-      WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC),
-    );
-  });
-
-  it('seeds the leave request workflow for a new entity', async () => {
-    const { client, calls } = fakeClient(firstRun);
-    await seedKernelRows(client, scope);
-    expect(definitionOf(calls, 'leave_request')?.values).toEqual([
-      'tenant-1',
-      'org-1',
-      'leave_request',
-      'Leave request',
-      'leave_request',
-    ]);
-    expect(specOf(calls, 'leave_request')).toEqual(
-      WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC),
-    );
-  });
-
-  it('P2 seeds the travel advance workflow for a new entity', async () => {
-    const { client, calls } = fakeClient(firstRun);
-    await seedKernelRows(client, scope);
-    expect(definitionOf(calls, 'travel_advance')?.values).toEqual([
-      'tenant-1',
-      'org-1',
-      'travel_advance',
-      'Travel advance',
-      'travel_advance',
-    ]);
-    expect(specOf(calls, 'travel_advance')).toEqual(
-      WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC),
-    );
+    expect(definitionOf(calls, key)?.values).toEqual(['tenant-1', 'org-1', key, name, key]);
+    expect(specOf(calls, key)).toEqual(WorkflowSpecSchema.parse(spec));
   });
 
   it('seeds the Memo approver workflow: the department head, else the Founder (F1-Q9)', async () => {
@@ -2314,118 +2287,49 @@ describe('migration 0415 against the seed', () => {
   });
 });
 
-describe('migration 0441 against the seed', () => {
-  const migration = () =>
-    readFileSync(
-      fileURLToPath(
-        new URL('../../../packages/db/migrations/0441_expense_claim_workflow.sql', import.meta.url),
-      ),
+describe('P7 workflow migrations against the seed', () => {
+  it.each([
+    [
+      '0441_expense_claim_workflow.sql',
+      'expense_claim',
+      'Expense claim',
+      EXPENSE_CLAIM_WORKFLOW_SPEC,
+    ],
+    [
+      '0436_leave_request_workflow.sql',
+      'leave_request',
+      'Leave request',
+      LEAVE_REQUEST_WORKFLOW_SPEC,
+    ],
+    [
+      '0451_travel_advance_workflow.sql',
+      'travel_advance',
+      'Travel advance',
+      TRAVEL_ADVANCE_WORKFLOW_SPEC,
+    ],
+    [
+      '0466_attendance_workflows.sql',
+      'attendance_correction',
+      'Attendance correction',
+      ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
+    ],
+    [
+      '0466_attendance_workflows.sql',
+      'payroll_period_reopen',
+      'Payroll period reopening',
+      PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
+    ],
+  ] as const)('keeps %s (%s) word for word with the seed copy', (file, key, name, spec) => {
+    const sql = readFileSync(
+      fileURLToPath(new URL(`../../../packages/db/migrations/${file}`, import.meta.url)),
       'utf8',
     );
-
-  it('P1 keeps the expense claim workflow literal word for word with the seed copy', () => {
-    const literal = /\(1, 'expense_claim', 'Expense claim', '([\s\S]*?)'::jsonb\)/.exec(
-      migration(),
-    )?.[1];
-    expect(literal).toBeDefined();
-    expect(JSON.parse(literal ?? 'null')).toEqual(
-      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC))),
-    );
-  });
-});
-
-describe('migration 0436 against the leave request seed', () => {
-  const migration = () =>
-    readFileSync(
-      fileURLToPath(
-        new URL('../../../packages/db/migrations/0436_leave_request_workflow.sql', import.meta.url),
-      ),
-      'utf8',
-    );
-
-  it('P1 keeps the leave request spec word for word with migration 0436', () => {
-    const literal = /\(1, 'leave_request', 'Leave request', '(\{[\s\S]*?\})'::jsonb\)/
-      .exec(migration())?.[1]
+    const literal = new RegExp(`\\(1, '${key}', '${name}', '(\\{[\\s\\S]*?\\})'::jsonb\\)`)
+      .exec(sql)?.[1]
       ?.replaceAll("''", "'");
     expect(literal).toBeDefined();
     expect(JSON.parse(literal ?? 'null')).toEqual(
-      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC))),
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(spec))),
     );
-  });
-});
-
-describe('migration 0451 against the travel advance seed', () => {
-  const migration = () =>
-    readFileSync(
-      fileURLToPath(
-        new URL(
-          '../../../packages/db/migrations/0451_travel_advance_workflow.sql',
-          import.meta.url,
-        ),
-      ),
-      'utf8',
-    );
-
-  it('P1 keeps the travel advance spec word for word with migration 0451', () => {
-    const literal = /\(1, 'travel_advance', 'Travel advance', '(\{[\s\S]*?\})'::jsonb\)/
-      .exec(migration())?.[1]
-      ?.replaceAll("''", "'");
-    expect(literal).toBeDefined();
-    expect(JSON.parse(literal ?? 'null')).toEqual(
-      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC))),
-    );
-  });
-});
-
-describe('migration 0466 against the attendance workflows seed', () => {
-  const migration = () =>
-    readFileSync(
-      fileURLToPath(
-        new URL('../../../packages/db/migrations/0466_attendance_workflows.sql', import.meta.url),
-      ),
-      'utf8',
-    );
-
-  it('P1 keeps the attendance correction spec word for word with migration 0466', () => {
-    const literal =
-      /\(1, 'attendance_correction', 'Attendance correction', '(\{[\s\S]*?\})'::jsonb\)/
-        .exec(migration())?.[1]
-        ?.replaceAll("''", "'");
-    expect(literal).toBeDefined();
-    expect(JSON.parse(literal ?? 'null')).toEqual(
-      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(ATTENDANCE_CORRECTION_WORKFLOW_SPEC))),
-    );
-  });
-
-  it('P2 keeps the payroll period reopen spec word for word with migration 0466', () => {
-    const literal =
-      /\(1, 'payroll_period_reopen', 'Payroll period reopening', '(\{[\s\S]*?\})'::jsonb\)/
-        .exec(migration())?.[1]
-        ?.replaceAll("''", "'");
-    expect(literal).toBeDefined();
-    expect(JSON.parse(literal ?? 'null')).toEqual(
-      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC))),
-    );
-  });
-
-  it('P3 seeds both attendance workflows for a new entity', async () => {
-    const { client, calls } = fakeClient(firstRun);
-    await seedKernelRows(client, scope);
-    for (const [key, name, spec] of [
-      ['attendance_correction', 'Attendance correction', ATTENDANCE_CORRECTION_WORKFLOW_SPEC],
-      ['payroll_period_reopen', 'Payroll period reopening', PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC],
-    ] as const) {
-      const definition = calls.find(
-        (c) => c.text.includes('INTO app.workflow_definitions') && c.values[2] === key,
-      );
-      expect(definition?.values).toEqual(['tenant-1', 'org-1', key, name, key]);
-      const version = calls.find(
-        (c) =>
-          c.text.includes('INTO app.workflow_versions') &&
-          (JSON.parse(String(c.values[3])) as { documentType: string }).documentType === key,
-      );
-      expect(version).toBeDefined();
-      expect(JSON.parse(String(version?.values[3]))).toEqual(WorkflowSpecSchema.parse(spec));
-    }
   });
 });

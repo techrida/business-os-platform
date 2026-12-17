@@ -124,8 +124,3 @@ export function mailDomainOf(mailFrom: string | undefined): string {
     .toLowerCase();
   return /^[a-z0-9.-]+$/.test(domain) ? domain : 'localhost';
 }
-
-/** The Message-ID (without angle brackets) of one outbox row for its current resend cycle. */
-export function outboxMessageId(rowId: string, resendCount: number, domain: string): string {
-  return `${rowId}.${resendCount}@${domain}`;
-}

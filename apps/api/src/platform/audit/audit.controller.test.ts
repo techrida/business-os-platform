@@ -4,12 +4,7 @@
 // The controller's job is validation and scope: a malformed query is a 400 before the service is touched, and
 // the tenant always comes from ctx(), never from the query string. The SQL side is covered by
 // audit.service.test.ts.
-import {
-  type AuditEventDto,
-  AuditEventDtoSchema,
-  type Permission,
-  type Scope,
-} from '@bos/contracts';
+import type { AuditEventDto } from '@bos/contracts';
 import {
   BadRequestException,
   NotFoundException,
@@ -18,9 +13,14 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../authz/principal';
-import { AuditController } from './audit.controller';
-import { type AuditService, AuditVerifyTooSlowError, encodeAuditCursor } from './audit.service';
+import type { AuditController } from './audit.controller';
+import { AuditVerifyTooSlowError, encodeAuditCursor } from './audit.service';
 import { PEOPLE_AUDIT_RECORD_TYPES } from './people-redaction';
+import {
+  auditEventFixture as event,
+  createAuditControllerHarness,
+  staffPrincipal as staff,
+} from './test/audit-controller.fixture';
 
 const caller = { tenantId: 't-caller', organizationId: 'o-caller' };
 
@@ -30,78 +30,14 @@ vi.mock('../tenancy/request-context', () => ({
   currentPrincipal: () => principalNow,
 }));
 
-function staff(granted: Permission[], over: Partial<Principal> = {}): Principal {
-  return {
-    userId: '00000000-0000-4000-8000-000000000003',
-    zitadelUserId: 'z-me',
-    tenantId: '00000000-0000-4000-8000-000000000001',
-    organizationId: '00000000-0000-4000-8000-000000000002',
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: '00000000-0000-4000-8000-000000000009',
-    roles: ['finance'],
-    departmentId: null,
-    status: 'active',
-    grants: new Map<Permission, Scope>(granted.map((p) => [p, 'all'])),
-    ...over,
-  };
-}
-
-let seq = 0;
-/** An event as AuditService returns it. */
-function event(entityType: string): AuditEventDto {
-  seq += 1;
-  return AuditEventDtoSchema.parse({
-    id: String(seq),
-    tenantId: '00000000-0000-4000-8000-000000000001',
-    organizationId: '00000000-0000-4000-8000-000000000002',
-    chainMonth: '2026-11-01',
-    seq,
-    occurredAt: '2026-11-19T10:00:00.000000Z',
-    actorKind: 'user',
-    actorId: '00000000-0000-4000-8000-000000000003',
-    action: `${entityType}.update`,
-    entityType,
-    entityId: `e-${seq}`,
-    before: null,
-    after: null,
-    meta: null,
-    canonical: { before: null, after: null, meta: null },
-    ip: null,
-    userAgent: null,
-    correlationId: 'corr-1',
-    prevHash: '00'.repeat(32),
-    hash: 'ab'.repeat(32),
-  });
-}
-
 const PEOPLE_TYPE = [...PEOPLE_AUDIT_RECORD_TYPES][0] ?? '';
 
-const list = vi.fn();
-/** GET v1/audit reads through listWithApprovalTypes (P7, H01; R-13); it wraps `list`, so the tests keep stubbing `list`. */
-const fakeAudit = {
-  list,
-  listWithApprovalTypes: async (scope: unknown, q: unknown) => ({
-    items: (await list(scope, q)) as unknown,
-    approvalTypes: new Map<string, string>(),
-  }),
-  verifyChain: vi.fn(),
-  page: vi.fn(),
-  getEvent: vi.fn(),
-  listActions: vi.fn(),
-  exportCsv: vi.fn(),
-};
-/** The pool the export opens its transaction on; every statement answers no rows. */
-const fakeTx = { execute: vi.fn().mockResolvedValue({ rows: [] }) };
-const fakeDb = { transaction: vi.fn((fn: (tx: unknown) => Promise<unknown>) => fn(fakeTx)) };
+const { fakeAudit, fakeTx, fakeDb, reset } = createAuditControllerHarness();
 let controller: AuditController;
 
 beforeEach(() => {
-  vi.resetAllMocks();
+  controller = reset();
   principalNow = undefined;
-  fakeTx.execute.mockResolvedValue({ rows: [] });
-  fakeDb.transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(fakeTx));
-  controller = new AuditController(fakeAudit as unknown as AuditService, fakeDb as never);
 });
 
 describe('GET /v1/audit/verify', () => {

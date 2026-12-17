@@ -1,14 +1,13 @@
 // Migration 0315 (X-T08): row-level security on the 55 buy-side, project and work-board tables. Isolation is
 // proven as bos_app, the role the API runs as; the owner appears only to show it still sees every tenant.
 // Run with: pnpm --filter @bos/db exec vitest run src/tenant-rls-buy-side.test.ts
-import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { RLS_PENDING } from './check-rls.js';
-import { createTwoTenants, type TenantWithEntity } from './testing/fixtures.js';
+import { createTwoTenants, inFixtureTx, type TenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const BUY_SIDE_TABLES: readonly string[] = [
@@ -77,37 +76,7 @@ let b: TenantWithEntity;
 let settingsA: string;
 let settingsB: string;
 
-/** Runs fn in one transaction that sets the seven bos.* settings inFixtureTx sets, for `scope`. */
-async function inTenant<T>(
-  pool: Pool,
-  scope: { tenantId: string; organizationId: string },
-  fn: (c: PoolClient) => Promise<T>,
-): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    const settings: Record<string, string> = {
-      'bos.actor_kind': 'system',
-      'bos.actor_id': 'system:rls-buy-side-test',
-      'bos.correlation_id': `rls-buy-side:${randomUUID()}`,
-      'bos.ip': '',
-      'bos.user_agent': '',
-      'bos.tenant_id': scope.tenantId,
-      'bos.organization_id': scope.organizationId,
-    };
-    for (const [key, value] of Object.entries(settings)) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTenant = inFixtureTx;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();

@@ -26,46 +26,15 @@ const {
   resumeWebhookAction,
   sendWebhookTestAction,
 } = await import('./actions');
+const { delivery, hook } = await import('../test-fixtures');
 const { ADD_WEBHOOK_IDLE } = await import('./state');
 
 const WID = '11111111-1111-4111-8111-111111111111';
 const DID = '33333333-3333-4333-8333-333333333333';
-const EID = '44444444-4444-4444-8444-444444444444';
 const NEXT_DID = '55555555-5555-4555-8555-555555555555';
 const KEY = '22222222-2222-4222-8222-222222222222';
 const SECRET = 'a'.repeat(64);
 const PATH = '/settings/integrations/webhooks';
-
-const hook = (over: Record<string, unknown> = {}) => ({
-  id: WID,
-  name: 'Books sync',
-  url: 'https://books.example.com/hook',
-  eventTypes: ['approval.decided'],
-  status: 'active',
-  consecutiveFailures: 0,
-  disabledReason: null,
-  lastDelivery: null,
-  version: 3,
-  createdAt: '2026-12-01T00:00:00.000Z',
-  updatedAt: '2026-12-01T00:00:00.000Z',
-  ...over,
-});
-
-const delivery = (over: Record<string, unknown> = {}) => ({
-  id: DID,
-  subscriptionId: WID,
-  eventId: EID,
-  eventType: 'approval.decided',
-  replaySeq: 0,
-  status: 'dead',
-  attempts: 5,
-  nextAttemptAt: null,
-  responseStatus: 500,
-  lastError: 'Receiver answered 500',
-  deliveredAt: null,
-  createdAt: '2026-12-04T06:00:00.000Z',
-  ...over,
-});
 
 const form = (values: Record<string, string | string[]>) => {
   const data = new FormData();

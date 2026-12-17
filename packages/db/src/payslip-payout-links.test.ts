@@ -11,8 +11,9 @@ import {
   createCompanyBankAccount,
   createParty,
   createStaffUser,
-  createTenantWithEntity,
+  inFixtureTx,
 } from './testing/fixtures.js';
+import { createPayrollBase } from './testing/payroll-fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 let testDb: TestDatabase;
@@ -40,85 +41,32 @@ async function inTx<T>(
   actor: { kind: string; id: string },
   fn: (c: PoolClient) => Promise<T>,
 ): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', actor.kind],
-      ['bos.actor_id', actor.id],
-      ['bos.correlation_id', `payout-links-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ] as const) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
+  return inFixtureTx(pool, { ...scope, actor }, fn);
 }
 
-const NUMBERS = { seq: 0 };
-
 async function base(): Promise<Base> {
-  const tenant = await createTenantWithEntity(appPool);
-  const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  const { userId } = await createStaffUser(appPool, {
-    ...scope,
-    idpOrgId: tenant.idpOrgId,
+  const b = await createPayrollBase(appPool, {
+    month: 1,
+    bsMonth: 8,
+    start: '2026-11-17',
+    end: '2026-12-16',
+    actorAsUser: true,
+    includeEmployee: true,
+    employeeName: 'Salary Person',
+    runStatus: 'draft',
   });
+  const scope = { tenantId: b.tenantId, organizationId: b.organizationId };
   const bank = await createCompanyBankAccount(appPool, {
     ...scope,
     name: 'Payroll',
     last4: '9999',
   });
-  NUMBERS.seq += 1;
-  const ids = await inTx(appPool, scope, { kind: 'user', id: userId }, async (c) => {
-    const fy = await c.query<{ id: string }>(
-      `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
-       VALUES ($1, $2, '2083/84', '2026-07-17', '2027-07-16') RETURNING id`,
-      [scope.tenantId, scope.organizationId],
-    );
-    const fp = await c.query<{ id: string }>(
-      `INSERT INTO app.fiscal_periods
-         (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
-       VALUES ($1, $2, $3, 1, 2083, 8, 'Month 1', '2026-11-17', '2026-12-16') RETURNING id`,
-      [scope.tenantId, scope.organizationId, fy.rows[0]!.id],
-    );
-    const ap = await c.query<{ id: string }>(
-      `INSERT INTO app.attendance_periods
-         (tenant_id, organization_id, period_start, period_end, bs_year, bs_month, status, locked_at, locked_by)
-       VALUES ($1, $2, '2026-11-17', '2026-12-16', 2083, 8, 'locked', now(), $3) RETURNING id`,
-      [scope.tenantId, scope.organizationId, userId],
-    );
-    const reg = await c.query<{ id: string }>(
-      `INSERT INTO app.payroll_input_registers
-         (tenant_id, organization_id, period_id, status, locked_at, locked_by, source_digest, version_no, built_by)
-       VALUES ($1, $2, $3, 'locked', now(), $4, 'digest', 1, $4) RETURNING id`,
-      [scope.tenantId, scope.organizationId, ap.rows[0]!.id, userId],
-    );
-    const emp = await c.query<{ id: string }>(
-      `INSERT INTO app.employees (tenant_id, organization_id, employee_no, legal_name, status)
-       VALUES ($1, $2, $3, 'Salary Person', 'active') RETURNING id`,
-      [scope.tenantId, scope.organizationId, `E-${randomUUID().slice(0, 8)}`],
-    );
-    const run = await c.query<{ id: string }>(
-      `INSERT INTO app.payroll_runs
-         (tenant_id, organization_id, fiscal_period_id, run_version, kind, is_trial,
-          input_register_id, input_register_version, status, prepared_by)
-       VALUES ($1, $2, $3, 1, 'regular', false, $4, 1, 'draft', $5) RETURNING id`,
-      [scope.tenantId, scope.organizationId, fp.rows[0]!.id, reg.rows[0]!.id, userId],
-    );
+  const ids = await inTx(appPool, scope, { kind: 'user', id: b.userId }, async (c) => {
     const slip = await c.query<{ id: string }>(
       `INSERT INTO app.payslips
          (tenant_id, organization_id, run_id, employee_id, gross, deductions, net, status)
        VALUES ($1, $2, $3, $4, '50000.00', '5000.00', '45000.00', 'final') RETURNING id`,
-      [scope.tenantId, scope.organizationId, run.rows[0]!.id, emp.rows[0]!.id],
+      [scope.tenantId, scope.organizationId, b.runId!, b.employeeId!],
     );
     const payout = await c.query<{ id: string }>(
       `INSERT INTO app.payouts
@@ -126,7 +74,7 @@ async function base(): Promise<Base> {
           payee_bank_last4, currency, amount, paid_on, status, recorded_by)
        VALUES ($1, $2, 'employee', $3, 'pay', 'bank_transfer', $4, '1111', 'NPR', '45000.00', '2026-12-16',
                'recorded', $5) RETURNING id`,
-      [scope.tenantId, scope.organizationId, emp.rows[0]!.id, bank.id, userId],
+      [scope.tenantId, scope.organizationId, b.employeeId!, bank.id, b.userId],
     );
     await c.query(
       `INSERT INTO app.payout_lines
@@ -135,11 +83,11 @@ async function base(): Promise<Base> {
       [scope.tenantId, scope.organizationId, payout.rows[0]!.id],
     );
     return {
-      userId,
-      idpOrgId: tenant.idpOrgId,
-      employeeId: emp.rows[0]!.id,
+      userId: b.userId,
+      idpOrgId: b.idpOrgId,
+      employeeId: b.employeeId!,
       bankId: bank.id,
-      runId: run.rows[0]!.id,
+      runId: b.runId!,
       payslipId: slip.rows[0]!.id,
       payoutId: payout.rows[0]!.id,
     };

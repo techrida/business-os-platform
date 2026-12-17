@@ -12,6 +12,7 @@ import {
   submitLeaveRequest,
   updateLeaveRequest,
 } from './api-leave';
+import { stubApiEnv } from '../test/api-fetch-stub';
 import { __resetEnvForTests } from './env';
 import type { Session } from './session';
 
@@ -34,19 +35,7 @@ const json = (body: unknown, headers: Record<string, string> = {}) =>
     headers: { 'content-type': 'application/json', ...headers },
   });
 beforeEach(() => {
-  vi.stubEnv('API_INTERNAL_URL', 'http://api:3001');
-  for (const [key, value] of Object.entries({
-    OIDC_ISSUER: 'https://auth.test',
-    OIDC_CLIENT_ID: 'client',
-    OIDC_CLIENT_SECRET: 'secret',
-    OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
-    OIDC_AUDIENCE: 'test',
-    WORKSPACE_PUBLIC_URL: 'https://app.test',
-    VALKEY_URL: 'redis://valkey.test:6379',
-    SESSION_ENC_KEY: Buffer.alloc(32, 1).toString('base64'),
-  }))
-    vi.stubEnv(key, value);
-  __resetEnvForTests();
+  stubApiEnv();
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
 });

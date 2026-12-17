@@ -6,11 +6,12 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { payslips } from './schema/payroll-runs.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { inFixtureTx } from './testing/fixtures.js';
+import { createPayrollBase } from './testing/payroll-fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_0650 = readFileSync(
@@ -165,29 +166,7 @@ interface Scope {
   organizationId: string;
 }
 
-async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:payslip-publication-test'],
-      ['bos.correlation_id', `payslip-publication-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ] as const) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = inFixtureTx;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -231,9 +210,9 @@ describe('0650 + 0655 + 0660 and src/schema/payroll-runs.ts', () => {
   });
 
   it('D2 a published payslip names who and when, an unpublished one why', async () => {
-    const tenant = await createTenantWithEntity(app);
-    const scope: Scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-    const other: Scope = { tenantId: tenant.tenantId, organizationId: randomUUID() };
+    const base = await createPayrollBase(app, { runStatus: 'locked' });
+    const scope: Scope = { tenantId: base.tenantId, organizationId: base.organizationId };
+    const other: Scope = { tenantId: base.tenantId, organizationId: randomUUID() };
     await inTx(app, other, (c) =>
       c.query(
         `INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
@@ -241,49 +220,8 @@ describe('0650 + 0655 + 0660 and src/schema/payroll-runs.ts', () => {
         [other.organizationId, scope.tenantId, `E-${other.organizationId}`],
       ),
     );
-    const { userId } = await createStaffUser(app, {
-      tenantId: scope.tenantId,
-      organizationId: scope.organizationId,
-      idpOrgId: tenant.idpOrgId,
-    });
-    const ids = await inTx(app, scope, async (c) => {
-      const fy = await c.query<{ id: string }>(
-        `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
-         VALUES ($1, $2, '2083/84', '2026-07-17', '2027-07-16') RETURNING id`,
-        [scope.tenantId, scope.organizationId],
-      );
-      const fp = await c.query<{ id: string }>(
-        `INSERT INTO app.fiscal_periods
-           (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
-         VALUES ($1, $2, $3, 1, 2083, 1, 'Month 1', '2026-07-17', '2026-08-16') RETURNING id`,
-        [scope.tenantId, scope.organizationId, fy.rows[0]!.id],
-      );
-      const ap = await c.query<{ id: string }>(
-        `INSERT INTO app.attendance_periods
-           (tenant_id, organization_id, period_start, period_end, bs_year, bs_month, status, locked_at, locked_by)
-         VALUES ($1, $2, '2026-07-17', '2026-08-16', 2083, 1, 'locked', now(), $3) RETURNING id`,
-        [scope.tenantId, scope.organizationId, userId],
-      );
-      const reg = await c.query<{ id: string }>(
-        `INSERT INTO app.payroll_input_registers
-           (tenant_id, organization_id, period_id, status, locked_at, locked_by, source_digest, built_by)
-         VALUES ($1, $2, $3, 'locked', now(), $4, 'digest', $4) RETURNING id`,
-        [scope.tenantId, scope.organizationId, ap.rows[0]!.id, userId],
-      );
-      const emp = await c.query<{ id: string }>(
-        `INSERT INTO app.employees (tenant_id, organization_id, employee_no, legal_name)
-         VALUES ($1, $2, $3, 'Rich Moneyworth') RETURNING id`,
-        [scope.tenantId, scope.organizationId, `E-${randomUUID().slice(0, 8)}`],
-      );
-      const run = await c.query<{ id: string }>(
-        `INSERT INTO app.payroll_runs
-           (tenant_id, organization_id, fiscal_period_id, run_version, kind, is_trial,
-            input_register_id, input_register_version, status, prepared_by, locked_at)
-         VALUES ($1, $2, $3, 1, 'regular', false, $4, 1, 'locked', $5, now()) RETURNING id`,
-        [scope.tenantId, scope.organizationId, fp.rows[0]!.id, reg.rows[0]!.id, userId],
-      );
-      return { runId: run.rows[0]!.id, employeeId: emp.rows[0]!.id };
-    });
+    const { userId } = base;
+    const ids = { runId: base.runId! };
     const insertPayslip = (extra: {
       status?: string;
       publishedAt?: string | null;
@@ -298,7 +236,7 @@ describe('0650 + 0655 + 0660 and src/schema/payroll-runs.ts', () => {
            VALUES ($1, $2, $3, 'Rich Moneyworth') RETURNING id`,
           [scope.tenantId, scope.organizationId, `E-${randomUUID().slice(0, 8)}`],
         );
-        const employeeId = emp.rows[0]?.id ?? ids.employeeId;
+        const employeeId = emp.rows[0]!.id;
         return await c.query<{ id: string }>(
           `INSERT INTO app.payslips
              (tenant_id, organization_id, run_id, employee_id, gross, deductions, net, status,

@@ -52,24 +52,10 @@ vi.mock('./webhook-forms', () => ({
 
 const { default: WebhooksPage, metadata } = await import('./page');
 const { ApiError } = await import('@/lib/api');
+const { hook } = await import('../test-fixtures');
 
 const WID = '11111111-1111-4111-8111-111111111111';
 const WID2 = '55555555-5555-4555-8555-555555555555';
-
-const hook = (over: Record<string, unknown> = {}) => ({
-  id: WID,
-  name: 'Books sync',
-  url: 'https://books.example.com/hook',
-  eventTypes: ['approval.decided'],
-  status: 'active',
-  consecutiveFailures: 0,
-  disabledReason: null,
-  lastDelivery: null,
-  version: 3,
-  createdAt: '2026-12-01T00:00:00.000Z',
-  updatedAt: '2026-12-01T00:00:00.000Z',
-  ...over,
-});
 
 const grants = (...permissions: string[]) => ({
   permissions: permissions.map((permission) => ({ permission, scope: 'all' })),

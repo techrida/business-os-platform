@@ -106,35 +106,39 @@ describe('JwtVerifier: a short identity provider outage (U2-19)', () => {
     vi.useRealTimers();
   });
 
-  it('accepts a valid token with the last good key set when the key endpoint fails after the 10-minute cache', async () => {
+  async function startOutage(metrics?: MetricsService) {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(start);
     let jwksUp = true;
-    stubIdp({
+    const fetchMock = stubIdp({
       jwks: () =>
         jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
     });
-    const verifier = newVerifier();
+    const verifier = metrics
+      ? new JwtVerifier(
+          { issuer: ISSUER, audience: AUDIENCE, allowedAzp: [CLIENT_ID, K6_CLIENT_ID] },
+          metrics,
+        )
+      : newVerifier();
     await verifier.verify(await sign(claims()));
-
     jwksUp = false;
     vi.setSystemTime(start + 11 * 60_000);
+    return {
+      verifier,
+      fetchMock,
+      setJwksUp: (up: boolean) => {
+        jwksUp = up;
+      },
+    };
+  }
+
+  it('accepts a valid token with the last good key set when the key endpoint fails after the 10-minute cache', async () => {
+    const { verifier } = await startOutage();
     await expect(verifier.verify(await sign(claims()))).resolves.toMatchObject({ sub: 'user-1' });
   });
 
   it('answers 503 once the last good key set is over 1 hour old', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(start);
-    let jwksUp = true;
-    stubIdp({
-      jwks: () =>
-        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
-    });
-    const verifier = newVerifier();
-    await verifier.verify(await sign(claims()));
-
-    jwksUp = false;
-    vi.setSystemTime(start + 11 * 60_000);
+    const { verifier } = await startOutage();
     await expect(verifier.verify(await sign(claims()))).resolves.toMatchObject({ sub: 'user-1' });
     vi.setSystemTime(start + 60 * 60_000);
     await expect(verifier.verify(await sign(claims()))).resolves.toMatchObject({ sub: 'user-1' });
@@ -145,54 +149,21 @@ describe('JwtVerifier: a short identity provider outage (U2-19)', () => {
   });
 
   it('still refuses a forged signature with the stale key set, as a token error', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(start);
-    let jwksUp = true;
-    stubIdp({
-      jwks: () =>
-        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
-    });
-    const verifier = newVerifier();
-    await verifier.verify(await sign(claims()));
-
-    jwksUp = false;
-    vi.setSystemTime(start + 11 * 60_000);
+    const { verifier } = await startOutage();
     await expect(verifier.verify(await sign(claims(), attacker.privateKey))).rejects.toBeInstanceOf(
       errors.JWSSignatureVerificationFailed,
     );
   });
 
   it('refuses a token whose key id the stale set lacks (fails closed)', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(start);
-    let jwksUp = true;
-    stubIdp({
-      jwks: () =>
-        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
-    });
-    const verifier = newVerifier();
-    await verifier.verify(await sign(claims()));
-
-    jwksUp = false;
-    vi.setSystemTime(start + 11 * 60_000);
+    const { verifier } = await startOutage();
     await expect(
       verifier.verify(await sign(claims(), attacker.privateKey, 'rotated-kid')),
     ).rejects.toBeInstanceOf(AuthUnavailableError);
   });
 
   it('does not call the key endpoint again for 30 s after a failure', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(start);
-    let jwksUp = true;
-    const fetchMock = stubIdp({
-      jwks: () =>
-        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
-    });
-    const verifier = newVerifier();
-    await verifier.verify(await sign(claims()));
-
-    jwksUp = false;
-    vi.setSystemTime(start + 11 * 60_000);
+    const { verifier, fetchMock } = await startOutage();
     await verifier.verify(await sign(claims()));
     const callsAfterFailure = fetchMock.mock.calls.filter(([input]) => urlOf(input) === JWKS_URI);
 
@@ -210,27 +181,13 @@ describe('JwtVerifier: a short identity provider outage (U2-19)', () => {
   });
 
   it('reports the stale age on auth_jwks_stale_seconds and 0 again after recovery', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(start);
-    let jwksUp = true;
-    const fetchMock = stubIdp({
-      jwks: () =>
-        jwksUp ? Promise.resolve(Response.json({ keys: [trustedJwk] })) : httpError(503),
-    });
     const metrics = new MetricsService();
-    const verifier = new JwtVerifier(
-      { issuer: ISSUER, audience: AUDIENCE, allowedAzp: [CLIENT_ID, K6_CLIENT_ID] },
-      metrics,
-    );
-    await verifier.verify(await sign(claims()));
-
-    jwksUp = false;
-    vi.setSystemTime(start + 11 * 60_000);
+    const { verifier, fetchMock, setJwksUp } = await startOutage(metrics);
     await verifier.verify(await sign(claims()));
     const staleGauge = metrics.registry.getSingleMetric('auth_jwks_stale_seconds');
     expect((await staleGauge!.get()).values[0]!.value).toBe(660);
 
-    jwksUp = true;
+    setJwksUp(true);
     vi.setSystemTime(start + 12 * 60_000);
     await verifier.verify(await sign(claims()));
     expect((await staleGauge!.get()).values[0]!.value).toBe(0);

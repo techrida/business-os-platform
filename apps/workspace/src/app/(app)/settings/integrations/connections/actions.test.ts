@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { IntegrationCallDto, IntegrationConnectionDto } from '@bos/contracts';
-
 import { ApiError } from '@/lib/api';
 import type { Session } from '@/lib/session';
 
@@ -24,45 +22,12 @@ vi.mock('@/lib/api-integrations', () => api);
 
 const { addConnectionAction, disableConnectionAction, retryCallAction, testConnectionAction } =
   await import('./actions');
+const { callRow, conn } = await import('../test-fixtures');
 
 const CID = '11111111-1111-4111-8111-111111111111';
 const LID = '33333333-3333-4333-8333-333333333333';
 const KEY = '22222222-2222-4222-8222-222222222222';
 const PATH = '/settings/integrations/connections';
-
-const conn = (over: Partial<IntegrationConnectionDto> = {}): IntegrationConnectionDto => ({
-  id: CID,
-  adapterKey: 'echo',
-  name: 'Echo test',
-  config: {},
-  hasCredentials: false,
-  status: 'active',
-  consecutiveFailures: 0,
-  lastOkAt: '2026-12-04T06:00:00.000Z',
-  lastError: null,
-  version: 2,
-  createdAt: '2026-12-01T00:00:00.000Z',
-  updatedAt: '2026-12-04T06:00:00.000Z',
-  ...over,
-});
-
-const callRow = (over: Partial<IntegrationCallDto> = {}): IntegrationCallDto => ({
-  id: LID,
-  connectionId: CID,
-  direction: 'out',
-  operation: 'echo',
-  status: 'dead',
-  attempts: 5,
-  maxAttempts: 5,
-  nextAttemptAt: null,
-  requestSummary: null,
-  responseSummary: null,
-  externalRef: null,
-  error: 'Provider answered 503',
-  createdAt: '2026-12-04T06:00:00.000Z',
-  finishedAt: '2026-12-04T06:40:00.000Z',
-  ...over,
-});
 
 const form = (values: Record<string, string>) => {
   const data = new FormData();
