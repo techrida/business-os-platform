@@ -24,6 +24,8 @@ import {
   waivePayrollException,
 } from '@/lib/api-payroll-inputs';
 import { requireStaffSession } from '@/lib/bff';
+import type { Session } from '@/lib/session';
+import type { ZodType } from 'zod';
 
 export type ActionResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -35,54 +37,56 @@ function errorMessage(error: unknown): string {
 
 const INVALID = { ok: false as const, error: 'Check the form and try again.' };
 
-function refresh(registerId: string): void {
+function refreshRegister(registerId: string): void {
   revalidatePath('/payroll-inputs');
   revalidatePath(`/payroll-inputs/${registerId}`);
 }
 
-export async function buildRegisterAction(periodId: string): Promise<ActionResult> {
+function refreshManual(): void {
+  revalidatePath('/payroll-inputs');
+  revalidatePath('/payroll-inputs/manual');
+}
+
+async function runAction<T>(
+  schema: ZodType<T>,
+  input: unknown,
+  call: (session: Session, data: T, key: string) => Promise<{ id: string }>,
+  refresh: (id: string) => void = refreshRegister,
+): Promise<ActionResult> {
   const session = await requireStaffSession('/payroll-inputs');
-  const parsed = BuildPayrollRegisterBodySchema.safeParse({ periodId });
+  const parsed = schema.safeParse(input);
   if (!parsed.success) return INVALID;
   try {
-    const register = await buildPayrollRegister(session, parsed.data, randomUUID());
-    refresh(register.id);
-    return { ok: true, id: register.id };
+    const result = await call(session, parsed.data, randomUUID());
+    refresh(result.id);
+    return { ok: true, id: result.id };
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
   }
+}
+
+export async function buildRegisterAction(periodId: string): Promise<ActionResult> {
+  return runAction(BuildPayrollRegisterBodySchema, { periodId }, (s, data, key) =>
+    buildPayrollRegister(s, data, key),
+  );
 }
 
 export async function rebuildRegisterAction(
   id: string,
   expectedVersion: number,
 ): Promise<ActionResult> {
-  const session = await requireStaffSession('/payroll-inputs');
-  const parsed = PeopleVersionBodySchema.safeParse({ expectedVersion });
-  if (!parsed.success) return INVALID;
-  try {
-    const register = await rebuildPayrollRegister(session, id, parsed.data, randomUUID());
-    refresh(register.id);
-    return { ok: true, id: register.id };
-  } catch (error) {
-    return { ok: false, error: errorMessage(error) };
-  }
+  return runAction(PeopleVersionBodySchema, { expectedVersion }, (s, data, key) =>
+    rebuildPayrollRegister(s, id, data, key),
+  );
 }
 
 export async function lockRegisterAction(
   id: string,
   expectedVersion: number,
 ): Promise<ActionResult> {
-  const session = await requireStaffSession('/payroll-inputs');
-  const parsed = PeopleVersionBodySchema.safeParse({ expectedVersion });
-  if (!parsed.success) return INVALID;
-  try {
-    const register = await lockPayrollRegister(session, id, parsed.data, randomUUID());
-    refresh(register.id);
-    return { ok: true, id: register.id };
-  } catch (error) {
-    return { ok: false, error: errorMessage(error) };
-  }
+  return runAction(PeopleVersionBodySchema, { expectedVersion }, (s, data, key) =>
+    lockPayrollRegister(s, id, data, key),
+  );
 }
 
 export async function waiveExceptionAction(
@@ -91,16 +95,12 @@ export async function waiveExceptionAction(
   expectedVersion: number,
   reason: string,
 ): Promise<ActionResult> {
-  const session = await requireStaffSession('/payroll-inputs');
-  const parsed = WaivePayrollExceptionBodySchema.safeParse({ expectedVersion, reason });
-  if (!parsed.success) return INVALID;
-  try {
-    const register = await waivePayrollException(session, exceptionId, parsed.data, randomUUID());
-    refresh(registerId);
-    return { ok: true, id: register.id };
-  } catch (error) {
-    return { ok: false, error: errorMessage(error) };
-  }
+  return runAction(
+    WaivePayrollExceptionBodySchema,
+    { expectedVersion, reason },
+    (s, data, key) => waivePayrollException(s, exceptionId, data, key),
+    () => refreshRegister(registerId),
+  );
 }
 
 export async function reopenRegisterAction(
@@ -109,64 +109,44 @@ export async function reopenRegisterAction(
   scope: 'period_and_register' | 'register_only',
   reason: string,
 ): Promise<ActionResult> {
-  const session = await requireStaffSession('/payroll-inputs');
-  const parsed = RegisterReopenRequestBodySchema.safeParse({ expectedVersion, scope, reason });
-  if (!parsed.success) return INVALID;
-  try {
-    const register = await requestPayrollRegisterReopen(session, id, parsed.data, randomUUID());
-    refresh(register.id);
-    return { ok: true, id: register.id };
-  } catch (error) {
-    return { ok: false, error: errorMessage(error) };
-  }
+  return runAction(
+    RegisterReopenRequestBodySchema,
+    { expectedVersion, scope, reason },
+    (s, data, key) => requestPayrollRegisterReopen(s, id, data, key),
+  );
 }
 
 export async function createManualInputAction(
   input: CreatePayrollManualInputBody,
 ): Promise<ActionResult> {
-  const session = await requireStaffSession('/payroll-inputs');
-  const parsed = CreatePayrollManualInputBodySchema.safeParse(input);
-  if (!parsed.success) return INVALID;
-  try {
-    const created = await createPayrollManualInput(session, parsed.data, randomUUID());
-    revalidatePath('/payroll-inputs');
-    revalidatePath('/payroll-inputs/manual');
-    return { ok: true, id: created.id };
-  } catch (error) {
-    return { ok: false, error: errorMessage(error) };
-  }
+  return runAction(
+    CreatePayrollManualInputBodySchema,
+    input,
+    (s, data, key) => createPayrollManualInput(s, data, key),
+    refreshManual,
+  );
 }
 
 export async function approveManualInputAction(
   id: string,
   expectedVersion: number,
 ): Promise<ActionResult> {
-  const session = await requireStaffSession('/payroll-inputs');
-  const parsed = PeopleVersionBodySchema.safeParse({ expectedVersion });
-  if (!parsed.success) return INVALID;
-  try {
-    const approved = await approvePayrollManualInput(session, id, parsed.data, randomUUID());
-    revalidatePath('/payroll-inputs');
-    revalidatePath('/payroll-inputs/manual');
-    return { ok: true, id: approved.id };
-  } catch (error) {
-    return { ok: false, error: errorMessage(error) };
-  }
+  return runAction(
+    PeopleVersionBodySchema,
+    { expectedVersion },
+    (s, data, key) => approvePayrollManualInput(s, id, data, key),
+    refreshManual,
+  );
 }
 
 export async function cancelManualInputAction(
   id: string,
   expectedVersion: number,
 ): Promise<ActionResult> {
-  const session = await requireStaffSession('/payroll-inputs');
-  const parsed = PeopleVersionBodySchema.safeParse({ expectedVersion });
-  if (!parsed.success) return INVALID;
-  try {
-    const cancelled = await cancelPayrollManualInput(session, id, parsed.data, randomUUID());
-    revalidatePath('/payroll-inputs');
-    revalidatePath('/payroll-inputs/manual');
-    return { ok: true, id: cancelled.id };
-  } catch (error) {
-    return { ok: false, error: errorMessage(error) };
-  }
+  return runAction(
+    PeopleVersionBodySchema,
+    { expectedVersion },
+    (s, data, key) => cancelPayrollManualInput(s, id, data, key),
+    refreshManual,
+  );
 }

@@ -74,9 +74,17 @@ import {
 import { pendingDaysByEmployeeType } from './leave-pending';
 import { LeaveCaller } from '../leave.caller';
 import { RoleKeySchema } from '@bos/contracts';
-import { enqueueAttendanceRecalc } from '../../employees/attendance-recalc';
 import { LeaveConflictsService } from '../team-calendar/leave-conflicts';
+import { queueLeaveDays } from './leave-request.subject';
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
+
+const ACTIVE_PROJECT_STATUSES = [
+  'planned',
+  'active',
+  'on_hold',
+  'awaiting_customer',
+  'uat',
+] as const;
 
 export type LeaveRequestRow = typeof leaveRequests.$inferSelect;
 export interface RequestHead {
@@ -226,16 +234,14 @@ export class LeaveRequestsService {
         );
       if (status === 'approved') {
         await this.returnTakenDays(tx, scope, id, principal.userId);
-        await this.queueLeaveDays(tx, scope, head.row.employeeId, head.row.calendarSnapshot);
+        await queueLeaveDays(tx, scope, head.row.employeeId, head.row.calendarSnapshot);
       }
-      await updateVersioned(tx, leaveRequests, id, body.expectedVersion, {
+      const updated = await updateVersioned(tx, leaveRequests, id, body.expectedVersion, {
         status: 'cancelled',
         ...(status === 'approved' ? { decidedAt: new Date() } : {}),
         updatedAt: new Date(),
       });
-      const updated = await this.loadHead(tx, scope, id, null);
-      if (!updated) throw new Error('cancelled leave request vanished');
-      return this.toDto(tx, scope, principal, updated);
+      return this.toDto(tx, scope, principal, { ...head, row: updated });
     });
   }
   askToCancel(id: string, body: LeaveCancelRequestBody): Promise<LeaveRequestDto> {
@@ -277,9 +283,7 @@ export class LeaveRequestsService {
           },
           dedupeKey: `people.leave.cancel_requested:${id}:${next.version}`,
         });
-      const updated = await this.loadHead(tx, scope, id, null);
-      if (!updated) throw new Error('leave request vanished after cancel request');
-      return this.toDto(tx, scope, principal, updated);
+      return this.toDto(tx, scope, principal, { ...head, row: next });
     });
   }
   decideCancel(id: string, body: DecideLeaveCancelBody): Promise<LeaveRequestDto> {
@@ -293,16 +297,14 @@ export class LeaveRequestsService {
       if (head.row.status !== 'cancel_requested') throw requestStatusInvalid();
       if (body.decision === 'accept') {
         await this.returnTakenDays(tx, scope, id, principal.userId);
-        await this.queueLeaveDays(tx, scope, head.row.employeeId, head.row.calendarSnapshot);
+        await queueLeaveDays(tx, scope, head.row.employeeId, head.row.calendarSnapshot);
       }
-      await updateVersioned(tx, leaveRequests, id, body.expectedVersion, {
+      const updated = await updateVersioned(tx, leaveRequests, id, body.expectedVersion, {
         status: body.decision === 'accept' ? 'cancelled' : 'approved',
         ...(body.decision === 'accept' ? { decidedAt: new Date() } : {}),
         updatedAt: new Date(),
       });
-      const updated = await this.loadHead(tx, scope, id, null);
-      if (!updated) throw new Error('leave request vanished after cancellation decision');
-      return this.toDto(tx, scope, principal, updated);
+      return this.toDto(tx, scope, principal, { ...head, row: updated });
     });
   }
   markEvidenceSeen(id: string, body: PeopleVersionBody): Promise<LeaveRequestDto> {
@@ -315,8 +317,9 @@ export class LeaveRequestsService {
         throw new NotFoundException({ code: 'not_found', message: 'Leave request not found' });
       if (!['submitted', 'manager_approved', 'returned', 'approved'].includes(head.row.status))
         throw requestStatusInvalid();
+      let row = head.row;
       if (head.row.evidenceSeenAt === null) {
-        await updateVersioned(tx, leaveRequests, id, body.expectedVersion, {
+        row = await updateVersioned(tx, leaveRequests, id, body.expectedVersion, {
           evidenceSeenBy: principal.userId,
           evidenceSeenAt: new Date(),
           updatedAt: new Date(),
@@ -328,9 +331,7 @@ export class LeaveRequestsService {
           meta: {},
         });
       }
-      const updated = await this.loadHead(tx, scope, id, null);
-      if (!updated) throw new Error('leave request vanished after evidence acknowledgement');
-      return this.toDto(tx, scope, principal, updated);
+      return this.toDto(tx, scope, principal, { ...head, row });
     });
   }
   list(_query: ListLeaveRequestsQuery): Promise<{ items: LeaveRequestDto[]; total: number }> {
@@ -420,40 +421,22 @@ export class LeaveRequestsService {
         let teamLeaveNext14Days: number | null = null;
         const projectWrite = can(principal, 'project.write');
         if (projectWrite.allowed) {
-          let owned = await tx
-            .select({ id: projects.id })
-            .from(projects)
-            .where(
-              scoped(scope).where(
-                projects,
-                and(
-                  inArray(projects.status, [
-                    'planned',
-                    'active',
-                    'on_hold',
-                    'awaiting_customer',
-                    'uat',
-                  ]),
-                  eq(projects.projectManagerUserId, principal.userId),
-                ),
-              ),
-            );
-          if (owned.length === 0 && projectWrite.scope === 'all') {
-            owned = await tx
+          const activeProjects = (onlyMine: boolean) =>
+            tx
               .select({ id: projects.id })
               .from(projects)
               .where(
                 scoped(scope).where(
                   projects,
-                  inArray(projects.status, [
-                    'planned',
-                    'active',
-                    'on_hold',
-                    'awaiting_customer',
-                    'uat',
-                  ]),
+                  and(
+                    inArray(projects.status, [...ACTIVE_PROJECT_STATUSES]),
+                    onlyMine ? eq(projects.projectManagerUserId, principal.userId) : undefined,
+                  ),
                 ),
               );
+          let owned = await activeProjects(true);
+          if (owned.length === 0 && projectWrite.scope === 'all') {
+            owned = await activeProjects(false);
           }
           const projectIds = owned.map((p) => p.id);
           const members = projectIds.length
@@ -498,23 +481,23 @@ export class LeaveRequestsService {
       READ_ONLY,
     );
   }
-  loadHead(
+  async loadHead(
     tx: DbTransaction,
     scope: TxScope,
     id: string,
     lock: 'update' | 'share' | null,
   ): Promise<RequestHead | null> {
-    const ensureLocked = async () => {
-      if (!lock) return true;
+    const where = scoped(scope).where(leaveRequests, eq(leaveRequests.id, id));
+    if (lock) {
       const [request] = await tx
         .select({ id: leaveRequests.id })
         .from(leaveRequests)
-        .where(scoped(scope).where(leaveRequests, eq(leaveRequests.id, id)))
+        .where(where)
         .for(lock)
         .limit(1);
-      return Boolean(request);
-    };
-    const query = tx
+      if (!request) return null;
+    }
+    const [row] = await tx
       .select({
         row: leaveRequests,
         employeeUserId: employees.userId,
@@ -540,13 +523,9 @@ export class LeaveRequestsService {
           eq(leaveTypes.organizationId, leaveRequests.organizationId),
         ),
       )
-      .where(scoped(scope).where(leaveRequests, eq(leaveRequests.id, id)))
+      .where(where)
       .limit(1);
-    return (async () => {
-      if (!(await ensureLocked())) return null;
-      const [row] = await query;
-      return row ?? null;
-    })();
+    return row ?? null;
   }
 
   private ref(scope: TxScope, head: RequestHead): ResourceRef {
@@ -838,18 +817,6 @@ export class LeaveRequestsService {
     }
     return created;
   }
-  private async queueLeaveDays(
-    tx: DbTransaction,
-    scope: TxScope,
-    employeeId: string,
-    snapshot: LeaveRequestRow['calendarSnapshot'],
-  ): Promise<void> {
-    if (!snapshot) return;
-    const days = snapshot.days
-      .filter((day) => day.counted !== '0.00')
-      .map((day) => ({ employeeId, workDate: day.date }));
-    if (days.length) await enqueueAttendanceRecalc(tx, scope, days, 'leave');
-  }
   private async submitInTx(
     tx: DbTransaction,
     scope: TxScope,
@@ -959,7 +926,7 @@ export class LeaveRequestsService {
           'Nobody can approve this leave request yet. Ask an administrator to check the approvers.',
       });
     const snapshot = { calendarId, days, holidayRevisions: revisions };
-    await updateVersioned(tx, leaveRequests, id, body.expectedVersion, {
+    const updated = await updateVersioned(tx, leaveRequests, id, body.expectedVersion, {
       status: 'submitted',
       policyId: e.policy?.id ?? null,
       daysCounted: e.count.days,
@@ -970,8 +937,6 @@ export class LeaveRequestsService {
       approvalRequestId: approval.requestId,
       updatedAt: new Date(),
     });
-    const updated = await this.loadHead(tx, scope, id, null);
-    if (!updated) throw new Error('submitted leave request vanished');
-    return this.toDto(tx, scope, principal, updated);
+    return this.toDto(tx, scope, principal, { ...head, row: updated });
   }
 }

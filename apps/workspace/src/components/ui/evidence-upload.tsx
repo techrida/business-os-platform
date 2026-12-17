@@ -422,7 +422,7 @@ function Glyph({ children, className }: { children: ReactNode; className?: strin
   );
 }
 
-function UploadGlyph() {
+export function UploadGlyph() {
   return (
     <Glyph>
       <path d="M12 3v12" />

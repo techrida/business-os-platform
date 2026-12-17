@@ -72,12 +72,12 @@ async function daysByYear(
   return [...groups.values()].sort((a, b) => a.year.startDate.localeCompare(b.year.startDate));
 }
 
-async function queueDays(
+export async function queueLeaveDays(
   tx: DbTransaction,
   scope: TxScope,
   employeeId: string,
   snapshot: LeaveCalendarSnapshot | null,
-) {
+): Promise<void> {
   if (!snapshot) return;
   const days = snapshot.days
     .filter((day) => day.counted !== '0.00')
@@ -169,7 +169,7 @@ export class LeaveRequestSubject implements ApprovalSubject {
           updatedAt: new Date(),
         })
         .where(scoped(scope).where(leaveRequests, eq(leaveRequests.id, documentId)));
-      await queueDays(tx, scope, row.employeeId, snapshot);
+      await queueLeaveDays(tx, scope, row.employeeId, snapshot);
       return;
     }
     if (!['submitted', 'manager_approved'].includes(row.status)) throw requestStatusInvalid();

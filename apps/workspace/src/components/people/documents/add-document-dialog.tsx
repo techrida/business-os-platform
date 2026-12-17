@@ -3,21 +3,25 @@
 import type { EmployeeDocumentTypeDto, EmployeeDocumentVisibility } from '@bos/contracts';
 import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts/constants';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
+import { UploadGlyph } from '@/components/ui/evidence-upload';
 import uploadStyles from '@/components/ui/evidence-upload.module.css';
-import { Field, Select } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import type { SelectHandle } from '@/components/ui/select';
 import { Stack } from '@/components/ui/stack';
 import { toast } from '@/components/ui/toast';
 import { formatBytes, guessMime } from '@/lib/kernel-ui';
 
-import { EMPLOYEE_DOCUMENT_VISIBILITY_LABELS } from './labels';
+import {
+  defaultVisibilityFor,
+  DocumentMetadataFields,
+  parseVisibility,
+  PICK_VISIBILITY,
+} from './document-fields';
 
 // The Add document dialog of an employee's Documents tab (P7 unit H07). A file is staged with its type, visibility and
 // dates, then one Save creates the row and the kernel document and streams the bytes. Visibility and type belong to the
@@ -25,8 +29,6 @@ import { EMPLOYEE_DOCUMENT_VISIBILITY_LABELS } from './labels';
 // file restricted documents, the visibility is left unselected: sharing is a deliberate choice, never a silent default.
 
 const FILE_TYPES = 'PDF, PNG, JPEG, WebP, Word, Excel, PowerPoint or CSV';
-const PICK_VISIBILITY = 'Choose who can see this file';
-const RESTRICTED_DEFAULT = 'This type is filed HR only by default. Choose who can see this file.';
 const EMPTY_FILE = 'That file is empty.';
 const NO_FILE = 'Choose a file to add.';
 const LARGE_FILE = 'That file is larger than 25 MB.';
@@ -43,19 +45,6 @@ export interface AddDocumentDialogProps {
 
 function activeTypesOf(types: readonly EmployeeDocumentTypeDto[]) {
   return types.filter((type) => type.status === 'active');
-}
-
-/**
- * The visibility a newly chosen type starts on. A type that is filed HR only by default cannot be filed that way by a
- * caller without the restricted grant, so it stays unselected until the caller chooses one of the allowed views.
- */
-function defaultVisibilityFor(
-  type: EmployeeDocumentTypeDto | undefined,
-  canRestricted: boolean,
-): EmployeeDocumentVisibility | '' {
-  if (!type) return '';
-  if (type.defaultVisibility === 'hr_only' && !canRestricted) return '';
-  return type.defaultVisibility;
 }
 
 function uploadProblem(status: number): string {
@@ -90,7 +79,6 @@ export function AddDocumentDialog({ employeeId, types, canRestricted }: AddDocum
   const formId = useId();
   const fileLabelId = useId();
   const fileProblemId = useId();
-  const chosenType = activeTypes.find((type) => type.id === docTypeId);
 
   function reset() {
     const first = activeTypes[0];
@@ -124,7 +112,7 @@ export function AddDocumentDialog({ employeeId, types, canRestricted }: AddDocum
   }
 
   function chooseVisibility(next: string) {
-    setVisibility(next === 'hr_only' || next === 'shared_with_employee' ? next : '');
+    setVisibility(parseVisibility(next));
     setVisibilityTouched(true);
     setProblem('');
   }
@@ -206,15 +194,6 @@ export function AddDocumentDialog({ employeeId, types, canRestricted }: AddDocum
       : visibility === ''
         ? `${PICK_VISIBILITY}.`
         : undefined;
-  const visibilityOptions = [
-    {
-      value: 'shared_with_employee',
-      label: EMPLOYEE_DOCUMENT_VISIBILITY_LABELS.shared_with_employee,
-    },
-    ...(canRestricted
-      ? [{ value: 'hr_only', label: EMPLOYEE_DOCUMENT_VISIBILITY_LABELS.hr_only }]
-      : []),
-  ];
 
   return (
     <Dialog
@@ -360,92 +339,23 @@ export function AddDocumentDialog({ employeeId, types, canRestricted }: AddDocum
             ) : null}
           </div>
 
-          <Field label="Type">
-            {(control) => (
-              <Select
-                {...control}
-                ref={typeRef}
-                name="docTypeId"
-                value={docTypeId}
-                onChange={(event) => chooseType(event.target.value)}
-                options={activeTypes.map((type) => ({ value: type.id, label: type.name }))}
-                disabled={uploading}
-              />
-            )}
-          </Field>
-
-          <Field
-            label="Visibility"
-            hint={
-              chosenType?.defaultVisibility === 'hr_only' && !canRestricted
-                ? RESTRICTED_DEFAULT
-                : undefined
-            }
-          >
-            {(control) => (
-              <Select
-                {...control}
-                ref={visibilityRef}
-                name="visibility"
-                value={visibility}
-                onChange={(event) => chooseVisibility(event.target.value)}
-                required
-                options={[{ value: '', label: PICK_VISIBILITY }, ...visibilityOptions]}
-                disabled={uploading}
-              />
-            )}
-          </Field>
-
-          <Field label="Issued" optional>
-            {(control) => (
-              <DatePicker
-                {...control}
-                name="issuedOn"
-                value={issuedOn}
-                onChange={setIssuedOn}
-                validation="aria"
-                disabled={uploading}
-              />
-            )}
-          </Field>
-
-          {chosenType?.tracksExpiry ? (
-            <Field label="Expires" optional>
-              {(control) => (
-                <DatePicker
-                  {...control}
-                  name="expiresOn"
-                  value={expiresOn}
-                  onChange={setExpiresOn}
-                  validation="aria"
-                  disabled={uploading}
-                />
-              )}
-            </Field>
-          ) : null}
+          <DocumentMetadataFields
+            types={activeTypes}
+            docTypeId={docTypeId}
+            onChooseType={chooseType}
+            visibility={visibility}
+            onChooseVisibility={chooseVisibility}
+            canRestricted={canRestricted}
+            issuedOn={issuedOn}
+            onIssuedOnChange={setIssuedOn}
+            expiresOn={expiresOn}
+            onExpiresOnChange={setExpiresOn}
+            disabled={uploading}
+            typeRef={typeRef}
+            visibilityRef={visibilityRef}
+          />
         </Stack>
       </form>
     </Dialog>
-  );
-}
-
-function UploadGlyph(): ReactNode {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M12 3v12" />
-      <path d="m17 8-5-5-5 5" />
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    </svg>
   );
 }
