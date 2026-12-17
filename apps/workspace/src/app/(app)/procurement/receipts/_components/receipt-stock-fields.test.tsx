@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { click, mountForm } from '@/test/form-interactions';
 
 vi.mock('@/components/supply/warehouse-picker', () => ({
-  LocationPicker: ({ disabled }: { disabled?: boolean }) => (
-    <button type="button" aria-label="Location" disabled={disabled} />
+  LocationPicker: ({ disabled, label = 'Location' }: { disabled?: boolean; label?: string }) => (
+    <button type="button" aria-label={label} disabled={disabled} />
   ),
 }));
 
@@ -67,25 +67,32 @@ it('shows batch rows and adds and removes them', async () => {
   }
 });
 
-it('posts serial numbers through the hidden line field', async () => {
+it('posts serial numbers through the hidden line field and labels them by line', async () => {
   const mounted = await mountForm(
-    <ReceiptStockFields {...props({ tracking: 'serial', units: 2, serials: ['A', 'B'] })} />,
+    <ReceiptStockFields
+      {...props({ lineNo: 2, tracking: 'serial', units: 2, serials: ['A', 'B'] })}
+    />,
   );
   try {
     expect(
       mounted.container.querySelector<HTMLInputElement>(`input[name="serials:${PO_LINE}"]`)?.value,
     ).toBe('A\nB');
+    const labels = Array.from(mounted.container.querySelectorAll('label')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(labels).toContain('Serial numbers (line 2)');
   } finally {
     await mounted.unmount();
   }
 });
 
-it('keeps the location disabled until a warehouse is chosen', async () => {
+it('keeps the location disabled until a warehouse is chosen and labels it by line', async () => {
   const mounted = await mountForm(<ReceiptStockFields {...props({ warehouseId: null })} />);
   try {
     expect(mounted.container.textContent).toContain('Choose the warehouse first.');
     expect(
-      mounted.container.querySelector<HTMLButtonElement>('[aria-label="Location"]')?.disabled,
+      mounted.container.querySelector<HTMLButtonElement>('[aria-label="Location (line 1)"]')
+        ?.disabled,
     ).toBe(true);
   } finally {
     await mounted.unmount();

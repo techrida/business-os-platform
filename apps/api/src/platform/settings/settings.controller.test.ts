@@ -413,6 +413,58 @@ describe('GET approval-sla-defaults (the default approval times for workflow edi
   });
 });
 
+describe('GET inventory-count-defaults (the blind-count default for stock count managers)', () => {
+  const proto = SettingsController.prototype;
+  const reflector = new Reflector();
+
+  function status(handler: (...args: never[]) => unknown, caller: Principal): 200 | 403 {
+    const targets = [handler, SettingsController];
+    const action = reflector.getAllAndOverride<Permission | undefined>(CAN_KEY, targets);
+    if (action !== undefined) return can(caller, action).allowed ? 200 : 403;
+    const any = reflector.getAllAndOverride<boolean | undefined>(ANY_AUTHENTICATED_KEY, targets);
+    return any === true && caller.status === 'active' ? 200 : 403;
+  }
+
+  const accountant = principalOf('accountant', { 'inventory.count.manage': 'all' });
+
+  it('a non-admin who may manage counts gets the saved blind_default value (200)', async () => {
+    expect(can(accountant, 'admin.settings.write').allowed).toBe(false);
+    expect(status(proto.inventoryCountDefaults, accountant)).toBe(200);
+    fakeSettings.getCurrent.mockResolvedValue({ value: false, version: 2 });
+    await expect(controller.inventoryCountDefaults()).resolves.toEqual({
+      key: 'inventory.count.blind_default',
+      value: false,
+      version: 2,
+      writable: true,
+    });
+    expect(fakeSettings.getCurrent).toHaveBeenCalledWith(scope, 'inventory.count.blind_default');
+  });
+
+  it('the same caller is still refused GET and PUT on settings/inventory.count.blind_default (403)', async () => {
+    currentPrincipal = accountant;
+    await expect(controller.getSetting('inventory.count.blind_default')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      controller.putSetting('inventory.count.blind_default', { value: false }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(fakeSettings.getCurrent).not.toHaveBeenCalled();
+    expect(fakeSettings.set).not.toHaveBeenCalled();
+  });
+
+  it('a caller without inventory.count.manage is refused (403); the Founder reads it (200)', () => {
+    expect(status(proto.inventoryCountDefaults, principalOf('sales'))).toBe(403);
+    expect(status(proto.inventoryCountDefaults, principalOf('founder'))).toBe(200);
+    expect(
+      status(proto.inventoryCountDefaults, {
+        ...principalOf('customer_user'),
+        orgKind: 'customer',
+        partyId: '20000000-0000-4000-8000-000000000001',
+      }),
+    ).toBe(403);
+  });
+});
+
 describe('who may read and change which setting (F1-Q48)', () => {
   // The new grants are given explicitly so these tests decide the route rule, whatever the role defaults hold.
   const finance = principalOf('finance', {

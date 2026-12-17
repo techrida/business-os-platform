@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Field } from '@/components/ui/field';
 
@@ -11,6 +11,7 @@ export interface SerialEntryProps {
   count: number;
   value: readonly string[];
   onChange: (serialNos: string[]) => void;
+  label?: ReactNode;
   disabled?: boolean;
 }
 
@@ -26,13 +27,20 @@ function repeated(serialNos: readonly string[]): string | null {
 }
 
 /** Serial numbers typed or scanned one per line (receipts, opening stock). Sends the cleaned list up. */
-export function SerialEntry({ name, count, value, onChange, disabled }: SerialEntryProps) {
+export function SerialEntry({
+  name,
+  count,
+  value,
+  onChange,
+  label = 'Serial numbers',
+  disabled,
+}: SerialEntryProps) {
   // The raw text stays here so a trailing new line can be typed; the parent gets the cleaned list.
   const [text, setText] = useState(() => value.join('\n'));
   const twice = repeated(value);
   return (
     <div>
-      <Field label="Serial numbers" hint="One serial number per line.">
+      <Field label={label} hint="One serial number per line.">
         {(control) => (
           <textarea
             {...control}

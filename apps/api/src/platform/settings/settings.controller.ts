@@ -169,6 +169,16 @@ export class SettingsController {
     return this.current('approvals.sla_defaults');
   }
 
+  /**
+   * Whether a new stock count hides system quantities by default, for anyone who may manage stock
+   * counts. Keeps `GET/PUT settings/inventory.count.blind_default` admin-only.
+   */
+  @Get('inventory-count-defaults')
+  @Can('inventory.count.manage')
+  async inventoryCountDefaults() {
+    return this.current('inventory.count.blind_default');
+  }
+
   private async current(key: SettingKey) {
     const { scope } = requestTx();
     const at = await settingScope(this.db, scope, key);
