@@ -1,6 +1,5 @@
 import type { BankEntryKind, RecordBankEntryBody, PostingEventV2 } from '@bos/contracts';
 import type { BankEntryRow } from '@bos/db';
-import { kathmanduDate } from '@bos/locale';
 import { ForbiddenException } from '@nestjs/common';
 import Decimal from 'decimal.js';
 
@@ -19,14 +18,6 @@ export function entryAccountsViolation(
     'kind' | 'fromBankAccountId' | 'fromCashAccountId' | 'toBankAccountId' | 'toCashAccountId'
   >,
 ): string | null {
-  const from = [body.fromBankAccountId, body.fromCashAccountId].filter(
-    (id): id is string => id !== undefined,
-  );
-  const to = [body.toBankAccountId, body.toCashAccountId].filter(
-    (id): id is string => id !== undefined,
-  );
-  if (from.length > 1 || to.length > 1) return 'Choose two different active accounts';
-
   const validByKind = {
     transfer:
       body.fromBankAccountId !== undefined &&
@@ -142,11 +133,6 @@ export const BANK_ENTRY_KIND_LABELS: Record<BankEntryKind, string> = {
   cash_deposit: 'Cash deposit',
   cash_withdrawal: 'Cash withdrawal',
 };
-
-export function kathmanduDay(date: Date): string {
-  const { y, m, d } = kathmanduDate(date);
-  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-}
 
 export function userIdOf(actor: Actor): string {
   if (actor.kind !== 'user') {

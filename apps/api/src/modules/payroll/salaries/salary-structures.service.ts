@@ -17,6 +17,7 @@ import { AuthzService } from '../../../platform/authz/authz.service';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
+import { pgError } from '../../invoices/invoice-support';
 import { PayrollError } from '../config/payroll-components.service';
 import { salaryStructureDto, structureComponentIssue } from './employee-salaries.rules';
 import { PayrollSalariesCaller } from './payroll-salaries.caller';
@@ -28,7 +29,7 @@ const nameTaken = (name: string) =>
   );
 
 const isNameTaken = (error: unknown): boolean => {
-  const pg = (error as { cause?: { code?: string; constraint?: string } }).cause;
+  const pg = pgError(error);
   return pg?.code === '23505' && pg.constraint === 'salary_structures_tenant_org_name_unique';
 };
 

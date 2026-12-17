@@ -85,8 +85,6 @@ export class BankReconciliationError extends HttpException {
 
 export const BANK_RECONCILIATION_AUDIT_ENTITY = 'bank_reconciliations';
 
-class NoEligibleApprover extends Error {}
-
 type CommandWork<T> = (
   tx: DbTransaction,
   scope: TxScope,
@@ -583,81 +581,76 @@ export class BankReconciliationsService {
     );
   }
 
-  async submit(id: string, body: VersionBody, key: string): Promise<BankReconciliationDetailDto> {
-    try {
-      return await this.command(
-        'bank.reconciliation.submit',
-        key,
-        id,
-        body,
-        200,
-        async (tx, scope, actor, principal) => {
-          const rec = await this.lockReconciliation(tx, scope, id);
-          const account = await this.reader.account(tx, scope, rec.bankAccountId);
-          this.assertPayrollAccess(principal, account, 'Reconciliation not found');
-          if (account === undefined) throw this.notFound('Reconciliation not found');
-          this.assertVersion(rec, body.expectedVersion);
-          this.assertInProgress(rec, 'submitted');
-          const difference = await this.reader.difference(tx, scope, rec);
-          if (difference.difference !== '0.00') {
-            throw new BankReconciliationError(
-              'RECONCILIATION_NOT_BALANCED',
-              'The difference must be 0.00 to submit',
-              { difference: difference.difference },
-            );
-          }
-          const timingStatement = difference.open.statement.filter(
-            (line) => !difference.open.matchedStatementIds.has(line.id),
+  submit(id: string, body: VersionBody, key: string): Promise<BankReconciliationDetailDto> {
+    return this.command(
+      'bank.reconciliation.submit',
+      key,
+      id,
+      body,
+      200,
+      async (tx, scope, actor, principal) => {
+        const rec = await this.lockReconciliation(tx, scope, id);
+        const account = await this.reader.account(tx, scope, rec.bankAccountId);
+        this.assertPayrollAccess(principal, account, 'Reconciliation not found');
+        if (account === undefined) throw this.notFound('Reconciliation not found');
+        this.assertVersion(rec, body.expectedVersion);
+        this.assertInProgress(rec, 'submitted');
+        const difference = await this.reader.difference(tx, scope, rec);
+        if (difference.difference !== '0.00') {
+          throw new BankReconciliationError(
+            'RECONCILIATION_NOT_BALANCED',
+            'The difference must be 0.00 to submit',
+            { difference: difference.difference },
           );
-          const timingBook = difference.open.book.filter(
-            (line) => !difference.open.matchedJournalIds.has(line.journalLineId),
+        }
+        const timingStatement = difference.open.statement.filter(
+          (line) => !difference.open.matchedStatementIds.has(line.id),
+        );
+        const timingBook = difference.open.book.filter(
+          (line) => !difference.open.matchedJournalIds.has(line.journalLineId),
+        );
+        const approval = await this.approvals.submit(tx, {
+          documentType: BANK_RECONCILIATION_DOCUMENT_TYPE,
+          documentId: rec.id,
+          title: `Bank reconciliation: ${account.name} to ${rec.asOfDate}`,
+          snapshot: {
+            bankAccountName: account.name,
+            asOfDate: rec.asOfDate,
+            statementBalance: rec.statementBalance,
+            bookBalance: difference.bookBalance,
+            difference: difference.difference,
+            timingStatementLines: timingStatement.length,
+            timingBookLines: timingBook.length,
+          },
+          facts: {},
+          requesterUserId: actor.id,
+          submittedByUserId: actor.id,
+          sodUserIds: [...new Set([rec.preparedBy, actor.id])],
+        });
+        if (approval.status === 'blocked') {
+          throw new BankReconciliationError(
+            'NO_ELIGIBLE_APPROVER',
+            'No other Finance person can approve this reconciliation. Ask an administrator to add one.',
           );
-          const approval = await this.approvals.submit(tx, {
-            documentType: BANK_RECONCILIATION_DOCUMENT_TYPE,
-            documentId: rec.id,
-            title: `Bank reconciliation: ${account.name} to ${rec.asOfDate}`,
-            snapshot: {
-              bankAccountName: account.name,
-              asOfDate: rec.asOfDate,
-              statementBalance: rec.statementBalance,
-              bookBalance: difference.bookBalance,
-              difference: difference.difference,
-              timingStatementLines: timingStatement.length,
-              timingBookLines: timingBook.length,
-            },
-            facts: {},
-            requesterUserId: actor.id,
-            submittedByUserId: actor.id,
-            sodUserIds: [...new Set([rec.preparedBy, actor.id])],
-          });
-          if (approval.status === 'blocked') throw new NoEligibleApprover();
-          const updated = await this.updateVersion(tx, scope, rec, body.expectedVersion, {
+        }
+        const updated = await this.updateVersion(tx, scope, rec, body.expectedVersion, {
+          status: 'pending_approval',
+          approvalRequestId: approval.requestId,
+          bookBalance: difference.bookBalance,
+        });
+        await this.audit.record(tx, {
+          action: 'bank.reconciliation.submitted',
+          entityType: BANK_RECONCILIATION_AUDIT_ENTITY,
+          entityId: rec.id,
+          after: {
             status: 'pending_approval',
             approvalRequestId: approval.requestId,
             bookBalance: difference.bookBalance,
-          });
-          await this.audit.record(tx, {
-            action: 'bank.reconciliation.submitted',
-            entityType: BANK_RECONCILIATION_AUDIT_ENTITY,
-            entityId: rec.id,
-            after: {
-              status: 'pending_approval',
-              approvalRequestId: approval.requestId,
-              bookBalance: difference.bookBalance,
-            },
-          });
-          return this.reader.detail(tx, scope, principal, updated);
-        },
-      );
-    } catch (error) {
-      if (error instanceof NoEligibleApprover) {
-        throw new BankReconciliationError(
-          'NO_ELIGIBLE_APPROVER',
-          'No other Finance person can approve this reconciliation. Ask an administrator to add one.',
-        );
-      }
-      throw error;
-    }
+          },
+        });
+        return this.reader.detail(tx, scope, principal, updated);
+      },
+    );
   }
 
   reopen(

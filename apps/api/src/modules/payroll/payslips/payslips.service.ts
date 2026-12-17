@@ -40,6 +40,7 @@ import { EventsService } from '../../../platform/events/events.service';
 import { escapeLike } from '../../../platform/list/search-page';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { PayrollError } from '../config/payroll-components.service';
+import { toPayslipRowDto } from '../runs/payroll-runs.rules';
 import { PayrollRunsService } from '../runs/payroll-runs.service';
 import { PayslipRenderNudge } from './payslip-render.nudge';
 import { MY_PAYSLIPS_PATH, PAYSLIP_OWNER_TYPE, payslipPublishedDedupe } from './payslips.constants';
@@ -94,34 +95,6 @@ const newestCleanVersion = (tx: DbTransaction) =>
         )`,
       ),
     );
-
-function rowDto(row: {
-  payslip: typeof payslips.$inferSelect;
-  employeeName: string;
-  employeeCode: string;
-  periodName: string;
-}): PayslipRowDto {
-  const p = row.payslip;
-  return {
-    id: p.id,
-    runId: p.runId,
-    employeeId: p.employeeId,
-    gross: p.gross,
-    deductions: p.deductions,
-    net: p.net,
-    status: p.status,
-    documentId: p.documentId,
-    publishedAt: p.publishedAt?.toISOString() ?? null,
-    publishedBy: p.publishedBy,
-    unpublishedAt: p.unpublishedAt?.toISOString() ?? null,
-    unpublishReason: p.unpublishReason,
-    createdAt: p.createdAt.toISOString(),
-    updatedAt: p.updatedAt.toISOString(),
-    employeeName: row.employeeName,
-    employeeCode: row.employeeCode,
-    periodName: row.periodName,
-  };
-}
 
 @Injectable()
 export class PayslipsService {
@@ -261,7 +234,7 @@ export class PayslipsService {
             ),
           )
           .where(where);
-        return { rows: rows.map(rowDto), total: Number(totalRow?.n ?? 0) };
+        return { rows: rows.map(toPayslipRowDto), total: Number(totalRow?.n ?? 0) };
       },
       READ_ONLY,
     );
