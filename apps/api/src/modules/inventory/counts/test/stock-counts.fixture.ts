@@ -211,7 +211,6 @@ export async function createStockCountsFixture(): Promise<StockCountsFixture> {
     caller,
     base.audit,
     new NumberingService(),
-    base.settings,
     base.documents,
     base.service,
     () => new Date('2026-12-16T06:00:00.000Z'),

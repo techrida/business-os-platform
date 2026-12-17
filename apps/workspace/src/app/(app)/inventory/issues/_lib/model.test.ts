@@ -12,7 +12,7 @@ import {
 const serialApi = vi.hoisted(() => ({ listStockSerials: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/api-serials', () => serialApi);
-import { serialIdsFor } from './stock-refs';
+import { serialIdsFor } from '@/lib/inventory-serials.server';
 
 const id = '11111111-1111-4111-8111-111111111111';
 

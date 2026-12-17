@@ -8,18 +8,13 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { QuantityInput } from '@/components/ui/number-input';
 import { Panel } from '@/components/ui/panel';
+import { quantityText } from '@/components/supply/format';
 import { SerialEntry } from '@/components/supply/serial-entry';
 
 import { saveCountLinesAction, type CountFormState } from '../actions';
 import styles from '../counts.module.css';
 
 type EditableLine = StockCountLineView & { countedQuantity: string | null; serialNos: string[] };
-
-function quantityText(value: string): string {
-  if (!/^-?\d+(\.\d+)?$/.test(value)) return value;
-  const trimmed = value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
-  return /^-0+$/.test(trimmed) ? '0' : trimmed;
-}
 
 export function CountSheet({
   countId,

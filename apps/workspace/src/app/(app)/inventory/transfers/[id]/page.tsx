@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { StockTransferView } from '@bos/contracts';
+import { kathmanduDateString } from '@bos/locale';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -23,10 +24,6 @@ import { NO_STOCK_ACCESS, TRANSFERS_PATH, quantityText, transferHeading } from '
 
 export const metadata: Metadata = { title: 'Transfer · Business OS' };
 export const dynamic = 'force-dynamic';
-
-function todayInKathmandu(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
-}
 
 function TransferLines({ view }: { view: StockTransferView }) {
   return (
@@ -138,7 +135,7 @@ export default async function StockTransferPage({ params }: { params: Promise<{ 
     { key: 'note', label: 'Note', value: view.note ?? 'None', wide: true },
   ];
   const heading = transferHeading(view);
-  const today = todayInKathmandu();
+  const today = kathmanduDateString(new Date());
 
   return (
     <Page>

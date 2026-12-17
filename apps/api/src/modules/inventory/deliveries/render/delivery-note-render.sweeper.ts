@@ -1,6 +1,6 @@
 // Delivery note worker. A shared document render handler sweeps dispatched orders per tenant, stores one clean PDF,
 // retries failures with the invoice and purchase-order policy, and ignores signed-note uploads by people.
-import { DEFAULT_DATE_FORMAT, DEFAULT_NUMBER_SYSTEMS, SETTINGS } from '@bos/contracts';
+import { DEFAULT_DATE_FORMAT, SETTINGS } from '@bos/contracts';
 import { deliveryOrders, documents, organizations, scoped } from '@bos/db';
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, exists, inArray, isNull, lt, not, notExists, sql } from 'drizzle-orm';
@@ -16,7 +16,6 @@ import {
   renderHeldBack,
   unrefusedUpload,
   type RecordedFailure,
-  type RenderFailureOwner,
 } from '../../../invoices/render/render-failures';
 import { DocumentLogoUnavailableError } from '../../../quotations/render/issuer';
 import { GotenbergError } from '../../../quotations/render/gotenberg.client';
@@ -40,17 +39,13 @@ import {
   toDeliveryNoteRenderView,
 } from './delivery-note-view';
 import { loadDeliveryOrderView } from '../delivery-orders.read';
-import {
-  DELIVERY_NOTE_RENDER_ONE_JOB,
-  DELIVERY_NOTE_RENDER_QUEUE,
-} from './delivery-note-render.nudge';
+import { noteOwnerOf } from './delivery-note-state';
 import { TenantRunner } from '../../../../platform/db/tenant-run';
 import { runWithTenantScope } from '../../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../../platform/db/tenant-sweep';
 import type { DocumentRenderHandler } from '../../../../platform/render/document-render.registry';
 
 export const DELIVERY_NOTE_RENDER_SWEEP_JOB = 'delivery-order.render.sweep';
-export const SWEEP_EVERY_MS = 60_000;
 export const ORPHAN_AFTER_MS = 10 * 60_000;
 const BATCH = 10;
 const ORPHAN_BATCH = 50;
@@ -219,10 +214,6 @@ export class DeliveryNoteRenderSweeper {
     });
   }
 
-  async renderOne(c: RenderCandidate): Promise<RenderOutcome> {
-    return (await this.attempt(c)).outcome;
-  }
-
   private async attempt(c: RenderCandidate): Promise<{ outcome: RenderOutcome; kind?: string }> {
     const scope: TxScope = { tenantId: c.tenantId, organizationId: c.organizationId };
     const actor = systemActor(DELIVERY_NOTE_RENDER_JOB_PREFIX);
@@ -238,9 +229,6 @@ export class DeliveryNoteRenderSweeper {
       const pan = SETTINGS['entity.pan_vat_no'].safeParse(
         await this.settings.get(scope, 'entity.pan_vat_no'),
       );
-      const numberSystems = SETTINGS['format.number_systems'].safeParse(
-        await this.settings.get(scope, 'format.number_systems'),
-      );
       const dateFormat = SETTINGS['format.date'].safeParse(
         await this.settings.get(scope, 'format.date'),
       );
@@ -249,7 +237,6 @@ export class DeliveryNoteRenderSweeper {
         panVatNo: pan.success ? pan.data : null,
       });
       const html = renderDeliveryNoteHtml(noteView, {
-        numberSystems: numberSystems.success ? numberSystems.data : DEFAULT_NUMBER_SYSTEMS,
         dateFormat: dateFormat.success ? dateFormat.data : DEFAULT_DATE_FORMAT,
         logoDataUrl: await freezeEntityLogo(this.settings, this.logos, scope),
       });
@@ -369,13 +356,6 @@ export class DeliveryNoteRenderSweeper {
     return removed;
   }
 }
-
-const ownerOf = (c: RenderCandidate): RenderFailureOwner => ({
-  tenantId: c.tenantId,
-  organizationId: c.organizationId,
-  ownerType: DELIVERY_ORDER_OWNER_TYPE,
-  ownerId: c.deliveryOrderId,
-});
 
 /** Only a generated delivery note blocks a candidate; a signed copy uploaded by a person does not. */
 function renderDue(db: Db, now: Date) {
@@ -554,15 +534,15 @@ export function drizzleDeliveryNoteRenderStore(db: Db): RenderStore {
     },
 
     discardUnfilled(tx, c, documentId, now) {
-      return discardUnfilledDocument(tx, ownerOf(c), documentId, now);
+      return discardUnfilledDocument(tx, noteOwnerOf(c, c.deliveryOrderId), documentId, now);
     },
 
     recordFailure(tx, c, kind, now) {
-      return recordRenderFailure(tx, ownerOf(c), kind, now);
+      return recordRenderFailure(tx, noteOwnerOf(c, c.deliveryOrderId), kind, now);
     },
 
     clearFailure(tx, c) {
-      return clearRenderFailure(tx, ownerOf(c));
+      return clearRenderFailure(tx, noteOwnerOf(c, c.deliveryOrderId));
     },
   };
 }
@@ -579,5 +559,3 @@ export function deliveryNoteRenderHandler(
     },
   };
 }
-
-export { DELIVERY_NOTE_RENDER_ONE_JOB, DELIVERY_NOTE_RENDER_QUEUE };

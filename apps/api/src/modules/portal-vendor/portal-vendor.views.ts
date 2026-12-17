@@ -190,6 +190,15 @@ export interface BillSource {
   status: InternalBillStatus;
 }
 
+export function isVisibleBill(src: BillSource): boolean {
+  return (
+    src.kind === 'bill' &&
+    src.number !== null &&
+    src.number !== '' &&
+    vendorBillStatus(src.status, false) !== null
+  );
+}
+
 /** A bill as the vendor sees it; undefined for a credit note, an unnumbered bill or a voided bill. */
 export function toBillView(
   src: BillSource,

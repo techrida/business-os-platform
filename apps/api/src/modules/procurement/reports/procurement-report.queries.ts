@@ -60,6 +60,25 @@ import {
 /** The three statuses in which an order still commits money; the status filter narrows within them. */
 const OPEN_COMMITMENT_STATUSES = ['issued', 'partially_received', 'amendment_pending'] as const;
 
+type ScopedTable = { tenantId: AnyPgColumn; organizationId: AnyPgColumn };
+
+const joinRequest = (from: ScopedTable, fk: AnyPgColumn) =>
+  and(
+    eq(purchaseRequests.tenantId, from.tenantId),
+    eq(purchaseRequests.organizationId, from.organizationId),
+    eq(purchaseRequests.id, fk),
+  );
+
+const joinOrder = (from: ScopedTable, fk: AnyPgColumn) =>
+  and(
+    eq(purchaseOrders.tenantId, from.tenantId),
+    eq(purchaseOrders.organizationId, from.organizationId),
+    eq(purchaseOrders.id, fk),
+  );
+
+const joinVendor = (from: { tenantId: AnyPgColumn }, fk: AnyPgColumn) =>
+  and(eq(vendors.tenantId, from.tenantId), eq(vendors.id, fk));
+
 /** A page of one report, or every row when `page` is null. */
 async function counted(query: PromiseLike<{ n: number }[]>): Promise<number> {
   const [row] = await query;
@@ -316,11 +335,7 @@ async function readRfqs(
             ),
         ),
   );
-  const requestJoin = and(
-    eq(purchaseRequests.tenantId, rfqs.tenantId),
-    eq(purchaseRequests.organizationId, rfqs.organizationId),
-    eq(purchaseRequests.id, rfqs.purchaseRequestId),
-  );
+  const requestJoin = joinRequest(rfqs, rfqs.purchaseRequestId);
   const total = await counted(
     tx
       .select({ n: sql<number>`count(*)::int` })
@@ -393,11 +408,7 @@ async function readComparisons(
     filter.projectId === undefined ? undefined : eq(purchaseRequests.projectId, filter.projectId),
     filter.vendorId === undefined ? undefined : eq(vendorQuotations.vendorId, filter.vendorId),
   );
-  const requestJoin = and(
-    eq(purchaseRequests.tenantId, rfqs.tenantId),
-    eq(purchaseRequests.organizationId, rfqs.organizationId),
-    eq(purchaseRequests.id, rfqs.purchaseRequestId),
-  );
+  const requestJoin = joinRequest(rfqs, rfqs.purchaseRequestId);
   const quotationJoin = and(
     eq(vendorQuotations.tenantId, rfqs.tenantId),
     eq(vendorQuotations.organizationId, rfqs.organizationId),
@@ -422,13 +433,7 @@ async function readComparisons(
     .from(rfqs)
     .innerJoin(purchaseRequests, requestJoin)
     .innerJoin(vendorQuotations, quotationJoin)
-    .innerJoin(
-      vendors,
-      and(
-        eq(vendors.tenantId, vendorQuotations.tenantId),
-        eq(vendors.id, vendorQuotations.vendorId),
-      ),
-    )
+    .innerJoin(vendors, joinVendor(vendorQuotations, vendorQuotations.vendorId))
     .where(where)
     .orderBy(desc(rfqs.createdAt), desc(rfqs.id))
     .limit(window.limit)
@@ -488,11 +493,7 @@ async function readPurchaseOrders(
     filter.vendorId === undefined ? undefined : eq(purchaseOrders.vendorId, filter.vendorId),
     filter.projectId === undefined ? undefined : eq(purchaseRequests.projectId, filter.projectId),
   );
-  const requestJoin = and(
-    eq(purchaseRequests.tenantId, purchaseOrders.tenantId),
-    eq(purchaseRequests.organizationId, purchaseOrders.organizationId),
-    eq(purchaseRequests.id, purchaseOrders.purchaseRequestId),
-  );
+  const requestJoin = joinRequest(purchaseOrders, purchaseOrders.purchaseRequestId);
   const total = await counted(
     tx
       .select({ n: sql<number>`count(*)::int` })
@@ -513,10 +514,7 @@ async function readPurchaseOrders(
     })
     .from(purchaseOrders)
     .innerJoin(purchaseRequests, requestJoin)
-    .innerJoin(
-      vendors,
-      and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
-    )
+    .innerJoin(vendors, joinVendor(purchaseOrders, purchaseOrders.vendorId))
     .where(where)
     .orderBy(
       sql`${purchaseOrders.issuedAt} desc nulls last`,
@@ -561,16 +559,8 @@ async function readReceipts(
     filter.vendorId === undefined ? undefined : eq(purchaseOrders.vendorId, filter.vendorId),
     filter.projectId === undefined ? undefined : eq(purchaseRequests.projectId, filter.projectId),
   );
-  const orderJoin = and(
-    eq(purchaseOrders.tenantId, receipts.tenantId),
-    eq(purchaseOrders.organizationId, receipts.organizationId),
-    eq(purchaseOrders.id, receipts.purchaseOrderId),
-  );
-  const requestJoin = and(
-    eq(purchaseRequests.tenantId, purchaseOrders.tenantId),
-    eq(purchaseRequests.organizationId, purchaseOrders.organizationId),
-    eq(purchaseRequests.id, purchaseOrders.purchaseRequestId),
-  );
+  const orderJoin = joinOrder(receipts, receipts.purchaseOrderId);
+  const requestJoin = joinRequest(purchaseOrders, purchaseOrders.purchaseRequestId);
   const total = await counted(
     tx
       .select({ n: sql<number>`count(*)::int` })
@@ -593,10 +583,7 @@ async function readReceipts(
     .from(receipts)
     .innerJoin(purchaseOrders, orderJoin)
     .innerJoin(purchaseRequests, requestJoin)
-    .innerJoin(
-      vendors,
-      and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
-    )
+    .innerJoin(vendors, joinVendor(purchaseOrders, purchaseOrders.vendorId))
     .where(where)
     .orderBy(desc(receipts.receivedAt), desc(receipts.number), desc(receipts.id))
     .limit(window.limit)
@@ -649,16 +636,8 @@ async function readBills(
     filter.vendorId === undefined ? undefined : eq(vendorBills.vendorId, filter.vendorId),
     filter.projectId === undefined ? undefined : eq(purchaseRequests.projectId, filter.projectId),
   );
-  const orderJoin = and(
-    eq(purchaseOrders.tenantId, vendorBills.tenantId),
-    eq(purchaseOrders.organizationId, vendorBills.organizationId),
-    eq(purchaseOrders.id, vendorBills.purchaseOrderId),
-  );
-  const requestJoin = and(
-    eq(purchaseRequests.tenantId, purchaseOrders.tenantId),
-    eq(purchaseRequests.organizationId, purchaseOrders.organizationId),
-    eq(purchaseRequests.id, purchaseOrders.purchaseRequestId),
-  );
+  const orderJoin = joinOrder(vendorBills, vendorBills.purchaseOrderId);
+  const requestJoin = joinRequest(purchaseOrders, purchaseOrders.purchaseRequestId);
   const total = await counted(
     tx
       .select({ n: sql<number>`count(*)::int` })
@@ -683,10 +662,7 @@ async function readBills(
     .from(vendorBills)
     .leftJoin(purchaseOrders, orderJoin)
     .leftJoin(purchaseRequests, requestJoin)
-    .innerJoin(
-      vendors,
-      and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
-    )
+    .innerJoin(vendors, joinVendor(vendorBills, vendorBills.vendorId))
     .where(where)
     .orderBy(desc(vendorBills.invoiceDate), desc(vendorBills.id))
     .limit(window.limit)
@@ -728,11 +704,7 @@ async function readOpenCommitments(
     filter.vendorId === undefined ? undefined : eq(purchaseOrders.vendorId, filter.vendorId),
     filter.projectId === undefined ? undefined : eq(purchaseRequests.projectId, filter.projectId),
   );
-  const requestJoin = and(
-    eq(purchaseRequests.tenantId, purchaseOrders.tenantId),
-    eq(purchaseRequests.organizationId, purchaseOrders.organizationId),
-    eq(purchaseRequests.id, purchaseOrders.purchaseRequestId),
-  );
+  const requestJoin = joinRequest(purchaseOrders, purchaseOrders.purchaseRequestId);
   const candidates = await tx
     .select({
       id: purchaseOrders.id,
@@ -745,10 +717,7 @@ async function readOpenCommitments(
     })
     .from(purchaseOrders)
     .innerJoin(purchaseRequests, requestJoin)
-    .innerJoin(
-      vendors,
-      and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
-    )
+    .innerJoin(vendors, joinVendor(purchaseOrders, purchaseOrders.vendorId))
     .where(scoped(scope).where(purchaseOrders, extra))
     .orderBy(asc(purchaseOrders.issuedAt), asc(purchaseOrders.number), asc(purchaseOrders.id));
   if (candidates.length === 0) {
@@ -815,10 +784,7 @@ async function readVendorPerformance(
   const rows = await tx
     .selectDistinct({ id: vendors.id, legalName: vendors.legalName })
     .from(purchaseOrders)
-    .innerJoin(
-      vendors,
-      and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
-    )
+    .innerJoin(vendors, joinVendor(purchaseOrders, purchaseOrders.vendorId))
     .where(where)
     .orderBy(asc(vendors.legalName), asc(vendors.id))
     .limit(window.limit)
@@ -832,14 +798,7 @@ async function readVendorPerformance(
       onTime: sql<number>`count(*) filter (where ${purchaseOrders.status} in ('fully_received', 'closed') and ${latestConfirmed} <= ${purchaseRequests.requiredBy})::int`,
     })
     .from(purchaseOrders)
-    .innerJoin(
-      purchaseRequests,
-      and(
-        eq(purchaseRequests.tenantId, purchaseOrders.tenantId),
-        eq(purchaseRequests.organizationId, purchaseOrders.organizationId),
-        eq(purchaseRequests.id, purchaseOrders.purchaseRequestId),
-      ),
-    )
+    .innerJoin(purchaseRequests, joinRequest(purchaseOrders, purchaseOrders.purchaseRequestId))
     .where(where)
     .groupBy(purchaseOrders.vendorId);
   const requestRate = sql`coalesce(${purchaseRequests.fxRate}, case when ${purchaseRequests.currency} = 'NPR' then 1 end)`;
@@ -850,22 +809,8 @@ async function readVendorPerformance(
       ordered: sql<string>`sum(${purchaseOrderLines.orderedQuantity} * ${purchaseOrderLines.unitPrice} * ${purchaseOrders.fxRate})`,
     })
     .from(purchaseOrderLines)
-    .innerJoin(
-      purchaseOrders,
-      and(
-        eq(purchaseOrders.tenantId, purchaseOrderLines.tenantId),
-        eq(purchaseOrders.organizationId, purchaseOrderLines.organizationId),
-        eq(purchaseOrders.id, purchaseOrderLines.purchaseOrderId),
-      ),
-    )
-    .innerJoin(
-      purchaseRequests,
-      and(
-        eq(purchaseRequests.tenantId, purchaseOrders.tenantId),
-        eq(purchaseRequests.organizationId, purchaseOrders.organizationId),
-        eq(purchaseRequests.id, purchaseOrders.purchaseRequestId),
-      ),
-    )
+    .innerJoin(purchaseOrders, joinOrder(purchaseOrderLines, purchaseOrderLines.purchaseOrderId))
+    .innerJoin(purchaseRequests, joinRequest(purchaseOrders, purchaseOrders.purchaseRequestId))
     .innerJoin(
       purchaseRequestLines,
       and(
@@ -965,11 +910,7 @@ async function readProjectPurchases(
     toDay(purchaseOrders.issuedAt, filter.to),
     projectFilter,
   );
-  const requestJoin = and(
-    eq(purchaseRequests.tenantId, purchaseOrders.tenantId),
-    eq(purchaseRequests.organizationId, purchaseOrders.organizationId),
-    eq(purchaseRequests.id, purchaseOrders.purchaseRequestId),
-  );
+  const requestJoin = joinRequest(purchaseOrders, purchaseOrders.purchaseRequestId);
   const requestProjectJoin = and(
     eq(projects.tenantId, purchaseRequests.tenantId),
     eq(projects.organizationId, purchaseRequests.organizationId),
@@ -1108,16 +1049,8 @@ export async function readBuyingDesk(
 ): Promise<BuyingDeskView> {
   const requestScope = purchaseRequestScopeWhere(principal, 'procurement.pr.read');
   const closingBy = new Date(now.getTime() + RFQ_CLOSING_DAYS * 86_400_000);
-  const requestJoin = and(
-    eq(purchaseRequests.tenantId, rfqs.tenantId),
-    eq(purchaseRequests.organizationId, rfqs.organizationId),
-    eq(purchaseRequests.id, rfqs.purchaseRequestId),
-  );
-  const orderJoin = and(
-    eq(purchaseOrders.tenantId, purchaseRequests.tenantId),
-    eq(purchaseOrders.organizationId, purchaseRequests.organizationId),
-    eq(purchaseOrders.purchaseRequestId, purchaseRequests.id),
-  );
+  const requestJoin = joinRequest(rfqs, rfqs.purchaseRequestId);
+  const orderJoin = joinRequest(purchaseOrders, purchaseOrders.purchaseRequestId);
   const [prsAwaitingSourcing, rfqsClosingSoon, posAwaitingReceipt, emergencyReviewsDue] =
     await Promise.all([
       tx.$count(
@@ -1160,14 +1093,7 @@ export async function readBuyingDesk(
         tx
           .select({ n: sql<number>`count(*)::int` })
           .from(approvalRequests)
-          .innerJoin(
-            purchaseOrders,
-            and(
-              eq(purchaseOrders.tenantId, approvalRequests.tenantId),
-              eq(purchaseOrders.organizationId, approvalRequests.organizationId),
-              eq(purchaseOrders.id, approvalRequests.documentId),
-            ),
-          )
+          .innerJoin(purchaseOrders, joinOrder(approvalRequests, approvalRequests.documentId))
           .innerJoin(purchaseRequests, orderJoin)
           .where(
             and(

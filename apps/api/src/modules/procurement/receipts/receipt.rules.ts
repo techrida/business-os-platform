@@ -87,7 +87,6 @@ export interface ReceiptItemFacts {
   code: string;
   itemType: 'stock' | 'non_stock' | 'service';
   tracking: 'none' | 'serial' | 'batch';
-  categoryId: string | null;
 }
 export type ReceiptLineBatchRow = typeof receiptLineBatches.$inferSelect;
 /** Codes and links a receipt read adds to its rows; NO_STOCK_VIEW when there is nothing to add. */

@@ -5,14 +5,15 @@ import { and, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import { DB, type Db } from '../../../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../../../platform/db/idempotency';
-import { type DbTransaction, type TxScope, withTx } from '../../../../platform/db/tx';
+import { updateVersioned } from '../../../../platform/db/idempotency';
+import { type DbTransaction, type TxScope } from '../../../../platform/db/tx';
 import { EventsService } from '../../../../platform/events/events.service';
 import {
   assertNotInfected,
   newestNonRejected,
 } from '../../../../platform/documents/documents.service';
 import { SalesOrdersService } from '../../../sales-orders/sales-orders.service';
+import { runIdempotentCommand } from '../../_shared/command';
 import { DELIVERY_ORDER_AUDIT_ENTITY, invalidTransition } from '../delivery-order.rules';
 import { DeliveryOrdersCaller } from '../delivery-orders.caller';
 import {
@@ -140,14 +141,6 @@ export class DeliveryAcknowledgeService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope) }),
-      );
-      return done.response;
-    });
+    return runIdempotentCommand(this.db, this.caller, { command, key, id, body, status }, work);
   }
 }

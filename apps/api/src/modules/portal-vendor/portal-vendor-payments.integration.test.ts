@@ -35,7 +35,6 @@ const now = new Date('2026-11-09T04:00:00Z');
 const PAID_ON = '2026-11-20';
 
 let testDb: TestDatabase;
-let ownerPool: Pool;
 let appPool: Pool;
 let db: Db;
 let scope: TxScope;
@@ -75,7 +74,6 @@ const exec = (q: ReturnType<typeof sql>) =>
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 10 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
@@ -105,7 +103,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await appPool?.end();
-  await ownerPool?.end();
   await testDb?.drop();
 });
 

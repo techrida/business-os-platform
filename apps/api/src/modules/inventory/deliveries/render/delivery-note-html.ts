@@ -1,9 +1,4 @@
-import {
-  bsLongOfDay,
-  formatCustomerDate,
-  type CustomerDateFormat,
-  type NumberSystems,
-} from '@bos/locale';
+import { bsLongOfDay, formatCustomerDate, type CustomerDateFormat } from '@bos/locale';
 
 import { documentCsp, printableLogo } from '../../../invoices/render/frozen-logo';
 import type { DeliveryNoteRenderView } from './delivery-note-view';
@@ -48,7 +43,6 @@ const CSS = `
 `;
 
 export interface RenderDeliveryNoteOptions {
-  numberSystems: NumberSystems;
   dateFormat: CustomerDateFormat;
   logoDataUrl: string | null;
 }

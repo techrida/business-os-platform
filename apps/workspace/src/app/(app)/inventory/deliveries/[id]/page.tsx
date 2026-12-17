@@ -5,6 +5,7 @@ import {
   type DeliveryGateStatus,
   type DeliveryOrderView,
 } from '@bos/contracts';
+import { kathmanduDateString } from '@bos/locale';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -79,10 +80,6 @@ function contactText(view: DeliveryOrderView): string {
     (part) => part !== null && part !== '',
   );
   return parts.length > 0 ? parts.join(' · ') : 'None';
-}
-
-function todayInKathmandu(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
 }
 
 export default async function DeliveryOrderPage({ params }: { params: Promise<{ id: string }> }) {
@@ -215,7 +212,7 @@ export default async function DeliveryOrderPage({ params }: { params: Promise<{ 
         actions={
           <DeliveryActions
             view={view}
-            today={todayInKathmandu()}
+            today={kathmanduDateString(new Date())}
             dispatchKey={randomUUID()}
             ackKey={randomUUID()}
           />

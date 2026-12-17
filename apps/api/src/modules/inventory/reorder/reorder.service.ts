@@ -48,6 +48,7 @@ import { can } from '../../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type TxScope } from '../../../platform/db/tx';
+import { escapeLike } from '../../../platform/list';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import {
   STOCK_AVAILABILITY_PORT,
@@ -57,7 +58,7 @@ import { onOrderQuantities } from '../stock/read/on-order';
 import { PurchaseRequestsService } from '../../procurement/requests/purchase-requests.service';
 import { ReorderAlertWriter } from './reorder-alerts';
 import { ReorderCaller } from './reorder.caller';
-import { REORDER_AUDIT_RULES } from './reorder.rules';
+import { availabilityByPlace, REORDER_AUDIT_RULES } from './reorder.rules';
 
 const conflict = (message: string) => new ConflictException({ code: 'conflict', message });
 const invalidTransition = () =>
@@ -66,7 +67,6 @@ const invalidTransition = () =>
     message: 'This alert is closed or already has a purchase request.',
   });
 const notFound = () => new NotFoundException({ code: 'not_found', message: 'Alert not found' });
-const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
 @Injectable()
 export class ReorderService {
@@ -118,7 +118,7 @@ export class ReorderService {
     if (query.active !== undefined)
       filters.push(eq(stockReorderRules.active, query.active === 'true'));
     if (query.q !== undefined) {
-      const pattern = likePattern(query.q);
+      const pattern = `%${escapeLike(query.q)}%`;
       const match = or(ilike(catalogItems.code, pattern), ilike(catalogItems.name, pattern));
       if (match) filters.push(match);
     }
@@ -137,73 +137,22 @@ export class ReorderService {
       scope,
       actor,
       async (tx) => {
-        const found = await tx
-          .select({
-            id: stockReorderRules.id,
-            itemId: stockReorderRules.itemId,
-            itemCode: catalogItems.code,
-            itemName: catalogItems.name,
-            unitCode: salesUnits.code,
-            warehouseId: stockReorderRules.warehouseId,
-            warehouseCode: warehouses.code,
-            minQuantity: stockReorderRules.minQuantity,
-            reorderQuantity: stockReorderRules.reorderQuantity,
-            preferredVendorId: stockReorderRules.preferredVendorId,
-            preferredVendorName: vendors.legalName,
-            active: stockReorderRules.active,
-            version: stockReorderRules.version,
-          })
-          .from(stockReorderRules)
-          .innerJoin(catalogItems, itemJoin)
-          .innerJoin(
-            salesUnits,
-            and(eq(salesUnits.tenantId, scope.tenantId), eq(salesUnits.id, catalogItems.unitId)),
-          )
-          .innerJoin(warehouses, warehouseJoin)
-          .leftJoin(
-            vendors,
-            and(
-              eq(vendors.tenantId, scope.tenantId),
-              eq(vendors.id, stockReorderRules.preferredVendorId),
-            ),
-          )
-          .where(and(...filters))
-          .orderBy(
-            asc(sql`lower(${catalogItems.code})`),
-            asc(sql`lower(${warehouses.code})`),
-            asc(stockReorderRules.id),
-          )
-          .limit(query.limit)
-          .offset(query.offset);
+        const rows = await this.loadRuleViews(tx, scope, filters, {
+          limit: query.limit,
+          offset: query.offset,
+        });
         const [totalRow] = await tx
           .select({ n: count() })
           .from(stockReorderRules)
           .innerJoin(catalogItems, itemJoin)
           .innerJoin(warehouses, warehouseJoin)
-          .where(and(...filters));
-        const onOrder = await onOrderQuantities(tx, scope, [
-          ...new Set(found.map((row) => row.itemId)),
-        ]);
-        const availabilityByWarehouse = new Map<string, Map<string, string>>();
-        for (const warehouseId of new Set(found.map((row) => row.warehouseId))) {
-          const itemIds = [
-            ...new Set(
-              found.filter((row) => row.warehouseId === warehouseId).map((row) => row.itemId),
+          .where(
+            and(
+              eq(stockReorderRules.tenantId, scope.tenantId),
+              eq(stockReorderRules.organizationId, scope.organizationId),
+              ...filters,
             ),
-          ];
-          const values = await this.availability.forItems(scope, itemIds, warehouseId);
-          availabilityByWarehouse.set(
-            warehouseId,
-            new Map(values.map((value) => [value.itemId, value.available])),
           );
-        }
-        const rows: ReorderRuleView[] = found.map((row) => ({
-          ...row,
-          minQuantity: new Dec(row.minQuantity).toFixed(4),
-          reorderQuantity: new Dec(row.reorderQuantity).toFixed(4),
-          available: availabilityByWarehouse.get(row.warehouseId)?.get(row.itemId) ?? '0.0000',
-          onOrder: onOrder.get(row.itemId) ?? '0.0000',
-        }));
         return { rows, total: totalRow?.n ?? 0 };
       },
       READ_ONLY,
@@ -474,24 +423,12 @@ export class ReorderService {
           .where(and(...filters));
         const itemIds = [...new Set(found.map((row) => row.itemId))];
         const onOrder = await onOrderQuantities(tx, scope, itemIds);
-        const availabilityByWarehouse = new Map<string, Map<string, string>>();
-        for (const warehouseId of new Set(found.map((row) => row.warehouseId))) {
-          const warehouseItems = [
-            ...new Set(
-              found.filter((row) => row.warehouseId === warehouseId).map((row) => row.itemId),
-            ),
-          ];
-          const values = await this.availability.forItems(scope, warehouseItems, warehouseId);
-          availabilityByWarehouse.set(
-            warehouseId,
-            new Map(values.map((value) => [value.itemId, value.available])),
-          );
-        }
+        const availability = await availabilityByPlace(this.availability, scope, found);
         const rows: ReorderAlertView[] = found.map((row) => ({
           ...row,
           openedAt: row.openedAt.toISOString(),
           availableAtOpen: new Dec(row.availableAtOpen).toFixed(4),
-          available: availabilityByWarehouse.get(row.warehouseId)?.get(row.itemId) ?? '0.0000',
+          available: availability.get(`${row.warehouseId}:${row.itemId}`) ?? '0.0000',
           minQuantity: new Dec(row.minQuantity).toFixed(4),
           reorderQuantity: new Dec(row.reorderQuantity).toFixed(4),
           onOrder: onOrder.get(row.itemId) ?? '0.0000',
@@ -685,12 +622,13 @@ export class ReorderService {
     });
   }
 
-  private async ruleView(
+  private async loadRuleViews(
     tx: DbTransaction,
     scope: TxScope,
-    ruleId: string,
-  ): Promise<ReorderRuleView> {
-    const [row] = await tx
+    filters: readonly SQL[],
+    page?: { limit: number; offset: number },
+  ): Promise<ReorderRuleView[]> {
+    const query = tx
       .select({
         id: stockReorderRules.id,
         itemId: stockReorderRules.itemId,
@@ -737,19 +675,41 @@ export class ReorderService {
         and(
           eq(stockReorderRules.tenantId, scope.tenantId),
           eq(stockReorderRules.organizationId, scope.organizationId),
-          eq(stockReorderRules.id, ruleId),
+          ...filters,
         ),
-      )
-      .limit(1);
-    if (!row) throw new Error('Saved reorder rule disappeared inside its transaction');
-    const [available] = await this.availability.forItems(scope, [row.itemId], row.warehouseId);
-    const onOrder = await onOrderQuantities(tx, scope, [row.itemId]);
-    return {
+      );
+    const found = page
+      ? await query
+          .orderBy(
+            asc(sql`lower(${catalogItems.code})`),
+            asc(sql`lower(${warehouses.code})`),
+            asc(stockReorderRules.id),
+          )
+          .limit(page.limit)
+          .offset(page.offset)
+      : await query.limit(1);
+    const onOrder = await onOrderQuantities(tx, scope, [...new Set(found.map((r) => r.itemId))]);
+    const availability = await availabilityByPlace(this.availability, scope, found);
+    return found.map((row) => ({
       ...row,
       minQuantity: new Dec(row.minQuantity).toFixed(4),
       reorderQuantity: new Dec(row.reorderQuantity).toFixed(4),
-      available: available?.available ?? '0.0000',
+      available: availability.get(`${row.warehouseId}:${row.itemId}`) ?? '0.0000',
       onOrder: onOrder.get(row.itemId) ?? '0.0000',
-    };
+    }));
+  }
+
+  private async ruleView(
+    tx: DbTransaction,
+    scope: TxScope,
+    ruleId: string,
+  ): Promise<ReorderRuleView> {
+    const [view] = await this.loadRuleViews(tx, scope, [
+      eq(stockReorderRules.tenantId, scope.tenantId),
+      eq(stockReorderRules.organizationId, scope.organizationId),
+      eq(stockReorderRules.id, ruleId),
+    ]);
+    if (!view) throw new Error('Saved reorder rule disappeared inside its transaction');
+    return view;
   }
 }

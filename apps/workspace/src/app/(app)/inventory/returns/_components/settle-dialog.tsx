@@ -1,21 +1,18 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState, type JSX } from 'react';
 
-import { Alert } from '@/components/ui/alert';
+import { ActionProblem } from '@/components/supply/action-problem';
 import { Button } from '@/components/ui/button';
 import { Radio, RadioGroup } from '@/components/ui/checkbox';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
-import { toast } from '@/components/ui/toast';
 
 import { settleVendorReturnAction } from '../vendor-actions';
 import type { ReturnActionState } from '../actions';
+import { useReturnAction } from './return-action-dialogs';
 import type { SettleOptions } from './vendor-return-actions';
-
-const newKey = () => globalThis.crypto.randomUUID();
 
 export interface SettleDialogProps {
   returnId: string;
@@ -32,11 +29,10 @@ export function SettleDialog({
   open,
   onClose,
 }: SettleDialogProps): JSX.Element {
-  const router = useRouter();
+  const { pending, run, reload } = useReturnAction();
   const [settledBy, setSettledBy] = useState<'credit' | 'receipt'>('credit');
   const [creditDocumentId, setCreditDocumentId] = useState('');
   const [replacementReceiptId, setReplacementReceiptId] = useState('');
-  const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<ReturnActionState | null>(null);
 
   const credits = options.credits;
@@ -44,30 +40,19 @@ export function SettleDialog({
   const canSubmitReceipt = options.receipts.length > 0 && replacementReceiptId !== '';
   const canSubmit = settledBy === 'credit' ? canSubmitCredit : canSubmitReceipt;
 
-  async function settle(): Promise<void> {
-    if (pending || !canSubmit) return;
-    setPending(true);
-    setProblem(null);
-    try {
-      const result = await settleVendorReturnAction(
-        returnId,
-        version,
-        settledBy === 'credit' ? { creditDocumentId } : { replacementReceiptId },
-        newKey(),
-      );
-      if (result.done) {
-        setProblem(null);
-        onClose();
-        toast.success(result.done);
-        router.refresh();
-        return;
-      }
-      setProblem(result);
-    } catch {
-      setProblem({ key: newKey(), error: 'The server did not respond. Try again.' });
-    } finally {
-      setPending(false);
-    }
+  function settle(): void {
+    if (!canSubmit) return;
+    void run(
+      (key) =>
+        settleVendorReturnAction(
+          returnId,
+          version,
+          settledBy === 'credit' ? { creditDocumentId } : { replacementReceiptId },
+          key,
+        ),
+      setProblem,
+      onClose,
+    );
   }
 
   return (
@@ -159,16 +144,7 @@ export function SettleDialog({
             )}
           </Field>
         )}
-        {problem?.error ? (
-          <Alert tone="error" role="alert">
-            {problem.error}
-            {problem.reload ? (
-              <Button type="button" variant="secondary" onClick={() => router.refresh()}>
-                Reload
-              </Button>
-            ) : null}
-          </Alert>
-        ) : null}
+        <ActionProblem state={problem} onReload={reload} />
       </form>
     </Dialog>
   );

@@ -8,7 +8,6 @@ import {
   scoped,
   salesUnits,
   stockBatches,
-  stockSerials,
   stockTransferLines,
   stockTransferSerials,
   stockTransfers,
@@ -21,6 +20,7 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { escapeLike } from '../../customers/customers.normalize';
+import { loadLineSerials } from '../_shared/queries';
 import { notFound, transferCan } from './stock-transfer.rules';
 
 const fromWh = alias(warehouses, 'from_wh');
@@ -130,40 +130,14 @@ export async function loadStockTransferView(
     )
     .orderBy(asc(stockTransferLines.lineNo));
 
-  const lineIds = lineRows.map((line) => line.id);
-  const serialRows =
-    lineIds.length === 0
-      ? []
-      : await tx
-          .select({
-            lineId: stockTransferSerials.stockTransferLineId,
-            id: stockSerials.id,
-            serialNo: stockSerials.serialNo,
-          })
-          .from(stockTransferSerials)
-          .innerJoin(
-            stockSerials,
-            and(
-              eq(stockSerials.tenantId, stockTransferSerials.tenantId),
-              eq(stockSerials.organizationId, stockTransferSerials.organizationId),
-              eq(stockSerials.id, stockTransferSerials.serialId),
-            ),
-          )
-          .where(
-            and(
-              eq(stockTransferSerials.tenantId, scope.tenantId),
-              eq(stockTransferSerials.organizationId, scope.organizationId),
-              inArray(stockTransferSerials.stockTransferLineId, lineIds),
-            ),
-          )
-          .orderBy(asc(sql`lower(${stockSerials.serialNo})`));
-
-  const serialsByLine = new Map<string, { id: string; serialNo: string }[]>();
-  for (const serial of serialRows) {
-    const rows = serialsByLine.get(serial.lineId) ?? [];
-    rows.push({ id: serial.id, serialNo: serial.serialNo });
-    serialsByLine.set(serial.lineId, rows);
-  }
+  const serialsByLine = await loadLineSerials(
+    tx,
+    scope,
+    stockTransferSerials,
+    stockTransferSerials.stockTransferLineId,
+    lineRows.map((line) => line.id),
+    { localeSort: true },
+  );
 
   return {
     ...head,

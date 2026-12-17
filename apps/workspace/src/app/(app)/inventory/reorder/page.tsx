@@ -18,7 +18,7 @@ import { when } from '@/lib/kernel-format';
 
 import { RaiseRequestDialog } from './_components/raise-request-dialog';
 import { ReorderRuleDialog } from './_components/reorder-rule-dialog';
-import { quantityText } from './_lib/model';
+import { quantityText } from '@/components/supply/format';
 
 export const metadata: Metadata = { title: 'Reorder · Business OS' };
 export const dynamic = 'force-dynamic';

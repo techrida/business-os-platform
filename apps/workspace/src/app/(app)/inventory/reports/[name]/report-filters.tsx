@@ -1,95 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-
 import { ItemPicker } from '@/components/supply/item-picker';
-import { DatePicker } from '@/components/ui/date-picker';
+import { ReportDayFilter, ReportMultiFilter } from '@/components/supply/report-filters';
 import { Field, Input } from '@/components/ui/field';
 import { FilterBar, useFilterNavigation } from '@/components/ui/filter-bar';
-import { MultiSelect, type MultiSelectOption } from '@/components/ui/multi-select';
+import type { MultiSelectOption } from '@/components/ui/multi-select';
 import type { ReportPageMeta } from '../_lib/model';
-
-function Day({
-  name,
-  label,
-  value,
-}: {
-  name: 'asOf' | 'from' | 'to';
-  label: string;
-  value: string | undefined;
-}) {
-  const { setParam } = useFilterNavigation();
-  const current = value ?? '';
-  const [day, setDay] = useState(current);
-  const [seen, setSeen] = useState(current);
-  const [requested, setRequested] = useState(current);
-  if (seen !== current) {
-    setSeen(current);
-    setDay(current);
-    setRequested(current);
-  }
-  return (
-    <Field label={label}>
-      {(control) => (
-        <DatePicker
-          {...control}
-          name={name}
-          showBs={false}
-          value={day}
-          onChange={(next) => {
-            setDay(next);
-            if (next !== requested) {
-              setRequested(next);
-              setParam(name, next || undefined);
-            }
-          }}
-        />
-      )}
-    </Field>
-  );
-}
-
-function WarehouseFilter({
-  value,
-  options,
-}: {
-  value: readonly string[];
-  options: readonly MultiSelectOption[];
-}) {
-  const { setParam } = useFilterNavigation();
-  return (
-    <MultiSelect
-      name="warehouseId"
-      label="Warehouse"
-      options={options}
-      value={value}
-      onChange={(values) => setParam('warehouseId', values)}
-      allLabel="All warehouses"
-      pluralLabel="warehouses"
-    />
-  );
-}
-
-function CategoryFilter({
-  value,
-  options,
-}: {
-  value: readonly string[];
-  options: readonly MultiSelectOption[];
-}) {
-  const { setParam } = useFilterNavigation();
-  return (
-    <MultiSelect
-      name="categoryId"
-      label="Category"
-      options={options}
-      value={value}
-      onChange={(values) => setParam('categoryId', values)}
-      allLabel="All categories"
-      pluralLabel="categories"
-    />
-  );
-}
 
 export function InventoryReportFilters(props: {
   filters: ReportPageMeta['filters'];
@@ -106,18 +22,32 @@ export function InventoryReportFilters(props: {
 }): React.JSX.Element {
   return (
     <FilterBar preserve={{ rows: props.rows }}>
-      {props.filters.asOf ? <Day name="asOf" label="As of" value={props.asOf} /> : null}
+      {props.filters.asOf ? <ReportDayFilter name="asOf" label="As of" value={props.asOf} /> : null}
       {props.filters.dates ? (
         <>
-          <Day name="from" label="From" value={props.from} />
-          <Day name="to" label="To" value={props.to} />
+          <ReportDayFilter name="from" label="From" value={props.from} />
+          <ReportDayFilter name="to" label="To" value={props.to} />
         </>
       ) : null}
       {props.filters.warehouse && props.warehouseOptions !== null ? (
-        <WarehouseFilter value={props.warehouseId} options={props.warehouseOptions} />
+        <ReportMultiFilter
+          name="warehouseId"
+          label="Warehouse"
+          allLabel="All warehouses"
+          pluralLabel="warehouses"
+          value={props.warehouseId}
+          options={props.warehouseOptions}
+        />
       ) : null}
       {props.filters.category && props.categoryOptions !== null ? (
-        <CategoryFilter value={props.categoryId} options={props.categoryOptions} />
+        <ReportMultiFilter
+          name="categoryId"
+          label="Category"
+          allLabel="All categories"
+          pluralLabel="categories"
+          value={props.categoryId}
+          options={props.categoryOptions}
+        />
       ) : null}
       {props.filters.item ? <ItemFilter itemId={props.itemId} /> : null}
       {props.filters.withinDays ? <WithinDays value={props.withinDays} /> : null}

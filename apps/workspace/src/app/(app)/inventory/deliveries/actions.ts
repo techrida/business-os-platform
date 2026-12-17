@@ -34,7 +34,13 @@ import type { Session } from '@/lib/session';
 import type { ActionState } from '../../procurement/orders/_lib/state';
 import { CONFLICT, deliveryFailure, type DeliveryOp } from './_lib/failure';
 import { DELIVERIES_PATH, serialCount } from './_lib/model';
-import { serialIdsFor } from './_lib/serial-ids';
+import {
+  actionRefused,
+  formText as text,
+  INCOMPLETE_FORM as INCOMPLETE,
+  postedSerials,
+} from '@/components/supply/form-helpers';
+import { resolveSerialLines } from '@/lib/inventory-actions.server';
 
 /**
  * Server actions of the delivery order screens: create a draft from a confirmed sales order, reserve
@@ -48,27 +54,8 @@ import { serialIdsFor } from './_lib/serial-ids';
  * is refused as a conflict instead of being taken as success.
  */
 
-const INCOMPLETE = 'This form is incomplete. Reload the page and try again.';
-
-function text(form: FormData, name: string): string {
-  const value = form.get(name);
-  return typeof value === 'string' ? value : '';
-}
-
-function postedSerials(form: FormData, lineId: string): string[] {
-  return form
-    .getAll(`serials.${lineId}`)
-    .filter((value): value is string => typeof value === 'string' && value !== '');
-}
-
 function refused(key: string, err: unknown, op: DeliveryOp): ActionState {
-  const failure = deliveryFailure(err, op);
-  return {
-    // A definite answer closes this decision; anything else may have landed, so the key stays.
-    key: failure.definite ? randomUUID() : key,
-    error: failure.message,
-    ...(failure.reload ? { reload: true } : {}),
-  };
+  return actionRefused(key, deliveryFailure(err, op), randomUUID);
 }
 
 function isZero(value: string): boolean {
@@ -327,42 +314,23 @@ export async function reserveDeliveryOrderAction(
   }
   if (Object.keys(errors).length > 0) return { key, errors };
 
-  /** Resolved serial UUIDs already claimed across reserve lines (different items may share a serialNo). */
-  const seenSerialIds = new Set<string>();
-  for (const request of serialLines) {
-    let resolved: Awaited<ReturnType<typeof serialIdsFor>>;
-    try {
-      resolved = await serialIdsFor(session, {
+  try {
+    await resolveSerialLines(
+      session,
+      serialLines.map((request) => ({
+        errorKey: `${request.line.id}.serials`,
         itemId: request.line.itemId,
         locationId: request.locationId,
-        serialNos: request.names,
-      });
-    } catch (err) {
-      return refused(key, err, 'reserve');
-    }
-    const { ids, missing } = resolved;
-    if (missing.length > 0) {
-      const first = missing[0];
-      if (first !== undefined) {
-        errors[`${request.line.id}.serials`] = `Serial ${first} is not in stock at this location.`;
-      }
-      continue;
-    }
-    let duplicateName: string | undefined;
-    for (let index = 0; index < ids.length; index += 1) {
-      const normalizedId = ids[index]!.toLowerCase();
-      if (seenSerialIds.has(normalizedId)) {
-        duplicateName = request.names[index];
-        break;
-      }
-      seenSerialIds.add(normalizedId);
-    }
-    if (duplicateName !== undefined) {
-      errors[`${request.line.id}.serials`] = `Serial ${duplicateName} is listed twice.`;
-      continue;
-    }
-    const body = lines.find((line) => line.lineId === request.line.id);
-    if (body !== undefined) body.serialIds = ids;
+        names: request.names,
+        assign: (ids) => {
+          const body = lines.find((line) => line.lineId === request.line.id);
+          if (body !== undefined) body.serialIds = ids;
+        },
+      })),
+      errors,
+    );
+  } catch (err) {
+    return refused(key, err, 'reserve');
   }
   if (Object.keys(errors).length > 0) return { key, errors };
 
@@ -372,15 +340,7 @@ export async function reserveDeliveryOrderAction(
   });
   if (!parsed.success) return { key, error: INCOMPLETE, reload: true };
 
-  let reserved: DeliveryOrderView;
-  try {
-    reserved = await reserveDeliveryOrder(session, id, parsed.data, key);
-  } catch (err) {
-    return refused(key, err, 'reserve');
-  }
-  revalidatePath(DELIVERIES_PATH);
-  revalidatePath(`${DELIVERIES_PATH}/${reserved.id}`);
-  return { key: randomUUID(), done: `Reserved. Delivery order ${reserved.number ?? ''}.` };
+  return replayedReserve(session, view, parsed.data, key);
 }
 
 // ------------------------------------------------------------------------------- release and cancel

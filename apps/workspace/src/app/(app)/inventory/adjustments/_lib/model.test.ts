@@ -14,7 +14,6 @@ import {
   movementDirection,
   quantityText,
   serialCount,
-  statusTone,
 } from './model';
 
 const sorted = (values: readonly string[]) => [...values].sort();
@@ -53,16 +52,6 @@ describe('stock adjustment page helpers', () => {
       sorted(STOCK_ADJUSTMENT_REASON_CODES),
     );
     expect(sorted(Object.keys(STOCK_OPENING_CASE_LABEL))).toEqual(sorted(STOCK_OPENING_CASES));
-  });
-
-  it('gives each status its badge tone', () => {
-    expect(STOCK_ADJUSTMENT_STATUSES.map(statusTone)).toEqual([
-      'neutral',
-      'warning',
-      'success',
-      'error',
-      'neutral',
-    ]);
   });
 
   it('words the heading, quantities and which direction a line moves stock', () => {

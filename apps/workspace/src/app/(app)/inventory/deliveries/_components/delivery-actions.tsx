@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 
 import type { DeliveryOrderView } from '@bos/contracts';
+import { ActionProblem as Problem, newKey } from '@/components/supply/action-problem';
 import { Alert } from '@/components/ui/alert';
 import { Button, LinkButton } from '@/components/ui/button';
 import { ConfirmDialog, Dialog, DialogClose } from '@/components/ui/dialog';
@@ -14,23 +15,6 @@ import type { ActionState } from '../../../procurement/orders/_lib/state';
 import { cancelDeliveryOrderAction, releaseDeliveryOrderAction } from '../actions';
 import { DispatchDialog } from '../[id]/_components/dispatch-dialog';
 import { RecordDeliveryDialog } from '../[id]/_components/record-delivery-dialog';
-
-const newKey = () => globalThis.crypto.randomUUID();
-
-function Problem({ state }: { state: ActionState | undefined }) {
-  const router = useRouter();
-  if (!state?.error) return null;
-  return (
-    <Alert tone="error" role="alert">
-      {state.error}
-      {state.reload ? (
-        <Button type="button" variant="secondary" onClick={() => router.refresh()}>
-          Reload
-        </Button>
-      ) : null}
-    </Alert>
-  );
-}
 
 export function DeliveryActions({
   view,

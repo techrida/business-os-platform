@@ -7,7 +7,7 @@ import { notFound } from 'next/navigation';
 
 import { isGuid } from '@/components/p2/customers/format';
 import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
+import { StockStatusBadge } from '@/components/supply/stock-status-badge';
 import { RecordApprovalPanel } from '@/components/ui/record-approval-panel';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
@@ -27,10 +27,8 @@ import {
   NO_STOCK_ACCESS,
   STOCK_ADJUSTMENT_REASON_LABEL,
   STOCK_ADJUSTMENT_SOURCE_LABEL,
-  STOCK_ADJUSTMENT_STATUS_LABEL,
   adjustmentHeading,
   quantityText,
-  statusTone,
 } from '../_lib/model';
 import styles from '../adjustments.module.css';
 
@@ -156,9 +154,7 @@ export default async function AdjustmentPage({ params }: { params: Promise<{ id:
       <Breadcrumb items={[{ label: 'Adjustments', href: ADJUSTMENTS_PATH }, { label: heading }]} />
       <PageHeader
         title={heading}
-        status={
-          <Badge tone={statusTone(view.status)}>{STOCK_ADJUSTMENT_STATUS_LABEL[view.status]}</Badge>
-        }
+        status={<StockStatusBadge kind="adjustment" status={view.status} />}
         actions={
           <div className={styles.actions}>
             <AdjustmentActions

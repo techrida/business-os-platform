@@ -3,24 +3,20 @@
 // Run: pnpm --filter @bos/api exec vitest run src/modules/inventory/deliveries/delivery-order.rules.test.ts
 import type { DeliveryOrderStatus, DeliveryOrderView } from '@bos/contracts';
 import { Dec } from '@bos/money-rules';
-import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+
+import { invalidTransition, unprocessable } from '../_shared/errors';
 
 export const DELIVERY_ORDER_SERIES = 'DO';
 export const DELIVERY_ORDER_AUDIT_ENTITY = 'delivery_orders';
 export const OVER_DELIVERY_MESSAGE = 'The delivery is more than the quantity still to deliver';
 
+export { invalidTransition, unprocessable };
+
 export function notFound(
   what: 'Delivery order' | 'Sales order' | 'Order line' | 'Warehouse' | 'Location' | 'Item',
 ): NotFoundException {
   return new NotFoundException({ code: 'not_found', message: `${what} not found` });
-}
-
-export function invalidTransition(message: string): ConflictException {
-  return new ConflictException({ code: 'invalid_transition', message });
-}
-
-export function unprocessable(message: string): UnprocessableEntityException {
-  return new UnprocessableEntityException({ code: 'unprocessable', message });
 }
 
 export function overDelivery(): UnprocessableEntityException {

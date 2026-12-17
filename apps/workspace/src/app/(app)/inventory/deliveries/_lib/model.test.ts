@@ -2,7 +2,7 @@ import type { Session } from '@/lib/session';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DELIVERY_STATUS_LABEL, deliveryHeading, quantityText, serialCount } from './model';
-import { serialIdsFor } from './serial-ids';
+import { serialIdsFor } from '@/lib/inventory-serials.server';
 
 // `server-only` throws outside the react-server condition, which Vitest does not use.
 vi.mock('server-only', () => ({}));

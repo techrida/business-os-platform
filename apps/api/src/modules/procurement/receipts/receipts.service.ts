@@ -727,88 +727,79 @@ export class ReceiptsService {
         items.get(poLine.itemId)?.itemType === 'stock'
       );
     });
-    if (
-      stockLines.length > 0 &&
-      (receipt.warehouseId === null || stockLines.some((line) => line.locationId === null))
-    ) {
-      throw invalidTransition(
-        'This draft was saved before stock locations existed. Discard it and record it again.',
-      );
-    }
-
-    const stockLineIds = stockLines.map((line) => line.id);
-    const batchRows =
-      stockLineIds.length === 0
-        ? []
-        : await tx
-            .select()
-            .from(receiptLineBatches)
-            .where(
-              scoped(scope).where(
-                receiptLineBatches,
-                inArray(receiptLineBatches.receiptLineId, stockLineIds),
-              ),
-            )
-            .orderBy(asc(receiptLineBatches.batchNo));
-    const requestIds = [
-      ...new Set(
-        stockLines.flatMap((line) => {
-          const requestId = poLineById.get(line.poLineId)?.purchaseRequestId;
-          return requestId === undefined ? [] : [requestId];
-        }),
-      ),
-    ];
-    const projectRows =
-      requestIds.length === 0
-        ? []
-        : await tx
-            .select({ id: purchaseRequests.id, projectId: purchaseRequests.projectId })
-            .from(purchaseRequests)
-            .where(scoped(scope).where(purchaseRequests, inArray(purchaseRequests.id, requestIds)));
-    const projectByRequest = new Map(projectRows.map((row) => [row.id, row.projectId]));
     const valueByLine = new Map<string, string>();
-    const stockInputLines = stockLines.map((line) => {
-      const poLine = poLineById.get(line.poLineId)!;
-      const value = receiptLineValue(poLine.unitPrice, line.quantity, po.fxRate);
-      valueByLine.set(line.id, value.valueNpr);
-      const warranty = commonWarranty(
-        serials
-          .filter((serial) => serial.receiptLineId === line.id)
-          .map((serial) => ({ warrantyUntil: serial.warrantyUntil })),
-      );
-      return {
-        receiptLineId: line.id,
-        itemId: poLine.itemId!,
-        locationId: line.locationId!,
-        quantity: line.quantity,
-        valueNpr: value.valueNpr,
-        amount: value.amount,
-        projectId: projectByRequest.get(poLine.purchaseRequestId) ?? null,
-        serialNos: serials
-          .filter((serial) => serial.receiptLineId === line.id)
-          .map((serial) => serial.serialNo)
-          .sort((a, b) => a.localeCompare(b)),
-        vendorWarrantyUntil: warranty ?? null,
-        batches: batchRows
-          .filter((batch) => batch.receiptLineId === line.id)
-          .map((batch) => ({
-            batchNo: batch.batchNo,
-            quantity: batch.quantity,
-            expiryOn: batch.expiryOn,
-          })),
-      };
-    });
-    if (stockInputLines.length > 0) {
-      if (receipt.warehouseId === null) {
+    if (stockLines.length > 0) {
+      const warehouseId = receipt.warehouseId;
+      if (warehouseId === null || stockLines.some((line) => line.locationId === null)) {
         throw invalidTransition(
           'This draft was saved before stock locations existed. Discard it and record it again.',
         );
       }
+      const stockLineIds = stockLines.map((line) => line.id);
+      const batchRows = await tx
+        .select()
+        .from(receiptLineBatches)
+        .where(
+          scoped(scope).where(
+            receiptLineBatches,
+            inArray(receiptLineBatches.receiptLineId, stockLineIds),
+          ),
+        )
+        .orderBy(asc(receiptLineBatches.batchNo));
+      const requestIds = [
+        ...new Set(
+          stockLines.flatMap((line) => {
+            const requestId = poLineById.get(line.poLineId)?.purchaseRequestId;
+            return requestId === undefined ? [] : [requestId];
+          }),
+        ),
+      ];
+      const projectRows =
+        requestIds.length === 0
+          ? []
+          : await tx
+              .select({ id: purchaseRequests.id, projectId: purchaseRequests.projectId })
+              .from(purchaseRequests)
+              .where(
+                scoped(scope).where(purchaseRequests, inArray(purchaseRequests.id, requestIds)),
+              );
+      const projectByRequest = new Map(projectRows.map((row) => [row.id, row.projectId]));
+      const stockInputLines = stockLines.map((line) => {
+        const poLine = poLineById.get(line.poLineId)!;
+        const value = receiptLineValue(poLine.unitPrice, line.quantity, po.fxRate);
+        valueByLine.set(line.id, value.valueNpr);
+        const warranty = commonWarranty(
+          serials
+            .filter((serial) => serial.receiptLineId === line.id)
+            .map((serial) => ({ warrantyUntil: serial.warrantyUntil })),
+        );
+        return {
+          receiptLineId: line.id,
+          itemId: poLine.itemId!,
+          locationId: line.locationId!,
+          quantity: line.quantity,
+          valueNpr: value.valueNpr,
+          amount: value.amount,
+          projectId: projectByRequest.get(poLine.purchaseRequestId) ?? null,
+          serialNos: serials
+            .filter((serial) => serial.receiptLineId === line.id)
+            .map((serial) => serial.serialNo)
+            .sort((a, b) => a.localeCompare(b)),
+          vendorWarrantyUntil: warranty ?? null,
+          batches: batchRows
+            .filter((batch) => batch.receiptLineId === line.id)
+            .map((batch) => ({
+              batchNo: batch.batchNo,
+              quantity: batch.quantity,
+              expiryOn: batch.expiryOn,
+            })),
+        };
+      });
       await this.stock.postReceipt(tx, scope, actor, {
         receiptId: id,
         receiptNumber: row.number,
         occurredOn: receipt.receivedAt,
-        warehouseId: receipt.warehouseId,
+        warehouseId,
         vendorId: po.vendorId,
         currency: po.currency as 'NPR' | 'INR' | 'USD',
         fxRate: po.fxRate,
@@ -851,8 +842,7 @@ export class ReceiptsService {
         },
       });
     }
-    const confirmed = await this.readReceipt(tx, scope, id);
-    return this.dtoOf(tx, scope, confirmed);
+    return this.dtoOf(tx, scope, row);
   }
 
   // ------------------------------------------------------------------------------------------------- reverse
@@ -1091,7 +1081,6 @@ export class ReceiptsService {
         code: catalogItems.code,
         itemType: catalogItems.itemType,
         tracking: catalogItems.tracking,
-        categoryId: catalogItems.categoryId,
       })
       .from(catalogItems)
       .where(and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, itemIds)));

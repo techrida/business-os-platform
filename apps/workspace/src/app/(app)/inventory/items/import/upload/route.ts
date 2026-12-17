@@ -1,7 +1,7 @@
 import { STOCK_IMPORT_MAX_BYTES } from '@bos/contracts';
 
 import { previewStockImport, stockImportFailureMessage } from '@/lib/api-stock-imports';
-import { forbiddenOrigin, isSameOrigin, jsonResponse, routeSession } from '@/lib/bff';
+import { forbiddenOrigin, isSameOrigin, jsonResponse, readBounded, routeSession } from '@/lib/bff';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,24 +22,6 @@ function hintedKind(req: Request): 'items' | 'opening_stock' {
   } catch {
     return 'items';
   }
-}
-
-async function readBounded(req: Request, max: number): Promise<Uint8Array | null> {
-  if (req.body === null) return new Uint8Array();
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
 }
 
 const back = (kind: string, message: string): Response =>

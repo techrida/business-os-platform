@@ -5,16 +5,18 @@ import type {
   StockIssueView,
 } from '@bos/contracts';
 
+import { NO_STOCK_ACCESS, quantityText, serialCount } from '@/components/supply/format';
+import { STOCK_STATUS_LABELS } from '@/components/supply/stock-status-badge';
+
+export { NO_STOCK_ACCESS, quantityText, serialCount };
+
 export const ISSUES_PATH = '/inventory/issues';
-export const NO_STOCK_ACCESS = 'Your roles do not include stock.';
 export const NO_MOVE_ACCESS =
   'Issuing stock is for the warehouse. Ask an administrator if you need it.';
 
-export const ISSUE_STATUS_LABEL: Readonly<Record<StockIssueStatus, string>> = {
-  draft: 'Draft',
-  posted: 'Posted',
-  discarded: 'Discarded',
-};
+export const ISSUE_STATUS_LABEL = STOCK_STATUS_LABELS.issue as Readonly<
+  Record<StockIssueStatus, string>
+>;
 
 export const ISSUE_PURPOSE_LABEL: Readonly<Record<StockIssuePurpose, string>> = {
   project: 'Project',
@@ -25,17 +27,6 @@ export const ISSUE_PURPOSE_LABEL: Readonly<Record<StockIssuePurpose, string>> = 
 export function issueHeading(view: Pick<StockIssueView, 'number' | 'isReversal'>): string {
   if (view.number === null) return 'Draft issue';
   return view.isReversal ? 'Undo ' + view.number : 'Issue ' + view.number;
-}
-
-export function quantityText(value: string): string {
-  if (!/^-?\d+(\.\d+)?$/.test(value)) return value;
-  const trimmed = value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
-  return /^-0+$/.test(trimmed) ? '0' : trimmed;
-}
-
-export function serialCount(quantity: string): number {
-  const parsed = /^\d+(?:\.\d+)?$/.test(quantity) ? Number(quantity) : Number.NaN;
-  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
 export function wholeUndoLines(view: StockIssueView): ReverseStockIssueBody['lines'] {
