@@ -120,23 +120,19 @@ test('an employee requests leave and the manager and HR approve', async ({ brows
     await expect(employee.page.getByText('2 working days')).toBeVisible();
     await employee.page.getByRole('button', { name: 'Submit' }).click();
     await expect(employee.page.getByText('Waiting for manager')).toBeVisible();
-    const number = await employee.page.getByRole('heading', { level: 1 }).textContent();
+    const headingText = await employee.page.getByRole('heading', { level: 1 }).textContent();
+    const number = /LVR-[\w/-]+/.exec(headingText ?? '')?.[0] ?? headingText?.trim() ?? '';
+    expect(number).toBeTruthy();
 
-    await manager.page.goto('/inbox');
-    await manager.page
-      .getByText(number ?? '', { exact: false })
-      .first()
-      .click();
+    await manager.page.goto(`/inbox?q=${encodeURIComponent(number)}`);
+    await manager.page.getByRole('link', { name: number, exact: false }).first().click();
     await manager.page.getByRole('button', { name: 'Approve' }).click();
     await manager.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
     await expect(manager.page).toHaveURL(/\/inbox(\?|$)/);
     await fits(manager.page);
 
-    await hr.page.goto('/inbox');
-    await hr.page
-      .getByText(number ?? '', { exact: false })
-      .first()
-      .click();
+    await hr.page.goto(`/inbox?q=${encodeURIComponent(number)}`);
+    await hr.page.getByRole('link', { name: number, exact: false }).first().click();
     await hr.page.getByRole('button', { name: 'Approve' }).click();
     await hr.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
     await expect(hr.page).toHaveURL(/\/inbox(\?|$)/);
