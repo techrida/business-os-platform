@@ -171,6 +171,34 @@ bash "$REPO_ROOT/infra/scripts/migrate-dev.sh"
 echo "==> Seeding ZITADEL roles, OIDC clients, and dev personas..."
 bos_dc "$REPO_ROOT" --profile tools run --rm seed-zitadel
 
+if [[ ! -f "$REPO_ROOT/.dev/login-client.pat" ]]; then
+  echo "==> Provisioning local dev login-client token (.dev/login-client.pat)..."
+  zitadel_cid="$(bos_dc "$REPO_ROOT" --profile core ps -q zitadel-api | head -n 1)"
+  if [[ -z "$zitadel_cid" ]]; then
+    echo "build-devtools: zitadel-api container is not running; cannot provision .dev/login-client.pat." >&2
+    exit 1
+  fi
+  admin_pat_tmp="$(mktemp "$REPO_ROOT/.dev/.admin.pat.XXXXXX")"
+  trap 'rm -f "$admin_pat_tmp"' EXIT
+  chmod 600 "$admin_pat_tmp"
+  docker cp "$zitadel_cid:/zitadel/admin/admin.pat" "$admin_pat_tmp"
+  chmod 600 "$admin_pat_tmp"
+  (
+    set -a
+    # shellcheck disable=SC1091
+    source "$REPO_ROOT/.dev/zitadel.env"
+    set +a
+    NODE_ENV=development \
+      NODE_EXTRA_CA_CERTS="$REPO_ROOT/.dev/caddy-root.crt" \
+      BOS_DEV_BOOTSTRAP_TOKEN_FILE="$admin_pat_tmp" \
+      BOS_DEV_LOGIN_CLIENT_TOKEN_FILE="$REPO_ROOT/.dev/login-client.pat" \
+      node "$REPO_ROOT/infra/scripts/dev-login-client.mjs" >/dev/null
+  )
+  rm -f "$admin_pat_tmp"
+  trap - EXIT
+  chmod 600 "$REPO_ROOT/.dev/login-client.pat" "$REPO_ROOT/.dev/personas.json" 2>/dev/null || true
+fi
+
 echo "==> Verifying core stack..."
 bash "$REPO_ROOT/infra/scripts/check-core.sh"
 

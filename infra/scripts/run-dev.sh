@@ -434,13 +434,13 @@ ensure_compiled_built() {
       fi
       ;;
     portal)
-      if [[ ! -f "$REPO_ROOT/apps/portal/.next/BUILD_ID" ]]; then
+      if [[ ! -f "$REPO_ROOT/apps/portal/.next-devtools/BUILD_ID" ]]; then
         echo "==> Building @bos/portal compiled devtools artifacts (BOS_BUILD_PROFILE=dev)..."
         BOS_BUILD_PROFILE=dev pnpm --filter "@bos/portal..." build
       fi
       ;;
     all)
-      if [[ ! -f "$REPO_ROOT/apps/api/dist/main.js" || ! -f "$REPO_ROOT/apps/api/dist/worker.js" || ! -f "$REPO_ROOT/apps/workspace/.next-devtools/BUILD_ID" || ! -f "$REPO_ROOT/apps/portal/.next/BUILD_ID" ]]; then
+      if [[ ! -f "$REPO_ROOT/apps/api/dist/main.js" || ! -f "$REPO_ROOT/apps/api/dist/worker.js" || ! -f "$REPO_ROOT/apps/workspace/.next-devtools/BUILD_ID" || ! -f "$REPO_ROOT/apps/portal/.next-devtools/BUILD_ID" ]]; then
         echo "==> Building compiled devtools artifacts (BOS_BUILD_PROFILE=dev)..."
         BOS_BUILD_PROFILE=dev pnpm -r --if-present run build
       fi
@@ -470,7 +470,7 @@ service_cmd() {
       api) SERVICE_CMD=(node "$REPO_ROOT/apps/api/dist/main.js") ;;
       worker) SERVICE_CMD=(node "$REPO_ROOT/apps/api/dist/worker.js") ;;
       workspace) SERVICE_CMD=(pnpm --filter @bos/workspace start:devtools -H 0.0.0.0) ;;
-      portal) SERVICE_CMD=(env BOS_BUILD_PROFILE=dev pnpm --filter @bos/portal start -p 3002 -H 0.0.0.0) ;;
+      portal) SERVICE_CMD=(pnpm --filter @bos/portal start:devtools -p 3002 -H 0.0.0.0) ;;
     esac
   else
     case "$svc" in

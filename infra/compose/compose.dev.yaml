@@ -92,6 +92,11 @@ services:
       # *.localhost. Never copy it to compose.yaml or compose.prod.yaml.
       BOS_DEV_LOGIN_RATE_LIMIT: ${BOS_DEV_LOGIN_RATE_LIMIT:-200}
 
+  portal:
+    tmpfs:
+      # Devtools-profile images write Next's distDir to .next-devtools under the read-only rootfs.
+      - /app/apps/portal/.next-devtools/cache:size=32m,mode=1777
+
   prometheus:
     ports:
       - '${PROMETHEUS_BIND_ADDR:-127.0.0.1}:${PROMETHEUS_PORT:-19090}:9090'

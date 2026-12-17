@@ -35,6 +35,7 @@ function makeStubRepo(subdir = '') {
   mkdirSync(join(dir, 'apps', 'workspace', '.next'), { recursive: true });
   mkdirSync(join(dir, 'apps', 'workspace', '.next-devtools'), { recursive: true });
   mkdirSync(join(dir, 'apps', 'portal', '.next'), { recursive: true });
+  mkdirSync(join(dir, 'apps', 'portal', '.next-devtools'), { recursive: true });
   mkdirSync(join(dir, 'apps', 'api', 'dist'), { recursive: true });
 
   for (const name of COPY_SCRIPTS) {
@@ -62,6 +63,10 @@ function makeStubRepo(subdir = '') {
   writeFileSync(
     join(dir, 'infra', 'scripts', 'check-image-pins.mjs'),
     `import { appendFileSync } from 'node:fs';\nappendFileSync('${log}', 'check-image-pins\\n');\n`,
+  );
+  writeFileSync(
+    join(dir, 'infra', 'scripts', 'dev-login-client.mjs'),
+    `import { appendFileSync, writeFileSync } from 'node:fs';\nwriteFileSync(process.env.BOS_DEV_LOGIN_CLIENT_TOKEN_FILE, 'stub-pat\\n', { flag: 'wx', mode: 0o600 });\nappendFileSync('${log}', 'dev-login-client ' + process.env.NODE_ENV + ' ' + process.env.BOS_DEV_LOGIN_CLIENT_TOKEN_FILE + '\\n');\n`,
   );
   writeFileSync(
     join(dir, 'apps', 'workspace', 'scripts', 'check-no-dev-routes.mjs'),
@@ -97,6 +102,7 @@ function makeStubRepo(subdir = '') {
   writeFileSync(join(dir, 'apps', 'workspace', '.next', 'BUILD_ID'), 'ws\n');
   writeFileSync(join(dir, 'apps', 'workspace', '.next-devtools', 'BUILD_ID'), 'ws-dev\n');
   writeFileSync(join(dir, 'apps', 'portal', '.next', 'BUILD_ID'), 'pt\n');
+  writeFileSync(join(dir, 'apps', 'portal', '.next-devtools', 'BUILD_ID'), 'pt-dev\n');
 
   // Stub CLIs: pnpm, docker, curl, jq, openssl.
   writeFileSync(
@@ -119,7 +125,14 @@ fi
 echo "docker $*" >> '${log}'
 if [[ "$1" == "info" ]]; then exit 0; fi
 if [[ "$1" == "create" ]]; then echo "tmp-cid"; exit 0; fi
-if [[ "$1" == "cp" ]]; then mkdir -p "$3"; exit 0; fi
+if [[ "$1" == "cp" ]]; then
+  if [[ "$2" == *":/zitadel/admin/admin.pat" ]]; then
+    echo "stub-admin-pat" > "$3"
+    exit 0
+  fi
+  mkdir -p "$3"
+  exit 0
+fi
 if [[ "$1" == "image" && "$2" == "inspect" ]]; then
   if [[ -n "\${STUB_EXISTING_IMAGES:-}" && " \${STUB_EXISTING_IMAGES} " == *" $3 "* ]]; then
     exit 0
@@ -139,6 +152,10 @@ if [[ "$1" == "ps" ]]; then
 fi
 if [[ "$1" == "exec" && "\${STUB_DOCKER_EXEC_FAIL:-0}" == "1" ]]; then
   exit 1
+fi
+if [[ "$1" == "compose" && "$*" == *"ps -q zitadel-api"* ]]; then
+  echo "zitadel-api-cid"
+  exit 0
 fi
 if [[ "$1" == "compose" && "$*" == *"ps --status running --services"* ]]; then
   if [[ "\${STUB_RUNNING_CORE+set}" == "set" ]]; then
@@ -212,10 +229,9 @@ test('run-dev.sh launches workspace and portal without `--` and uses absolute .d
     assert.ok(ptLine.includes('SESSION_ENC_KEY=portal-secret-key'));
     assert.ok(ptLine.includes('OIDC_REDIRECT_URI=https://portal.localhost/auth/callback'));
 
-    const ptCompLine = lines.find((l) => l.includes('--filter @bos/portal start'));
-    assert.ok(ptCompLine, 'portal compiled start logged');
-    assert.match(ptCompLine, /BOS_BUILD_PROFILE=dev /);
-    assert.match(ptCompLine, /start -p 3002 -H 0\.0\.0\.0$/);
+    const ptCompLine = lines.find((l) => l.includes('--filter @bos/portal start:devtools'));
+    assert.ok(ptCompLine, 'portal compiled start:devtools logged');
+    assert.match(ptCompLine, /start:devtools -p 3002 -H 0\.0\.0\.0$/);
     assert.ok(!lines.some((l) => l.includes('--force-recreate')), 'must not force-recreate caddy');
     assert.ok(
       lines.some((l) => l.includes('up -d --no-deps --wait --wait-timeout 60 caddy')),
@@ -246,8 +262,22 @@ test('build-devtools.sh --yes runs devtools build, migrations, seed, and core ch
     assert.match(out, /export-dev-ca\.sh/);
     assert.match(out, /migrate-dev\.sh/);
     assert.match(out, /docker compose .* --profile tools run --rm seed-zitadel/);
+    assert.match(out, /dev-login-client development /);
     assert.match(out, /check-core\.sh/);
     assert.ok(!out.includes('--force-recreate'), 'build-devtools must not force-recreate caddy');
+    assert.equal(existsSync(join(dir, '.dev', 'login-client.pat')), true);
+
+    // Re-running when .dev/login-client.pat already exists must skip dev-login-client.mjs (wx flag).
+    const r2 = spawnSync('bash', [join(dir, 'infra/scripts/build-devtools.sh'), '--yes'], {
+      cwd: dir,
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      encoding: 'utf8',
+    });
+    assert.equal(r2.status, 0, `${r2.stdout}\n${r2.stderr}`);
+    const loginClientCalls = readFileSync(log, 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('dev-login-client '));
+    assert.equal(loginClientCalls.length, 1, 'dev-login-client must not re-run once pat exists');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -694,9 +724,29 @@ test('env.sh succeeds under set -euo pipefail when fnm use 24 fails', () => {
   }
 });
 
-test('apps/workspace/Dockerfile stages distDir for both production and dev profiles', () => {
-  const dockerfile = readFileSync(join(SCRIPTS_DIR, '../../apps/workspace/Dockerfile'), 'utf8');
-  assert.match(dockerfile, /production\) dist_dir=\.next ;;/);
-  assert.match(dockerfile, /dev\) dist_dir=\.next-devtools ;;/);
-  assert.match(dockerfile, /COPY --from=build --chown=1000:1000 \/out\/ \.\//);
+test('apps/workspace and apps/portal Dockerfiles stage distDir for both production and dev profiles', () => {
+  for (const app of ['workspace', 'portal']) {
+    const dockerfile = readFileSync(join(SCRIPTS_DIR, `../../apps/${app}/Dockerfile`), 'utf8');
+    assert.match(dockerfile, /production\) dist_dir=\.next ;;/);
+    assert.match(dockerfile, /dev\) dist_dir=\.next-devtools ;;/);
+    assert.match(dockerfile, /COPY --from=build --chown=1000:1000 \/out\/ \.\//);
+  }
+});
+
+test('run-dev.sh --compiled portal rebuilds when only production .next/BUILD_ID exists', () => {
+  const { root, dir, bin, log } = makeStubRepo();
+  try {
+    rmSync(join(dir, 'apps', 'portal', '.next-devtools', 'BUILD_ID'));
+    assert.equal(existsSync(join(dir, 'apps', 'portal', '.next', 'BUILD_ID')), true);
+    const r = spawnSync('bash', [join(dir, 'infra/scripts/run-dev.sh'), '--compiled', 'portal'], {
+      cwd: dir,
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const out = readFileSync(log, 'utf8');
+    assert.match(out, /pnpm BOS_BUILD_PROFILE=dev .* -- --filter @bos\/portal\.\.\. build/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
