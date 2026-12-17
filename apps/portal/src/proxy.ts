@@ -15,6 +15,8 @@ export function proxy(request: NextRequest): NextResponse {
   const policy = buildContentSecurityPolicy({
     nonce,
     issuerOrigin: issuerOriginOf(process.env.OIDC_ISSUER),
+    workspaceFormOrigin:
+      process.env.BOS_DEV_TOOLS === '1' ? issuerOriginOf(process.env.WORKSPACE_PUBLIC_URL) : null,
     dev: process.env.NODE_ENV === 'development',
     frameAncestors: "'none'",
   });

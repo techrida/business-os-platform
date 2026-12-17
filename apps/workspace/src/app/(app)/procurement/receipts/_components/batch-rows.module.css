@@ -1,0 +1,33 @@
+.batchRows {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.batchRows legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: var(--font-weight-medium);
+}
+
+.batchRow {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  align-items: end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.fieldError {
+  color: var(--text-error, var(--text-primary));
+  font-size: var(--font-size-body-small);
+}
+
+@media (max-width: 480px) {
+  .batchRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

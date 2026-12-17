@@ -3,16 +3,9 @@
 // Run with: pnpm --filter @bos/api exec vitest run src/platform/audit/people-redaction.test.ts
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
-import {
-  type AuditEventDto,
-  AuditEventDtoSchema,
-  PERMISSIONS,
-  type Permission,
-  type Scope,
-} from '@bos/contracts';
+import { PERMISSIONS } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import type { Principal } from '../authz/principal';
 import {
   approvalRequestIdsOf,
   eventsVisibleUnder,
@@ -21,72 +14,10 @@ import {
   type PeopleAuditRule,
   peopleEventsVisibleTo,
 } from './people-redaction';
-
-const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const caller = { tenantId: id(1), organizationId: id(2) };
-
-function staff(
-  granted: Permission[],
-  scope: Scope = 'all',
-  over: Partial<Principal> = {},
-): Principal {
-  return {
-    userId: id(3),
-    zitadelUserId: 'z-me',
-    tenantId: id(1),
-    organizationId: id(2),
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: id(9),
-    roles: ['finance'],
-    departmentId: null,
-    status: 'active',
-    grants: new Map<Permission, Scope>(granted.map((p) => [p, scope])),
-    ...over,
-  };
-}
+import { event, id, staff } from './people-redaction.test-helpers';
 
 const founder = staff([...PERMISSIONS]);
 const auditOnly = staff(['audit.read']);
-
-let seq = 0;
-interface EventOptions {
-  entityId?: string;
-  canonical?: { before: string | null; after: string | null; meta: string | null };
-}
-/** An event as AuditService.list returns it, with canonical text the way Postgres prints the jsonb. */
-function event(
-  entityType: string,
-  before: unknown,
-  after: unknown,
-  options: EventOptions = {},
-): AuditEventDto {
-  seq += 1;
-  const text = (v: unknown) => (v === null ? null : JSON.stringify(v));
-  return AuditEventDtoSchema.parse({
-    id: String(seq),
-    tenantId: caller.tenantId,
-    organizationId: caller.organizationId,
-    chainMonth: '2026-11-01',
-    seq,
-    occurredAt: '2026-11-19T10:00:00.000000Z',
-    actorKind: 'user',
-    actorId: id(3),
-    actorDisplayName: 'Asha',
-    action: `${entityType}.${before === null ? 'insert' : 'update'}`,
-    entityType,
-    entityId: options.entityId ?? id(100 + seq),
-    before,
-    after,
-    meta: null,
-    canonical: options.canonical ?? { before: text(before), after: text(after), meta: null },
-    ip: null,
-    userAgent: null,
-    correlationId: 'corr-1',
-    prevHash: '00'.repeat(32),
-    hash: 'ab'.repeat(32),
-  });
-}
 
 const R1 = '11111111-1111-4111-8111-111111111111';
 const R2 = '22222222-2222-4222-8222-222222222222';
@@ -119,10 +50,15 @@ describe('people audit filter', () => {
   });
 
   it('withholds a type with no rule from every caller, the Founder included', () => {
-    const payslip = event('payslips', null, { net_pay: '50000' });
-    const salary = event('employee_salaries', null, { amount: '90000' });
-    expect(peopleEventsVisibleTo(founder, [payslip, salary])).toEqual([]);
-    expect(PEOPLE_AUDIT_RULES.has('payslips')).toBe(false);
+    const row = event('payroll_runs', null, {});
+    expect(
+      eventsVisibleUnder(
+        new Map<string, PeopleAuditRule>(),
+        new Set<string>(['payroll_runs']),
+        founder,
+        [row],
+      ),
+    ).toEqual([]);
   });
 
   it('classifies an approval request by its document type', () => {

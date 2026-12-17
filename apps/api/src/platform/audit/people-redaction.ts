@@ -1,14 +1,21 @@
 // The People and payroll deny filter on the audit trail (P7, H01; P7-PLAN 5e, ruling 19). A row whose record type is
 // in PEOPLE_AUDIT_RECORD_TYPES leaves only for a caller its rule allows; a type with no rule leaves for nobody.
-// H01 allows only a grant at scope `all`; H04 adds the own and team reach; X-S01 calls this on every audit read.
+// A grant at scope `all` shows a ruled type; from H04 a grant at `own` shows the caller's own rows and, for a team
+// permission, a direct report's (PeopleAuditReach). X-S01 calls this on every audit read.
 import {
   PEOPLE_AUDIT_RECORD_TYPES as PEOPLE_AUDIT_RECORD_TYPE_LIST,
+  PEOPLE_TEAM_READ_PERMISSIONS,
   type AuditEventDto,
   type Permission,
 } from '@bos/contracts';
 
 import { can } from '../authz/can';
 import type { Principal } from '../authz/principal';
+import {
+  documentAuditEventVisible,
+  type DocumentAuditVisibility,
+  NO_DOCUMENT_AUDIT_VISIBILITY,
+} from './people-audit-documents';
 
 export interface PeopleAuditRule {
   /** Read permission whose `all` grant shows the event. */
@@ -20,7 +27,84 @@ export interface PeopleAuditRule {
    * other rows of the type are not People rows and pass unchanged. Used by F16.
    */
   rowTest?: { column: string; value: string };
+  /**
+   * When set, a row whose audited row (`after`, else `before`) passes `isSalary` is a salary row: only a holder of
+   * `readPermission` at `all` sees it, whatever rowTest says. Checked before rowTest. Used by F32.
+   */
+  salaryTest?: {
+    readPermission: Permission;
+    isSalary: (row: Readonly<Record<string, unknown>>) => boolean;
+  };
 }
+
+/** A column-marker test: the row is a salary row when `column` is neither undefined nor null. */
+export function hasValue(column: string): (row: Readonly<Record<string, unknown>>) => boolean {
+  return (row) => row[column] !== undefined && row[column] !== null;
+}
+
+export const SALARY_POSTING_COMPONENT_KEYS: ReadonlySet<string> = new Set(['salary']);
+export const SALARY_POSTING_SOURCE_TYPES: ReadonlySet<string> = new Set([
+  'salary_payout',
+  'payroll_run',
+]);
+export const SALARY_POSTING_REVERSAL_SOURCE_TYPES: ReadonlySet<string> = new Set([
+  'employee_payout',
+]);
+
+/** R-14. True when the posting_events image is salary-marked; fails closed for employee payout reversals. */
+export function isSalaryPostingEvent(row: Readonly<Record<string, unknown>>): boolean {
+  if (
+    typeof row['source_type'] === 'string' &&
+    SALARY_POSTING_SOURCE_TYPES.has(row['source_type'])
+  ) {
+    return true;
+  }
+  const payload = row['payload'];
+  if (isObject(payload)) {
+    const components = payload['components'];
+    if (
+      Array.isArray(components) &&
+      components.some(
+        (component) =>
+          isObject(component) &&
+          typeof component['key'] === 'string' &&
+          SALARY_POSTING_COMPONENT_KEYS.has(component['key']),
+      )
+    ) {
+      return true;
+    }
+  }
+  if (
+    row['reverses_event_id'] !== undefined &&
+    row['reverses_event_id'] !== null &&
+    typeof row['source_type'] === 'string' &&
+    SALARY_POSTING_REVERSAL_SOURCE_TYPES.has(row['source_type'])
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Whose People rows a caller may see beyond an `all` grant (P7, H04). Loaded per request by loadPeopleAuditReach. */
+export interface PeopleAuditReach {
+  /** Employee ids whose `user_id` is the caller. */
+  ownEmployeeIds: ReadonlySet<string>;
+  /** Employee ids of the caller's direct reports today (as H03's directReportsOf). */
+  teamEmployeeIds: ReadonlySet<string>;
+}
+
+/** No reach loaded: an `own` or team grant then shows no row (fail closed). */
+export const NO_PEOPLE_AUDIT_REACH: PeopleAuditReach = Object.freeze({
+  ownEmployeeIds: new Set<string>(),
+  teamEmployeeIds: new Set<string>(),
+});
+
+/**
+ * Types the team reach never opens even when the rule's permission is a team permission. An `employees` audit row is
+ * excluded by explicit policy: it is not narrowed to the employment fields a manager may read. The row's owner still
+ * sees it through the own reach. (Personal columns such as `gender` are already redacted by migration 0370.)
+ */
+export const PEOPLE_AUDIT_TEAM_EXCLUDED_TYPES: ReadonlySet<string> = new Set(['employees']);
 
 /** Key: the audit entity type (the bare table name) or an approval document type. */
 export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
@@ -102,12 +186,64 @@ export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
   ['expense_claim', { readPermission: 'expense.read' }],
   ['travel_advance', { readPermission: 'expense.read' }],
   ['payroll_period_reopen', { readPermission: 'payroll_input.read' }],
+  // Finance's payroll record types (F28): each follows the read permission of its API (names/finance/api.md 4.22). No own reach.
+  ['payroll_components', { readPermission: 'payroll.run.read' }],
+  ['payroll_component_versions', { readPermission: 'payroll.run.read' }],
+  ['payroll_tables', { readPermission: 'payroll.run.read' }],
+  ['salary_structures', { readPermission: 'payroll.salary.read' }],
+  ['employee_salaries', { readPermission: 'payroll.salary.read' }],
+  ['payroll_runs', { readPermission: 'payroll.run.read' }],
+  ['payroll_exceptions', { readPermission: 'payroll.run.read' }],
+  ['payslips', { readPermission: 'payroll.run.read' }],
+  ['payslip_lines', { readPermission: 'payroll.run.read' }],
+  [
+    'payouts',
+    {
+      readPermission: 'expense.read',
+      rowTest: { column: 'payee_kind', value: 'employee' },
+      salaryTest: {
+        readPermission: 'payroll.payout.read',
+        isSalary: hasValue('payroll_run_id'),
+      },
+    },
+  ],
+  [
+    'payout_lines',
+    {
+      readPermission: 'expense.read',
+      rowTest: { column: 'source_kind', value: 'people_handoff' },
+      salaryTest: { readPermission: 'payroll.payout.read', isSalary: hasValue('payslip_id') },
+    },
+  ],
+  [
+    'posting_events',
+    {
+      readPermission: 'payroll.payout.read',
+      salaryTest: {
+        readPermission: 'payroll.payout.read',
+        isSalary: isSalaryPostingEvent,
+      },
+    },
+  ],
 ]);
 
 /** Every People and payroll record type (packages/contracts/src/people/access.ts). */
 export const PEOPLE_AUDIT_RECORD_TYPES: ReadonlySet<string> = new Set(
   PEOPLE_AUDIT_RECORD_TYPE_LIST,
 );
+
+/** True when `principal` holds, at `own` or `department`, the read permission of a rule that names an employee column. */
+export function needsPeopleAuditReach(principal: Principal | undefined): boolean {
+  if (principal === undefined || principal.orgKind !== 'staff' || principal.status !== 'active') {
+    return false;
+  }
+  for (const rule of PEOPLE_AUDIT_RULES.values()) {
+    if (rule.employeeColumn === undefined) continue;
+    const scope = principal.grants.get(rule.readPermission);
+    if (scope === 'own' || scope === 'department') return true;
+  }
+  return false;
+}
 
 /**
  * Approval request id -> that request's `document_type`, for the approval rows of one page whose own image does not
@@ -168,6 +304,56 @@ function mayReadAll(p: Principal | undefined, permission: Permission): boolean {
   return decision.allowed && decision.scope === 'all';
 }
 
+/** The employee id one present image names for `column`: its value when a non-empty string, else `undefined`. */
+function employeeIdOfImage(image: Record<string, unknown>, column: string): string | undefined {
+  const value = image[column];
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+/**
+ * Authorization of a row's images for an `own` (or `department`) grant (H04, ruling 2 of 2026-12-12). Every present
+ * side must be an object that names the rule's employee column, and each side must be reached on its own. One
+ * malformed, missing or unauthorized side withholds the whole event, canonical text included. A genuinely imageless
+ * employee row may fall back to its entityId, self only (never the team side), and only when its canonical images are
+ * empty too, so no hidden canonical payload passes unknown ownership.
+ */
+function mayReadOwn(
+  p: Principal | undefined,
+  rule: PeopleAuditRule,
+  type: string,
+  event: AuditEventDto,
+  reach: PeopleAuditReach,
+): boolean {
+  if (p === undefined || p.orgKind !== 'staff') return false;
+  const column = rule.employeeColumn;
+  if (column === undefined) return false;
+
+  const decision = can(p, rule.readPermission);
+  if (!decision.allowed || (decision.scope !== 'own' && decision.scope !== 'department')) {
+    return false;
+  }
+
+  const teamAllowed =
+    (PEOPLE_TEAM_READ_PERMISSIONS as readonly string[]).includes(rule.readPermission) &&
+    !PEOPLE_AUDIT_TEAM_EXCLUDED_TYPES.has(type);
+  const isReached = (employeeId: string): boolean =>
+    reach.ownEmployeeIds.has(employeeId) || (teamAllowed && reach.teamEmployeeIds.has(employeeId));
+
+  const sides = sidesOf(event);
+  if (sides.length === 0) {
+    if (column !== 'id' || event.entityType !== 'employees') return false;
+    // A hidden canonical image means the row is not genuinely imageless: never trust the entityId for it.
+    if (event.canonical.before !== null || event.canonical.after !== null) return false;
+    return event.entityId !== '' && reach.ownEmployeeIds.has(event.entityId);
+  }
+
+  return sides.every((side) => {
+    if (!isObject(side)) return false;
+    const employeeId = employeeIdOfImage(side, column);
+    return employeeId !== undefined && isReached(employeeId);
+  });
+}
+
 /** The distinct approval request ids that the approval-linked events of `items` name in any present image, sorted. */
 export function approvalRequestIdsOf(
   items: readonly Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>[],
@@ -216,6 +402,7 @@ export function eventsVisibleUnder<E extends AuditEventDto>(
   principal: Principal | undefined,
   items: readonly E[],
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+  reach: PeopleAuditReach = NO_PEOPLE_AUDIT_REACH,
 ): E[] {
   return items.filter((event) => {
     const recordTypesOfEvent = peopleRecordTypesOf(event, approvalTypes);
@@ -223,14 +410,30 @@ export function eventsVisibleUnder<E extends AuditEventDto>(
     return recordTypesOfEvent.every((type) => {
       const rule = rules.get(type);
       if (rule === undefined) return !recordTypes.has(type);
-      const { rowTest } = rule;
+      const { rowTest, salaryTest } = rule;
+      if (salaryTest !== undefined) {
+        const row = isObject(event.after)
+          ? event.after
+          : isObject(event.before)
+            ? event.before
+            : undefined;
+        if (row === undefined && rowTest === undefined) return false;
+        if (row !== undefined && salaryTest.isSalary(row)) {
+          return mayReadAll(principal, salaryTest.readPermission);
+        }
+        if (rowTest === undefined) return true;
+      }
       if (
         rowTest !== undefined &&
         !imagesOf(event).some((image) => image[rowTest.column] === rowTest.value)
       ) {
         return true;
       }
-      return mayReadAll(principal, rule.readPermission);
+      // Step 2c: an `all` grant shows the row; otherwise only the caller's own record or an allowed direct report's.
+      return (
+        mayReadAll(principal, rule.readPermission) ||
+        mayReadOwn(principal, rule, type, event, reach)
+      );
     });
   });
 }
@@ -240,6 +443,8 @@ export function peopleEventsVisibleTo<E extends AuditEventDto>(
   principal: Principal | undefined,
   items: readonly E[],
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+  reach: PeopleAuditReach = NO_PEOPLE_AUDIT_REACH,
+  documentVisibility: DocumentAuditVisibility = NO_DOCUMENT_AUDIT_VISIBILITY,
 ): E[] {
   return eventsVisibleUnder(
     PEOPLE_AUDIT_RULES,
@@ -247,5 +452,6 @@ export function peopleEventsVisibleTo<E extends AuditEventDto>(
     principal,
     items,
     approvalTypes,
-  );
+    reach,
+  ).filter((event) => documentAuditEventVisible(event, documentVisibility));
 }

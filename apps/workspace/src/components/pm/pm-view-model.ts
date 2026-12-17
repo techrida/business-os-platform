@@ -335,4 +335,4 @@ export const isProjectEditable = (status: ProjectDto['status']) =>
 export const readonlyProjectReason = (status: ProjectDto['status']) =>
   isProjectEditable(status) ? null : `This project is ${status} and is read-only.`;
 export const PM_ONLY_ASSIGN_REASON = 'Only the project manager can assign work items.';
-export const PM_ONLY_CREATE_REASON = 'Only the project manager can create work items.';
+export const CREATE_PERMISSION_REASON = 'Work item creation requires write access.';

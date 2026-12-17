@@ -12,7 +12,7 @@ import {
 /** The key of `details` that names the PM rule a 422 broke (`assignee_not_team_member`, `project_read_only`). */
 export const PM_RULE_DETAIL = 'rule';
 
-/** US-209: only the project's Project Manager may do this (create a work item, set its assignees). */
+/** US-209: only the project's Project Manager may do this (replace an existing work item’s assignees). */
 export function pmOnly(): ForbiddenException {
   return new ForbiddenException({
     code: 'pm_only',

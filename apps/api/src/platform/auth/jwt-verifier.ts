@@ -2,14 +2,28 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
+import { Gauge } from 'prom-client';
+import {
+  createLocalJWKSet,
+  createRemoteJWKSet,
+  errors,
+  type JSONWebKeySet,
+  type JWKSCacheInput,
+  jwksCache,
+  jwtVerify,
+  type JWTPayload,
+  type JWTVerifyGetKey,
+} from 'jose';
 
 // Type-only import: JwksStatus is U3's abstract class. AuthModule binds it to this class as a DI
 // token; here we only promise its shape, so this file loads without the health module.
 import type { JwksStatus } from '../health/jwks-status';
+import { MetricsService } from '../obs/metrics.service';
+import { MACHINE_USERNAME_PATTERN } from '../api-clients/api-clients.constants';
 
 /**
  * What the verifier trusts. AuthModule builds it from AppConfig (OIDC_ISSUER, OIDC_AUDIENCE,
@@ -49,6 +63,10 @@ const CLOCK_TOLERANCE_SECONDS = 30;
 /** How long after its `exp` an ID token still proves a sign-in (step-up reads `auth_time`). */
 const ID_TOKEN_EXPIRED_GRACE_SECONDS = 86_400;
 const DEFAULT_WARMUP_DELAYS_MS: readonly number[] = [1_000, 2_000, 5_000, 10_000, 30_000];
+/** How long the last good key set stays usable while a refresh fails (U2-19). */
+const STALE_KEYS_MAX_MS = 3_600_000;
+/** After a failed refresh, requests use the last good key set without calling the key endpoint for this long. */
+const REFRESH_PAUSE_AFTER_FAILURE_MS = 30_000;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -60,19 +78,40 @@ const describeError = (err: unknown): string => (err instanceof Error ? err.mess
  *
  * The keys are found through OIDC discovery, never a hardcoded URL, so a ZITADEL move or key
  * rotation needs no code change. `jose` caches the key set for 10 minutes and refetches at most
- * every 30 s when a token names a key id it has not seen (rotation).
+ * every 30 s when a token names a key id it has not seen (rotation). When a refresh fails, the
+ * last good key set is used for up to 1 hour (U2-19); `auth_jwks_stale_seconds` shows its age. A
+ * token whose key id that set lacks is refused (503).
  */
 @Injectable()
 export class JwtVerifier implements JwksStatus, OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(JwtVerifier.name);
   private keySet: RemoteKeySet | undefined;
+  /** jose writes `uat` (ms) and `jwks` here after every successful key fetch. */
+  private readonly lastGood: JWKSCacheInput = {};
+  /** When the last key refresh failed; cleared by the next success. */
+  private refreshFailedAt: number | undefined;
+  /** When the API started using the stale key set; for one log line per outage. */
+  private staleSince: number | undefined;
+  private readonly staleGauge: Gauge | undefined;
   /** In-flight discovery, shared so a burst of requests triggers one fetch, not one each. */
   private keySetPending: Promise<RemoteKeySet> | undefined;
   private stopped = false;
   private warmupTimer: NodeJS.Timeout | undefined;
   private wakeWarmup: (() => void) | undefined;
 
-  constructor(@Inject(AUTH_OPTIONS) private readonly options: AuthOptions) {}
+  constructor(
+    @Inject(AUTH_OPTIONS) private readonly options: AuthOptions,
+    @Optional() @Inject(MetricsService) metrics?: MetricsService,
+  ) {
+    this.staleGauge = metrics
+      ? new Gauge({
+          name: 'auth_jwks_stale_seconds',
+          help: 'Age in seconds of the key set the API checks tokens with, while refreshing it from the identity provider fails (0 when fresh).',
+          registers: [metrics.registry],
+        })
+      : undefined;
+    this.staleGauge?.set(0);
+  }
 
   /**
    * Starts loading the keys in the background. Not awaited on purpose: Nest awaits this hook before
@@ -116,7 +155,13 @@ export class JwtVerifier implements JwksStatus, OnApplicationBootstrap, OnModule
     // The client is `azp`; some ZITADEL token profiles carry only `client_id`, so that stands in
     // when `azp` is absent. A present `azp` is never overridden by `client_id`.
     const clientId = payload.azp ?? payload.client_id;
-    if (typeof clientId !== 'string' || !this.options.allowedAzp.includes(clientId)) {
+    // API client machine users are created on demand. They still pass signature, issuer and
+    // project-audience checks above; their generated identity is bound to an active api_clients
+    // row by TenancyInterceptor before any request can act.
+    if (
+      typeof clientId !== 'string' ||
+      (!this.options.allowedAzp.includes(clientId) && !MACHINE_USERNAME_PATTERN.test(clientId))
+    ) {
       throw new errors.JWTClaimValidationFailed(
         'unexpected "azp" claim value',
         payload,
@@ -222,8 +267,18 @@ export class JwtVerifier implements JwksStatus, OnApplicationBootstrap, OnModule
   private async keyLookup(): Promise<JWTVerifyGetKey> {
     const keySet = await this.getKeySet();
     return async (header, jws) => {
+      const now = Date.now();
+      if (
+        this.refreshFailedAt !== undefined &&
+        now - this.refreshFailedAt < REFRESH_PAUSE_AFTER_FAILURE_MS
+      ) {
+        return this.verifyWithStale(now, header, jws, undefined);
+      }
+
       try {
-        return await keySet(header, jws);
+        const key = await keySet(header, jws);
+        this.markFresh();
+        return key;
       } catch (err) {
         if (
           err instanceof errors.JWKSNoMatchingKey ||
@@ -231,9 +286,68 @@ export class JwtVerifier implements JwksStatus, OnApplicationBootstrap, OnModule
         ) {
           throw err;
         }
-        throw new AuthUnavailableError(`JWKS unavailable: ${describeError(err)}`, { cause: err });
+        this.refreshFailedAt = now;
+        return this.verifyWithStale(now, header, jws, err);
       }
     };
+  }
+
+  /** The last good key set when it is at most STALE_KEYS_MAX_MS old, else undefined. */
+  private staleSet(now: number): { jwks: JSONWebKeySet; ageMs: number } | undefined {
+    const uat = 'uat' in this.lastGood ? this.lastGood.uat : undefined;
+    const jwks = 'jwks' in this.lastGood ? this.lastGood.jwks : undefined;
+    if (uat === undefined || jwks === undefined) return undefined;
+    const ageMs = now - uat;
+    if (ageMs > STALE_KEYS_MAX_MS) return undefined;
+    return { jwks, ageMs };
+  }
+
+  /** Checks the token against the stale key set; throws AuthUnavailableError when there is none or it lacks the key. */
+  private async verifyWithStale(
+    now: number,
+    header: Parameters<JWTVerifyGetKey>[0],
+    jws: Parameters<JWTVerifyGetKey>[1],
+    cause: unknown,
+  ): Promise<Awaited<ReturnType<JWTVerifyGetKey>>> {
+    const stale = this.staleSet(now);
+    if (stale === undefined) {
+      this.staleGauge?.set(0);
+      throw new AuthUnavailableError(
+        `JWKS unavailable: ${describeError(cause ?? 'refresh paused after a failure; no key set younger than 1 hour')}`,
+        { cause },
+      );
+    }
+    this.staleGauge?.set(Math.round(stale.ageMs / 1000));
+    if (this.staleSince === undefined) {
+      this.staleSince = now;
+      this.logger.warn(
+        `JWKS refresh failed (${describeError(cause)}); checking tokens with the key set from ${Math.round(stale.ageMs / 1000)} s ago, for up to 1 hour`,
+      );
+    }
+    try {
+      return await createLocalJWKSet(stale.jwks)(header, jws);
+    } catch (err) {
+      if (
+        err instanceof errors.JWKSNoMatchingKey ||
+        err instanceof errors.JWKSMultipleMatchingKeys
+      ) {
+        throw new AuthUnavailableError(
+          'JWKS unavailable and the last good key set has no key for this token',
+          { cause: err },
+        );
+      }
+      throw err;
+    }
+  }
+
+  /** A refresh worked: forget the failure, log the recovery once, gauge back to 0. */
+  private markFresh(): void {
+    if (this.staleSince !== undefined) {
+      this.logger.log('JWKS refresh works again; checking tokens with fresh keys');
+      this.staleSince = undefined;
+    }
+    this.refreshFailedAt = undefined;
+    this.staleGauge?.set(0);
   }
 
   private async warmUp(): Promise<void> {
@@ -324,6 +438,10 @@ export class JwtVerifier implements JwksStatus, OnApplicationBootstrap, OnModule
       throw new AuthUnavailableError('OIDC discovery jwks_uri downgrades the issuer protocol');
     }
 
-    return createRemoteJWKSet(jwksUrl, { cooldownDuration: 30_000, cacheMaxAge: 600_000 });
+    return createRemoteJWKSet(jwksUrl, {
+      cooldownDuration: REFRESH_PAUSE_AFTER_FAILURE_MS,
+      cacheMaxAge: 600_000,
+      [jwksCache]: this.lastGood,
+    });
   }
 }

@@ -314,12 +314,28 @@ describe('authenticator app', () => {
   });
 
   it('is 409 to start a second one without replace, and replace removes the old one first', async () => {
+    zitadel.methods.get(sub)!.securityKeys = [key('k-1')];
     expect(await outcome(as(() => service.startAuthenticatorApp({})))).toBe('409 conflict');
     await as(() => service.startAuthenticatorApp({ replace: true }));
     expect(zitadel.securityCalls).toEqual([`RemoveTOTP:${sub}`, `RegisterTOTP:${sub}`]);
     expect((await audits('users.mfa_removed')).map((r) => r.meta)).toEqual([
       { method: 'authenticator_app', replaced: true },
     ]);
+  });
+
+  it('replace is 409 last_second_factor while the org requires a second step and the app is the only one; nothing is removed', async () => {
+    expect(await outcome(as(() => service.startAuthenticatorApp({ replace: true })))).toBe(
+      '409 last_second_factor',
+    );
+    expect(zitadel.securityCalls).toEqual([]);
+    expect(zitadel.methods.get(sub)?.app).toBe('ready');
+    expect(await audits('users.mfa_removed')).toHaveLength(0);
+  });
+
+  it('replace still works when the org does not require a second step', async () => {
+    zitadel.policy = { ...zitadel.policy, forceMfa: false };
+    await as(() => service.startAuthenticatorApp({ replace: true }));
+    expect(zitadel.securityCalls).toEqual([`RemoveTOTP:${sub}`, `RegisterTOTP:${sub}`]);
   });
 
   it('is 403 method_not_allowed when the policy does not allow an authenticator app', async () => {

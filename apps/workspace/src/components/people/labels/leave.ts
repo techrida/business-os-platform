@@ -4,6 +4,7 @@ import type {
   LeaveBalanceEntryKind,
   LeaveTypeStatus,
   LeaveYearBasis,
+  LeaveRequestStatus,
 } from '@bos/contracts';
 import { BS_MONTH_NAMES_EN, bsMonthOfDay } from '@bos/locale';
 
@@ -11,6 +12,36 @@ export const LEAVE_TYPE_STATUS_LABELS: Readonly<Record<LeaveTypeStatus, string>>
   draft: 'Draft',
   active: 'Active',
   retired: 'Retired',
+};
+
+export const LEAVE_REQUEST_STATUS_LABELS: Readonly<Record<LeaveRequestStatus, string>> = {
+  draft: 'Draft',
+  submitted: 'Waiting for manager',
+  manager_approved: 'Waiting for HR',
+  approved: 'Approved',
+  returned: 'Returned',
+  rejected: 'Rejected',
+  cancelled: 'Cancelled',
+  cancel_requested: 'Cancellation asked',
+};
+export const LEAVE_DAY_PART_LABELS = {
+  full: 'Full day',
+  first_half: 'First half',
+  second_half: 'Second half',
+} as const;
+export const PAPER_NOT_STORED = 'Show the paper to HR. No file is stored.';
+export const CALENDAR_NOT_PUBLISHED = 'calendar not published';
+export function workingDaysText(days: string): string {
+  const n = Number(days);
+  return n === 1 ? '1 working day' : `${n} working days`;
+}
+export const LEAVE_BLOCKER_TEXT: Readonly<Record<string, string>> = {
+  leave_type_not_active: 'This leave type is not open for requests.',
+  leave_not_eligible: 'This leave type does not apply to you.',
+  leave_half_day_not_allowed: 'This leave type does not allow half days.',
+  leave_too_long: 'This is longer than this leave type allows in one go.',
+  leave_overlap: 'These dates overlap another leave request.',
+  leave_balance_short: 'There are not enough days left for this leave.',
 };
 /** Badge tones of the type statuses. */
 export const LEAVE_TYPE_STATUS_TONES: Readonly<

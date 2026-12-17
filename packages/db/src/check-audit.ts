@@ -25,10 +25,13 @@ export const AUDIT_ALLOWLIST: readonly string[] = [
   'app.notifications',
   'app.outbox',
   'app.authz_versions',
+  // P7 H17: raw punches are append-only until retention purge. Device-user mappings can link them to employees. The batch is audited.
+  'app.raw_attendance_logs',
   'app.domain_events',
   'app.webhook_deliveries',
   // a call log; a retry is audited by audit.record (X-S06)
   'app.integration_calls',
+  'app.user_sign_ins',
 ];
 
 export interface AuditOptions {

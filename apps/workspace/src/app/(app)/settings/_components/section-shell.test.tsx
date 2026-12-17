@@ -57,6 +57,7 @@ describe('Settings one-page shell layout', () => {
     const html = await renderLayout('/settings/departments/dept-123', ['founder']);
 
     expect(html).toContain('<nav aria-label="Settings"');
+    expect(html).not.toContain('>Sections<');
     expect(html).toContain('Company');
     expect(html).toContain('Organisation');
     expect(html).toContain('Finance');
@@ -68,6 +69,7 @@ describe('Settings one-page shell layout', () => {
 
     // Sub-tab strip lists all four Organisation sub-tabs with Departments marked active.
     expect(html).toContain('aria-label="Organisation views"');
+    expect(html).toContain('data-sticky-tab');
     expect(html).toContain('href="/settings/users"');
     expect(html).toMatch(
       /aria-current="page"[^>]*href="\/settings\/departments"|href="\/settings\/departments"[^>]*aria-current="page"/,

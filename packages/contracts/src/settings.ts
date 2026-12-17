@@ -291,6 +291,7 @@ export const SETTINGS = {
   'tax.hs_code': HsCodePolicySchema,
   /** Used when a workflow spec leaves its `sla` out. */
   'approvals.sla_defaults': SlaSpecSchema,
+  'approvals.enforce_same_person_block': z.boolean(),
   /** Currencies a document may use. NPR is the books' currency, so it can never be switched off. */
   'currency.enabled': z
     .array(CurrencySchema)
@@ -406,6 +407,7 @@ export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } =
   'numbering.memo_prefix': 'MEMO',
   // The schema fills in its own defaults (24 h, 72 h, founder), so the two never drift apart.
   'approvals.sla_defaults': SlaSpecSchema.parse({}),
+  'approvals.enforce_same_person_block': true,
   ...P2_SETTING_DEFAULTS,
   ...P3_SETTING_DEFAULTS,
   ...CRM_SETTING_DEFAULTS,

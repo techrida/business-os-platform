@@ -81,3 +81,22 @@ export const DB_BUSY_RETRY_AFTER_SECONDS: Readonly<Record<DbBusyKind, number>> =
   statement_timeout: 5,
   unreachable: 5,
 };
+
+/** Runs `fn` again when it ended as a deadlock victim (40P01), at most `tries` runs in all; anything else is rethrown. */
+export async function retryOnDeadlock<T>(
+  fn: () => Promise<T>,
+  opts: { tries?: number; onRetry?: (nextTry: number) => void } = {},
+): Promise<T> {
+  const tries = opts.tries ?? 3;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (dbBusyKindOf(error) === 'deadlock' && attempt < tries) {
+        opts.onRetry?.(attempt + 1);
+        continue;
+      }
+      throw error;
+    }
+  }
+}

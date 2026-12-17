@@ -14,6 +14,7 @@ import {
   fiscalPeriods,
   fiscalYears,
   glBooks,
+  openItemAllocations,
   postingEvents,
 } from '@bos/db';
 import { BadRequestException } from '@nestjs/common';
@@ -78,6 +79,7 @@ function receivable(
     amountNpr: amount,
     fxRate: '1',
     documentDate: '2026-11-09',
+    accountingDate: '2026-11-09',
     ...over,
   };
 }
@@ -94,6 +96,28 @@ async function open(w: World, input: OpenItemInput): Promise<string> {
 async function openAmount(w: World, id: string): Promise<string | undefined> {
   const amounts = await inTx(w, (tx) => ledger.openAmounts(tx, w.scope, [id]));
   return amounts.get(id);
+}
+
+async function legacyAllocation(
+  w: World,
+  debitItemId: string,
+  creditItemId: string,
+  amount: string,
+) {
+  const [allocation] = await inTx(w, (tx) =>
+    tx
+      .insert(openItemAllocations)
+      .values({
+        tenantId: w.scope.tenantId,
+        organizationId: w.scope.organizationId,
+        debitItemId,
+        creditItemId,
+        amount,
+      })
+      .returning(),
+  );
+  if (!allocation) throw new Error('legacy allocation insert returned no row');
+  return allocation;
 }
 
 /** The LedgerError code a promise rejects with, or 'resolved'. */
@@ -132,7 +156,11 @@ describe('openItem', () => {
     const input = receivable(w.customer, 'debit', '100');
     const first = await inTx(w, (tx) => ledger.openItem(tx, w.scope, actor, input));
     const replay = await inTx(w, (tx) =>
-      ledger.openItem(tx, w.scope, actor, { ...input, amount: '100.00' }),
+      ledger.openItem(tx, w.scope, actor, {
+        ...input,
+        amount: '100.00',
+        accountingDate: '2026-04-01',
+      }),
     );
     expect(first.created).toBe(true);
     expect(replay.created).toBe(false);
@@ -148,14 +176,23 @@ describe('openItem', () => {
     expect(
       await codeOf(
         inTx(w, (tx) =>
-          ledger.openItem(tx, w.scope, actor, { ...input, amount: '99.99', amountNpr: '99.99' }),
+          ledger.openItem(tx, w.scope, actor, {
+            ...input,
+            amount: '99.99',
+            amountNpr: '99.99',
+            accountingDate: '2026-04-01',
+          }),
         ),
       ),
     ).toBe('OPEN_ITEM_CONFLICT');
     expect(
       await codeOf(
         inTx(w, (tx) =>
-          ledger.openItem(tx, w.scope, actor, { ...input, partyId: w.otherCustomer }),
+          ledger.openItem(tx, w.scope, actor, {
+            ...input,
+            partyId: w.otherCustomer,
+            accountingDate: '2026-04-01',
+          }),
         ),
       ),
     ).toBe('OPEN_ITEM_CONFLICT');
@@ -168,10 +205,46 @@ describe('openItem', () => {
         ...receivable(w.vendor, 'credit', '50.00'),
         side: 'payable',
         sourceType: 'vendor_bill',
+        accountingDate: '2026-04-01',
       }),
     );
     expect(item.vendorPartyId).toBe(w.vendor);
     expect(item.customerPartyId).toBeNull();
+  });
+
+  it('accepts only opening receivables and payables on the day before the books start', async () => {
+    const w = await newWorld();
+    const { userId } = await periods(w, ['open', 'open']);
+    await books(w, 'trial', '2026-07-17', userId);
+
+    const receivableInput = receivable(w.customer, 'debit', '100.00', {
+      sourceType: 'opening_receivable',
+      accountingDate: '2026-07-16',
+      documentDate: '2026-06-01',
+    });
+    const payableInput: OpenItemInput = {
+      ...receivable(w.vendor, 'credit', '50.00', {
+        sourceType: 'opening_payable',
+        accountingDate: '2026-07-16',
+        documentDate: '2026-06-01',
+      }),
+      side: 'payable',
+    };
+    expect(await open(w, receivableInput)).toBeTruthy();
+    expect(await open(w, payableInput)).toBeTruthy();
+
+    expect(
+      await codeOf(
+        inTx(w, (tx) =>
+          ledger.openItem(tx, w.scope, actor, {
+            ...receivable(w.customer, 'debit', '75.00', {
+              accountingDate: '2026-07-16',
+              documentDate: '2026-06-01',
+            }),
+          }),
+        ),
+      ),
+    ).toBe('period_not_set_up');
   });
 });
 
@@ -185,6 +258,7 @@ describe('recordEvent', () => {
         sourceId,
         event: 'invoice_issued',
         payload: { total: '100.00' },
+        accountingDate: '2026-11-09',
       }),
     );
     const replay = await inTx(w, (tx) =>
@@ -193,16 +267,259 @@ describe('recordEvent', () => {
         sourceId,
         event: 'invoice_issued',
         payload: { total: '999.00' },
+        accountingDate: '2026-11-09',
       }),
     );
     expect(first.created).toBe(true);
     expect(replay.created).toBe(false);
     expect(replay.event.id).toBe(first.event.id);
     expect(replay.event.payload).toEqual({ total: '100.00' });
+    expect(replay.accountingDate).toBe('2026-11-09');
   });
 });
 
 describe('allocate and reverseAllocation', () => {
+  it('freezes consumption for one payment across invoices and multiple payments against one bill', async () => {
+    const w = await newWorld();
+    const invoices = [
+      await open(w, receivable(w.customer, 'debit', '40.00')),
+      await open(w, receivable(w.customer, 'debit', '60.00')),
+    ];
+    const payment = await open(w, receivable(w.customer, 'credit', '100.00'));
+    const splitAllocations: { id: string }[] = [];
+    for (const [debitItemId, amount] of invoices.map(
+      (id, index) => [id, index === 0 ? '40.00' : '60.00'] as const,
+    )) {
+      splitAllocations.push(
+        await inTx(w, (tx) =>
+          ledger.allocate(tx, w.scope, actor, {
+            debitItemId,
+            creditItemId: payment,
+            amount,
+            accountingDate: '2026-11-09',
+          }),
+        ),
+      );
+    }
+
+    const bill = await open(w, receivable(w.customer, 'debit', '100.00'));
+    const payments = [
+      await open(w, receivable(w.customer, 'credit', '45.00')),
+      await open(w, receivable(w.customer, 'credit', '55.00')),
+    ];
+    const billAllocations: { id: string }[] = [];
+    for (const [creditItemId, amount] of payments.map(
+      (id, index) => [id, index === 0 ? '45.00' : '55.00'] as const,
+    )) {
+      billAllocations.push(
+        await inTx(w, (tx) =>
+          ledger.allocate(tx, w.scope, actor, {
+            debitItemId: bill,
+            creditItemId,
+            amount,
+            accountingDate: '2026-11-09',
+          }),
+        ),
+      );
+    }
+
+    const eventRows = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceType, 'allocation'),
+            inArray(
+              postingEvents.sourceId,
+              [...splitAllocations, ...billAllocations].map((allocation) => allocation.id),
+            ),
+          ),
+        ),
+    );
+    expect(eventRows).toHaveLength(4);
+    for (const event of eventRows) {
+      const payload = event.payload as {
+        consumption: { v: number; debitNpr: string; creditNpr: string; unresolved?: string };
+      };
+      expect(payload.consumption.v).toBe(1);
+      expect(typeof payload.consumption.debitNpr).toBe('string');
+      expect(typeof payload.consumption.creditNpr).toBe('string');
+      expect(payload.consumption.unresolved).toBeUndefined();
+    }
+  });
+
+  it('allows zero NPR remaining while the document currency amount remains positive', async () => {
+    const w = await newWorld();
+    const foreign = (direction: 'debit' | 'credit') =>
+      receivable(w.customer, direction, '0.02', {
+        currency: 'USD',
+        amountNpr: '0.01',
+        fxRate: '0.600000',
+        fxSource: 'harness',
+        fxDate: '2026-11-09',
+      });
+    const debit = await open(w, foreign('debit'));
+    const credit = await open(w, foreign('credit'));
+    await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit,
+        amount: '0.01',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const second = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit,
+        amount: '0.01',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const [event] = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceId, second.id),
+            eq(postingEvents.event, 'allocation'),
+          ),
+        ),
+    );
+    expect(event?.payload).toHaveProperty('consumption', {
+      v: 1,
+      debitNpr: '0.00',
+      creditNpr: '0.00',
+    });
+
+    const reversal = await inTx(w, (tx) =>
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: second.id,
+        reason: 'reopen the zero-NPR split',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const reallocated = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit,
+        amount: '0.01',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const [reallocatedEvent] = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceId, reallocated.id),
+            eq(postingEvents.event, 'allocation'),
+          ),
+        ),
+    );
+    expect(reversal.created).toBe(true);
+    expect(reallocatedEvent?.payload).toHaveProperty('consumption', {
+      v: 1,
+      debitNpr: '0.00',
+      creditNpr: '0.00',
+    });
+  });
+
+  it('freezes split NPR takes in write order and reverses the exact stored pair', async () => {
+    const w = await newWorld();
+    const debit = await open(
+      w,
+      receivable(w.customer, 'debit', '0.02', {
+        currency: 'USD',
+        amountNpr: '2.67',
+        fxRate: '133.470000',
+        fxSource: 'harness',
+        fxDate: '2026-11-09',
+      }),
+    );
+    const credit = await open(
+      w,
+      receivable(w.customer, 'credit', '0.02', {
+        currency: 'USD',
+        amountNpr: '2.67',
+        fxRate: '133.470000',
+        fxSource: 'harness',
+        fxDate: '2026-11-09',
+      }),
+    );
+    const first = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit,
+        amount: '0.01',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const second = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit,
+        amount: '0.01',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const eventRows = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceType, 'allocation'),
+            inArray(postingEvents.sourceId, [first.id, second.id]),
+          ),
+        ),
+    );
+    const firstEvent = eventRows.find((row) => row.sourceId === first.id);
+    const secondEvent = eventRows.find((row) => row.sourceId === second.id);
+    expect(firstEvent?.payload).toHaveProperty('consumption', {
+      v: 1,
+      debitNpr: '1.33',
+      creditNpr: '1.33',
+    });
+    expect(secondEvent?.payload).toHaveProperty('consumption', {
+      v: 1,
+      debitNpr: '1.34',
+      creditNpr: '1.34',
+    });
+
+    const reversed = await inTx(w, (tx) =>
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: second.id,
+        reason: 'undo second split',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const reversalEvent = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceId, reversed.allocation.id),
+            eq(postingEvents.event, 'allocation_reversed'),
+          ),
+        ),
+    );
+    expect(reversalEvent[0]?.payload).toHaveProperty('consumption', {
+      v: 1,
+      debitNpr: '-1.34',
+      creditNpr: '-1.34',
+    });
+  });
+
   it('allocates, records the event, and a reversal restores the open amounts once', async () => {
     const w = await newWorld();
     const debit = await open(w, receivable(w.customer, 'debit', '100.00'));
@@ -213,6 +530,7 @@ describe('allocate and reverseAllocation', () => {
         debitItemId: debit,
         creditItemId: credit,
         amount: '40',
+        accountingDate: '2026-11-09',
       }),
     );
     expect(allocation.amount).toBe('40.00');
@@ -223,6 +541,7 @@ describe('allocate and reverseAllocation', () => {
       ledger.reverseAllocation(tx, w.scope, actor, {
         allocationId: allocation.id,
         reason: 'wrong invoice',
+        accountingDate: '2026-11-09',
       }),
     );
     expect(reversal.created).toBe(true);
@@ -235,6 +554,7 @@ describe('allocate and reverseAllocation', () => {
       ledger.reverseAllocation(tx, w.scope, actor, {
         allocationId: allocation.id,
         reason: 'again',
+        accountingDate: '2026-11-09',
       }),
     );
     expect(replay.created).toBe(false);
@@ -259,6 +579,198 @@ describe('allocate and reverseAllocation', () => {
     );
   });
 
+  it('omits consumption when reversing a legacy allocation event without a snapshot', async () => {
+    const w = await newWorld();
+    const debit = await open(w, receivable(w.customer, 'debit', '10.00'));
+    const credit = await open(w, receivable(w.customer, 'credit', '10.00'));
+    const original = await legacyAllocation(w, debit, credit, '10.00');
+    await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'allocation',
+        sourceId: original.id,
+        event: 'allocation',
+        accountingDate: '2026-11-09',
+        payload: {
+          debitItemId: debit,
+          creditItemId: credit,
+          amount: '10.00',
+          currency: 'NPR',
+        },
+      }),
+    );
+    const { allocation: reversal } = await inTx(w, (tx) =>
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: original.id,
+        reason: 'legacy event not recorded',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const [event] = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceId, reversal.id),
+            eq(postingEvents.event, 'allocation_reversed'),
+          ),
+        ),
+    );
+    if (!event) throw new Error('legacy reversal event was not recorded');
+    const payload = event.payload;
+    expect(!('consumption' in payload)).toBe(true);
+  });
+
+  it('fails closed on unsnapshotted prior history and malformed parent consumption', async () => {
+    const w = await newWorld();
+    const debit = await open(w, receivable(w.customer, 'debit', '20.00'));
+    const oldCredit = await open(w, receivable(w.customer, 'credit', '5.00'));
+    await legacyAllocation(w, debit, oldCredit, '5.00');
+    const nextCredit = await open(w, receivable(w.customer, 'credit', '5.00'));
+    const next = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: nextCredit,
+        amount: '5.00',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const [nextEvent] = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceId, next.id),
+            eq(postingEvents.event, 'allocation'),
+          ),
+        ),
+    );
+    expect(nextEvent?.payload).toMatchObject({
+      consumption: { v: 1, unresolved: 'legacy_order_unproven' },
+    });
+
+    const malformedDebit = await open(w, receivable(w.customer, 'debit', '10.00'));
+    const malformedCredit = await open(w, receivable(w.customer, 'credit', '10.00'));
+    const malformedParent = await legacyAllocation(w, malformedDebit, malformedCredit, '10.00');
+    await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'allocation',
+        sourceId: malformedParent.id,
+        event: 'allocation',
+        accountingDate: '2026-11-09',
+        payload: {
+          debitItemId: malformedDebit,
+          creditItemId: malformedCredit,
+          amount: '10.00',
+          currency: 'NPR',
+          consumption: { v: 1, debitNpr: '-10.00', creditNpr: '-10.00' },
+        },
+      }),
+    );
+    const { allocation: malformedReversal } = await inTx(w, (tx) =>
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: malformedParent.id,
+        reason: 'parent consumption has the wrong sign',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const [reversalEvent] = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceId, malformedReversal.id),
+            eq(postingEvents.event, 'allocation_reversed'),
+          ),
+        ),
+    );
+    expect(reversalEvent?.payload).toMatchObject({
+      consumption: { v: 1, unresolved: 'legacy_order_unproven' },
+    });
+  });
+
+  it('rejects a positive-sign snapshot on a reversal when resolving later allocations', async () => {
+    const w = await newWorld();
+    const debit = await open(w, receivable(w.customer, 'debit', '20.00'));
+    const originalCredit = await open(w, receivable(w.customer, 'credit', '10.00'));
+    const parent = await legacyAllocation(w, debit, originalCredit, '10.00');
+    await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'allocation',
+        sourceId: parent.id,
+        event: 'allocation',
+        accountingDate: '2026-11-09',
+        payload: {
+          debitItemId: debit,
+          creditItemId: originalCredit,
+          amount: '10.00',
+          currency: 'NPR',
+          consumption: { v: 1, debitNpr: '10.00', creditNpr: '10.00' },
+        },
+      }),
+    );
+    const [reversal] = await inTx(w, (tx) =>
+      tx
+        .insert(openItemAllocations)
+        .values({
+          tenantId: w.scope.tenantId,
+          organizationId: w.scope.organizationId,
+          debitItemId: debit,
+          creditItemId: originalCredit,
+          amount: '-10.00',
+          reversesAllocationId: parent.id,
+          reason: 'fixture with invalid positive reversal consumption',
+        })
+        .returning(),
+    );
+    if (!reversal) throw new Error('reversal fixture insert returned no row');
+    await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'allocation',
+        sourceId: reversal.id,
+        event: 'allocation_reversed',
+        accountingDate: '2026-11-09',
+        payload: {
+          reversesAllocationId: parent.id,
+          debitItemId: debit,
+          creditItemId: originalCredit,
+          amount: '-10.00',
+          consumption: { v: 1, debitNpr: '10.00', creditNpr: '10.00' },
+        },
+      }),
+    );
+
+    const nextCredit = await open(w, receivable(w.customer, 'credit', '5.00'));
+    const next = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: nextCredit,
+        amount: '5.00',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const [event] = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceId, next.id),
+            eq(postingEvents.event, 'allocation'),
+          ),
+        ),
+    );
+    expect(event?.payload).toMatchObject({
+      consumption: { v: 1, unresolved: 'legacy_order_unproven' },
+    });
+  });
+
   it('refuses a reversal without a reason and the reversal of a reversal', async () => {
     const w = await newWorld();
     const debit = await open(w, receivable(w.customer, 'debit', '10.00'));
@@ -268,6 +780,7 @@ describe('allocate and reverseAllocation', () => {
         debitItemId: debit,
         creditItemId: credit,
         amount: '10',
+        accountingDate: '2026-11-09',
       }),
     );
     expect(
@@ -276,12 +789,17 @@ describe('allocate and reverseAllocation', () => {
           ledger.reverseAllocation(tx, w.scope, actor, {
             allocationId: allocation.id,
             reason: ' ',
+            accountingDate: '2026-11-09',
           }),
         ),
       ),
     ).toBe('REASON_REQUIRED');
     const { allocation: reversal } = await inTx(w, (tx) =>
-      ledger.reverseAllocation(tx, w.scope, actor, { allocationId: allocation.id, reason: 'oops' }),
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: allocation.id,
+        reason: 'oops',
+        accountingDate: '2026-11-09',
+      }),
     );
     expect(
       await codeOf(
@@ -289,6 +807,7 @@ describe('allocate and reverseAllocation', () => {
           ledger.reverseAllocation(tx, w.scope, actor, {
             allocationId: reversal.id,
             reason: 'undo',
+            accountingDate: '2026-11-09',
           }),
         ),
       ),
@@ -301,7 +820,12 @@ describe('allocate and reverseAllocation', () => {
     const credit = await open(w, receivable(w.customer, 'credit', '150.00'));
     const allocate = (amount: string) =>
       inTx(w, (tx) =>
-        ledger.allocate(tx, w.scope, actor, { debitItemId: debit, creditItemId: credit, amount }),
+        ledger.allocate(tx, w.scope, actor, {
+          debitItemId: debit,
+          creditItemId: credit,
+          amount,
+          accountingDate: '2026-04-01',
+        }),
       );
     expect(await codeOf(allocate('100.01'))).toBe('OVER_ALLOCATION');
     expect(await codeOf(allocate('0'))).toBe('INVALID_AMOUNT');
@@ -334,7 +858,12 @@ describe('allocate and reverseAllocation', () => {
       expect(
         await codeOf(
           inTx(w, (tx) =>
-            ledger.allocate(tx, w.scope, actor, { debitItemId: debit, creditItemId, amount: '1' }),
+            ledger.allocate(tx, w.scope, actor, {
+              debitItemId: debit,
+              creditItemId,
+              amount: '1',
+              accountingDate: '2026-04-01',
+            }),
           ),
         ),
       ).toBe('MISMATCHED_ITEMS');
@@ -357,6 +886,7 @@ describe('allocate and reverseAllocation', () => {
               debitItemId: debit,
               creditItemId,
               amount: '30.00',
+              accountingDate: '2026-04-01',
             }),
           ),
         ),
@@ -515,11 +1045,179 @@ describe('recordPosting', () => {
         sourceType: 'tax_invoice',
         sourceId: randomUUID(),
         event: 'invoice_issued',
+        accountingDate: '2026-04-01',
       }),
     );
     expect(result.created).toBe(true);
     expect(result.event.schemaVersion).toBe(1);
-    expect(result.event.accountingDate).toBeNull();
+    expect(result.event.accountingDate).toBe('2026-04-01');
+  });
+
+  it('recordEvent stores the accounting date and returns it', async () => {
+    const w = await newWorld();
+    const result = await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'tax_invoice',
+        sourceId: randomUUID(),
+        event: 'invoice_issued',
+        accountingDate: '2026-04-02',
+      }),
+    );
+    expect(result.created).toBe(true);
+    expect(result.accountingDate).toBe('2026-04-02');
+    expect(result.event.schemaVersion).toBe(1);
+    expect(result.event.accountingDate).toBe('2026-04-02');
+  });
+
+  it('a replayed recordEvent returns the stored date without checking the period again', async () => {
+    const w = await newWorld();
+    const sourceId = randomUUID();
+    const first = await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'tax_invoice',
+        sourceId,
+        event: 'invoice_issued',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    expect(first.created).toBe(true);
+    await periods(w, ['hard_closed', 'hard_closed']);
+    await policy(w, 'refuse');
+
+    const replay = await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'tax_invoice',
+        sourceId,
+        event: 'invoice_issued',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    expect(replay.created).toBe(false);
+    expect(replay.event.id).toBe(first.event.id);
+    expect(replay.accountingDate).toBe('2026-07-20');
+  });
+
+  it('replays openItem and reverseAllocation in a closed period while refusing new allocations and reversals', async () => {
+    const w = await newWorld();
+    const { userId } = await periods(w, ['open', 'open']);
+    await policy(w, 'refuse');
+    const debitInput = receivable(w.customer, 'debit', '100.00', {
+      documentDate: '2026-07-20',
+      accountingDate: '2026-07-20',
+    });
+    const debit = await open(w, debitInput);
+    const credit = await open(
+      w,
+      receivable(w.customer, 'credit', '100.00', {
+        documentDate: '2026-07-20',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    const credit2 = await open(
+      w,
+      receivable(w.customer, 'credit', '50.00', {
+        documentDate: '2026-07-20',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    const alloc1 = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit,
+        amount: '40.00',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    const alloc2 = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit2,
+        amount: '10.00',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    const rev1 = await inTx(w, (tx) =>
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: alloc1.id,
+        reason: 'before close',
+        accountingDate: '2026-07-20',
+      }),
+    );
+
+    // Hard close both periods with refuse policy.
+    const closeAt = new Date();
+    await inTx(w, (tx) =>
+      tx
+        .update(fiscalPeriods)
+        .set({
+          status: 'hard_closed',
+          softClosedAt: closeAt,
+          softClosedBy: userId,
+          hardClosedAt: closeAt,
+          hardClosedBy: userId,
+        })
+        .where(eq(fiscalPeriods.tenantId, w.scope.tenantId)),
+    );
+
+    // Matching openItem replay succeeds; mismatched replay still throws OPEN_ITEM_CONFLICT.
+    const replayedOpen = await inTx(w, (tx) => ledger.openItem(tx, w.scope, actor, debitInput));
+    expect(replayedOpen.created).toBe(false);
+    expect(replayedOpen.item.id).toBe(debit);
+    expect(
+      await codeOf(
+        inTx(w, (tx) =>
+          ledger.openItem(tx, w.scope, actor, {
+            ...debitInput,
+            amount: '99.00',
+            amountNpr: '99.00',
+          }),
+        ),
+      ),
+    ).toBe('OPEN_ITEM_CONFLICT');
+
+    // Matching reverseAllocation replay succeeds.
+    const replayedRev = await inTx(w, (tx) =>
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: alloc1.id,
+        reason: 'retry after close',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    expect(replayedRev.created).toBe(false);
+    expect(replayedRev.allocation.id).toBe(rev1.allocation.id);
+
+    // New allocate and new reverseAllocation are refused before inserting rows.
+    expect(
+      await codeOf(
+        inTx(w, (tx) =>
+          ledger.allocate(tx, w.scope, actor, {
+            debitItemId: debit,
+            creditItemId: credit2,
+            amount: '20.00',
+            accountingDate: '2026-07-20',
+          }),
+        ),
+      ),
+    ).toBe('PERIOD_CLOSED');
+    expect(
+      await codeOf(
+        inTx(w, (tx) =>
+          ledger.reverseAllocation(tx, w.scope, actor, {
+            allocationId: alloc2.id,
+            reason: 'after close',
+            accountingDate: '2026-07-20',
+          }),
+        ),
+      ),
+    ).toBe('PERIOD_CLOSED');
+
+    const rows = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(openItemAllocations)
+        .where(eq(openItemAllocations.tenantId, w.scope.tenantId)),
+    );
+    expect(rows).toHaveLength(3);
   });
 });
 
@@ -615,6 +1313,60 @@ describe('recordPosting and the period of its accounting date', () => {
     expect(moved.accountingDate).toBe('2026-08-17');
     expect(moved.event.accountingDate).toBe('2026-08-17');
     expect(moved.event.payload.accountingDate).toBe('2026-07-20');
+  });
+
+  it('year end events are recorded in a hard-closed month without moving the date', async () => {
+    const w = await newWorld();
+    await periods(w, ['hard_closed', 'open']);
+    await policy(w, 'first_open_period');
+    const accountId = randomUUID();
+    const yearEnd: PostingEventV2 = {
+      eventType: 'finance.year.closed',
+      sourceType: 'fiscal_year_close',
+      sourceId: randomUUID(),
+      accountingDate: '2026-08-16',
+      documentDate: '2026-08-16',
+      documentNumber: 'Year close 2083/84',
+      currency: 'NPR',
+      fxRate: '1',
+      components: [
+        {
+          key: 'income_close',
+          amount: '100.00',
+          amountNpr: '100.00',
+          link: { ownerType: 'gl_account', ownerId: accountId },
+        },
+      ],
+    };
+    const result = await record(w, yearEnd);
+    expect(result.created).toBe(true);
+    expect(result.accountingDate).toBe('2026-08-16');
+    expect(result.event.accountingDate).toBe('2026-08-16');
+
+    const manual = await record(
+      w,
+      v2({
+        eventType: 'finance.manual_journal.posted',
+        sourceType: 'manual_journal',
+        accountingDate: '2026-07-20',
+        documentDate: '2026-07-20',
+        components: [
+          {
+            key: 'debit_line',
+            amount: '100.00',
+            amountNpr: '100.00',
+            link: { ownerType: 'gl_account', ownerId: accountId },
+          },
+          {
+            key: 'credit_line',
+            amount: '100.00',
+            amountNpr: '100.00',
+            link: { ownerType: 'gl_account', ownerId: accountId },
+          },
+        ],
+      }),
+    );
+    expect(manual.accountingDate).toBe('2026-08-17');
   });
 
   it('refuses a closed period under policy refuse, and when no period is open', async () => {

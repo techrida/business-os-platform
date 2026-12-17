@@ -21,6 +21,9 @@ import {
   type Scope,
 } from '@bos/contracts';
 import {
+  bankMatchGroups,
+  bankMatchItems,
+  bankReconciliations,
   createCompanyBankAccount,
   createCostCenter,
   createDepartment,
@@ -28,12 +31,20 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  fiscalPeriods,
+  fiscalYears,
+  glAccounts,
+  glAccountLinks,
+  glBooks,
+  journalLines,
+  journals,
   paymentRequests,
   payoutProofs,
   payouts,
   postingEvents,
   vendorBills,
 } from '@bos/db';
+import { bsPeriodsOf, bsYearRange, fiscalYearOf } from '@bos/locale';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
@@ -64,6 +75,7 @@ import {
   PayoutDocumentOwnerPolicy,
 } from './payout-owner.policy';
 import { PayoutReadService } from './payout-read.service';
+import { kathmanduDay } from './payout.rules';
 import { PayoutsService } from './payouts.service';
 import { VendorPayeeHandler } from './vendor-payee.handler';
 
@@ -354,6 +366,7 @@ async function approvedBill(v: Vendor, w: World = A, amount = '1000.00'): Promis
         amount,
         amountNpr: amount,
         fxRate: '1',
+        accountingDate: '2026-11-09',
         documentDate: '2026-11-09',
       }),
   );
@@ -398,7 +411,7 @@ async function requestFor(
   allocations: { openItemId: string; amount: string }[],
   options: {
     w?: World;
-    status?: 'pending_approval' | 'approved';
+    status?: 'draft' | 'pending_approval' | 'approved';
     paymentType?: 'settlement' | 'advance';
     /** The request currency (default NPR) and the paying account (default the world's NPR account). */
     currency?: 'NPR' | 'USD';
@@ -484,6 +497,133 @@ const recordBody = (
 
 const payoutRow = async (id: string, w: World = A) =>
   (await read((tx) => tx.select().from(payouts).where(eq(payouts.id, id)), w.scope))[0]!;
+
+async function matchPayoutInApprovedReconciliation(payoutId: string): Promise<string> {
+  return read(async (tx) => {
+    const tag = randomUUID();
+    const [bankGl] = await tx
+      .insert(glAccounts)
+      .values({
+        ...A.scope,
+        code: `PAYOUT-RECON-${tag.slice(0, 8)}`,
+        name: 'Payout reconciliation bank fixture',
+        type: 'asset',
+        normalSide: 'debit',
+        effectiveFrom: '2000-01-01',
+      })
+      .returning({ id: glAccounts.id });
+    const [payableGl] = await tx
+      .insert(glAccounts)
+      .values({
+        ...A.scope,
+        code: `PAYOUT-RECON-PAYABLE-${tag.slice(0, 8)}`,
+        name: 'Payout reconciliation payable fixture',
+        type: 'liability',
+        normalSide: 'credit',
+        effectiveFrom: '2000-01-01',
+      })
+      .returning({ id: glAccounts.id });
+    if (bankGl === undefined || payableGl === undefined) {
+      throw new Error('Expected reconciliation GL account fixtures');
+    }
+    await tx.insert(glAccountLinks).values({
+      ...A.scope,
+      ownerType: 'company_bank_account',
+      ownerId: A.bank,
+      purpose: 'bank',
+      glAccountId: bankGl.id,
+    });
+    const [event] = await tx
+      .insert(postingEvents)
+      .values({
+        ...A.scope,
+        sourceType: 'vendor_payment',
+        sourceId: payoutId,
+        event: `f19_payout_reconciliation_${tag}`,
+        payload: {},
+      })
+      .returning({ id: postingEvents.id });
+    if (event === undefined) throw new Error('Expected payout posting event fixture');
+    const [journal] = await tx
+      .insert(journals)
+      .values({
+        ...A.scope,
+        generation: 1,
+        postingEventId: event.id,
+        accountingDate: PAID_ON,
+        documentDate: PAID_ON,
+        journalType: 'manual',
+        sourceType: 'vendor_payment',
+        sourceId: payoutId,
+        sourceNumber: `PV-${tag.slice(0, 8)}`,
+        memo: 'Payout reconciliation fixture',
+        totalNpr: '1000.00',
+      })
+      .returning({ id: journals.id });
+    if (journal === undefined) throw new Error('Expected payout journal fixture');
+    const [bankLine] = await tx
+      .insert(journalLines)
+      .values([
+        {
+          ...A.scope,
+          journalId: journal.id,
+          lineNo: 1,
+          glAccountId: bankGl.id,
+          debitNpr: '0.00',
+          creditNpr: '1000.00',
+          currency: 'NPR',
+          amount: '1000.00',
+          fxRate: '1',
+          accountingDate: PAID_ON,
+          generation: 1,
+          memo: null,
+        },
+        {
+          ...A.scope,
+          journalId: journal.id,
+          lineNo: 2,
+          glAccountId: payableGl.id,
+          debitNpr: '1000.00',
+          creditNpr: '0.00',
+          currency: 'NPR',
+          amount: '1000.00',
+          fxRate: '1',
+          accountingDate: PAID_ON,
+          generation: 1,
+          memo: null,
+        },
+      ])
+      .returning({ id: journalLines.id });
+    if (bankLine === undefined) throw new Error('Expected payout bank journal line fixture');
+    const [reconciliation] = await tx
+      .insert(bankReconciliations)
+      .values({
+        ...A.scope,
+        bankAccountId: A.bank,
+        asOfDate: '2026-12-31',
+        statementBalance: '1000.00',
+        bookBalance: '1000.00',
+        status: 'approved',
+        preparedBy: U.acct,
+        approvedAt: now,
+        snapshot: { difference: '0.00' },
+      })
+      .returning({ id: bankReconciliations.id });
+    if (reconciliation === undefined) throw new Error('Expected reconciliation fixture');
+    const [group] = await tx
+      .insert(bankMatchGroups)
+      .values({ ...A.scope, reconciliationId: reconciliation.id, createdBy: U.fin })
+      .returning({ id: bankMatchGroups.id });
+    if (group === undefined) throw new Error('Expected match group fixture');
+    await tx.insert(bankMatchItems).values({
+      ...A.scope,
+      groupId: group.id,
+      journalLineId: bankLine.id,
+    });
+    return reconciliation.id;
+  });
+}
+
 const billStatus = async (id: string, w: World = A) =>
   (
     await read(
@@ -605,6 +745,7 @@ describe('record and update', () => {
     const bill2 = await approvedBill(v);
     const advance = await requestFor(v, [{ openItemId: bill2.openItemId, amount: '1000.00' }], {
       paymentType: 'advance',
+      status: 'draft',
     });
     const e2 = await httpErrorOf(
       payoutsAs(U.acct, 'accountant').record(recordBody(advance, '100.00'), randomUUID()),
@@ -828,12 +969,14 @@ describe('confirm', () => {
         amount: '700.00',
         amountNpr: '700.00',
         fxRate: '1',
+        accountingDate: '2026-11-10',
         documentDate: '2026-11-10',
       });
       await ledger.allocate(tx, A.scope, systemActor('test'), {
         debitItemId: item.id,
         creditItemId: bill.openItemId,
         amount: '700.00',
+        accountingDate: '2026-04-01',
       });
     });
     const recorded = await payoutsAs(U.acct, 'accountant').record(
@@ -1081,6 +1224,52 @@ describe('reject, withdraw and reverse', () => {
     expect(e.getStatus()).toBe(409);
     expect(codeOf(e)).toBe('invalid_transition');
     expect((await payoutRow(recorded.id)).status).toBe('recorded');
+  });
+
+  it('I32 a payout matched in an approved reconciliation cannot be reversed', async () => {
+    const { req } = await payable();
+    const recorded = await payoutsAs(U.acct, 'accountant').record(
+      recordBody(req, '1000.00', { proofDocumentIds: [await proof(req.requestId)] }),
+      randomUUID(),
+    );
+    const confirmed = await payoutsAs(U.fin, 'finance').confirmCommand(
+      recorded.id,
+      { expectedVersion: recorded.version },
+      randomUUID(),
+    );
+    const reconciliationId = await matchPayoutInApprovedReconciliation(confirmed.id);
+
+    await expect(
+      payoutsAs(U.fin, 'finance').reverseCommand(
+        confirmed.id,
+        { expectedVersion: confirmed.version, reason: 'Bank returned the transfer' },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'PAYOUT_IN_RECONCILIATION' },
+    });
+    expect((await payoutRow(confirmed.id)).status).toBe('confirmed');
+
+    await read((tx) =>
+      tx
+        .update(bankReconciliations)
+        .set({
+          status: 'in_progress',
+          approvedAt: null,
+          snapshot: null,
+          reopenReason: 'Fixture reopened after approval',
+          version: 2,
+          updatedAt: now,
+        })
+        .where(eq(bankReconciliations.id, reconciliationId)),
+    );
+    const reversed = await payoutsAs(U.fin, 'finance').reverseCommand(
+      confirmed.id,
+      { expectedVersion: confirmed.version, reason: 'Bank returned the transfer' },
+      randomUUID(),
+    );
+    expect(reversed.status).toBe('reversed');
   });
 });
 
@@ -1687,5 +1876,117 @@ describe('reversing a payout of a closed-short request (R-89)', () => {
 
     await documents.remove(fresh.documentId, { who });
     expect(await removedAt(fresh.documentId)).not.toBeNull();
+  });
+});
+
+describe('closed period (P7 F05)', () => {
+  async function closeMonthCovering(date: string) {
+    const [y = 0, m = 0, d = 0] = date.split('-').map(Number);
+    const fy = fiscalYearOf(new Date(Date.UTC(y, m - 1, d)));
+    const range = bsYearRange(fy);
+    const months = bsPeriodsOf(fy);
+    await withTx(db, A.scope, systemActor('f05-payouts'), async (tx) => {
+      await tx
+        .insert(glBooks)
+        .values({ ...A.scope, lateDatePolicy: 'refuse' })
+        .onConflictDoUpdate({
+          target: [glBooks.tenantId, glBooks.organizationId],
+          set: { lateDatePolicy: 'refuse' },
+        });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...A.scope, label: fy, startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((month) => ({
+          ...A.scope,
+          fiscalYearId: year!.id,
+          periodNo: month.periodNo,
+          bsYear: month.bsYear,
+          bsMonth: month.bsMonth,
+          name: month.name,
+          startDate: month.start,
+          endDate: month.end,
+          ...(month.start <= date && date <= month.end
+            ? {
+                status: 'hard_closed' as const,
+                softClosedAt: closedAt,
+                softClosedBy: U.fin,
+                hardClosedAt: closedAt,
+                hardClosedBy: U.fin,
+              }
+            : { status: 'open' as const }),
+        })),
+      );
+    });
+  }
+
+  async function clearPeriods() {
+    await withTx(db, A.scope, systemActor('f05-payouts-clean'), async (tx) => {
+      await tx.delete(fiscalPeriods).where(eq(fiscalPeriods.tenantId, A.scope.tenantId));
+      await tx.delete(fiscalYears).where(eq(fiscalYears.tenantId, A.scope.tenantId));
+    });
+  }
+
+  it('confirm is refused when paid_on is in a closed month and no number is used', async () => {
+    try {
+      const { req } = await payable();
+      const recorded = await payoutsAs(U.acct, 'accountant').record(
+        recordBody(req, '1000.00', {
+          paidOn: PAID_ON,
+          proofDocumentIds: [await proof(req.requestId)],
+        }),
+        randomUUID(),
+      );
+      await closeMonthCovering(PAID_ON);
+
+      const err = await httpErrorOf(
+        payoutsAs(U.fin, 'finance').confirmCommand(
+          recorded.id,
+          { expectedVersion: recorded.version },
+          randomUUID(),
+        ),
+      );
+      expect(err.getStatus()).toBe(409);
+      expect(codeOf(err)).toBe('PERIOD_CLOSED');
+      const row = await payoutRow(recorded.id);
+      expect(row.status).toBe('recorded');
+      expect(row.number).toBeNull();
+    } finally {
+      await clearPeriods();
+    }
+  });
+
+  it("reverse is refused while today's month is closed", async () => {
+    try {
+      const { req } = await payable();
+      const recorded = await payoutsAs(U.acct, 'accountant').record(
+        recordBody(req, '1000.00', {
+          paidOn: PAID_ON,
+          proofDocumentIds: [await proof(req.requestId)],
+        }),
+        randomUUID(),
+      );
+      const confirmed = await payoutsAs(U.fin, 'finance').confirmCommand(
+        recorded.id,
+        { expectedVersion: recorded.version },
+        randomUUID(),
+      );
+      await closeMonthCovering(kathmanduDay(new Date()));
+
+      const err = await httpErrorOf(
+        payoutsAs(U.fin, 'finance').reverseCommand(
+          confirmed.id,
+          { expectedVersion: confirmed.version, reason: 'After close' },
+          randomUUID(),
+        ),
+      );
+      expect(err.getStatus()).toBe(409);
+      expect(codeOf(err)).toBe('PERIOD_CLOSED');
+      expect((await payoutRow(confirmed.id)).status).toBe('confirmed');
+    } finally {
+      await clearPeriods();
+    }
   });
 });

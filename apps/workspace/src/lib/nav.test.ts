@@ -29,6 +29,22 @@ describe('NAV_GROUPS', () => {
     ]);
   });
 
+  it('keeps Items and Warehouses in Inventory and never highlights Settings for warehouses', () => {
+    const groups = visibleGroups(true, () => true);
+    const inventory = groups.find((group) => group.id === 'inventory');
+    const item = inventory?.items.find((entry) => entry.id === 'supply.items');
+    expect(item?.owns).toContain('/inventory/warehouses');
+    expect(ownsPath('/inventory/items', '/inventory/warehouses/1')).toBe(true);
+    expect(ownsPath('/settings', '/inventory/warehouses/1')).toBe(false);
+    const warehouseOnly = visibleGroups(
+      false,
+      (permission) => permission === 'inventory.warehouse.manage',
+    );
+    expect(warehouseOnly.find((group) => group.id === 'inventory')?.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ href: '/inventory/warehouses' })]),
+    );
+  });
+
   it('has no empty group', () => {
     for (const group of visibleGroups(true, () => true))
       expect(group.items.length).toBeGreaterThan(0);

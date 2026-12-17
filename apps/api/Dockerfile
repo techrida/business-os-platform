@@ -28,11 +28,13 @@ COPY apps/workspace/package.json apps/workspace/package.json
 COPY apps/portal/package.json apps/portal/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/db/package.json packages/db/package.json
+COPY packages/dev-accounts/package.json packages/dev-accounts/package.json
 COPY packages/locale/package.json packages/locale/package.json
 COPY packages/money-rules/package.json packages/money-rules/package.json
 COPY packages/people-rules/package.json packages/people-rules/package.json
 COPY packages/pm-core/package.json packages/pm-core/package.json
 COPY packages/pdf-viewer/package.json packages/pdf-viewer/package.json
+COPY packages/signature-pad/package.json packages/signature-pad/package.json
 COPY packages/bff-core/package.json packages/bff-core/package.json
 COPY tools/seed-zitadel/package.json tools/seed-zitadel/package.json
 # `@bos/api...` = the API and the workspace packages it depends on, nothing else (no Next.js).
@@ -56,6 +58,10 @@ RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter 
  && find apps/api/dist \( -name '*.test.js*' -o -name '*.map' \
       -o -name 'users.fakes.js*' -o -name 'harness.js*' -o -name 'quotation.fixture.js*' \
       -o -name 'invoice-test-rows.js*' -o -name 'fake-clamd.js*' -o -name 'evidence.fixture.js*' \
+      -o -name 'delivery-order-fixture.js*' -o -name 'inventory-report-fixture.js*' \
+      -o -name 'dispatched-delivery-fixture.js*' -o -name 'received-goods-fixture.js*' \
+      -o -name 'payroll-outputs.fixture.js*' \
+      -o -name '*.test-helpers.js*' -o -name '*.test-support.js*' \
       -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \
       -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \) -delete
 
@@ -69,6 +75,7 @@ RUN --mount=type=cache,id=bos-pnpm-store,target=/pnpm-store \
 # file needs its name in the delete above).
 RUN test -z "$(find apps/api/dist \( -name '*.map' -o -name '*fake*' -o -name '*fixture*' -o -name 'harness.js*' \
       -o -name '*-test-rows.js*' -o -name 'probe-clamd.js*' -o -name '*.seed.js*' -o -name '*.test.js*' \
+      -o -name '*.test-helpers.js*' -o -name '*.test-support.js*' \
       -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \))" \
  && test -f apps/api/dist/main.js \
  && test -f apps/api/dist/worker.js \

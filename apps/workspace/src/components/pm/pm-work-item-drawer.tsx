@@ -54,7 +54,7 @@ import {
   canUploadToWorkItem,
   formatWorkItemKey,
   PM_ONLY_ASSIGN_REASON,
-  PM_ONLY_CREATE_REASON,
+  CREATE_PERMISSION_REASON,
   priorityLabel,
   readonlyProjectReason,
 } from './pm-view-model';
@@ -147,13 +147,7 @@ export function PmWorkItemDrawer({
       : !capabilities.canAssignWorkItems
         ? 'You do not have permission to assign work items.'
         : null);
-  const createReason =
-    readonlyReason ??
-    (!isProjectManager
-      ? PM_ONLY_CREATE_REASON
-      : !canEditStructure
-        ? 'You do not have permission to create work items.'
-        : null);
+  const createReason = readonlyReason ?? (!canEditStructure ? CREATE_PERMISSION_REASON : null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [draft, setDraft] = useState<UpdatePmWorkItemBody | null>(null);
   const [conflict, setConflict] = useState(false);

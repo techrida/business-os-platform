@@ -97,7 +97,32 @@ async function settle() {
   });
 }
 
+async function openUpload() {
+  const trigger = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+    ['Upload picture', 'Replace picture'].includes(button.getAttribute('aria-label') ?? ''),
+  );
+  if (!trigger) throw new Error('No upload button');
+  await click(trigger);
+}
+
+async function paste(file?: File, source: 'files' | 'items' = 'files') {
+  // jsdom does not implement ClipboardEvent/DataTransfer, so supply the native event's clipboard payload.
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', {
+    value: {
+      files: file && source === 'files' ? [file] : [],
+      items:
+        file && source === 'items'
+          ? [{ kind: 'file', type: file.type, getAsFile: () => file }]
+          : [],
+    },
+  });
+  await act(() => Promise.resolve(document.dispatchEvent(event)));
+  await settle();
+}
+
 async function choose(file: File) {
+  await openUpload();
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error('No file input');
   Object.defineProperty(input, 'files', { value: [file], configurable: true });
@@ -154,13 +179,11 @@ describe('ImageUpload', () => {
     expect(byName('View Ada Lovelace picture').tagName).toBe('BUTTON');
     expect(byName('Remove Ada Lovelace picture').tagName).toBe('BUTTON');
 
+    await openUpload();
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(input.accept).toBe('image/png,image/jpeg,image/webp');
-    const title = document.getElementById(input.getAttribute('aria-labelledby')!);
-    expect(title?.textContent).toBe('Replace picture');
-    expect(
-      document.getElementById(input.getAttribute('aria-describedby')!)?.textContent,
-    ).not.toMatch(/512\s?KB|PNG, JPEG or WebP/);
+    expect(input.getAttribute('aria-label')).toBe('Choose picture file');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Replace picture');
   });
 
   // U12-Q4: the customer profile card asks for the larger picture; every other caller keeps 40 px.
@@ -182,17 +205,14 @@ describe('ImageUpload', () => {
 
   it('offers an upload, and no preview or remove, while there is no picture', async () => {
     mounted = await mountForm(picker({ imageDocumentId: null }));
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    expect(document.getElementById(input.getAttribute('aria-labelledby')!)?.textContent).toBe(
-      'Upload picture',
-    );
+    expect(byName('Upload picture')).toBeTruthy();
     expect(() => byName('View Ada Lovelace picture')).toThrow();
     expect(() => byName('Remove Ada Lovelace picture')).toThrow();
   });
 
   it('read only shows the picture and its preview, nothing to change', async () => {
     mounted = await mountForm(picker({ readOnly: true }));
-    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(() => byName('Replace picture')).toThrow();
     expect(() => byName('Remove Ada Lovelace picture')).toThrow();
     await click(byName('View Ada Lovelace picture'));
     expect(document.querySelector('[role="dialog"] img')?.getAttribute('src')).toBe(
@@ -202,15 +222,25 @@ describe('ImageUpload', () => {
     expect(byName('Close')).toBeTruthy();
   });
 
+  it('disabled keeps the picture preview but cannot open the upload dialog', async () => {
+    mounted = await mountForm(picker({ disabled: true }));
+    expect((byName('Replace picture') as HTMLButtonElement).disabled).toBe(true);
+    await click(byName('Replace picture'));
+    await paste(png());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(byName('View Ada Lovelace picture')).toBeTruthy();
+  });
+
   it("add only offers an upload and never a removal; whether a picture may still be added is the caller's rule", async () => {
     mounted = await mountForm(picker({ imageDocumentId: null, addOnly: true }));
-    expect(document.querySelector('input[type="file"]')).not.toBeNull();
+    expect(byName('Upload picture')).toBeTruthy();
     await mounted.unmount();
 
     // A picture whose scan was refused still has a document id, while the API still says it may be added: the
     // upload stays open. Locking it once set is the caller's `readOnly`, from the API's rule.
     mounted = await mountForm(picker({ addOnly: true }));
-    expect(document.querySelector('input[type="file"]')).not.toBeNull();
+    expect(byName('Replace picture')).toBeTruthy();
     expect(() => byName('Remove Ada Lovelace picture')).toThrow();
   });
 
@@ -222,6 +252,51 @@ describe('ImageUpload', () => {
     expect(dialog?.querySelector('img')?.getAttribute('alt')).toBe('Ada Lovelace picture');
     expect(byName('Replace')).toBeTruthy();
     expect(byName('Close')).toBeTruthy();
+    await click(byName('Replace'));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Paste an image');
+  });
+
+  it('opens the upload dialog without opening the native picker until Browse is clicked', async () => {
+    mounted = await mountForm(picker({ imageDocumentId: null }));
+    const nativeClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      await click(byName('Upload picture'));
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Paste an image');
+      expect(nativeClick).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(byName('Browse'));
+      await click(byName('Browse'));
+      expect(nativeClick).toHaveBeenCalledTimes(1);
+    } finally {
+      nativeClick.mockRestore();
+    }
+  });
+
+  it.each(['files', 'items'] as const)(
+    'uploads a clipboard picture (%s) only while the dialog is open',
+    async (source) => {
+      resize.shrink = () => Promise.resolve(png('shrunk.png', 32));
+      mounted = await mountForm(picker());
+      await paste(png(), source);
+      expect(fetchMock).not.toHaveBeenCalled();
+      await openUpload();
+      await paste(png(), source);
+      expect(calls('POST')).toHaveLength(1);
+      expect(onChange).toHaveBeenCalledWith(UPLOADED);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      await paste(png(), source);
+      expect(calls('POST')).toHaveLength(1);
+    },
+  );
+
+  it('rejects non-image clipboard contents and keeps the dialog open for another choice', async () => {
+    mounted = await mountForm(picker());
+    await openUpload();
+    await paste();
+    await paste(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+    expect(toasts.error).toHaveBeenCalledTimes(2);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
   it('refuses a file that is not a picture with a toast and no request', async () => {
@@ -267,20 +342,24 @@ describe('ImageUpload', () => {
     expect(document.querySelector('[role="status"]')?.textContent).toContain('Preparing');
   });
 
-  it('uploads a dropped file the same way', async () => {
-    resize.shrink = () => Promise.resolve(png('shrunk.png', 32));
-    mounted = await mountForm(picker({ imageDocumentId: null }));
-    const zone = document.querySelector('label')!;
-    const drop = new Event('drop', { bubbles: true, cancelable: true });
-    Object.defineProperty(drop, 'dataTransfer', { value: { files: [png()] } });
-    await act(() => {
-      zone.dispatchEvent(drop);
-      return Promise.resolve();
-    });
-    await settle();
-    expect(calls('POST')).toHaveLength(1);
-    expect(onChange).toHaveBeenCalledWith(UPLOADED);
-  });
+  it.each([false, true])(
+    'uploads a dropped file the same way (dialog open: %s)',
+    async (dialogOpen) => {
+      resize.shrink = () => Promise.resolve(png('shrunk.png', 32));
+      mounted = await mountForm(picker({ imageDocumentId: null }));
+      if (dialogOpen) await openUpload();
+      const zone = dialogOpen ? byName('Browse').parentElement! : byName('Upload picture');
+      const drop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(drop, 'dataTransfer', { value: { files: [png()] } });
+      await act(() => {
+        zone.dispatchEvent(drop);
+        return Promise.resolve();
+      });
+      await settle();
+      expect(calls('POST')).toHaveLength(1);
+      expect(onChange).toHaveBeenCalledWith(UPLOADED);
+    },
+  );
 
   it('shows the server refusal in a toast and keeps the picture', async () => {
     resize.shrink = () => Promise.resolve(png('shrunk.png', 32));

@@ -444,9 +444,12 @@ describe('SETTINGS', () => {
 describe('ErrorBodySchema reason', () => {
   const base = { code: 'forbidden', message: 'Forbidden', correlationId: 'req-12345678' };
 
-  it('allows no reason, and a known reason', () => {
+  it('allows no reason, and known reasons', () => {
     expect(ErrorBodySchema.safeParse({ error: base }).success).toBe(true);
     expect(ErrorBodySchema.safeParse({ error: { ...base, reason: 'out_of_scope' } }).success).toBe(
+      true,
+    );
+    expect(ErrorBodySchema.safeParse({ error: { ...base, reason: 'not_proposer' } }).success).toBe(
       true,
     );
   });

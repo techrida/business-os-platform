@@ -1,5 +1,6 @@
 import type {
   PerformanceCycleStatus,
+  PerformanceGoalStatus,
   PerformancePartKind,
   PerformanceQuestionKind,
   PerformanceReviewStatus,
@@ -64,6 +65,13 @@ export const NEXT_PHASE_CONFIRM: Readonly<Partial<Record<PerformanceCycleStatus,
   self_review: 'Move to manager review? Managers are told to write their evaluations.',
   manager_review: 'Move to moderation? Managers can no longer be reminded by this cycle.',
   moderation: 'Release all moderated reviews? Employees can then read them.',
+};
+
+// Labels of the review screens (P7 unit H25; names from section 9b).
+export const GOAL_STATUS_LABELS: Record<PerformanceGoalStatus, string> = {
+  proposed: 'Proposed',
+  agreed: 'Agreed',
+  dropped: 'Dropped',
 };
 
 /** The choices of a cycle's template version: every published version of an active template, newest first. */

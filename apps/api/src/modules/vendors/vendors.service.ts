@@ -54,7 +54,7 @@ import { searchPage } from '../../platform/list';
 import { normalizeEmail } from '../customers/customers.normalize';
 import { VerificationService } from '../verification/verification.service';
 import { VendorsCaller } from './vendors.caller';
-import { kybCaseOf, lockVendor, type VendorRow } from './vendors.queries';
+import { kybCaseOf, lockVendor, vendorVisibleWhere, type VendorRow } from './vendors.queries';
 import {
   addressColumns,
   addressFromRow,
@@ -599,21 +599,6 @@ export class VendorsService {
             .set({ name: fields.legalName, updatedAt: now })
             .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, id)));
         }
-        if (identityChanged) {
-          // The trigger audit already holds the row's before and after; this names the decision, with the values a
-          // reviewer looks for (D10). The PAN is listed when the same edit changed it, so a switch to Nepal reads whole.
-          await this.audit.record(tx, {
-            action: 'vendor.kind_country_changed',
-            entityType: 'vendor',
-            entityId: id,
-            before: {
-              kind: kindFromRow(row.kind),
-              country: row.country,
-              ...(panChanged && { pan: row.pan }),
-            },
-            after: { kind: kindAfter, country: countryAfter, ...(panChanged && { pan: panAfter }) },
-          });
-        }
         if (resetsKyb) {
           const caseReset = await this.verification.resetForIdentityChangeInTx(
             tx,
@@ -640,6 +625,21 @@ export class VendorsService {
               country: updated.country,
             },
             meta: { caseReset },
+          });
+        }
+        if (identityChanged) {
+          // Record the primary edit after the KYB side effect so it leads the vendor's newest-first Changes panel.
+          // The trigger audit already holds the row values; PAN is included only in the private audit event.
+          await this.audit.record(tx, {
+            action: 'vendor.kind_country_changed',
+            entityType: 'vendor',
+            entityId: id,
+            before: {
+              kind: kindFromRow(row.kind),
+              country: row.country,
+              ...(panChanged && { pan: row.pan }),
+            },
+            after: { kind: kindAfter, country: countryAfter, ...(panChanged && { pan: panAfter }) },
           });
         }
         return toVendorDto(updated, principal);
@@ -1150,17 +1150,7 @@ export class VendorsService {
    * matches nothing.
    */
   private visibleWhere(tenantId: string, p: Principal, action: Permission): SQL {
-    const none = sql`false`;
-    if (p.status !== 'active' || p.orgKind !== 'staff') return none;
-    const inTenant = eq(vendors.tenantId, tenantId);
-    switch (p.grants.get(action)) {
-      case 'all':
-        return inTenant;
-      case 'own':
-        return and(inTenant, eq(vendors.ownerUserId, p.userId)) as SQL;
-      default:
-        return none;
-    }
+    return vendorVisibleWhere(tenantId, p, action);
   }
 
   /** The tenant's vendors as name key to ids, for a batch that creates many vendors (see createInTx). */

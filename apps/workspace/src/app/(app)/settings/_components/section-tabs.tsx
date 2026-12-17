@@ -29,49 +29,49 @@ export function SectionTabs({ groups }: { groups: readonly SettingsGroup[] }) {
   };
 
   return (
-    <div className={styles.sectionChrome}>
-      <details ref={detailsRef} className={styles.mobileSections}>
-        <summary className={styles.mobileSummary}>
-          <Icon name={activeGroup.icon} size={18} className={styles.icon} />
-          <span className={styles.mobileSummaryLabel}>{activeGroup.label}</span>
-          <Icon name="chevron-down" size={16} className={styles.mobileChevron} />
-        </summary>
-        <ul className={styles.mobileMenuList} aria-label="Settings sections">
-          {groups.map((group) => {
-            const href = group.sections[0]?.href ?? group.href;
-            const active = group.id === activeGroup.id;
-            return (
-              <li key={group.id}>
-                <Link
-                  href={href}
-                  className={styles.mobileMenuItem}
-                  aria-current={active ? 'true' : undefined}
-                  onClick={closeMenu}
-                >
-                  <Icon name={group.icon} size={18} className={styles.icon} />
-                  <span className={styles.itemLabel}>{group.label}</span>
-                </Link>
-              </li>
-            );
-          })}
-          <li className={styles.mobileMenuAllRow}>
-            <Link href="/settings" className={styles.mobileMenuAll} onClick={closeMenu}>
-              All sections
-            </Link>
-          </li>
-        </ul>
-      </details>
-
-      <div className={styles.tabStrip}>
-        <TabNav
-          label={`${activeGroup.label} views`}
-          items={activeGroup.sections.map((section) => ({
-            href: section.href,
-            label: section.label,
-          }))}
-          activeHref={activeSubTab.href}
-        />
+    <>
+      <div className={styles.sectionChrome}>
+        <details ref={detailsRef} className={styles.mobileSections}>
+          <summary className={styles.mobileSummary}>
+            <Icon name={activeGroup.icon} size={18} className={styles.icon} />
+            <span className={styles.mobileSummaryLabel}>{activeGroup.label}</span>
+            <Icon name="chevron-down" size={16} className={styles.mobileChevron} />
+          </summary>
+          <ul className={styles.mobileMenuList} aria-label="Settings sections">
+            {groups.map((group) => {
+              const href = group.sections[0]?.href ?? group.href;
+              const active = group.id === activeGroup.id;
+              return (
+                <li key={group.id}>
+                  <Link
+                    href={href}
+                    className={styles.mobileMenuItem}
+                    aria-current={active ? 'true' : undefined}
+                    onClick={closeMenu}
+                  >
+                    <Icon name={group.icon} size={18} className={styles.icon} />
+                    <span className={styles.itemLabel}>{group.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+            <li className={styles.mobileMenuAllRow}>
+              <Link href="/settings" className={styles.mobileMenuAll} onClick={closeMenu}>
+                All sections
+              </Link>
+            </li>
+          </ul>
+        </details>
       </div>
-    </div>
+      <TabNav
+        className={styles.tabStrip}
+        label={`${activeGroup.label} views`}
+        items={activeGroup.sections.map((section) => ({
+          href: section.href,
+          label: section.label,
+        }))}
+        activeHref={activeSubTab.href}
+      />
+    </>
   );
 }

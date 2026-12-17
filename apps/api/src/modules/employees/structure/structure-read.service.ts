@@ -35,10 +35,11 @@ import { DB, type Db } from '../../../platform/db/db.module';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { EmployeesCaller } from '../employees.caller';
 import type { Principal } from '../../../platform/authz/principal';
+import { employeeReadRef, employeeReadRefs } from '../employees.reach';
 import { displayNameOf, employeeResource } from '../employees.rules';
 import { TIMESHEET_ENTRY_DOCUMENT_TYPE } from '../../access-settings/access-catalogue';
 import { employeeRefFor } from './employee-ref';
-import { ReportingLineService } from './reporting-line.service';
+import { ReportingLineService, type LineManager } from './reporting-line.service';
 
 export interface EmployeeStructureSummary {
   positionTitle: string | null;
@@ -48,6 +49,21 @@ export interface EmployeeStructureSummary {
 }
 
 const today = () => kathmanduDateString(new Date());
+
+/** Historical line-manager login ids stay off team-only readers (H04, chief ruling 7). */
+function visibleLineManagerUserId(
+  viewer: Principal,
+  scope: TxScope,
+  subjectUserId: string | null,
+  lm: LineManager,
+): string | null {
+  if (lm.userId === null) return null;
+  const decision = can(viewer, 'employee.read', employeeResource({ ...scope, userId: lm.userId }));
+  if (decision.allowed && decision.scope === 'all') return lm.userId;
+  if (subjectUserId !== null && subjectUserId === viewer.userId) return lm.userId;
+  if (lm.userId === viewer.userId) return lm.userId;
+  return null;
+}
 
 @Injectable()
 export class StructureReadService {
@@ -141,6 +157,18 @@ export class StructureReadService {
 
     const primaryOf = new Map(primaries.map((p) => [p.employeeId, p]));
     const managerOf = new Map(managers.map((m) => [m.employeeId, m]));
+    // One batch for the page's managers: a direct report's number follows the team reach, its login id does not
+    // (H04, chief ruling 7).
+    const managerRefs = await employeeReadRefs(
+      tx,
+      scope,
+      [...managerOf.values()].map((m) => ({
+        id: m.id,
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        userId: m.userId,
+      })),
+    );
     for (const id of ids) {
       const p = primaryOf.get(id);
       const m = managerOf.get(id);
@@ -148,7 +176,7 @@ export class StructureReadService {
         positionTitle: p?.title ?? null,
         positionDepartmentId: p?.departmentId ?? null,
         positionDepartmentName: p?.departmentName ?? null,
-        manager: m ? employeeRefFor(viewer, scope, m) : null,
+        manager: m ? employeeRefFor(viewer, scope, m, managerRefs.get(m.id)) : null,
       });
     }
     return summaries;
@@ -162,13 +190,26 @@ export class StructureReadService {
     viewer: Principal,
   ): Promise<LineManagerDto> {
     const lm = await this.line.lineManagerFor(tx, scope, employeeId, day);
+    const [subject] = await tx
+      .select({ userId: employees.userId })
+      .from(employees)
+      .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
+    const subjectUserId = subject?.userId ?? null;
     let manager: EmployeeRefDto | null = null;
     if (lm.source === 'manager' && lm.managerEmployeeId !== null) {
       const [row] = await tx
         .select(this.refColumns())
         .from(employees)
         .where(scoped(scope).where(employees, eq(employees.id, lm.managerEmployeeId)));
-      manager = row ? employeeRefFor(viewer, scope, row) : null;
+      if (row) {
+        const ref = await employeeReadRef(tx, scope, {
+          id: row.id,
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          userId: row.userId,
+        });
+        manager = employeeRefFor(viewer, scope, row, ref);
+      }
     } else if (lm.source === 'department_head' && lm.userId !== null) {
       const [row] = await tx
         .select(this.refColumns())
@@ -180,12 +221,44 @@ export class StructureReadService {
           ),
         )
         .limit(1);
-      manager = row ? employeeRefFor(viewer, scope, row) : null;
+      if (row) {
+        const ref = await employeeReadRef(tx, scope, {
+          id: row.id,
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          userId: row.userId,
+        });
+        manager = employeeRefFor(viewer, scope, row, ref);
+      }
     }
-    return { userId: lm.userId, source: lm.source, manager, on: day };
+    return {
+      userId: visibleLineManagerUserId(viewer, scope, subjectUserId, lm),
+      source: lm.source,
+      manager,
+      on: day,
+    };
   }
 
   // Routes.
+
+  private async assertEmployeeReadable(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal,
+    employeeId: string,
+  ): Promise<void> {
+    const [row] = await tx
+      .select({
+        id: employees.id,
+        tenantId: employees.tenantId,
+        organizationId: employees.organizationId,
+        userId: employees.userId,
+      })
+      .from(employees)
+      .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
+    if (!row || !can(principal, 'employee.read', await employeeReadRef(tx, scope, row)).allowed)
+      throw new NotFoundException({ code: 'not_found', message: 'Employee not found' });
+  }
 
   async lineManager(employeeId: string, on: string | undefined): Promise<LineManagerDto> {
     const { scope, actor, principal } = this.caller.current();
@@ -194,18 +267,10 @@ export class StructureReadService {
       scope,
       actor,
       async (tx) => {
-        const [row] = await tx
-          .select({
-            id: employees.id,
-            tenantId: employees.tenantId,
-            organizationId: employees.organizationId,
-            userId: employees.userId,
-          })
-          .from(employees)
-          .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
-        if (!row || !can(principal, 'employee.read', employeeResource(row)).allowed)
-          throw new NotFoundException({ code: 'not_found', message: 'Employee not found' });
-        return await this.lineManagerDto(tx, scope, employeeId, on ?? today(), principal);
+        await this.assertEmployeeReadable(tx, scope, principal, employeeId);
+        const dto = await this.lineManagerDto(tx, scope, employeeId, on ?? today(), principal);
+        await this.assertEmployeeReadable(tx, scope, principal, employeeId);
+        return dto;
       },
       READ_ONLY,
     );

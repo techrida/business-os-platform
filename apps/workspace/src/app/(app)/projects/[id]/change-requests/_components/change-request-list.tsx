@@ -54,6 +54,7 @@ export function ChangeRequestList({
     <div className={styles.stack}>
       <PageHeader
         headingLevel={2}
+        floatingActions
         title="Change requests"
         actions={
           canCreate ? <CreateDialog projectId={projectId} canUpload={canUpload} /> : undefined

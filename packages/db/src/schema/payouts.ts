@@ -21,13 +21,17 @@ import {
 
 import { companyBankAccounts } from './company-accounts.js';
 import { documents } from './documents.js';
+import { expensePaymentHandoffs } from './expenses-handoffs.js';
 import { users } from './identity.js';
 import { openItems } from './ledger.js';
 import { paymentRequestLines, paymentRequests } from './payables.js';
+import { payoutBatches } from './payout-batches.js';
+import { employees } from './people.js';
+import { payrollRuns, payslips } from './payroll-runs.js';
 import { appSchema, organizations, tenants } from './platform.js';
 import { vendorAccounts } from './vendors.js';
 
-export const PAYOUT_PAYEE_KINDS = ['vendor'] as const;
+export const PAYOUT_PAYEE_KINDS = ['vendor', 'employee', 'tax_authority'] as const;
 export const PAYOUT_METHODS = ['bank_transfer', 'qr', 'wire', 'cheque', 'cash'] as const;
 export const PAYOUT_STATUSES = [
   'recorded',
@@ -36,7 +40,16 @@ export const PAYOUT_STATUSES = [
   'withdrawn',
   'reversed',
 ] as const;
-export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item'] as const;
+export const PAYOUT_LINE_SOURCE_KINDS = [
+  'payment_request_line',
+  'open_item',
+  'advance',
+  'people_handoff',
+  'tax_liability',
+  'payslip',
+] as const;
+export const PAYOUT_DIRECTIONS = ['pay', 'collect'] as const;
+export type PayoutDirection = (typeof PAYOUT_DIRECTIONS)[number];
 const PAYOUT_CURRENCIES = ['NPR', 'INR', 'USD'] as const;
 
 const money = (name: string) => numeric(name, { precision: 18, scale: 2 });
@@ -54,14 +67,20 @@ export const payouts = appSchema.table(
     fiscalYear: text('fiscal_year'),
     payeeKind: text('payee_kind', { enum: PAYOUT_PAYEE_KINDS }).notNull(),
     vendorId: uuid('vendor_id'),
+    employeeId: uuid('employee_id'),
+    payrollRunId: uuid('payroll_run_id'),
     paymentRequestId: uuid('payment_request_id'),
+    direction: text('direction', { enum: PAYOUT_DIRECTIONS }).notNull().default('pay'),
     method: text('method', { enum: PAYOUT_METHODS }).notNull(),
     fromBankAccountId: uuid('from_bank_account_id'),
+    /** 0586 (F17); payouts_from_cash_account_fk and payouts_cheque_fk are SQL only (bank.ts imports this file). */
+    fromCashAccountId: uuid('from_cash_account_id'),
     payeeBankLast4: text('payee_bank_last4'),
     currency: char('currency', { length: 3, enum: PAYOUT_CURRENCIES }).notNull(),
     amount: money('amount').notNull(),
     paidOn: date('paid_on', { mode: 'string' }).notNull(),
     bankReference: text('bank_reference'),
+    chequeId: uuid('cheque_id'),
     status: text('status', { enum: PAYOUT_STATUSES }).notNull().default('recorded'),
     recordedBy: uuid('recorded_by').notNull(),
     confirmedBy: uuid('confirmed_by'),
@@ -75,6 +94,7 @@ export const payouts = appSchema.table(
     fxSource: text('fx_source'),
     fxDate: date('fx_date', { mode: 'string' }),
     amountNpr: money('amount_npr'),
+    batchId: uuid('batch_id'),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -101,6 +121,16 @@ export const payouts = appSchema.table(
         vendorAccounts.organizationId,
         vendorAccounts.vendorId,
       ],
+    }),
+    foreignKey({
+      name: 'payouts_employee_fk',
+      columns: [t.tenantId, t.organizationId, t.employeeId],
+      foreignColumns: [employees.tenantId, employees.organizationId, employees.id],
+    }),
+    foreignKey({
+      name: 'payouts_payroll_run_fk',
+      columns: [t.tenantId, t.organizationId, t.payrollRunId],
+      foreignColumns: [payrollRuns.tenantId, payrollRuns.organizationId, payrollRuns.id],
     }),
     foreignKey({
       name: 'payouts_payment_request_fk',
@@ -135,6 +165,11 @@ export const payouts = appSchema.table(
       columns: [t.tenantId, t.reversedBy],
       foreignColumns: [users.tenantId, users.id],
     }),
+    foreignKey({
+      name: 'payouts_batch_fk',
+      columns: [t.tenantId, t.organizationId, t.batchId],
+      foreignColumns: [payoutBatches.tenantId, payoutBatches.organizationId, payoutBatches.id],
+    }),
     index('payouts_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('payouts_tenant_org_payment_request_idx').on(
       t.tenantId,
@@ -142,7 +177,13 @@ export const payouts = appSchema.table(
       t.paymentRequestId,
     ),
     index('payouts_tenant_org_vendor_idx').on(t.tenantId, t.organizationId, t.vendorId),
-    check('payouts_payee_kind_check', sql`${t.payeeKind} in ('vendor')`),
+    index('payouts_tenant_org_employee_idx').on(t.tenantId, t.organizationId, t.employeeId),
+    index('payouts_tenant_org_payroll_run_idx').on(t.tenantId, t.organizationId, t.payrollRunId),
+    index('payouts_tenant_org_batch_idx').on(t.tenantId, t.organizationId, t.batchId),
+    check(
+      'payouts_payee_kind_check',
+      sql`${t.payeeKind} in ('vendor', 'employee', 'tax_authority')`,
+    ),
     check(
       'payouts_method_check',
       sql`${t.method} in ('bank_transfer', 'qr', 'wire', 'cheque', 'cash')`,
@@ -155,10 +196,21 @@ export const payouts = appSchema.table(
     check('payouts_amount_check', sql`${t.amount} > 0`),
     check('payouts_version_check', sql`${t.version} >= 1`),
     check(
-      'payouts_payee_check',
-      sql`${t.payeeKind} = 'vendor' AND ${t.vendorId} IS NOT NULL AND ${t.paymentRequestId} IS NOT NULL`,
+      'payouts_payroll_run_check',
+      sql`${t.payrollRunId} IS NULL OR (${t.payeeKind} = 'employee' AND ${t.direction} = 'pay')`,
     ),
-    check('payouts_from_account_check', sql`${t.fromBankAccountId} IS NOT NULL`),
+    check(
+      'payouts_payee_check',
+      sql`(${t.payeeKind} = 'vendor') = (${t.vendorId} IS NOT NULL) AND (${t.payeeKind} = 'employee') = (${t.employeeId} IS NOT NULL) AND (${t.payeeKind} <> 'vendor' OR ${t.paymentRequestId} IS NOT NULL)`,
+    ),
+    check(
+      'payouts_direction_check',
+      sql`${t.direction} in ('pay', 'collect') AND (${t.direction} = 'pay' OR ${t.payeeKind} = 'employee')`,
+    ),
+    check(
+      'payouts_from_account_check',
+      sql`num_nonnulls(${t.fromBankAccountId}, ${t.fromCashAccountId}) = 1`,
+    ),
     check(
       'payouts_payee_bank_last4_check',
       sql`${t.payeeBankLast4} IS NULL OR ${t.payeeBankLast4} ~ '^[A-Za-z0-9]{4}$'`,
@@ -215,6 +267,10 @@ export const payoutLines = appSchema.table(
     sourceKind: text('source_kind', { enum: PAYOUT_LINE_SOURCE_KINDS }).notNull(),
     paymentRequestLineId: uuid('payment_request_line_id'),
     openItemId: uuid('open_item_id'),
+    handoffId: uuid('handoff_id'),
+    /** 0615 (F21); payout_lines_tax_payment_fk is SQL only (tax.ts imports this file). */
+    taxPaymentId: uuid('tax_payment_id'),
+    payslipId: uuid('payslip_id'),
     amount: money('amount').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -250,7 +306,28 @@ export const payoutLines = appSchema.table(
       columns: [t.tenantId, t.organizationId, t.openItemId],
       foreignColumns: [openItems.tenantId, openItems.organizationId, openItems.id],
     }),
+    foreignKey({
+      name: 'payout_lines_handoff_fk',
+      columns: [t.tenantId, t.organizationId, t.handoffId],
+      foreignColumns: [
+        expensePaymentHandoffs.tenantId,
+        expensePaymentHandoffs.organizationId,
+        expensePaymentHandoffs.id,
+      ],
+    }),
+    foreignKey({
+      name: 'payout_lines_payslip_fk',
+      columns: [t.tenantId, t.organizationId, t.payslipId],
+      foreignColumns: [payslips.tenantId, payslips.organizationId, payslips.id],
+    }),
+    index('payout_lines_tenant_org_payslip_idx').on(t.tenantId, t.organizationId, t.payslipId),
     index('payout_lines_tenant_org_open_item_idx').on(t.tenantId, t.organizationId, t.openItemId),
+    index('payout_lines_tenant_org_handoff_idx').on(t.tenantId, t.organizationId, t.handoffId),
+    index('payout_lines_tenant_org_tax_payment_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.taxPaymentId,
+    ),
     index('payout_lines_tenant_org_request_line_idx').on(
       t.tenantId,
       t.organizationId,
@@ -258,13 +335,13 @@ export const payoutLines = appSchema.table(
     ),
     check(
       'payout_lines_source_kind_check',
-      sql`${t.sourceKind} in ('payment_request_line', 'open_item')`,
+      sql`${t.sourceKind} in ('payment_request_line', 'open_item', 'advance', 'people_handoff', 'tax_liability', 'payslip')`,
     ),
     check('payout_lines_line_no_check', sql`${t.lineNo} >= 1`),
     check('payout_lines_amount_check', sql`${t.amount} > 0`),
     check(
       'payout_lines_source_check',
-      sql`(${t.sourceKind} = 'payment_request_line') = (${t.paymentRequestLineId} IS NOT NULL) AND (${t.sourceKind} <> 'open_item' OR ${t.openItemId} IS NOT NULL)`,
+      sql`(${t.sourceKind} = 'payment_request_line') = (${t.paymentRequestLineId} IS NOT NULL) AND (${t.sourceKind} <> 'open_item' OR ${t.openItemId} IS NOT NULL) AND (${t.sourceKind} = 'people_handoff') = (${t.handoffId} IS NOT NULL) AND (${t.sourceKind} = 'tax_liability') = (${t.taxPaymentId} IS NOT NULL) AND (${t.sourceKind} = 'payslip') = (${t.payslipId} IS NOT NULL)`,
     ),
   ],
 );

@@ -21,6 +21,7 @@ import type { DbTransaction } from '../../platform/db/db.module';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import { LedgerService } from '../ledger/ledger.service';
 import { CLAIMING_REQUEST_STATUSES } from '../payables/payment-requests/payment-request.rules';
+import { isAdvancePayout } from '../payables/payment-requests/advance.rules';
 import {
   billStatusAfter,
   kathmanduDay,
@@ -45,6 +46,7 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
     payout: PayoutRow,
     lines: PayoutLineRow[],
   ): Promise<void> {
+    if (isAdvancePayout(lines)) return this.confirmAdvance(tx, scope, actor, payout);
     const vendorId = requireVendor(payout);
     const itemIds = distinct(lines.map((l) => requireItem(l)));
     const items = await tx
@@ -111,18 +113,21 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
       fxSource: npr ? null : payout.fxSource,
       fxDate: npr ? null : payout.fxDate,
       documentDate: payout.paidOn,
+      accountingDate: payout.paidOn,
     });
     for (const line of lines) {
       await this.ledger.allocate(tx, scope, actor, {
         debitItemId: debit.id,
         creditItemId: requireItem(line),
         amount: line.amount,
+        accountingDate: payout.paidOn,
       });
     }
     await this.ledger.recordEvent(tx, scope, actor, {
       sourceType: PAYOUT_SOURCE,
       sourceId: payout.id,
       event: 'vendor_payment_made',
+      accountingDate: payout.paidOn,
       payload: {
         payoutId: payout.id,
         paidOn: payout.paidOn,
@@ -150,6 +155,7 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
     lines: PayoutLineRow[],
     reason: string,
   ): Promise<void> {
+    if (isAdvancePayout(lines)) return this.reverseAdvance(tx, scope, actor, payout, reason);
     const vendorId = requireVendor(payout);
     const [debit] = await tx
       .select()
@@ -204,14 +210,16 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
         ids: distinct([debit.id, ...live.map((a) => a.creditItemId), ...reopenItems]),
       },
     ]);
+    const now = new Date();
+    const accountingDate = kathmanduDay(now);
     for (const allocation of live) {
       await this.ledger.reverseAllocation(tx, scope, actor, {
         allocationId: allocation.id,
         reason,
+        accountingDate,
       });
     }
 
-    const now = new Date();
     const { item: offset } = await this.ledger.openItem(tx, scope, actor, {
       side: 'payable',
       direction: 'credit',
@@ -224,19 +232,21 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
       fxRate: debit.fxRate,
       fxSource: debit.fxSource,
       fxDate: debit.fxDate,
-      documentDate: kathmanduDay(now),
+      documentDate: accountingDate,
+      accountingDate,
     });
     await this.ledger.allocate(tx, scope, actor, {
       debitItemId: debit.id,
       creditItemId: offset.id,
       amount: debit.amount,
+      accountingDate,
     });
     if (payout.fxRate === null) throw new Error(`confirmed payout ${payout.id} has no rate`);
     await this.ledger.recordPosting(tx, scope, actor, {
       eventType: 'finance.vendor_payment.reversed',
       sourceType: PAYOUT_SOURCE,
       sourceId: payout.id,
-      accountingDate: kathmanduDay(now),
+      accountingDate,
       documentDate: payout.paidOn,
       documentNumber: payout.number ?? undefined,
       currency: payout.currency,
@@ -253,6 +263,168 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
     });
 
     await this.moveBills(tx, scope, bills, items);
+    if (reopenItems.length > 0) await this.assertReopenFits(tx, scope, payout, reopenItems);
+    await this.moveRequest(tx, scope, payout, { add: '0', clearClosedShort: true });
+  }
+
+  private async confirmAdvance(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    payout: PayoutRow,
+  ): Promise<void> {
+    const vendorId = requireVendor(payout);
+    if (payout.amountNpr === null || payout.fxRate === null) {
+      throw new Error(`payout ${payout.id}: confirm reached the handler without its NPR snapshot`);
+    }
+    const npr = payout.currency === 'NPR';
+    const { item: debit } = await this.ledger.openItem(tx, scope, actor, {
+      side: 'payable',
+      direction: 'debit',
+      partyId: vendorId,
+      sourceType: PAYOUT_SOURCE,
+      sourceId: payout.id,
+      currency: payout.currency,
+      amount: payout.amount,
+      amountNpr: payout.amountNpr,
+      fxRate: payout.fxRate,
+      fxSource: npr ? null : payout.fxSource,
+      fxDate: npr ? null : payout.fxDate,
+      documentDate: payout.paidOn,
+      accountingDate: payout.paidOn,
+    });
+    await this.ledger.recordEvent(tx, scope, actor, {
+      sourceType: PAYOUT_SOURCE,
+      sourceId: payout.id,
+      event: 'vendor_payment_made',
+      accountingDate: payout.paidOn,
+      payload: {
+        payoutId: payout.id,
+        paidOn: payout.paidOn,
+        currency: payout.currency,
+        amount: payout.amount,
+        amountNpr: payout.amountNpr,
+        fxRate: payout.fxRate,
+        fromBankAccountId: payout.fromBankAccountId,
+        debitItemId: debit.id,
+        allocations: [],
+        component: 'paid',
+      },
+    });
+    await this.moveRequest(tx, scope, payout, { add: payout.amount, clearClosedShort: false });
+  }
+
+  private async reverseAdvance(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    payout: PayoutRow,
+    reason: string,
+  ): Promise<void> {
+    const vendorId = requireVendor(payout);
+    const [debit] = await tx
+      .select()
+      .from(openItems)
+      .where(
+        scoped(scope).where(
+          openItems,
+          and(eq(openItems.sourceType, PAYOUT_SOURCE), eq(openItems.sourceId, payout.id)),
+        ),
+      );
+    if (debit === undefined) throw new Error(`confirmed payout ${payout.id} has no open item`);
+
+    const forward = await tx
+      .select()
+      .from(openItemAllocations)
+      .where(
+        and(
+          eq(openItemAllocations.tenantId, scope.tenantId),
+          eq(openItemAllocations.organizationId, scope.organizationId),
+          eq(openItemAllocations.debitItemId, debit.id),
+          isNull(openItemAllocations.reversesAllocationId),
+        ),
+      )
+      .orderBy(asc(openItemAllocations.id));
+    const reversed = await tx
+      .select({ id: openItemAllocations.reversesAllocationId })
+      .from(openItemAllocations)
+      .where(
+        and(
+          eq(openItemAllocations.tenantId, scope.tenantId),
+          eq(openItemAllocations.organizationId, scope.organizationId),
+          eq(openItemAllocations.debitItemId, debit.id),
+        ),
+      );
+    const alreadyReversed = new Set(reversed.map((r) => r.id).filter((id) => id !== null));
+    const live = forward.filter((allocation) => !alreadyReversed.has(allocation.id));
+    const creditItemIds = distinct(live.map((allocation) => allocation.creditItemId));
+    const allocationItems =
+      creditItemIds.length === 0
+        ? []
+        : await tx
+            .select({
+              id: openItems.id,
+              sourceType: openItems.sourceType,
+              sourceId: openItems.sourceId,
+            })
+            .from(openItems)
+            .where(scoped(scope).where(openItems, inArray(openItems.id, creditItemIds)));
+    const billItems = allocationItems.filter((item) => item.sourceType === 'vendor_bill');
+    const bills = await this.lockBills(tx, scope, distinct(billItems.map((item) => item.sourceId)));
+    const reopenItems = await this.closedShortItems(tx, scope, payout);
+    const itemIds = distinct([debit.id, ...creditItemIds, ...reopenItems]);
+    await this.ledger.lockForMoneyCommand(tx, scope, [{ rank: 'open_item', ids: itemIds }]);
+
+    const accountingDate = kathmanduDay(new Date());
+    for (const allocation of live) {
+      await this.ledger.reverseAllocation(tx, scope, actor, {
+        allocationId: allocation.id,
+        reason,
+        accountingDate,
+      });
+    }
+    const { item: offset } = await this.ledger.openItem(tx, scope, actor, {
+      side: 'payable',
+      direction: 'credit',
+      partyId: vendorId,
+      sourceType: PAYOUT_SOURCE,
+      sourceId: payoutReversalSourceId(payout.id),
+      currency: debit.currency,
+      amount: debit.amount,
+      amountNpr: debit.amountNpr,
+      fxRate: debit.fxRate,
+      fxSource: debit.fxSource,
+      fxDate: debit.fxDate,
+      documentDate: accountingDate,
+      accountingDate,
+    });
+    await this.ledger.allocate(tx, scope, actor, {
+      debitItemId: debit.id,
+      creditItemId: offset.id,
+      amount: debit.amount,
+      accountingDate,
+    });
+    if (payout.fxRate === null) throw new Error(`confirmed payout ${payout.id} has no rate`);
+    await this.ledger.recordPosting(tx, scope, actor, {
+      eventType: 'finance.vendor_payment.reversed',
+      sourceType: PAYOUT_SOURCE,
+      sourceId: payout.id,
+      accountingDate,
+      documentDate: payout.paidOn,
+      documentNumber: payout.number ?? undefined,
+      currency: payout.currency,
+      fxRate: payout.fxRate,
+      ...(payout.fxSource !== null ? { fxSource: payout.fxSource } : {}),
+      ...(payout.fxDate !== null ? { fxDate: payout.fxDate } : {}),
+      party: { kind: 'vendor', id: vendorId },
+      components: [],
+      reverses: {
+        sourceType: PAYOUT_SOURCE,
+        sourceId: payout.id,
+        eventType: 'vendor_payment_made',
+      },
+    });
+    await this.moveBills(tx, scope, bills, billItems);
     if (reopenItems.length > 0) await this.assertReopenFits(tx, scope, payout, reopenItems);
     await this.moveRequest(tx, scope, payout, { add: '0', clearClosedShort: true });
   }

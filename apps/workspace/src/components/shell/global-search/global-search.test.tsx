@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => 
 
 import { fill } from '@/test/form-interactions';
 
-import { ShellFrame, useShell } from '../shell-state';
+import { ShellFrame, useShellControls, useShellView } from '../shell-state';
 import { GlobalSearch } from './global-search';
 
 const fetchMock = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>();
@@ -58,7 +58,8 @@ let container: HTMLDivElement;
 let root: Root | undefined;
 
 function NavQueryProbe() {
-  const { navQuery, setNavQuery } = useShell();
+  const navQuery = useShellView('navQuery');
+  const { setNavQuery } = useShellControls();
   return (
     <>
       <output data-testid="nav-query">{navQuery}</output>

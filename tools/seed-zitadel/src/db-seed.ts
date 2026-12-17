@@ -21,13 +21,17 @@ import {
   DEV_FOREIGN_CUSTOMER_NAME_NORM,
 } from './demo-names.js';
 import {
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC,
+  LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
+  EXPENSE_CLAIM_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
   PR_COMMITMENT_WORKFLOW_SPEC,
@@ -46,18 +50,25 @@ import {
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC,
   PAYROLL_RUN_WORKFLOW_SPEC,
+  TRAVEL_ADVANCE_WORKFLOW_SPEC,
   CONTRACT_VERSION_WORKFLOW_SPEC,
+  STOCK_ADJUSTMENT_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 // The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
 export {
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC,
+  LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
+  TRAVEL_ADVANCE_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
+  EXPENSE_CLAIM_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
   PR_COMMITMENT_WORKFLOW_SPEC,
@@ -257,14 +268,64 @@ const INR_PEG_RATE = '1.6';
 /** Earliest date, so a "latest rate on or before the document date" lookup always finds the peg. */
 const INR_PEG_DATE = '2000-01-01';
 
+async function founderRemovedDefaults(
+  client: pg.ClientBase,
+  scope: SeedScope,
+): Promise<Set<string>> {
+  const existing = await client.query<{ role_key: string; permission: string }>(
+    'SELECT role_key, permission FROM app.role_permissions WHERE tenant_id = $1',
+    [scope.tenantId],
+  );
+  if (existing.rows.length === 0) return new Set();
+
+  const existingPairs = new Set(existing.rows.map((row) => `${row.role_key}|${row.permission}`));
+  const missingRoles: string[] = [];
+  const missingPermissions: string[] = [];
+  for (const [roleKey, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
+    for (const [permission, permissionScope] of Object.entries(grants)) {
+      if (permissionScope === undefined || existingPairs.has(`${roleKey}|${permission}`)) continue;
+      missingRoles.push(roleKey);
+      missingPermissions.push(permission);
+    }
+  }
+  if (missingRoles.length === 0) return new Set();
+
+  const latestEvents = await client.query<{
+    role_key: string;
+    permission: string;
+    action: string;
+    actor_kind: string;
+  }>(
+    `SELECT DISTINCT ON (k.role_key, k.permission)
+            k.role_key, k.permission, e.action, e.actor_kind
+       FROM unnest($2::text[], $3::text[]) AS k(role_key, permission)
+       JOIN audit.audit_events e
+         ON e.tenant_id = $1
+        AND e.entity_type = 'role_permissions'
+        AND coalesce(e.after ->> 'role_key', e.before ->> 'role_key') = k.role_key
+        AND coalesce(e.after ->> 'permission', e.before ->> 'permission') = k.permission
+      ORDER BY k.role_key, k.permission, e.id DESC`,
+    [scope.tenantId, missingRoles, missingPermissions],
+  );
+
+  return new Set(
+    latestEvents.rows
+      .filter((row) => row.action === 'role_permissions.delete' && row.actor_kind !== 'seed')
+      .map((row) => `${row.role_key}|${row.permission}`),
+  );
+}
+
 async function seedRolePermissions(client: pg.ClientBase, scope: SeedScope): Promise<number> {
   let changed = 0;
+  const removed = await founderRemovedDefaults(client, scope);
   const keptRoles: string[] = [];
   const keptPermissions: string[] = [];
   for (const [roleKey, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
     for (const [permission, permissionScope] of Object.entries(grants)) {
       keptRoles.push(roleKey);
       keptPermissions.push(permission);
+      if (removed.has(`${roleKey}|${permission}`)) continue;
+      // access#5: a default the Founder removed in Settings > Access stays removed; the audit trail is the only record of a removal.
       // WHERE ... IS DISTINCT FROM makes an unchanged row a no-op, so rowCount is 0 on a re-run.
       const result = await client.query(
         `INSERT INTO app.role_permissions (tenant_id, role_key, permission, scope, seeded)
@@ -584,7 +645,7 @@ async function seedInrPeg(client: pg.ClientBase, scope: SeedScope): Promise<numb
   const result = await client.query(
     `INSERT INTO app.fx_rates (tenant_id, currency, rate_npr, source, rate_date)
      VALUES ($1, 'INR', $2, 'NRB peg', $3)
-     ON CONFLICT (tenant_id, currency, rate_date) DO NOTHING`,
+     ON CONFLICT (tenant_id, currency, rate_date, revision) DO NOTHING`,
     [scope.tenantId, INR_PEG_RATE, INR_PEG_DATE],
   );
   return result.rowCount ?? 0;
@@ -1217,6 +1278,7 @@ export async function seedKernelRows(
   const poAmendmentSpec = WorkflowSpecSchema.parse(PO_AMENDMENT_WORKFLOW_SPEC);
   const poVendorChangeSpec = WorkflowSpecSchema.parse(PO_VENDOR_CHANGE_WORKFLOW_SPEC);
   const emergencyReviewSpec = WorkflowSpecSchema.parse(EMERGENCY_REVIEW_WORKFLOW_SPEC);
+  const stockAdjustmentSpec = WorkflowSpecSchema.parse(STOCK_ADJUSTMENT_WORKFLOW_SPEC);
   const vendorBillSpec = WorkflowSpecSchema.parse(VENDOR_BILL_WORKFLOW_SPEC);
   const matchExceptionSpec = WorkflowSpecSchema.parse(MATCH_EXCEPTION_WORKFLOW_SPEC);
   const paymentRequestSpec = WorkflowSpecSchema.parse(PAYMENT_REQUEST_WORKFLOW_SPEC);
@@ -1225,6 +1287,11 @@ export async function seedKernelRows(
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
   const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
+  const expenseClaimSpec = WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC);
+  const leaveRequestSpec = WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC);
+  const attendanceCorrectionSpec = WorkflowSpecSchema.parse(ATTENDANCE_CORRECTION_WORKFLOW_SPEC);
+  const payrollPeriodReopenSpec = WorkflowSpecSchema.parse(PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC);
+  const travelAdvanceSpec = WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC);
   const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
   const glRuleSetSpec = WorkflowSpecSchema.parse(GL_RULE_SET_WORKFLOW_SPEC);
@@ -1296,6 +1363,13 @@ export async function seedKernelRows(
       name: 'Emergency purchase review',
       documentType: 'emergency_review',
       spec: emergencyReviewSpec,
+    });
+    // Finance approves every stock adjustment; Management too while no limit is set (unit S32).
+    changed += await seedWorkflow(client, scope, {
+      key: 'stock_adjustment',
+      name: 'Stock adjustment',
+      documentType: 'stock_adjustment',
+      spec: stockAdjustmentSpec,
     });
     // A vendor bill goes Accountant then Finance; a bill outside the match tolerance goes to Finance first (AD5).
     changed += await seedWorkflow(client, scope, {
@@ -1404,6 +1478,43 @@ export async function seedKernelRows(
       name: 'Timesheet entry',
       documentType: 'timesheet_entry',
       spec: timesheetEntrySpec,
+    });
+    // P7 H15: line manager, Accountant, Finance, then Management / Founder by band. Migration 0441 adds the same v1
+    // to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'expense_claim',
+      name: 'Expense claim',
+      documentType: 'expense_claim',
+      spec: expenseClaimSpec,
+    });
+    // P7 H12: line manager, then HR. Migration 0436 adds the same v1 to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'leave_request',
+      name: 'Leave request',
+      documentType: 'leave_request',
+      spec: leaveRequestSpec,
+    });
+    // P7 H22: line manager, then HR (Management too for a locked period). Migration 0466 adds the same v1 to older entities.
+    changed += await seedWorkflow(client, scope, {
+      key: 'attendance_correction',
+      name: 'Attendance correction',
+      documentType: 'attendance_correction',
+      spec: attendanceCorrectionSpec,
+    });
+    // P7 H22: Finance, then Management, two different people.
+    changed += await seedWorkflow(client, scope, {
+      key: 'payroll_period_reopen',
+      name: 'Payroll period reopening',
+      documentType: 'payroll_period_reopen',
+      spec: payrollPeriodReopenSpec,
+    });
+    // P7 H16: line manager, Accountant, Finance; Management and Founder above the bands. Migration 0451 adds the
+    // same v1 to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'travel_advance',
+      name: 'Travel advance',
+      documentType: 'travel_advance',
+      spec: travelAdvanceSpec,
     });
     // P7 Finance (F00): the eleven Finance workflows. Each owning unit's publish migration adds
     // the same v1 to entities that existed before.

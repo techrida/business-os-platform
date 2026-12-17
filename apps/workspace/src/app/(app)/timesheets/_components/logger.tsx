@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { entryHours, TimesheetEntryInputSchema, type TimeUnit } from '@bos/contracts';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -11,9 +11,19 @@ import { Field, Select, Textarea } from '@/components/ui/field';
 import { DecimalInput } from '@/components/ui/number-input';
 import { Panel } from '@/components/ui/panel';
 import { toast } from '@/components/ui/toast';
+import {
+  clearDraft,
+  loadDraft,
+  localDraftKey,
+  readDraftSnapshot,
+  saveDraft,
+} from '@/lib/local-draft';
 import { saveEntryAction, workItemsAction, projectOptionsAction } from '../actions';
 import { UNIT_LABELS, type EntryRow, type ProjectOption } from '../types';
 import styles from './timesheets.module.css';
+
+const noSubscription = () => () => {};
+const noDraftOnServer = () => null;
 
 export function Logger({
   today,
@@ -22,6 +32,7 @@ export function Logger({
   edit,
   onSaved,
   onCancel,
+  draftOwner,
 }: {
   today: string;
   workdayHours: string;
@@ -29,6 +40,8 @@ export function Logger({
   edit: EntryRow | null;
   onSaved: () => void;
   onCancel: () => void;
+  /** Keep a new entry's unsent description on this device for this person. */
+  draftOwner?: string | undefined;
 }) {
   const [projectId, setProjectId] = useState(edit?.projectId ?? '');
   const [projectQuery, setProjectQuery] = useState('');
@@ -44,7 +57,19 @@ export function Logger({
   const [unit, setUnit] = useState<TimeUnit>(edit?.unit ?? 'hours');
   const [quantity, setQuantity] = useState(edit?.unit === 'hours' ? edit.quantity : '');
   const [billable, setBillable] = useState(edit?.billable ?? true);
-  const [description, setDescription] = useState(edit?.description ?? '');
+  const [descriptionOverride, setDescriptionOverride] = useState<string | null>(null);
+  const draftKey =
+    draftOwner && edit === null ? localDraftKey('timesheet.description', draftOwner, 'new') : null;
+  // The server render uses null; after hydration a snapshot restores local text without an effect.
+  const keptDescription = useSyncExternalStore(
+    noSubscription,
+    () => (draftKey === null ? null : readDraftSnapshot(draftKey)),
+    noDraftOnServer,
+  );
+  const description = descriptionOverride ?? keptDescription ?? edit?.description ?? '';
+  useEffect(() => {
+    if (draftKey) loadDraft(draftKey);
+  }, [draftKey]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const key = useRef<{ body: string; key: string } | null>(null);
@@ -140,6 +165,7 @@ export function Logger({
         setError(result.error);
         return;
       }
+      if (draftKey) clearDraft(draftKey);
       toast.success(edit ? 'Entry updated' : 'Draft saved');
       onSaved();
     } catch {
@@ -251,7 +277,10 @@ export function Logger({
               <Textarea
                 {...control}
                 value={description}
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={(event) => {
+                  setDescriptionOverride(event.target.value);
+                  if (draftKey) saveDraft(draftKey, event.target.value);
+                }}
                 required
                 maxLength={2000}
                 placeholder="Describe the work completed"

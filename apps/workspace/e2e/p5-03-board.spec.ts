@@ -18,11 +18,16 @@ test('a Kanban drag persists in the new state and all five layouts open', async 
   try {
     await page.goto('/projects/' + id + '/board');
     const title = 'Internal delivery task ' + id;
-    const layouts = page.getByRole('group', { name: 'Layout' });
+    const view = page.getByRole('button', { name: 'View', exact: true });
     async function show(label: string) {
-      const button = layouts.getByRole('button', { name: label, exact: true });
-      await button.click();
-      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await view.click();
+      await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+      await view.click();
+      await expect(page.getByRole('menuitemradio', { name: label, exact: true })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      await page.keyboard.press('Escape');
     }
     await show('Kanban');
     const board = page.getByRole('region', { name: 'Kanban board' });
@@ -59,7 +64,7 @@ test('a Kanban drag persists in the new state and all five layouts open', async 
     await show('Calendar');
     const unscheduled = page.getByRole('region', { name: 'Unscheduled' });
     await expect(unscheduled.getByText(title, { exact: true })).toBeVisible();
-    await show('Timeline');
+    await show('Gantt');
     const timeline = page.getByRole('region', { name: 'Timeline', exact: true });
     await expect(timeline.getByRole('button').filter({ hasText: title })).toBeVisible();
   } finally {

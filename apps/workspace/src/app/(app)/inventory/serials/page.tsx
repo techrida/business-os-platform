@@ -377,6 +377,7 @@ export default async function SerialsPage({ searchParams }: { searchParams: Prom
       can={can}
     >
       <TabNav
+        sticky={false}
         label="Serials and batches views"
         items={[
           { href: SERIALS_PATH, label: 'Serials' },

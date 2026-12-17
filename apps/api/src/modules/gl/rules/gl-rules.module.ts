@@ -10,11 +10,13 @@ import { GlRuleSetSubject } from './gl-rule-set.subject';
 import { GlRulesCaller } from './gl-rules.caller';
 import { GlRulesController } from './gl-rules.controller';
 import { GlRulesService } from './gl-rules.service';
+import { GlPostingEventsController } from './gl-posting-events.controller';
+import { PostingEventPickerService } from './posting-event-picker.service';
 
 @Module({
   imports: [AuditModule, ApprovalsModule, GlEngineModule],
-  controllers: [GlRulesController],
-  providers: [GlRulesCaller, GlRulesService],
+  controllers: [GlRulesController, GlPostingEventsController],
+  providers: [GlRulesCaller, GlRulesService, PostingEventPickerService],
 })
 export class GlRulesModule implements OnModuleInit {
   constructor(

@@ -85,6 +85,7 @@ describe('the proxy', () => {
 
   it.each([
     '/_next/static/chunks/main.js',
+    '/_next/static/media/pdf.worker.min.00czzmh8_jroh.mjs',
     '/_next/image?url=x',
     '/auth/login',
     '/auth/callback?code=x',
@@ -106,4 +107,24 @@ describe('the proxy', () => {
       );
     },
   );
+});
+
+describe('portal dev menu form policy', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['1', '0'])('allows the workspace destination only with dev tools=%s', (flag) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('BOS_DEV_TOOLS', flag);
+    vi.stubEnv('WORKSPACE_PUBLIC_URL', 'https://workspace.bos.test');
+    vi.stubEnv('OIDC_ISSUER', 'https://auth.bos.test');
+    const policy = proxy(new NextRequest('https://portal.bos.test/')).headers.get(
+      'content-security-policy',
+    );
+    expect(policy?.split('; ').find((d) => d.startsWith('form-action'))).toBe(
+      "form-action 'self' https://auth.bos.test" +
+        (flag === '1' ? ' https://workspace.bos.test' : ''),
+    );
+    expect(policy).toContain("connect-src 'self';");
+    expect(policy).not.toContain('unsafe-eval');
+  });
 });

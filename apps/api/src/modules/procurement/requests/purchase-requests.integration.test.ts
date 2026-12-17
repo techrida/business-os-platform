@@ -25,6 +25,7 @@ import {
 import {
   approvalRequests,
   approvalSteps,
+  catalogItems,
   createCostCenter,
   createDepartment,
   createStaffUser,
@@ -73,7 +74,6 @@ const WORKSPACE_URL = 'http://workspace.test';
 const now = new Date('2026-11-09T04:00:00Z');
 
 let testDb: TestDatabase;
-let ownerPool: Pool;
 let appPool: Pool;
 let db: Db;
 let scopeA: TxScope;
@@ -196,12 +196,7 @@ const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
 
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
@@ -286,7 +281,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await appPool?.end();
-  await ownerPool?.end();
   await testDb?.drop();
 });
 
@@ -437,6 +431,13 @@ async function submitted(over: Partial<CreatePurchaseRequestBody> = {}) {
 // ------------------------------------------------------------------------------------------------ tests
 
 describe('purchase request: the department route (AD10, AD11, AD12)', () => {
+  it('lists the request creation and submission in newest-first activity', async () => {
+    const { id } = await submitted();
+    const rows = await service.activity(id);
+    expect(rows.map((row) => row.label)).toEqual(['Sent for approval', 'Request created']);
+    expect(rows.every((row) => typeof row.actorName === 'string')).toBe(true);
+  });
+
   it('routes to the department head only: no Accountant, no Finance step', async () => {
     const { id, dto, request } = await submitted();
     expect(dto.status).toBe('submitted');
@@ -969,6 +970,7 @@ describe('purchase request: scope', () => {
     const d = await draft();
     as(U.other, 'operations_officer');
     expect((await httpErrorOf(service.get(d.id))).getStatus()).toBe(404);
+    expect((await httpErrorOf(service.activity(d.id))).getStatus()).toBe(404);
     expect((await httpErrorOf(service.submit(d.id, undefined, randomUUID()))).getStatus()).toBe(
       404,
     );
@@ -1150,6 +1152,258 @@ describe('editing a request with a retired cost centre', () => {
         randomUUID(),
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('item links', () => {
+  /**
+   * The catalogue of one scope, seeded once: a unit, a hardware category and the five items S25 section 11 names.
+   * Ids by code. The items carry the item type and tracking that decide a line's unit and its serial rule.
+   */
+  const catalogs = new Map<string, Record<string, string>>();
+  async function seedItems(scope: TxScope): Promise<Record<string, string>> {
+    const done = catalogs.get(scope.tenantId);
+    if (done !== undefined) return done;
+    const ids = await withTx(db, scope, systemActor('test'), async (tx) => {
+      const unit = await tx.execute<{ id: string }>(
+        sql`INSERT INTO app.sales_units (tenant_id, code) VALUES (${scope.tenantId}, 'pcs') RETURNING id`,
+      );
+      const category = await tx.execute<{ id: string }>(
+        sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
+            VALUES (${scope.tenantId}, 'HW', 'Hardware') RETURNING id`,
+      );
+      const unitId = unit.rows[0]!.id;
+      const categoryId = category.rows[0]!.id;
+      const rows = await tx
+        .insert(catalogItems)
+        .values([
+          {
+            tenantId: scope.tenantId,
+            code: 'LAP-01',
+            name: 'Laptop 14',
+            itemType: 'stock',
+            tracking: 'serial',
+            unitId,
+            categoryId,
+          },
+          {
+            tenantId: scope.tenantId,
+            code: 'CAB-01',
+            name: 'Cable',
+            itemType: 'stock',
+            tracking: 'none',
+            unitId,
+            categoryId,
+          },
+          {
+            tenantId: scope.tenantId,
+            code: 'SVC-01',
+            name: 'On-site support',
+            itemType: 'service',
+            tracking: 'none',
+            unitId,
+          },
+          {
+            tenantId: scope.tenantId,
+            code: 'OLD-01',
+            name: 'Retired laptop',
+            itemType: 'stock',
+            tracking: 'none',
+            unitId,
+            categoryId,
+            status: 'retired',
+            retiredAt: new Date('2026-11-01T00:00:00Z'),
+          },
+          {
+            tenantId: scope.tenantId,
+            code: 'NOB-01',
+            name: 'Not bought',
+            itemType: 'non_stock',
+            tracking: 'none',
+            unitId,
+            isPurchased: false,
+          },
+        ])
+        .returning({ id: catalogItems.id, code: catalogItems.code });
+      return Object.fromEntries(rows.map((r) => [r.code, r.id]));
+    });
+    catalogs.set(scope.tenantId, ids);
+    return ids;
+  }
+
+  it('stores the item, its unit and its serial rule', async () => {
+    const items = await seedItems(scopeA);
+    const dto = await draft({
+      lines: [
+        {
+          description: 'Laptop',
+          uom: 'box',
+          quantity: '2',
+          estimatedUnitPrice: '90000',
+          itemId: items['LAP-01'],
+        },
+        { description: 'Cable', uom: 'm', quantity: '5', estimatedUnitPrice: '100' },
+      ],
+    });
+    expect(dto.lines[0]).toMatchObject({
+      itemId: items['LAP-01'],
+      uom: 'pcs',
+      requiresSerials: true,
+    });
+    expect(dto.lines[1]).toMatchObject({ itemId: null, uom: 'm', requiresSerials: false });
+    // The item code is read-only, and only the read of one request carries it, on a linked line.
+    const read = await service.get(dto.id);
+    expect(read.lines[0]!.itemCode).toBe('LAP-01');
+    expect(read.lines[1]).not.toHaveProperty('itemCode');
+  });
+
+  it('refuses a retired, unknown or unbought item on a new line', async () => {
+    const items = await seedItems(scopeA);
+    const justification = `Refused items ${randomUUID()}`;
+    const line = (itemId: string) => [
+      { description: 'Laptop', uom: 'pcs', quantity: '1', estimatedUnitPrice: '10', itemId },
+    ];
+
+    const retired = await httpErrorOf(
+      service.create(body({ justification, lines: line(items['OLD-01']!) }), randomUUID()),
+    );
+    expect(retired.getStatus()).toBe(422);
+    expect(codeOf(retired)).toBe('item_retired');
+
+    const unknown = await httpErrorOf(
+      service.create(body({ justification, lines: line(randomUUID()) }), randomUUID()),
+    );
+    expect(unknown.getStatus()).toBe(400);
+    expect((unknown.getResponse() as { message?: string }).message).toBe('Unknown item');
+
+    const unbought = await httpErrorOf(
+      service.create(body({ justification, lines: line(items['NOB-01']!) }), randomUUID()),
+    );
+    expect(unbought.getStatus()).toBe(400);
+    expect((unbought.getResponse() as { message?: string }).message).toBe(
+      'Item NOB-01 is not marked as bought. Choose another item.',
+    );
+
+    const wrongKind = await httpErrorOf(
+      service.create(body({ justification, lines: line(items['SVC-01']!) }), randomUUID()),
+    );
+    expect(wrongKind.getStatus()).toBe(400);
+    expect((wrongKind.getResponse() as { message?: string }).message).toBe(
+      'A goods line takes a goods item, not a service.',
+    );
+
+    // Every refusal wrote nothing: no request row carries that justification.
+    const written = await read((tx) =>
+      tx.select().from(purchaseRequests).where(eq(purchaseRequests.justification, justification)),
+    );
+    expect(written).toEqual([]);
+  });
+
+  it('keeps an item that was retired after it was put on the draft', async () => {
+    const items = await seedItems(scopeA);
+    const cable = {
+      description: 'Cable',
+      uom: 'pcs',
+      quantity: '5',
+      estimatedUnitPrice: '100',
+      itemId: items['CAB-01']!,
+    };
+    const d = await draft({ lines: [cable] });
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.catalog_items SET status = 'retired', retired_at = now() WHERE id = ${items['CAB-01']}`,
+      ),
+    );
+    const updated = await service.update(
+      d.id,
+      body({ justification: 'Updated need', lines: [cable] }),
+      d.version,
+      randomUUID(),
+    );
+    expect(updated.lines[0]!.itemId).toBe(items['CAB-01']);
+
+    // A reorder and an edit keep it: the edit replaces every line, so the item is kept by id, not by line position.
+    const reordered = await service.update(
+      updated.id,
+      body({
+        justification: 'Reordered need',
+        lines: [
+          { description: 'Boxes', uom: 'pcs', quantity: '3', estimatedUnitPrice: '20' },
+          { ...cable, quantity: '4' },
+        ],
+      }),
+      updated.version,
+      randomUUID(),
+    );
+    expect(reordered.lines.map((l) => l.itemId)).toEqual([null, items['CAB-01']]);
+
+    // One occurrence more than the draft held is a new choice, so the retired item is refused.
+    const duplicated = await httpErrorOf(
+      service.update(
+        reordered.id,
+        body({
+          justification: 'Duplicated need',
+          lines: [cable, { ...cable, description: 'Cable again' }],
+        }),
+        reordered.version,
+        randomUUID(),
+      ),
+    );
+    expect(duplicated.getStatus()).toBe(422);
+    expect(codeOf(duplicated)).toBe('item_retired');
+    // The refusal wrote nothing: the stored lines and the version are the ones the last edit left.
+    const stored = await service.get(reordered.id);
+    expect(stored.version).toBe(reordered.version);
+    expect(stored.lines.map((l) => [l.description, l.itemId])).toEqual([
+      ['Boxes', null],
+      ['Cable', items['CAB-01']],
+    ]);
+
+    const refused = await httpErrorOf(
+      service.update(
+        updated.id,
+        body({
+          justification: 'Updated again',
+          lines: [
+            cable,
+            {
+              description: 'Old laptop',
+              uom: 'pcs',
+              quantity: '1',
+              estimatedUnitPrice: '10',
+              itemId: items['OLD-01']!,
+            },
+          ],
+        }),
+        stored.version,
+        randomUUID(),
+      ),
+    );
+    expect(refused.getStatus()).toBe(422);
+    expect(codeOf(refused)).toBe('item_retired');
+  });
+
+  it('refuses an item of another tenant as unknown', async () => {
+    const otherTenant = await createTenantWithEntity(appPool);
+    const theirs = await seedItems({
+      tenantId: otherTenant.tenantId,
+      organizationId: otherTenant.organizationId,
+    });
+    const refused = await httpErrorOf(
+      draft({
+        lines: [
+          {
+            description: 'Laptop',
+            uom: 'pcs',
+            quantity: '1',
+            estimatedUnitPrice: '10',
+            itemId: theirs['LAP-01']!,
+          },
+        ],
+      }),
+    );
+    expect(refused.getStatus()).toBe(400);
+    expect((refused.getResponse() as { message?: string }).message).toBe('Unknown item');
   });
 });
 

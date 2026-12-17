@@ -36,10 +36,13 @@ const JOURNAL_SQL_WRITE =
   /\b(?:insert\s+into|update|delete\s+from)\s+(?:"?app"?\s*\.\s*)?"?(?:journals|journal_lines)\b/gi;
 
 function isTest(name: string): boolean {
-  // Cross-tenant builders are test fixtures loaded by the cross-tenant e2e suite, not production writers.
+  // Cross-tenant builders, test/harness modules and this named payroll fixture are test support, not production writers.
+  const normalized = name.replaceAll('\\', '/');
   return (
-    /\.(test|spec)\.ts$/.test(name) ||
-    /(?:^|\/)testing\/cross-tenant\/[^/]+\.cross-tenant\.ts$/.test(name.replaceAll('\\', '/'))
+    /\.(test|spec)\.ts$/.test(normalized) ||
+    /(?:^|\/)test\/harness\.ts$/.test(normalized) ||
+    /(?:^|\/)testing\/cross-tenant\/[^/]+\.cross-tenant\.ts$/.test(normalized) ||
+    /(?:^|\/)modules\/payroll\/outputs\/payroll-outputs\.fixture\.ts$/.test(normalized)
   );
 }
 

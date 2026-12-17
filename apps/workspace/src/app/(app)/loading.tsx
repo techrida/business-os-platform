@@ -8,21 +8,23 @@ import { Skeleton } from '@/components/ui/panel';
  */
 export default function AppLoading() {
   return (
-    <Page aria-busy="true">
+    <>
       <p className="sr-only" role="status">
         Loading
       </p>
-      <div aria-hidden="true">
-        <Skeleton height={28} width="24%" />
-      </div>
-      <Card aria-hidden="true">
-        <Skeleton height={20} width="30%" />
-        <div style={{ display: 'grid', gap: 20, marginTop: 24 }}>
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-          <Skeleton height={44} />
+      <Page aria-busy="true">
+        <div aria-hidden="true">
+          <Skeleton height={28} width="24%" />
         </div>
-      </Card>
-    </Page>
+        <Card aria-hidden="true">
+          <Skeleton height={20} width="30%" />
+          <div style={{ display: 'grid', gap: 20, marginTop: 24 }}>
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+          </div>
+        </Card>
+      </Page>
+    </>
   );
 }

@@ -17,13 +17,19 @@ vi.mock('@/lib/bff', () => ({
 
 const api = vi.hoisted(() => ({
   createQuotation: vi.fn(),
+  lineFromItem: vi.fn(),
   updateDraft: vi.fn<typeof import('./api').updateDraft>(),
   previewVersion: vi.fn(),
   submitVersion: vi.fn(),
 }));
 vi.mock('./api', () => api);
 
-import { previewQuoteAction, saveDraftAction, submitQuoteAction } from './actions';
+import {
+  lineFromItemAction,
+  previewQuoteAction,
+  saveDraftAction,
+  submitQuoteAction,
+} from './actions';
 
 const QID = '11111111-1111-4111-8111-111111111111';
 const VID = '22222222-2222-4222-8222-222222222222';
@@ -305,4 +311,38 @@ it('omits a saved goods HS code when updating under the off policy', async () =>
     hsMode: 'off',
   });
   expect(api.updateDraft.mock.calls[0]?.[3].lines?.[0]).not.toHaveProperty('hsCode');
+});
+
+describe('lineFromItemAction', () => {
+  it('U1 lineFromItemAction calls the API and words its refusals', async () => {
+    const input = { catalogItemId: OPP, currency: 'NPR' };
+    const line = {
+      catalogItemId: OPP,
+      description: 'Router',
+      uom: 'pcs',
+      unitPrice: '1250.00',
+      unitCost: null,
+      taxCodeId: TAX,
+      hsCode: null,
+      supplyKind: 'goods',
+    };
+    api.lineFromItem.mockResolvedValueOnce(line);
+    expect(await lineFromItemAction(input)).toEqual({ ok: true, line });
+    expect(api.lineFromItem).toHaveBeenCalledWith(expect.anything(), OPP, 'NPR');
+    for (const [status, message] of [
+      [409, 'This catalogue item is retired.'],
+      [404, 'The item was not found in the catalogue.'],
+      [403, 'You cannot add items to this quotation.'],
+      [500, 'The item could not be loaded. Try again.'],
+    ] as const) {
+      api.lineFromItem.mockRejectedValueOnce(new ApiError(status, 'refused'));
+      expect(await lineFromItemAction(input)).toEqual({ ok: false, message });
+    }
+    api.lineFromItem.mockClear();
+    expect(await lineFromItemAction({ catalogItemId: 'x', currency: 'NPR' })).toEqual({
+      ok: false,
+      message: 'This form is incomplete. Reload the page.',
+    });
+    expect(api.lineFromItem).not.toHaveBeenCalled();
+  });
 });

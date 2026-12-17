@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   contrastRatio,
+  CompanyProfileSchema,
   DEFAULT_DOCUMENT_STYLE,
   DocumentFormatSnapshotSchema,
   deriveBrandPalette,
@@ -103,7 +104,10 @@ describe('document settings', () => {
 
 describe('company profile: the setting references a document, the snapshot holds bytes (U12)', () => {
   const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  const SIG = 'data:image/png;base64,U0lHTkFUVVJF';
+  const SIG_SVG = 'data:image/svg+xml;base64,PHN2Zz4=';
   const DOC_ID = '0b8f7c1e-3d2a-4f5b-9c6d-7e8f9a0b1c2d';
+  const SIG_DOC = '33333333-3333-4333-8333-333333333333';
   const setting = SETTINGS['entity.profile'];
 
   it('accepts a document id, no logo, and a not-yet-migrated legacy logo', () => {
@@ -125,6 +129,19 @@ describe('company profile: the setting references a document, the snapshot holds
         false,
       );
     }
+  });
+
+  it('the signature document id defaults to null and accepts only an id', () => {
+    const savedBeforeSignature: Record<string, unknown> = { ...EMPTY_COMPANY_PROFILE };
+    delete savedBeforeSignature.signatureDocumentId;
+    expect(CompanyProfileSchema.parse(savedBeforeSignature).signatureDocumentId).toBeNull();
+    expect(EMPTY_COMPANY_PROFILE.signatureDocumentId).toBeNull();
+    expect(
+      CompanyProfileSchema.safeParse({
+        ...EMPTY_COMPANY_PROFILE,
+        signatureDocumentId: 'not-a-uuid',
+      }).success,
+    ).toBe(false);
   });
 
   it('refuses the old setting shape: the bytes no longer live in the setting', () => {
@@ -196,6 +213,24 @@ describe('company profile: the setting references a document, the snapshot holds
       EMPTY_SNAPSHOT_COMPANY_PROFILE,
     );
   });
+
+  it('the snapshot profile carries signature bytes only when there is one', () => {
+    const profile = { ...EMPTY_COMPANY_PROFILE, signatureDocumentId: SIG_DOC };
+    const withoutSignature = snapshotProfileFrom(profile, null);
+    const explicitNull = snapshotProfileFrom(profile, null, null);
+    const withSignature = snapshotProfileFrom(profile, null, SIG);
+
+    expect(Object.hasOwn(withoutSignature, 'signatureDataUrl')).toBe(false);
+    expect(withoutSignature).toEqual(explicitNull);
+    expect(withSignature.signatureDataUrl).toBe(SIG);
+    expect(Object.hasOwn(withSignature, 'signatureDocumentId')).toBe(false);
+    expect(SnapshotCompanyProfileSchema.safeParse(withoutSignature).success).toBe(true);
+    expect(SnapshotCompanyProfileSchema.safeParse(withSignature).success).toBe(true);
+    expect(
+      SnapshotCompanyProfileSchema.safeParse({ ...withSignature, signatureDataUrl: SIG_SVG })
+        .success,
+    ).toBe(false);
+  });
 });
 
 describe('snapshot readers (D30)', () => {
@@ -236,6 +271,8 @@ describe('DocumentFormatSnapshotSchema', () => {
     capturedAt: '2026-11-09T06:00:00.000Z',
   };
   const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  const SIG = 'data:image/png;base64,U0lHTkFUVVJF';
+  const SIG_SVG = 'data:image/svg+xml;base64,PHN2Zz4=';
 
   it('parses a format stored before logos were frozen, unchanged and without a logo', () => {
     const parsed = DocumentFormatSnapshotSchema.parse(printed);
@@ -250,6 +287,19 @@ describe('DocumentFormatSnapshotSchema', () => {
     expect(
       DocumentFormatSnapshotSchema.parse({ ...printed, logoDataUrl: null }).logoDataUrl,
     ).toBeNull();
+  });
+
+  it('keeps a frozen signature, explicit null, or none on an older print', () => {
+    expect(
+      DocumentFormatSnapshotSchema.parse({ ...printed, signatureDataUrl: SIG }).signatureDataUrl,
+    ).toBe(SIG);
+    expect(
+      DocumentFormatSnapshotSchema.parse({ ...printed, signatureDataUrl: null }).signatureDataUrl,
+    ).toBeNull();
+    expect(DocumentFormatSnapshotSchema.parse(printed).signatureDataUrl).toBeUndefined();
+    expect(
+      DocumentFormatSnapshotSchema.safeParse({ ...printed, signatureDataUrl: SIG_SVG }).success,
+    ).toBe(false);
   });
 
   it.each([

@@ -1,19 +1,36 @@
 'use client';
 
-import * as Popover from '@radix-ui/react-popover';
+import {
+  Button as AriaButton,
+  Dialog as AriaDialog,
+  DialogTrigger,
+  Menu,
+  MenuItem,
+  MenuTrigger,
+  Popover,
+} from 'react-aria-components';
+import { PM_STATE_GROUPS } from '@bos/contracts';
 import { PM_PRIORITIES } from '@bos/contracts/constants';
-import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import { Button } from '@/components/ui/button';
+import buttonStyles from '@/components/ui/button.module.css';
+import { Icon } from '@/components/ui/icon';
+import selectStyles from '@/components/ui/select.module.css';
+import { Tooltip } from '@/components/ui/tooltip';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
 import { MultiSelect, type MultiSelectOption } from '@/components/ui/multi-select';
-import {
-  DROPDOWN_CONTAINER_PADDING,
-  DROPDOWN_POPOVER_OFFSET,
-  usePopoverContainer,
-} from '@/components/ui/popover-container';
+import { dropdownPopoverProps, usePopoverContainer } from '@/components/ui/popover-container';
 import { SearchInput } from '@/components/ui/search-input';
 import { Select } from '@/components/ui/select';
 import { createPmView, deletePmView } from './pm-client';
@@ -21,6 +38,7 @@ import {
   applySavedViewToFilterState,
   filterStateToViewFilters,
   priorityLabel,
+  stateGroupLabel,
 } from './pm-view-model';
 import type {
   PmBoardInitialData,
@@ -39,14 +57,15 @@ interface Props extends Pick<
   state: PmFilterState;
   onChange: Dispatch<SetStateAction<PmFilterState>>;
   onViewsChange: Dispatch<SetStateAction<PmSavedViewDto[]>>;
+  children: ReactNode;
 }
 
 const layouts = {
   kanban: 'Kanban',
   list: 'List',
-  spreadsheet: 'Spreadsheet',
   calendar: 'Calendar',
-  gantt: 'Timeline',
+  gantt: 'Gantt',
+  spreadsheet: 'Spreadsheet',
 } satisfies Record<PmLayout, string>;
 const propertyLabels = {
   key: 'Work item key',
@@ -76,9 +95,14 @@ export function PmFilterBar({
   team,
   milestones,
   labels,
+  children,
 }: Props) {
-  const [search, setSearch] = useState(state.query);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [showProperties, setShowProperties] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
   const [viewId, setViewId] = useState('');
   const selected = views.find((view) => view.id === viewId);
   const [dialog, setDialog] = useState<'save' | 'delete' | null>(null);
@@ -88,24 +112,20 @@ export function PmFilterBar({
   const [error, setError] = useState('');
   const formId = useId();
   const container = usePopoverContainer();
-  const [previousQuery, setPreviousQuery] = useState(state.query);
-  if (previousQuery !== state.query) {
-    setPreviousQuery(state.query);
-    setSearch(state.query);
-  }
-  useEffect(() => () => clearTimeout(timer.current), [state.query]);
-
-  function updateSearch(value: string) {
-    clearTimeout(timer.current);
-    setSearch(value);
-    timer.current = setTimeout(() => onChange((current) => ({ ...current, query: value })), 200);
+  function setOpen(open: boolean) {
+    setFilterOpen(open);
+    if (!open) setShowProperties(false);
   }
 
   function load(view: PmSavedViewDto) {
-    clearTimeout(timer.current);
-    setSearch('');
     setViewId(view.id);
     onChange((current) => applySavedViewToFilterState(view, current));
+    setOpen(false);
+  }
+
+  function clearFilters() {
+    setViewId('');
+    onChange((current) => ({ ...current, query: '', filters: {} }));
   }
 
   function setFilter(key: keyof PmSavedViewDto['filters'], values: string[]) {
@@ -153,6 +173,7 @@ export function PmFilterBar({
   }
 
   function openDialog(kind: 'save' | 'delete') {
+    setOpen(false);
     setError('');
     setName('');
     setShared(false);
@@ -188,126 +209,283 @@ export function PmFilterBar({
     }
   }
 
+  const chips = [
+    ...filterOptions,
+    {
+      key: 'state_group' as const,
+      label: 'State group',
+      options: PM_STATE_GROUPS.map((group) => ({ value: group, label: stateGroupLabel(group) })),
+    },
+  ].flatMap(({ key, label, options }) => {
+    const values = state.filters[key] ?? [];
+    return values.length
+      ? [
+          {
+            label,
+            value: values
+              .map((value) => options.find((option) => option.value === value)?.label ?? value)
+              .join(', '),
+            remove: () => setFilter(key, []),
+          },
+        ]
+      : [];
+  });
+  if (state.query)
+    chips.unshift({
+      label: 'Search',
+      value: state.query,
+      remove: () => onChange((current) => ({ ...current, query: '' })),
+    });
+  for (const [key, label] of [
+    ['start_date', 'Start date'],
+    ['target_date', 'Target date'],
+  ] as const) {
+    const dates = state.filters[key];
+    if (!dates?.length) continue;
+    const [start = firstDate, end = lastDate] = dates;
+    chips.push({
+      label,
+      value:
+        start === firstDate
+          ? `Until ${end}`
+          : end === lastDate
+            ? `From ${start}`
+            : `${start} – ${end}`,
+      remove: () => setFilter(key, []),
+    });
+  }
+  const hasChips = chips.length > 0;
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    const content = contentRef.current;
+    if (!scroll || !content) return;
+    const update = () =>
+      setOverflowing(scroll.scrollLeft + scroll.clientWidth < scroll.scrollWidth - 1);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(scroll);
+    observer.observe(content);
+    scroll.addEventListener('scroll', update);
+    return () => {
+      observer.disconnect();
+      scroll.removeEventListener('scroll', update);
+    };
+  }, [hasChips]);
+  function removeChip(remove: () => void) {
+    // Removing a focused chip unmounts its button. Give keyboard users a stable next target.
+    if (scrollRef.current?.contains(document.activeElement)) filterTrigger.current?.focus();
+    remove();
+  }
+
+  const iconButton = [
+    buttonStyles.button,
+    buttonStyles.secondary,
+    buttonStyles.medium,
+    styles.iconButton,
+  ].join(' ');
+
   return (
     <section className={styles.bar} aria-label="Board views and filters">
-      <div role="group" aria-label="Layout" className={styles.row}>
-        {(Object.keys(layouts) as PmLayout[]).map((layout) => (
-          <Button
-            key={layout}
-            size="small"
-            aria-pressed={state.layout === layout}
-            variant={state.layout === layout ? 'primary' : 'secondary'}
-            onClick={() => onChange((current) => ({ ...current, layout }))}
+      {hasChips && (
+        <div ref={scrollRef} className={styles.scroll} data-overflowing={overflowing || undefined}>
+          <div ref={contentRef} className={styles.chips} role="group" aria-label="Active filters">
+            {chips.map((chip) => (
+              <span key={chip.label} className={styles.chip}>
+                <span className={styles.dot} aria-hidden="true" />
+                <span>
+                  {chip.label}: {chip.value}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="small"
+                  className={styles.remove}
+                  aria-label={`Remove ${chip.label} filter`}
+                  onClick={() => removeChip(chip.remove)}
+                >
+                  <Icon name="x" size={14} />
+                </Button>
+              </span>
+            ))}
+            {chips.length > 1 && (
+              <Button variant="ghost" size="small" onClick={() => removeChip(clearFilters)}>
+                Clear all
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      <div className={styles.row}>
+        <MenuTrigger>
+          <Tooltip content={`View: ${layouts[state.layout]}`}>
+            <AriaButton aria-label="View" className={iconButton}>
+              <Icon name="layout-template" size={18} />
+            </AriaButton>
+          </Tooltip>
+          <Popover
+            {...dropdownPopoverProps(container)}
+            placement="bottom end"
+            className={selectStyles.popover ?? ''}
           >
-            {layouts[layout]}
-          </Button>
-        ))}
-      </div>
-      <div className={styles.row}>
-        <SearchInput
-          aria-label="Search work items"
-          placeholder="Search work items"
-          value={search}
-          onChange={(e) => updateSearch(e.target.value)}
-        />
-        {filterOptions.map((filter) => (
-          <MultiSelect
-            key={filter.key}
-            name={filter.key}
-            label={filter.label}
-            allLabel={filter.label}
-            options={filter.options}
-            value={state.filters[filter.key] ?? []}
-            onChange={(values) => setFilter(filter.key, values)}
-          />
-        ))}
-        <Field label="Target date from">
-          {(control) => (
-            <DatePicker
-              {...control}
-              showBs={false}
-              value={from === firstDate ? '' : from}
-              max={to === lastDate ? undefined : to}
-              onChange={(date) => range(date, to)}
-            />
-          )}
-        </Field>
-        <Field label="Target date to">
-          {(control) => (
-            <DatePicker
-              {...control}
-              showBs={false}
-              value={to === lastDate ? '' : to}
-              min={from === firstDate ? undefined : from}
-              onChange={(date) => range(from, date)}
-            />
-          )}
-        </Field>
-        <Button
-          size="small"
-          variant="ghost"
-          onClick={() => {
-            clearTimeout(timer.current);
-            setSearch('');
-            setViewId('');
-            onChange((current) => ({ ...current, query: '', filters: {} }));
-          }}
-        >
-          Clear filters
-        </Button>
-      </div>
-      <div className={styles.row}>
-        <Popover.Root>
-          <Popover.Trigger asChild>
-            <Button size="small" variant="secondary">
-              Display properties
-            </Button>
-          </Popover.Trigger>
-          <Popover.Portal container={container}>
-            <Popover.Content
-              aria-label="Display properties"
-              align="start"
-              sideOffset={DROPDOWN_POPOVER_OFFSET}
-              collisionPadding={DROPDOWN_CONTAINER_PADDING}
-              className={styles.popover}
+            <Menu
+              aria-label="Board view"
+              className={selectStyles.list ?? ''}
+              selectionMode="single"
+              disallowEmptySelection
+              selectedKeys={[state.layout]}
+              onSelectionChange={(keys) => {
+                if (keys === 'all') return;
+                const layout = [...keys][0] as PmLayout;
+                onChange((current) => ({ ...current, layout }));
+              }}
             >
-              {(Object.keys(propertyLabels) as (keyof PmDisplayProperties)[]).map((key) => (
-                <label className={styles.check} key={key}>
-                  <Checkbox
-                    checked={state.displayProperties[key]}
-                    onCheckedChange={(checked) =>
-                      onChange((current) => ({
-                        ...current,
-                        displayProperties: { ...current.displayProperties, [key]: checked },
-                      }))
-                    }
-                  />
-                  {propertyLabels[key]}
-                </label>
+              {(Object.keys(layouts) as PmLayout[]).map((layout) => (
+                <MenuItem
+                  key={layout}
+                  id={layout}
+                  textValue={layouts[layout]}
+                  className={selectStyles.item ?? ''}
+                >
+                  {({ isSelected }) => (
+                    <>
+                      <span className={selectStyles.label}>{layouts[layout]}</span>
+                      {isSelected && <Icon name="check" size={16} />}
+                    </>
+                  )}
+                </MenuItem>
               ))}
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
-        <Select
-          aria-label="Saved views"
-          placeholder="Saved views"
-          value={selected?.id ?? ''}
-          options={options(views)}
-          onChange={(event) => {
-            const view = views.find((v) => v.id === event.target.value);
-            if (view) load(view);
-          }}
-        />
-        {writable && (
-          <Button size="small" variant="secondary" onClick={() => openDialog('save')}>
-            Save view
-          </Button>
-        )}
-        {writable && owned && (
-          <Button size="small" variant="ghost" onClick={() => openDialog('delete')}>
-            Delete view
-          </Button>
-        )}
+            </Menu>
+          </Popover>
+        </MenuTrigger>
+        <DialogTrigger isOpen={filterOpen} onOpenChange={setOpen}>
+          <Tooltip content="Filter">
+            <AriaButton
+              ref={filterTrigger}
+              aria-label="Filter"
+              className={iconButton}
+              data-active={chips.length > 0 || undefined}
+            >
+              <Icon name="filter" size={18} />
+            </AriaButton>
+          </Tooltip>
+          <Popover
+            {...dropdownPopoverProps(container)}
+            placement="bottom end"
+            className={styles.popover ?? ''}
+          >
+            <AriaDialog
+              aria-label={showProperties ? 'Display properties' : 'Board filters'}
+              className={styles.panel ?? ''}
+            >
+              {showProperties ? (
+                <>
+                  <Button
+                    autoFocus
+                    size="small"
+                    variant="ghost"
+                    onClick={() => setShowProperties(false)}
+                  >
+                    <Icon name="chevrons-left" size={16} /> Back to filters
+                  </Button>
+                  {(Object.keys(propertyLabels) as (keyof PmDisplayProperties)[]).map((key) => (
+                    <label className={styles.check} key={key}>
+                      <Checkbox
+                        checked={state.displayProperties[key]}
+                        onCheckedChange={(checked) =>
+                          onChange((current) => ({
+                            ...current,
+                            displayProperties: { ...current.displayProperties, [key]: checked },
+                          }))
+                        }
+                      />
+                      {propertyLabels[key]}
+                    </label>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <SearchInput
+                    aria-label="Search work items"
+                    placeholder="Search work items"
+                    value={state.query}
+                    onChange={(e) => onChange((current) => ({ ...current, query: e.target.value }))}
+                  />
+                  {filterOptions.map((filter) => (
+                    <MultiSelect
+                      key={filter.key}
+                      name={filter.key}
+                      label={filter.label}
+                      allLabel={filter.label}
+                      options={filter.options}
+                      value={state.filters[filter.key] ?? []}
+                      onChange={(values) => setFilter(filter.key, values)}
+                    />
+                  ))}
+                  <Field label="Target date from">
+                    {(control) => (
+                      <DatePicker
+                        {...control}
+                        showBs={false}
+                        value={from === firstDate ? '' : from}
+                        max={to === lastDate ? undefined : to}
+                        onChange={(date) => range(date, to)}
+                      />
+                    )}
+                  </Field>
+                  <Field label="Target date to">
+                    {(control) => (
+                      <DatePicker
+                        {...control}
+                        showBs={false}
+                        value={to === lastDate ? '' : to}
+                        min={from === firstDate ? undefined : from}
+                        onChange={(date) => range(from, date)}
+                      />
+                    )}
+                  </Field>
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    onClick={() => setShowProperties(true)}
+                    className={styles.submenu}
+                  >
+                    Display properties <Icon name="chevron-right" size={16} />
+                  </Button>
+                  <Select
+                    aria-label="Saved views"
+                    placeholder="Saved views"
+                    value={selected?.id ?? ''}
+                    options={options(views)}
+                    onChange={(event) => {
+                      const view = views.find((v) => v.id === event.target.value);
+                      if (view) load(view);
+                    }}
+                  />
+                  {writable && (
+                    <div className={styles.savedActions}>
+                      <Button size="small" variant="secondary" onClick={() => openDialog('save')}>
+                        Save view
+                      </Button>
+                      {owned && (
+                        <Button size="small" variant="ghost" onClick={() => openDialog('delete')}>
+                          Delete view
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    disabled={!chips.length}
+                    onClick={clearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                </>
+              )}
+            </AriaDialog>
+          </Popover>
+        </DialogTrigger>
+        {children}
       </div>
       <Dialog
         open={dialog !== null}

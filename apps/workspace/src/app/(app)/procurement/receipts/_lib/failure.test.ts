@@ -93,4 +93,58 @@ describe('409 and the key rule', () => {
       expect(receiptFailure(e, 'create').definite).toBe(false);
     }
   });
+
+  it('explains a closed accounting period with the period and accounting date', () => {
+    const failure = receiptFailure(
+      apiError(409, 'PERIOD_CLOSED', {
+        message: 'internal wording',
+        details: { periodName: 'Shrawan 2083', accountingDate: '2026-07-20' },
+      }),
+      'confirm',
+    );
+    expect(failure).toEqual({
+      message:
+        'Shrawan 2083 is closed in the books, so stock dated 2026-07-20 cannot be posted. Ask Finance about the period.',
+      reload: false,
+      definite: true,
+      status: 409,
+    });
+  });
+
+  it('explains that stock moved and points to a return to the vendor', () => {
+    expect(receiptFailure(apiError(409, 'stock_already_moved'), 'reverse')).toEqual({
+      message:
+        'Some of this stock has moved since it was received, so this receipt cannot be reversed. Use a return to the vendor instead.',
+      reload: false,
+      definite: true,
+      status: 409,
+    });
+  });
+
+  it('keeps the stock register serial message', () => {
+    expect(
+      receiptFailure(
+        apiError(422, 'serial_duplicate', {
+          message: 'Serial SN-2 is already in stock. It came in on receipt GRN-1.',
+        }),
+        'create',
+      ),
+    ).toEqual({
+      message: 'Serial SN-2 is already in stock. It came in on receipt GRN-1.',
+      reload: false,
+      definite: true,
+      status: 422,
+    });
+  });
+
+  it('words the legacy stock draft confirm refusal without suggesting a reload', () => {
+    const message =
+      'This draft was saved before stock locations existed. Discard it and record it again.';
+    expect(receiptFailure(apiError(409, 'invalid_transition', { message }), 'confirm')).toEqual({
+      message,
+      reload: false,
+      definite: true,
+      status: 409,
+    });
+  });
 });

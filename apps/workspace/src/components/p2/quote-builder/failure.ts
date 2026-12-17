@@ -154,6 +154,13 @@ export function describeQuoteFailure(
     if (f.code === 'cost_figures_restricted') {
       return { kind: 'error', message: COST_FIGURES_RESTRICTED_MESSAGE };
     }
+    if (f.code === 'catalog_item_retired') {
+      return {
+        kind: 'error',
+        message:
+          'A line uses a catalogue item that is retired. Remove the line or pick another item.',
+      };
+    }
     if (isIdempotency(f)) return { kind: 'error', message: STILL_SAVING_MESSAGE };
     if (isFxConflict(f)) return { kind: 'stale_fx', message: staleFxMessage(f.details) };
     const missing = missingRateCurrency(f.message);

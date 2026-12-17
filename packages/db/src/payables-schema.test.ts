@@ -35,6 +35,11 @@ const PAYOUTS_ALTERS = migration('../migrations/0525_payouts.sql')
   .split('\n')
   .filter((line) => line.startsWith('ALTER TABLE '))
   .join('\n');
+/** 0540 (P7 F05): vendor_bills' own statements only; its invoices statements belong to the invoicing group. */
+const TAX_PERIOD_BILLS = migration('../migrations/0540_document_tax_period.sql')
+  .split('\n')
+  .filter((line) => line.includes('"app"."vendor_bills"'))
+  .join('\n');
 const SQL_TEXT = [
   BASE_SQL,
   migration('../migrations/0038_discard_procurement_drafts.sql'),
@@ -42,6 +47,9 @@ const SQL_TEXT = [
   migration('../migrations/0526_payment_request_paid_statuses.sql'),
   migration('../migrations/0527_payment_request_bank_account_fk.sql'),
   migration('../migrations/0537_vendor_bill_line_account_fk.sql'),
+  TAX_PERIOD_BILLS,
+  migration('../migrations/0566_vendor_credit_note_link.sql'),
+  migration('../migrations/0805_vendor_bill_line_stock_match.sql'),
 ].join('\n');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
@@ -292,5 +300,20 @@ describe('0035_payables and src/schema/payables.ts', () => {
       expect(shape.columns.filter((c) => /account_number/.test(c))).toEqual([]);
     }
     expect(viewColumns().filter((c) => /paid|balance/.test(c))).toEqual([]);
+  });
+
+  it('0566 and payables.ts declare credits_bill_id with its key, check and index', () => {
+    const sqlShape = created.get('vendor_bills') ?? empty();
+    const tsShape = drizzleShape(vendorBills);
+    expect(sqlShape.columns).toContain('credits_bill_id');
+    expect(tsShape.columns).toContain('credits_bill_id');
+    expect(sqlShape.names.foreignKey).toContain(
+      'vendor_bills_credits_bill_fk (tenant_id,organization_id,vendor_id,credits_bill_id) -> vendor_bills(tenant_id,organization_id,vendor_id,id)',
+    );
+    expect(sqlShape.names.check).toContain('vendor_bills_credits_bill_check');
+    expect(sqlShape.names.index).toContain(
+      'vendor_bills_tenant_org_credits_bill_idx (tenant_id,organization_id,credits_bill_id)',
+    );
+    expect(sorted(tsShape)).toEqual(sorted(sqlShape));
   });
 });

@@ -127,6 +127,83 @@ describe('Project budget', () => {
     expect(body.budget.lines.map((line) => line.nprEquivalent)).toEqual(['0.1', '0.2']);
   });
 
+  it('switches a saved baseline between summary and editor, saving or discarding changes', async () => {
+    const saved = {
+      ...baseline,
+      status: 'draft' as const,
+      approvedAt: null,
+      approvalRequestId: null,
+    };
+    const updated = {
+      ...saved,
+      version: saved.version + 1,
+      lines: [{ ...saved.lines[0]!, description: 'Updated delivery' }],
+    };
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(updated));
+    vi.stubGlobal('fetch', fetchMock);
+    view = await mountForm(
+      <ProjectBudget
+        projectId={baseline.projectId}
+        projectCurrency="NPR"
+        budgets={[saved]}
+        canWrite
+        canSubmit
+      />,
+    );
+    const button = (label: string) =>
+      [...view.container.querySelectorAll('button')].find((item) => item.textContent === label) ??
+      null;
+    expect(view.container.querySelector('form')).toBeNull();
+    expect(view.container.textContent).toContain('Delivery');
+    await click(button('Edit'));
+    expect(view.container.textContent).not.toContain('Original project budget');
+    await fill(view.container.querySelector('fieldset input:not([inputmode])'), 'Updated delivery');
+    await click(button('Save draft'));
+    expect(view.container.querySelector('form')).toBeNull();
+    expect(view.container.textContent).toContain('Updated delivery');
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('PUT');
+
+    await click(button('Edit'));
+    await fill(view.container.querySelector('fieldset input:not([inputmode])'), 'Discard this');
+    await click(button('Cancel'));
+    expect(view.container.querySelector('form')).toBeNull();
+    expect(view.container.textContent).toContain('Updated delivery');
+    expect(view.container.textContent).not.toContain('Discard this');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a rejected revision editable after a failed save and reopens it on success', async () => {
+    const rejected = { ...draft, status: 'rejected' as const };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ error: { message: 'Version conflict' } }, { status: 409 }),
+      )
+      .mockResolvedValueOnce(Response.json({ ...draft, version: 2 }));
+    vi.stubGlobal('fetch', fetchMock);
+    view = await mountForm(
+      <ProjectBudget
+        projectId={baseline.projectId}
+        projectCurrency="NPR"
+        budgets={[baseline, rejected]}
+        canWrite
+        canSubmit
+      />,
+    );
+    const button = (label: string) =>
+      [...view.container.querySelectorAll('button')].find((item) => item.textContent === label) ??
+      null;
+    expect(view.container.querySelector('form')).toBeNull();
+    expect(button('Submit for approval')).toBeNull();
+    await click(button('Edit'));
+    await click(button('Save draft'));
+    expect(view.container.querySelector('form')).not.toBeNull();
+    await click(button('Save draft'));
+    expect(view.container.querySelector('form')).toBeNull();
+    expect(button('Submit for approval')).not.toBeNull();
+    expect(view.container.textContent).toContain('Immutable baseline');
+  });
+
   it('blocks submission while the saved draft has unsaved edits', async () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
@@ -144,6 +221,11 @@ describe('Project budget', () => {
         (button) => button.textContent === 'Submit for approval',
       )!;
     expect(approval().disabled).toBe(false);
+    await click(
+      [...view.container.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Edit',
+      ) ?? null,
+    );
     await fill(view.container.querySelector('fieldset input:not([inputmode])'), 'Changed delivery');
     expect(approval().disabled).toBe(true);
     expect(approval().parentElement?.tabIndex).toBe(0);
@@ -168,6 +250,12 @@ describe('Project budget', () => {
         canSubmit
       />,
     );
+    expect(view.container.querySelector('form')).toBeNull();
+    expect(
+      [...view.container.querySelectorAll('button')].some(
+        (button) => button.textContent === 'Edit',
+      ),
+    ).toBe(false);
     await click(
       [...view.container.querySelectorAll('button')].find(
         (button) => button.textContent === 'Submit for approval',
@@ -225,7 +313,7 @@ describe('Project budget', () => {
     return { container, render, button, dialog };
   }
 
-  // The PM sees the submit panel inside the draft form, which is keyed on the draft version; others see it alone.
+  // Both the PM and read-only reviewers can submit the saved summary.
   describe.each([
     ['without write access', false],
     ['as the PM who edits the draft', true],

@@ -246,6 +246,7 @@ export const FINANCE_POSTING_EVENTS = [
         required: false,
       },
     ],
+    reversedBy: 'finance.receipt.deposit_reversed',
   },
   {
     eventType: 'finance.tax_return.filed',
@@ -330,6 +331,16 @@ export const FINANCE_POSTING_EVENTS = [
     components: [
       { key: 'opening_receivable', meaning: 'Opening amount a customer owes', required: false },
       { key: 'opening_payable', meaning: 'Opening amount owed to a vendor', required: false },
+      {
+        key: 'opening_customer_advance',
+        meaning: 'Opening advance received from a customer',
+        required: false,
+      },
+      {
+        key: 'opening_vendor_advance',
+        meaning: 'Opening advance paid to a vendor',
+        required: false,
+      },
     ],
   },
   {
@@ -354,6 +365,12 @@ export const FINANCE_POSTING_EVENTS = [
     eventType: 'finance.year.reopened',
     owner: 'finance',
     sourceTypes: ['fiscal_year_close'],
+    components: [],
+  },
+  {
+    eventType: 'finance.receipt.deposit_reversed',
+    owner: 'finance',
+    sourceTypes: ['payment'],
     components: [],
   },
 ] as const satisfies readonly PostingEventType[];

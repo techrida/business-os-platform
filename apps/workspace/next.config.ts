@@ -43,6 +43,15 @@ const contentSecurityDirectives = [
 ];
 const contentSecurityPolicy = [...contentSecurityDirectives, "frame-ancestors 'none'"].join('; ');
 const filePreviewPolicy = [...contentSecurityDirectives, "frame-ancestors 'self'"].join('; ');
+// The pdf.js worker embeds OpenJPEG as WebAssembly to decode JPEG 2000 images in PDFs. Under CSP3,
+// a same-origin HTTP(S) worker enforces its own response's policy, so scoping 'wasm-unsafe-eval'
+// only to the emitted worker asset lets OpenJPEG compile without relaxing any page or allowing eval().
+const pdfWorkerPolicy = [
+  ...contentSecurityDirectives.map((directive) =>
+    directive === "script-src 'self'" ? "script-src 'self' 'wasm-unsafe-eval'" : directive,
+  ),
+  "frame-ancestors 'none'",
+].join('; ');
 
 const nextConfig: NextConfig = {
   // The HTTPS proxy's configured host must also be allowed for the dev websocket.
@@ -68,8 +77,14 @@ const nextConfig: NextConfig = {
   // `pnpm typecheck` still checks every test with the full tsconfig.json.
   typescript: { tsconfigPath: 'tsconfig.build.json' },
 
-  // Next transpiles both workspace packages; @bos/pdf-viewer ships TypeScript source and CSS without a dist build.
-  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer', '@bos/pm-core'],
+  // Next transpiles workspace packages; @bos/pdf-viewer and @bos/signature-pad ship TypeScript source and CSS without a dist build.
+  transpilePackages: [
+    '@bos/bff-core',
+    '@bos/pdf-viewer',
+    '@bos/signature-pad',
+    '@bos/pm-core',
+    '@bos/dev-accounts',
+  ],
 
   // The memo PDF (src/lib/memo-pdf.ts) uses pdfkit, which reads its own data files at runtime, so it stays an
   // external package instead of being bundled. The fonts it embeds are read from assets/fonts at request time,
@@ -90,6 +105,11 @@ const nextConfig: NextConfig = {
   // routes moved under Settings. Temporary (307), so browsers do not cache them for good.
   redirects() {
     return Promise.resolve([
+      {
+        source: '/settings/inventory/warehouses/:path*',
+        destination: '/inventory/warehouses/:path*',
+        permanent: false,
+      },
       { source: '/settings/roles', destination: '/settings/access/roles', permanent: false },
       { source: '/settings/organization', destination: '/settings/organisation', permanent: false },
       { source: '/organisation', destination: '/settings/organisation', permanent: false },
@@ -183,6 +203,13 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Web check-in (People H18): the selfie camera and the location are used on this page only.
+        source: '/attendance/check-in',
+        headers: [
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self)' },
+        ],
+      },
+      {
         // This route streams only authenticated, scan-approved PDF or raster image bytes.
         source: '/api/documents/:documentId/versions/:versionId/preview',
         headers: [
@@ -197,6 +224,11 @@ const nextConfig: NextConfig = {
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
           { key: 'Content-Security-Policy', value: filePreviewPolicy },
         ],
+      },
+      {
+        // Only the bundled pdf.js worker asset needs WebAssembly compilation for OpenJPEG JPX decoding.
+        source: '/_next/static/media/:file(pdf\\.worker\\..*\\.mjs)',
+        headers: [{ key: 'Content-Security-Policy', value: pdfWorkerPolicy }],
       },
     ]);
   },

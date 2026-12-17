@@ -21,14 +21,24 @@ describe('dev menu account switch', () => {
       vi.fn((url: string) =>
         Promise.resolve(
           url === '/dev/api/accounts'
-            ? Response.json({ accounts: [{ id: '123', label: 'Dev Finance Two', login: 'f2' }] })
+            ? Response.json({
+                accounts: [
+                  { id: '123', label: 'Dev Finance Two', login: 'f2', action: '/dev/api/accounts' },
+                  {
+                    id: '456',
+                    label: 'Dev Vendor',
+                    login: 'vendor',
+                    action: 'https://portal.bos.test/dev/api/accounts',
+                  },
+                ],
+              })
             : new Response(null, { status: 401 }),
         ),
       ),
     );
     localStorage.clear();
     vi.resetModules();
-    await import('./dev-menu');
+    await import('@bos/dev-accounts/dev-menu');
     await vi.advanceTimersByTimeAsync(1500);
   });
 
@@ -45,6 +55,10 @@ describe('dev menu account switch', () => {
     await vi.advanceTimersByTimeAsync(10);
     const form = shadow().querySelector<HTMLFormElement>('form[action="/dev/api/accounts"]');
     expect(form).not.toBeNull();
+    expect(
+      shadow().querySelector('form[action="https://portal.bos.test/dev/api/accounts"] button')
+        ?.textContent,
+    ).toBe('Dev Vendor');
     // A client-side navigation after the list was built: the current page is what counts.
     history.pushState(null, '', '/inbox/ee82db59?tab=history#steps');
     form!.dispatchEvent(new Event('submit', { cancelable: true }));

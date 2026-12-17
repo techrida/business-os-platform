@@ -184,11 +184,15 @@ async function authedFetch(
 }
 
 /** Calls the API as the session's user. Errors never include the token. */
-export function apiFetch(session: Session, path: string, init?: RequestInit): Promise<Response> {
+export function apiFetch(
+  session: Pick<Session, 'accessToken'>,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
   return authedFetch(session.accessToken, path, init);
 }
 
-async function readBody(res: Response): Promise<unknown> {
+export async function readBody(res: Response): Promise<unknown> {
   const text = await res.text();
   if (text === '') return undefined;
   try {
@@ -268,19 +272,18 @@ export async function checkSignIn(
 // ---------------------------------------------------------------------------------------------
 
 /** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
+export const seg = (id: string): string => encodeURIComponent(id);
 
 /**
- * Calls the API and parses the answer with `schema`. A refusal throws `ApiError` with the API's
- * status; a body that does not match the contract throws 502. The portal schemas are strict, so an
- * extra (internal) field fails the parse instead of reaching a page.
+ * Calls the API and parses the answer with `schema`, returning both the parsed data and raw response.
+ * A refusal throws `ApiError` with the API's status; a body that does not match the contract throws 502.
  */
-async function call<T>(
+export async function callWithResponse<T>(
   session: Pick<Session, 'accessToken'>,
   path: string,
   schema: z.ZodType<T>,
   init: RequestInit = { method: 'GET' },
-): Promise<T> {
+): Promise<{ data: T; res: Response }> {
   const res = await authedFetch(session.accessToken, path, init);
   const body = await readBody(res);
   const label = `${init.method ?? 'GET'} ${path}`;
@@ -289,7 +292,76 @@ async function call<T>(
   if (!parsed.success) {
     throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
   }
-  return parsed.data;
+  return { data: parsed.data, res };
+}
+
+/**
+ * Calls the API and parses the answer with `schema`. A refusal throws `ApiError` with the API's
+ * status; a body that does not match the contract throws 502. The portal schemas are strict, so an
+ * extra (internal) field fails the parse instead of reaching a page.
+ */
+export async function call<T>(
+  session: Pick<Session, 'accessToken'>,
+  path: string,
+  schema: z.ZodType<T>,
+  init: RequestInit = { method: 'GET' },
+): Promise<T> {
+  return (await callWithResponse(session, path, schema, init)).data;
+}
+
+/** Reads a non-negative integer `X-Total-Count` header or throws 502 on contract drift. */
+export function parseTotalCount(res: Response, label: string): number {
+  const header = res.headers.get('x-total-count');
+  const total = header !== null && /^\d+$/.test(header) ? Number(header) : Number.NaN;
+  if (!Number.isSafeInteger(total)) {
+    throw new ApiError(502, `${label} returned no valid X-Total-Count`, header);
+  }
+  return total;
+}
+
+const UploadStartSchema = z.object({
+  documentId: z.guid(),
+  versionId: z.guid(),
+  uploadPath: z.string(),
+});
+
+/**
+ * Two-step portal document upload: announce via POST, check `uploadPath` against a strict allow-list
+ * pattern before sending the bearer token, then stream raw bytes via PUT.
+ */
+export async function uploadPortalDocument(
+  session: Pick<Session, 'accessToken'>,
+  opts: {
+    announcePath: string;
+    uploadPathPattern: RegExp;
+    unexpectedPathMessage: string;
+    uploadFailedMessage: (status: number) => string;
+    file: { filename: string; mime: string; size: number; body: ReadableStream<Uint8Array> };
+  },
+): Promise<string> {
+  const started = await call(session, opts.announcePath, UploadStartSchema, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      filename: opts.file.filename,
+      declaredMime: opts.file.mime,
+      sizeBytes: opts.file.size,
+    }),
+  });
+  if (!opts.uploadPathPattern.test(started.uploadPath)) {
+    throw new ApiError(502, opts.unexpectedPathMessage);
+  }
+  const res = await apiFetch(session, started.uploadPath, {
+    method: 'PUT',
+    headers: { 'content-type': opts.file.mime, 'content-length': String(opts.file.size) },
+    body: opts.file.body,
+    // Node's fetch needs this to stream a request body.
+    duplex: 'half',
+  } as RequestInit);
+  if (!res.ok) {
+    throw new ApiError(res.status, opts.uploadFailedMessage(res.status), await readBody(res));
+  }
+  return started.documentId;
 }
 
 /** `GET /v1/portal/display`: how the company writes numbers and dates. Any portal caller may read it. */

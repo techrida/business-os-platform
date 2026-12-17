@@ -21,18 +21,13 @@ import { useDocumentScan } from './use-document-scan';
 import { useScannerWarm } from './use-scanner-warm';
 import styles from './evidence-upload.module.css';
 
-const ACCEPT = ALLOWED_MIME.join(',');
 const FILE_TYPES = 'PDF, PNG, JPEG, WebP, Word, Excel, PowerPoint or CSV';
 const UPLOAD_FAILED = 'The upload did not finish. Try again.';
 const OFFLINE = 'The upload was interrupted. Check your connection and try again.';
 const REJECTED = 'This file was rejected. Remove it and upload another.';
 const SCAN_TONE = { good: 'success', wait: 'warning', bad: 'error' } as const;
 
-export interface EvidenceUploadProps {
-  /** The kind of record the evidence belongs to. */
-  kind: EvidenceKind;
-  /** The record's id: the uploaded file is owned by it. */
-  ownerId: string;
+interface EvidenceUploadCommonProps {
   /** The name of the hidden field that carries the uploaded document id. */
   name: string;
   /** What the file is, for example "Evidence document". */
@@ -42,6 +37,10 @@ export interface EvidenceUploadProps {
   hint?: ReactNode | undefined;
   /** The form's own refusal for this field. */
   error?: string | undefined;
+  /** A narrower set for owners that accept fewer types than ordinary evidence files. */
+  allowedMimeTypes?: readonly string[] | undefined;
+  /** Human-readable names for the accepted types. */
+  allowedTypesLabel?: string | undefined;
   /**
    * Told whether the form must wait: true while a file uploads or when the file is infected or
    * rejected. A file still being scanned does not block (the server decides on save).
@@ -51,6 +50,18 @@ export interface EvidenceUploadProps {
   /** For placing the control in a form grid, such as a full-width cell. */
   className?: string | undefined;
 }
+
+export type EvidenceUploadProps = EvidenceUploadCommonProps &
+  (
+    | {
+        /** The kind of record the evidence belongs to. */
+        kind: EvidenceKind;
+        /** The record's id: the uploaded file is owned by it. */
+        ownerId: string;
+        endpoint?: undefined;
+      }
+    | { endpoint: string; kind?: undefined; ownerId?: undefined }
+  );
 
 /**
  * Deletes an upload that no saved record uses, through the record's own evidence route (its
@@ -87,19 +98,25 @@ function isFileView(body: unknown): body is FileView {
  * @example
  *   <EvidenceUpload kind="vendor-bill" ownerId={bill.id} name="evidenceDocumentId"
  *     label="Evidence" optional error={errors.evidenceDocumentId} onBlockingChange={setBlocked} />
+ *   <EvidenceUpload endpoint={`/inventory/deliveries/${order.id}/signed-note`} name="ackDocumentId"
+ *     label="Signed delivery note" onBlockingChange={setBlocked} />
  */
-export function EvidenceUpload({
-  kind,
-  ownerId,
-  name,
-  label,
-  optional = false,
-  hint,
-  error,
-  onBlockingChange,
-  disabled = false,
-  className,
-}: EvidenceUploadProps) {
+export function EvidenceUpload(props: EvidenceUploadProps) {
+  const {
+    kind,
+    ownerId,
+    endpoint: endpointOverride,
+    name,
+    label,
+    optional = false,
+    hint,
+    error,
+    allowedMimeTypes: allowedMimeTypesProp,
+    allowedTypesLabel: allowedTypesLabelProp,
+    onBlockingChange,
+    disabled = false,
+    className,
+  } = props;
   useScannerWarm();
   const ids = useId();
   const titleId = `${ids}-title`;
@@ -108,7 +125,9 @@ export function EvidenceUpload({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const removeRef = useRef<HTMLButtonElement>(null);
-  const endpoint = evidenceEndpoint(kind, ownerId);
+  const endpoint = endpointOverride ?? evidenceEndpoint(kind, ownerId);
+  const allowedMimeTypes = allowedMimeTypesProp ?? ALLOWED_MIME;
+  const allowedTypesLabel = allowedTypesLabelProp ?? FILE_TYPES;
 
   const [staged, setStaged] = useState<FileView | null>(null);
   const [progress, setProgress] = useState<{ name: string; fraction: number } | null>(null);
@@ -173,8 +192,8 @@ export function EvidenceUpload({
     if (selected.size > MAX_UPLOAD_BYTES) {
       return setProblem(`That file is larger than ${formatBytes(MAX_UPLOAD_BYTES)}.`);
     }
-    if (!(ALLOWED_MIME as readonly string[]).includes(mime)) {
-      return setProblem(`That file type is not accepted. Use ${FILE_TYPES}.`);
+    if (!allowedMimeTypes.includes(mime)) {
+      return setProblem(`That file type is not accepted. Use ${allowedTypesLabel}.`);
     }
     setProblem(null);
     setProgress({ name: selected.name, fraction: 0 });
@@ -319,7 +338,7 @@ export function EvidenceUpload({
           <input
             ref={inputRef}
             type="file"
-            accept={ACCEPT}
+            accept={allowedMimeTypes.join(',')}
             className="sr-only"
             disabled={disabled}
             aria-labelledby={titleId}
@@ -354,7 +373,7 @@ export function EvidenceUpload({
               </span>
             ) : (
               <span className={styles.dropHint}>
-                {FILE_TYPES}, up to {formatBytes(MAX_UPLOAD_BYTES)}.
+                {allowedTypesLabel}, up to {formatBytes(MAX_UPLOAD_BYTES)}.
               </span>
             )}
           </span>
@@ -403,7 +422,7 @@ function Glyph({ children, className }: { children: ReactNode; className?: strin
   );
 }
 
-function UploadGlyph() {
+export function UploadGlyph() {
   return (
     <Glyph>
       <path d="M12 3v12" />

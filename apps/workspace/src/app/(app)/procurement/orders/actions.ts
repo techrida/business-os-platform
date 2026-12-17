@@ -147,11 +147,13 @@ export async function amendAction(prev: ActionState, form: FormData): Promise<Ac
   } catch (err) {
     return refused(r.o, err, 'load');
   }
-  const lines: Record<string, { quantity: string; unitPrice: string }> = {};
+  const lines: Record<string, { quantity: string; unitPrice: string; itemId?: string }> = {};
   for (const line of current.lines) {
     lines[line.id] = {
       quantity: text(form, `qty:${line.id}`),
       unitPrice: text(form, `price:${line.id}`),
+      // S25: the amend dialog sends this field only for a line whose item may still change.
+      ...(form.has(`item:${line.id}`) ? { itemId: text(form, `item:${line.id}`) } : {}),
     };
   }
   const parsed = parseAmend(
@@ -161,7 +163,15 @@ export async function amendAction(prev: ActionState, form: FormData): Promise<Ac
       lines,
       ...(form.has('termsText') ? { termsAndConditions: text(form, 'termsText') } : {}),
     },
-    current.lines,
+    // S25: the numbers the dialog showed are its baseline, so a change made elsewhere while it stayed open is
+    // not posted back here. A form from before these fields existed posts none, and the live line is its baseline.
+    current.lines.map((line) => {
+      const quantity = text(form, `openQty:${line.id}`);
+      const unitPrice = text(form, `openPrice:${line.id}`);
+      return quantity !== '' && unitPrice !== ''
+        ? { ...line, opening: { quantity, unitPrice } }
+        : line;
+    }),
     current.paymentTermsDays,
     current.termsText ?? null,
   );

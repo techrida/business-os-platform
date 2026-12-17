@@ -14,19 +14,19 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import {
-  DEFAULT_ROLE_PERMISSIONS,
   ErrorBodySchema,
   IssueInvoiceResultSchema,
   type IssueInvoiceResult,
-  type Permission,
   type RoleKey,
-  type Scope,
 } from '@bos/contracts';
 import {
   billingScheduleLines,
   createStaffUser,
   documents,
   documentVersions,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
   invoiceLines,
   invoices,
   openItemAllocations,
@@ -35,8 +35,9 @@ import {
   postingEvents,
   users,
 } from '@bos/db';
+import { bsPeriodsOf, bsYearRange } from '@bos/locale';
 import { Dec } from '@bos/money-rules';
-import { type ArgumentsHost, ForbiddenException, HttpException } from '@nestjs/common';
+import { type ArgumentsHost, HttpException } from '@nestjs/common';
 import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -44,8 +45,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
-import { can } from '../../../platform/authz/can';
-import type { Principal } from '../../../platform/authz/principal';
 import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import type { NotifyService } from '../../../platform/notify/notify.service';
 import { MoneyService } from '../../../platform/settings/money.service';
@@ -63,6 +62,7 @@ import {
 } from '../../quotations/drafting/quotation.fixture';
 import { AllocationsService } from '../../receivables/allocations.service';
 import { ReceivablesService } from '../../receivables/receivables.service';
+import { createInvoiceCaller, seedConfirmedOrder } from '../test/harness';
 import { InvoiceDraftingService } from '../invoice-drafting.service';
 import { InvoiceIssueService } from '../invoice-issue.service';
 import { NoteDraftingService } from './note-drafting.service';
@@ -92,45 +92,7 @@ let soSeq = 0;
 /** Real staff users of entity A: an accountant (drafts invoices), two finance users (issue; record and verify). */
 const U = { acc: '', fin: '', fin2: '' };
 
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-const current: { userId: string; role: RoleKey; scope: TxScope | null } = {
-  userId: '',
-  role: 'accountant',
-  scope: null,
-};
-const as = (userId: string, role: RoleKey) => {
-  current.userId = userId;
-  current.role = role;
-};
-const scopeNow = (): TxScope => current.scope ?? scopeA;
-const principalNow = (): Principal => ({
-  userId: current.userId,
-  zitadelUserId: `z-${current.userId}`,
-  ...scopeNow(),
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [current.role],
-  departmentId: null,
-  status: 'active',
-  grants: grantsOf(current.role),
-});
-const caller = {
-  current: () => ({
-    scope: scopeNow(),
-    actor: { kind: 'user' as const, id: current.userId, correlationId: 'test-corr' },
-    principal: principalNow(),
-  }),
-};
-const authz = {
-  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-    const d = can(principalNow(), action, ref);
-    if (!d.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-    }
-  },
-} as unknown as AuthzService;
+const { current, as, caller, authz } = createInvoiceCaller(() => scopeA);
 const passAuthz = { assert: () => undefined } as unknown as AuthzService;
 // The rate the faked MoneyService applies; 1 (NPR) except in the foreign-currency test, which sets and restores it.
 const fx = { rate: '1' };
@@ -245,44 +207,7 @@ async function approvedCredit(
 }
 
 /** A confirmed NPR order (30 credit days) whose billable 40% advance line is 2,018,180.00. */
-async function seedOrder(): Promise<{ salesOrderId: string; advanceId: string }> {
-  soSeq += 1;
-  const scope = scopeA;
-  return withTx(db, scope, systemActor('cn-fixture'), async (tx) => {
-    const one = async (q: ReturnType<typeof sql>) =>
-      (await tx.execute<{ id: string }>(q)).rows[0]!.id;
-    const quotationId = await one(
-      sql`INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${`QT-${randomUUID().slice(0, 8)}`},
-                  ${f.customerPartyId}, ${f.opportunityId}) RETURNING id`,
-    );
-    const versionId = await one(
-      sql`INSERT INTO app.quotation_versions (tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${quotationId}, 1, 'NPR', '2026-11-09', '2026-12-09') RETURNING id`,
-    );
-    const salesOrderId = await one(
-      sql`INSERT INTO app.sales_orders (tenant_id, organization_id, number, seq, fiscal_year, customer_party_id,
-            quotation_id, quotation_version_id, status, currency, subtotal, discount_amount, taxable_amount, tax_amount,
-            total, fx_rate, amount_npr, credit_days, confirmed_at)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${`SO-2083/84-${String(soSeq).padStart(5, '0')}`}, ${soSeq},
-            '2083/84', ${f.customerPartyId}, ${quotationId}, ${versionId}, 'confirmed', 'NPR', 4465000.00, 0,
-            4465000.00, 580450.00, 5045450.00, 1, 5045450.00, 30, now()) RETURNING id`,
-    );
-    await tx.execute(
-      sql`INSERT INTO app.sales_order_tax_summary (tenant_id, organization_id, sales_order_id, tax_code_id, label, rate, base, tax)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${salesOrderId}, ${f.taxCodeVat13Id}, 'VAT 13%', 13, 4465000.00, 580450.00)`,
-    );
-    const advanceId = await one(
-      sql`INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, "trigger", percent, amount, amount_npr, status)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${salesOrderId}, 1, 'Advance 40%', 'advance', 40, 2018180.00, 2018180.00, 'billable') RETURNING id`,
-    );
-    await one(
-      sql`INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, "trigger", percent, amount, amount_npr, status)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${salesOrderId}, 2, 'Final 60%', 'delivery', 60, 3027270.00, 3027270.00, 'planned') RETURNING id`,
-    );
-    return { salesOrderId, advanceId };
-  });
-}
+const seedOrder = () => seedConfirmedOrder(db, scopeA, f, ++soSeq, 'cn-fixture');
 
 /** A verified NPR payment of `amount` from the fixture customer (recorded by U.fin, verified by U.fin2). */
 async function verifiedPayment(amount: string): Promise<string> {
@@ -802,5 +727,79 @@ describe('credit-note issue: replay, entity and HTTP', () => {
     const http = httpOf(err);
     expect(http.status).toBe(409);
     expect(ErrorBodySchema.parse(http.body).error.code).toBe('CREDIT_EXCEEDS_INVOICE');
+  });
+});
+
+describe('closed period (P7 F05)', () => {
+  const ISSUE_DATE = '2026-11-09';
+
+  async function seedPeriods(closed: boolean) {
+    const range = bsYearRange('2083/84');
+    const months = bsPeriodsOf('2083/84');
+    await withTx(db, scopeA, systemActor('f05-c2'), async (tx) => {
+      await tx
+        .insert(glBooks)
+        .values({ ...scopeA, lateDatePolicy: 'refuse' })
+        .onConflictDoUpdate({
+          target: [glBooks.tenantId, glBooks.organizationId],
+          set: { lateDatePolicy: 'refuse' },
+        });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...scopeA, label: '2083/84', startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((m) => ({
+          ...scopeA,
+          fiscalYearId: year!.id,
+          periodNo: m.periodNo,
+          bsYear: m.bsYear,
+          bsMonth: m.bsMonth,
+          name: m.name,
+          startDate: m.start,
+          endDate: m.end,
+          ...(closed && m.start <= ISSUE_DATE && ISSUE_DATE <= m.end
+            ? {
+                status: 'hard_closed' as const,
+                softClosedAt: closedAt,
+                softClosedBy: U.fin2,
+                hardClosedAt: closedAt,
+                hardClosedBy: U.fin2,
+              }
+            : { status: 'open' as const }),
+        })),
+      );
+    });
+  }
+
+  async function clearPeriods() {
+    await withTx(db, scopeA, systemActor('f05-c2-clean'), async (tx) => {
+      await tx.delete(fiscalPeriods).where(eq(fiscalPeriods.tenantId, scopeA.tenantId));
+      await tx.delete(fiscalYears).where(eq(fiscalYears.tenantId, scopeA.tenantId));
+    });
+  }
+
+  it('credit note issue is refused in a closed month and stores the tax period otherwise', async () => {
+    try {
+      const original = await issuedInvoice();
+      const noteClosed = await approvedCredit(original, [{ originalLineNo: 1, quantity: '1' }]);
+      await seedPeriods(true);
+
+      const err = await issueAs(noteClosed).catch((e: unknown) => e);
+      expect(statusOf(err)).toBe(409);
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'PERIOD_CLOSED' });
+      expect((await invoiceRow(noteClosed)).status).toBe('approved');
+      expect((await invoiceRow(noteClosed)).number).toBeNull();
+
+      await clearPeriods();
+      await seedPeriods(false);
+      await issueAs(noteClosed);
+      const issued = await invoiceRow(noteClosed);
+      expect(issued.status).toBe('issued');
+      expect(issued.taxPeriodDate).toBe(ISSUE_DATE);
+    } finally {
+      await clearPeriods();
+    }
   });
 });

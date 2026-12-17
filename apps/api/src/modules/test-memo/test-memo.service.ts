@@ -114,6 +114,7 @@ import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { TestMemoCaller } from './test-memo.caller';
+import { memoApprovalContext } from './memo-approval-context';
 import {
   MEMO_OWNER_TYPE,
   type MemoApprovalSummary,
@@ -460,6 +461,7 @@ export class TestMemoService implements OnModuleInit {
       onDecided: (tx, documentId, outcome) => this.onDecided(tx, documentId, outcome),
       // The requester opens the memo itself when its approval is decided.
       link: (_tx, documentId) => `/memos/${documentId}`,
+      context: (q, scope, request, viewer) => memoApprovalContext(q, scope, request, viewer),
     });
   }
 
@@ -503,7 +505,7 @@ export class TestMemoService implements OnModuleInit {
     const departmentId = owner?.departmentId ?? null;
     const departmentName = departmentId === null ? null : (owner?.name ?? null);
     const base = { departmentId, departmentName };
-    const planFor = (sod: readonly string[]) =>
+    const planFor = (sod: readonly string[], mandatoryExclusions: readonly string[] = []) =>
       this.approvals.planOf(
         scope,
         MEMO_APPROVER_DOCUMENT_TYPE,
@@ -511,6 +513,7 @@ export class TestMemoService implements OnModuleInit {
         sod,
         q,
         MEMO_APPROVER_BUILT_IN,
+        mandatoryExclusions,
       );
     let step = (await planFor(sodUserIds)).steps.at(-1);
     // A head without approval rights (a seeded operations or sales head, say) counts as no head: the step falls back
@@ -520,7 +523,7 @@ export class TestMemoService implements OnModuleInit {
       const head = step.userId;
       if (!(await this.approverIds(scope, [head])).has(head)) {
         headCannotApprove = true;
-        step = (await planFor([...sodUserIds, head])).steps.at(-1);
+        step = (await planFor(sodUserIds, [head])).steps.at(-1);
       }
     }
     const basis: MemoApproverRule['basis'] =

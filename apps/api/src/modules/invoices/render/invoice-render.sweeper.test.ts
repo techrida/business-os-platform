@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DbTransaction } from '../../../platform/db/db.module';
 import type { TxScope } from '../../../platform/db/tx';
 import { GotenbergError } from '../../quotations/render/gotenberg.client';
-import type { DocumentLogoResolver } from '../../quotations/render/issuer';
+import type {
+  DocumentLogoResolver,
+  DocumentSignatureResolver,
+} from '../../quotations/render/issuer';
 import type { RenderSettings, RunInTx } from '../../quotations/render/quotation-render.sweeper';
 import {
   failureKind,
@@ -85,6 +88,8 @@ function fixture(
     profile?: unknown;
     /** What the logo document resolves to; omitted, nothing (null). */
     logo?: DocumentLogoResolver;
+    /** What the signature document resolves to; omitted, nothing (null). */
+    signature?: DocumentSignatureResolver;
   } = {},
 ) {
   let now = NOW;
@@ -120,7 +125,13 @@ function fixture(
   const runTx: RunInTx = (_scope, _actor, fn) => fn(TX);
   // A watched resolver per scope, standing in for DocumentLogoResolverFactory.
   const resolveLogo = vi.fn<DocumentLogoResolver>(over.logo ?? (() => Promise.resolve(null)));
-  const logos = { forScope: vi.fn((_scope: TxScope) => resolveLogo) };
+  const resolveSignature = vi.fn<DocumentSignatureResolver>(
+    over.signature ?? (() => Promise.resolve(null)),
+  );
+  const logos = {
+    forScope: vi.fn((_scope: TxScope) => resolveLogo),
+    signatureForScope: vi.fn((_scope: TxScope) => resolveSignature),
+  };
   const sweeper = new InvoiceRenderSweeper(
     store,
     runTx,
@@ -141,6 +152,7 @@ function fixture(
     runTx,
     logos,
     resolveLogo,
+    resolveSignature,
     sweeper,
     advance: (ms: number) => (now = new Date(now.getTime() + ms)),
   };
@@ -171,6 +183,7 @@ describe('InvoiceRenderSweeper.renderOne', () => {
       numberSystems: SOUTH_ASIAN,
       dateFormat: 'dd MMM yyyy',
       logoDataUrl: null,
+      signatureDataUrl: null,
       sellerContact: null,
       capturedAt: NOW.toISOString(),
     });
@@ -211,6 +224,7 @@ describe('InvoiceRenderSweeper.renderOne', () => {
         numberSystems: { NPR: 'south_asian', INR: 'south_asian', USD: 'international' },
         dateFormat: 'dd MMM yyyy',
         logoDataUrl: null,
+        signatureDataUrl: null,
         sellerContact: null,
         capturedAt: NOW.toISOString(),
       });
@@ -379,6 +393,7 @@ describe('InvoiceRenderSweeper.sweep', () => {
       numberSystems: SOUTH_ASIAN,
       dateFormat: 'dd MMM yyyy',
       logoDataUrl: null,
+      signatureDataUrl: null,
       sellerContact: null,
       capturedAt: NOW.toISOString(),
     };
@@ -411,12 +426,36 @@ describe('InvoiceRenderSweeper.sweep', () => {
     expect(Object.keys(f.store)).not.toContain('discardUnprinted');
   });
 
-  it('counts the failure even when the document of the failed try cannot be removed', async () => {
+  it('leaves the count to the orphan cleanup when the document of the failed try cannot be removed', async () => {
     const f = fixture();
     f.documents.receiveGenerated.mockRejectedValue(new Error('disk full'));
     f.store.discardUnfilled.mockRejectedValue(new Error('db hiccup'));
     await expect(f.sweeper.renderOne(candidate(1))).resolves.toBe('failed');
-    expect(f.store.recordFailure).toHaveBeenCalledWith(TX, candidate(1), 'error', NOW);
+    expect(f.store.discardUnfilled).toHaveBeenCalledWith(TX, candidate(1), 'doc-1', NOW);
+    expect(f.store.recordFailure).not.toHaveBeenCalled();
+    expect(f.audit.record).not.toHaveBeenCalled();
+  });
+
+  it('counts a failed try once across the failure and the orphan cleanup that removes its document', async () => {
+    const f = fixture();
+    f.documents.receiveGenerated.mockRejectedValue(new Error('disk full'));
+    f.store.discardUnfilled.mockRejectedValue(new Error('db hiccup'));
+    await f.sweeper.renderOne(candidate(1));
+    f.store.orphans.mockResolvedValue([
+      { tenantId: 'tenant-1', organizationId: 'org-1', documentId: 'doc-1' },
+    ]);
+    f.store.removeOrphan.mockResolvedValue(candidate(1));
+
+    const result = await f.sweeper.sweep();
+
+    expect(result.orphansRemoved).toBe(1);
+    expect(f.store.recordFailure).toHaveBeenCalledOnce();
+    expect(f.store.recordFailure).toHaveBeenCalledWith(
+      expect.anything(),
+      candidate(1),
+      'abandoned',
+      NOW,
+    );
   });
 
   it('removes the document of the failed try even when the failure cannot be counted', async () => {
@@ -694,6 +733,86 @@ describe('InvoiceRenderSweeper: amount in words, signatory and seller contact (U
     expect(htmlOf(f)).toContain('Authorised signatory');
     const stored = f.store.recordPrint.mock.calls[0]?.[4] as DocumentFormatSnapshot;
     expect(stored.sellerContact).toBeNull();
+  });
+});
+
+describe('InvoiceRenderSweeper: the signature image', () => {
+  const scope = { tenantId: 'tenant-1', organizationId: 'org-1' };
+  const SIG = 'data:image/png;base64,U0lH';
+  const SIG_NEW = 'data:image/png;base64,TkVX';
+  const SIG_DOC = '0b6c2a10-0000-4000-8000-00000000000c';
+  const SIG_DOC_NEW = '0b6c2a10-0000-4000-8000-00000000000d';
+  const profile = (over: Record<string, unknown> = {}) => ({ ...EMPTY_COMPANY_PROFILE, ...over });
+  const htmlOf = (f: ReturnType<typeof fixture>, n = 0) =>
+    f.pdf.htmlToPdf.mock.calls[n]?.[0] as string;
+  const storedFormat = (f: ReturnType<typeof fixture>) =>
+    f.store.recordPrint.mock.calls[0]?.[4] as DocumentFormatSnapshot | null;
+
+  it('freezes the signature into print 1 and draws it, resolved in the invoice scope', async () => {
+    const f = fixture({
+      profile: profile({ signatureDocumentId: SIG_DOC }),
+      signature: (id) => Promise.resolve(id === SIG_DOC ? SIG : null),
+    });
+    await expect(f.sweeper.renderOne(candidate(1))).resolves.toBe('rendered');
+    expect(f.logos.signatureForScope).toHaveBeenCalledWith(scope);
+    expect(f.resolveSignature).toHaveBeenCalledWith(SIG_DOC);
+    expect(htmlOf(f)).toContain(`<img class="sign-image" src="${SIG}" alt="">`);
+    expect(storedFormat(f)).toMatchObject({ signatureDataUrl: SIG });
+  });
+
+  it.each([
+    ['the profile has no signature', profile()],
+    ['the profile no longer parses', { displayName: 42 }],
+  ])('prints no signature, and never calls the resolver, when %s', async (_name, value) => {
+    const f = fixture({ profile: value });
+    await expect(f.sweeper.renderOne(candidate(1))).resolves.toBe('rendered');
+    expect(htmlOf(f)).not.toContain('sign-image');
+    expect(storedFormat(f)).toMatchObject({ signatureDataUrl: null });
+    expect(f.resolveSignature).not.toHaveBeenCalled();
+  });
+
+  it('prints a copy with print 1 signature after the profile changes, without resolving again', async () => {
+    const f = fixture({
+      profile: profile({ signatureDocumentId: SIG_DOC }),
+      signature: (id) =>
+        Promise.resolve(id === SIG_DOC ? SIG : id === SIG_DOC_NEW ? SIG_NEW : null),
+    });
+    const c = candidate(1);
+    let printed = 0;
+    let stored: DocumentFormatSnapshot | null = null;
+    f.store.load.mockImplementation(() => Promise.resolve(source(printed + 1, 'NPR', stored)));
+    f.store.recordPrint.mockImplementation(
+      (_tx, _c, printNo: number, _now, format: DocumentFormatSnapshot | null) => {
+        printed = printNo;
+        if (printNo === 1) stored = format;
+        return Promise.resolve();
+      },
+    );
+
+    await expect(f.sweeper.renderOne(c)).resolves.toBe('rendered');
+    f.live['entity.profile'] = profile({ signatureDocumentId: SIG_DOC_NEW });
+    f.advance(24 * 60 * 60_000);
+    await expect(f.sweeper.renderOne(c)).resolves.toBe('rendered');
+
+    const copy = htmlOf(f, 1);
+    expect(copy).toContain('Copy of original (1)');
+    expect(copy).toContain(SIG);
+    expect(copy).not.toContain(SIG_NEW);
+    expect(f.resolveSignature).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails without recording a print when a referenced signature cannot be read', async () => {
+    const f = fixture({
+      candidates: [candidate(1)],
+      profile: profile({ signatureDocumentId: SIG_DOC }),
+      signature: () => Promise.reject(new Error('disk gone: /srv/files/secret')),
+    });
+    const swept = await f.sweeper.sweep();
+    expect(swept.rendered).toBe(0);
+    expect(swept.failures).toEqual([
+      { invoiceId: candidate(1).invoiceId, kind: 'document_logo_unavailable' },
+    ]);
+    expect(f.store.recordPrint).not.toHaveBeenCalled();
   });
 });
 

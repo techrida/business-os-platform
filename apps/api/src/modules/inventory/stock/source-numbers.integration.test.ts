@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../../../platform/db/db.module';
 import { READ_ONLY, systemActor, type TxScope, withTx } from '../../../platform/db/tx';
-import { receiptNumbers, sourceNumbers, vendorBillNumbers } from './source-numbers';
+import { sourceNumbers } from './source-numbers';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -40,16 +40,15 @@ describe('stock document numbers', () => {
       scope,
       systemActor('test'),
       async (tx) => [
-        await receiptNumbers(tx, scope, []),
-        await vendorBillNumbers(tx, scope, []),
-        await receiptNumbers(tx, scope, [randomUUID()]),
+        await sourceNumbers(tx, scope, []),
         await sourceNumbers(tx, scope, [
           { sourceType: 'stock_issue', sourceId: randomUUID() },
           { sourceType: 'receipt', sourceId: randomUUID() },
+          { sourceType: 'vendor_bill', sourceId: randomUUID() },
         ]),
       ],
       READ_ONLY,
     );
-    expect(answers).toEqual([new Map(), new Map(), new Map(), new Map()]);
+    expect(answers).toEqual([new Map(), new Map()]);
   });
 });

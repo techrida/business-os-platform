@@ -38,6 +38,8 @@ import { updateVersioned, withIdempotency } from '../../platform/db/idempotency'
 import { READ_ONLY, requestTx, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { escapeLike } from '../../platform/list/search-page';
 import { contractNotFound, notActive } from './contracts.errors';
+import { InAppESign } from './esign/in-app-esign';
+import { newestRequestOfVersion } from './esign/sign-step';
 
 /** The numbering series of contracts: CON-2083/84-00001. */
 export const CONTRACT_SERIES = 'CON';
@@ -110,6 +112,7 @@ export class ContractsService {
     @Inject(DB) private readonly db: Db,
     private readonly caller: ContractsCaller,
     private readonly audit: AuditService,
+    private readonly esign: InAppESign,
     @Optional()
     @Inject(CONTRACTS_CLOCK)
     private readonly clock: () => Date = () => new Date(),
@@ -307,6 +310,16 @@ export class ContractsService {
     };
     const allowed = (key: Permission) => can(p, key, ref).allowed;
     const editable = EDITABLE_VERSION_STATUSES.has(current.status);
+    const signingScope = { tenantId: c.tenantId, organizationId: c.organizationId };
+    const request = await newestRequestOfVersion(tx, signingScope, current.id);
+    const signatureRequest =
+      request === undefined
+        ? null
+        : await this.esign.status(tx, signingScope, request.id, p.userId);
+    const open = request?.status === 'sent' || request?.status === 'partially_signed';
+    const next = open
+      ? signatureRequest?.signers.find((signer) => signer.status === 'pending')
+      : undefined;
     const capabilities: ContractCapabilities = {
       edit: editable && allowed('contract.draft'),
       submit: editable && allowed('contract.submit'),
@@ -316,11 +329,11 @@ export class ContractsService {
         c.status !== 'terminated' &&
         c.status !== 'cancelled' &&
         allowed('contract.draft'),
-      send: false,
-      countersign: false,
-      voidRequest: false,
-      remind: false,
-      recordSignedCopy: false,
+      send: current.status === 'approved' && !open && allowed('contract.send'),
+      countersign: open && next?.party === 'company' && next.isCaller && allowed('contract.sign'),
+      voidRequest: open && allowed('contract.send'),
+      remind: open && allowed('contract.send'),
+      recordSignedCopy: current.status === 'approved' && allowed('contract.sign'),
       terminate: c.status === 'active' && allowed('contract.terminate'),
     };
 
@@ -351,7 +364,7 @@ export class ContractsService {
         status: v.status,
         createdAt: v.createdAt.toISOString(),
       })),
-      signatureRequest: null,
+      signatureRequest,
       can: capabilities,
       version: c.version,
     };

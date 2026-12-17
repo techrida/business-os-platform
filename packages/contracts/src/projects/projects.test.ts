@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 
 import * as root from '../index.js';
+import { SUPPLY_TYPES } from '../sales-classification.js';
 import * as budgets from './budgets.js';
 import * as changeRequests from './change-requests.js';
 import * as common from './common.js';
@@ -17,6 +18,70 @@ import * as uat from './uat.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const now = '2026-12-01T10:00:00.000Z';
+
+describe('project business categories', () => {
+  it('pins the business categories and the type of each supply type', () => {
+    expect([...projects.PROJECT_BUSINESS_CATEGORIES]).toEqual([
+      'custom_software',
+      'website',
+      'mobile_app',
+      'erp',
+      'ai_automation',
+      'consulting',
+      'support_amc',
+      'hardware_supply',
+    ]);
+    expect(projects.PROJECT_TYPE_BY_SUPPLY).toEqual({
+      goods: 'hardware',
+      service: 'service',
+      mixed: 'mixed',
+    });
+    expect(Object.keys(projects.PROJECT_TYPE_BY_SUPPLY).sort()).toEqual([...SUPPLY_TYPES].sort());
+  });
+
+  it('accepts a type and a category in the plan body, and refuses an unknown category', () => {
+    expect(
+      projects.UpdateProjectPlanBodySchema.safeParse({
+        expectedVersion: 1,
+        type: 'hardware',
+        businessCategory: 'erp',
+      }).success,
+    ).toBe(true);
+    expect(
+      projects.UpdateProjectPlanBodySchema.safeParse({
+        expectedVersion: 1,
+        businessCategory: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      projects.UpdateProjectPlanBodySchema.safeParse({
+        expectedVersion: 1,
+        businessCategory: 'retail',
+      }).success,
+    ).toBe(false);
+    const manual = {
+      name: 'Mobile app',
+      type: 'software',
+      projectManagerUserId: id(2),
+      description: 'Build a customer app',
+    };
+    expect(
+      projects.CreateManualProjectBodySchema.safeParse({
+        ...manual,
+        businessCategory: 'website',
+      }).success,
+    ).toBe(true);
+    expect(projects.CreateManualProjectBodySchema.safeParse(manual).success).toBe(true);
+  });
+});
+
+describe('project list search', () => {
+  it('ignores a search shorter than two letters and trims useful searches', () => {
+    expect(projects.ListProjectsQuerySchema.parse({ q: 'a' }).q).toBeUndefined();
+    expect(projects.ListProjectsQuerySchema.parse({ q: ' ab ' }).q).toBe('ab');
+    expect(() => projects.ListProjectsQuerySchema.parse({ q: 'x'.repeat(101) })).toThrow();
+  });
+});
 
 describe('barrel (carry-forward 9)', () => {
   it.each([
@@ -271,6 +336,21 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
       );
     }
   });
+
+  it.each([undefined, null, ''])(
+    'accepts an internal manual project with customer %s',
+    (customerPartyId) => {
+      expect(
+        projects.CreateManualProjectBodySchema.safeParse({
+          name: 'Internal planning',
+          type: 'service',
+          customerPartyId,
+          projectManagerUserId: id(2),
+          description: '  Improve operations  ',
+        }),
+      ).toMatchObject({ success: true, data: { description: 'Improve operations' } });
+    },
+  );
 
   it('needs a reason for a manual project, a hold and a project manager change (D-P5-01, D-P5-15)', () => {
     const manual = {

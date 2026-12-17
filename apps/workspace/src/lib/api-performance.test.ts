@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { ApiError } from './api';
 import {
   createPerformanceTemplate,
+  acknowledgeReview,
+  addReviewAddendum,
+  finaliseReview,
+  inviteProjectManager,
+  listPerformanceReviews,
+  moderateReview,
   movePerformanceCycle,
   publishPerformanceTemplateVersion,
   putCycleParticipants,
+  releaseReview,
+  saveReviewPart,
+  submitReviewPart,
 } from './api-performance';
+import { stubApiEnv } from '../test/api-fetch-stub';
 import { __resetEnvForTests } from './env';
 import type { Session } from './session';
 
@@ -125,20 +136,7 @@ function call(index: number): { path: string; method: string; body: string | und
 }
 
 beforeEach(() => {
-  vi.stubEnv('API_INTERNAL_URL', 'http://api:3001');
-  for (const [k, v] of Object.entries({
-    OIDC_ISSUER: 'https://auth.test',
-    OIDC_CLIENT_ID: 'client-123',
-    OIDC_CLIENT_SECRET: 'client-secret',
-    OIDC_REDIRECT_URI: 'https://app.test/auth/callback',
-    OIDC_AUDIENCE: 'proj-42',
-    WORKSPACE_PUBLIC_URL: 'https://app.test',
-    VALKEY_URL: 'redis://valkey.test:6379',
-    SESSION_ENC_KEY: Buffer.alloc(32, 5).toString('base64'),
-  })) {
-    vi.stubEnv(k, v);
-  }
-  __resetEnvForTests();
+  stubApiEnv();
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -182,4 +180,128 @@ it('F1 calls the routes with the right method, path and body', async () => {
     body: '{"expectedVersion":4}',
   });
   expect(moved.status).toBe('manager_review');
+});
+
+const REVIEW = '00000000-0000-4000-8000-0000000000d1';
+const EMPLOYEE = {
+  id: '00000000-0000-4000-8000-0000000000e1',
+  employeeNo: 'EMP-1',
+  displayName: 'Anita Break',
+  userId: USER,
+};
+
+const listItem = {
+  id: REVIEW,
+  cycleId: CYCLE,
+  cycleName: 'Annual review 2026',
+  employee: EMPLOYEE,
+  manager: null,
+  status: 'not_started',
+  dueOn: null,
+  myTurn: true,
+};
+
+const reviewDto = {
+  id: REVIEW,
+  cycleId: CYCLE,
+  cycleName: 'Annual review 2026',
+  cycleStatus: 'self_review',
+  employee: EMPLOYEE,
+  manager: null,
+  status: 'not_started',
+  spec: SPEC,
+  parts: [],
+  goals: [],
+  attachmentDocumentIds: [],
+  releasedAt: null,
+  acknowledgedAt: null,
+  acknowledgementComment: null,
+  employeeDisagrees: false,
+  finalisedAt: null,
+  contentSha256: null,
+  version: 1,
+};
+
+it('F1 calls the review routes with the right method, path and body', async () => {
+  fetchMock.mockResolvedValueOnce(json([listItem]));
+  fetchMock.mockResolvedValueOnce(json(reviewDto));
+  fetchMock.mockResolvedValueOnce(json({ ...reviewDto, version: 3 }));
+  fetchMock.mockResolvedValueOnce(json(reviewDto));
+
+  const listed = await listPerformanceReviews(session, {
+    view: 'team',
+    status: ['not_started', 'self_submitted'],
+  });
+  await saveReviewPart(session, 'r1', 'self', {
+    answers: { q1: { rating: 4, text: null } },
+  });
+  await submitReviewPart(session, 'r1', 'manager', { expectedVersion: 2 });
+  await inviteProjectManager(session, 'r1', { projectId: 'p1' });
+
+  expect(listed.items).toHaveLength(1);
+  expect(listed.total).toBe(1);
+  expect(call(0)).toEqual({
+    path: '/v1/performance/reviews',
+    method: 'GET',
+    body: undefined,
+  });
+  const [url] = fetchMock.mock.calls[0] ?? [];
+  const href = url instanceof Request ? url.url : url instanceof URL ? url.href : (url ?? '');
+  expect(new URL(href).search).toBe('?view=team&status=not_started&status=self_submitted');
+  expect(new URL(href).pathname).toBe('/v1/performance/reviews');
+  expect(call(1)).toEqual({
+    path: '/v1/performance/reviews/r1/parts/self',
+    method: 'PUT',
+    body: JSON.stringify({ answers: { q1: { rating: 4, text: null } } }),
+  });
+  expect(call(2)).toEqual({
+    path: '/v1/performance/reviews/r1/parts/manager/submit',
+    method: 'POST',
+    body: '{"expectedVersion":2}',
+  });
+  expect(call(3)).toEqual({
+    path: '/v1/performance/reviews/r1/invite-pm',
+    method: 'POST',
+    body: '{"projectId":"p1"}',
+  });
+});
+
+it('F2 calls all moderation routes with their bodies', async () => {
+  for (let i = 0; i < 5; i += 1) fetchMock.mockResolvedValueOnce(json(reviewDto));
+  await moderateReview(session, REVIEW, {
+    expectedVersion: 1,
+    finalRating: 3.5,
+    moderationNote: 'Calibrated',
+  });
+  await releaseReview(session, REVIEW, { expectedVersion: 2 });
+  await acknowledgeReview(session, REVIEW, { expectedVersion: 3, comment: null, disagrees: true });
+  await finaliseReview(session, REVIEW, { expectedVersion: 4, reason: 'Employee on leave' });
+  await addReviewAddendum(session, REVIEW, { answers: {}, note: 'Correction' });
+  const routes = ['moderate', 'release', 'acknowledge', 'finalise', 'addendum'];
+  const bodies = [
+    { expectedVersion: 1, finalRating: 3.5, moderationNote: 'Calibrated' },
+    { expectedVersion: 2 },
+    { expectedVersion: 3, comment: null, disagrees: true },
+    { expectedVersion: 4, reason: 'Employee on leave' },
+    { answers: {}, note: 'Correction' },
+  ];
+  for (let i = 0; i < routes.length; i += 1) {
+    expect(call(i)).toEqual({
+      path: `/v1/performance/reviews/${REVIEW}/${routes[i]}`,
+      method: 'POST',
+      body: JSON.stringify(bodies[i]),
+    });
+  }
+});
+
+it.each(['.', '..'])('rejects %s path segment with ApiError(404) without calling fetch', (id) => {
+  let thrown: unknown;
+  try {
+    void releaseReview(session, id, { expectedVersion: 1 });
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown).toBeInstanceOf(ApiError);
+  expect((thrown as ApiError).status).toBe(404);
+  expect(fetchMock).not.toHaveBeenCalled();
 });

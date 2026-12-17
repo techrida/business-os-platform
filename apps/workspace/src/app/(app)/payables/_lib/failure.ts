@@ -1,4 +1,5 @@
 import { INVALID_EVIDENCE } from '@/lib/evidence';
+import { periodClosedMessage } from '@/lib/period-closed';
 
 import { failureWith, type ProcFailure } from '../../procurement/orders/_lib/failure-core';
 
@@ -26,6 +27,10 @@ const MOVED: Record<BillOp, string> = {
 };
 
 export function billFailure(err: unknown, op: BillOp): ProcFailure {
+  const closed = periodClosedMessage(err);
+  if (closed !== null) {
+    return { message: closed, reload: false, definite: true, status: 409 };
+  }
   const isSubmission = op === 'convert' || op === 'reject';
   return failureWith(err, {
     notFound: isSubmission
@@ -96,6 +101,16 @@ export function billFailure(err: unknown, op: BillOp): ProcFailure {
               'A payment request is open on this bill, so it cannot be voided. Cancel the payment request first.',
             reload: false,
           };
+        case 'CREDIT_NOTE_BILL_INVALID':
+          return {
+            message: 'Choose an approved bill of this vendor in the same currency.',
+            reload: false,
+          };
+        case 'CREDIT_NOTE_EXCEEDS_BILL':
+          return {
+            message: 'The credit notes of this bill would total more than the bill.',
+            reload: false,
+          };
         case 'invalid_transition':
           return { message: MOVED[op], reload: true };
         default:
@@ -132,6 +147,8 @@ export function billFailure(err: unknown, op: BillOp): ProcFailure {
           return 'A VAT code on a line is not one of yours. Choose the VAT treatment again.';
         case 'WITHHOLDING_CODE_NOT_FOUND':
           return 'A withholding code on a line is not one that applies to payables. Check the ID.';
+        case 'FX_RATE_REQUIRED':
+          return 'Enter the exchange rate.';
         case 'BILL_KIND_NOT_SUPPORTED':
         case 'CURRENCY_NOT_SUPPORTED':
           return 'Only NPR bills can be keyed in for now.';

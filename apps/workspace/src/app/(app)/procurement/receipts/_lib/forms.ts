@@ -9,7 +9,7 @@ import { NO_SPACES, postedAmount } from '@bos/locale';
 
 import { toScaled, type Errors } from '../../orders/_lib/forms';
 
-import { capText, lineCap } from './model';
+import { capText, lineCap, scaledText } from './model';
 
 /**
  * Checks of the new-receipt form, before anything is sent. Pure. Quantities are scale-4 whole
@@ -18,21 +18,39 @@ import { capText, lineCap } from './model';
  */
 
 export const MAX_SERIALS = 1000;
+export const MAX_BATCHES = 100;
+
+export interface BatchValues {
+  batchNo: string;
+  quantity: string;
+  expiryOn: string;
+}
 
 export interface LineValues {
   quantity: string;
+  locationId: string;
   /** One serial number per line of text. */
   serials: string;
+  batches: BatchValues[];
   inspection: string;
   note: string;
 }
 
-export const EMPTY_LINE: LineValues = { quantity: '', serials: '', inspection: '', note: '' };
+export const EMPTY_LINE: LineValues = {
+  quantity: '',
+  locationId: '',
+  serials: '',
+  batches: [],
+  inspection: '',
+  note: '',
+};
 
 export interface ReceiptValues {
   kind: string;
   receivedAt: string;
   location: string;
+  warehouseId: string;
+  deliveryNoticeId: string;
   lines: Record<string, LineValues>;
 }
 
@@ -43,6 +61,8 @@ export interface CapLine {
   kind: ReceiptKind;
   uom: string;
   requiresSerials: boolean;
+  stockItem: boolean;
+  itemTracking: 'none' | 'serial' | 'batch' | null;
   openQuantity: string;
   pendingQuantity: string;
 }
@@ -170,14 +190,101 @@ export function parseReceipt(
       }
       if (!serialsOk) continue;
 
+      if (line.stockItem && v.locationId === '') {
+        errors[key('location')] = 'Choose where this stock goes.';
+        continue;
+      }
+
+      let batches: BatchValues[] | undefined;
+      if (line.stockItem && line.itemTracking === 'batch') {
+        const rows = v.batches
+          .map((batch) => ({
+            batchNo: batch.batchNo.trim(),
+            quantity: batch.quantity.trim(),
+            expiryOn: batch.expiryOn.trim(),
+          }))
+          .filter(
+            (batch) => batch.batchNo !== '' || batch.quantity !== '' || batch.expiryOn !== '',
+          );
+        if (rows.length === 0) {
+          errors[key('batches')] = 'Enter at least one batch for this line.';
+          continue;
+        }
+        if (rows.length > MAX_BATCHES) {
+          errors[key('batches')] = `Enter at most ${MAX_BATCHES} batches on one line.`;
+          continue;
+        }
+        let batchError: string | undefined;
+        for (const batch of rows) {
+          if (batch.batchNo === '') {
+            batchError = 'Each batch needs a batch number.';
+            break;
+          }
+          if (batch.batchNo.length > 100) {
+            batchError = 'A batch number can be at most 100 characters.';
+            break;
+          }
+          const batchQuantity = QUANTITY_SHAPE.test(batch.quantity)
+            ? toScaled(batch.quantity, QUANTITY_LIMITS.scale)
+            : null;
+          if (batchQuantity === null || batchQuantity === 0n) {
+            batchError = 'Use a number above zero with up to 4 decimal places for each batch.';
+            break;
+          }
+          if (batch.expiryOn !== '' && !isRealDate(batch.expiryOn)) {
+            batchError = 'Use a real date for the expiry, such as 2027-06-30.';
+            break;
+          }
+        }
+        if (batchError !== undefined) {
+          errors[key('batches')] = batchError;
+          continue;
+        }
+        const seen = new Set<string>();
+        const duplicate = rows.find((batch) =>
+          seen.has(batch.batchNo) ? true : (seen.add(batch.batchNo), false),
+        );
+        if (duplicate !== undefined) {
+          errors[key('batches')] =
+            `Batch numbers must all be different. "${duplicate.batchNo}" is there twice.`;
+          continue;
+        }
+        const batchTotal = rows.reduce(
+          (total, batch) => total + toScaled(batch.quantity, QUANTITY_LIMITS.scale)!,
+          0n,
+        );
+        if (batchTotal !== q) {
+          errors[key('batches')] =
+            `The batches add up to ${postedAmount(scaledText(batchTotal))}, but ${quantity} was received. Make them equal.`;
+          continue;
+        }
+        batches = rows;
+      }
+
       out.push({
         poLineId: line.poLineId,
         quantity,
+        ...(line.stockItem ? { locationId: v.locationId } : {}),
+        ...(line.stockItem && line.itemTracking === 'batch'
+          ? {
+              batches: (batches ?? []).map((batch) => ({
+                batchNo: batch.batchNo,
+                quantity: batch.quantity,
+                ...(batch.expiryOn !== '' ? { expiryOn: batch.expiryOn } : {}),
+              })),
+            }
+          : {}),
         ...(line.requiresSerials ? { serials: serialNos.map((serialNo) => ({ serialNo })) } : {}),
         ...(inspection !== '' ? { inspection } : {}),
         ...(note !== '' ? { discrepancyNote: note } : {}),
       });
     }
+  }
+
+  const stockLineIds = new Set(lines.filter((line) => line.stockItem).map((line) => line.poLineId));
+  const hasStockLine = out.some((line) => stockLineIds.has(line.poLineId));
+  if (hasStockLine && values.warehouseId.trim() === '') {
+    errors['warehouseId'] = 'Choose the warehouse the stock goes into.';
   }
 
   if (Object.keys(errors).length === 0 && out.length === 0) {
@@ -190,6 +297,8 @@ export function parseReceipt(
       purchaseOrderId,
       kind: kind.data,
       receivedAt,
+      ...(hasStockLine ? { warehouseId: values.warehouseId.trim() } : {}),
+      ...(values.deliveryNoticeId !== '' ? { deliveryNoticeId: values.deliveryNoticeId } : {}),
       ...(location !== '' ? { location } : {}),
       lines: out,
     },

@@ -33,7 +33,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, isNotNull, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, notInArray } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 
@@ -47,6 +47,7 @@ import { ReportingLineService } from '../employees/structure/reporting-line.serv
 import { PERFORMANCE_CLOCK, systemClock, type PerformanceClock } from './performance.clock';
 import { PerformanceCaller } from './performance.caller';
 import { CYCLE_NEXT_PHASE, checkCycleDates, reviewDueOn } from './performance.rules';
+import { PerformanceReleaseService } from './moderation/review-release.service';
 
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
 type CycleRow = typeof performanceCycles.$inferSelect;
@@ -102,6 +103,9 @@ export class PerformanceCyclesService {
     @Optional()
     @Inject(PERFORMANCE_CLOCK)
     private readonly clock: PerformanceClock = systemClock,
+    @Optional()
+    @Inject(PerformanceReleaseService)
+    private readonly release: PerformanceReleaseService | undefined = undefined,
   ) {}
 
   list(): Promise<PerformanceCycleDto[]> {
@@ -314,22 +318,15 @@ export class PerformanceCyclesService {
       if (next === undefined) throw statusInvalid();
       const now = this.clock();
       const r = performanceReviews;
-      if (row.status === 'moderation') {
-        // Cycle-wide release sends no notice: people.review.released belongs to H26.
-        await tx
-          .update(r)
-          .set({
-            status: 'released',
-            releasedAt: now,
-            version: sql`${r.version} + 1`,
-            updatedAt: now,
-          })
-          .where(scoped(scope).where(r, and(eq(r.cycleId, id), eq(r.status, 'moderated'))));
-      }
       const updated = await updateVersioned(tx, performanceCycles, id, body.expectedVersion, {
         status: next,
         updatedAt: now,
       });
+      if (row.status === 'moderation') {
+        if (!this.release) throw new Error('PerformanceReleaseService is not available');
+        const actorName = await this.release.actorNameFor(tx, scope, principal.userId);
+        await this.release.releaseModeratedOfCycle(tx, scope, row.id, actorName, now);
+      }
       if (next === 'manager_review') {
         const managers = await tx
           .selectDistinct({ userId: employees.userId })

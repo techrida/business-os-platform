@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   ReportListItemSchema,
+  ReportTileDtoSchema,
+  type ReportTileDto,
   ReportResultSchema,
   type ReportFilters,
   type ReportListItem,
@@ -26,4 +28,8 @@ export function getReport(
   filters: ReportFilters,
 ): Promise<ReportResult> {
   return call(session, listQuery(`/v1/reports/${seg(key)}`, filters), ReportResultSchema);
+}
+
+export function listReportTiles(session: Session): Promise<ReportTileDto[]> {
+  return call(session, '/v1/report-tiles', z.array(ReportTileDtoSchema));
 }

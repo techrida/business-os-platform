@@ -3,6 +3,8 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EMPTY_COMPANY_PROFILE } from '@bos/contracts';
+
 import { IDLE } from '../action-state';
 import type { Session } from '@/lib/session';
 
@@ -56,8 +58,11 @@ const { saveDocumentStyleAction, previewsAction } = await import('./actions');
 const { loadPreviews } = await import('./previews');
 const { ApiError } = await import('@/lib/api');
 
+const ORG_ID = '44444444-4444-4444-8444-444444444444';
+const SIG_DOC = '33333333-3333-4333-8333-333333333333';
+
 const session = (roles: string[]): Session =>
-  ({ accessToken: 't', orgKind: 'staff', roles }) as Session;
+  ({ accessToken: 't', orgKind: 'staff', orgId: ORG_ID, roles }) as Session;
 
 const bodyOf = (init?: RequestInit): string => (typeof init?.body === 'string' ? init.body : '');
 
@@ -295,5 +300,52 @@ describe('the Virus scanning card (X-C11)', () => {
     granted.settingsWrite = false;
     await expect(DocumentsPage()).rejects.toThrow(/^REDIRECT:/);
     expect(getSetting).not.toHaveBeenCalledWith(expect.anything(), 'documents.scan_enabled');
+  });
+});
+
+describe('the Signature card', () => {
+  it('shows an empty Signature card with an upload control', async () => {
+    getSetting.mockImplementation((_session: unknown, key: string) =>
+      Promise.resolve(
+        key === 'entity.profile'
+          ? { key, value: EMPTY_COMPANY_PROFILE, version: 1 }
+          : {
+              key,
+              value: { layout: 'ledger', primaryColour: '#0f766e' },
+              version: 2,
+            },
+      ),
+    );
+
+    const html = renderToStaticMarkup((await DocumentsPage()) as ReactElement);
+
+    expect(html).toContain('aria-label="Signature"');
+    expect(html).toContain('No signature');
+    expect(html).toContain('Upload picture');
+    expect(getSetting.mock.calls.some(([, key]) => key === 'entity.profile')).toBe(true);
+  });
+
+  it('shows the current signature with Replace and Remove', async () => {
+    getSetting.mockImplementation((_session: unknown, key: string) =>
+      Promise.resolve(
+        key === 'entity.profile'
+          ? {
+              key,
+              value: { ...EMPTY_COMPANY_PROFILE, signatureDocumentId: SIG_DOC },
+              version: 1,
+            }
+          : {
+              key,
+              value: { layout: 'ledger', primaryColour: '#0f766e' },
+              version: 2,
+            },
+      ),
+    );
+
+    const html = renderToStaticMarkup((await DocumentsPage()) as ReactElement);
+
+    expect(html).toContain('Replace picture');
+    expect(html).toContain('aria-label="Remove the signature picture"');
+    expect(html).not.toContain('No signature');
   });
 });

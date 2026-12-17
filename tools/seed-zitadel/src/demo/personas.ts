@@ -71,4 +71,24 @@ export const DEMO_PERSONAS: readonly PersonaSpec[] = [
     role: 'vendor_user',
     demoOrg: 'vendor3',
   },
+  {
+    key: 'founder2',
+    givenName: 'Max',
+    familyName: 'Profit',
+    orgKind: 'staff',
+    role: 'founder',
+    demoOrg: 'founder2',
+  },
 ];
+
+/** Staff orgs of other demo tenants (`staffOrgName(name)` of X-T10). Provisioning creates each; a persona with demoOrg = key signs in there. */
+export const DEMO_TENANT_ORGS = [{ key: 'founder2', orgName: 'Sideline Ventures Staff' }] as const;
+
+/** The demo API client: machine user name in the first tenant's staff org, and its app.api_clients row. */
+export const DEMO_API_CLIENT = {
+  id: '0d3e7c3a-4b5f-4c1e-9a2d-7f6b5c4d3e21',
+  username: 'bos-api-0d3e7c3a-4b5f-4c1e-9a2d-7f6b5c4d3e21',
+  name: 'Website lead form',
+  description: 'Business OS API client (demo)',
+  permissionKeys: ['crm.lead.write'],
+} as const;

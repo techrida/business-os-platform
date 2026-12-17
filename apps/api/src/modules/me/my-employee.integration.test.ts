@@ -9,9 +9,10 @@ import 'reflect-metadata';
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { MyEmployeeDtoSchema, type Permission, type Scope } from '@bos/contracts';
-import { createStaffUser, createTenantWithEntity, employees } from '@bos/db';
+import { createStaffUser, createTenantWithEntity, employees, scoped } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { ForbiddenException } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -50,6 +51,8 @@ let hrUserId = '';
 let myEmployee: MyEmployeeController;
 let workSummary: WorkSummaryController;
 let bankForHr: EmployeeBankAccountsService;
+let structureReads: StructureReadService;
+let reportingLine: ReportingLineService;
 
 /** A principal of `userId` in the shared entity with `grants`. */
 function principalOf(
@@ -109,12 +112,9 @@ beforeAll(async () => {
   const audit = new AuditService(db);
   const cipher = new FieldCipher(new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]])));
   const caller = new EmployeesCaller();
-  const employeesService = new EmployeesService(
-    db,
-    caller,
-    audit,
-    new StructureReadService(db, caller, new ReportingLineService()),
-  );
+  reportingLine = new ReportingLineService();
+  structureReads = new StructureReadService(db, caller, reportingLine);
+  const employeesService = new EmployeesService(db, caller, audit, structureReads);
   const summary = new WorkSummaryService(db, new ReportingLineService(), {
     inboxCount: () => Promise.resolve({ count: 0 }),
   } as unknown as ApprovalsService);
@@ -123,8 +123,8 @@ beforeAll(async () => {
     db,
     employeesService,
     new EmployeeBankAccountsService(db, caller, cipher, audit, employeesService),
-    new StructureReadService(db, caller, new ReportingLineService()),
-    new ReportingLineService(),
+    structureReads,
+    reportingLine,
   );
   workSummary = new WorkSummaryController(db, summary, employeesService);
 
@@ -216,6 +216,109 @@ describe('GET /v1/me/employee and GET /v1/me/work-summary', () => {
     expect(answer.employee?.id).toBe(employeeId);
     expect(answer.employee).toHaveProperty('dateOfBirth', '1991-04-17');
     expect(answer.bankAccounts).toHaveLength(1);
+  });
+
+  it('M5 returns no record when ownership ends during a supplementary read', async () => {
+    const userId = await newStaffUser();
+    const employeeId = await insertEmployee(userId, 'E-M5');
+    await bankForHr.create(
+      employeeId,
+      {
+        bankName: 'Nabil Bank',
+        branch: 'Thamel',
+        accountName: 'Anita Break',
+        accountNumber: '9912 3456 7890',
+        isPrimary: true,
+      },
+      randomUUID(),
+    );
+
+    let signalLookup!: () => void;
+    const lookupReady = new Promise<void>((resolve) => {
+      signalLookup = resolve;
+    });
+    let continueLookup!: () => void;
+    const lookupGate = new Promise<void>((resolve) => {
+      continueLookup = resolve;
+    });
+    const summariesFor = structureReads.summariesFor.bind(structureReads);
+    let paused = false;
+    const lookup = vi.spyOn(structureReads, 'summariesFor').mockImplementation(async (...args) => {
+      if (!paused) {
+        paused = true;
+        signalLookup();
+        await lookupGate;
+      }
+      return summariesFor(...args);
+    });
+
+    const response = asCaller(principalOf(userId, OWN_RECORD), () => myEmployee.get());
+    await lookupReady;
+    try {
+      await withTx(db, scope, systemActor('test'), async (tx) => {
+        await tx
+          .update(employees)
+          .set({ userId: null, legalName: 'Renamed After Unlink' })
+          .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
+      });
+    } finally {
+      continueLookup();
+    }
+
+    await expect(response).resolves.toEqual({
+      employee: null,
+      bankAccounts: [],
+      lineManager: null,
+      directReportCount: 0,
+    });
+    lookup.mockRestore();
+  });
+
+  it('M6 returns no record when the employee exits after toDto during direct-report lookup', async () => {
+    const userId = await newStaffUser();
+    const employeeId = await insertEmployee(userId, 'E-M6');
+
+    let signalLookup!: () => void;
+    const lookupReady = new Promise<void>((resolve) => {
+      signalLookup = resolve;
+    });
+    let continueLookup!: () => void;
+    const lookupGate = new Promise<void>((resolve) => {
+      continueLookup = resolve;
+    });
+    const directReportsOf = reportingLine.directReportsOf.bind(reportingLine);
+    let paused = false;
+    const lookup = vi
+      .spyOn(reportingLine, 'directReportsOf')
+      .mockImplementation(async (...args) => {
+        if (!paused) {
+          paused = true;
+          signalLookup();
+          await lookupGate;
+        }
+        return directReportsOf(...args);
+      });
+
+    const response = asCaller(principalOf(userId, OWN_RECORD), () => myEmployee.get());
+    await lookupReady;
+    try {
+      await withTx(db, scope, systemActor('test'), async (tx) => {
+        await tx
+          .update(employees)
+          .set({ status: 'exited', exitDate: '2026-01-31', exitReason: 'Concurrent exit' })
+          .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
+      });
+    } finally {
+      continueLookup();
+    }
+
+    await expect(response).resolves.toEqual({
+      employee: null,
+      bankAccounts: [],
+      lineManager: null,
+      directReportCount: 0,
+    });
+    lookup.mockRestore();
   });
 
   it('M3 a portal caller is refused', async () => {

@@ -197,6 +197,68 @@ describe('line arithmetic', () => {
   });
 });
 
+describe('item lines', () => {
+  const ITEM = '00000000-0000-4000-8000-000000000001';
+  const FACTS = {
+    id: ITEM,
+    code: 'LAP-01',
+    name: 'Laptop 14',
+    itemType: 'stock' as const,
+    tracking: 'serial' as const,
+    unitCode: 'pcs',
+    status: 'active' as const,
+    isPurchased: true,
+  };
+
+  it('takes the unit and the serial rule from the item', () => {
+    const [row] = lineRowsOf(
+      [
+        {
+          description: 'Laptop',
+          uom: 'box',
+          quantity: '2',
+          estimatedUnitPrice: '10',
+          requiresSerials: false,
+          itemId: ITEM,
+        },
+      ],
+      'goods',
+      new Map([[ITEM, FACTS]]),
+    );
+    expect(row).toMatchObject({
+      description: 'Laptop',
+      uom: 'pcs',
+      requiresSerials: true,
+      itemId: ITEM,
+    });
+  });
+
+  it('leaves a free-text line with no item and keeps its own unit and serial rule', () => {
+    const [row] = lineRowsOf(
+      [{ description: 'Cable', uom: 'm', quantity: '5', estimatedUnitPrice: '100' }],
+      'goods',
+    );
+    expect(row).toMatchObject({ itemId: null, uom: 'm', requiresSerials: false });
+  });
+
+  it('refuses a line whose item was not resolved', () => {
+    expect(() =>
+      lineRowsOf(
+        [
+          {
+            description: 'Laptop',
+            uom: 'pcs',
+            quantity: '1',
+            estimatedUnitPrice: '10',
+            itemId: ITEM,
+          },
+        ],
+        'goods',
+      ),
+    ).toThrow(`lineRowsOf: item ${ITEM} was not resolved`);
+  });
+});
+
 describe('approval facts and statuses', () => {
   it('carries exactly departmentId, isEmergency and the NPR estimate', () => {
     expect(facts({ isEmergency: true })).toEqual({

@@ -23,6 +23,10 @@ export interface LineValues {
   uom: string;
   quantity: string;
   estimatedUnitPrice: string;
+  /** S25: the chosen catalogue item; absent for a free-text line. */
+  itemId?: string;
+  /** What the form shows for the chosen item; never posted. */
+  itemLabel?: string;
 }
 
 export interface PrValues {
@@ -101,6 +105,8 @@ export function valuesFromForm(form: FormData): PrValues {
       const line = emptyLine();
       for (const f of LINE_FIELDS) line[f] = str(form, `lines.${i}.${f}`);
       if (str(form, `lines.${i}.requiresSerials`) === 'on') line.requiresSerials = true;
+      const item = str(form, `lines.${i}.itemId`).trim();
+      if (item !== '') line.itemId = item;
       return line;
     });
   const values: PrValues = {
@@ -132,6 +138,8 @@ export function valuesFromDto(dto: {
     uom: string;
     quantity: string;
     estimatedUnitPrice: string;
+    itemId?: string | null | undefined;
+    itemCode?: string | undefined;
   }[];
 }): PrValues {
   return {
@@ -155,6 +163,7 @@ export function valuesFromDto(dto: {
             uom: l.uom,
             quantity: storedNumberText(l.quantity),
             estimatedUnitPrice: storedNumberText(l.estimatedUnitPrice, 2),
+            ...(l.itemId ? { itemId: l.itemId, itemLabel: l.itemCode ?? '' } : {}),
           }))
         : [emptyLine()],
   };
@@ -176,6 +185,7 @@ const WORDS: Record<string, string> = {
   uom: 'Enter the unit, for example pcs or kg.',
   quantity: 'Enter a quantity above zero, with up to 4 decimal places.',
   estimatedUnitPrice: 'Enter a price of 0 or more, with up to 2 decimal places.',
+  itemId: 'Choose an item from the list, or clear it.',
 };
 
 export type ParsedPr =
@@ -213,6 +223,7 @@ export function parsePrValues(input: PrValues): ParsedPr {
       uom: trim(l.uom),
       quantity: postedAmount(l.quantity),
       estimatedUnitPrice: postedAmount(l.estimatedUnitPrice),
+      ...(l.itemId !== undefined && l.itemId.trim() !== '' ? { itemId: l.itemId.trim() } : {}),
     })),
   };
   const parsed = CreatePurchaseRequestBodySchema.safeParse(candidate);

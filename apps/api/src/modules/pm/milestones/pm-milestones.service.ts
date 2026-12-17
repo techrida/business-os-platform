@@ -12,7 +12,7 @@ import {
   type UpdateMilestoneBody,
 } from '@bos/contracts';
 import { billingScheduleLines, projectDeliverables, projectMilestones, scoped } from '@bos/db';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Optional } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../platform/db/db.module';
@@ -448,6 +448,12 @@ export class PmMilestonesService {
         'sign_off_not_required',
         'This milestone does not take a customer sign-off.',
       );
+    }
+    if (milestone.status !== 'delivered') {
+      throw new ConflictException({
+        code: 'milestone_not_delivered',
+        message: 'This milestone is not delivered yet. The project team marks it delivered first.',
+      });
     }
 
     // Before the port: a refused document must leave both the milestone and the schedule line untouched.

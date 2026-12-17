@@ -25,7 +25,12 @@ import { AuditService } from '../audit/audit.service';
 import type { Db } from '../db/db.module';
 import { type Actor, type TxScope, systemActor, withTx } from '../db/tx';
 import { configureTx } from '../db/tx-settings';
-import { assertWithinOperationDeadline, withFounderRemovalLease } from './identity-reconcile';
+import {
+  assertWithinOperationDeadline,
+  releaseHeldFounderLeases,
+  resetFounderLeaseShutdown,
+  withFounderRemovalLease,
+} from './identity-reconcile';
 import { UserLocks } from './user-locks';
 import { UserMirror, UserSyncContendedError } from './user-mirror';
 import { type UserStatusAction, UserStatusService } from './user-status';
@@ -834,21 +839,6 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
     expectedRow: { displayName: string; status: 'active' | 'inactive'; lockReason: string | null };
   }>([
     {
-      label: 'unlock while concurrent rename (still locked) -> closes with lock',
-      initial: 'inactive',
-      lock: adminLock(),
-      action: 'unlock',
-      concurrentWrite: {
-        email: 'mina@techrida.test',
-        displayName: 'Mina Concurrent',
-        status: 'inactive',
-        lock: adminLock(),
-      },
-      expectedCalls: ['unlock', 'lock'],
-      expectedZitadel: { status: 'inactive', locked: true },
-      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: 'admin' },
-    },
-    {
       label:
         'unlock while admin B deactivated -> closes with lock (the person was locked when the action began)',
       initial: 'inactive',
@@ -863,32 +853,6 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       expectedCalls: ['unlock', 'lock'],
       expectedZitadel: { status: 'inactive', locked: true },
       expectedRow: { displayName: 'Mina Gurung', status: 'inactive', lockReason: 'admin' },
-    },
-    {
-      label: 'reactivate while concurrent rename (still inactive) -> closes with deactivate',
-      initial: 'inactive',
-      action: 'reactivate',
-      concurrentWrite: {
-        email: 'mina@techrida.test',
-        displayName: 'Mina Concurrent',
-        status: 'inactive',
-      },
-      expectedCalls: ['getUser', 'reactivate', 'deactivate'],
-      expectedZitadel: { status: 'inactive', locked: false },
-      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: null },
-    },
-    {
-      label: 'lock while concurrent rename -> 409, fails closed (does not unlock)',
-      initial: 'active',
-      action: 'lock',
-      concurrentWrite: {
-        email: 'mina@techrida.test',
-        displayName: 'Mina Concurrent',
-        status: 'active',
-      },
-      expectedCalls: ['lock', 'getUser'],
-      expectedZitadel: { status: 'inactive', locked: true },
-      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: 'admin' },
     },
   ])(
     '$label',
@@ -932,6 +896,115 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       expect(await store.findById(db, f.scope, f.userId)).toMatchObject({
         ...expectedRow,
         identityReviewRequired: true,
+      });
+    },
+    60_000,
+  );
+
+  it.each<{
+    label: string;
+    initial: 'active' | 'inactive';
+    lock?: UserUpdate['lock'];
+    action: UserStatusAction;
+    concurrentWrite: UserUpdate;
+    expectedCalls: string[];
+    expectedZitadel: { status: 'active' | 'inactive'; locked: boolean };
+    expectedRow: { displayName: string; status: 'active' | 'inactive'; lockReason: string | null };
+  }>([
+    {
+      label: 'unlock while concurrent rename -> unlocks and keeps the new name',
+      initial: 'inactive',
+      lock: adminLock(),
+      action: 'unlock',
+      concurrentWrite: {
+        email: 'mina@techrida.test',
+        displayName: 'Mina Concurrent',
+        status: 'inactive',
+        lock: adminLock(),
+      },
+      expectedCalls: ['unlock'],
+      expectedZitadel: { status: 'active', locked: false },
+      expectedRow: { displayName: 'Mina Concurrent', status: 'active', lockReason: null },
+    },
+    {
+      label: 'reactivate while concurrent rename -> reactivates and keeps the new name',
+      initial: 'inactive',
+      action: 'reactivate',
+      concurrentWrite: {
+        email: 'mina@techrida.test',
+        displayName: 'Mina Concurrent',
+        status: 'inactive',
+      },
+      expectedCalls: ['reactivate'],
+      expectedZitadel: { status: 'active', locked: false },
+      expectedRow: { displayName: 'Mina Concurrent', status: 'active', lockReason: null },
+    },
+    {
+      label: 'lock while concurrent rename -> locks and keeps the new name',
+      initial: 'active',
+      action: 'lock',
+      concurrentWrite: {
+        email: 'mina@techrida.test',
+        displayName: 'Mina Concurrent',
+        status: 'active',
+      },
+      expectedCalls: ['lock'],
+      expectedZitadel: { status: 'inactive', locked: true },
+      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: 'admin' },
+    },
+    {
+      label: 'deactivate while concurrent rename -> deactivates and keeps the new name',
+      initial: 'active',
+      action: 'deactivate',
+      concurrentWrite: {
+        email: 'mina@techrida.test',
+        displayName: 'Mina Concurrent',
+        status: 'active',
+      },
+      expectedCalls: ['deactivate'],
+      expectedZitadel: { status: 'inactive', locked: false },
+      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: null },
+    },
+  ])(
+    '$label',
+    async ({
+      initial,
+      lock,
+      action,
+      concurrentWrite,
+      expectedCalls,
+      expectedZitadel,
+      expectedRow,
+    }) => {
+      const f = await fixture(initial, { lock });
+      const zitadel = new RecordingZitadel();
+      zitadel.users.set(
+        f.zitadelUserId,
+        zUser(f.zitadelUserId, { orgId: f.zitadelOrgId, status: initial, locked: Boolean(lock) }),
+      );
+      // A person who signed up has a sign-in method; reactivating them restores active rather than an open invite.
+      zitadel.enrolled.add(f.zitadelUserId);
+      let mutated = false;
+      zitadel.onCall = async (op) => {
+        if (mutated || op === 'getUser') return;
+        mutated = true;
+        await write(f, concurrentWrite);
+      };
+      const statusService = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
+
+      await statusService.apply(f.scope, adminActor(f.adminId), f.userId, action);
+
+      expect(zitadel.calls).toEqual(expectedCalls.map((c) => `${c}:${f.zitadelUserId}`));
+      expect(zitadel.users.get(f.zitadelUserId)).toMatchObject(expectedZitadel);
+      expect(await store.findById(db, f.scope, f.userId)).toMatchObject({
+        ...expectedRow,
+        identityReviewRequired: false,
       });
     },
     60_000,
@@ -2304,6 +2377,36 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
     await store.releaseFounderLease(tenant, 'holder-c');
   }, 60_000);
 
+  it('shutdown frees a held tenant lease in Postgres, so another process claims it at once', async () => {
+    const f = await fixture('active');
+    const tenant = f.scope.tenantId;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered!: () => void;
+    const inside = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const running = withFounderRemovalLease(store, tenant, async () => {
+      entered();
+      await gate;
+    });
+    try {
+      await inside;
+      expect(await store.claimFounderLease(tenant, 'other-process', 300, 100)).toBe(false);
+
+      await releaseHeldFounderLeases();
+
+      expect(await store.claimFounderLease(tenant, 'other-process', 300, 100)).toBe(true);
+    } finally {
+      resetFounderLeaseShutdown();
+      release();
+      await running.catch(() => undefined);
+      await store.releaseFounderLease(tenant, 'other-process');
+    }
+  }, 60_000);
+
   describe('a stalled holder past the lease TTL (outstanding Founder removal)', () => {
     /** Two Founders (Admin, Mina), a non-Founder actor, and ZITADEL holding both Founders active. */
     async function twoFounders() {
@@ -3633,5 +3736,55 @@ describe('Admin two-step reset outside any tx against Postgres (PROD-U36)', () =
       usersWith(zitadel).resetTwoStep(f.scope, adminActor(f.adminId), f.userId),
     ).rejects.toMatchObject({ status: 404 });
     expect(zitadel.calls).toEqual([]);
+  }, 60_000);
+});
+
+describe('Hiding a user gives the row a new version against Postgres (users-admin#8)', () => {
+  it('hideUser and showPerson each give the row a new version', async () => {
+    const f = await fixture('active');
+    const v0 = (await store.findById(db, f.scope, f.userId))!.version;
+
+    await withTx(db, f.scope, systemActor('test'), (tx) =>
+      store.hideUser(tx, f.userId, 'service_account'),
+    );
+    const hidden = await store.findById(db, f.scope, f.userId);
+    expect(hidden).toMatchObject({ hiddenReason: 'service_account' });
+    expect(hidden!.version).not.toBe(v0);
+
+    await withTx(db, f.scope, systemActor('test'), (tx) => store.showPerson(tx, f.userId));
+    const shown = await store.findById(db, f.scope, f.userId);
+    expect(shown).toMatchObject({ hiddenReason: null });
+    expect(shown!.version).not.toBe(hidden!.version);
+  }, 60_000);
+
+  it('a status action that meets a concurrent hide answers 409', async () => {
+    const f = await fixture('active');
+    const zitadel = new RecordingZitadel();
+    zitadel.users.set(
+      f.zitadelUserId,
+      zUser(f.zitadelUserId, { orgId: f.zitadelOrgId, status: 'active', locked: false }),
+    );
+    let hidden = false;
+    zitadel.onCall = async (op) => {
+      if (op !== 'deactivate' || hidden) return;
+      hidden = true;
+      await withTx(db, f.scope, systemActor('test'), (tx) =>
+        store.hideUser(tx, f.userId, 'service_account'),
+      );
+    };
+    const statusService = new UserStatusService(
+      db,
+      store,
+      zitadel.asClient(),
+      audit,
+      new FakeSignOutMarks(),
+    );
+
+    const error = await statusService
+      .apply(f.scope, adminActor(f.adminId), f.userId, 'deactivate')
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({ code: 'conflict' });
   }, 60_000);
 });

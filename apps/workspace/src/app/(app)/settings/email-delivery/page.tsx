@@ -34,6 +34,7 @@ const STATE: Record<
   delivered: { label: 'Delivered', tone: 'success' },
   failed: { label: 'Failed', tone: 'error' },
   bounced: { label: 'Bounced', tone: 'error' },
+  cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
 
 type RawParams = Record<string, string | string[] | undefined>;
@@ -72,6 +73,7 @@ export default async function EmailDeliveryPage({
       />
       <div className={styles.column}>
         <TabNav
+          sticky={false}
           label="Which emails"
           activeHref={base}
           items={[

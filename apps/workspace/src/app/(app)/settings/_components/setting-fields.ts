@@ -193,6 +193,11 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     help: 'New leads that have no owner of their own, such as website leads, go to this person.',
     kind: 'person',
   },
+  'approvals.enforce_same_person_block': {
+    label: 'Block same-person approvals',
+    help: 'Turn off for small teams to let eligible approvers approve their own requests across all approval workflows. Role requirements and distinct approval steps still apply.',
+    kind: 'boolean',
+  },
   'approvals.sla_defaults': {
     label: 'Default reminder and escalation times',
     help: 'Used by a workflow that does not set its own times.',

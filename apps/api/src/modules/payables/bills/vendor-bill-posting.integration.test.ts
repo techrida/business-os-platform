@@ -26,11 +26,15 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
   openItems,
   postingEvents,
   vendorBillLines,
   vendorBills,
 } from '@bos/db';
+import { bsPeriodsOf, bsYearRange } from '@bos/locale';
 import { ConflictException, ForbiddenException, HttpException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -660,4 +664,99 @@ describe('entity wall', () => {
     expect((await billRow(billId)).status).toBe('pending_approval');
     expect(await itemsOf(billId)).toHaveLength(0);
   });
+});
+
+describe('closed period (P7 F05)', () => {
+  const INVOICE_DATE = '2026-11-09';
+
+  async function seedPeriods(
+    closedThroughEndDate: string | null,
+    lateDatePolicy: 'refuse' | 'first_open_period',
+  ) {
+    const range = bsYearRange('2083/84');
+    const months = bsPeriodsOf('2083/84');
+    await withTx(db, scopeA, systemActor('f05-c5'), async (tx) => {
+      await tx
+        .insert(glBooks)
+        .values({ ...scopeA, lateDatePolicy })
+        .onConflictDoUpdate({
+          target: [glBooks.tenantId, glBooks.organizationId],
+          set: { lateDatePolicy },
+        });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...scopeA, label: '2083/84', startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((m) => {
+          const closed = closedThroughEndDate !== null && m.start <= closedThroughEndDate;
+          return {
+            ...scopeA,
+            fiscalYearId: year!.id,
+            periodNo: m.periodNo,
+            bsYear: m.bsYear,
+            bsMonth: m.bsMonth,
+            name: m.name,
+            startDate: m.start,
+            endDate: m.end,
+            ...(closed
+              ? {
+                  status: 'hard_closed' as const,
+                  softClosedAt: closedAt,
+                  softClosedBy: U.fin,
+                  hardClosedAt: closedAt,
+                  hardClosedBy: U.fin,
+                }
+              : { status: 'open' as const }),
+          };
+        }),
+      );
+    });
+    return months;
+  }
+
+  async function clearPeriods() {
+    await withTx(db, scopeA, systemActor('f05-c5-clean'), async (tx) => {
+      await tx.delete(fiscalPeriods).where(eq(fiscalPeriods.tenantId, scopeA.tenantId));
+      await tx.delete(fiscalYears).where(eq(fiscalYears.tenantId, scopeA.tenantId));
+    });
+  }
+
+  it.each(['refused', 'open', 'moved'] as const)(
+    'approval is refused in a closed month, and an approved bill stores its tax period (%s)',
+    async (mode) => {
+      try {
+        const po = await receivedPo(null);
+        const { billId, requestId } = await submittedBill(po);
+        await act(U.acct2, 'accountant', requestId, await approveBody(requestId), randomUUID());
+
+        if (mode === 'refused') {
+          await seedPeriods(INVOICE_DATE, 'refuse');
+          const err = await httpErrorOf(
+            act(U.fin, 'finance', requestId, await approveBody(requestId), randomUUID()),
+          );
+          expect(err.getStatus()).toBe(409);
+          expect(codeOf(err)).toBe('PERIOD_CLOSED');
+          expect((await billRow(billId)).status).toBe('pending_approval');
+          expect(await itemsOf(billId)).toHaveLength(0);
+          return;
+        }
+
+        const months = await seedPeriods(
+          mode === 'open' ? null : INVOICE_DATE,
+          'first_open_period',
+        );
+        const nextOpen = months.find((m) => m.start > INVOICE_DATE)!;
+        const expectedDate = mode === 'open' ? INVOICE_DATE : nextOpen.start;
+
+        await act(U.fin, 'finance', requestId, await approveBody(requestId), randomUUID());
+        const bill = await billRow(billId);
+        expect(bill.status).toBe('approved');
+        expect(bill.taxPeriodDate).toBe(expectedDate);
+      } finally {
+        await clearPeriods();
+      }
+    },
+  );
 });

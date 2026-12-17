@@ -209,6 +209,7 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
     case 'outbound.contract_signing':
     case 'outbound.vendor_emails':
     case 'outbound.vendor_payment_status':
+    case 'approvals.enforce_same_person_block':
     case 'users.self_profile_edit': {
       if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
       return validateAgainstSchema(key, input.value);

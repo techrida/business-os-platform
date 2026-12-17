@@ -12,15 +12,16 @@
 #   - bundle   (contents: read) builds the bundle from the real digests and uploads out/ (tar.gz, images.txt,
 #              SHA256SUMS and RELEASE.md) as the artifact bos-release-<tag> (bos-release-<tag>-dry-run on dispatch).
 #   - publish  (contents: write, tag runs only) checks the remote tag still points at the verified commit, then
-#              creates the GitHub release from the bundle artifact. Only this job can write to the repository.
+#              creates the GitHub release from the bundle artifact. It also signs a provenance attestation for the
+#              files in SHA256SUMS (actions/attest). Only this job can write to the repository or create attestations.
 #
 # Triggers:
-#   - push of a tag v0.5.<n> (the glob also matches v0.5.1-rc and similar; job `verify` refuses anything that is
-#     not exactly ^v0\.5\.[0-9]+$, and any tag whose commit is not on main).
+#   - push of a tag v0.5.<n> or v0.7.<n> (the globs also match v0.7.1-rc and similar; job `verify` refuses anything
+#     that is not exactly ^v0\.(5|7)\.[0-9]+$, and any tag whose commit is not on main).
 #   - workflow_dispatch: a dry run. Images are built but not pushed, nothing is published, and the bundle is
 #     uploaded as the workflow artifact `bos-release-<tag>-dry-run`. The optional input `version` is used as the
-#     bundle tag only when it is a valid v0.5.<n>; anything else (including the default) becomes v0.0.0, so a
-#     dry run can never be mistaken for a real version. Running it needs write access to the repository.
+#     bundle tag only when it is a valid v0.5.<n> or v0.7.<n>; anything else (including the default) becomes
+#     v0.0.0, so a dry run can never be mistaken for a real version. Running it needs write access to the repository.
 #
 # Outputs of a tag run:
 #   - ghcr.io/techrida/bos-<name>:<tag> and :sha-<short sha> for each image.
@@ -44,11 +45,11 @@ name: release
 
 on:
   push:
-    tags: ['v0.5.*']
+    tags: ['v0.5.*', 'v0.7.*']
   workflow_dispatch:
     inputs:
       version:
-        description: 'Bundle tag for the dry run. Only a valid v0.5.<n> is used; anything else becomes v0.0.0.'
+        description: 'Bundle tag for the dry run. Only a valid v0.5.<n> or v0.7.<n> is used; anything else becomes v0.0.0.'
         required: false
         default: 'v0.0.0'
         type: string
@@ -106,7 +107,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          release_re='^v0\.5\.[0-9]+$'
+          release_re='^v0\.(5|7)\.[0-9]+$'
           plain_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
 
           # Sets `state` to none, draft or published. "release not found" is the only gh error that means none;
@@ -153,7 +154,7 @@ jobs:
             if [[ "$INPUT_VERSION" =~ $release_re ]]; then
               tag="$INPUT_VERSION"
             else
-              echo "dry run: the version input is not v0.5.<n>; using v0.0.0"
+              echo "dry run: the version input is not v0.5.<n> or v0.7.<n>; using v0.0.0"
               tag="v0.0.0"
             fi
             dry_run=true
@@ -196,6 +197,7 @@ jobs:
             printf 'prev_tag=%s\n' "$prev_tag"
           } >> "$GITHUB_OUTPUT"
           printf 'tag=%s short_sha=%s dry_run=%s prev_tag=%s\n' "$tag" "${GITHUB_SHA::7}" "$dry_run" "$prev_tag"
+          printf '### Release %s\n\nDry run: %s. Previous release: %s.\n' "$tag" "$dry_run" "$prev_tag" >> "$GITHUB_STEP_SUMMARY"
 
       # The bundle builder's own tests: built-in Node modules only, so no install is needed.
       - name: Release tool unit tests
@@ -405,6 +407,23 @@ jobs:
           test -s "$notes" || { echo "::error::release notes $notes are missing or empty"; exit 1; }
           ls -l out
 
+      # X-G06: a tag is never released with the security checklist line still "not filled". A dry run only warns.
+      - name: Refuse unfinished release notes
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          DRY_RUN: ${{ needs.verify.outputs.dry_run }}
+        run: |
+          set -euo pipefail
+          notes="out/bos-release-$TAG/RELEASE.md"
+          if grep -Eq '^- Security checklist \(OWASP ASVS Level 2\): not filled' "$notes"; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::warning::RELEASE.md still says the security checklist is not filled; a tag run would stop here"
+            else
+              echo "::error::RELEASE.md still says the security checklist is not filled; fill it (X-G06) before tagging"
+              exit 1
+            fi
+          fi
+
       # Always uploaded: the publish job releases exactly these files. Several paths keep their layout under out/,
       # so the notes are at bos-release-<tag>/RELEASE.md inside the artifact.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -427,6 +446,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # actions/attest: a short-lived signing certificate (id-token) and the attestation store (attestations).
+      id-token: write
+      attestations: write
     # No checkout: nothing here needs the source, so no credentials are written to disk. gh uses GH_TOKEN.
     steps:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
@@ -458,6 +480,13 @@ jobs:
           echo "tag $TAG still points at $GITHUB_SHA"
 
       # --verify-tag: the tag must already exist on GitHub. gh fails if the release exists, so nothing is replaced.
+      # release-ops#10: a signed provenance attestation for every file SHA256SUMS lists (the tarball and images.txt).
+      # Anyone can check it with `gh attestation verify <file> --repo techrida/business-os-platform`. Tag runs only.
+      - name: Attest the bundle files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: out/SHA256SUMS
+
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

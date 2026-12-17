@@ -287,8 +287,9 @@ export class MySecurityService {
 
   /**
    * Starts an authenticator app. ZITADEL keeps one per person, so `replace` removes the current one first, under
-   * the lease, without the second-step guard: until the new code is verified the person has no app, and if the
-   * org requires a second step they set one up at their next sign-in.
+   * the lease. While the org requires a second step, that removal follows the same rule as removing the app (409
+   * last_second_factor when it is the only second step), so replacing never leaves such a person with a password
+   * only; they add another second step first.
    */
   async startAuthenticatorApp(body: unknown): Promise<AuthenticatorAppSetup> {
     const c = this.caller();
@@ -298,7 +299,11 @@ export class MySecurityService {
     if (replace) {
       await this.removeWith(c, {
         change: { kind: 'app_removed' },
-        check: ({ shown }) => shown.authenticatorApp,
+        check: ({ shown, guarded }) => {
+          if (!shown.authenticatorApp) return false;
+          refuse(appRemovalRefusal(guarded, policy));
+          return true;
+        },
         call: () => this.zitadel.removeTotp(c.sub),
         meta: { method: 'authenticator_app', replaced: true },
       });

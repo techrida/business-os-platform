@@ -52,6 +52,14 @@ export interface UploadGrant {
 }
 
 /**
+ * The owner types whose files may never be served on the link alone (P7 H07): the kernel decides from the stored
+ * `documents.owner_type` of the row, so a missing owner policy, or one without `reauthorizeDownload`, refuses the
+ * download instead of falling back to "the link is the credential". Only the marker lives here; who may read is
+ * the policy's answer, never a list of grants or users in the kernel.
+ */
+export const REAUTHORIZED_OWNER_TYPES: readonly string[] = ['employee_document'];
+
+/**
  * An owner record type (for example a test memo) tells documents who may touch its attachments.
  * Registered by the module that owns the record; U8 registers 'test_memo'.
  */
@@ -119,6 +127,24 @@ export interface DocumentOwnerPolicy {
   maxBytes?: number;
   /** The record's ResourceRef for authz, or null when the owner does not exist or is invisible. */
   resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null>;
+  /**
+   * Whether the reader a signed download link was issued to may still read this file NOW (P7 H07 security
+   * correction). The public download route has no principal, so the kernel signs a reader pointer (user, tenant,
+   * entity) into the token it issues for a policy that has this method, and asks it again on redemption, in `tx`
+   * (a READ_ONLY transaction of the document's own tenant and entity) before the storage is opened. The policy
+   * must check the reciprocal identities (owner row, kernel document, version) and the reader's LIVE grants: an
+   * active user, a membership in this entity, the read permission and, for a restricted file, the restricted one.
+   * False refuses the download; anything but a clear yes is no. A token issued without a reader, or issued before
+   * this method existed, fails closed here. Absent means the token alone stays the credential, exactly as before.
+   */
+  reauthorizeDownload?(
+    tx: DbTransaction,
+    scope: TxScope,
+    ownerId: string,
+    documentId: string,
+    versionId: string,
+    readerUserId: string,
+  ): Promise<boolean>;
   /**
    * Whether the owner still takes attachments (for a memo: only while it is a draft). Asked inside the
    * upload, new-version and remove transactions, before anything is written; false answers 409. `tx` is that

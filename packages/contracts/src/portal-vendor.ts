@@ -53,6 +53,8 @@ export const VENDOR_PORTAL_BILL_STATUSES = [
   'received',
   'under_review',
   'approved_for_payment',
+  'partly_paid',
+  'paid',
   'rejected',
 ] as const;
 export const VendorPortalBillStatusSchema = z.enum(VENDOR_PORTAL_BILL_STATUSES);
@@ -137,7 +139,13 @@ export const VendorPortalBillViewSchema = z.strictObject({
   invoiceDate: isoDate,
   currency: CurrencySchema,
   payableTotal: DecimalString,
+  /** Confirmed amount paid, when the payment-status switch is on; otherwise `0.00`. */
+  paidAmount: DecimalString,
   tdsAmount: DecimalString,
+  /** Latest confirmed payment date, or null when hidden or not yet paid. */
+  lastPaidOn: isoDate.nullable(),
+  /** Whether payment status and the payment list are available to this vendor. */
+  paymentStatusShown: z.boolean(),
   status: VendorPortalBillStatusSchema,
   /** Payments executed against this bill: date, amount and bank reference. */
   payments: z.array(

@@ -20,8 +20,10 @@ import {
   GroupMemberWindowSchema,
   SettingKeySchema,
   WorkflowSaveWarningSchema,
+  WorkflowReadinessSchema,
   type RoleKey,
   type SettingKey,
+  type WorkflowReadiness,
 } from '@bos/contracts';
 import { z } from 'zod';
 
@@ -326,6 +328,14 @@ export function getApprovalSlaDefaults(session: Session): Promise<SettingCurrent
   return requestParsed(session, 'GET', '/v1/admin/approval-sla-defaults', SettingCurrentSchema);
 }
 
+/**
+ * The saved default blind-count switch (`inventory.count.blind_default`). Readable by anyone who
+ * may manage stock counts, unlike `getSetting`, which needs the settings admin permission.
+ */
+export function getInventoryCountBlindDefault(session: Session): Promise<SettingCurrent> {
+  return requestParsed(session, 'GET', '/v1/admin/inventory-count-defaults', SettingCurrentSchema);
+}
+
 export function putSetting(
   session: Session,
   key: SettingKey,
@@ -372,6 +382,11 @@ export function addFxRate(
 
 export function listWorkflows(session: Session): Promise<Workflow[]> {
   return requestParsed(session, 'GET', '/v1/admin/workflows', z.array(WorkflowSchema));
+}
+
+/** Steps of the workflows in use that would stop a request today (approvals.definitions.read). */
+export function getWorkflowReadiness(session: Session): Promise<WorkflowReadiness> {
+  return requestParsed(session, 'GET', '/v1/admin/workflows/readiness', WorkflowReadinessSchema);
 }
 
 /** The facts each document type sends at submit, for the rule builder. */

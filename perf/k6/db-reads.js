@@ -5,9 +5,10 @@
 //
 // Unlike load.js (GET /v1/me, which never touches Postgres), every request here reads real rows:
 //   - inbox_count:      GET /v1/approvals/inbox/count   (the sidebar badge poll)
+//   - inbox_list:       GET /v1/approvals/inbox?limit=25 (the inbox page)
 //   - quotation_list:   GET /v1/quotations?limit=25     (the list page)
 //   - quotation_detail: GET /v1/quotations/:id          (one quotation with its versions, lines and history)
-// The three run side by side, 5 requests per second each for 60 s, as `bos-loadtest-approver` (role accountant:
+// The four run side by side, 5 requests per second each for 60 s, as `bos-loadtest-approver` (role accountant:
 // it acts on approvals and reads every quotation). Thresholds (thresholds.js, ADR 0011): p95 under 300 ms and
 // p99 under 800 ms per read. k6 exits with code 99 when one is crossed.
 //
@@ -41,6 +42,7 @@ function arrival(execName) {
 export const options = {
   scenarios: {
     inbox_count: arrival('inboxCount'),
+    inbox_list: arrival('inboxList'),
     quotation_list: arrival('quotationList'),
     quotation_detail: arrival('quotationDetail'),
   },
@@ -120,6 +122,14 @@ export function inboxCount(data) {
   check(res, {
     'inbox count is 200': (r) => r.status === 200,
     'inbox count has a number': (r) => typeof r.json('count') === 'number',
+  });
+}
+
+export function inboxList(data) {
+  const res = get('/v1/approvals/inbox?limit=25', data.token, 'inbox_list');
+  check(res, {
+    'inbox list is 200': (r) => r.status === 200,
+    'inbox list is a page': (r) => Array.isArray(r.json()),
   });
 }
 

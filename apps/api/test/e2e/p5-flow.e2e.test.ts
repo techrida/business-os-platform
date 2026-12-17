@@ -535,7 +535,8 @@ describe('P5 projects and delivery lifecycle', () => {
       422,
     );
     await post(path, 'outsider', { name: 'Unassigned work' }, 403);
-    // Operations Head holds both grants tenant-wide, but is not this project's PM.
+    // Operations Head holds both grants tenant-wide: can create work items without being the
+    // project's PM, while reassigning an existing item remains PM-only (checked below).
     expect(
       (
         await world.pool.query(
@@ -544,9 +545,13 @@ describe('P5 projects and delivery lifecycle', () => {
         )
       ).rows,
     ).toEqual([{ permission: 'pm.work_item.assign' }, { permission: 'pm.work_item.write' }]);
-    expect(await post(path, 'escalation', { name: 'Not the project PM' }, 403)).toMatchObject({
-      error: { code: 'forbidden', reason: 'pm_only' },
-    });
+    const opsItem = await post<PmWorkItemDto>(
+      path,
+      'escalation',
+      { name: 'Created by Operations Head' },
+      201,
+    );
+    expect(opsItem.name).toBe('Created by Operations Head');
     await post(
       path + '/' + item.id + '/assign',
       'outsider',
@@ -772,10 +777,11 @@ describe('P5 projects and delivery lifecycle', () => {
       internalCostImpactNpr: costDelta,
       marginImpactPct: '12.3456',
     });
+    // Margin is derived from the supplied NPR price and cost: (150000 - 98765.43) / 150000 * 100.
     expect(assessed).toMatchObject({
       requiresSignedAddendum: true,
       internalCostImpactNpr: costDelta,
-      marginImpactPct: '12.3456',
+      marginImpactPct: '34.1564',
     });
     await post(path + '/submit', 'pm', { expectedVersion: assessed.version }, 422);
     const addendum = await upload(
@@ -898,6 +904,10 @@ describe('P5 projects and delivery lifecycle', () => {
     ).rows[0]!;
     expect(pending.status).toBe('planned');
     await post('/v1/invoices/from-schedule', 'finance', { scheduleLineId: pending.id }, 409);
+    milestone = await call<MilestoneDto>('patch', PM() + '/milestones/' + milestone.id, 'pm', {
+      expectedVersion: milestone.version,
+      status: 'delivered',
+    });
     await foreignMutation(portal() + '/milestones/' + milestone.id + '/sign-off', {
       signoffDocumentId: sharedDoc,
     });

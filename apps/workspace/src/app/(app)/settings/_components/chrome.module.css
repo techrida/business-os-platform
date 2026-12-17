@@ -51,14 +51,6 @@
   margin-block-start: 4px;
 }
 
-.groupLabel {
-  padding: 12px 10px 8px;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-}
-
 .items {
   display: grid;
   margin: 0;
@@ -159,7 +151,19 @@
 
 .tabStrip {
   min-width: 0;
-  max-width: 100%;
+  width: calc(100% - 2 * var(--margin-page));
+  max-width: calc(var(--container-max-width) - 2 * var(--margin-page));
+  margin: 12px auto 0;
+}
+
+@media (min-width: 768px) {
+  .sectionChrome {
+    display: none;
+  }
+
+  .tabStrip {
+    margin-top: max(16px, var(--spacing-page));
+  }
 }
 
 .tabStrip a {

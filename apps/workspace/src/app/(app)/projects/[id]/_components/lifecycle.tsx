@@ -1,5 +1,7 @@
 'use client';
-import { useRef, useState } from 'react';
+
+import { FloatingActionBar } from '@/components/ui/floating-action-bar';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   PROJECT_STATUS_TRANSITIONS,
@@ -44,6 +46,16 @@ export function Lifecycle({
   const [reason, setReason] = useState('');
   const [manager, setManager] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{
+    reason?: string | undefined;
+    manager?: string | undefined;
+  }>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  // Bumped on every refused submit: focus moves to the first field in error, so its label and error are read.
+  const [refusals, setRefusals] = useState(0);
+  useEffect(() => {
+    if (refusals > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [refusals]);
   const key = useRef('');
   const targets = PROJECT_STATUS_TRANSITIONS[project.status];
   const allowed = (target: ProjectStatus, permit: boolean) => permit && targets.includes(target);
@@ -72,17 +84,21 @@ export function Lifecycle({
     setReason('');
     setManager('');
     setError('');
+    setFieldErrors({});
     key.current = crypto.randomUUID();
   };
   async function submit(current: Action) {
-    if (current.reason && !P5ReasonSchema.safeParse(reason).success) {
-      setError('Enter a reason.');
+    const next: { reason?: string; manager?: string } = {};
+    if (current.reason && !P5ReasonSchema.safeParse(reason).success)
+      next.reason = 'Enter a reason.';
+    if (current.reassign && !manager) next.manager = 'Choose a project manager.';
+    if (next.reason !== undefined || next.manager !== undefined) {
+      setFieldErrors(next);
+      setRefusals((n) => n + 1);
       return false;
     }
-    if (current.reassign && !manager) {
-      setError('Choose a project manager.');
-      return false;
-    }
+    setFieldErrors({});
+    setError('');
     setBusy(true);
     try {
       await projectCommand(
@@ -114,7 +130,7 @@ export function Lifecycle({
   }
   return (
     <div className={styles.stack}>
-      <div className={styles.actions}>
+      <FloatingActionBar className={styles.actions}>
         {actions.map((item) =>
           item.path === 'activate' ? (
             <HeaderAction
@@ -134,7 +150,7 @@ export function Lifecycle({
         {allowed('completed', permissions.close) && (
           <LinkButton href={`/projects/${project.id}/closure`}>Complete Project</LinkButton>
         )}
-      </div>
+      </FloatingActionBar>
       {action &&
         (action.reason ? (
           <Dialog
@@ -161,6 +177,7 @@ export function Lifecycle({
             }
           >
             <form
+              ref={formRef}
               className={styles.stack}
               id="project-lifecycle"
               noValidate
@@ -175,24 +192,33 @@ export function Lifecycle({
                 </Alert>
               )}
               {action.reassign && (
-                <Field label="Project Manager">
+                <Field label="Project Manager" error={fieldErrors.manager}>
                   {(p) => (
                     <MemberPicker
+                      id={p.id}
                       labelledBy={p['aria-labelledby']}
-                      people={people.filter((p) => p.id !== project.projectManagerUserId)}
+                      describedBy={p['aria-describedby']}
+                      invalid={p['aria-invalid'] === true}
+                      people={people.filter((person) => person.id !== project.projectManagerUserId)}
                       value={manager}
-                      onChange={setManager}
+                      onChange={(next) => {
+                        setManager(next);
+                        setFieldErrors((all) => ({ ...all, manager: undefined }));
+                      }}
                       required
                     />
                   )}
                 </Field>
               )}
-              <Field label="Reason">
+              <Field label="Reason" error={fieldErrors.reason}>
                 {(p) => (
                   <Textarea
                     {...p}
                     value={reason}
-                    onChange={(e) => setReason(e.target.value)}
+                    onChange={(e) => {
+                      setReason(e.target.value);
+                      setFieldErrors((all) => ({ ...all, reason: undefined }));
+                    }}
                     maxLength={2000}
                     required
                   />

@@ -9,9 +9,12 @@
 import {
   ApprovalActionBodySchema,
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
+  DEFAULT_NUMBER_SYSTEMS,
   DecimalString,
   EligibleSnapshotSchema,
+  GL_PERIOD_REOPEN_DOCUMENT_TYPE,
   MemoTemplateSnapshotSchema,
+  SETTINGS,
   stepWithoutApproverWarning,
   WorkflowSpecSchema,
   type ApprovalActionBody,
@@ -28,6 +31,7 @@ import {
   type WorkflowSaveWarning,
   type WorkflowSpec,
 } from '@bos/contracts';
+import type { NumberSystems } from '@bos/locale';
 import {
   approvalActions,
   approvalGroupMembers,
@@ -72,13 +76,16 @@ import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import { RoleCache } from '../../platform/authz/role-cache';
 import { UserDirectory } from '../../platform/authz/user-directory';
+import { retryOnDeadlock } from '../../platform/db/busy';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
+import { announceBadge } from '../../platform/notify/badge-channel';
+import { readSetting } from '../../platform/settings/settings.service';
 import { nameIn, personNameMap, personNames } from '../../platform/users/person-names';
-import { soleFounderOf } from '../../platform/sod/sole-founder';
+import { soleFounderOf, withoutSoleFounder } from '../../platform/sod/sole-founder';
 import {
   ASSIGNABLE_SEQ,
   assigneeOf,
@@ -113,6 +120,7 @@ export interface ApprovalSubject {
     tx: DbTransaction,
     documentId: string,
     outcome: 'approved' | 'returned' | 'rejected',
+    decision: { requestId: string; snapshot: unknown },
   ): Promise<void>;
   /**
    * Optional: a non-final step was approved, so the request goes on to its next step. Runs in the deciding
@@ -304,8 +312,56 @@ export function pgCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+/** The entity's number system per currency (`format.number_systems`), read on `q`; the default when the stored value is invalid. */
+async function numberSystemsOf(q: Q, scope: TxScope): Promise<NumberSystems> {
+  const parsed = SETTINGS['format.number_systems'].safeParse(
+    (await readSetting(q, scope, 'format.number_systems')).value,
+  );
+  return parsed.success ? parsed.data : DEFAULT_NUMBER_SYSTEMS;
+}
+
 const forbidden = (reason: 'out_of_scope' | 'separation_of_duties', message: string) =>
   new ForbiddenException({ code: 'forbidden', reason, message });
+
+/** How often act() runs its decision transaction when it ended as a deadlock victim (40P01), the first try included. */
+export const ACT_TX_TRIES = 3;
+
+/** The main company's setting governs all entities. Missing or malformed values keep the block on. */
+function samePersonBlockSql(scope: TxScope) {
+  return sql<boolean>`COALESCE((
+    SELECT s.value IS DISTINCT FROM 'false'::jsonb FROM app.settings s
+      JOIN app.organizations o ON o.tenant_id = s.tenant_id AND o.id = s.organization_id
+     WHERE s.tenant_id = ${scope.tenantId}::uuid AND o.is_default
+       AND s.key = 'approvals.enforce_same_person_block'
+     ORDER BY s.version DESC LIMIT 1), true)`;
+}
+
+async function enforceSamePersonBlock(q: Q, scope: TxScope): Promise<boolean> {
+  const result = await q.execute<{ enabled: boolean }>(
+    sql`SELECT ${samePersonBlockSql(scope)} AS enabled`,
+  );
+  return result.rows[0]?.enabled !== false;
+}
+
+function projectManagementFallback(documentType: string): boolean {
+  return documentType === 'project_budget' || documentType === 'project_cancellation';
+}
+
+function projectStepFallback(documentType: string, data: DirectoryData, step: StepSpec): StepSpec {
+  if (
+    projectManagementFallback(documentType) &&
+    !data.roleMembers.get('management')?.length &&
+    step.kind === 'role' &&
+    step.role === 'management'
+  ) {
+    return { ...step, role: 'founder', reason: 'Founder approval (no Management approver)' };
+  }
+  return step;
+}
+
+function effectiveSod(data: DirectoryData, ids: readonly string[]): readonly string[] {
+  return data.enforceSamePersonBlock === false ? [] : ids;
+}
 
 /** Thrown inside the decision transaction, so the refusal can be audited after that transaction rolls back. */
 class SelfApprovalRefused extends Error {
@@ -379,7 +435,8 @@ export class ApprovalsService {
     const spec =
       explicitSteps === undefined ? published.spec : explicitSpecOf(published.spec, explicitSteps);
     const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, facts));
-    const plan = this.plan(spec, facts, data, sodUserIds);
+    const numberSystems = await numberSystemsOf(this.db, scope);
+    const plan = this.plan(spec, facts, data, sodUserIds, [], [], numberSystems);
     // Who can approve is the approvers' business: a requester (read only) sees the steps and whether
     // each is blocked, not the people. No resource is passed, so only the permission itself counts.
     if (can(this.caller.current().principal, 'approvals.requests.act').allowed) return plan;
@@ -429,7 +486,7 @@ export class ApprovalsService {
     for (const s of [...spec.steps, ...spec.rules.map((r) => r.add)]) {
       // Each request names these approvers, so only the preview with facts can judge them.
       if (s.kind === 'department_head' || s.kind === 'fact_user') continue;
-      if (notAUser(s) || dir.direct(s).length === 0) {
+      if (notAUser(s) || dir.direct(projectStepFallback(spec.documentType, data, s)).length === 0) {
         warnings.push(stepWithoutApproverWarning(s.id));
       }
     }
@@ -449,6 +506,7 @@ export class ApprovalsService {
     sodUserIds: readonly string[],
     q: Q = this.db,
     builtIn?: WorkflowSpec,
+    mandatoryExclusions: readonly string[] = [],
   ): Promise<RoutePlan> {
     const spec = await this.publishedSpec(q, scope, documentType).then(
       (published) => published.spec,
@@ -458,7 +516,7 @@ export class ApprovalsService {
       },
     );
     const data = await this.loadDirectory(q, scope, spec, factUserIds(spec, facts));
-    return this.plan(spec, facts, data, sodUserIds);
+    return this.plan(spec, facts, data, sodUserIds, [], mandatoryExclusions);
   }
 
   /**
@@ -491,7 +549,7 @@ export class ApprovalsService {
       (s) => s.seq === ASSIGNABLE_SEQ,
     );
     if (first?.kind !== 'role' || first.roleKey === undefined) return null;
-    const sod = new Set(sodUserIds);
+    const sod = new Set(effectiveSod(data, sodUserIds));
     const byUser = new Map<string, RoleKey>();
     for (const role of [first.roleKey, ...outsideRoleAssigneeRoles(spec.documentType)]) {
       for (const id of data.roleMembers.get(role) ?? []) {
@@ -532,12 +590,17 @@ export class ApprovalsService {
         ? i.facts
         : { ...i.facts, [EXPLICIT_ROUTE_FACT]: EXPLICIT_ROUTE_VALUE };
     const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, routed));
-    const plan = this.plan(spec, routed, data, i.sodUserIds);
+    const numberSystems = await numberSystemsOf(tx, scope);
+    // Project approvals follow the same sole-present-Founder exception as quotations and contracts.
+    const sole = projectManagementFallback(i.documentType) ? await soleFounderOf(tx, scope) : null;
+    const sodUserIds = withoutSoleFounder(i.sodUserIds, sole);
+    const exempted = i.sodUserIds.filter((id) => !sodUserIds.includes(id));
+    const plan = this.plan(spec, routed, data, sodUserIds, [], [], numberSystems);
     if (i.assigneeUserId !== undefined) {
       if (i.explicitSteps !== undefined) {
         throw new Error('submit() takes an assignee or explicit steps, not both');
       }
-      const choice = await this.assignableFrom(tx, scope, spec, routed, data, i.sodUserIds);
+      const choice = await this.assignableFrom(tx, scope, spec, routed, data, sodUserIds);
       if (!choice?.candidates.some((c) => c.userId === i.assigneeUserId)) {
         throw approverNotEligible(i.sodUserIds.includes(i.assigneeUserId));
       }
@@ -570,7 +633,7 @@ export class ApprovalsService {
       i.documentType,
       plan,
       data,
-      i.sodUserIds,
+      sodUserIds,
       now,
     );
     const status = plan.blocked ? 'blocked' : 'pending';
@@ -593,8 +656,8 @@ export class ApprovalsService {
           facts,
           eligibleSnapshot,
           requesterUserId: i.requesterUserId,
-          sodUserIds: [...new Set(i.sodUserIds)],
-          sodExemptedUserIds: [...new Set(i.sodExemptedUserIds ?? [])],
+          sodUserIds: [...new Set(sodUserIds)],
+          sodExemptedUserIds: [...new Set([...(i.sodExemptedUserIds ?? []), ...exempted])],
           status,
           blockReason: plan.blockReason ?? null,
           currentSeq: 1,
@@ -668,7 +731,7 @@ export class ApprovalsService {
         i.assigneeUserId === undefined
           ? plan.steps[0]!.eligibleUserIds
           : (this.assignedApprovers(
-              { facts, documentType: i.documentType, sodUserIds: i.sodUserIds },
+              { facts, documentType: i.documentType, sodUserIds },
               { seq: 1, kind: plan.steps[0]!.kind, roleKey: plan.steps[0]!.roleKey ?? null },
               data,
               now,
@@ -721,7 +784,7 @@ export class ApprovalsService {
     return { steps, capturedAt: now.toISOString() };
   }
 
-  /** Approve, return or reject the active step. The 8 steps of P1-PLAN section 6.2, in one transaction. */
+  /** Approve, return or reject the active step. The 8 steps of P1-PLAN section 6.2, in one transaction, retried whole when it loses a deadlock (ACT_TX_TRIES). */
   async act(
     requestId: string,
     body: ApprovalActionBody,
@@ -747,356 +810,413 @@ export class ApprovalsService {
         }
       | undefined;
     // The stored result (kept for replays) and the row keep the full snapshot; only the answer is filtered (D29).
-    const result = await withTx(this.db, scope, actor, async (tx) => {
-      const now = this.clock();
-      // 1. Lock: two approvers clicking at once are serialised here.
-      const request = await this.lockRequest(tx, scope, requestId);
+    const result = await retryOnDeadlock(
+      () => {
+        // A rolled-back try must not leave its decision behind for afterDecided.
+        decision = undefined;
+        return withTx(this.db, scope, actor, async (tx) => {
+          const now = this.clock();
+          // 1. Lock: two approvers clicking at once are serialised here.
+          const request = await this.lockRequest(tx, scope, requestId);
 
-      // 2. Idempotency: a retried click returns what the first one returned.
-      const requestHash = canonicalSha256({ requestId, ...action });
-      const [previous] = await tx
-        .select()
-        .from(approvalActions)
-        .where(
-          and(
-            eq(approvalActions.tenantId, scope.tenantId),
-            eq(approvalActions.organizationId, scope.organizationId),
-            eq(approvalActions.actorUserId, userId),
-            eq(approvalActions.requestId, requestId),
-            eq(approvalActions.idempotencyKey, idempotencyKey),
-          ),
-        );
-      if (previous !== undefined) {
-        if (
-          !can(principal, 'approvals.requests.act').allowed &&
-          !(await this.prHeadReplay(tx, scope, principal, request, previous, requestHash, now)) &&
-          !(await this.outsideRoleReplay(tx, principal, request, previous, requestHash)) &&
-          !(await this.fallbackRolesReplay(
-            tx,
-            scope,
-            principal,
-            request,
-            previous,
-            requestHash,
-            now,
-          ))
-        ) {
-          throw forbidden('out_of_scope', 'You are not an approver for this request');
-        }
-        if (previous.requestHash?.equals(requestHash) === true)
-          return previous.result as ApprovalRequestDto;
-        throw new ConflictException('This Idempotency-Key was already used for a different action');
-      }
-
-      // 3. Eligibility, then separation of duties, before any version or status answer: someone who may
-      // not act learns nothing about the request's state. Checked against the step at currentSeq whatever
-      // its status, because a decided or blocked request has no active step.
-      const steps = await this.stepsOf(tx, request);
-      const current = steps.find((s) => s.seq === request.currentSeq);
-      if (current === undefined) throw new ConflictException('The request has no current step');
-      // An explicit-route request is routed by its stored user steps, not by the published role steps.
-      const spec = routingSpecOf(
-        request.facts,
-        await this.frozenSpec(tx, request.tenantId, request.workflowVersionId),
-        steps,
-      );
-      const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, request.facts));
-      if (
-        !can(principal, 'approvals.requests.act').allowed &&
-        !(
-          request.status === 'pending' &&
-          current.status === 'active' &&
-          (this.prHeadAssignment(principal, request, current, spec, data, now) ||
-            this.outsideRoleAssignment(principal, request, current, data) ||
-            this.fallbackRolesAssignment(principal, request, current, spec, data, now))
-        )
-      ) {
-        throw forbidden('out_of_scope', 'You are not an approver for the active step');
-      }
-      // R-91: a preparer exempted under R-66 may decide only while they are still the entity's sole present
-      // Founder, read now, in this transaction. Once that lapses they count as SoD people again, so the delegate
-      // lookup below skips them and the SoD refusal applies.
-      const sole =
-        request.sodExemptedUserIds.length === 0
-          ? null
-          : await soleFounderOf(tx, {
-              tenantId: request.tenantId,
-              organizationId: request.organizationId,
-            });
-      const lapsed = request.sodExemptedUserIds.filter(
-        (id) => id.toLowerCase() !== sole?.toLowerCase(),
-      );
-      const sod = new Set([...request.sodUserIds, ...lapsed]);
-      const earlier = spec.distinctApprovers
-        ? earlierDeciders(decisionsOf(steps), current.seq)
-        : new Set<string>();
-      // A delegate for several approvers acts for one who may decide: not an SoD person and, under
-      // distinctApprovers, not someone who decided an earlier step (else the check below refuses them).
-      const who = this.decider(request, current, data, now, userId, new Set([...sod, ...earlier]));
-      if (!who.eligible) {
-        throw forbidden(
-          'out_of_scope',
-          who.assigned
-            ? 'The author named a different approver for this step'
-            : 'You are not an approver for the active step',
-        );
-      }
-      if (request.documentType === 'test_memo') {
-        const memo = z.object({ template: MemoTemplateSnapshotSchema }).safeParse(request.snapshot);
-        if (memo.success) {
-          const selected = [...memo.data.template.recommenders, memo.data.template.approvedBy][
-            current.seq - 1
-          ];
-          if (!selected || (selected.userId !== userId && selected.userId !== who.onBehalfOf)) {
-            throw forbidden(
-              'out_of_scope',
-              'This memo names a different person for this approval step',
+          // 2. Idempotency: a retried click returns what the first one returned.
+          const requestHash = canonicalSha256({ requestId, ...action });
+          const [previous] = await tx
+            .select()
+            .from(approvalActions)
+            .where(
+              and(
+                eq(approvalActions.tenantId, scope.tenantId),
+                eq(approvalActions.organizationId, scope.organizationId),
+                eq(approvalActions.actorUserId, userId),
+                eq(approvalActions.requestId, requestId),
+                eq(approvalActions.idempotencyKey, idempotencyKey),
+              ),
+            );
+          if (previous !== undefined) {
+            if (
+              !can(principal, 'approvals.requests.act').allowed &&
+              !(await this.prHeadReplay(
+                tx,
+                scope,
+                principal,
+                request,
+                previous,
+                requestHash,
+                now,
+              )) &&
+              !(await this.outsideRoleReplay(tx, principal, request, previous, requestHash)) &&
+              !(await this.fallbackRolesReplay(
+                tx,
+                scope,
+                principal,
+                request,
+                previous,
+                requestHash,
+                now,
+              ))
+            ) {
+              throw forbidden('out_of_scope', 'You are not an approver for this request');
+            }
+            if (previous.requestHash?.equals(requestHash) === true)
+              return previous.result as ApprovalRequestDto;
+            throw new ConflictException(
+              'This Idempotency-Key was already used for a different action',
             );
           }
-        }
-      }
-      // The role mirror lags ZITADEL: a revoked role stays in app.user_roles until the sync runs. The
-      // token's roles are the truth for a direct approver. A delegate acts on the delegator's mirror roles
-      // (the delegator is not the caller, so there is no token to check): an accepted limit.
-      if (!holdsStepRole(principal, request.documentType, current, who)) {
-        throw forbidden('out_of_scope', 'You no longer hold the role this step needs');
-      }
-      if (sod.has(userId) || (who.onBehalfOf !== null && sod.has(who.onBehalfOf))) {
-        throw new SelfApprovalRefused(current.seq, who.onBehalfOf);
-      }
-      if (earlier.has(userId) || (who.onBehalfOf !== null && earlier.has(who.onBehalfOf))) {
-        throw forbidden(
-          'separation_of_duties',
-          'You already decided an earlier step of this request',
-        );
-      }
 
-      // 4. Stale view.
-      if (request.version !== action.expectedVersion) {
-        throw new ConflictException(
-          `The request changed (version ${request.version}, you saw ${action.expectedVersion}); reload it`,
-        );
-      }
-      if (request.status !== 'pending') {
-        throw new ConflictException(`The request is ${request.status}; nothing to decide`);
-      }
-      if (current.status !== 'active')
-        throw new ConflictException('The request has no active step');
-      const active = current;
+          // 3. Eligibility, then separation of duties, before any version or status answer: someone who may
+          // not act learns nothing about the request's state. Checked against the step at currentSeq whatever
+          // its status, because a decided or blocked request has no active step.
+          const steps = await this.stepsOf(tx, request);
+          const current = steps.find((s) => s.seq === request.currentSeq);
+          if (current === undefined) throw new ConflictException('The request has no current step');
+          // An explicit-route request is routed by its stored user steps, not by the published role steps.
+          const spec = routingSpecOf(
+            request.facts,
+            await this.frozenSpec(tx, request.tenantId, request.workflowVersionId),
+            steps,
+          );
+          const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, request.facts));
+          if (
+            !can(principal, 'approvals.requests.act').allowed &&
+            !(
+              request.status === 'pending' &&
+              current.status === 'active' &&
+              (this.prHeadAssignment(principal, request, current, spec, data, now) ||
+                this.outsideRoleAssignment(principal, request, current, data) ||
+                this.fallbackRolesAssignment(principal, request, current, spec, data, now))
+            )
+          ) {
+            throw forbidden('out_of_scope', 'You are not an approver for the active step');
+          }
+          // R-91: a preparer exempted under R-66 may decide only while they are still the entity's sole present
+          // Founder, read now, in this transaction. Once that lapses they count as SoD people again, so the delegate
+          // lookup below skips them and the SoD refusal applies.
+          const sole =
+            request.sodExemptedUserIds.length === 0
+              ? null
+              : await soleFounderOf(tx, {
+                  tenantId: request.tenantId,
+                  organizationId: request.organizationId,
+                });
+          const lapsed = request.sodExemptedUserIds.filter(
+            (id) => id.toLowerCase() !== sole?.toLowerCase(),
+          );
+          const originalSod = new Set([...request.sodUserIds, ...lapsed]);
+          const sod = new Set([...effectiveSod(data, request.sodUserIds), ...lapsed]);
+          const earlier = spec.distinctApprovers
+            ? earlierDeciders(decisionsOf(steps), current.seq)
+            : new Set<string>();
+          // A delegate for several approvers acts for one who may decide: not an SoD person and, under
+          // distinctApprovers, not someone who decided an earlier step (else the check below refuses them).
+          const who = this.decider(
+            request,
+            current,
+            data,
+            now,
+            userId,
+            new Set([...sod, ...earlier]),
+          );
+          if (!who.eligible) {
+            throw forbidden(
+              'out_of_scope',
+              who.assigned
+                ? 'The author named a different approver for this step'
+                : 'You are not an approver for the active step',
+            );
+          }
+          if (
+            request.documentType === GL_PERIOD_REOPEN_DOCUMENT_TYPE &&
+            current.kind === 'role' &&
+            current.roleKey === 'founder' &&
+            who.onBehalfOf !== null
+          ) {
+            throw forbidden(
+              'out_of_scope',
+              'A Founder must decide the period reopen directly; a delegate cannot approve it',
+            );
+          }
+          if (request.documentType === 'test_memo') {
+            const memo = z
+              .object({ template: MemoTemplateSnapshotSchema })
+              .safeParse(request.snapshot);
+            if (memo.success) {
+              const selected = [...memo.data.template.recommenders, memo.data.template.approvedBy][
+                current.seq - 1
+              ];
+              if (!selected || (selected.userId !== userId && selected.userId !== who.onBehalfOf)) {
+                throw forbidden(
+                  'out_of_scope',
+                  'This memo names a different person for this approval step',
+                );
+              }
+            }
+          }
+          // The role mirror lags ZITADEL: a revoked role stays in app.user_roles until the sync runs. The
+          // token's roles are the truth for a direct approver. A delegate acts on the delegator's mirror roles
+          // (the delegator is not the caller, so there is no token to check): an accepted limit.
+          if (!holdsStepRole(principal, request.documentType, current, who)) {
+            throw forbidden('out_of_scope', 'You no longer hold the role this step needs');
+          }
+          if (sod.has(userId) || (who.onBehalfOf !== null && sod.has(who.onBehalfOf))) {
+            throw new SelfApprovalRefused(current.seq, who.onBehalfOf);
+          }
+          if (earlier.has(userId) || (who.onBehalfOf !== null && earlier.has(who.onBehalfOf))) {
+            throw forbidden(
+              'separation_of_duties',
+              'You already decided an earlier step of this request',
+            );
+          }
 
-      // 5. Advance.
-      const outcome =
-        action.action === 'approve'
-          ? 'approved'
-          : action.action === 'return'
-            ? 'returned'
-            : 'rejected';
-      await tx
-        .update(approvalSteps)
-        .set({
-          status: outcome,
-          decidedBy: userId,
-          decidedOnBehalfOf: who.onBehalfOf,
-          decidedAt: now,
-        })
-        .where(eq(approvalSteps.id, active.id));
-      const next = steps.find((s) => s.seq === active.seq + 1);
-      const decided = action.action !== 'approve' || next === undefined;
-      // Who may decide the next step, routed like reroute() with this decision counted: under
-      // distinctApprovers a step left with only earlier deciders would stay pending with nobody able to
-      // act, so it blocks instead (founders are told, and reroute reopens it once someone is added).
-      let nextEligible: readonly string[] = [];
-      let blockReason: string | null = null;
-      if (action.action === 'approve' && next !== undefined) {
-        const plan = this.plan(
-          spec,
-          request.facts as Record<string, unknown>,
-          data,
-          request.sodUserIds,
-          decisionsOf(
-            steps.map((s) =>
-              s.id === active.id
-                ? { ...s, decidedBy: userId, decidedOnBehalfOf: who.onBehalfOf }
-                : s,
-            ),
-          ),
-        );
-        const nextPlanned = plan.steps.find((s) => s.seq === next.seq);
-        nextEligible = nextPlanned?.eligibleUserIds ?? [];
-        if (nextEligible.length === 0) {
-          blockReason = plan.blockReason ?? 'No eligible approver';
-        } else {
+          // 4. Stale view.
+          if (request.version !== action.expectedVersion) {
+            throw new ConflictException(
+              `The request changed (version ${request.version}, you saw ${action.expectedVersion}); reload it`,
+            );
+          }
+          if (request.status !== 'pending') {
+            throw new ConflictException(`The request is ${request.status}; nothing to decide`);
+          }
+          if (current.status !== 'active')
+            throw new ConflictException('The request has no active step');
+          const active = current;
+
+          // 5. Advance.
+          const outcome =
+            action.action === 'approve'
+              ? 'approved'
+              : action.action === 'return'
+                ? 'returned'
+                : 'rejected';
           await tx
             .update(approvalSteps)
-            .set({ ...activation(now, spec), ...retarget(next, nextPlanned) })
-            .where(eq(approvalSteps.id, next.id));
-        }
-      }
-      const blocked = blockReason !== null;
-      if (action.action !== 'approve') {
-        await tx
-          .update(approvalSteps)
-          .set({ status: 'skipped' })
-          .where(and(eq(approvalSteps.requestId, requestId), eq(approvalSteps.status, 'waiting')));
-      }
-      // 8 (done before the action row so the stored result shows the new version).
-      const newVersion = request.version + 1;
-      await tx
-        .update(approvalRequests)
-        .set({
-          version: newVersion,
-          currentSeq: next !== undefined && !decided ? next.seq : request.currentSeq,
-          ...(decided ? { status: outcome, decidedAt: now } : {}),
-          ...(blocked ? { status: 'blocked' as const, blockReason } : {}),
-        })
-        .where(eq(approvalRequests.id, requestId));
+            .set({
+              status: outcome,
+              decidedBy: userId,
+              decidedOnBehalfOf: who.onBehalfOf,
+              decidedAt: now,
+            })
+            .where(eq(approvalSteps.id, active.id));
+          const next = steps.find((s) => s.seq === active.seq + 1);
+          const decided = action.action !== 'approve' || next === undefined;
+          // Who may decide the next step, routed like reroute() with this decision counted: under
+          // distinctApprovers a step left with only earlier deciders would stay pending with nobody able to
+          // act, so it blocks instead (founders are told, and reroute reopens it once someone is added).
+          let nextEligible: readonly string[] = [];
+          let blockReason: string | null = null;
+          if (action.action === 'approve' && next !== undefined) {
+            const plan = this.plan(
+              spec,
+              request.facts as Record<string, unknown>,
+              data,
+              [...originalSod],
+              decisionsOf(
+                steps.map((s) =>
+                  s.id === active.id
+                    ? { ...s, decidedBy: userId, decidedOnBehalfOf: who.onBehalfOf }
+                    : s,
+                ),
+              ),
+            );
+            const nextPlanned = plan.steps.find((s) => s.seq === next.seq);
+            nextEligible = nextPlanned?.eligibleUserIds ?? [];
+            if (nextEligible.length === 0) {
+              blockReason = plan.blockReason ?? 'No eligible approver';
+            } else {
+              await tx
+                .update(approvalSteps)
+                .set({
+                  ...activation(now, spec),
+                  ...retarget(next, nextPlanned, request.documentType),
+                })
+                .where(eq(approvalSteps.id, next.id));
+            }
+          }
+          const blocked = blockReason !== null;
+          if (action.action !== 'approve') {
+            await tx
+              .update(approvalSteps)
+              .set({ status: 'skipped' })
+              .where(
+                and(eq(approvalSteps.requestId, requestId), eq(approvalSteps.status, 'waiting')),
+              );
+          }
+          // 8 (done before the action row so the stored result shows the new version).
+          const newVersion = request.version + 1;
+          await tx
+            .update(approvalRequests)
+            .set({
+              version: newVersion,
+              currentSeq: next !== undefined && !decided ? next.seq : request.currentSeq,
+              ...(decided ? { status: outcome, decidedAt: now } : {}),
+              ...(blocked ? { status: 'blocked' as const, blockReason } : {}),
+            })
+            .where(eq(approvalRequests.id, requestId));
 
-      // 6. Action row (with the result for replays), audit, notifications.
-      const dto = await this.loadDto(tx, scope, requestId);
-      dto.actions.push({
-        action: action.action,
-        actorUserId: userId,
-        onBehalfOfUserId: who.onBehalfOf,
-        comment: action.comment ?? null,
-        createdAt: now.toISOString(),
-      });
-      // The block row, as submit() writes it, is in the stored result too so a replay shows it.
-      if (blocked) {
-        dto.actions.push({
-          action: 'block',
-          actorUserId: userId,
-          onBehalfOfUserId: null,
-          comment: blockReason,
-          createdAt: now.toISOString(),
-        });
-      }
-      try {
-        await this.writeAction(tx, scope, {
-          requestId,
-          stepId: active.id,
-          actorUserId: userId,
-          onBehalfOfUserId: who.onBehalfOf,
-          action: action.action,
-          comment: action.comment ?? null,
-          idempotencyKey,
-          requestHash,
-          requestVersion: newVersion,
-          result: dto,
-          now,
-        });
-      } catch (error) {
-        // The same key used at the same moment on another request (a different lock): that is a
-        // client reusing a key, so 409 like any other key reuse, not a 500.
-        if (pgCode(error) === '23505') {
-          throw new ConflictException(
-            'This Idempotency-Key was already used for a different action',
-          );
-        }
-        throw error;
-      }
-      if (blocked) {
-        await this.writeAction(tx, scope, {
-          requestId,
-          stepId: next!.id,
-          actorUserId: userId,
-          action: 'block',
-          comment: blockReason,
-          requestVersion: newVersion,
-          now,
-        });
-      }
-      await this.audit.record(tx, {
-        action: `approvals.${action.action}`,
-        entityType: 'approval_request',
-        entityId: requestId,
-        before: { status: request.status, version: request.version, seq: active.seq },
-        after: {
-          status: dto.status,
-          version: newVersion,
-          seq: dto.currentSeq,
-          ...(blocked ? { blockReason } : {}),
-        },
-        meta: { onBehalfOf: who.onBehalfOf },
-      });
-      if (!decided) {
-        // Same transaction, like onDecided: a subject that cannot record the step rolls the decision back.
-        await this.subjectOf(request.documentType).onStepDecided?.(tx, request.documentId, {
-          seq: active.seq,
-          // A legacy explicit route (stored before the routing marker) is read through a frozen spec that may
-          // place fewer steps than it stored: its steps past the plan are named like an explicit route's.
-          stepKey:
-            placeSteps(spec, request.facts as Record<string, unknown>)[active.seq - 1]?.spec.id ??
-            `selected-${active.seq}`,
-          deciderUserId: userId,
-          decidedAt: now,
-        });
-      }
-      if (decided) {
-        // The requester opens the document itself when it has a page (a memo); else the request in the inbox.
-        const requesterLink =
-          (await this.subjectOf(request.documentType).link?.(tx, request.documentId)) ??
-          inboxLink(requestId);
-        await this.notify.notifyUser(tx, {
-          userId: request.requesterUserId,
-          title: `${request.documentNumber} was ${outcome}`,
-          body: action.comment ?? `${request.title} was ${outcome}.`,
-          link: requesterLink,
-          email: {
-            template: 'approval.decided',
-            vars: emailVars({
-              documentNumber: request.documentNumber,
+          // 6. Action row (with the result for replays), audit, notifications.
+          const dto = await this.loadDto(tx, scope, requestId);
+          dto.actions.push({
+            action: action.action,
+            actorUserId: userId,
+            onBehalfOfUserId: who.onBehalfOf,
+            comment: action.comment ?? null,
+            createdAt: now.toISOString(),
+          });
+          // The block row, as submit() writes it, is in the stored result too so a replay shows it.
+          if (blocked) {
+            dto.actions.push({
+              action: 'block',
+              actorUserId: userId,
+              onBehalfOfUserId: null,
+              comment: blockReason,
+              createdAt: now.toISOString(),
+            });
+          }
+          try {
+            await this.writeAction(tx, scope, {
+              requestId,
+              stepId: active.id,
+              actorUserId: userId,
+              onBehalfOfUserId: who.onBehalfOf,
+              action: action.action,
+              comment: action.comment ?? null,
+              idempotencyKey,
+              requestHash,
+              requestVersion: newVersion,
+              result: dto,
+              now,
+            });
+          } catch (error) {
+            // The same key used at the same moment on another request (a different lock): that is a
+            // client reusing a key, so 409 like any other key reuse, not a 500.
+            if (pgCode(error) === '23505') {
+              throw new ConflictException(
+                'This Idempotency-Key was already used for a different action',
+              );
+            }
+            throw error;
+          }
+          if (blocked) {
+            await this.writeAction(tx, scope, {
+              requestId,
+              stepId: next!.id,
+              actorUserId: userId,
+              action: 'block',
+              comment: blockReason,
+              requestVersion: newVersion,
+              now,
+            });
+          }
+          await this.audit.record(tx, {
+            action: `approvals.${action.action}`,
+            entityType: 'approval_request',
+            entityId: requestId,
+            before: { status: request.status, version: request.version, seq: active.seq },
+            after: {
+              status: dto.status,
+              version: newVersion,
+              seq: dto.currentSeq,
+              ...(blocked ? { blockReason } : {}),
+            },
+            meta: {
+              onBehalfOf: who.onBehalfOf,
+              ...(data.enforceSamePersonBlock === false &&
+              (originalSod.has(userId) ||
+                (who.onBehalfOf !== null && originalSod.has(who.onBehalfOf)))
+                ? { samePersonApprovalOverride: true }
+                : {}),
+            },
+          });
+          if (!decided) {
+            // Same transaction, like onDecided: a subject that cannot record the step rolls the decision back.
+            await this.subjectOf(request.documentType).onStepDecided?.(tx, request.documentId, {
+              seq: active.seq,
+              // A legacy explicit route (stored before the routing marker) is read through a frozen spec that may
+              // place fewer steps than it stored: its steps past the plan are named like an explicit route's.
+              stepKey:
+                placeSteps(spec, request.facts as Record<string, unknown>)[active.seq - 1]?.spec
+                  .id ?? `selected-${active.seq}`,
+              deciderUserId: userId,
+              decidedAt: now,
+            });
+          }
+          if (decided) {
+            // The requester opens the document itself when it has a page (a memo); else the request in the inbox.
+            const requesterLink =
+              (await this.subjectOf(request.documentType).link?.(tx, request.documentId)) ??
+              inboxLink(requestId);
+            await this.notify.notifyUser(tx, {
+              userId: request.requesterUserId,
+              title: `${request.documentNumber} was ${outcome}`,
+              body: action.comment ?? `${request.title} was ${outcome}.`,
+              link: requesterLink,
+              email: {
+                template: 'approval.decided',
+                vars: emailVars({
+                  documentNumber: request.documentNumber,
+                  documentType: request.documentType,
+                  // The template reads `decision`; a key it does not list is ignored, so "outcome" made every
+                  // subject say "updated".
+                  decision: outcome,
+                  deciderName: await this.displayName(tx, scope.tenantId, userId),
+                  linkPath: requesterLink,
+                }),
+              },
+              dedupeKey: `approval:${requestId}:decided`,
+            });
+            // 7. Tell the document. Same transaction: if it fails, the decision rolls back too.
+            await this.subjectOf(request.documentType).onDecided(tx, request.documentId, outcome, {
+              requestId: request.id,
+              snapshot: request.snapshot,
+            });
+            // 7b. Tell outside systems (domain event). Same transaction: it commits or rolls back with the decision.
+            await this.events.publish(tx, {
+              type: 'approval.decided',
+              entityId: requestId,
+              payload: {
+                requestId,
+                documentType: request.documentType,
+                documentId: request.documentId,
+                outcome,
+              },
+            });
+            decision = {
               documentType: request.documentType,
-              // The template reads `decision`; a key it does not list is ignored, so "outcome" made every
-              // subject say "updated".
-              decision: outcome,
-              deciderName: await this.displayName(tx, scope.tenantId, userId),
-              linkPath: requesterLink,
-            }),
-          },
-          dedupeKey: `approval:${requestId}:decided`,
+              documentId: request.documentId,
+              outcome,
+              snapshot: request.snapshot,
+            };
+          } else if (blocked) {
+            await this.notifyBlocked(
+              tx,
+              scope.tenantId,
+              requestId,
+              request.documentNumber,
+              blockReason,
+              newVersion,
+            );
+          } else if (next !== undefined) {
+            // From the plan, so under distinctApprovers whoever decided an earlier step is not asked.
+            await this.notifyApprovers(
+              tx,
+              requestId,
+              request.documentNumber,
+              request.title,
+              this.assignedApprovers(request, next, data, now) ?? nextEligible,
+              next.seq,
+              'pending',
+            );
+          }
+          return dto;
         });
-        // 7. Tell the document. Same transaction: if it fails, the decision rolls back too.
-        await this.subjectOf(request.documentType).onDecided(tx, request.documentId, outcome);
-        // 7b. Tell outside systems (domain event). Same transaction: it commits or rolls back with the decision.
-        await this.events.publish(tx, {
-          type: 'approval.decided',
-          entityId: requestId,
-          payload: {
-            requestId,
-            documentType: request.documentType,
-            documentId: request.documentId,
-            outcome,
-          },
-        });
-        decision = {
-          documentType: request.documentType,
-          documentId: request.documentId,
-          outcome,
-          snapshot: request.snapshot,
-        };
-      } else if (blocked) {
-        await this.notifyBlocked(
-          tx,
-          scope.tenantId,
-          requestId,
-          request.documentNumber,
-          blockReason,
-          newVersion,
-        );
-      } else if (next !== undefined) {
-        // From the plan, so under distinctApprovers whoever decided an earlier step is not asked.
-        await this.notifyApprovers(
-          tx,
-          requestId,
-          request.documentNumber,
-          request.title,
-          this.assignedApprovers(request, next, data, now) ?? nextEligible,
-          next.seq,
-          'pending',
-        );
-      }
-      return dto;
-    }).catch((error: unknown) =>
+      },
+      {
+        tries: ACT_TX_TRIES,
+        onRetry: (nextTry) =>
+          this.log.warn(`act on ${requestId} lost a deadlock; try ${nextTry} of ${ACT_TX_TRIES}`),
+      },
+    ).catch((error: unknown) =>
       this.refuseSelfApproval(error, scope, actor, { requestId, action: action.action, userId }),
     );
     if (decision !== undefined) await this.afterDecided(scope, decision);
@@ -1379,6 +1499,8 @@ export class ApprovalsService {
         facts,
         headRequestId: sql<string | null>`case when ${head} then ${r.id} end`,
         sod,
+        // A tenant constant (one scalar subquery), not another round trip on every inbox poll.
+        enforceSamePersonBlock: samePersonBlockSql(scope),
       })
       .from(r)
       .innerJoin(s, join)
@@ -1395,7 +1517,13 @@ export class ApprovalsService {
         ),
       ),
     ];
-    const data = await this.loadDirectoryFor(this.db, scope, [...specs.values()], users);
+    const data = await this.loadDirectoryFor(
+      this.db,
+      scope,
+      [...specs.values()],
+      users,
+      keys[0]?.enforceSamePersonBlock ?? true,
+    );
     const views = new Map([...specs].map(([id, spec]) => [id, directoryViewOf(data, spec, users)]));
     const now = this.clock();
     const rules: {
@@ -1482,9 +1610,10 @@ export class ApprovalsService {
           and p.seq < ${priorSeq} and (p.decided_by = any(${people}::uuid[]) or p.decided_on_behalf_of = any(${people}::uuid[]))
         group by p.request_id) as prior`;
     const priorOn = sql`prior.request_id=${r.id}`;
-    const eligible = sql`not (${actor}::uuid = any(${r.sodUserIds})) and exists (
+    const enforce = data.enforceSamePersonBlock !== false;
+    const eligible = sql`(not ${enforce} or not (${actor}::uuid = any(${r.sodUserIds}))) and exists (
         select 1 from unnest(rule.identities) as identity(id)
-        where not (identity.id = any(${r.sodUserIds})) and
+        where (not ${enforce} or not (identity.id = any(${r.sodUserIds}))) and
           (not rule.distinct_approvers or ${s.seq} = 1 or not exists (
             select 1 from unnest(prior.seqs, prior.deciders, prior.principals) as earlier(seq, decided_by, decided_on_behalf_of)
             where earlier.seq<${s.seq} and (earlier.decided_by in (${actor}::uuid,identity.id)
@@ -1493,8 +1622,9 @@ export class ApprovalsService {
   }
 
   /**
-   * One request for its requester, a generic reader, its currently eligible PR department head or named assignee, or
-   * anyone with an action on it (a head who decided keeps reading it).
+   * One request for its requester, a generic reader, its currently eligible approver (with `approvals.requests.act`,
+   * a PR department head, a named assignee, or a fallback-roles assignee), or anyone with an action on it (an
+   * approver who decided keeps reading it).
    */
   async get(requestId: string): Promise<ApprovalRequestDto> {
     return this.readRequest(requestId);
@@ -1577,7 +1707,7 @@ export class ApprovalsService {
     requestId: string,
     replay?: { action: ApprovalActionBody; idempotencyKey: string },
   ): Promise<void> {
-    const { scope, principal } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     this.requireStaff(scope, principal);
     const [request] = await this.db
       .select()
@@ -1597,6 +1727,17 @@ export class ApprovalsService {
     // it once their step has moved on: a department head or a named assignee who reloads the request they just
     // decided must not get a 404. A plain read only: deciding again still takes the checks below.
     if (replay === undefined && (await this.tookPart(scope, requestId, principal.userId))) return;
+    // An approver with `approvals.requests.act` (but not `approvals.requests.read` at `all`, such as `hr` on
+    // leave and attendance workflows) reads a pending request while its active step waits on them, under the
+    // same eligibility, role, separation-of-duties and distinct-approver rules as `inbox` and `act`.
+    if (
+      replay === undefined &&
+      request.status === 'pending' &&
+      can(principal, 'approvals.requests.act').allowed &&
+      (await this.activeApproverAssignment(scope, actor, principal, request))
+    ) {
+      return;
+    }
     if (request.documentType === 'purchase_request') {
       const steps = await this.stepsOf(this.db, request);
       const current = steps.find((s) => s.seq === request.currentSeq);
@@ -1688,6 +1829,79 @@ export class ApprovalsService {
     throw new NotFoundException('Approval request not found');
   }
 
+  /**
+   * True when a caller holding `approvals.requests.act` is currently eligible to decide `request`'s active step.
+   * Mirrors `act()` so an inbox item never 404s when opened while unrelated requests stay hidden behind 404.
+   */
+  private async activeApproverAssignment(
+    scope: TxScope,
+    actor: Actor,
+    principal: Principal,
+    request: RequestRow,
+  ): Promise<boolean> {
+    const steps = await this.stepsOf(this.db, request);
+    const current = steps.find((s) => s.seq === request.currentSeq);
+    if (current?.status !== 'active') return false;
+    const spec = routingSpecOf(
+      request.facts,
+      await this.frozenSpec(this.db, request.tenantId, request.workflowVersionId),
+      steps,
+    );
+    const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, request.facts));
+    const requestScope = { tenantId: request.tenantId, organizationId: request.organizationId };
+    const sole =
+      request.sodExemptedUserIds.length === 0
+        ? null
+        : await withTx(
+            this.db,
+            requestScope,
+            actor,
+            (tx) => soleFounderOf(tx, requestScope),
+            READ_ONLY,
+          );
+    const lapsed = request.sodExemptedUserIds.filter(
+      (id) => id.toLowerCase() !== sole?.toLowerCase(),
+    );
+    const sod = new Set([...effectiveSod(data, request.sodUserIds), ...lapsed]);
+    const earlier = spec.distinctApprovers
+      ? earlierDeciders(decisionsOf(steps), current.seq)
+      : new Set<string>();
+    const userId = principal.userId;
+    const who = this.decider(
+      request,
+      current,
+      data,
+      this.clock(),
+      userId,
+      new Set([...sod, ...earlier]),
+    );
+    if (!who.eligible) return false;
+    if (
+      request.documentType === GL_PERIOD_REOPEN_DOCUMENT_TYPE &&
+      current.kind === 'role' &&
+      current.roleKey === 'founder' &&
+      who.onBehalfOf !== null
+    ) {
+      return false;
+    }
+    if (request.documentType === 'test_memo') {
+      const memo = z.object({ template: MemoTemplateSnapshotSchema }).safeParse(request.snapshot);
+      if (memo.success) {
+        const selected = [...memo.data.template.recommenders, memo.data.template.approvedBy][
+          current.seq - 1
+        ];
+        if (!selected || (selected.userId !== userId && selected.userId !== who.onBehalfOf)) {
+          return false;
+        }
+      }
+    }
+    if (!holdsStepRole(principal, request.documentType, current, who)) return false;
+    if (sod.has(userId) || (who.onBehalfOf !== null && sod.has(who.onBehalfOf))) return false;
+    if (earlier.has(userId) || (who.onBehalfOf !== null && earlier.has(who.onBehalfOf)))
+      return false;
+    return true;
+  }
+
   /** PR department-head duty grants no rights on another document type or a named-user step. */
   private prHeadAssignment(
     p: Principal,
@@ -1723,7 +1937,7 @@ export class ApprovalsService {
     ) {
       return false;
     }
-    const sod = new Set(request.sodUserIds);
+    const sod = new Set(effectiveSod(data, request.sodUserIds));
     const who = this.directory(data, now, request.documentType).resolveActor(
       stepSpecOf(step, data),
       p.userId,
@@ -1967,7 +2181,7 @@ export class ApprovalsService {
         return false;
       }
     }
-    const sod = new Set(request.sodUserIds);
+    const sod = new Set(effectiveSod(data, request.sodUserIds));
     const who = dir.resolveActor(stepSpecOf(step, data), p.userId, sod);
     return (
       who.eligible &&
@@ -2052,7 +2266,7 @@ export class ApprovalsService {
   ): string[] | undefined {
     const assigned = effectiveAssignee(request.facts, request.documentType, step, data);
     if (assigned === null) return undefined;
-    const sod = new Set(request.sodUserIds);
+    const sod = new Set(effectiveSod(data, request.sodUserIds));
     const delegates = assigned.outsideRole
       ? []
       : data.delegations
@@ -2105,7 +2319,7 @@ export class ApprovalsService {
       // the new head or its fallback role, so act() and the inbox use what this plan resolved.
       for (const s of steps.filter((row) => row.seq >= request.currentSeq)) {
         const planned = plan.steps.find((p) => p.seq === s.seq);
-        const target = retarget(s, planned);
+        const target = retarget(s, planned, request.documentType);
         if (Object.keys(target).length > 0) {
           await tx.update(approvalSteps).set(target).where(eq(approvalSteps.id, s.id));
         }
@@ -2269,11 +2483,15 @@ export class ApprovalsService {
     specs: readonly WorkflowSpec[],
     /** Users named by stored steps rather than by a spec (an explicit route read through the frozen spec). */
     extraUserIds: readonly string[] = [],
+    policy?: boolean,
   ): Promise<DirectoryData> {
     const all = specs.flatMap((spec) => [...spec.steps, ...spec.rules.map((r) => r.add)]);
     const roles = [
       ...new Set([
         ...specs.flatMap((spec) => outsideRoleAssigneeRoles(spec.documentType)),
+        ...(specs.some((spec) => projectManagementFallback(spec.documentType))
+          ? ['founder' as const]
+          : []),
         ...all.flatMap((s) => {
           if (s.kind === 'role' && s.role !== undefined) return [s.role];
           // A department_head or fact_user step may resolve to any of its fallback roles (D-P5-11).
@@ -2407,6 +2625,7 @@ export class ApprovalsService {
       : new Set(lookedUp.length === 0 ? [] : await this.activeUserIds(q, scope, lookedUp));
     return {
       roleMembers,
+      enforceSamePersonBlock: policy ?? (await enforceSamePersonBlock(q, scope)),
       groups,
       delegations: delegationRows,
       ...(activeUserIds === undefined ? {} : { activeUserIds }),
@@ -2425,7 +2644,7 @@ export class ApprovalsService {
     documentType: string,
     sodUserIds: readonly string[] = [],
   ): BuiltDirectory {
-    return buildDirectory(data, { now, documentType, sodUserIds });
+    return buildDirectory(data, { now, documentType, sodUserIds: effectiveSod(data, sodUserIds) });
   }
 
   async notifyApprovers(
@@ -2536,6 +2755,13 @@ export class ApprovalsService {
       result: a.result ?? null,
       createdAt: a.now,
     });
+    // The actor's own badge changed (an approval left or joined their inbox): announce it, so the shell
+    // re-reads within a second of the commit instead of at the next poll (X-C35). A delegate's decision
+    // also changes the inbox of the approver they acted for.
+    const touched = new Set(
+      [a.actorUserId, a.onBehalfOfUserId ?? null].filter((id): id is string => id !== null),
+    );
+    for (const userId of touched) await announceBadge(tx, scope.tenantId, userId);
   }
 
   async loadDto(q: Q, scope: TxScope, requestId: string): Promise<ApprovalRequestDto> {
@@ -2599,14 +2825,35 @@ export class ApprovalsService {
     data: DirectoryData,
     sodUserIds: readonly string[],
     decisions: readonly StepDecision[] = [],
+    mandatoryExclusions: readonly string[] = [],
+    numberSystems?: NumberSystems,
   ): RoutePlan {
     try {
+      if (
+        projectManagementFallback(spec.documentType) &&
+        !data.roleMembers.get('management')?.length
+      ) {
+        const fallback = (step: StepSpec) => projectStepFallback(spec.documentType, data, step);
+        spec = {
+          ...spec,
+          steps: spec.steps.map(fallback),
+          rules: spec.rules.map((rule) => ({ ...rule, add: fallback(rule.add) })),
+        };
+      }
+      // Mandatory exclusions (e.g. a department head lacking the approval grant) are not
+      // preparers and must remain excluded even when same-person approvals are allowed.
+      const excluded = [...effectiveSod(data, sodUserIds), ...mandatoryExclusions];
       return route(
         spec,
         facts,
-        this.directory(data, this.clock(), spec.documentType, sodUserIds),
-        sodUserIds,
+        buildDirectory(data, {
+          now: this.clock(),
+          documentType: spec.documentType,
+          sodUserIds: excluded,
+        }),
+        excluded,
         decisions,
+        numberSystems,
       );
     } catch (error) {
       if (error instanceof ConditionError) throw new BadRequestException(error.message);
@@ -2832,17 +3079,21 @@ function earlierDeciders(decisions: readonly StepDecision[], seq: number): Set<s
 }
 
 /**
- * The columns that move a stored department_head or fact_user step to the person or fallback role `planned`
- * resolved to, or nothing when it already matches (and always nothing for the other kinds, whose target is fixed).
+ * The columns that move an open resolved step to the person or fallback role in the new plan.
+ * Only project role steps can change role (Management/Founder fallback); their reason follows the target.
  */
 function retarget(
   row: StepRow,
   planned: RoutePlan['steps'][number] | undefined,
-): { userId?: string | null; roleKey?: string | null } {
-  if (!resolvedKind(row.kind) || planned === undefined) return {};
+  documentType: string,
+): { userId?: string | null; roleKey?: string | null; reason?: string } {
+  const projectRole = projectManagementFallback(documentType) && row.kind === 'role';
+  if (planned === undefined || (!resolvedKind(row.kind) && !projectRole)) return {};
   const userId = planned.userId ?? null;
   const roleKey = planned.roleKey ?? null;
-  return row.userId === userId && row.roleKey === roleKey ? {} : { userId, roleKey };
+  return row.userId === userId && row.roleKey === roleKey
+    ? {}
+    : { userId, roleKey, ...(projectRole ? { reason: planned.reason } : {}) };
 }
 
 /**

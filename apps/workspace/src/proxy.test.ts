@@ -81,6 +81,7 @@ describe('the proxy', () => {
 
   it.each([
     '/_next/static/chunks/main.js',
+    '/_next/static/media/pdf.worker.min.00czzmh8_jroh.mjs',
     '/_next/image?url=x',
     '/auth/login',
     '/auth/callback?code=x',

@@ -150,7 +150,7 @@ export function workItemReadFilter(principal: Principal, project: PmProject): SQ
   return sql`EXISTS (SELECT 1 FROM ${pmWorkItemAssignees} WHERE ${pmWorkItemAssignees.tenantId} = ${pmWorkItems.tenantId} AND ${pmWorkItemAssignees.workItemId} = ${pmWorkItems.id} AND ${pmWorkItemAssignees.userId} = ${principal.userId}::uuid)`;
 }
 
-/** US-209: create and assign belong to THE Project Manager; PMO and the Founder hold the grant but are refused. */
+/** US-209: replacing an existing item’s assignees belongs to THE Project Manager. */
 export function assertIsProjectManager(principal: Principal, project: PmProject): void {
   if (principal.userId !== project.projectManagerUserId) throw pmOnly();
 }

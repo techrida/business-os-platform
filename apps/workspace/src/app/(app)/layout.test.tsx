@@ -189,14 +189,12 @@ describe('the account picture in the sidebar', () => {
     });
   });
 
-  it('gives the header the same name, so a dev account switch shows who is signed in now', async () => {
+  it('does not duplicate the sidebar account identity in the header', async () => {
     getSession.mockResolvedValue(staff);
     getMe.mockResolvedValue({ avatarDocumentId: null, displayName: ' Dev Finance Two ' });
     renderToStaticMarkup((await AppLayout({ children: <p>page</p> })) as ReactElement);
-    expect(headerProps.mock.calls.at(-1)?.[0]).toEqual({
-      roles: ['finance'],
-      name: 'Dev Finance Two',
-    });
+    expect(headerProps.mock.calls.at(-1)?.[0]).toEqual({});
+    expect(lastSidebarUser()).toMatchObject({ name: 'Dev Finance Two', detail: 'Finance' });
   });
 
   it('keeps the roles as the name when /v1/me has no name', async () => {

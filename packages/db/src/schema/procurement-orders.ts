@@ -34,6 +34,8 @@ import { users } from './identity.js';
 import { appSchema, organizations, tenants } from './platform.js';
 import { purchaseRequestLines, purchaseRequests, rfqs, vendorQuotations } from './procurement.js';
 import { taxCodes } from './quotations.js';
+import { catalogItems } from './supply-catalogue.js';
+import { warehouseLocations, warehouses } from './supply-warehouses.js';
 import { vendorAccounts } from './vendors.js';
 
 // These mirror the catalogues in @bos/contracts (procurement.ts); the db package does not depend on contracts.
@@ -352,6 +354,8 @@ export const purchaseOrderLines = appSchema.table(
     taxAmount: money('tax_amount').notNull(),
     lineTotal: money('line_total').notNull(),
     requiresSerials: boolean('requires_serials').notNull().default(false),
+    /** S25: the catalogue item; copied from the request line at issue, changed only by an amendment (0755). */
+    itemId: uuid('item_id'),
     ...timestamps,
   },
   (t): PgTableExtraConfigValue[] => [
@@ -398,6 +402,12 @@ export const purchaseOrderLines = appSchema.table(
       columns: [t.tenantId, t.taxCodeId],
       foreignColumns: [taxCodes.tenantId, taxCodes.id],
     }),
+    foreignKey({
+      name: 'purchase_order_lines_item_fk',
+      columns: [t.tenantId, t.itemId],
+      foreignColumns: [catalogItems.tenantId, catalogItems.id],
+    }),
+    index('purchase_order_lines_tenant_org_item_idx').on(t.tenantId, t.organizationId, t.itemId),
     index('purchase_order_lines_tenant_tax_code_idx').on(t.tenantId, t.taxCodeId),
     check('purchase_order_lines_kind_check', sql`${t.kind} in ('goods', 'service')`),
     check('purchase_order_lines_line_no_check', sql`${t.lineNo} >= 1`),
@@ -445,6 +455,8 @@ export const receipts = appSchema.table(
     kind: text('kind', { enum: RECEIPT_KINDS }).notNull(),
     receivedAt: date('received_at', { mode: 'string' }).notNull(),
     location: text('location'),
+    /** S26: the warehouse a goods receipt's stock lines go into; null on a service receipt and before 0785. */
+    warehouseId: uuid('warehouse_id'),
     status: text('status', { enum: RECEIPT_STATUSES }).notNull().default('draft'),
     createdBy: uuid('created_by').notNull(),
     confirmedBy: uuid('confirmed_by'),
@@ -495,6 +507,11 @@ export const receipts = appSchema.table(
       columns: [t.tenantId, t.confirmedBy],
       foreignColumns: [users.tenantId, users.id],
     }),
+    foreignKey({
+      name: 'receipts_warehouse_fk',
+      columns: [t.tenantId, t.organizationId, t.warehouseId],
+      foreignColumns: [warehouses.tenantId, warehouses.organizationId, warehouses.id],
+    }),
     // Each receipt is reversed at most once.
     uniqueIndex('receipts_tenant_org_reverses_unique')
       .on(t.tenantId, t.organizationId, t.reversesReceiptId)
@@ -540,6 +557,12 @@ export const receiptLines = appSchema.table(
     discrepancyNote: text('discrepancy_note'),
     /** No FK: there is no exceptions table yet; the service validates the id. */
     overReceiptExceptionId: uuid('over_receipt_exception_id'),
+    /** S26: where a stock line's goods were put; null for a line that posts no stock. */
+    locationId: uuid('location_id'),
+    /** S26: NPR value the line brought into stock (negative on a reversal line); null when it posted none. */
+    stockValueNpr: numeric('stock_value_npr', { precision: 18, scale: 2 }),
+    /** S26: true once the line posted stock. False on every receipt confirmed before 0785 (LD-11). */
+    stockPosted: boolean('stock_posted').notNull().default(false),
     ...timestamps,
   },
   (t): PgTableExtraConfigValue[] => [
@@ -583,6 +606,15 @@ export const receiptLines = appSchema.table(
       columns: [t.tenantId, t.organizationId, t.poLineId, t.reversesReceiptLineId],
       foreignColumns: [t.tenantId, t.organizationId, t.poLineId, t.id],
     }),
+    foreignKey({
+      name: 'receipt_lines_location_fk',
+      columns: [t.tenantId, t.organizationId, t.locationId],
+      foreignColumns: [
+        warehouseLocations.tenantId,
+        warehouseLocations.organizationId,
+        warehouseLocations.id,
+      ],
+    }),
     // Each line is reversed at most once.
     uniqueIndex('receipt_lines_tenant_org_reverses_unique')
       .on(t.tenantId, t.organizationId, t.reversesReceiptLineId)
@@ -597,6 +629,10 @@ export const receiptLines = appSchema.table(
     check(
       'receipt_lines_reverses_self_check',
       sql`${t.reversesReceiptLineId} IS NULL OR ${t.reversesReceiptLineId} <> ${t.id}`,
+    ),
+    check(
+      'receipt_lines_stock_posted_check',
+      sql`${t.stockPosted} = false OR (${t.locationId} IS NOT NULL AND ${t.stockValueNpr} IS NOT NULL)`,
     ),
   ],
 );
@@ -616,6 +652,7 @@ export const receiptSerials = appSchema.table(
   },
   (t): PgTableExtraConfigValue[] => [
     unique('receipt_serials_tenant_line_serial_unique').on(t.tenantId, t.receiptLineId, t.serialNo),
+    unique('receipt_serials_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     foreignKey({
       name: 'receipt_serials_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],

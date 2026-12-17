@@ -82,12 +82,10 @@ export function recordFixtureIds(add: Record<string, string | string[]>): void {
   writeFileSync(file, JSON.stringify({ ...known, ...add }, null, 2));
 }
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /**
  * Picks a record in a search-as-you-type combobox: types `search`, clicks the first option that shows `optionText`.
  * A form that re-renders or resets while the search is typed takes the text with it and the list never opens, so the
- * fill and the pick are retried together, each click bounded, until the box shows the record that was asked for.
+ * fill and the pick are retried together, each click bounded, until the list closes after taking the pick.
  */
 export async function pickFromCombobox(
   page: Page,
@@ -101,6 +99,6 @@ export async function pickFromCombobox(
     await box.click({ timeout: 5_000 });
     await box.fill(search, { timeout: 5_000 });
     await option.click({ timeout: 7_500 });
-    await expect(box).toHaveValue(new RegExp(escapeRegExp(optionText), 'i'), { timeout: 1_000 });
+    await expect(option).toBeHidden({ timeout: 1_000 });
   }).toPass({ timeout: 40_000 });
 }

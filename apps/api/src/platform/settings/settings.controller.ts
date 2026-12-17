@@ -42,6 +42,11 @@ import {
 } from './settings-access';
 import { SettingsService } from './settings.service';
 import { settingScope } from './tenant-wide-settings';
+import {
+  assertContractSigningReady,
+  assertSignatoriesValid,
+  parseSignatories,
+} from './contract-signing-switch';
 
 const FxCurrency = z.enum(['INR', 'USD']);
 // `expectedVersion` is the optional stale-edit guard: the version the editor loaded (GET `version`), or null when
@@ -90,10 +95,11 @@ function editableKey(raw: string): SettingKey {
 }
 
 /**
- * The company logo is not this route's to change. `logoDocumentId`, `logoOnDarkDocumentId` and `logoOnLightDocumentId` move only through ImagesService.set (a scanned
- * upload, an `image.set` audit, the previous document removed) and `legacyLogoDataUrl` only through the legacy logo
- * migration; both write through SettingsService directly. Whatever the request holds for them is replaced by the
- * stored value, read under the setting's lock (`getLocked`), so a concurrent logo change is never reverted either.
+ * The company logo and signature are not this route's to change. `logoDocumentId`, `logoOnDarkDocumentId`,
+ * `logoOnLightDocumentId` and `signatureDocumentId` move only through ImagesService.set (a scanned upload, an
+ * `image.set` audit, the previous document removed) and `legacyLogoDataUrl` only through the legacy logo migration;
+ * both write through SettingsService directly. Whatever the request holds for them is replaced by the stored value,
+ * read under the setting's lock (`getLocked`), so a concurrent image change is never reverted either.
  * A value that is not an object is passed through for the service to refuse with 400.
  */
 function withStoredLogo(value: unknown, stored: SettingValue<'entity.profile'>): unknown {
@@ -102,6 +108,7 @@ function withStoredLogo(value: unknown, stored: SettingValue<'entity.profile'>):
     logoDocumentId: _ignoredDocument,
     logoOnDarkDocumentId: _ignoredOnDark,
     logoOnLightDocumentId: _ignoredOnLight,
+    signatureDocumentId: _ignoredSignature,
     legacyLogoDataUrl: _ignoredLegacy,
     ...rest
   } = value as Record<string, unknown>;
@@ -110,6 +117,7 @@ function withStoredLogo(value: unknown, stored: SettingValue<'entity.profile'>):
     logoDocumentId: stored.logoDocumentId,
     logoOnDarkDocumentId: stored.logoOnDarkDocumentId,
     logoOnLightDocumentId: stored.logoOnLightDocumentId,
+    signatureDocumentId: stored.signatureDocumentId ?? null,
     ...(stored.legacyLogoDataUrl === undefined
       ? {}
       : { legacyLogoDataUrl: stored.legacyLogoDataUrl }),
@@ -161,6 +169,16 @@ export class SettingsController {
     return this.current('approvals.sla_defaults');
   }
 
+  /**
+   * Whether a new stock count hides system quantities by default, for anyone who may manage stock
+   * counts. Keeps `GET/PUT settings/inventory.count.blind_default` admin-only.
+   */
+  @Get('inventory-count-defaults')
+  @Can('inventory.count.manage')
+  async inventoryCountDefaults() {
+    return this.current('inventory.count.blind_default');
+  }
+
   private async current(key: SettingKey) {
     const { scope } = requestTx();
     const at = await settingScope(this.db, scope, key);
@@ -194,6 +212,9 @@ export class SettingsController {
     // `stale_setting` when `expectedVersion` is given and is no longer the saved version.
     return withTx(this.db, scope, actor, async (tx) => {
       if (key === 'crm.default_lead_owner') await this.checkLeadOwner(tx, scope, value);
+      if (key === 'outbound.contract_signing' && value === true)
+        await assertContractSigningReady(tx, scope);
+      if (key === 'contracts.signatories') await this.checkSignatories(tx, scope, value);
       const next =
         key === 'entity.profile'
           ? withStoredLogo(value, (await this.settings.getLocked(tx, 'entity.profile')).value)
@@ -213,6 +234,12 @@ export class SettingsController {
     const parsed = SETTINGS['crm.default_lead_owner'].safeParse(value);
     if (!parsed.success || parsed.data === null) return;
     await assertDefaultLeadOwner(tx, scope, this.roleCache, parsed.data);
+  }
+
+  private async checkSignatories(tx: DbTransaction, scope: TxScope, value: unknown): Promise<void> {
+    const parsed = parseSignatories(value);
+    if (parsed === undefined) return;
+    await assertSignatoriesValid(tx, scope, parsed, this.roleCache);
   }
 
   @Get('number-series')

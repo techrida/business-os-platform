@@ -241,6 +241,8 @@ export class CreditNoteIssueService {
     }
 
     const issueDate = kathmanduDay(now);
+    // The period check comes after the last open-item lock and before the number, so the series stays the last row lock.
+    const decision = await this.ledger.resolvePeriod(tx, scope, actor, issueDate);
     // The series is the last row lock of the transaction (plan section 2).
     const { number, seq, fiscalYear } = await this.numbering.issue(tx, CREDIT_NOTE_SERIES, now);
     // The parties as the original froze them: the note corrects that invoice.
@@ -256,6 +258,7 @@ export class CreditNoteIssueService {
       fiscalYear,
       issueDate,
       issueDateBs: formatBs(now, 'YYYY-MM-DD'),
+      taxPeriodDate: decision.accountingDate,
       issuedAt: now,
       issuedBy: actor.kind === 'user' ? actor.id : null,
       ...fx,
@@ -274,6 +277,7 @@ export class CreditNoteIssueService {
         if (freed.gte(needed)) break;
         await this.ledger.reverseAllocation(tx, scope, actor, {
           allocationId: allocation.id,
+          accountingDate: decision.accountingDate,
           reason: `credit note ${number}`,
         });
         released.push(allocation.id);
@@ -292,6 +296,7 @@ export class CreditNoteIssueService {
           debitItemId,
           creditItemId: last.creditItemId,
           amount: kept.toFixed(2),
+          accountingDate: decision.accountingDate,
         });
       }
     }
@@ -306,6 +311,7 @@ export class CreditNoteIssueService {
       currency: note.currency,
       amount: note.total,
       amountNpr,
+      accountingDate: decision.accountingDate,
       ...fx,
       documentDate: issueDate,
       dueDate: null,
@@ -314,6 +320,7 @@ export class CreditNoteIssueService {
       sourceType: 'credit_note',
       sourceId: note.id,
       event: 'credit_note_issued',
+      accountingDate: decision.accountingDate,
       payload: {
         openItemId: item.id,
         number,
@@ -331,6 +338,7 @@ export class CreditNoteIssueService {
       debitItemId,
       creditItemId: item.id,
       amount: note.total,
+      accountingDate: decision.accountingDate,
     });
 
     if (fullyCredited) await this.releaseScheduleLine(tx, scope, original, now);

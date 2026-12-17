@@ -51,6 +51,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           <CreateProject
             roles={session.roles}
             granted={hasGrant(grants, 'project.create')}
+            canCreateCustomer={hasGrant(grants, 'customer.write')}
             people={people ?? []}
             customers={customers ?? []}
           />
@@ -100,6 +101,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                         <Link className={styles.link} href={`/projects/${project.id}`}>
                           {project.name}
                         </Link>
+                        {project.customerPartyId === null && (
+                          <>
+                            {' '}
+                            <Badge>Internal</Badge>
+                          </>
+                        )}
                       </Td>
                       <Td>
                         <Badge tone={STATUS_TONE[project.status]}>

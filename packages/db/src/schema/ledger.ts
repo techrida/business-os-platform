@@ -37,9 +37,16 @@ export const RECEIVABLE_SOURCE_TYPES = [
   'debit_note',
   'credit_note',
   'payment',
+  'opening_receivable',
 ] as const;
 /** Source documents of a payable item (P4). */
-export const PAYABLE_SOURCE_TYPES = ['vendor_bill', 'vendor_payment', 'vendor_debit_note'] as const;
+export const PAYABLE_SOURCE_TYPES = [
+  'vendor_bill',
+  'vendor_payment',
+  'vendor_debit_note',
+  'vendor_credit_note',
+  'opening_payable',
+] as const;
 export const OPEN_ITEM_SOURCE_TYPES = [
   ...RECEIVABLE_SOURCE_TYPES,
   ...PAYABLE_SOURCE_TYPES,
@@ -193,11 +200,11 @@ export const openItems = appSchema.table(
     ),
     check(
       'open_items_source_type_check',
-      sql`${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment', 'vendor_bill', 'vendor_payment', 'vendor_debit_note')`,
+      sql`${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment', 'vendor_bill', 'vendor_payment', 'vendor_debit_note', 'vendor_credit_note', 'opening_receivable', 'opening_payable')`,
     ),
     check(
       'open_items_source_side_check',
-      sql`(${t.side} = 'receivable') = (${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment'))`,
+      sql`(${t.side} = 'receivable') = (${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment', 'opening_receivable'))`,
     ),
     check('open_items_currency_check', sql`${t.currency} in ('NPR', 'INR', 'USD')`),
     check('open_items_amount_check', sql`${t.amount} > 0`),

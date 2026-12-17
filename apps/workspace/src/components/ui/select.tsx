@@ -140,6 +140,9 @@ function readOptions(children: ReactNode): SelectOption[] {
  *
  * Inside a `Dialog` the list portals into the dialog on its own.
  */
+/** React Aria's hidden native select holds at most this many items; above it, without a name, nothing carries `required`. */
+const ARIA_HIDDEN_SELECT_MAX = 300;
+
 export function Select({
   children,
   options: optionProp,
@@ -254,6 +257,29 @@ export function Select({
           name={name}
           value={current}
           disabled={disabled}
+          {...(form ? { form } : {})}
+        />
+      ) : null}
+      {/* Above React Aria's limit its hidden select is not rendered; this stands in for the native "required" check. */}
+      {required && !disabled && items.length > ARIA_HIDDEN_SELECT_MAX ? (
+        <input
+          type="text"
+          required
+          value={known ? current : ''}
+          onChange={() => {}}
+          onInvalid={(event) => {
+            const form = event.currentTarget.form;
+            const first = form
+              ? Array.from(form.elements).find(
+                  (el) => 'validity' in el && !(el as HTMLInputElement).validity.valid,
+                )
+              : event.currentTarget;
+            if (first === event.currentTarget) trigger.current?.focus();
+          }}
+          style={{ display: 'none' }}
+          tabIndex={-1}
+          aria-hidden="true"
+          data-select-required=""
           {...(form ? { form } : {})}
         />
       ) : null}

@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   type ContactDto,
+  QuotationLineFromItemSchema,
+  type QuotationLineFromItem,
   ContactDtoSchema,
   type CustomerDto,
   CustomerDtoSchema,
@@ -14,6 +16,8 @@ import {
   type UpdateQuotationDraftBody,
 } from '@bos/contracts';
 import { z } from 'zod';
+
+import type { Currency } from './model';
 
 import { ApiError, apiFetch } from '@/lib/api';
 import type { Session } from '@/lib/session';
@@ -164,4 +168,17 @@ export function listContacts(session: Session, customerId: string): Promise<Cont
 
 export function listPaymentTerms(session: Session): Promise<PaymentTerm[]> {
   return call(session, '/v1/payment-terms', list(PaymentTermSchema));
+}
+
+/** Copies the catalogue values once; the saved line never follows subsequent item edits. */
+export function lineFromItem(
+  session: Session,
+  catalogItemId: string,
+  currency: Currency,
+): Promise<QuotationLineFromItem> {
+  return call(
+    session,
+    `/v1/quotation-lines/from-item?catalogItemId=${encodeURIComponent(catalogItemId)}&currency=${currency}`,
+    QuotationLineFromItemSchema,
+  );
 }
