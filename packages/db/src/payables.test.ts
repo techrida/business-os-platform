@@ -379,9 +379,6 @@ function insertWithholdingCode(tenantId: string, organizationId: string): Promis
 beforeAll(async () => {
   testDb = await createTestDatabase();
 
-  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin.end();
-
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   for (const [key, value] of [
     ['bos.actor_kind', 'system'],

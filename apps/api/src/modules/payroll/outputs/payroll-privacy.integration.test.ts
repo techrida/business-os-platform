@@ -3,10 +3,9 @@
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
 
 import type { AuditEventDto, Permission, Scope } from '@bos/contracts';
-import { payoutLines, payouts, payrollRuns, payslips, postingEvents, scoped } from '@bos/db';
+import { payoutLines, payouts, payslips, postingEvents, scoped } from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -29,7 +28,6 @@ let payslipIds: string[] = [];
 let proofDocumentId = '';
 let exportDocumentId = '';
 let e2PayoutId = '';
-const proofBytes = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(1015, 0x20)]);
 
 const statusOf = (error: unknown) => {
   if (typeof error === 'object' && error !== null && 'getStatus' in error) {
@@ -115,55 +113,9 @@ beforeAll(async () => {
   f = await createPayrollOutputsFixture();
   run = await f.createLockedRun({ withRecovery: true });
   await f.harness.postAll(f.world);
-  const runRow = (
-    await f.read((tx) => tx.select().from(payrollRuns).where(eq(payrollRuns.id, run.runId)))
-  )[0]!;
-  const batch = await f.asUser('prep1', () =>
-    f.outputs.createPayoutBatch(
-      run.runId,
-      { expectedVersion: runRow.version, fromBankAccountId: f.banks.pay, paidOn: run.endDate },
-      randomUUID(),
-    ),
-  );
-  const created = await f.asUser('prep1', () =>
-    f.outputs.createProofFile(run.runId, {
-      filename: 'bank-confirmation.pdf',
-      declaredMime: 'application/pdf',
-      sizeBytes: proofBytes.length,
-    }),
-  );
-  proofDocumentId = created.documentId;
-  const version = await f.asUser('prep1', () =>
-    f.outputs.receiveProofFile(
-      run.runId,
-      created.documentId,
-      created.versionId,
-      Readable.from(proofBytes),
-      proofBytes.length,
-    ),
-  );
-  await f.markVersionClean(created.documentId, version.id);
-  await f.asUser('prep1', () =>
-    f.outputs.linkProof(run.runId, { documentId: created.documentId }, randomUUID()),
-  );
-  const exported = await f.asUser('founder1', () =>
-    f.batches.export(batch.id, { expectedVersion: batch.version }, randomUUID()),
-  );
-  exportDocumentId = exported.exportDocumentId!;
-  await f.asUser('conf1', () =>
-    f.batches.confirm(
-      batch.id,
-      {
-        expectedVersion: exported.version,
-        results: batch.payouts.map((payout, index) => ({
-          payoutId: payout.id,
-          outcome: 'paid' as const,
-          bankReference: `PRIV-${String(index + 1).padStart(3, '0')}`,
-        })),
-      },
-      randomUUID(),
-    ),
-  );
+  const paid = await f.payRun(run, { referencePrefix: 'PRIV' });
+  proofDocumentId = paid.proofDocumentId;
+  exportDocumentId = paid.exported.exportDocumentId!;
   await f.harness.postAll(f.world);
   const payoutRows = await f.read((tx) =>
     tx

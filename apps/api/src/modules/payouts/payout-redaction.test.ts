@@ -2,27 +2,21 @@
 import type { Permission, Scope } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import type { Principal } from '../../platform/authz/can';
+import { staffPrincipal } from '../../testing/test/principal';
 import { redactPayout } from './payout-redaction';
 
-function principalWith(
+const principalWith = (
   permissions: readonly Permission[],
   scopeOverrides: Partial<Record<Permission, Scope>> = {},
-): Principal {
-  return {
+) =>
+  staffPrincipal({
     userId: '00000000-0000-4000-8000-000000000003',
     zitadelUserId: 'z-user',
     tenantId: '00000000-0000-4000-8000-000000000001',
     organizationId: '00000000-0000-4000-8000-000000000002',
-    orgKind: 'staff',
-    partyId: null,
     idpOrgId: '00000000-0000-4000-8000-000000000009',
-    roles: [],
-    departmentId: null,
-    status: 'active',
     grants: new Map<Permission, Scope>(permissions.map((p) => [p, scopeOverrides[p] ?? 'all'])),
-  };
-}
+  });
 
 const vendorPayout = { id: 'p1', payeeKind: 'vendor' as const, amount: '400.00' };
 

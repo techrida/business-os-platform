@@ -3,9 +3,6 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import {
-  bankMatchGroups,
-  bankMatchItems,
-  bankReconciliations,
   cashAccounts,
   companyBankAccounts,
   createCompanyBankAccount,
@@ -22,7 +19,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AuditService } from '../../platform/audit/audit.service';
 import { withTx } from '../../platform/db/tx';
 import { BankBookService } from './bank-book.service';
-import { as, bankWorld, closeBankWorld, type BankWorld } from './test/harness';
+import {
+  as,
+  auditCount as bankAuditCount,
+  bankWorld,
+  closeBankWorld,
+  seedReconciliationMatch,
+  type BankWorld,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -142,13 +146,7 @@ async function post(
   });
 }
 
-async function auditCount(entityId: string, action: string): Promise<number> {
-  const result = await world.ownerPool.query<{ count: string }>(
-    'SELECT count(*)::text AS count FROM audit.audit_events WHERE entity_id = $1 AND action = $2',
-    [entityId, action],
-  );
-  return Number(result.rows[0]?.count ?? 0);
-}
+const auditCount = (entityId: string, action: string) => bankAuditCount(world, entityId, action);
 
 const query = (
   over: Partial<{
@@ -334,38 +332,17 @@ describe('bank book', () => {
       { glAccountId: contra, side: 'credit', amount: '1000.00', date: '2026-08-31' },
     ]);
     if (bankLineId === undefined) throw new Error('Expected reconciled bank line fixture');
-    await withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
-      const [reconciliation] = await tx
-        .insert(bankReconciliations)
-        .values({
-          ...world.scope,
-          bankAccountId: account.id,
-          asOfDate: '2026-08-31',
-          statementBalance: '1000.00',
-          bookBalance: '1000.00',
-          status: 'approved',
-          preparedBy: world.users.accountant,
-          approvedAt: new Date(),
-          snapshot: {},
-        })
-        .returning({ id: bankReconciliations.id });
-      if (reconciliation === undefined) throw new Error('Expected approved reconciliation fixture');
-      const [group] = await tx
-        .insert(bankMatchGroups)
-        .values({
-          ...world.scope,
-          reconciliationId: reconciliation.id,
-          status: 'matched',
-          createdBy: world.users.finance,
-        })
-        .returning({ id: bankMatchGroups.id });
-      if (group === undefined) throw new Error('Expected matched group fixture');
-      await tx.insert(bankMatchItems).values({
-        ...world.scope,
-        groupId: group.id,
+    await withTx(world.db, world.scope, world.caller.current().actor, (tx) =>
+      seedReconciliationMatch(tx, {
+        scope: world.scope,
+        bankAccountId: account.id,
         journalLineId: bankLineId,
-      });
-    });
+        asOfDate: '2026-08-31',
+        status: 'approved',
+        preparedBy: world.users.accountant,
+        createdBy: world.users.finance,
+      }),
+    );
 
     const result = await book.book(account.id, query({ from: '2026-08-01', to: '2026-08-31' }));
     expect(result.book.lines).toMatchObject([{ journalLineId: bankLineId, reconciled: true }]);

@@ -5,7 +5,7 @@
 // the acting tenant and entity set in the transaction.
 import { randomUUID } from 'node:crypto';
 
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { checkAudit } from './check-audit.js';
@@ -16,6 +16,7 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  inFixtureTx,
 } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
@@ -33,34 +34,7 @@ interface Scope {
   checker: string;
 }
 
-/** Runs fn in one transaction with the audit actor and acting entity set. */
-async function inTx<T>(
-  pool: Pool,
-  scope: Pick<Scope, 'tenantId' | 'organizationId'>,
-  fn: (c: PoolClient) => Promise<T>,
-): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:bank-test'],
-      ['bos.correlation_id', `bank-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = inFixtureTx;
 
 /** One statement in the scope's entity; returns its first row. */
 async function run<T extends object = { id: string }>(
