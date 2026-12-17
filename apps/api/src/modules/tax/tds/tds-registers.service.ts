@@ -16,9 +16,7 @@ import {
   customers,
   fiscalPeriods,
   payments,
-  payouts,
   scoped,
-  taxPayments,
   vendorBillLines,
   vendorBills,
   vendors,
@@ -28,6 +26,7 @@ import { parseDecimal, toNpr, type Dec } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, between, eq, gt, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 
+import { paidNpr } from '../returns/tax-return.reader';
 import { allocateFifo } from '../returns/vat-figures';
 
 import { AuditService } from '../../../platform/audit/audit.service';
@@ -126,7 +125,7 @@ export class TdsRegistersService {
     tx: DbTransaction,
     scope: TxScope,
     query: TdsRegisterQuery,
-    input: DeductedRow[],
+    input: TdsRegisterRow[],
   ): Promise<TdsRegisterDto['rows']> {
     const periods = await tx
       .select({
@@ -144,28 +143,7 @@ export class TdsRegistersService {
       .orderBy(asc(fiscalPeriods.startDate));
     const paidByKey = new Map<string, string>();
     for (const period of periods) {
-      const [paidRow] = await tx
-        .select({ total: sql<string>`coalesce(sum(${taxPayments.amount}), 0)` })
-        .from(taxPayments)
-        .innerJoin(
-          payouts,
-          and(
-            eq(payouts.tenantId, taxPayments.tenantId),
-            eq(payouts.organizationId, taxPayments.organizationId),
-            eq(payouts.id, taxPayments.payoutId),
-          ),
-        )
-        .where(
-          scoped(scope).where(
-            taxPayments,
-            and(
-              eq(taxPayments.kind, 'tds'),
-              eq(taxPayments.fiscalPeriodId, period.id),
-              eq(payouts.status, 'confirmed'),
-            ),
-          ),
-        );
-      const paid = paidRow?.total ?? '0';
+      const paid = await paidNpr(tx, scope, 'tds', period.id);
       if (parseDecimal(paid).lte(0)) continue;
       const full = await deductedRows(tx, scope, {
         from: period.startDate,
@@ -173,25 +151,17 @@ export class TdsRegistersService {
       });
       const shares = allocateFifo(
         paid,
-        full.map((r) => r.row.tdsNpr),
+        full.map((row) => row.tdsNpr),
       );
       for (const [index, entry] of full.entries()) {
-        paidByKey.set(
-          `${entry.row.sourceId}:${entry.row.withholdingCode}`,
-          shares[index] ?? '0.00',
-        );
+        paidByKey.set(`${entry.sourceId}:${entry.withholdingCode}`, shares[index] ?? '0.00');
       }
     }
-    return input.map((d) => ({
-      ...d.row,
-      paidNpr: paidByKey.get(`${d.row.sourceId}:${d.row.withholdingCode}`) ?? '0.00',
+    return input.map((row) => ({
+      ...row,
+      paidNpr: paidByKey.get(`${row.sourceId}:${row.withholdingCode}`) ?? '0.00',
     }));
   }
-}
-
-export interface DeductedRow {
-  row: TdsRegisterDto['rows'][number];
-  basisDate: string;
 }
 
 /** One row per (bill, code) with TDS, by basis date, document number and bill id. */
@@ -204,7 +174,7 @@ export async function deductedRows(
     withholdingCodeId?: string | undefined;
     partyId?: string | undefined;
   },
-): Promise<DeductedRow[]> {
+): Promise<TdsRegisterRow[]> {
   const filters: SQL[] = [
     inArray(vendorBills.status, [...TDS_BILL_STATUSES]),
     between(
@@ -224,7 +194,6 @@ export async function deductedRows(
       number: vendorBills.number,
       vendorInvoiceNo: vendorBills.vendorInvoiceNo,
       invoiceDate: vendorBills.invoiceDate,
-      taxPeriodDate: vendorBills.taxPeriodDate,
       currency: vendorBills.currency,
       fxRate: vendorBills.fxRate,
       vendorId: vendors.id,
@@ -274,31 +243,28 @@ export async function deductedRows(
       group.tds = group.tds.plus(parseDecimal(line.tdsAmount));
     }
   }
-  const rows = [...groups.values()].map(({ line, net, tds }): DeductedRow => {
+  const rows = [...groups.values()].map(({ line, net, tds }): TdsRegisterRow => {
     const sign = line.kind === 'vendor_credit_note' ? -1 : 1;
     const rate = line.currency === 'NPR' ? undefined : line.fxRate;
     return {
-      basisDate: line.taxPeriodDate ?? line.invoiceDate,
-      row: {
-        date: line.invoiceDate,
-        party: { id: line.vendorId, name: line.legalName },
-        pan: line.pan,
-        documentNumber: line.number ?? line.vendorInvoiceNo,
-        withholdingCode: line.code,
-        ratePercent: basisPointsToPercent(line.rateBp),
-        baseNpr: toNpr(net, line.currency, rate).times(sign).toFixed(2),
-        tdsNpr: toNpr(tds, line.currency, rate).times(sign).toFixed(2),
-        paidNpr: '0.00',
-        sourceType: 'vendor_bill',
-        sourceId: line.billId,
-      },
+      date: line.invoiceDate,
+      party: { id: line.vendorId, name: line.legalName },
+      pan: line.pan,
+      documentNumber: line.number ?? line.vendorInvoiceNo,
+      withholdingCode: line.code,
+      ratePercent: basisPointsToPercent(line.rateBp),
+      baseNpr: toNpr(net, line.currency, rate).times(sign).toFixed(2),
+      tdsNpr: toNpr(tds, line.currency, rate).times(sign).toFixed(2),
+      paidNpr: '0.00',
+      sourceType: 'vendor_bill',
+      sourceId: line.billId,
     };
   });
   return rows.sort(
     (a, b) =>
-      compare(a.row.date, b.row.date) ||
-      compare(a.row.documentNumber, b.row.documentNumber) ||
-      compare(a.row.sourceId, b.row.sourceId),
+      compare(a.date, b.date) ||
+      compare(a.documentNumber, b.documentNumber) ||
+      compare(a.sourceId, b.sourceId),
   );
 }
 

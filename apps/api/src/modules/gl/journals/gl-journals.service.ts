@@ -25,8 +25,10 @@ import { READ_ONLY, withTx } from '../../../platform/db/tx';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, lte, sql } from 'drizzle-orm';
 
+import { escapeLike } from '../../../platform/list/search-page';
 import { GlJournalsCaller, type GlJournalsCallerInfo } from './gl-journals.caller';
 import { canSeeEmployee, journalSourceHref } from './gl-journals.rules';
+import { readBooks } from '../engine/journal-builder';
 import { GlRepostService } from '../engine/gl-repost.service';
 import { moneyToString, parseMoney } from '@bos/money-rules';
 
@@ -63,10 +65,6 @@ function journalDto(row: JournalRow, extra: JournalDtoExtras): JournalDto {
   };
 }
 
-function escapedPrefix(value: string): string {
-  return value.replace(/[\\%_]/g, (m) => `\\${m}`);
-}
-
 @Injectable()
 export class GlJournalsService {
   constructor(
@@ -83,7 +81,6 @@ export class GlJournalsService {
       scope,
       actor,
       async (tx) => {
-        const { readBooks } = await import('../engine/journal-builder');
         const books = await readBooks(tx, scope);
         if (books.generation === 0) return { items: [], total: 0 };
         const where = this.listWhere(tx, scope, books.generation, query);
@@ -133,7 +130,6 @@ export class GlJournalsService {
   async exportList(body: JournalExportBody): Promise<JournalDto[]> {
     const { scope, actor } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
-      const { readBooks } = await import('../engine/journal-builder');
       const books = await readBooks(tx, scope);
       const rows =
         books.generation === 0
@@ -189,7 +185,6 @@ export class GlJournalsService {
       scope,
       actor,
       async (tx) => {
-        const { readBooks } = await import('../engine/journal-builder');
         const books = await readBooks(tx, scope);
         const [found] = await tx
           .select({ row: journals, periodName: fiscalPeriods.name })
@@ -376,7 +371,7 @@ export class GlJournalsService {
     if (q.to) where.push(lte(journals.accountingDate, q.to));
     if (q.journalType) where.push(eq(journals.journalType, q.journalType));
     if (q.sourceType) where.push(eq(journals.sourceType, q.sourceType));
-    if (q.number) where.push(ilike(journals.number, `${escapedPrefix(q.number)}%`));
+    if (q.number) where.push(ilike(journals.number, `${escapeLike(q.number)}%`));
     if (q.periodId) where.push(eq(journals.fiscalPeriodId, q.periodId));
     if (q.accountId)
       where.push(
@@ -403,8 +398,7 @@ export class GlJournalsService {
     query: AccountLedgerQuery,
     auditExport: boolean,
   ): Promise<{ ledger: AccountLedgerDto; total: number }> {
-    const { scope, principal } = context;
-    const { readBooks } = await import('../engine/journal-builder');
+    const { scope } = context;
     const books = await readBooks(tx, scope);
     const [account] = await tx
       .select({ id: glAccounts.id, code: glAccounts.code, name: glAccounts.name })
@@ -506,10 +500,6 @@ export class GlJournalsService {
         entityId: accountId,
         meta: { from: query.from, to: query.to },
       });
-    const grants = {
-      payrollRunRead: can(principal, 'payroll.run.read').allowed,
-      expenseRead: can(principal, 'expense.read').allowed,
-    };
     const lines = rows.rows.map((x) => ({
       journalId: String(x.journal_id),
       journalNumber: x.journal_number as string | null,
@@ -522,7 +512,6 @@ export class GlJournalsService {
       balanceNpr: moneyToString(parseMoney(String(x.balance_npr))),
       partyName: x.employee_id ? null : (x.party_name as string | null),
     }));
-    void grants;
     return {
       ledger: {
         account,

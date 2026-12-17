@@ -235,7 +235,7 @@ export class GlBooksService {
         if (row.booksStartDate === null) {
           throw new GlBooksError('books_start_date_missing', 'Set the books start date first');
         }
-        const books = await this.readBooksView(tx, commandScope);
+        const books = await readBooks(tx, commandScope);
         const refusal = await openRefusal(tx, commandScope, books);
         if (refusal !== null)
           throw new GlBooksError(refusal.code, refusal.message, refusal.details);
@@ -349,28 +349,14 @@ export class GlBooksService {
         reason: 'no_permission',
       });
     }
-    try {
-      return await withTx(this.db, scope, actor, async (tx) => {
-        const result = await withIdempotency(
-          tx,
-          { command: name, key, body: { body, organizationId: scope.organizationId } },
-          async () => ({ status, response: await work(tx, scope, actor) }),
-        );
-        return result.response;
-      });
-    } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === '23505' &&
-        'constraint' in error &&
-        error.constraint === 'posting_runs_tenant_org_running_unique'
-      ) {
-        throw new GlBooksError('rebuild_running', 'A rebuild of the books is already running');
-      }
-      throw error;
-    }
+    return withTx(this.db, scope, actor, async (tx) => {
+      const result = await withIdempotency(
+        tx,
+        { command: name, key, body: { body, organizationId: scope.organizationId } },
+        async () => ({ status, response: await work(tx, scope, actor) }),
+      );
+      return result.response;
+    });
   }
 
   private assertVersion(actual: number, expected: number): void {
@@ -410,7 +396,7 @@ export class GlBooksService {
       row === undefined
         ? await tx.select().from(glBooks).where(scoped(scope).where(glBooks))
         : [row];
-    const books = await this.readBooksView(tx, scope);
+    const books = await readBooks(tx, scope);
     const unpostedEvents = await this.poster.unpostedCount(tx, scope);
     const [exceptionRow] = await tx
       .select({ total: count(postingExceptions.id) })
@@ -452,9 +438,5 @@ export class GlBooksService {
       exampleRows,
       activeRuleSetId: activeRuleSet?.id ?? null,
     });
-  }
-
-  private readBooksView(tx: DbTransaction, scope: TxScope) {
-    return readBooks(tx, scope);
   }
 }

@@ -23,8 +23,3 @@ export function canSeeEmployee(
 ): boolean {
   return journalType === 'payroll' ? grants.payrollRunRead : grants.expenseRead;
 }
-
-export const ledgerLineOrder = (line: { accountingDate: string; lineNo: number }) => [
-  line.accountingDate,
-  line.lineNo,
-];

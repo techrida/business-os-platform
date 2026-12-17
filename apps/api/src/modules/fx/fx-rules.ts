@@ -30,5 +30,4 @@ export const FX_REVALUATION_WORKFLOW_SPEC: unknown = {
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
 };
 
-export const FX_RATE_CORRECTION_DOCUMENT_TYPE = 'fx_rate_correction';
-export const FX_REVALUATION_DOCUMENT_TYPE = 'fx_revaluation';
+export { FX_RATE_CORRECTION_DOCUMENT_TYPE, FX_REVALUATION_DOCUMENT_TYPE } from '@bos/contracts';

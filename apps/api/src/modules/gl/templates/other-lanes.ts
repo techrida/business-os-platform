@@ -4,7 +4,7 @@
 // supply.stock_issue.reversed) have no rules: the engine swaps the original journal.
 import type { Condition, PostingDimensionKey, PostingRuleInput } from '@bos/contracts';
 
-type Side = PostingRuleInput['side'];
+export type Side = PostingRuleInput['side'];
 
 const PARTY: PostingDimensionKey[] = ['party'];
 const COGS_DIMS: PostingDimensionKey[] = ['projectId'];
@@ -19,9 +19,9 @@ const CATEGORY: Condition = {
     { field: 'linkOwnerType', op: 'eq', value: 'catalog_category' },
   ],
 };
-const NO_LINK: Condition = { field: 'hasLink', op: 'eq', value: false };
+export const NO_LINK: Condition = { field: 'hasLink', op: 'eq', value: false };
 
-function role(
+export function role(
   eventType: string,
   componentKey: string,
   lineNo: number,
@@ -42,7 +42,7 @@ function role(
   };
 }
 
-function link(
+export function link(
   eventType: string,
   componentKey: string,
   lineNo: number,
