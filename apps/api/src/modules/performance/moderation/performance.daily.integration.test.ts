@@ -1,13 +1,17 @@
 import 'reflect-metadata';
 
 import { notifications, performanceCycles, performanceReviews, scoped } from '@bos/db';
-import type { NotifyInput, NotifyService } from '../../../platform/notify/notify.service';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
-import { systemActor, withTx, type DbTransaction } from '../../../platform/db/tx';
-import { closeReviewWorld, createReviewWorld, type ReviewWorld } from '../reviews/test/harness';
+import { systemActor, withTx } from '../../../platform/db/tx';
+import {
+  closeReviewWorld,
+  createReviewWorld,
+  makeDbNotify,
+  type ReviewWorld,
+} from '../reviews/test/harness';
 import { performanceAutoFinaliseStep, performanceReminderStep } from './performance.daily';
 import { PerformanceFinaliseService } from './review-finalise.service';
 
@@ -39,22 +43,7 @@ describe('performance daily steps', () => {
           scoped(world.scopeA).where(performanceReviews, eq(performanceReviews.id, world.reviewId)),
         );
     });
-    const notify: NotifyService = {
-      notifyUser: async (tx: DbTransaction, input: NotifyInput) => {
-        await tx
-          .insert(notifications)
-          .values({
-            tenantId: world.scopeA.tenantId,
-            organizationId: world.scopeA.organizationId,
-            userId: input.userId,
-            title: input.title,
-            body: input.body,
-            link: input.link,
-            dedupeKey: input.dedupeKey,
-          })
-          .onConflictDoNothing();
-      },
-    } as unknown as NotifyService;
+    const notify = makeDbNotify(world.scopeA);
     const run = (day: string) =>
       withTx(world.db, world.scopeA, systemActor('people.daily'), (tx) =>
         performanceReminderStep(notify).run(tx, world.scopeA, day),

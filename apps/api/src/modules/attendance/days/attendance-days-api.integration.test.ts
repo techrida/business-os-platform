@@ -18,21 +18,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { systemActor, withTx } from '../../../platform/db/tx';
 import type { Principal } from '../../../platform/authz/principal';
 import { AuditService } from '../../../platform/audit/audit.service';
-import { LeaveRequestsReadService } from '../../leave/requests/leave-requests-read.service';
-import { WorkCalendarService } from '../../work-calendar/work-calendar.service';
-import {
-  AttendanceDayInputsService,
-  devicePunchSource,
-  webCheckinSource,
-} from './attendance-day-inputs';
-import { AttendanceDaysService } from './attendance-days.service';
+import type { AttendanceDaysService } from './attendance-days.service';
 import { AttendanceDaysReadService } from './attendance-days-read.service';
 import './attendance-days.reach';
+import { buildDaysService } from './test/harness';
 import { EmployeesService } from '../../employees/employees.service';
 import { ReportingLineService } from '../../employees/structure/reporting-line.service';
 import { StructureReadService } from '../../employees/structure/structure-read.service';
 import { attendanceWorld, type AttendanceWorld } from '../test/harness';
-import { ShiftsService } from '../shifts/shifts.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -44,21 +37,7 @@ let service: AttendanceDaysService;
 
 beforeAll(async () => {
   world = await attendanceWorld(drizzle);
-  const caller = world.caller(world.userA1);
-  const calendar = new WorkCalendarService(world.db, caller);
-  calendar.registerGenderLookup({ genderOf: () => Promise.resolve(null) });
-  const inputs = new AttendanceDayInputsService();
-  inputs.registerPunchSource(devicePunchSource());
-  inputs.registerPunchSource(webCheckinSource());
-  service = new AttendanceDaysService(
-    world.db,
-    caller,
-    new ShiftsService(world.db, caller, fixedClock),
-    calendar,
-    new LeaveRequestsReadService(world.db),
-    inputs,
-    fixedClock,
-  );
+  service = buildDaysService(world, fixedClock).service;
 });
 
 afterAll(async () => {
@@ -98,15 +77,7 @@ describe('attendance day recalculation API', () => {
       response: { message: 'Choose a range of 62 days or fewer' },
     });
 
-    const locked = new AttendanceDaysService(
-      world.db,
-      world.caller(world.userA1),
-      new ShiftsService(world.db, world.caller(world.userA1), fixedClock),
-      new WorkCalendarService(world.db, world.caller(world.userA1)),
-      new LeaveRequestsReadService(world.db),
-      new AttendanceDayInputsService(),
-      fixedClock,
-    );
+    const locked = buildDaysService(world, fixedClock, { withDefaultSources: false }).service;
     locked.registerLockCheck({ lockedDays: () => Promise.resolve(new Set(['2026-12-07'])) });
     await expect(locked.queueRange({ from: '2026-12-07', to: '2026-12-07' })).rejects.toMatchObject(
       {

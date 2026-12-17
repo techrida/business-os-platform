@@ -1,20 +1,23 @@
-import { randomUUID } from 'node:crypto';
-
 import { attendanceDays } from '@bos/db';
-import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
+import { bsMonthOfDay } from '@bos/locale';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { addDays } from '../shifts/shifts.rules';
-import { createPeriodWorld, type PeriodWorld } from './test/harness';
+import {
+  actOnRequest,
+  createPeriodWorld,
+  lockPeriod as lockPeriodInWorld,
+  PAST,
+  PM,
+  PR,
+  TODAY,
+  type PeriodWorld,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-const TODAY = '2026-12-07';
-const PAST = '2026-11-02';
-const PM = bsMonthOfDay(PAST);
-const PR = bsMonthRange(PM.bsYear, PM.bsMonth);
 const CUR = '2026-12-01';
 const CM = bsMonthOfDay(CUR);
 const PREV = addDays(PR.start, -1);
@@ -30,41 +33,14 @@ afterEach(async () => {
   await world?.close();
 });
 
-async function requestVersion(requestId: string): Promise<number> {
-  const { rows } = await world.ownerPool.query<{ version: number }>(
-    'SELECT version FROM app.approval_requests WHERE id = $1',
-    [requestId],
-  );
-  return rows[0]!.version;
-}
-
-async function act(
+const act = (
   userId: string,
   requestId: string,
   action: 'approve' | 'reject' | 'return',
   comment?: string,
-): Promise<void> {
-  const expectedVersion = await requestVersion(requestId);
-  world.as(userId);
-  await world.approvals.act(
-    requestId,
-    {
-      action,
-      expectedVersion,
-      ...(comment === undefined ? {} : { comment }),
-    },
-    randomUUID(),
-  );
-}
+) => actOnRequest(world, userId, requestId, action, comment);
 
-async function lockPeriod(bsYear: number, bsMonth: number) {
-  world.as(world.users.U3);
-  const actor = world.caller.current().actor;
-  const ref = await withTx(world.db, world.scopeA1, actor, (tx) =>
-    world.periods.ensurePeriod(tx, world.scopeA1, bsYear, bsMonth),
-  );
-  return await world.periodsAdmin.lock(ref.id, { expectedVersion: 1 });
-}
+const lockPeriod = (bsYear: number, bsMonth: number) => lockPeriodInWorld(world, bsYear, bsMonth);
 
 async function periodDto(id: string, bsYear: number) {
   world.as(world.users.U3);

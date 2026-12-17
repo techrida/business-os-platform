@@ -12,35 +12,14 @@ vi.mock('@/lib/bff', () => ({
   isSameOrigin: () => true,
   forbiddenOrigin: () => Response.json({ error: { message: 'forbidden' } }, { status: 403 }),
   jsonResponse: (body: unknown, status = 200) => Response.json(body, { status }),
+  errorResponse: (message: string, status = 500) =>
+    Response.json({ error: { message } }, { status }),
 }));
 vi.mock('@/lib/api-kernel', () => ({
   createDocument: mocks.createDocument,
   uploadDocumentContent: mocks.uploadDocumentContent,
 }));
 vi.mock('@/lib/api-attendance-checkins', () => ({ attachCheckinPhoto: mocks.attachCheckinPhoto }));
-vi.mock('@/lib/kernel-ui', () => ({
-  baseMime: (value: string | null) => (value ?? '').split(';')[0]?.trim().toLowerCase() ?? '',
-  decodeFileName: (value: string | null) => (value ? decodeURIComponent(value) : null),
-}));
-vi.mock('@/app/api/pm/_shared', () => {
-  class RouteRejection extends Error {
-    response: Response;
-
-    constructor(message: string, status = 400) {
-      super(message);
-      this.response = Response.json({ error: { message } }, { status });
-    }
-  }
-  return {
-    isUuid: (value: string) =>
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
-    RouteRejection,
-    pmErrorResponse: (error: unknown) =>
-      error instanceof RouteRejection
-        ? error.response
-        : Response.json({ error: { message: 'unexpected error' } }, { status: 500 }),
-  };
-});
 
 const { POST } = await import('./route');
 const ID = '11111111-1111-4111-8111-111111111111';

@@ -11,7 +11,7 @@ import {
   employees,
   type DbHandle,
 } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { createTestDatabase } from '@bos/db/testing';
 import { sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
@@ -23,7 +23,7 @@ import { ReportingLineService } from '../../employees/structure/reporting-line.s
 import { StructureReadService } from '../../employees/structure/structure-read.service';
 
 /** What a service receives in place of AttendanceCaller (the caller is faked: there is no HTTP request). */
-export interface WorldCaller {
+interface WorldCaller {
   current(): { scope: TxScope; actor: Actor; principal: Principal };
 }
 
@@ -51,7 +51,6 @@ export interface AttendanceWorld {
     scope: TxScope,
   ) => Promise<{ employeeId: string; workDate: string; reason: string }[]>;
   // Handles the tests and the later import worker need. Additive to the section 11 list.
-  testDb: TestDatabase;
   userA1: string;
   userA2: string;
   employeeIds: { e1: string; e2: string; e4: string };
@@ -62,7 +61,7 @@ export interface AttendanceWorld {
 export type Drizzle = (options: { client: never }) => Db;
 
 /** The fixed clock of every attendance test: 11:45 in Kathmandu on 2026-12-07. */
-export const attendanceClock = (): Date => new Date('2026-12-07T06:00:00Z');
+const attendanceClock = (): Date => new Date('2026-12-07T06:00:00Z');
 
 /** A file body for a parser: one line per entry, LF. */
 export function fileOf(lines: string[]): Buffer {
@@ -198,7 +197,6 @@ export async function attendanceWorld(drizzle: Drizzle): Promise<AttendanceWorld
     clock,
     insertEmployee,
     queueRows,
-    testDb,
     userA1,
     userA2,
     employeeIds: { e1, e2, e4 },

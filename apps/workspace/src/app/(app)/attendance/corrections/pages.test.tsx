@@ -78,44 +78,17 @@ vi.mock('@/lib/record-approval.server', () => approval);
 const { default: AttendanceCorrectionsPage } = await import('./page');
 const { default: AttendanceCorrectionPage } = await import('./[id]/page');
 
+import { makeCorrection } from '@/components/people/attendance/attendance-fixtures';
+import { visibleText as text } from '@/test/visible-text';
+
 const ID = '00000000-0000-4000-8000-0000000000c1';
 const E1 = '00000000-0000-4000-8000-0000000000e1';
-const U1 = '00000000-0000-4000-8000-0000000000a1';
 const DOC = '00000000-0000-4000-8000-0000000000d1';
 const AT = '2026-11-02T04:00:00.000Z';
 const session = { accessToken: 't', orgKind: 'staff', roles: ['employee'] } as Session;
 
-const correction = (over: Partial<AttendanceCorrectionDto> = {}): AttendanceCorrectionDto => ({
-  id: ID,
-  number: 'ATC-2083/84-00001',
-  employeeId: E1,
-  workDate: '2026-11-02',
-  kind: 'missed_punch',
-  requestedIn: '2026-11-02T03:30:00.000Z',
-  requestedOut: null,
-  reason: 'Forgot to punch in',
-  status: 'submitted',
-  approvalRequestId: null,
-  lockedPeriod: false,
-  appliedAt: null,
-  filedBy: U1,
-  submittedAt: AT,
-  decidedAt: null,
-  version: 2,
-  createdAt: AT,
-  updatedAt: AT,
-  employee: { id: E1, employeeNo: 'EMP-0001', displayName: 'Anita Break', userId: U1 },
-  evidenceDocumentIds: [],
-  ...over,
-});
-
-const text = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&#x27;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ')
-    .trim();
+const correction = (over: Partial<AttendanceCorrectionDto> = {}): AttendanceCorrectionDto =>
+  makeCorrection({ status: 'submitted', submittedAt: AT, version: 2, ...over });
 
 const setViewer = (grantsMap: [string, string][], directReportCount = 0) => {
   const map = new Map(grantsMap);

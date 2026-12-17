@@ -20,15 +20,20 @@ import {
   type DbHandle,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { asc, eq } from 'drizzle-orm';
-import { vi } from 'vitest';
+import { asc } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
 import type { Db } from '../../../../platform/db/db.module';
-import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
+import {
+  READ_ONLY,
+  systemActor,
+  withTx,
+  type DbTransaction,
+  type TxScope,
+} from '../../../../platform/db/tx';
 import { DocumentsService } from '../../../../platform/documents/documents.service';
-import { NotifyService } from '../../../../platform/notify/notify.service';
+import { NotifyService, type NotifyInput } from '../../../../platform/notify/notify.service';
 import { EmployeesCaller } from '../../../employees/employees.caller';
 import { EmployeesService } from '../../../employees/employees.service';
 import { ReportingLineService } from '../../../employees/structure/reporting-line.service';
@@ -39,58 +44,9 @@ import { PerformanceReviewOwnerPolicy } from '../performance-review-document.pol
 import { PerformanceGoalsService } from '../review-goals.service';
 import { PerformanceReviewPartsService } from '../review-parts.service';
 import { PerformanceReviewsService } from '../reviews.service';
+import { SPEC } from './spec.test-helpers';
 
-export const SPEC: PerformanceTemplateSpec = {
-  ratingScale: {
-    min: 1,
-    max: 5,
-    labels: [
-      { value: 1, label: 'Well below expectations' },
-      { value: 2, label: 'Below expectations' },
-      { value: 3, label: 'Meets expectations' },
-      { value: 4, label: 'Above expectations' },
-      { value: 5, label: 'Well above expectations' },
-    ],
-  },
-  sections: [
-    {
-      id: 'overall',
-      title: 'Overall',
-      answeredBy: ['self', 'manager'],
-      questions: [
-        {
-          id: 'overall_rating',
-          label: 'Overall rating',
-          kind: 'rating',
-          required: true,
-          weight: null,
-        },
-        {
-          id: 'highlights',
-          label: 'Highlights of the period',
-          kind: 'text',
-          required: true,
-          weight: null,
-        },
-      ],
-    },
-    {
-      id: 'project_work',
-      title: 'Project work',
-      answeredBy: ['pm_feedback'],
-      questions: [
-        {
-          id: 'collaboration',
-          label: 'How was working together?',
-          kind: 'text',
-          required: true,
-          weight: null,
-        },
-      ],
-    },
-  ],
-  goalsEnabled: true,
-};
+export { SPEC };
 
 export const DAY7 = (): Date => new Date('2026-12-07T06:00:00Z');
 export const DAY11 = (): Date => new Date('2026-12-11T06:00:00Z');
@@ -363,6 +319,8 @@ export function buildServices(
   caller: PerformanceCaller,
   clock: () => Date,
 ): {
+  audit: AuditService;
+  employeesService: EmployeesService;
   reviews: PerformanceReviewsService;
   parts: PerformanceReviewPartsService;
   goals: PerformanceGoalsService;
@@ -409,7 +367,61 @@ export function buildServices(
       },
       READ_ONLY,
     );
-  return { reviews, parts, goals, policy, tile, notifyRows };
+  return { audit, employeesService, reviews, parts, goals, policy, tile, notifyRows };
+}
+
+export function makeDbNotify(scope: TxScope): NotifyService {
+  return {
+    async notifyUser(tx: DbTransaction, n: NotifyInput) {
+      await tx
+        .insert(notifications)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          userId: n.userId,
+          title: n.title,
+          body: n.body,
+          link: n.link,
+          dedupeKey: n.dedupeKey,
+        })
+        .onConflictDoNothing();
+    },
+  } as unknown as NotifyService;
+}
+
+export interface OwnerSqlClient {
+  query<R extends Record<string, unknown> = Record<string, unknown>>(
+    text: string,
+    values?: unknown[],
+  ): Promise<{ rows: R[] }>;
+}
+
+export async function inOwnerTx<T>(
+  w: ReviewWorld,
+  fn: (client: OwnerSqlClient) => Promise<T>,
+  actorId = 'review-test',
+): Promise<T> {
+  const client = await w.ownerPool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const [key, value] of [
+      ['bos.actor_kind', 'system'],
+      ['bos.actor_id', `system:${actorId}`],
+      ['bos.correlation_id', `${actorId}:${randomUUID()}`],
+      ['bos.tenant_id', w.scopeA.tenantId],
+      ['bos.organization_id', w.scopeA.organizationId],
+    ]) {
+      await client.query('SELECT set_config($1, $2, true)', [key, value]);
+    }
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function setReviewStatus(
@@ -417,18 +429,7 @@ export async function setReviewStatus(
   status: string,
   managerEmployeeId?: string | null,
 ): Promise<void> {
-  const client = await w.ownerPool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:review-test'],
-      ['bos.correlation_id', `review-test:${randomUUID()}`],
-      ['bos.tenant_id', w.scopeA.tenantId],
-      ['bos.organization_id', w.scopeA.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
+  await inOwnerTx(w, async (client) => {
     if (managerEmployeeId === undefined) {
       await client.query(`UPDATE app.performance_reviews SET status = $2 WHERE id = $1`, [
         w.reviewId,
@@ -440,28 +441,11 @@ export async function setReviewStatus(
         [w.reviewId, status, managerEmployeeId],
       );
     }
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 export async function setCycleSpec(w: ReviewWorld, spec: PerformanceTemplateSpec): Promise<void> {
-  const client = await w.ownerPool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:review-test'],
-      ['bos.correlation_id', `review-test:${randomUUID()}`],
-      ['bos.tenant_id', w.scopeA.tenantId],
-      ['bos.organization_id', w.scopeA.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
+  await inOwnerTx(w, async (client) => {
     const { rows } = await client.query<{ template_version_id: string }>(
       `SELECT template_version_id FROM app.performance_cycles WHERE id = $1`,
       [w.cycleId],
@@ -489,13 +473,5 @@ export async function setCycleSpec(w: ReviewWorld, spec: PerformanceTemplateSpec
       w.cycleId,
       newVer[0]!.id,
     ]);
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
-
-export { eq, vi };

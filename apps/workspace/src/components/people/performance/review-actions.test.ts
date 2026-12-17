@@ -6,6 +6,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 
 import { reviewActionsFor, type ReviewActions } from './review-actions';
+import { makePerformanceReview } from './review-fixtures';
 
 const EMP = '11111111-1111-4111-8111-111111111111';
 const MGR = '22222222-2222-4222-8222-222222222222';
@@ -61,27 +62,14 @@ function part(
 }
 
 function review(over: Partial<PerformanceReviewDto> = {}): PerformanceReviewDto {
-  return {
+  return makePerformanceReview({
     id: REVIEW,
     cycleId: CYCLE,
-    cycleName: 'Annual review 2026',
-    cycleStatus: 'self_review',
     employee: ref(EMP, 'Anita Break'),
     manager: ref(MGR, 'Bikash Manager'),
-    status: 'not_started',
     spec: SPEC,
-    parts: [],
-    goals: [],
-    attachmentDocumentIds: [],
-    releasedAt: null,
-    acknowledgedAt: null,
-    acknowledgementComment: null,
-    employeeDisagrees: false,
-    finalisedAt: null,
-    contentSha256: null,
-    version: 1,
     ...over,
-  };
+  });
 }
 
 const pmDraft = part({

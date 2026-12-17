@@ -33,11 +33,7 @@ import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
 import type { Db } from '../../../../platform/db/db.module';
 import { systemActor, withTx, type Actor, type TxScope } from '../../../../platform/db/tx';
-import {
-  bindIdentity,
-  bindPrincipal,
-  runWithRequestStore,
-} from '../../../../platform/tenancy/request-context';
+import { runAsTestCaller } from '../../../../testing/request-context.test-helpers';
 import { RetentionService } from '../../../people-retention/retention.service';
 import { EmployeesService } from '../../../employees/employees.service';
 import { ReportingLineService } from '../../../employees/structure/reporting-line.service';
@@ -47,7 +43,7 @@ import { AttendanceConsentService } from '../consent.service';
 import { CheckinPhotoOwnerPolicy } from '../checkin-photo.policy';
 import { AttendanceCheckinsService } from '../checkins.service';
 
-export type CheckinsUserKey =
+type CheckinsUserKey =
   | 'self'
   | 'other'
   | 'hr'
@@ -70,7 +66,6 @@ export interface CheckinsWorld {
   employees: { e1: string; e2: string; e4: string; e5: string };
   consent: AttendanceConsentService;
   checkins: AttendanceCheckinsService;
-  retention: RetentionService;
   policy: CheckinPhotoOwnerPolicy;
   clock: { now: Date };
   setSetting<K extends SettingKey>(scope: TxScope, key: K, value: SettingValue<K>): Promise<void>;
@@ -235,21 +230,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     const old = activePrincipal;
     activePrincipal = principal;
     try {
-      return await runWithRequestStore('it-checkins', async () => {
-        bindIdentity({
-          tenantId: principal.tenantId,
-          organizationId: principal.organizationId,
-          orgKind: principal.orgKind,
-          partyId: principal.partyId,
-          idpOrgId: principal.idpOrgId,
-          userId: principal.zitadelUserId,
-          roles: principal.roles,
-          departmentId: principal.departmentId,
-          tokenExp: Math.floor(Date.now() / 1000) + 300,
-        });
-        bindPrincipal(principal);
-        return await fn();
-      });
+      return await runAsTestCaller('it-checkins', principal, fn);
     } finally {
       activePrincipal = old;
     }
@@ -442,7 +423,6 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     employees: employeeIds,
     consent,
     checkins,
-    retention,
     policy,
     clock,
     setSetting,

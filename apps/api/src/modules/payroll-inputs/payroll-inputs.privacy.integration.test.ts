@@ -4,7 +4,6 @@
 // Run: pnpm --filter @bos/api exec vitest run src/modules/payroll-inputs/payroll-inputs.privacy.integration.test.ts
 import 'reflect-metadata';
 
-import type { Permission } from '@bos/contracts';
 import { createStaffUser } from '@bos/db';
 import { HttpException } from '@nestjs/common';
 import { afterAll, beforeAll, vi } from 'vitest';
@@ -118,5 +117,3 @@ runPrivacyMatrix(
   },
   ROWS,
 );
-
-void (null as unknown as Permission);

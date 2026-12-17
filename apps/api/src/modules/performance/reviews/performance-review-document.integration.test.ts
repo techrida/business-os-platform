@@ -2,11 +2,7 @@ import 'reflect-metadata';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import {
-  bindIdentity,
-  bindPrincipal,
-  runWithRequestStore,
-} from '../../../platform/tenancy/request-context';
+import { runAsTestCaller } from '../../../testing/request-context.test-helpers';
 import {
   buildServices,
   closeReviewWorld,
@@ -37,22 +33,7 @@ function asUser<T>(
   grants: Map<string, 'own' | 'all'>,
   fn: () => Promise<T>,
 ): Promise<T> {
-  const p = makePrincipal(w, userId, grants);
-  return runWithRequestStore(`it-review-doc-${userId}`, () => {
-    bindIdentity({
-      tenantId: p.tenantId,
-      organizationId: p.organizationId,
-      orgKind: p.orgKind,
-      partyId: p.partyId,
-      idpOrgId: p.idpOrgId,
-      userId: p.zitadelUserId,
-      roles: p.roles,
-      departmentId: p.departmentId,
-      tokenExp: Math.floor(Date.now() / 1000) + 300,
-    });
-    bindPrincipal(p);
-    return fn();
-  });
+  return runAsTestCaller(`it-review-doc-${userId}`, makePrincipal(w, userId, grants), fn);
 }
 
 describe('performance review document policy integration', () => {
