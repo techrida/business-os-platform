@@ -8,10 +8,10 @@ import { LEAVE_REQUEST_DOCUMENT_TYPE } from '../../access-settings/access-catalo
 import type { ApprovalSubject } from '../../approvals/requests.service';
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { readTxContext } from '../../../platform/documents/tx-context';
-import { enqueueAttendanceRecalc } from '../../employees/attendance-recalc';
 import { LeaveBalancesService } from '../leave-balances.service';
 import { LeaveYearsService } from '../leave-years.service';
 import { DocumentsService } from '../../../platform/documents/documents.service';
+import { queueLeaveDays } from './leave-recalc';
 import { evidenceRequired, requestStatusInvalid } from './leave-requests.rules';
 import { LEAVE_REQUEST_OWNER_TYPE } from './leave-request-document.policy';
 
@@ -70,19 +70,6 @@ async function daysByYear(
     group.hundredths += toHundredths(day.counted);
   }
   return [...groups.values()].sort((a, b) => a.year.startDate.localeCompare(b.year.startDate));
-}
-
-async function queueDays(
-  tx: DbTransaction,
-  scope: TxScope,
-  employeeId: string,
-  snapshot: LeaveCalendarSnapshot | null,
-) {
-  if (!snapshot) return;
-  const days = snapshot.days
-    .filter((day) => day.counted !== '0.00')
-    .map((day) => ({ employeeId, workDate: day.date }));
-  if (days.length) await enqueueAttendanceRecalc(tx, scope, days, 'leave');
 }
 
 @Injectable()
@@ -169,7 +156,7 @@ export class LeaveRequestSubject implements ApprovalSubject {
           updatedAt: new Date(),
         })
         .where(scoped(scope).where(leaveRequests, eq(leaveRequests.id, documentId)));
-      await queueDays(tx, scope, row.employeeId, snapshot);
+      await queueLeaveDays(tx, scope, row.employeeId, snapshot);
       return;
     }
     if (!['submitted', 'manager_approved'].includes(row.status)) throw requestStatusInvalid();

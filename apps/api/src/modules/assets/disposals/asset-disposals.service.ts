@@ -392,27 +392,11 @@ export class AssetDisposalsService {
       }));
       let projected: AssetDepreciationScheduleDto['projected'] = [];
       if (asset.status === 'active') {
-        const [postedTotal] = await tx
-          .select({ amount: sql<string>`coalesce(sum(${assetDepreciationLines.amount}), 0)::text` })
-          .from(assetDepreciationLines)
-          .innerJoin(
-            assetDepreciationRuns,
-            and(
-              eq(assetDepreciationRuns.tenantId, assetDepreciationLines.tenantId),
-              eq(assetDepreciationRuns.organizationId, assetDepreciationLines.organizationId),
-              eq(assetDepreciationRuns.id, assetDepreciationLines.runId),
-            ),
-          )
-          .where(
-            and(
-              eq(assetDepreciationLines.tenantId, scope.tenantId),
-              eq(assetDepreciationLines.organizationId, scope.organizationId),
-              eq(assetDepreciationLines.assetId, asset.id),
-              eq(assetDepreciationRuns.status, 'posted'),
-            ),
-          );
+        const postedTotal = postedRows
+          .filter((item) => item.status === 'posted')
+          .reduce((sum, item) => sum.plus(item.amount), new Dec(0));
         const openingNbv = moneyToString(
-          new Dec(asset.cost).minus(asset.openingAccumulated).minus(postedTotal?.amount ?? '0'),
+          new Dec(asset.cost).minus(asset.openingAccumulated).minus(postedTotal),
         );
         projected = projectSchedule(
           {
@@ -454,7 +438,7 @@ export class AssetDisposalsService {
       id: ctx.actorId,
       correlationId: `asset_disposal:${disposalId}`,
     };
-    const disposal = await this.lockDisposal(tx, scope, disposalId, false);
+    const disposal = await this.lockDisposal(tx, scope, disposalId);
     if (disposal.status === 'posted' && outcome === 'approved') return;
     if (disposal.status !== 'pending_approval') {
       throw invalidTransition('The disposal is not waiting for a decision');
@@ -659,12 +643,7 @@ export class AssetDisposalsService {
     return asset;
   }
 
-  private async lockDisposal(
-    tx: DbTransaction,
-    scope: TxScope,
-    id: string,
-    notFoundError = true,
-  ): Promise<DisposalRow> {
+  private async lockDisposal(tx: DbTransaction, scope: TxScope, id: string): Promise<DisposalRow> {
     const [disposal] = await tx
       .select()
       .from(assetDisposals)
@@ -676,10 +655,7 @@ export class AssetDisposalsService {
         ),
       )
       .for('update');
-    if (!disposal) {
-      if (!notFoundError) throw new Error('asset disposal not found');
-      throw notFound('Asset disposal not found');
-    }
+    if (!disposal) throw new Error('asset disposal not found');
     return disposal;
   }
 

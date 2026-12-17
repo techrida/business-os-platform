@@ -10,11 +10,7 @@ import { TieOutRegistry } from '../engine/tie-out.registry';
 export class GlTieOutService {
   constructor(private readonly registry: TieOutRegistry) {}
 
-  runAll(tx: DbTransaction, scope: TxScope, asOf: string): Promise<TieOutDto[]> {
-    return this.runChecks(tx, scope, asOf);
-  }
-
-  private async runChecks(tx: DbTransaction, scope: TxScope, asOf: string): Promise<TieOutDto[]> {
+  async runAll(tx: DbTransaction, scope: TxScope, asOf: string): Promise<TieOutDto[]> {
     const results: TieOutDto[] = [];
     for (const check of this.registry.checks()) {
       const result = await check.run(tx, scope, asOf);

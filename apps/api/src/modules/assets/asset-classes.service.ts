@@ -1,4 +1,10 @@
-import type { AssetClassDto, CreateAssetClassBody, UpdateAssetClassBody } from '@bos/contracts';
+import {
+  assetClassMethodIssue,
+  type AssetClassDto,
+  type CreateAssetClassBody,
+  type UpdateAssetClassBody,
+  type VersionBody,
+} from '@bos/contracts';
 import { assetClasses, fixedAssets, glAccountLinks } from '@bos/db';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -7,9 +13,8 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { withIdempotency } from '../../platform/db/idempotency';
 import { withTx, READ_ONLY, type TxScope } from '../../platform/db/tx';
 import type { DbTransaction } from '../../platform/db/tx';
-import type { VersionBody } from '@bos/contracts';
 import { AssetsCaller } from './assets.caller';
-import { assetMethodIssue, defined, missingLinkPurposes } from './assets.rules';
+import { defined, missingLinkPurposes } from './assets.rules';
 import { AssetError } from './assets.service';
 @Injectable()
 export class AssetClassesService {
@@ -113,7 +118,7 @@ export class AssetClassesService {
       if (r.version !== body.expectedVersion)
         throw new AssetError('conflict', 'Someone else changed this record. Reload and try again.');
       const patch = defined(body.assetClass);
-      const issue = assetMethodIssue({
+      const issue = assetClassMethodIssue({
         ...(patch.method !== undefined ? { method: patch.method } : { method: r.method }),
         ...(patch.rateBp !== undefined ? { rateBp: patch.rateBp } : { rateBp: r.rateBp }),
         ...(patch.usefulLifeMonths !== undefined

@@ -1,9 +1,7 @@
 'use server';
 
 import {
-  ErrorBodySchema,
   TravelAdvanceInputSchema,
-  type AdvanceReasonBody,
   type TravelAdvanceDto,
   type TravelAdvanceInput,
 } from '@bos/contracts';
@@ -22,55 +20,62 @@ import {
   writeOffAdvance,
 } from '@/lib/api-expenses';
 import { requireStaffSession } from '@/lib/bff';
+import type { Session } from '@/lib/session';
 
 import { keyOf } from '../../settings/company-accounts/idempotency';
+import { expenseErrorCode, expenseErrorMessage } from '../action-helpers';
 
 const PATH = '/expenses/advances';
-const FALLBACK = 'Something went wrong. Try again.';
-
-function bodyOf(error: unknown) {
-  if (typeof error === 'object' && error !== null && 'body' in error)
-    return ErrorBodySchema.safeParse(error.body).data?.error;
-  return undefined;
-}
-const codeOf = (error: unknown): string | undefined => bodyOf(error)?.code;
-const messageOf = (error: unknown): string => bodyOf(error)?.message ?? FALLBACK;
 
 export type AdvanceActionResult =
   { ok: true; advance: TravelAdvanceDto } | { ok: false; message: string };
+
+async function runAdvance(
+  id: string | null,
+  fn: (session: Session) => Promise<TravelAdvanceDto>,
+  mapError?: (error: unknown) => string | undefined,
+): Promise<AdvanceActionResult> {
+  const session = await requireStaffSession(PATH);
+  try {
+    const advance = await fn(session);
+    revalidatePath(PATH);
+    if (id !== null) revalidatePath(`${PATH}/${id}`);
+    return { ok: true, advance };
+  } catch (error) {
+    return { ok: false, message: mapError?.(error) ?? expenseErrorMessage(error) };
+  }
+}
 
 export async function saveAdvanceDraftAction(input: {
   id: string | null;
   expectedVersion: number | null;
   advance: TravelAdvanceInput;
 }): Promise<AdvanceActionResult> {
-  const session = await requireStaffSession(PATH);
   const parsed = TravelAdvanceInputSchema.safeParse(input.advance);
-  if (!parsed.success)
+  if (!parsed.success) {
+    await requireStaffSession(PATH);
     return {
       ok: false,
       message: 'Fill in the purpose, destination, trip dates, amount and cost centre.',
     };
-  try {
-    const advance =
+  }
+  return runAdvance(
+    null,
+    (session) =>
       input.id === null
-        ? await createTravelAdvance(session, parsed.data)
-        : await updateTravelAdvance(session, input.id, {
+        ? createTravelAdvance(session, parsed.data)
+        : updateTravelAdvance(session, input.id, {
             expectedVersion: input.expectedVersion ?? 0,
             advance: parsed.data,
-          });
-    revalidatePath(PATH);
-    return { ok: true, advance };
-  } catch (error) {
-    if (codeOf(error) === 'no_employee_record')
-      return { ok: false, message: 'You need an employee record to request an advance. Ask HR.' };
-    if (codeOf(error) === 'fx_rate_stale')
-      return {
-        ok: false,
-        message: 'The exchange rate is out of date. Ask Finance to add a current rate.',
-      };
-    return { ok: false, message: messageOf(error) };
-  }
+          }),
+    (error) => {
+      if (expenseErrorCode(error) === 'no_employee_record')
+        return 'You need an employee record to request an advance. Ask HR.';
+      if (expenseErrorCode(error) === 'fx_rate_stale')
+        return 'The exchange rate is out of date. Ask Finance to add a current rate.';
+      return undefined;
+    },
+  );
 }
 
 export async function submitAdvanceAction(input: {
@@ -78,54 +83,32 @@ export async function submitAdvanceAction(input: {
   expectedVersion: number;
   key: string;
 }): Promise<AdvanceActionResult> {
-  const session = await requireStaffSession(PATH);
-  try {
-    const advance = await submitTravelAdvance(
+  return runAdvance(input.id, (session) =>
+    submitTravelAdvance(
       session,
       input.id,
       { expectedVersion: input.expectedVersion },
       keyOf(input.key),
-    );
-    revalidatePath(PATH);
-    revalidatePath(`${PATH}/${input.id}`);
-    return { ok: true, advance };
-  } catch (error) {
-    return { ok: false, message: messageOf(error) };
-  }
+    ),
+  );
 }
 
 export async function cancelAdvanceAction(input: {
   id: string;
   expectedVersion: number;
 }): Promise<AdvanceActionResult> {
-  const session = await requireStaffSession(PATH);
-  try {
-    const advance = await cancelTravelAdvance(session, input.id, {
-      expectedVersion: input.expectedVersion,
-    });
-    revalidatePath(PATH);
-    revalidatePath(`${PATH}/${input.id}`);
-    return { ok: true, advance };
-  } catch (error) {
-    return { ok: false, message: messageOf(error) };
-  }
+  return runAdvance(input.id, (session) =>
+    cancelTravelAdvance(session, input.id, { expectedVersion: input.expectedVersion }),
+  );
 }
 
 export async function requestRefundAction(input: {
   id: string;
   expectedVersion: number;
 }): Promise<AdvanceActionResult> {
-  const session = await requireStaffSession(PATH);
-  try {
-    const advance = await requestAdvanceRefund(session, input.id, {
-      expectedVersion: input.expectedVersion,
-    });
-    revalidatePath(PATH);
-    revalidatePath(`${PATH}/${input.id}`);
-    return { ok: true, advance };
-  } catch (error) {
-    return { ok: false, message: messageOf(error) };
-  }
+  return runAdvance(input.id, (session) =>
+    requestAdvanceRefund(session, input.id, { expectedVersion: input.expectedVersion }),
+  );
 }
 
 export async function sendToRecoveryAction(input: {
@@ -133,18 +116,14 @@ export async function sendToRecoveryAction(input: {
   expectedVersion: number;
   reason: string;
 }): Promise<AdvanceActionResult> {
-  const session = await requireStaffSession(PATH);
   const reason = input.reason.trim();
-  if (!reason) return { ok: false, message: 'Enter a reason.' };
-  const body: AdvanceReasonBody = { expectedVersion: input.expectedVersion, reason };
-  try {
-    const advance = await sendAdvanceToRecovery(session, input.id, body);
-    revalidatePath(PATH);
-    revalidatePath(`${PATH}/${input.id}`);
-    return { ok: true, advance };
-  } catch (error) {
-    return { ok: false, message: messageOf(error) };
+  if (!reason) {
+    await requireStaffSession(PATH);
+    return { ok: false, message: 'Enter a reason.' };
   }
+  return runAdvance(input.id, (session) =>
+    sendAdvanceToRecovery(session, input.id, { expectedVersion: input.expectedVersion, reason }),
+  );
 }
 
 export async function writeOffAction(input: {
@@ -154,22 +133,19 @@ export async function writeOffAction(input: {
   reason: string;
   key: string;
 }): Promise<AdvanceActionResult> {
-  const session = await requireStaffSession(PATH);
   const reason = input.reason.trim();
-  if (!reason) return { ok: false, message: 'Enter a reason.' };
-  try {
-    const advance = await writeOffAdvance(
+  if (!reason) {
+    await requireStaffSession(PATH);
+    return { ok: false, message: 'Enter a reason.' };
+  }
+  return runAdvance(input.id, (session) =>
+    writeOffAdvance(
       session,
       input.id,
       { expectedVersion: input.expectedVersion, amountNpr: input.amountNpr, reason },
       keyOf(input.key),
-    );
-    revalidatePath(PATH);
-    revalidatePath(`${PATH}/${input.id}`);
-    return { ok: true, advance };
-  } catch (error) {
-    return { ok: false, message: messageOf(error) };
-  }
+    ),
+  );
 }
 
 export async function settleWithClaimAction(input: {
@@ -190,6 +166,6 @@ export async function settleWithClaimAction(input: {
     revalidatePath('/expenses/claims');
     return { ok: true, claimId: claim.id };
   } catch (error) {
-    return { ok: false, message: messageOf(error) };
+    return { ok: false, message: expenseErrorMessage(error) };
   }
 }

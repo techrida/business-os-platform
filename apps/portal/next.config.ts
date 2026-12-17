@@ -42,17 +42,22 @@ const pdfWorkerPolicy = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// Build profile. `production` (default) is what ships. `dev` is a compiled build that still carries
+// the dev layer and writes to `.next-devtools` so it never collides with production `.next`.
+const buildProfile = process.env.BOS_BUILD_PROFILE ?? 'production';
+if (buildProfile !== 'dev' && buildProfile !== 'production') {
+  throw new Error(`BOS_BUILD_PROFILE must be "dev" or "production", got "${buildProfile}"`);
+}
+const devBuild = buildProfile === 'dev';
+
 // Bake the namespace into development builds. All cookie reads and writes must use the
 // same names even if the service environment changes between build and start.
-const cookieNamespace =
-  isDev || process.env.BOS_BUILD_PROFILE === 'dev'
-    ? process.env.BOS_DEV_COOKIE_NAMESPACE
-    : undefined;
+const cookieNamespace = isDev || devBuild ? process.env.BOS_DEV_COOKIE_NAMESPACE : undefined;
 if (cookieNamespace !== undefined && !/^[a-z][a-z0-9-]{0,31}$/.test(cookieNamespace)) {
   throw new Error('Invalid BOS_DEV_COOKIE_NAMESPACE');
 }
 
-const devTools = isDev || process.env.BOS_BUILD_PROFILE === 'dev';
+const devTools = isDev || devBuild;
 const nextConfig: NextConfig = {
   pageExtensions: devTools ? ['dev.ts', 'tsx', 'ts'] : ['tsx', 'ts'],
   env: {
@@ -61,7 +66,7 @@ const nextConfig: NextConfig = {
       ? `__Host-bos_${cookieNamespace}_portal`
       : '__Host-bos_portal',
   },
-  distDir: scratchDistDir ?? '.next',
+  distDir: scratchDistDir ?? (devBuild ? '.next-devtools' : '.next'),
   output: 'standalone',
   // Show images as they are: nothing resizes them on the server, so the image library (sharp) stays out of the build.
   images: { unoptimized: true },

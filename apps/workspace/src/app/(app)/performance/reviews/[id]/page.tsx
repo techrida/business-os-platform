@@ -1,7 +1,7 @@
 import type { PerformanceReviewDto } from '@bos/contracts';
 import { notFound } from 'next/navigation';
 
-import { REVIEW_STATUS_LABELS } from '@/components/people/labels/performance';
+import { PERFORMANCE_REVIEW_STATUS_LABELS } from '@/components/people/labels/performance';
 import { PeopleHubLayout } from '@/components/people/people-hub-layout';
 import { GoalsEditor } from '@/components/people/performance/goals-editor';
 import { InvitePmDialog } from '@/components/people/performance/invite-pm-dialog';
@@ -61,7 +61,7 @@ export default async function PerformanceReviewPage({
       title={`Review: ${review.employee.displayName}, ${review.cycleName}`}
       activeHref={activeHref}
       viewer={viewer}
-      actions={<Badge>{REVIEW_STATUS_LABELS[review.status]}</Badge>}
+      actions={<Badge>{PERFORMANCE_REVIEW_STATUS_LABELS[review.status]}</Badge>}
     >
       <div className={styles.parts}>
         <Panel title="Self-review">

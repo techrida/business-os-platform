@@ -6,7 +6,6 @@ import {
   ExpenseApprovalFactsSchema,
   PEOPLE_ADVANCE_WRITTEN_OFF,
   TravelAdvanceApprovalSnapshotSchema,
-  UpdateTravelAdvanceBodySchema,
   type AdvanceOutstandingDto,
   type AdvanceOutstandingQuery,
   type AdvanceReasonBody,
@@ -14,6 +13,7 @@ import {
   type CreateTravelAdvanceBody,
   type ListTravelAdvancesQuery,
   type TravelAdvanceDto,
+  type UpdateTravelAdvanceBody,
 } from '@bos/contracts';
 import {
   advanceLedgerEntries,
@@ -38,7 +38,6 @@ import { type Actor, type TxScope, withTx, READ_ONLY } from '../../../platform/d
 import { MoneyService, shiftDay } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
-import { parseOr400 } from '../../approvals/approvals.controller';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { TRAVEL_ADVANCE_DOCUMENT_TYPE } from '../../access-settings/access-catalogue';
 import { EmployeesService } from '../../employees/employees.service';
@@ -50,7 +49,12 @@ import { ExpensesCaller } from '../expenses.caller';
 import { EXPENSES_CLOCK } from '../expenses.tokens';
 import type { PayoutHandoff } from '../handoffs/expense-payout.port';
 import { outstandingByAdvance } from './advances.balances';
-import { lockAdvance, settleIfCleared, writeLedgerEntry } from './advance-ledger';
+import {
+  lockAdvance,
+  outstandingForAdvance,
+  settleIfCleared,
+  writeLedgerEntry,
+} from './advance-ledger';
 import {
   ADVANCE_COLLECT_KINDS,
   ADVANCE_EDITABLE,
@@ -121,33 +125,32 @@ export class AdvancesService {
     return kathmanduDateString(this.clock());
   }
 
-  private async runTx<T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> {
-    const { scope, actor } = this.caller.current();
+  private async runTx<T>(
+    fn: (tx: DbTransaction, scope: TxScope, actor: Actor, principal: Principal) => Promise<T>,
+  ): Promise<T> {
+    const { scope, actor, principal } = this.caller.current();
     try {
-      return await withTx(this.db, scope, actor, fn);
+      return await withTx(this.db, scope, actor, (tx) => fn(tx, scope, actor, principal));
     } catch (error) {
       throw expensesDbError(error) ?? error;
     }
   }
 
-  private async runReadTx<T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> {
-    const { scope, actor } = this.caller.current();
+  private async runReadTx<T>(
+    fn: (tx: DbTransaction, scope: TxScope, actor: Actor, principal: Principal) => Promise<T>,
+  ): Promise<T> {
+    const { scope, actor, principal } = this.caller.current();
     try {
-      return await withTx(this.db, scope, actor, fn, READ_ONLY);
+      return await withTx(
+        this.db,
+        scope,
+        actor,
+        (tx) => fn(tx, scope, actor, principal),
+        READ_ONLY,
+      );
     } catch (error) {
       throw expensesDbError(error) ?? error;
     }
-  }
-
-  private async reloadDto(
-    tx: DbTransaction,
-    scope: TxScope,
-    id: string,
-    missingMessage = 'Travel advance could not be reloaded.',
-  ): Promise<TravelAdvanceDto> {
-    const head = await this.loadHead(tx, scope, id, null);
-    if (head === null) throw new Error(missingMessage);
-    return this.toDto(tx, scope, head);
   }
 
   private async writable(
@@ -268,9 +271,8 @@ export class AdvancesService {
   private async toDto(
     tx: DbTransaction,
     scope: TxScope,
-    head: AdvanceHead,
+    row: AdvanceRow,
   ): Promise<TravelAdvanceDto> {
-    const { row } = head;
     const employee = await this.employees.getEmployeeRef(tx, scope, row.employeeId);
     const entries = await tx
       .select()
@@ -353,9 +355,8 @@ export class AdvancesService {
     };
   }
 
-  async create(body: CreateTravelAdvanceBody): Promise<TravelAdvanceDto> {
-    const { scope, principal } = this.caller.current();
-    return this.runTx(async (tx) => {
+  create(body: CreateTravelAdvanceBody): Promise<TravelAdvanceDto> {
+    return this.runTx(async (tx, scope, _actor, principal) => {
       const employee = await this.targetEmployee(tx, scope, principal, body);
       await this.checkInput(tx, scope, body);
       const fx = await this.snapshotFx(tx, scope, body);
@@ -378,15 +379,13 @@ export class AdvancesService {
           filedBy: principal.userId,
         })
         .returning();
-      return this.reloadDto(tx, scope, row!.id, 'Created travel advance could not be reloaded.');
+      return this.toDto(tx, scope, row!);
     });
   }
 
-  async update(id: string, rawBody: unknown): Promise<TravelAdvanceDto> {
-    const { scope, principal } = this.caller.current();
-    return this.runTx(async (tx) => {
+  update(id: string, body: UpdateTravelAdvanceBody): Promise<TravelAdvanceDto> {
+    return this.runTx(async (tx, scope, _actor, principal) => {
       const head = await this.writable(tx, scope, principal, id);
-      const body = parseOr400(UpdateTravelAdvanceBodySchema, rawBody);
       if (!ADVANCE_EDITABLE.includes(head.row.status)) throw advanceNotEditable();
       if (body.advance.employeeId !== undefined && body.advance.employeeId !== head.row.employeeId)
         throw badRequest('An advance cannot move to another person.');
@@ -404,17 +403,12 @@ export class AdvancesService {
         projectId: body.advance.projectId ?? null,
         updatedAt: new Date(),
       });
-      return this.reloadDto(tx, scope, next.id, 'Updated travel advance could not be reloaded.');
+      return this.toDto(tx, scope, next);
     });
   }
 
-  async submit(
-    id: string,
-    body: PeopleVersionBody,
-    idempotencyKey: string,
-  ): Promise<TravelAdvanceDto> {
-    const { scope, principal } = this.caller.current();
-    return this.runTx(async (tx) => {
+  submit(id: string, body: PeopleVersionBody, idempotencyKey: string): Promise<TravelAdvanceDto> {
+    return this.runTx(async (tx, scope, _actor, principal) => {
       const done = await withIdempotency(
         tx,
         { command: 'expenses.advance.submit', key: idempotencyKey, body: { id, ...body } },
@@ -483,7 +477,7 @@ export class AdvancesService {
       ],
     });
     if (request.status === 'blocked') throw conflictNoEligibleApprover();
-    await updateVersioned(tx, travelAdvances, id, body.expectedVersion, {
+    const next = await updateVersioned(tx, travelAdvances, id, body.expectedVersion, {
       status: 'submitted',
       ...fx,
       settlementDueDate: shiftDay(head.row.tripEnd, days),
@@ -492,19 +486,13 @@ export class AdvancesService {
       approvalRequestId: request.requestId,
       updatedAt: new Date(),
     });
-    return this.reloadDto(tx, scope, id, 'Submitted travel advance could not be reloaded.');
+    return this.toDto(tx, scope, next);
   }
 
-  async cancel(id: string, body: PeopleVersionBody): Promise<TravelAdvanceDto> {
-    const { scope, actor, principal } = this.caller.current();
-    return this.runTx(async (tx) => {
+  cancel(id: string, body: PeopleVersionBody): Promise<TravelAdvanceDto> {
+    return this.runTx(async (tx, scope, actor, principal) => {
       const head = await this.writable(tx, scope, principal, id);
-      if (head.row.status === 'draft' || head.row.status === 'returned') {
-        await updateVersioned(tx, travelAdvances, id, body.expectedVersion, {
-          status: 'cancelled',
-          updatedAt: new Date(),
-        });
-      } else if (head.row.status === 'submitted') {
+      if (head.row.status === 'submitted') {
         if (head.row.approvalRequestId === null) throw advanceStatusInvalid();
         await this.approvals.cancel(
           tx,
@@ -512,14 +500,14 @@ export class AdvancesService {
           'Cancelled by the employee',
           actor,
         );
-        await updateVersioned(tx, travelAdvances, id, body.expectedVersion, {
-          status: 'cancelled',
-          updatedAt: new Date(),
-        });
-      } else {
+      } else if (head.row.status !== 'draft' && head.row.status !== 'returned') {
         throw advanceStatusInvalid();
       }
-      return this.reloadDto(tx, scope, id, 'Cancelled travel advance could not be reloaded.');
+      const next = await updateVersioned(tx, travelAdvances, id, body.expectedVersion, {
+        status: 'cancelled',
+        updatedAt: new Date(),
+      });
+      return this.toDto(tx, scope, next);
     });
   }
 
@@ -572,29 +560,8 @@ export class AdvancesService {
     }
   }
 
-  private async openCollectionHandoff(
-    tx: DbTransaction,
-    scope: TxScope,
-    head: AdvanceHead,
-    kind: 'advance_refund_due' | 'advance_payroll_recovery',
-    expectedVersion: number,
-    onOpened?: (outstandingNpr: string) => Promise<void>,
-  ): Promise<TravelAdvanceDto> {
-    const locked = await lockAdvance(tx, scope, head.row.id);
-    if (locked === null) throw notFound('Travel advance');
-    if (new Dec(locked.outstandingNpr).lte(0)) throw advanceNothingOutstanding();
-    if (await this.collectOpen(tx, scope, head.row.id)) throw advanceStatusInvalid();
-    await this.openHandoff(tx, scope, head.row, kind, locked.outstandingNpr);
-    if (onOpened !== undefined) await onOpened(locked.outstandingNpr);
-    await updateVersioned(tx, travelAdvances, head.row.id, expectedVersion, {
-      updatedAt: new Date(),
-    });
-    return this.reloadDto(tx, scope, head.row.id);
-  }
-
-  async requestRefund(id: string, body: PeopleVersionBody): Promise<TravelAdvanceDto> {
-    const { scope, principal } = this.caller.current();
-    return this.runTx(async (tx) => {
+  requestRefund(id: string, body: PeopleVersionBody): Promise<TravelAdvanceDto> {
+    return this.runTx(async (tx, scope, _actor, principal) => {
       const head = await this.loadHead(tx, scope, id, 'update');
       if (head === null || !(await this.mayRead(tx, scope, principal, head)))
         throw notFound('Travel advance');
@@ -604,19 +571,19 @@ export class AdvancesService {
       )
         throw forbidden('You do not have permission to request a refund for this advance.');
       if (head.row.status !== 'disbursed') throw advanceStatusInvalid();
-      return this.openCollectionHandoff(
-        tx,
-        scope,
-        head,
-        'advance_refund_due',
-        body.expectedVersion,
-      );
+      const outstandingNpr = await outstandingForAdvance(tx, scope, id);
+      if (new Dec(outstandingNpr).lte(0)) throw advanceNothingOutstanding();
+      if (await this.collectOpen(tx, scope, id)) throw advanceStatusInvalid();
+      await this.openHandoff(tx, scope, head.row, 'advance_refund_due', outstandingNpr);
+      const next = await updateVersioned(tx, travelAdvances, id, body.expectedVersion, {
+        updatedAt: new Date(),
+      });
+      return this.toDto(tx, scope, next);
     });
   }
 
-  async sendToRecovery(id: string, body: AdvanceReasonBody): Promise<TravelAdvanceDto> {
-    const { scope, principal } = this.caller.current();
-    return this.runTx(async (tx) => {
+  sendToRecovery(id: string, body: AdvanceReasonBody): Promise<TravelAdvanceDto> {
+    return this.runTx(async (tx, scope, _actor, principal) => {
       if (!can(principal, 'expense.advance.recover').allowed)
         throw forbidden('You do not have permission to send an advance to recovery.');
       const head = await this.loadHead(tx, scope, id, 'update');
@@ -625,31 +592,29 @@ export class AdvancesService {
       if (head.row.status !== 'disbursed') throw advanceStatusInvalid();
       if (head.row.settlementDueDate === null || head.row.settlementDueDate >= this.today())
         throw advanceNotOverdue();
-      return this.openCollectionHandoff(
-        tx,
-        scope,
-        head,
-        'advance_payroll_recovery',
-        body.expectedVersion,
-        async (amountNpr) => {
-          await this.audit.record(tx, {
-            action: 'expense.advance.sent_to_recovery',
-            entityType: 'travel_advances',
-            entityId: id,
-            meta: { amountNpr, reason: body.reason },
-          });
-        },
-      );
+      const outstandingNpr = await outstandingForAdvance(tx, scope, id);
+      if (new Dec(outstandingNpr).lte(0)) throw advanceNothingOutstanding();
+      if (await this.collectOpen(tx, scope, id)) throw advanceStatusInvalid();
+      await this.openHandoff(tx, scope, head.row, 'advance_payroll_recovery', outstandingNpr);
+      await this.audit.record(tx, {
+        action: 'expense.advance.sent_to_recovery',
+        entityType: 'travel_advances',
+        entityId: id,
+        meta: { amountNpr: outstandingNpr, reason: body.reason },
+      });
+      const next = await updateVersioned(tx, travelAdvances, id, body.expectedVersion, {
+        updatedAt: new Date(),
+      });
+      return this.toDto(tx, scope, next);
     });
   }
 
-  async writeOff(
+  writeOff(
     id: string,
     body: AdvanceWriteOffBody,
     idempotencyKey: string,
   ): Promise<TravelAdvanceDto> {
-    const { scope, actor, principal } = this.caller.current();
-    return this.runTx(async (tx) => {
+    return this.runTx(async (tx, scope, actor, principal) => {
       const done = await withIdempotency(
         tx,
         { command: 'expenses.advance.write_off', key: idempotencyKey, body: { id, ...body } },
@@ -679,12 +644,8 @@ export class AdvancesService {
       throw advanceWriteOffDisabled();
     if (head.row.status !== 'disbursed') throw advanceStatusInvalid();
     if (new Dec(body.amountNpr).lte(0)) throw badRequest('Enter an amount above zero.');
-    const locked = await lockAdvance(tx, scope, id);
-    if (locked === null) throw notFound('Travel advance');
-    if (
-      new Dec(body.amountNpr).gt(locked.outstandingNpr) ||
-      new Dec(locked.outstandingNpr).isZero()
-    )
+    const outstandingNpr = await outstandingForAdvance(tx, scope, id);
+    if (new Dec(body.amountNpr).gt(outstandingNpr) || new Dec(outstandingNpr).isZero())
       throw advanceNothingOutstanding();
 
     const entryId = randomUUID();
@@ -732,17 +693,18 @@ export class AdvancesService {
       ],
     });
     const settled = await settleIfCleared(tx, scope, id, this.clock());
-    await updateVersioned(tx, travelAdvances, id, body.expectedVersion + (settled ? 1 : 0), {
-      updatedAt: new Date(),
-    });
-    return this.reloadDto(tx, scope, id, 'Written-off travel advance could not be reloaded.');
+    const next = await updateVersioned(
+      tx,
+      travelAdvances,
+      id,
+      body.expectedVersion + (settled ? 1 : 0),
+      { updatedAt: new Date() },
+    );
+    return this.toDto(tx, scope, next);
   }
 
-  async list(
-    query: ListTravelAdvancesQuery,
-  ): Promise<{ items: TravelAdvanceDto[]; total: number }> {
-    const { scope, principal } = this.caller.current();
-    return this.runReadTx(async (tx) => {
+  list(query: ListTravelAdvancesQuery): Promise<{ items: TravelAdvanceDto[]; total: number }> {
+    return this.runReadTx(async (tx, scope, _actor, principal) => {
       const filters = [];
       const view = query.view ?? 'mine';
       if (view === 'mine') {
@@ -769,9 +731,9 @@ export class AdvancesService {
             eq(travelAdvances.status, 'disbursed'),
             lt(travelAdvances.settlementDueDate, this.today()),
             sql`(select coalesce(sum(e.amount_npr), 0) from app.advance_ledger_entries e
-                  where e.tenant_id = ${travelAdvances.tenantId}
-                    and e.organization_id = ${travelAdvances.organizationId}
-                    and e.advance_id = ${travelAdvances.id}) > 0`,
+              where e.tenant_id = ${travelAdvances.tenantId}
+                and e.organization_id = ${travelAdvances.organizationId}
+                and e.advance_id = ${travelAdvances.id}) > 0`,
           ),
         );
       }
@@ -788,20 +750,18 @@ export class AdvancesService {
       ]);
       const items: TravelAdvanceDto[] = [];
       for (const row of rows) {
-        const head = await this.loadHead(tx, scope, row.id, null);
-        if (head !== null) items.push(await this.toDto(tx, scope, head));
+        items.push(await this.toDto(tx, scope, row));
       }
       return { items, total: total[0]?.total ?? 0 };
     });
   }
 
-  async get(id: string): Promise<TravelAdvanceDto> {
-    const { scope, principal } = this.caller.current();
-    return this.runReadTx(async (tx) => {
+  get(id: string): Promise<TravelAdvanceDto> {
+    return this.runReadTx(async (tx, scope, _actor, principal) => {
       const head = await this.loadHead(tx, scope, id, null);
       if (head === null || !(await this.mayRead(tx, scope, principal, head)))
         throw notFound('Travel advance');
-      return this.toDto(tx, scope, head);
+      return this.toDto(tx, scope, head.row);
     });
   }
 
@@ -844,9 +804,8 @@ export class AdvancesService {
     }));
   }
 
-  async outstandingReport(query: AdvanceOutstandingQuery): Promise<AdvanceOutstandingDto> {
-    const { scope, principal } = this.caller.current();
-    return this.runReadTx(async (tx) => {
+  outstandingReport(query: AdvanceOutstandingQuery): Promise<AdvanceOutstandingDto> {
+    return this.runReadTx(async (tx, scope, _actor, principal) => {
       if (principal.grants.get('expense.read') !== 'all')
         throw forbidden('You do not have access to the outstanding advance report.');
       const asOf = query.asOf ?? this.today();

@@ -52,24 +52,34 @@ bos_warn_if_windows_mount "$REPO_ROOT"
 bos_load_env_sh "$REPO_ROOT"
 
 # 1. Check required host tools on Linux / WSL2.
-missing_tools=()
-command -v node >/dev/null || missing_tools+=(node)
-command -v pnpm >/dev/null || missing_tools+=(pnpm)
-command -v docker >/dev/null || missing_tools+=(docker)
-command -v openssl >/dev/null || missing_tools+=(openssl)
-command -v curl >/dev/null || missing_tools+=(curl)
-command -v jq >/dev/null || missing_tools+=(jq)
+collect_missing_tools() {
+  missing_tools=()
+  command -v node >/dev/null || missing_tools+=(node)
+  command -v pnpm >/dev/null || missing_tools+=(pnpm)
+  command -v docker >/dev/null || missing_tools+=(docker)
+  command -v openssl >/dev/null || missing_tools+=(openssl)
+  command -v curl >/dev/null || missing_tools+=(curl)
+  command -v jq >/dev/null || missing_tools+=(jq)
+}
 
+collect_missing_tools
 if [[ "${#missing_tools[@]}" -gt 0 ]]; then
   echo "Missing prerequisites: ${missing_tools[*]}" >&2
   if [[ "$SKIP_MACHINE_SETUP" -eq 0 ]] && bos_ask_yes_no "Run infra/scripts/dev-machine-setup.sh now to install missing prerequisites (Ubuntu/WSL2)?" "y"; then
     bash "$REPO_ROOT/infra/scripts/dev-machine-setup.sh"
     bos_load_env_sh "$REPO_ROOT"
+    collect_missing_tools
+    if [[ "${#missing_tools[@]}" -gt 0 ]]; then
+      echo "Still missing prerequisites after setup: ${missing_tools[*]}. Open a new shell or install them manually, then retry." >&2
+      exit 1
+    fi
   else
     echo "Install Node 24, pnpm 11, Docker Compose v2, openssl, curl, and jq (or run: bash infra/scripts/dev-machine-setup.sh)." >&2
     exit 1
   fi
 fi
+
+bos_check_runtime_versions
 
 if ! docker info >/dev/null 2>&1; then
   echo "Docker daemon is not running or current user lacks permission. Start Docker (or Docker Desktop on Windows) and retry." >&2
@@ -112,11 +122,11 @@ fi
 
 # 3. Ensure .env and stop any conflicting containers.
 bash "$REPO_ROOT/infra/scripts/make-dev-env.sh"
-bos_check_port_conflicts "$PROJECT_NAME"
+bos_check_port_conflicts "$PROJECT_NAME" "$WITH_CLAMAV"
 
 # If containerized app services from this project are running, stop them so Caddy routes cleanly to host dev servers.
-app_services=(api worker workspace portal)
-running_apps="$(bos_dc "$REPO_ROOT" --profile app ps -q "${app_services[@]}" 2>/dev/null || true)"
+app_services=(api worker workspace portal gotenberg)
+running_apps="$(bos_dc "$REPO_ROOT" --profile app ps --status running -q "${app_services[@]}" 2>/dev/null || true)"
 if [[ -n "$running_apps" ]]; then
   echo "Stopping existing containerized app services in project '$PROJECT_NAME'..."
   bos_dc "$REPO_ROOT" --profile app stop "${app_services[@]}" >/dev/null
@@ -125,6 +135,8 @@ fi
 # 4. Install dependencies and build packages + devtools Next.js builds.
 echo "==> Installing workspace dependencies..."
 pnpm install --frozen-lockfile
+# Avoid redundant pnpm 11 auto-installs on the immediately following build/migrate calls.
+export pnpm_config_verify_deps_before_run="${pnpm_config_verify_deps_before_run:-false}"
 
 echo "==> Building packages and devtools apps (BOS_BUILD_PROFILE=dev)..."
 BOS_BUILD_PROFILE=dev pnpm -r --if-present run build
@@ -140,9 +152,8 @@ if [[ "$WITH_CLAMAV" -eq 1 ]]; then
 fi
 
 echo "==> Starting Docker infrastructure (${profiles[*]}, project=$PROJECT_NAME)..."
+# Compose recreates Caddy automatically only if its upstream env vars differ (e.g. after a containerized run).
 bos_dc "$REPO_ROOT" "${profiles[@]}" up -d --wait --wait-timeout "$wait_timeout"
-# Recreate Caddy in case a previous containerized run pointed upstreams at container hostnames.
-bos_dc "$REPO_ROOT" --profile core up -d --force-recreate --no-deps caddy >/dev/null
 
 echo "==> Exporting local Caddy root CA..."
 bash "$REPO_ROOT/infra/scripts/export-dev-ca.sh"
@@ -160,6 +171,34 @@ bash "$REPO_ROOT/infra/scripts/migrate-dev.sh"
 echo "==> Seeding ZITADEL roles, OIDC clients, and dev personas..."
 bos_dc "$REPO_ROOT" --profile tools run --rm seed-zitadel
 
+if [[ ! -f "$REPO_ROOT/.dev/login-client.pat" ]]; then
+  echo "==> Provisioning local dev login-client token (.dev/login-client.pat)..."
+  zitadel_cid="$(bos_dc "$REPO_ROOT" --profile core ps -q zitadel-api | head -n 1)"
+  if [[ -z "$zitadel_cid" ]]; then
+    echo "build-devtools: zitadel-api container is not running; cannot provision .dev/login-client.pat." >&2
+    exit 1
+  fi
+  admin_pat_tmp="$(mktemp "$REPO_ROOT/.dev/.admin.pat.XXXXXX")"
+  trap 'rm -f "$admin_pat_tmp"' EXIT
+  chmod 600 "$admin_pat_tmp"
+  docker cp "$zitadel_cid:/zitadel/admin/admin.pat" "$admin_pat_tmp"
+  chmod 600 "$admin_pat_tmp"
+  (
+    set -a
+    # shellcheck disable=SC1091
+    source "$REPO_ROOT/.dev/zitadel.env"
+    set +a
+    NODE_ENV=development \
+      NODE_EXTRA_CA_CERTS="$REPO_ROOT/.dev/caddy-root.crt" \
+      BOS_DEV_BOOTSTRAP_TOKEN_FILE="$admin_pat_tmp" \
+      BOS_DEV_LOGIN_CLIENT_TOKEN_FILE="$REPO_ROOT/.dev/login-client.pat" \
+      node "$REPO_ROOT/infra/scripts/dev-login-client.mjs" >/dev/null
+  )
+  rm -f "$admin_pat_tmp"
+  trap - EXIT
+  chmod 600 "$REPO_ROOT/.dev/login-client.pat" "$REPO_ROOT/.dev/personas.json" 2>/dev/null || true
+fi
+
 echo "==> Verifying core stack..."
 bash "$REPO_ROOT/infra/scripts/check-core.sh"
 
@@ -174,8 +213,12 @@ fi
 echo
 echo "Devtools build and setup complete!"
 bos_print_urls
+project_flag=""
+if [[ "$PROJECT_NAME" != "bos" ]]; then
+  project_flag=" --project $PROJECT_NAME"
+fi
 echo
 echo "Next: start all dev servers with:"
-echo "  bash infra/scripts/run-dev.sh"
+echo "  bash infra/scripts/run-dev.sh${project_flag}"
 echo "Or in background:"
-echo "  bash infra/scripts/run-dev.sh --bg"
+echo "  bash infra/scripts/run-dev.sh --bg${project_flag}"

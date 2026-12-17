@@ -10,8 +10,6 @@ import {
   PostingRunDetailDtoSchema,
   PostingRunDtoSchema,
   RecordSignoffBodySchema,
-  TieOutDtoSchema,
-  TieOutQuerySchema,
   UpdateGlBooksBodySchema,
   VersionBodySchema,
   type AdviserSignoffDto,
@@ -23,7 +21,6 @@ import {
   type PostingRunDetailDto,
   type PostingRunDto,
   type RecordSignoffBody,
-  type TieOutDto,
   type UpdateGlBooksBody,
   type VersionBody,
   type PostingExceptionStatus,
@@ -35,7 +32,6 @@ import type { Session } from './session';
 
 const ROOT = '/v1/gl';
 const SignoffsSchema = z.array(AdviserSignoffDtoSchema);
-const TieOutsSchema = z.array(TieOutDtoSchema);
 
 export function getGlBooks(session: Session): Promise<GlBooksDto> {
   return call(session, `${ROOT}/books`, GlBooksDtoSchema);
@@ -163,9 +159,4 @@ export function recordSignoff(
     AdviserSignoffDtoSchema,
     jsonInit('POST', RecordSignoffBodySchema.parse(body), key),
   );
-}
-
-export function getTieOuts(session: Session, asOf?: string): Promise<TieOutDto[]> {
-  const query = TieOutQuerySchema.parse(asOf ? { asOf } : {});
-  return call(session, listQuery(`${ROOT}/tie-outs`, query), TieOutsSchema);
 }

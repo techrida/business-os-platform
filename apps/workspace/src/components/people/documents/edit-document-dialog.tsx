@@ -7,25 +7,25 @@ import type {
 } from '@bos/contracts';
 import { useActionState, useEffect, useId, useRef, useState, type RefObject } from 'react';
 
-import { IDLE, type ActionState } from '@/app/(app)/settings/action-state';
-import { Alert } from '@/components/ui/alert';
+import { IDLE } from '@/app/(app)/settings/action-state';
+import { FormStatus } from '@/app/(app)/settings/form-status';
 import { Button } from '@/components/ui/button';
-import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
-import { Field, Select } from '@/components/ui/field';
 import type { SelectHandle } from '@/components/ui/select';
 import { Stack } from '@/components/ui/stack';
 import { toast } from '@/components/ui/toast';
 
 import { updateDocumentAction } from './actions';
-import { EMPLOYEE_DOCUMENT_VISIBILITY_LABELS } from './labels';
+import {
+  defaultVisibilityFor,
+  DocumentMetadataFields,
+  parseVisibility,
+  PICK_VISIBILITY,
+} from './document-fields';
 
 // The Edit dialog of an employee's Documents tab (P7 unit H07): type, visibility and dates of one file, without the
 // bytes. A type's default visibility fills in only when the caller has not chosen one; a type filed HR only by default
 // is never turned into Shared just because the caller may not file restricted documents.
-
-const PICK_VISIBILITY = 'Choose who can see this file';
-const RESTRICTED_DEFAULT = 'This type is filed HR only by default. Choose who can see this file.';
 
 export interface EditDocumentDialogProps {
   employeeId: string;
@@ -33,15 +33,6 @@ export interface EditDocumentDialogProps {
   types: readonly EmployeeDocumentTypeDto[];
   /** May file an HR-only document. Without it the HR-only choice is not offered. */
   canRestricted: boolean;
-}
-
-function defaultVisibilityFor(
-  type: EmployeeDocumentTypeDto | undefined,
-  canRestricted: boolean,
-): EmployeeDocumentVisibility | '' {
-  if (!type) return '';
-  if (type.defaultVisibility === 'hr_only' && !canRestricted) return '';
-  return type.defaultVisibility;
 }
 
 /** Active types, plus the document's own type when it has been retired, so its current filing stays visible. */
@@ -110,17 +101,11 @@ function EditDocumentForm({
   const [expiresOn, setExpiresOn] = useState(document.expiresOn ?? '');
   const formId = useId();
   const visibilityRef = useRef<SelectHandle>(null);
-  const announced = useRef<ActionState | null>(null);
-  const chosenType = options.find((type) => type.id === docTypeId);
 
   useEffect(() => {
-    if (pending || state.status === 'idle' || announced.current === state) return;
-    announced.current = state;
-    if (state.status === 'ok') {
+    if (!pending && state.status === 'ok') {
       toast.success(state.message);
       onClose();
-    } else {
-      toast.error(state.message);
     }
   }, [state, pending, onClose]);
 
@@ -134,19 +119,10 @@ function EditDocumentForm({
   }
 
   function chooseVisibility(next: string) {
-    setVisibility(next === 'hr_only' || next === 'shared_with_employee' ? next : '');
+    setVisibility(parseVisibility(next));
     setVisibilityTouched(true);
   }
 
-  const visibilityOptions = [
-    {
-      value: 'shared_with_employee',
-      label: EMPLOYEE_DOCUMENT_VISIBILITY_LABELS.shared_with_employee,
-    },
-    ...(canRestricted
-      ? [{ value: 'hr_only', label: EMPLOYEE_DOCUMENT_VISIBILITY_LABELS.hr_only }]
-      : []),
-  ];
   const blockReason = visibility === '' ? `${PICK_VISIBILITY}.` : undefined;
 
   return (
@@ -193,80 +169,26 @@ function EditDocumentForm({
         <input type="hidden" name="docId" value={document.id} />
         <input type="hidden" name="expectedVersion" value={String(document.version)} />
         <Stack gap="medium">
-          {state.status === 'error' ? (
-            <Alert tone="error" role="alert">
-              {state.message}
-            </Alert>
-          ) : null}
-
-          <Field label="Type">
-            {(control) => (
-              <Select
-                {...control}
-                name="docTypeId"
-                value={docTypeId}
-                onChange={(event) => chooseType(event.target.value)}
-                options={options.map((type) => ({
-                  value: type.id,
-                  label:
-                    type.status === 'retired' && type.id === document.docTypeId
-                      ? `${type.name} (retired)`
-                      : type.name,
-                }))}
-                disabled={pending}
-              />
-            )}
-          </Field>
-
-          <Field
-            label="Visibility"
-            hint={
-              chosenType?.defaultVisibility === 'hr_only' && !canRestricted
-                ? RESTRICTED_DEFAULT
-                : undefined
+          <FormStatus state={state} pending={pending} successToast={false} />
+          <DocumentMetadataFields
+            types={options}
+            docTypeId={docTypeId}
+            onChooseType={chooseType}
+            typeLabel={(type) =>
+              type.status === 'retired' && type.id === document.docTypeId
+                ? `${type.name} (retired)`
+                : type.name
             }
-          >
-            {(control) => (
-              <Select
-                {...control}
-                ref={visibilityRef}
-                name="visibility"
-                value={visibility}
-                onChange={(event) => chooseVisibility(event.target.value)}
-                required
-                options={[{ value: '', label: PICK_VISIBILITY }, ...visibilityOptions]}
-                disabled={pending}
-              />
-            )}
-          </Field>
-
-          <Field label="Issued" optional>
-            {(control) => (
-              <DatePicker
-                {...control}
-                name="issuedOn"
-                value={issuedOn}
-                onChange={setIssuedOn}
-                validation="aria"
-                disabled={pending}
-              />
-            )}
-          </Field>
-
-          {chosenType?.tracksExpiry ? (
-            <Field label="Expires" optional>
-              {(control) => (
-                <DatePicker
-                  {...control}
-                  name="expiresOn"
-                  value={expiresOn}
-                  onChange={setExpiresOn}
-                  validation="aria"
-                  disabled={pending}
-                />
-              )}
-            </Field>
-          ) : null}
+            visibility={visibility}
+            onChooseVisibility={chooseVisibility}
+            canRestricted={canRestricted}
+            issuedOn={issuedOn}
+            onIssuedOnChange={setIssuedOn}
+            expiresOn={expiresOn}
+            onExpiresOnChange={setExpiresOn}
+            disabled={pending}
+            visibilityRef={visibilityRef}
+          />
         </Stack>
       </form>
     </Dialog>

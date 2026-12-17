@@ -254,7 +254,7 @@ export class AssetDepreciationService {
             throw invalidTransition('A depreciation run for a later period is already posted');
           }
 
-          const books = await this.books(tx, scope);
+          const books = await readBooks(tx, scope);
           const previous = await this.previousPeriod(tx, scope, period);
           if (
             previous &&
@@ -377,7 +377,7 @@ export class AssetDepreciationService {
             .values(lines.map((line) => ({ ...scope, runId: run.id, ...line })));
         }
         const totalNpr = totalOf(lines);
-        const books = await this.books(tx, scope);
+        const books = await readBooks(tx, scope);
         const isTrial = books.state !== 'live';
         if (!isTrial) {
           const classIds = [...new Set(lines.map((line) => line.assetClassId))];
@@ -803,10 +803,6 @@ export class AssetDepreciationService {
       });
     }
     return lines;
-  }
-
-  private async books(tx: DbTransaction, scope: TxScope) {
-    return readBooks(tx, scope);
   }
 
   private async period(tx: DbTransaction, scope: TxScope, id: string): Promise<PeriodRow> {
