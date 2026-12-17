@@ -71,7 +71,7 @@ test('check in and out from a phone with a selfie and a location', async ({ brow
       if ((await text.inputValue()) !== CONSENT_TEXT) {
         await text.fill(CONSENT_TEXT);
         await consent.getByRole('button', { name: 'Save' }).click();
-        await expect(consent.getByText('Consent text saved.', { exact: false })).toBeVisible();
+        await expect(founder.page.getByText('Consent text saved.', { exact: false })).toBeVisible();
         await expect(consent.getByText('Web check-in is off')).toHaveCount(0);
       }
     });

@@ -62,12 +62,12 @@ test('procurement records show their history, comments and row actions', async (
     const { page } = founder;
 
     const requestPath = await openHistory(page);
-    const history = page.getByRole('region', { name: 'History' });
+    const history = page.getByRole('region', { name: 'History', exact: true });
     await expect(history.getByText('Sent for approval', { exact: true })).toBeVisible();
     await expect(history.getByText('Request created', { exact: true })).toBeVisible();
     await expect(history.locator('time')).toHaveCount(2);
     await expect(history.getByText('Dev Founder', { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Comments' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Comments', exact: true })).toBeVisible();
     await captureWidths(page, 's11-request-history');
 
     await page.goto('/procurement/requests');
@@ -80,13 +80,13 @@ test('procurement records show their history, comments and row actions', async (
     const vendorLink = page.locator('tbody a[href^="/vendors/"]').first();
     await expect(vendorLink).toBeVisible();
     await vendorLink.click();
-    await expect(page.getByRole('region', { name: 'History' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Changes' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'History', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Changes', exact: true })).toBeVisible();
     await captureWidths(page, 's11-vendor-history');
 
     await page.goto(requestPath);
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole('region', { name: 'History' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'History', exact: true })).toBeVisible();
     await fits(page);
   } finally {
     await Promise.all(opened.map((signed) => signed.context.close()));

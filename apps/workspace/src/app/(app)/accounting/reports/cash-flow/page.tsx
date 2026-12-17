@@ -4,7 +4,8 @@ import type { StatementDto } from '@bos/contracts';
 
 import { Alert } from '@/components/ui/alert';
 import { HubLayout } from '@/components/ui/hub-layout';
-import { PeriodPicker, periodParamOf } from '@/components/ui/period-picker';
+import { PeriodPicker } from '@/components/ui/period-picker';
+import { periodParamOf } from '@/components/ui/period-picker-param';
 import { getNumberSystems } from '@/lib/display-settings';
 import { listFiscalYears } from '@/lib/api-gl-periods';
 import { getCashFlow } from '@/lib/api-gl-reports';

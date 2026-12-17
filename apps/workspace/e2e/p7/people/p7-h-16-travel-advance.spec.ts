@@ -37,7 +37,7 @@ test('an employee requests a travel advance; the line manager, Accountant and Fi
       const card = fin.page.getByRole('region', { name: 'Advances' });
       await card.getByLabel('Settle within (days)').fill('30');
       await card.getByRole('button', { name: 'Save' }).click();
-      await expect(card.getByText('Advance settings saved.')).toBeVisible();
+      await expect(fin.page.getByText('Advance settings saved.')).toBeVisible();
       await fin.page.reload();
       await expect(card.getByLabel('Settle within (days)')).toHaveValue('30');
     });
@@ -64,15 +64,15 @@ test('an employee requests a travel advance; the line manager, Accountant and Fi
       await fits(emp.page);
     });
     const title = await emp.page.getByRole('heading', { level: 1 }).textContent();
-    const number = title?.match(/ADV-[\w-]+/)?.[0];
+    const number = title?.match(/ADV-[\w/-]+/)?.[0];
     expect(number).toBeTruthy();
 
     const mgr = await signInAs(browser, app, 'linemanager');
     opened.push(mgr);
     await mgr.page.setViewportSize({ width: 390, height: 844 });
     await test.step('the line manager approves', async () => {
-      await mgr.page.goto('/inbox');
-      await mgr.page.getByText(number!, { exact: false }).first().click();
+      await mgr.page.goto(`/inbox?q=${encodeURIComponent(number!)}`);
+      await mgr.page.getByRole('link', { name: number!, exact: false }).first().click();
       await mgr.page.getByRole('button', { name: 'Approve' }).click();
       await mgr.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
       await expect(mgr.page).toHaveURL(/\/inbox(\?|$)/);
@@ -83,16 +83,16 @@ test('an employee requests a travel advance; the line manager, Accountant and Fi
     opened.push(acc);
     await acc.page.setViewportSize({ width: 1280, height: 800 });
     await test.step('the Accountant approves', async () => {
-      await acc.page.goto('/inbox');
-      await acc.page.getByText(number!, { exact: false }).first().click();
+      await acc.page.goto(`/inbox?q=${encodeURIComponent(number!)}`);
+      await acc.page.getByRole('link', { name: number!, exact: false }).first().click();
       await acc.page.getByRole('button', { name: 'Approve' }).click();
       await acc.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
       await expect(acc.page).toHaveURL(/\/inbox(\?|$)/);
     });
 
     await test.step('Finance approves and the employee sees the disbursement handoff', async () => {
-      await fin.page.goto('/inbox');
-      await fin.page.getByText(number!, { exact: false }).first().click();
+      await fin.page.goto(`/inbox?q=${encodeURIComponent(number!)}`);
+      await fin.page.getByRole('link', { name: number!, exact: false }).first().click();
       await fin.page.getByRole('button', { name: 'Approve' }).click();
       await fin.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
       await expect(fin.page).toHaveURL(/\/inbox(\?|$)/);

@@ -372,7 +372,7 @@ BEGIN
   SELECT v.id INTO v_vendor FROM app.vendors v WHERE v.tenant_id = v_tenant AND v.status = 'approved'
      AND EXISTS (SELECT 1 FROM app.parties p WHERE p.id = v.id AND p.code = 'VEND-DEV');
   SELECT id INTO v_vat FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13';
-  SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant ORDER BY code LIMIT 1;
+  SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant AND lower(code) = 'pcs' LIMIT 1;
   SELECT po.fiscal_year INTO v_fiscal_year FROM app.purchase_orders po WHERE po.organization_id = v_org AND po.number = 'PO-QA-1';
   IF v_org IS NULL OR v_dept IS NULL OR v_cc IS NULL OR v_proc IS NULL OR v_vendor IS NULL OR v_vat IS NULL OR v_unit IS NULL OR v_fiscal_year IS NULL THEN
     RAISE NOTICE 'S26 fixture skipped: seed rows missing (org %, dept %, cost centre %, procurement user %, vendor %, VAT %, sales unit %, fiscal year %)', v_org, v_dept, v_cc, v_proc, v_vendor, v_vat, v_unit, v_fiscal_year;
@@ -560,7 +560,7 @@ BEGIN
   SELECT v.id INTO v_vendor FROM app.vendors v WHERE v.tenant_id = v_tenant AND v.status = 'approved'
      AND EXISTS (SELECT 1 FROM app.parties p WHERE p.id = v.id AND p.code = 'VEND-DEV');
   SELECT id INTO v_vat FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13';
-  SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant ORDER BY code LIMIT 1;
+  SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant AND lower(code) = 'pcs' LIMIT 1;
   SELECT po.fiscal_year INTO v_fiscal_year FROM app.purchase_orders po WHERE po.organization_id = v_org AND po.number = 'PO-QA-1';
   IF v_org IS NULL OR v_dept IS NULL OR v_cc IS NULL OR v_proc IS NULL OR v_vendor IS NULL OR v_vat IS NULL OR v_unit IS NULL OR v_fiscal_year IS NULL THEN
     RAISE NOTICE 'S35 fixture skipped: seed rows missing (org %, dept %, cost centre %, procurement user %, vendor %, VAT %, sales unit %, fiscal year %)',

@@ -1,6 +1,6 @@
 // Record builder of the cross-tenant suite for payroll runs (P7 F30): one run with one payslip of tenant A, plus
 // the path parameters of the payslip route. Every build uses its own fiscal year, period, register and numbers.
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { inBuilderTx, type CrossTenantBuilder, type CrossTenantContext } from './builder';
 
@@ -18,20 +18,24 @@ async function buildRun(
   };
   return inBuilderTx(ctx, scope, async (client) => {
     const suffix = randomUUID().slice(0, 8);
-    const dayOffset = randomInt(0, 20_000);
-    const year = 3000 + randomInt(0, 6000);
-    const month = randomInt(1, 13);
-    const yearStart = await client.query<{ start_date: string }>(
-      `SELECT COALESCE(MAX(end_date) + 1, DATE '2200-01-01')::text AS start_date
+    const fiscalYearSeed = await client.query<{ year: number; start_date: string }>(
+      `SELECT GREATEST(COALESCE(MAX(SUBSTRING(label FROM 1 FOR 4)::integer), 2999), 2999) + 1 AS year,
+              GREATEST(COALESCE(MAX(end_date) + 1, DATE '2200-01-01'), DATE '2200-01-01')::text AS start_date
        FROM app.fiscal_years WHERE tenant_id = $1 AND organization_id = $2`,
       [scope.tenantId, scope.organizationId],
     );
-    const fyStart = yearStart.rows[0]!.start_date;
+    const fiscalYear = fiscalYearSeed.rows[0]!;
+    const fyStart = fiscalYear.start_date;
     const fy = await client.query<{ id: string }>(
       `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
        VALUES ($1, $2, $3, $4::date, $4::date + 365)
        RETURNING id`,
-      [scope.tenantId, scope.organizationId, `${year}/${String(month).padStart(2, '0')}`, fyStart],
+      [
+        scope.tenantId,
+        scope.organizationId,
+        `${fiscalYear.year}/${String((fiscalYear.year + 1) % 100).padStart(2, '0')}`,
+        fyStart,
+      ],
     );
     const fp = await client.query<{ id: string }>(
       `INSERT INTO app.fiscal_periods
@@ -41,19 +45,24 @@ async function buildRun(
        RETURNING id`,
       [scope.tenantId, scope.organizationId, fy.rows[0]!.id, `XT period ${suffix}`, fyStart],
     );
+    const attendanceSeed = await client.query<{ start_date: string; bs_year: number }>(
+      `SELECT GREATEST(COALESCE(MAX(period_end) + 1, DATE '2200-01-01'), DATE '2200-01-01')::text AS start_date,
+              GREATEST(COALESCE(MAX(bs_year), 2999), 2999) + 1 AS bs_year
+       FROM app.attendance_periods WHERE tenant_id = $1 AND organization_id = $2`,
+      [scope.tenantId, scope.organizationId],
+    );
+    const attendancePeriod = attendanceSeed.rows[0]!;
     const ap = await client.query<{ id: string }>(
       `INSERT INTO app.attendance_periods
          (tenant_id, organization_id, period_start, period_end, bs_year, bs_month, status, locked_at, locked_by)
-       SELECT $1, $2, d, d + 30, $3, $4, 'locked', now(), $5
-         FROM (SELECT DATE '2200-01-01' + $6::int AS d) AS pick
+       VALUES ($1, $2, $3::date, $3::date + 30, $4, 1, 'locked', now(), $5)
        RETURNING id`,
       [
         scope.tenantId,
         scope.organizationId,
-        randomInt(3000, 9000),
-        randomInt(1, 13),
+        attendancePeriod.start_date,
+        attendancePeriod.bs_year,
         ctx.userA,
-        dayOffset,
       ],
     );
     const reg = await client.query<{ id: string }>(

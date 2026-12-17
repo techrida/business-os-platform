@@ -59,8 +59,8 @@ test('an employee corrects a missed punch; the manager and HR approve; HR locks 
 
     await test.step('the line manager approves', async () => {
       const page = mgr.page;
-      await page.goto('/inbox');
-      await page.getByText(number, { exact: false }).first().click();
+      await page.goto(`/inbox?q=${encodeURIComponent(number)}`);
+      await page.getByRole('link', { name: number, exact: false }).first().click();
       await page.getByRole('button', { name: 'Approve' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
       await expect(page).toHaveURL(/\/inbox(\?|$)/);
@@ -69,8 +69,8 @@ test('an employee corrects a missed punch; the manager and HR approve; HR locks 
 
     await test.step('HR approves', async () => {
       const page = hr.page;
-      await page.goto('/inbox');
-      await page.getByText(number, { exact: false }).first().click();
+      await page.goto(`/inbox?q=${encodeURIComponent(number)}`);
+      await page.getByRole('link', { name: number, exact: false }).first().click();
       await page.getByRole('button', { name: 'Approve' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
       await expect(page).toHaveURL(/\/inbox(\?|$)/);

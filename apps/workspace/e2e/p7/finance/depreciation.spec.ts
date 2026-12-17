@@ -115,7 +115,12 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
     await page.getByLabel('Useful life (months)', { exact: true }).fill('36');
     await page.getByLabel('Residual value (%)', { exact: true }).fill('0');
     await page.getByRole('button', { name: 'Add class', exact: true }).click();
-    await expect(page.getByText(className, { exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole('table', { name: 'Asset classes' })
+        .getByRole('row')
+        .filter({ hasText: className }),
+    ).toBeVisible();
 
     await page.goto('/accounting/accounts?view=links');
     const classRow = page.getByRole('row').filter({ hasText: className });
@@ -172,7 +177,9 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
     const requestRow = finance2.page
       .getByRole('table', { name: 'Waiting approvals' })
       .getByRole('row')
-      .filter({ hasText: period.name });
+      .filter({ hasText: /Depreciation/i })
+      .filter({ hasText: period.name })
+      .first();
     await expect(requestRow).toBeVisible();
     await requestRow.getByRole('link').click();
     await finance2.page.waitForURL(/\/inbox\/[0-9a-f-]{36}$/i);

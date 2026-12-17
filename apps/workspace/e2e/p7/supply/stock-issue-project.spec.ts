@@ -13,12 +13,12 @@ async function ensureOpenProject(request: APIRequestContext): Promise<void> {
     '/api/projects?status=planned&status=active&status=on_hold&status=awaiting_customer&status=uat',
   );
   if (existing.total > 0) return;
-  const me = await api.get<{ userId: string }>('/dev/api/whoami');
+  const me = await api.get<{ id: string }>('/api/me/profile');
   const created = await api.post<{ id: string; version: number }>('/api/projects', {
     name: `E2E stock issue project ${Date.now()}`,
     type: 'service',
     customerPartyId: null,
-    projectManagerUserId: me.userId,
+    projectManagerUserId: me.id,
     description: 'Open project for stock issue form browser check',
   });
   await api.post(`/api/projects/${encodeURIComponent(created.id)}/plan`, {

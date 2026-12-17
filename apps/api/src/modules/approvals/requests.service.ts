@@ -78,7 +78,7 @@ import { RoleCache } from '../../platform/authz/role-cache';
 import { UserDirectory } from '../../platform/authz/user-directory';
 import { dbBusyKindOf } from '../../platform/db/busy';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
@@ -1639,8 +1639,9 @@ export class ApprovalsService {
   }
 
   /**
-   * One request for its requester, a generic reader, its currently eligible PR department head or named assignee, or
-   * anyone with an action on it (a head who decided keeps reading it).
+   * One request for its requester, a generic reader, its currently eligible approver (with `approvals.requests.act`,
+   * a PR department head, a named assignee, or a fallback-roles assignee), or anyone with an action on it (an
+   * approver who decided keeps reading it).
    */
   async get(requestId: string): Promise<ApprovalRequestDto> {
     return this.readRequest(requestId);
@@ -1723,7 +1724,7 @@ export class ApprovalsService {
     requestId: string,
     replay?: { action: ApprovalActionBody; idempotencyKey: string },
   ): Promise<void> {
-    const { scope, principal } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     this.requireStaff(scope, principal);
     const [request] = await this.db
       .select()
@@ -1743,6 +1744,17 @@ export class ApprovalsService {
     // it once their step has moved on: a department head or a named assignee who reloads the request they just
     // decided must not get a 404. A plain read only: deciding again still takes the checks below.
     if (replay === undefined && (await this.tookPart(scope, requestId, principal.userId))) return;
+    // An approver with `approvals.requests.act` (but not `approvals.requests.read` at `all`, such as `hr` on
+    // leave and attendance workflows) reads a pending request while its active step waits on them, under the
+    // same eligibility, role, separation-of-duties and distinct-approver rules as `inbox` and `act`.
+    if (
+      replay === undefined &&
+      request.status === 'pending' &&
+      can(principal, 'approvals.requests.act').allowed &&
+      (await this.activeApproverAssignment(scope, actor, principal, request))
+    ) {
+      return;
+    }
     if (request.documentType === 'purchase_request') {
       const steps = await this.stepsOf(this.db, request);
       const current = steps.find((s) => s.seq === request.currentSeq);
@@ -1832,6 +1844,79 @@ export class ApprovalsService {
       }
     }
     throw new NotFoundException('Approval request not found');
+  }
+
+  /**
+   * True when a caller holding `approvals.requests.act` is currently eligible to decide `request`'s active step.
+   * Mirrors `act()` so an inbox item never 404s when opened while unrelated requests stay hidden behind 404.
+   */
+  private async activeApproverAssignment(
+    scope: TxScope,
+    actor: Actor,
+    principal: Principal,
+    request: RequestRow,
+  ): Promise<boolean> {
+    const steps = await this.stepsOf(this.db, request);
+    const current = steps.find((s) => s.seq === request.currentSeq);
+    if (current?.status !== 'active') return false;
+    const spec = routingSpecOf(
+      request.facts,
+      await this.frozenSpec(this.db, request.tenantId, request.workflowVersionId),
+      steps,
+    );
+    const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, request.facts));
+    const requestScope = { tenantId: request.tenantId, organizationId: request.organizationId };
+    const sole =
+      request.sodExemptedUserIds.length === 0
+        ? null
+        : await withTx(
+            this.db,
+            requestScope,
+            actor,
+            (tx) => soleFounderOf(tx, requestScope),
+            READ_ONLY,
+          );
+    const lapsed = request.sodExemptedUserIds.filter(
+      (id) => id.toLowerCase() !== sole?.toLowerCase(),
+    );
+    const sod = new Set([...effectiveSod(data, request.sodUserIds), ...lapsed]);
+    const earlier = spec.distinctApprovers
+      ? earlierDeciders(decisionsOf(steps), current.seq)
+      : new Set<string>();
+    const userId = principal.userId;
+    const who = this.decider(
+      request,
+      current,
+      data,
+      this.clock(),
+      userId,
+      new Set([...sod, ...earlier]),
+    );
+    if (!who.eligible) return false;
+    if (
+      request.documentType === GL_PERIOD_REOPEN_DOCUMENT_TYPE &&
+      current.kind === 'role' &&
+      current.roleKey === 'founder' &&
+      who.onBehalfOf !== null
+    ) {
+      return false;
+    }
+    if (request.documentType === 'test_memo') {
+      const memo = z.object({ template: MemoTemplateSnapshotSchema }).safeParse(request.snapshot);
+      if (memo.success) {
+        const selected = [...memo.data.template.recommenders, memo.data.template.approvedBy][
+          current.seq - 1
+        ];
+        if (!selected || (selected.userId !== userId && selected.userId !== who.onBehalfOf)) {
+          return false;
+        }
+      }
+    }
+    if (!holdsStepRole(principal, request.documentType, current, who)) return false;
+    if (sod.has(userId) || (who.onBehalfOf !== null && sod.has(who.onBehalfOf))) return false;
+    if (earlier.has(userId) || (who.onBehalfOf !== null && earlier.has(who.onBehalfOf)))
+      return false;
+    return true;
   }
 
   /** PR department-head duty grants no rights on another document type or a named-user step. */

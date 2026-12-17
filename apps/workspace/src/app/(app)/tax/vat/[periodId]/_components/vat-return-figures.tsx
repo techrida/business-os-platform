@@ -47,7 +47,7 @@ export function VatReturnFiguresTable(props: {
           </tr>
           <tr>
             <Td>
-              Adjustments
+              <span>Adjustments</span>
               <br />
               <small>Credit brought forward from the previous month</small>
             </Td>
