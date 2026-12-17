@@ -419,7 +419,7 @@ describe('provisionTenant against Postgres', () => {
   );
 
   it(
-    'a failure inside the kernel step leaves no half-seeded tenant',
+    'a post-kernel step failure preserves kernel rows and succeeds on idempotent retry',
     async () => {
       const localState = memoryState();
       const localInput: ProvisionInput = {
@@ -460,6 +460,60 @@ describe('provisionTenant against Postgres', () => {
       const afterRetry = await kernelCounts(owner, tenantC);
       expect(afterRetry).toEqual(afterFailure);
       expect(afterRetry).toEqual(await kernelCounts(owner, tenantB));
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    'a failure inside the kernel step rolls back the kernel transaction and leaves no half-seeded rows',
+    async () => {
+      const localState = memoryState();
+      const localInput: ProvisionInput = {
+        name: 'Pg Four',
+        adminEmail: 'owner4@pg.test',
+        adminGivenName: 'Owner',
+        adminFamilyName: 'Admin',
+      };
+      const localDeps: ProvisionDeps = {
+        api,
+        store,
+        state: localState,
+        projectId: 'p1',
+        loginOrigin: 'https://auth.example.com',
+        correlationId: `pg-test-${randomUUID()}`,
+        log: () => {},
+      };
+      await owner.query(`
+        CREATE OR REPLACE FUNCTION app.test_fail_workflow_insert() RETURNS trigger AS $$
+        BEGIN
+          RAISE EXCEPTION 'forced mid-kernel failure';
+        END;
+        $$ LANGUAGE plpgsql;
+        CREATE TRIGGER test_fail_workflow_insert_trg
+        BEFORE INSERT ON app.workflow_definitions
+        FOR EACH ROW EXECUTE FUNCTION app.test_fail_workflow_insert();
+      `);
+      let error: unknown;
+      try {
+        await provisionTenant(localDeps, localInput);
+      } catch (caught) {
+        error = caught;
+      } finally {
+        await owner.query(`
+          DROP TRIGGER IF EXISTS test_fail_workflow_insert_trg ON app.workflow_definitions;
+          DROP FUNCTION IF EXISTS app.test_fail_workflow_insert();
+        `);
+      }
+      expect(error).toBeInstanceOf(ProvisionStepError);
+      expect((error as ProvisionStepError).step).toBe('roles');
+      const tenantD = localState.current()?.tenantId;
+      if (!tenantD) throw new Error('the failed run did not record a tenant id');
+      const afterFailure = await kernelCounts(owner, tenantD);
+      expect(afterFailure).toEqual({ rolePermissions: 0, workflows: 0, taxCodes: 0 });
+
+      const second = await provisionTenant(localDeps, localInput);
+      expect(second.tenantId).toBe(tenantD);
+      expect(await kernelCounts(owner, tenantD)).toEqual(await kernelCounts(owner, tenantB));
     },
     TEST_TIMEOUT,
   );

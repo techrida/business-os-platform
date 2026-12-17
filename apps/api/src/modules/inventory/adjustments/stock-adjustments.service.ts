@@ -1622,6 +1622,7 @@ export class StockAdjustmentsService {
       .where(
         and(
           eq(documentVersions.tenantId, scope.tenantId),
+          eq(documentVersions.organizationId, scope.organizationId),
           inArray(documentVersions.documentId, [...documentIds]),
         ),
       );

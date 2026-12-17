@@ -27,16 +27,10 @@ import {
   warehouses,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
-import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import {
@@ -60,9 +54,11 @@ import {
 import { DeliveryOrdersCaller } from './delivery-orders.caller';
 import {
   customerShipTo,
+  deliveryViewOpts,
   listDeliveryOrders,
   loadDeliveryOrderView,
   loadDeliveryPlan,
+  lockDeliveryOrder,
   takenByLine,
 } from './delivery-orders.read';
 
@@ -152,7 +148,7 @@ export class DeliveryOrdersService {
         .where(scoped(scope).where(deliveryOrders, eq(deliveryOrders.id, id)));
       if (!head) throw notFound('Delivery order');
       await this.lockSalesOrder(tx, scope, head.salesOrderId);
-      const row = await this.lockDeliveryOrder(tx, scope, id, body.expectedVersion);
+      const row = await lockDeliveryOrder(tx, scope, id, body.expectedVersion);
       if (row.status !== 'draft') {
         throw invalidTransition('Only a draft delivery order can be changed.');
       }
@@ -184,7 +180,7 @@ export class DeliveryOrdersService {
   reserve(id: string, body: ReserveDeliveryOrderBody, key: string): Promise<DeliveryOrderView> {
     return this.command('inventory.delivery.reserve', key, id, body, 200, async (tx, scope) => {
       const { actor } = this.caller.current();
-      const row = await this.lockDeliveryOrder(tx, scope, id, body.expectedVersion);
+      const row = await lockDeliveryOrder(tx, scope, id, body.expectedVersion);
       if (row.status !== 'draft') {
         throw invalidTransition('Only a draft delivery order can be changed.');
       }
@@ -309,7 +305,7 @@ export class DeliveryOrdersService {
   release(id: string, body: DeliveryOrderVersionBody, key: string): Promise<DeliveryOrderView> {
     return this.command('inventory.delivery.release', key, id, body, 200, async (tx, scope) => {
       const { actor } = this.caller.current();
-      const row = await this.lockDeliveryOrder(tx, scope, id, body.expectedVersion);
+      const row = await lockDeliveryOrder(tx, scope, id, body.expectedVersion);
       if (row.status !== 'reserved') {
         throw invalidTransition('Only a reserved delivery order can be released.');
       }
@@ -332,7 +328,7 @@ export class DeliveryOrdersService {
   cancel(id: string, body: CancelDeliveryOrderBody, key: string): Promise<DeliveryOrderView> {
     return this.command('inventory.delivery.cancel', key, id, body, 200, async (tx, scope) => {
       const { actor } = this.caller.current();
-      const row = await this.lockDeliveryOrder(tx, scope, id, body.expectedVersion);
+      const row = await lockDeliveryOrder(tx, scope, id, body.expectedVersion);
       if (row.status !== 'draft' && row.status !== 'reserved') {
         throw invalidTransition('This delivery order can no longer be cancelled.');
       }
@@ -356,17 +352,6 @@ export class DeliveryOrdersService {
     });
   }
 
-  private opts() {
-    const { principal } = this.caller.current();
-    return {
-      showCost: can(principal, 'inventory.cost.read').allowed,
-      mayPrepare: can(principal, 'inventory.delivery.prepare').allowed,
-      mayDispatch: can(principal, 'inventory.delivery.dispatch').allowed,
-      mayAcknowledge: can(principal, 'inventory.delivery.acknowledge').allowed,
-      mayReturn: can(principal, 'inventory.return.manage').allowed,
-    };
-  }
-
   private command<T>(
     command: string,
     key: string,
@@ -387,7 +372,7 @@ export class DeliveryOrdersService {
   }
 
   private view(tx: DbTransaction, scope: TxScope, id: string): Promise<DeliveryOrderView> {
-    return loadDeliveryOrderView(tx, scope, id, this.opts());
+    return loadDeliveryOrderView(tx, scope, id, deliveryViewOpts(this.caller.current().principal));
   }
 
   private async lockSalesOrder(tx: DbTransaction, scope: TxScope, salesOrderId: string) {
@@ -397,27 +382,6 @@ export class DeliveryOrdersService {
       .where(scoped(scope).where(salesOrders, eq(salesOrders.id, salesOrderId)))
       .for('no key update');
     if (!row) throw notFound('Sales order');
-    return row;
-  }
-
-  private async lockDeliveryOrder(
-    tx: DbTransaction,
-    scope: TxScope,
-    id: string,
-    expectedVersion: number,
-  ) {
-    const [row] = await tx
-      .select()
-      .from(deliveryOrders)
-      .where(scoped(scope).where(deliveryOrders, eq(deliveryOrders.id, id)))
-      .for('update');
-    if (!row) throw notFound('Delivery order');
-    if (row.version !== expectedVersion) {
-      throw new ConflictException({
-        code: 'conflict',
-        message: 'This record was changed by someone else; reload it and try again',
-      });
-    }
     return row;
   }
 

@@ -200,7 +200,11 @@ done
 if [[ "${#missing_files[@]}" -gt 0 ]]; then
   echo "Missing setup files: ${missing_files[*]} (setup/seed has not completed yet)."
   if bos_ask_yes_no "Run bash infra/scripts/build-devtools.sh now?" "y"; then
-    exec bash "$REPO_ROOT/infra/scripts/build-devtools.sh" ${WITH_CLAMAV:+--with-clamav} --project "$PROJECT_NAME"
+    clamav_flag=()
+    if [[ "${WITH_CLAMAV:-0}" -eq 1 ]]; then
+      clamav_flag=(--with-clamav)
+    fi
+    exec bash "$REPO_ROOT/infra/scripts/build-devtools.sh" ${clamav_flag[@]+"${clamav_flag[@]}"} --project "$PROJECT_NAME"
   else
     echo "Run: bash infra/scripts/build-devtools.sh" >&2
     exit 1

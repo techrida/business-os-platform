@@ -2,7 +2,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import type { DeliveryGateStatus, PostingEventV2 } from '@bos/contracts';
+import type { DeliveryGateStatus, Permission, PostingEventV2, Scope } from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { ConflictException } from '@nestjs/common';
@@ -54,7 +54,7 @@ let mainId = '';
 let cab = '';
 let lap = '';
 
-const grants: Principal['grants'] = new Map([
+const grants = new Map<Permission, Scope>([
   ['inventory.stock.read', 'all'],
   ['inventory.delivery.prepare', 'all'],
   ['inventory.delivery.dispatch', 'all'],
@@ -673,5 +673,31 @@ describe('delivery dispatch against the real database', () => {
     expect(await deliveryOrdersService.get(future.created.id)).toMatchObject({
       status: 'reserved',
     });
+  });
+
+  it('returns can.openReturn === true when caller has inventory.return.manage', async () => {
+    await receive(cab, '1', '100.00');
+    const seeded = await seedOrder([{ quantity: '1', itemId: cab }]);
+    const service = new DeliveryDispatchService(
+      db,
+      caller,
+      ledger,
+      realGate,
+      new AuditService(db),
+      new EventsService(),
+      recording(),
+    );
+    grants.set('inventory.return.manage', 'all');
+    try {
+      const dispatched = await service.dispatch(
+        seeded.created.id,
+        { dispatchedOn: today(), expectedVersion: seeded.reserved.version },
+        randomUUID(),
+      );
+      expect(dispatched.status).toBe('dispatched');
+      expect(dispatched.can.openReturn).toBe(true);
+    } finally {
+      grants.delete('inventory.return.manage');
+    }
   });
 });
