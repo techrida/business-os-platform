@@ -1,4 +1,5 @@
 import { TrialBalanceQuerySchema } from '@bos/contracts';
+import { kathmanduDateString } from '@bos/locale';
 import type { Metadata } from 'next';
 
 import { Alert } from '@/components/ui/alert';
@@ -27,8 +28,10 @@ export default async function TrialBalancePage({
   const params = await searchParams;
   const years = can('gl.report.read') ? await listFiscalYears(session).catch(() => []) : [];
   const allPeriods = years.flatMap((year) => year.periods);
+  const today = kathmanduDateString(new Date());
   const selected =
     allPeriods.find((period) => period.id === params.period) ??
+    allPeriods.find((period) => period.startDate <= today && today <= period.endDate) ??
     [...allPeriods].sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
   const query = TrialBalanceQuerySchema.safeParse(
     params.period ? { periodId: params.period } : selected ? { periodId: selected.id } : {},

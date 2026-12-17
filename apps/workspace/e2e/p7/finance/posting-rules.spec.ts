@@ -56,8 +56,8 @@ test('finance edits VAT posting, previews an invoice and submits the rules', asy
       .filter({
         has: page.locator('button[aria-label="Side"]').filter({ hasText: 'Credit' }),
       });
-    await chooseOption(selectByLabel(vatLine, 'Account from'), 'role');
-    await chooseOption(selectByLabel(vatLine, 'Role'), 'vat_settlement');
+    await chooseOption(vatLine.locator('button[aria-label="Account from"]'), 'role');
+    await chooseOption(vatLine.locator('button[aria-label="Role"]'), 'vat_settlement');
     await page.getByRole('button', { name: 'Save rules', exact: true }).click();
     await expect(page.getByRole('status').getByText('Rules saved', { exact: true })).toBeVisible();
 

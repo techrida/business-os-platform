@@ -45,13 +45,18 @@ test('an accountant drafts a journal, sees the totals and an unbalanced submit i
     await captureBoth(page, 'f10-manual-journal-form');
 
     await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Manual journals' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Draft', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/accounting\/manual-journals\/[0-9a-f-]{36}$/i);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Manual journal', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Submit', exact: true })).toBeVisible();
     await captureBoth(page, 'f10-manual-journal-detail');
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('Debits and credits must be equal');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toBeHidden();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await fits(page);

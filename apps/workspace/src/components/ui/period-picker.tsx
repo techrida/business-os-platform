@@ -6,11 +6,11 @@ import { startTransition, useCallback, useMemo, useState } from 'react';
 
 import { DatePicker } from './date-picker';
 import { Field } from './field';
+import { parsePeriodParam, periodParamOf, type PeriodPickerValue } from './period-picker-param';
 import styles from './period-picker.module.css';
 import { Select, type SelectOption } from './select';
 
-export type PeriodPickerValue =
-  { kind: 'period'; periodId: string } | { kind: 'range'; from: string; to: string };
+export { parsePeriodParam, periodParamOf, type PeriodPickerValue };
 
 interface PeriodPickerBaseProps {
   fiscalYears: readonly FiscalYearDto[];
@@ -34,34 +34,6 @@ export type PeriodPickerProps = PeriodPickerBaseProps &
   );
 
 const CUSTOM_RANGE = '__custom_range__';
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATE_RANGE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
-
-function isValidIsoDate(value: string): boolean {
-  const parts = value.split('-').map(Number);
-  if (parts.length !== 3) return false;
-  const [y, m, d] = parts;
-  if (!y || !m || !d) return false;
-  const check = new Date(Date.UTC(y, m - 1, d));
-  return check.getUTCFullYear() === y && check.getUTCMonth() === m - 1 && check.getUTCDate() === d;
-}
-
-/** Reads the URL form `<periodId>` or `<from>..<to>`; null for anything else. */
-export function parsePeriodParam(raw: string | null | undefined): PeriodPickerValue | null {
-  if (!raw) return null;
-  if (GUID.test(raw)) return { kind: 'period', periodId: raw };
-  const match = DATE_RANGE.exec(raw);
-  if (!match) return null;
-  const from = match[1]!;
-  const to = match[2]!;
-  if (!isValidIsoDate(from) || !isValidIsoDate(to) || from > to) return null;
-  return { kind: 'range', from, to };
-}
-
-/** The URL form of a value. */
-export function periodParamOf(value: PeriodPickerValue): string {
-  return value.kind === 'period' ? value.periodId : `${value.from}..${value.to}`;
-}
 
 export function PeriodPicker(props: PeriodPickerProps) {
   const { fiscalYears, value, param, allowRange = false, label = 'Period' } = props;

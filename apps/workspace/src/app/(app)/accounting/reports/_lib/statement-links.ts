@@ -1,6 +1,6 @@
 import type { FiscalYearDto, StatementDto } from '@bos/contracts';
 
-import type { PeriodPickerValue } from '@/components/ui/period-picker';
+import type { PeriodPickerValue } from '@/components/ui/period-picker-param';
 
 export interface StatementLink {
   href: string;

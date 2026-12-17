@@ -1,15 +1,13 @@
 import { AccountLedgerQuerySchema } from '@bos/contracts';
+import { kathmanduDateString } from '@bos/locale';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { Alert } from '@/components/ui/alert';
 import { HubLayout } from '@/components/ui/hub-layout';
 import { LedgerTable } from '@/components/ui/ledger-table';
-import {
-  parsePeriodParam,
-  PeriodPicker,
-  type PeriodPickerValue,
-} from '@/components/ui/period-picker';
+import { PeriodPicker } from '@/components/ui/period-picker';
+import { parsePeriodParam, type PeriodPickerValue } from '@/components/ui/period-picker-param';
 import { getAccountLedger } from '@/lib/api-gl-journals';
 import { listFiscalYears } from '@/lib/api-gl-periods';
 import { listGlAccounts } from '@/lib/api-gl';
@@ -24,7 +22,7 @@ export default async function AccountLedgerPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ period?: string }>;
+  searchParams: Promise<{ period?: string; from?: string; to?: string }>;
 }) {
   const { id } = await params;
   const path = `/accounting/accounts/${id}`;
@@ -47,12 +45,18 @@ export default async function AccountLedgerPage({
   const account = accounts.find((item) => item.id === id);
   if (!account) notFound();
   const periods = years.flatMap((year) => year.periods);
-  const selected = parsePeriodParam((await searchParams).period);
-  const latest = [...periods].sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
+  const query = await searchParams;
+  const selected =
+    parsePeriodParam(query.period) ??
+    (query.from && query.to ? parsePeriodParam(`${query.from}..${query.to}`) : null);
+  const today = kathmanduDateString(new Date());
+  const current =
+    periods.find((period) => period.startDate <= today && today <= period.endDate) ??
+    [...periods].sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
   const pickerValue: PeriodPickerValue =
     selected ??
-    (latest
-      ? { kind: 'period', periodId: latest.id }
+    (current
+      ? { kind: 'period', periodId: current.id }
       : { kind: 'range', from: '2026-01-01', to: '2026-12-31' });
   const range =
     pickerValue.kind === 'period'
@@ -62,7 +66,7 @@ export default async function AccountLedgerPage({
     pickerValue.kind === 'period' && range
       ? { from: range.startDate, to: range.endDate }
       : pickerValue.kind === 'range'
-        ? pickerValue
+        ? { from: pickerValue.from, to: pickerValue.to }
         : { from: `${new Date().getFullYear()}-01-01`, to: `${new Date().getFullYear()}-12-31` };
   const request = AccountLedgerQuerySchema.safeParse(ledgerRange);
   const ledger = request.success

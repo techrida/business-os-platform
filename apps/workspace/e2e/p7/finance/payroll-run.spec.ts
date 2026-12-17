@@ -1,7 +1,7 @@
-// Payroll run browser check (P7 F30, B1): a locked register for a month, salaries in force, then the Founder
+// Payroll run browser check (P7 F30, B1): a locked register for a month, salaries in force, then Finance
 // creates a run, calculates it in the worker, sees the payslips and Problems panel, and submits it for approval.
-// Re-runnable: uses a fresh month label not already used by a run, unique payroll codes and skips salary setup when
-// the demo employees already have a current salary.
+// Re-runnable: uses a fresh ended fiscal period not already used by a run, unique payroll codes and skips salary
+// setup when the demo employees already have a current salary.
 import { expect, test, type Page } from '@playwright/test';
 
 import { fillDateField } from '../../helpers/date-fields';
@@ -10,13 +10,29 @@ import { signInAs, type Signed } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
 import { chooseOption, selectByLabel } from '../../helpers/select';
 
+interface EndedFiscalPeriod {
+  name: string;
+  startDate: string;
+  endDate: string;
+  bsYear: string;
+}
+
+function kathmanduToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
+}
+
 function suffix(): string {
   return Array.from({ length: 4 }, () =>
     String.fromCharCode(97 + Math.floor(Math.random() * 26)),
   ).join('');
 }
 
-async function addComponent(page: Page, code: string, name: string): Promise<void> {
+async function addComponent(
+  page: Page,
+  code: string,
+  name: string,
+  effectiveFrom: string,
+): Promise<void> {
   await page.goto('/payroll/components');
   await expect(page.getByRole('heading', { level: 1, name: 'Payroll setup' })).toBeVisible();
   await page.getByRole('button', { name: 'New component', exact: true }).click();
@@ -26,6 +42,7 @@ async function addComponent(page: Page, code: string, name: string): Promise<voi
   await dialog.getByLabel('Name', { exact: true }).fill(name);
   await chooseOption(selectByLabel(dialog, 'Kind'), 'earning');
   await chooseOption(selectByLabel(dialog, 'Worked out by'), 'fixed');
+  await fillDateField(page, 'Starts on', effectiveFrom);
   await dialog.getByRole('button', { name: 'Add component', exact: true }).click();
   await expect(dialog.getByText(`${code} added.`)).toBeVisible({ timeout: 30_000 });
   await dialog.getByRole('button', { name: 'Done', exact: true }).click();
@@ -57,8 +74,49 @@ async function addStructure(page: Page, name: string, componentLabel: string): P
   ).toBeVisible();
 }
 
+/** Ensures a fiscal year exists and returns ended, non-hard-closed periods sorted newest first. */
+async function endedFiscalPeriods(page: Page): Promise<EndedFiscalPeriod[]> {
+  const today = kathmanduToday();
+  await page.goto('/accounting/periods');
+  await expect(page.getByRole('heading', { level: 1, name: 'Periods' })).toBeVisible();
+  const empty = page.getByRole('heading', {
+    name: 'No fiscal year yet. Create the first one to date documents into periods.',
+  });
+  if (await empty.isVisible()) {
+    await page.getByRole('button', { name: 'Create next fiscal year', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'No fiscal year yet.' })).toHaveCount(0);
+  }
+  const tables = page.getByRole('table', { name: /Periods of fiscal year/ });
+  await expect(tables.first()).toBeVisible();
+  const found: EndedFiscalPeriod[] = [];
+  for (let tableIndex = 0; tableIndex < (await tables.count()); tableIndex += 1) {
+    const rows = tables.nth(tableIndex).getByRole('row');
+    for (let rowIndex = 1; rowIndex < (await rows.count()); rowIndex += 1) {
+      const cells = await rows.nth(rowIndex).getByRole('cell').allInnerTexts();
+      const name = (cells[0] ?? '').trim();
+      const dates = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/.exec((cells[1] ?? '').trim());
+      const status = (cells[2] ?? '').trim();
+      const yearMatch = /\b(\d{4})$/.exec(name);
+      if (dates && yearMatch && status !== 'Hard closed' && dates[2]! < today) {
+        found.push({
+          name,
+          startDate: dates[1]!,
+          endDate: dates[2]!,
+          bsYear: yearMatch[1]!,
+        });
+      }
+    }
+  }
+  return found.sort((a, b) => b.startDate.localeCompare(a.startDate));
+}
+
 /** Gives every demo employee without a salary a current one through the real salary-change approval. */
-async function ensureSalaries(browser: Parameters<typeof signInAs>[0], app: string): Promise<void> {
+async function ensureSalaries(
+  browser: Parameters<typeof signInAs>[0],
+  app: string,
+  effectiveFrom: string,
+): Promise<void> {
   const finance = await signInAs(browser, app, 'finance');
   const r = suffix();
   const R = r.toUpperCase();
@@ -77,7 +135,7 @@ async function ensureSalaries(browser: Parameters<typeof signInAs>[0], app: stri
       .locator('tbody a[href^="/payroll/employees/"]');
     await expect(links.first()).toBeVisible();
     const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute('href') ?? ''));
-    const missing: { href: string; name: string }[] = [];
+    const missing: { href: string; name: string; pending: boolean }[] = [];
     for (const href of hrefs) {
       await page.goto(href);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -85,29 +143,36 @@ async function ensureSalaries(browser: Parameters<typeof signInAs>[0], app: stri
         missing.push({
           href,
           name: (await page.getByRole('heading', { level: 1 }).innerText()).trim(),
+          pending: (await page.getByRole('heading', { name: 'Waiting for approval' }).count()) > 0,
         });
       }
     }
     if (missing.length === 0) return;
 
-    await addComponent(page, code, componentName);
-    await addStructure(page, structureName, componentLabel);
+    if (missing.some((employee) => !employee.pending)) {
+      await addComponent(page, code, componentName, effectiveFrom);
+      await addStructure(page, structureName, componentLabel);
+    }
 
     finance2 = await signInAs(browser, app, 'finance2');
     founder = await signInAs(browser, app, 'founder');
     for (const employee of missing) {
-      await page.goto(employee.href);
-      await expect(page.getByRole('button', { name: 'Change salary', exact: true })).toBeVisible();
-      await page.getByRole('button', { name: 'Change salary', exact: true }).click();
-      const dialog = page.getByRole('dialog');
-      await expect(dialog).toBeVisible();
-      await fillDateField(page, 'From', '2026-01-01');
-      await chooseOption(selectByLabel(dialog, 'Salary structure'), { label: structureName });
-      await dialog.getByLabel(componentLabel, { exact: true }).fill('20000.00');
-      await dialog.getByLabel('Reason', { exact: true }).fill('E2E payroll run setup');
-      await dialog.getByRole('button', { name: 'Send for approval', exact: true }).click();
-      await expect(dialog).toBeHidden({ timeout: 30_000 });
-      await expect(page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
+      if (!employee.pending) {
+        await page.goto(employee.href);
+        await expect(
+          page.getByRole('button', { name: 'Change salary', exact: true }),
+        ).toBeVisible();
+        await page.getByRole('button', { name: 'Change salary', exact: true }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        await fillDateField(page, 'From', effectiveFrom);
+        await chooseOption(selectByLabel(dialog, 'Salary structure'), { label: structureName });
+        await dialog.getByLabel(componentLabel, { exact: true }).fill('20000.00');
+        await dialog.getByLabel('Reason', { exact: true }).fill('E2E payroll run setup');
+        await dialog.getByRole('button', { name: 'Send for approval', exact: true }).click();
+        await expect(dialog).toBeHidden({ timeout: 30_000 });
+        await expect(page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
+      }
 
       await approveInboxRequest(finance2.page, employee.name, 'Salary checked');
       await approveInboxRequest(founder.page, employee.name, 'Salary approved');
@@ -119,42 +184,38 @@ async function ensureSalaries(browser: Parameters<typeof signInAs>[0], app: stri
   }
 }
 
-/** Locks one ended attendance period not yet used by a payroll run and a clean locked register for it. */
+/** Locks the chosen ended attendance period and a clean locked payroll-input register for it. */
 async function lockedRegister(
   browser: Parameters<typeof signInAs>[0],
   app: string,
-  usedLabels: ReadonlySet<string>,
+  target: EndedFiscalPeriod,
 ): Promise<string> {
   const hrHead = await signInAs(browser, app, 'hrhead');
   const hrStaff = await signInAs(browser, app, 'hrstaff');
   try {
     const headPage = hrHead.page;
-    await headPage.goto('/attendance/periods');
+    await headPage.goto(`/attendance/periods?bsYear=${target.bsYear}`);
     await expect(headPage.getByRole('heading', { level: 1, name: 'Attendance' })).toBeVisible();
     const table = headPage.getByRole('table', { name: 'Attendance periods' });
     await expect(table).toBeVisible();
-    const rows = table.getByRole('row');
-    let chosen = '';
-    for (let i = 1; i < (await rows.count()); i += 1) {
-      const row = rows.nth(i);
-      const label = (await row.locator('td').first().innerText()).trim();
-      if (label === '' || usedLabels.has(label)) continue;
-      const locked = (await row.getByText('Locked', { exact: true }).count()) > 0;
+    const row = table.getByRole('row').filter({ hasText: target.name }).first();
+    await expect(row).toBeVisible();
+    const locked = (await row.getByText('Locked', { exact: true }).count()) > 0;
+    if (!locked) {
       const lockButton = row.getByRole('button', { name: 'Lock', exact: true });
-      if (!locked && (await lockButton.count()) === 0) continue;
-      chosen = label;
-      if (!locked) {
-        await lockButton.click();
-        const dialog = headPage.getByRole('dialog');
-        await expect(dialog).toBeVisible();
-        await dialog.getByRole('button', { name: 'Lock', exact: true }).click();
-        await expect(
-          table.getByRole('row').filter({ hasText: label }).getByText('Locked', { exact: true }),
-        ).toBeVisible({ timeout: 30_000 });
-      }
-      break;
+      await expect(lockButton).toBeVisible();
+      await lockButton.click();
+      const dialog = headPage.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('button', { name: 'Lock', exact: true }).click();
+      await expect(
+        table
+          .getByRole('row')
+          .filter({ hasText: target.name })
+          .getByText('Locked', { exact: true }),
+      ).toBeVisible({ timeout: 30_000 });
     }
-    if (chosen === '') throw new Error('no unused ended attendance period to lock');
+    const chosen = target.name;
 
     const staffPage = hrStaff.page;
     await staffPage.goto('/payroll-inputs');
@@ -222,11 +283,13 @@ test('prepare a payroll run to approval', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const app = baseURL ?? 'https://app.localhost';
 
-  await ensureSalaries(browser, app);
-
-  const founder = await signInAs(browser, app, 'founder');
+  // Finance holds payroll.run.prepare via DEMO_PAYROLL_GRANTS; submitting as Finance leaves finance2
+  // eligible for step 1 (finance) and founder eligible for step 2 (founder) under SoD.
+  const finance = await signInAs(browser, app, 'finance');
   try {
-    const { page } = founder;
+    const { page } = finance;
+    const endedPeriods = await endedFiscalPeriods(page);
+
     await page.goto('/payroll/runs');
     await expect(page.getByRole('heading', { level: 1, name: 'Payroll runs' })).toBeVisible();
     const used = new Set<string>();
@@ -238,18 +301,11 @@ test('prepare a payroll run to approval', async ({ browser, baseURL }) => {
       }
     }
 
-    const monthLabel = await lockedRegister(browser, app, used);
+    const targetPeriod = endedPeriods.find((period) => !used.has(period.name));
+    if (!targetPeriod) throw new Error('no unused ended fiscal period for payroll run');
 
-    await page.goto('/accounting/periods');
-    await expect(page.getByRole('heading', { level: 1, name: 'Periods' })).toBeVisible();
-    const empty = page.getByRole('heading', {
-      name: 'No fiscal year yet. Create the first one to date documents into periods.',
-    });
-    if (await empty.isVisible()) {
-      await page.getByRole('button', { name: 'Create next fiscal year', exact: true }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click();
-      await expect(page.getByRole('heading', { name: 'No fiscal year yet.' })).toHaveCount(0);
-    }
+    await ensureSalaries(browser, app, targetPeriod.startDate);
+    const monthLabel = await lockedRegister(browser, app, targetPeriod);
 
     await page.goto('/payroll/runs');
     await expect(page.getByRole('heading', { level: 1, name: 'Payroll runs' })).toBeVisible();
@@ -305,6 +361,6 @@ test('prepare a payroll run to approval', async ({ browser, baseURL }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await fits(page);
   } finally {
-    await founder.context.close();
+    await finance.context.close();
   }
 });
