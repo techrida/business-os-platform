@@ -184,7 +184,7 @@ pnpm --filter @bos/api start:dev
 
 # Terminal 2: BullMQ background worker (metrics on :9465; requires `pnpm build` first)
 set -a; source .dev/zitadel-api.env; set +a
-pnpm --filter @bos/api start:worker
+METRICS_PORT=9465 pnpm --filter @bos/api start:worker
 
 # Terminal 3: Staff Workspace (bind 0.0.0.0 so Caddy can reach it; do not pass `--` before `-H`)
 set -a; source .dev/zitadel-workspace.env; set +a
@@ -279,7 +279,7 @@ BOS_CONFIRM_NUKE=yes pnpm stack:nuke
 ## Troubleshooting
 
 - **ZITADEL shows "Instance not found".** Always use `https://auth.localhost` with no port number. ZITADEL matches requests against its initialized external domain (`AUTH_HOST`).
-- **Caddy returns 502 on `app.localhost` or `portal.localhost`.** Verify that the host dev server is running and bound to `0.0.0.0` (`-H 0.0.0.0`, with no `--` before `-H`), not `127.0.0.1`. If you previously ran Option B (`app-up.sh`), recreate Caddy so it routes back to `host.docker.internal`: `docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml --profile core up -d --force-recreate --no-deps caddy`.
+- **Caddy returns 502 on `app.localhost`, `api.localhost`, or `portal.localhost`.** Verify that the host dev server is running and bound to `0.0.0.0` (`-H 0.0.0.0`, with no `--` before `-H`), not `127.0.0.1`. On Linux with `ufw` or another default-deny firewall, a timeout (`dial tcp 172.17.0.1:...: i/o timeout` in Caddy logs) means the firewall is blocking the Docker bridge from reaching host ports `3000`, `3001`, and `3002`; allow traffic from the Docker bridge interface/subnet to those ports, or run Option B (`bash infra/scripts/run-dev.sh --docker`). If you previously ran Option B (`app-up.sh`), recreate Caddy so it routes back to `host.docker.internal`: `docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml --profile core up -d --no-deps --wait caddy`.
 - **Node fails with `self-signed certificate in certificate chain` or `Ignoring extra certs from .dev/caddy-root.crt`.** Confirm `.dev/caddy-root.crt` exists (`bash infra/scripts/export-dev-ca.sh`) and export an absolute path: `export NODE_EXTRA_CA_CERTS="$PWD/.dev/caddy-root.crt"`.
 - **PostgreSQL logs archive command warnings on a fresh stack.** Before the first backup runs, PostgreSQL may log WAL archive errors until pgBackRest initializes its stanza (`bash infra/backup/backup.sh full`).
 - **ClamAV signatures never update (`freshclam` logs `Can't query` or DNS errors) while uploads still scan.** The host firewall is dropping DNS from the `egress` network. Check the network's subnet with `docker network inspect <project>_egress --format '{{(index .IPAM.Config 0).Subnet}}'` and allow DNS from it, or set a fixed `subnet` for `egress` in a compose override that falls inside a range the firewall allows.

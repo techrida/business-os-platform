@@ -82,6 +82,9 @@ services:
           memory: 40M
 
   workspace:
+    tmpfs:
+      # Devtools-profile images write Next's distDir to .next-devtools under the read-only rootfs.
+      - /app/apps/workspace/.next-devtools/cache:size=32m,mode=1777
     environment:
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost}
       # Dev only: the login limit (CR-03) is 20 per minute per client IP, and all local traffic shares one Caddy
