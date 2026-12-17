@@ -53,6 +53,8 @@ export interface PeoplePrivacyWorld {
     BANK: string;
     IMPORT: string;
     PAYROLL: string;
+    LEAVE_TYPE: string;
+    LEAVE_TYPE_NAME: string;
     PR: string;
   };
   db: Db;
@@ -411,7 +413,7 @@ export async function buildPeoplePrivacyWorld(
 
   const today = kathmanduDateString(new Date());
   const { bsYear } = bsMonthOfDay(today);
-  const periods = await write(
+  let periods = await write(
     t,
     tokens,
     'hr',
@@ -420,7 +422,7 @@ export async function buildPeoplePrivacyWorld(
     { bsYear },
     200,
   );
-  const currentPeriod = periods
+  let currentPeriod = periods
     .filter(
       (period: { periodEnd?: string }) =>
         period.periodEnd !== undefined && period.periodEnd < today,
@@ -428,7 +430,28 @@ export async function buildPeoplePrivacyWorld(
     .sort((left: { periodEnd: string }, right: { periodEnd: string }) =>
       right.periodEnd.localeCompare(left.periodEnd),
     )[0];
-  if (currentPeriod === undefined) throw new Error(`No ended attendance period in BS ${bsYear}`);
+  if (currentPeriod === undefined) {
+    periods = await write(
+      t,
+      tokens,
+      'hr',
+      'POST',
+      '/v1/attendance/periods/ensure',
+      { bsYear: bsYear - 1 },
+      200,
+    );
+    currentPeriod = periods
+      .filter(
+        (period: { periodEnd?: string }) =>
+          period.periodEnd !== undefined && period.periodEnd < today,
+      )
+      .sort((left: { periodEnd: string }, right: { periodEnd: string }) =>
+        right.periodEnd.localeCompare(left.periodEnd),
+      )[0];
+  }
+  if (currentPeriod === undefined) {
+    throw new Error(`No ended attendance period in BS ${bsYear} or ${bsYear - 1}`);
+  }
   const lockedPeriod = await write(
     t,
     tokens,
@@ -976,6 +999,8 @@ export async function buildPeoplePrivacyWorld(
       BANK: bankAccount.body.id,
       IMPORT: importResponse.body.id,
       PAYROLL: payrollRegister.id,
+      LEAVE_TYPE: leaveType.id,
+      LEAVE_TYPE_NAME: leaveType.name,
       PR,
     },
     get: (viewer, path) => get(t, tokens, viewer, path),

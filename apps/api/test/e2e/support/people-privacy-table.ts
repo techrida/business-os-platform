@@ -194,7 +194,15 @@ export const WHO_SEES_WHAT: readonly WhoSeesWhatRow[] = [
     auditTypes: [],
     async probe(world, viewer) {
       const { status, body } = await world.get(viewer, `/v1/leave/requests/${world.ids.LR}`);
-      return result(status, body?.reason === 'Seeded private reason');
+      const response = body ?? {};
+      const sensitiveFields = ['leaveTypeId', 'leaveTypeName', 'reason', 'evidenceDocumentIds'];
+      const shouldSeeSensitiveFields = viewer === 'self' || viewer === 'hr' || viewer === 'founder';
+      const matches = shouldSeeSensitiveFields
+        ? response.leaveTypeId === world.ids.LEAVE_TYPE &&
+          response.leaveTypeName === world.ids.LEAVE_TYPE_NAME &&
+          response.reason === 'Seeded private reason'
+        : sensitiveFields.some((field) => field in response);
+      return result(status, matches);
     },
   },
   {

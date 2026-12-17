@@ -112,12 +112,22 @@ describe('H27 X2 audit visibility and redaction', () => {
       );
     expect(visiblePeopleTypes).toEqual([]);
 
-    const founderResponse = await world.get('founder', '/v1/audit?order=desc&limit=500');
-    expect(founderResponse.status, JSON.stringify(founderResponse.body)).toBe(200);
-    const seededPeopleTypes = founderResponse.body.items
-      .map((item: { entityType?: string }) => item.entityType)
-      .filter((type: string) => PEOPLE_AUDIT_RECORD_TYPES.some((allowed) => allowed === type));
-    expect(new Set(seededPeopleTypes as string[])).toEqual(new Set(PEOPLE_PRIVACY_AUDIT_TYPES));
+    const founderResponses = await Promise.all(
+      PEOPLE_PRIVACY_AUDIT_TYPES.map((entityType) =>
+        world.get(
+          'founder',
+          `/v1/audit?entityType=${encodeURIComponent(entityType)}&order=desc&limit=10`,
+        ),
+      ),
+    );
+    for (const [index, response] of founderResponses.entries()) {
+      expect(response.status, JSON.stringify(response.body)).toBe(200);
+      expect(
+        response.body.items.some(
+          (item: { entityType?: string }) => item.entityType === PEOPLE_PRIVACY_AUDIT_TYPES[index],
+        ),
+      ).toBe(true);
+    }
   });
 
   it('does not return before/after payloads for People rows hidden from each audit reader', async () => {
