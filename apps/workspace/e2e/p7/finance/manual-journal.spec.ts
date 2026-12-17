@@ -4,6 +4,7 @@ import { captureBoth, fits } from '../../helpers/p5-project';
 import { signInAs } from '../../helpers/memo-flow';
 import { chooseOption, selectByLabel } from '../../helpers/select';
 import { fillDateField } from '../../helpers/date-fields';
+import { ensureDefaultChart } from './books-helpers';
 
 test('an accountant drafts a journal, sees the totals and an unbalanced submit is refused', async ({
   browser,
@@ -11,6 +12,12 @@ test('an accountant drafts a journal, sees the totals and an unbalanced submit i
 }) => {
   test.setTimeout(120_000);
   const app = baseURL ?? 'https://app.localhost';
+  const finance = await signInAs(browser, app, 'finance');
+  try {
+    await ensureDefaultChart(finance.page);
+  } finally {
+    await finance.context.close();
+  }
   const accountant = await signInAs(browser, app, 'accountant');
   try {
     const { page } = accountant;

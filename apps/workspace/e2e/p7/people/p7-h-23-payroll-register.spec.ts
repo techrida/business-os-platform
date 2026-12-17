@@ -30,7 +30,10 @@ test('HR builds, waives, a second person locks, and the register downloads', asy
         await page.goto(`/attendance/periods?bsYear=${currentBsYear - offset}`);
         await expect(page.getByRole('heading', { level: 1, name: 'Attendance' })).toBeVisible();
         await expect(table).toBeVisible();
-        const lockedRows = table.getByRole('row').filter({ hasText: 'Locked' });
+        const lockedRows = table
+          .locator('tbody')
+          .getByRole('row')
+          .filter({ has: page.getByText('Locked', { exact: true }) });
         if ((await lockedRows.count()) > 0) {
           periodLabel = (await lockedRows.first().locator('td').first().innerText()).trim();
           break;
@@ -46,7 +49,7 @@ test('HR builds, waives, a second person locks, and the register downloads', asy
         await expect(dialog).toBeVisible();
         await dialog.getByRole('button', { name: 'Lock', exact: true }).click();
         await expect(page.getByText('Period locked.')).toBeVisible();
-        const lockedRow = table.getByRole('row').filter({ hasText: label });
+        const lockedRow = table.locator('tbody').getByRole('row').filter({ hasText: label });
         await expect(lockedRow.getByText('Locked', { exact: true })).toBeVisible();
         periodLabel = label;
       }
@@ -59,6 +62,7 @@ test('HR builds, waives, a second person locks, and the register downloads', asy
       await expect(page.getByRole('heading', { level: 1, name: 'Payroll' })).toBeVisible();
       const registers = page.getByRole('table', { name: 'Payroll registers' });
       const liveRow = registers
+        .locator('tbody')
         .getByRole('row')
         .filter({ hasText: periodLabel })
         .filter({ hasText: /Draft|Locked/ })

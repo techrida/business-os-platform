@@ -1,4 +1,4 @@
 side,party_code,document_number,document_date,due_date,currency,amount,fx_rate
-receivable,C-001,OPEN-AR-1,2026-06-01,,NPR,1000.00,
-payable,V-001,OPEN-AP-1,2026-06-02,,NPR,2000.00,
+receivable,CUST-DEV,OPEN-AR-1,2026-06-01,,NPR,1000.00,
+payable,VEND-DEV,OPEN-AP-1,2026-06-02,,NPR,2000.00,
 receivable,UNKNOWN-9,OPEN-AR-BAD,2026-06-03,,NPR,50.00,

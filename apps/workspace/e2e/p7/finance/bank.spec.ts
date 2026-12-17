@@ -107,13 +107,9 @@ test('X1 cash accounts, a confirmed bank entry, a cheque and the payroll mark', 
     await cheque.getByRole('button', { name: 'Clear', exact: true }).click();
     const clear = confirmer.getByRole('dialog', { name: 'Clear' });
     await clear.getByRole('button', { name: 'Mark cleared', exact: true }).click();
-    await expect(clear.getByText('The cheque was marked cleared.')).toBeVisible();
-    await clear.getByRole('button', { name: 'Done', exact: true }).click();
-    await expect(
-      confirmer
-        .getByRole('table', { name: 'Cheque register' })
-        .getByText('Cleared', { exact: true }),
-    ).toBeVisible();
+    // ChequeActions unmounts as soon as revalidatePath returns status === 'cleared'.
+    await expect(clear).toBeHidden();
+    await expect(cheque.getByText('Cleared', { exact: true })).toBeVisible();
 
     const founder = await as('founder');
     await founder.goto('/settings/company-accounts');

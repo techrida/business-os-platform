@@ -11,8 +11,8 @@ import { ensureTrialBooks } from './books-helpers';
 
 const HEADER = 'side,party_code,document_number,document_date,due_date,currency,amount,fx_rate';
 const VALID_ROWS = [
-  'receivable,C-001,OPEN-AR-1,2026-06-01,,NPR,1000.00,',
-  'payable,V-001,OPEN-AP-1,2026-06-02,,NPR,2000.00,',
+  'receivable,CUST-DEV,OPEN-AR-1,2026-06-01,,NPR,1000.00,',
+  'payable,VEND-DEV,OPEN-AP-1,2026-06-02,,NPR,2000.00,',
 ];
 
 test('enter opening balances and import open items', async ({ browser, baseURL }) => {
@@ -25,17 +25,20 @@ test('enter opening balances and import open items', async ({ browser, baseURL }
     const settings = page.getByRole('dialog');
     await fillDateField(page, 'Books start date', '2026-07-17');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(settings.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+    await settings.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(settings).toBeHidden();
     await expect(page.getByText('2026-07-17', { exact: true })).toBeVisible();
 
     await page.getByRole('link', { name: 'Opening balances', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Opening balances' })).toBeVisible();
     const account = page.getByRole('combobox', { name: 'Account', exact: true });
     await account.nth(0).click();
-    await account.nth(0).fill('1000');
-    await page.getByRole('option', { name: /1000/ }).first().click();
+    await account.nth(0).fill('1001');
+    await page.getByRole('option', { name: /1001/ }).first().click();
     await account.nth(1).click();
-    await account.nth(1).fill('3000');
-    await page.getByRole('option', { name: /3000/ }).first().click();
+    await account.nth(1).fill('3010');
+    await page.getByRole('option', { name: /3010/ }).first().click();
     await chooseOption(selectByLabel(page, 'Debit or credit').nth(1), 'credit');
     await page.getByLabel('Amount (NPR)', { exact: true }).nth(0).fill('50000');
     await page.getByLabel('Amount (NPR)', { exact: true }).nth(1).fill('50000');

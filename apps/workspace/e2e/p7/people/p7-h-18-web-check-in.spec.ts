@@ -58,6 +58,7 @@ test('check in and out from a phone with a selfie and a location', async ({ brow
         if ((await months.inputValue()) === '') {
           await months.fill('3');
           await section.getByRole('button', { name: 'Save' }).click();
+          await expect(section.getByText('Retention not set')).toHaveCount(0);
           await expect(months).toHaveValue('3');
         }
       }
@@ -70,7 +71,8 @@ test('check in and out from a phone with a selfie and a location', async ({ brow
       if ((await text.inputValue()) !== CONSENT_TEXT) {
         await text.fill(CONSENT_TEXT);
         await consent.getByRole('button', { name: 'Save' }).click();
-        await expect(text).toHaveValue(CONSENT_TEXT);
+        await expect(consent.getByText('Consent text saved.', { exact: false })).toBeVisible();
+        await expect(consent.getByText('Web check-in is off')).toHaveCount(0);
       }
     });
 
@@ -83,12 +85,13 @@ test('check in and out from a phone with a selfie and a location', async ({ brow
       await page.goto('/attendance/check-in');
 
       const agree = page.getByRole('button', { name: 'I agree' });
-      if (await agree.count()) {
+      const submit = page.getByRole('button', { name: /^Check (in|out)$/ });
+      await expect(agree.or(submit)).toBeVisible();
+      if (await agree.isVisible()) {
         await agree.click();
         await expect(agree).toHaveCount(0);
       }
 
-      const submit = page.getByRole('button', { name: /^Check (in|out)$/ });
       await expect(submit).toBeVisible();
       const startingDirection = (await submit.innerText()).trim();
       await expect(page.getByText('Location captured', { exact: false })).toBeVisible();

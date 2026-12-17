@@ -210,6 +210,7 @@ export default async function PostingRulesPage({
               <EventTypeFilter eventTypes={eventTypes} value={event} setId={shown.id} />
               {canWrite && shown.status === 'draft' ? (
                 <RuleEditor
+                  key={`${detail.data.id}:${event}`}
                   ruleSet={detail.data}
                   eventType={event}
                   accounts={postableAccounts(accountRows)}

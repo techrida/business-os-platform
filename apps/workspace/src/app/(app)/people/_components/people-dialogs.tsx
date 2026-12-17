@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { EMPLOYMENT_TYPES } from '@bos/contracts';
 import { EMPLOYMENT_TYPE_LABELS } from '@/components/people/labels/people';
 import { Button } from '@/components/ui/button';
@@ -21,10 +21,27 @@ import {
 } from '../actions';
 import type { ActionState } from '../../settings/action-state';
 
-function Status({ state }: { state: ActionState }) {
+function useDialogAction(
+  action: (previous: ActionState, formData: FormData) => Promise<ActionState>,
+) {
+  const [state, formAction, pending] = useActionState(action, IDLE);
+  const [open, setOpen] = useState(false);
+  const [handled, setHandled] = useState(state);
+  const toasted = useRef<ActionState | null>(null);
+  if (handled !== state) {
+    setHandled(state);
+    if (state.status === 'ok') setOpen(false);
+  }
   useEffect(() => {
-    if (state.status === 'ok') toast.success(state.message);
+    if (state.status === 'ok' && toasted.current !== state) {
+      toasted.current = state;
+      toast.success(state.message);
+    }
   }, [state]);
+  return { state, formAction, pending, open, setOpen };
+}
+
+function ErrorNotice({ state }: { state: ActionState }) {
   return state.status === 'error' ? <p role="alert">{state.message}</p> : null;
 }
 
@@ -37,10 +54,16 @@ export function RecordExitDialog({
   version: number;
   today: string;
 }) {
-  const [state, action, pending] = useActionState(recordExitAction, IDLE);
+  const { state, formAction, pending, open, setOpen } = useDialogAction(recordExitAction);
   return (
-    <Dialog title="Record exit" trigger={<Button variant="secondary">Record exit</Button>}>
-      <form noValidate action={action}>
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      locked={pending}
+      title="Record exit"
+      trigger={<Button variant="secondary">Record exit</Button>}
+    >
+      <form noValidate action={formAction}>
         <input type="hidden" name="employeeId" value={employeeId} />
         <input type="hidden" name="expectedVersion" value={version} />
         <Field label="Exit date">
@@ -51,7 +74,7 @@ export function RecordExitDialog({
         <Field label="Reason">
           {(control) => <Textarea name="exitReason" maxLength={500} {...control} />}
         </Field>
-        <Status state={state} />
+        <ErrorNotice state={state} />
         <Button type="submit" disabled={pending}>
           {pending ? 'Saving' : 'Save'}
         </Button>
@@ -71,10 +94,16 @@ export function AssignManagerDialog({
   today: string;
   idempotencyKey: string;
 }) {
-  const [state, action, pending] = useActionState(assignManagerAction, IDLE);
+  const { state, formAction, pending, open, setOpen } = useDialogAction(assignManagerAction);
   return (
-    <Dialog title="Assign manager" trigger={<Button variant="secondary">Assign manager</Button>}>
-      <form noValidate action={action}>
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      locked={pending}
+      title="Assign manager"
+      trigger={<Button variant="secondary">Assign manager</Button>}
+    >
+      <form noValidate action={formAction}>
         <input type="hidden" name="employeeId" value={employeeId} />
         <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <Field label="Manager">
@@ -92,7 +121,7 @@ export function AssignManagerDialog({
             <DatePicker name="effectiveFrom" defaultValue={today} validation="aria" {...control} />
           )}
         </Field>
-        <Status state={state} />
+        <ErrorNotice state={state} />
         <Button type="submit" disabled={pending}>
           {pending ? 'Saving' : 'Save'}
         </Button>
@@ -112,10 +141,16 @@ export function AssignPositionDialog({
   today: string;
   idempotencyKey: string;
 }) {
-  const [state, action, pending] = useActionState(assignPositionAction, IDLE);
+  const { state, formAction, pending, open, setOpen } = useDialogAction(assignPositionAction);
   return (
-    <Dialog title="Assign position" trigger={<Button variant="secondary">Assign position</Button>}>
-      <form noValidate action={action}>
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      locked={pending}
+      title="Assign position"
+      trigger={<Button variant="secondary">Assign position</Button>}
+    >
+      <form noValidate action={formAction}>
         <input type="hidden" name="employeeId" value={employeeId} />
         <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <Field label="Position">
@@ -139,7 +174,7 @@ export function AssignPositionDialog({
           <Checkbox name="isPrimary" defaultChecked />
           Primary position
         </label>
-        <Status state={state} />
+        <ErrorNotice state={state} />
         <Button type="submit" disabled={pending}>
           {pending ? 'Saving' : 'Save'}
         </Button>
@@ -157,10 +192,16 @@ export function LinkUserDialog({
   version: number;
   logins: readonly MemberOption[];
 }) {
-  const [state, action, pending] = useActionState(linkLoginAction, IDLE);
+  const { state, formAction, pending, open, setOpen } = useDialogAction(linkLoginAction);
   return (
-    <Dialog title="Link login" trigger={<Button variant="secondary">Link login</Button>}>
-      <form noValidate action={action}>
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      locked={pending}
+      title="Link login"
+      trigger={<Button variant="secondary">Link login</Button>}
+    >
+      <form noValidate action={formAction}>
         <input type="hidden" name="employeeId" value={employeeId} />
         <input type="hidden" name="expectedVersion" value={version} />
         <Field label="Login">
@@ -173,7 +214,7 @@ export function LinkUserDialog({
             />
           )}
         </Field>
-        <Status state={state} />
+        <ErrorNotice state={state} />
         <Button type="submit" disabled={pending}>
           {pending ? 'Saving' : 'Save'}
         </Button>
@@ -191,10 +232,16 @@ export function RehireDialog({
   today: string;
   idempotencyKey: string;
 }) {
-  const [state, action, pending] = useActionState(rehireAction, IDLE);
+  const { state, formAction, pending, open, setOpen } = useDialogAction(rehireAction);
   return (
-    <Dialog title="Rehire" trigger={<Button variant="secondary">Rehire</Button>}>
-      <form noValidate action={action}>
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      locked={pending}
+      title="Rehire"
+      trigger={<Button variant="secondary">Rehire</Button>}
+    >
+      <form noValidate action={formAction}>
         <input type="hidden" name="employeeId" value={employeeId} />
         <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <Field label="Employee number">
@@ -220,7 +267,7 @@ export function RehireDialog({
           <Checkbox name="linkUser" defaultChecked />
           Keep the same login
         </label>
-        <Status state={state} />
+        <ErrorNotice state={state} />
         <Button type="submit" disabled={pending}>
           {pending ? 'Saving' : 'Save'}
         </Button>

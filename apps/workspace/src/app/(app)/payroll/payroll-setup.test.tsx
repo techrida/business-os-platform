@@ -31,7 +31,10 @@ vi.mock('@/lib/api-payroll', () => ({
   listPayrollComponents: mocks.listPayrollComponents,
   listPayrollTables: mocks.listPayrollTables,
 }));
-vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
+vi.mock('next/navigation', () => ({
+  redirect: mocks.redirect,
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
   return {

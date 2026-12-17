@@ -23,7 +23,7 @@ export async function receiveCables(page: Page, quantity: number): Promise<void>
   await page.goto(`/procurement/receipts/new?po=${encodeURIComponent(purchaseOrderId)}`);
   await page.waitForLoadState('networkidle');
   await chooseDefaultWarehouse(selectByLabel(page, 'Warehouse'));
-  await chooseFirstAvailableOption(selectByLabel(page, /Location \(line 1\)/));
+  await chooseFirstAvailableOption(selectByLabel(page, 'Location (line 1)'));
   await page.getByLabel('Quantity received (line 1)').fill(String(quantity));
   await page.getByRole('button', { name: 'Save draft receipt', exact: true }).click();
   await expect(page).toHaveURL(/\/procurement\/receipts\/[0-9a-f-]{36}\?created=1$/);
@@ -53,7 +53,7 @@ export async function createAndReserveDelivery(
   await page.getByRole('button', { name: 'Create delivery order', exact: true }).click();
   await expect(page).toHaveURL(/\/inventory\/deliveries\/[0-9a-f-]{36}\?created=1$/);
   const deliveryOrderId = idFromUrl(page);
-  await chooseFirstAvailableOption(page.getByRole('combobox', { name: 'Location' }));
+  await chooseFirstAvailableOption(selectByLabel(page, 'Location'));
   await page.getByRole('button', { name: 'Reserve', exact: true }).click();
   await expect(page.getByText('Reserved', { exact: true })).toBeVisible();
   return deliveryOrderId;

@@ -20,8 +20,8 @@ test('B1 finance sees that stock valuation waits for receiving and billing', asy
       'Stock valuation can start once receiving and billing are both in place.',
       { exact: true },
     );
-    const unlinkedCategories = page.getByRole('region', {
-      name: 'Item categories without an inventory account',
+    const unlinkedCategories = page.getByText('Item categories without an inventory account', {
+      exact: true,
     });
     const fixedStartDate = page.getByText('This date is fixed.', { exact: true });
     const setStartDate = page.getByRole('button', { name: 'Set start date', exact: true });

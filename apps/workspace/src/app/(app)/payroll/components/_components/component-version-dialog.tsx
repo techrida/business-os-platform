@@ -3,16 +3,22 @@
 import type { PayrollComponentDto } from '@bos/contracts';
 import { useActionState, useState } from 'react';
 
-import { ActionDialog } from '@/components/p2/quotations/action-dialog';
 import { Alert } from '@/components/ui/alert';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field, Textarea } from '@/components/ui/field';
 
+import { ResettableDialog } from '../../_components/resettable-dialog';
 import { nameValueLines } from '../../_lib/params';
 import { idleState } from '../../_lib/state';
 import { addVersionAction } from '../actions';
 
-export function ComponentVersionDialog({ component }: { component: PayrollComponentDto }) {
+function ComponentVersionDialogForm({
+  component,
+  onDoneClose,
+}: {
+  component: PayrollComponentDto;
+  onDoneClose: () => void;
+}) {
   const [state, formAction, pending] = useActionState(addVersionAction, idleState);
   const [key] = useState(() => crypto.randomUUID());
   const fields = state.status === 'error' ? state.fields : {};
@@ -22,7 +28,7 @@ export function ComponentVersionDialog({ component }: { component: PayrollCompon
   const formId = `payroll-version-${component.id}`;
   const usesFormula = component.calc === 'formula' || component.calc === 'table';
   return (
-    <ActionDialog
+    <ResettableDialog
       triggerLabel="New version"
       title={`New version of ${component.code}`}
       intro={`The current version starts on ${from}. The new one must start later; the current one ends on the new start date.`}
@@ -30,7 +36,7 @@ export function ComponentVersionDialog({ component }: { component: PayrollCompon
       submitLabel="Save version"
       pending={pending}
       done={done}
-      refreshOnDone
+      onDoneClose={onDoneClose}
     >
       {done ? (
         <p role="status">{state.message}</p>
@@ -75,6 +81,17 @@ export function ComponentVersionDialog({ component }: { component: PayrollCompon
           ) : null}
         </form>
       )}
-    </ActionDialog>
+    </ResettableDialog>
+  );
+}
+
+export function ComponentVersionDialog({ component }: { component: PayrollComponentDto }) {
+  const [cycle, setCycle] = useState(0);
+  return (
+    <ComponentVersionDialogForm
+      key={cycle}
+      component={component}
+      onDoneClose={() => setCycle((c) => c + 1)}
+    />
   );
 }

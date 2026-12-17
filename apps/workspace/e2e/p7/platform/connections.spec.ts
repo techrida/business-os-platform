@@ -6,6 +6,7 @@ import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
 
 const PATH = '/settings/integrations/connections';
+const ECHO_CREDENTIALS = '{"secret": "qa-echo-secret-1234567890"}';
 
 test('connections: a founder adds echo connections, sees a failed and a passing test, and disables them', async ({
   browser,
@@ -29,13 +30,14 @@ test('connections: a founder adds echo connections, sees a failed and a passing 
     await test.step('add a connection whose test fails', async () => {
       await page.getByRole('button', { name: 'Add connection' }).click();
       const dialog = page.getByRole('dialog');
-      const service = page.getByLabel('Service');
+      const service = dialog.getByLabel('Service');
       if (!(await service.textContent())?.includes('echo')) {
         await service.click();
         await page.getByRole('option', { name: 'echo', exact: true }).click();
       }
       await dialog.getByLabel('Name').fill(name);
       await dialog.getByLabel('Settings').fill('{"failTest": true}');
+      await dialog.getByLabel('Credentials').fill(ECHO_CREDENTIALS);
       await dialog.getByRole('button', { name: 'Add', exact: true }).click();
       await expect(page.getByText(`Added ${name}.`)).toBeVisible();
     });
@@ -54,12 +56,13 @@ test('connections: a founder adds echo connections, sees a failed and a passing 
     await test.step('add a second connection that will pass', async () => {
       await page.getByRole('button', { name: 'Add connection' }).click();
       const dialog = page.getByRole('dialog');
-      const service = page.getByLabel('Service');
+      const service = dialog.getByLabel('Service');
       if (!(await service.textContent())?.includes('echo')) {
         await service.click();
         await page.getByRole('option', { name: 'echo', exact: true }).click();
       }
       await dialog.getByLabel('Name').fill(okName);
+      await dialog.getByLabel('Credentials').fill(ECHO_CREDENTIALS);
       await dialog.getByRole('button', { name: 'Add', exact: true }).click();
       await expect(page.getByText(`Added ${okName}.`)).toBeVisible();
     });
@@ -79,7 +82,10 @@ test('connections: a founder adds echo connections, sees a failed and a passing 
       await expect(page.getByRole('link', { name: 'All calls', exact: true })).toBeVisible();
       await expect(page.getByText('No calls yet')).toBeVisible();
       await captureBoth(page, 'x-s07-connection-calls');
-      await page.getByRole('link', { name: 'Connections', exact: true }).click();
+      await page
+        .getByRole('navigation', { name: 'Breadcrumb' })
+        .getByRole('link', { name: 'Connections', exact: true })
+        .click();
       await expect(page.getByRole('heading', { level: 1, name: 'Connections' })).toBeVisible();
       await captureBoth(page, 'x-s07-connections');
     });
@@ -94,12 +100,19 @@ test('connections: a founder adds echo connections, sees a failed and a passing 
       await expect(page.getByRole('heading', { level: 1, name: okName })).toBeVisible();
       await fits(page);
       await page.setViewportSize({ width: 1280, height: 844 });
-      await page.getByRole('link', { name: 'Connections', exact: true }).click();
+      await page
+        .getByRole('navigation', { name: 'Breadcrumb' })
+        .getByRole('link', { name: 'Connections', exact: true })
+        .click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Connections' })).toBeVisible();
     });
 
     await test.step('disable both connections', async () => {
       await page.getByRole('button', { name: `Disable ${okName}`, exact: true }).click();
-      await page.getByRole('button', { name: 'Disable connection', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: `Disable ${okName}?` })
+        .getByRole('button', { name: 'Disable connection', exact: true })
+        .click();
       await expect(page.getByText(`Disabled ${okName}.`)).toBeVisible();
       await expect(okCard.getByText('Disabled')).toBeVisible();
       await expect(
@@ -107,7 +120,10 @@ test('connections: a founder adds echo connections, sees a failed and a passing 
       ).toHaveCount(0);
 
       await page.getByRole('button', { name: `Disable ${name}`, exact: true }).click();
-      await page.getByRole('button', { name: 'Disable connection', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: `Disable ${name}?` })
+        .getByRole('button', { name: 'Disable connection', exact: true })
+        .click();
       await expect(page.getByText(`Disabled ${name}.`)).toBeVisible();
     });
   } finally {

@@ -328,6 +328,14 @@ export function getApprovalSlaDefaults(session: Session): Promise<SettingCurrent
   return requestParsed(session, 'GET', '/v1/admin/approval-sla-defaults', SettingCurrentSchema);
 }
 
+/**
+ * The saved default blind-count switch (`inventory.count.blind_default`). Readable by anyone who
+ * may manage stock counts, unlike `getSetting`, which needs the settings admin permission.
+ */
+export function getInventoryCountBlindDefault(session: Session): Promise<SettingCurrent> {
+  return requestParsed(session, 'GET', '/v1/admin/inventory-count-defaults', SettingCurrentSchema);
+}
+
 export function putSetting(
   session: Session,
   key: SettingKey,

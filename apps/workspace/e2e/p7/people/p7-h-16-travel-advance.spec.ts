@@ -37,6 +37,7 @@ test('an employee requests a travel advance; the line manager, Accountant and Fi
       const card = fin.page.getByRole('region', { name: 'Advances' });
       await card.getByLabel('Settle within (days)').fill('30');
       await card.getByRole('button', { name: 'Save' }).click();
+      await expect(card.getByText('Advance settings saved.')).toBeVisible();
       await fin.page.reload();
       await expect(card.getByLabel('Settle within (days)')).toHaveValue('30');
     });
@@ -46,7 +47,7 @@ test('an employee requests a travel advance; the line manager, Accountant and Fi
     await emp.page.setViewportSize({ width: 390, height: 844 });
     await test.step('the employee submits an advance request', async () => {
       await emp.page.goto('/expenses/advances');
-      await emp.page.getByRole('link', { name: 'Request advance' }).click();
+      await emp.page.getByRole('link', { name: 'Request advance' }).first().click();
       await emp.page.getByLabel('Purpose').fill(purpose);
       await emp.page.getByLabel('Destination').fill('Pokhara');
       await fillDateField(emp.page, 'Trip starts', start);
@@ -74,6 +75,7 @@ test('an employee requests a travel advance; the line manager, Accountant and Fi
       await mgr.page.getByText(number!, { exact: false }).first().click();
       await mgr.page.getByRole('button', { name: 'Approve' }).click();
       await mgr.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+      await expect(mgr.page).toHaveURL(/\/inbox(\?|$)/);
       await fits(mgr.page);
     });
 
@@ -85,6 +87,7 @@ test('an employee requests a travel advance; the line manager, Accountant and Fi
       await acc.page.getByText(number!, { exact: false }).first().click();
       await acc.page.getByRole('button', { name: 'Approve' }).click();
       await acc.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+      await expect(acc.page).toHaveURL(/\/inbox(\?|$)/);
     });
 
     await test.step('Finance approves and the employee sees the disbursement handoff', async () => {
@@ -92,15 +95,16 @@ test('an employee requests a travel advance; the line manager, Accountant and Fi
       await fin.page.getByText(number!, { exact: false }).first().click();
       await fin.page.getByRole('button', { name: 'Approve' }).click();
       await fin.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+      await expect(fin.page).toHaveURL(/\/inbox(\?|$)/);
       await emp.page.reload();
-      await expect(emp.page.getByText('Approved', { exact: true })).toBeVisible();
+      await expect(emp.page.getByText('Approved', { exact: true }).first()).toBeVisible();
       await expect(
         emp.page.getByText('Waiting for Finance to pay out', { exact: true }),
       ).toBeVisible();
       await captureBoth(emp.page, `h16-travel-advance-${shortSha}`);
       await captureBoth(mgr.page, `h16-travel-advance-manager-${shortSha}`);
       await fin.page.goto('/expenses/all?view=advances');
-      await expect(fin.page.getByText(number!, { exact: false })).toBeVisible();
+      await expect(fin.page.getByText(number!, { exact: false }).first()).toBeVisible();
     });
   } finally {
     await Promise.all(opened.map((session) => session.context.close()));

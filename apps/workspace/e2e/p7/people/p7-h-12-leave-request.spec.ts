@@ -1,14 +1,25 @@
+import { bsYearRange, fiscalYearOf, kathmanduDateString } from '@bos/locale';
 import { expect, test } from '@playwright/test';
 import { fillDateField } from '../../helpers/date-fields';
+import { pickFromCombobox } from '../../helpers/fixture-flow';
 import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
 import { selectByLabel, chooseOption } from '../../helpers/select';
 import type { Page } from '@playwright/test';
 
-function mondayAtLeastDays(days: number): string {
-  const date = new Date();
-  date.setUTCHours(0, 0, 0, 0);
-  date.setUTCDate(date.getUTCDate() + days);
+function mondayInCurrentFiscalYear(): string {
+  const now = new Date();
+  const today = kathmanduDateString(now);
+  const { start: fyStart, end: fyEnd } = bsYearRange(fiscalYearOf(now));
+  const minDay = addDays(today, 14);
+  const maxDay = addDays(fyEnd, -7);
+  const rangeStart = minDay <= maxDay ? minDay : addDays(fyStart, 7);
+  const startMs = Date.parse(`${rangeStart}T00:00:00Z`);
+  const endMs = Date.parse(`${maxDay}T00:00:00Z`);
+  const spanDays = Math.max(0, Math.floor((endMs - startMs) / 86_400_000));
+  const offset = spanDays >= 7 ? Date.now() % (spanDays - 6) : 0;
+  const date = new Date(startMs);
+  date.setUTCDate(date.getUTCDate() + offset);
   while (date.getUTCDay() !== 1) date.setUTCDate(date.getUTCDate() + 1);
   return date.toISOString().slice(0, 10);
 }
@@ -27,10 +38,9 @@ async function ensureRequestableLeaveType(page: Page): Promise<string> {
       .catch(() => false)
   ) {
     await page.getByRole('button', { name: 'Open leave year' }).click();
-    await page
-      .getByRole('dialog', { name: 'Open leave year' })
-      .getByRole('button', { name: 'Save' })
-      .click();
+    const openYear = page.getByRole('dialog', { name: 'Open leave year' });
+    await openYear.getByRole('button', { name: 'Save' }).click();
+    await expect(openYear).toHaveCount(0);
   }
 
   const types = page.getByRole('table', { name: 'Leave types' });
@@ -82,7 +92,7 @@ async function ensureRequestableLeaveType(page: Page): Promise<string> {
 test('an employee requests leave and the manager and HR approve', async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   const app = baseURL ?? 'https://app.localhost';
-  const start = mondayAtLeastDays(60 + (Date.now() % 200));
+  const start = mondayInCurrentFiscalYear();
   const end = addDays(start, 1);
   const hr = await signInAs(browser, app, 'hrhead');
   const employee = await signInAs(browser, app, 'employee');
@@ -90,17 +100,18 @@ test('an employee requests leave and the manager and HR approve', async ({ brows
   try {
     const leaveType = await ensureRequestableLeaveType(hr.page);
     await hr.page.goto('/leave/admin');
-    const opening = await hr.page.getByRole('button', { name: 'Adjust balance' }).count();
-    if (opening) {
-      await hr.page.getByRole('button', { name: 'Adjust balance' }).click();
-      const dialog = hr.page.getByRole('dialog', { name: 'Adjust balance' });
-      await chooseOption(selectByLabel(dialog, 'Employee'), { label: 'Anita Break' });
-      await chooseOption(selectByLabel(dialog, 'Leave type'), { label: leaveType });
-      await chooseOption(selectByLabel(dialog, 'Kind'), { label: 'Opening balance' });
-      await dialog.getByLabel('Days', { exact: true }).fill('12');
-      await dialog.getByLabel('Reason', { exact: true }).fill('H12 acceptance balance');
-      await dialog.getByRole('button', { name: 'Save' }).click();
-    }
+    const adjustButton = hr.page.getByRole('button', { name: 'Adjust balance' });
+    await expect(adjustButton).toBeVisible();
+    await adjustButton.click();
+    const dialog = hr.page.getByRole('dialog', { name: 'Adjust balance' });
+    await expect(dialog).toBeVisible();
+    await pickFromCombobox(hr.page, 'Employee', 'Anita', 'Anita Break');
+    await chooseOption(selectByLabel(dialog, 'Leave type'), { label: leaveType });
+    await chooseOption(selectByLabel(dialog, 'Kind'), { label: 'Opening balance' });
+    await dialog.getByLabel('Days', { exact: true }).fill('12');
+    await dialog.getByLabel('Reason', { exact: true }).fill('H12 acceptance balance');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toBeHidden();
 
     await employee.page.goto('/leave/new');
     await chooseOption(selectByLabel(employee.page, 'Leave type'), { label: leaveType });
@@ -118,6 +129,7 @@ test('an employee requests leave and the manager and HR approve', async ({ brows
       .click();
     await manager.page.getByRole('button', { name: 'Approve' }).click();
     await manager.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+    await expect(manager.page).toHaveURL(/\/inbox(\?|$)/);
     await fits(manager.page);
 
     await hr.page.goto('/inbox');
@@ -127,11 +139,12 @@ test('an employee requests leave and the manager and HR approve', async ({ brows
       .click();
     await hr.page.getByRole('button', { name: 'Approve' }).click();
     await hr.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+    await expect(hr.page).toHaveURL(/\/inbox(\?|$)/);
 
     await employee.page.reload();
-    await expect(employee.page.getByText('Approved')).toBeVisible();
+    await expect(employee.page.getByText('Approved', { exact: true }).first()).toBeVisible();
     await employee.page.goto('/leave');
-    await expect(employee.page.getByText(leaveType, { exact: true })).toBeVisible();
+    await expect(employee.page.getByText(leaveType, { exact: true }).first()).toBeVisible();
     await captureBoth(
       employee.page,
       `h12-leave-request-${process.env.GITHUB_SHA?.slice(0, 7) ?? 'local'}`,

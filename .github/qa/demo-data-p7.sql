@@ -603,6 +603,31 @@ BEGIN
 END
 $s35$;
 
+-- S21: the demo company's default warehouse MAIN ("Main") and its three locations. 0720_warehouses.sql creates them
+-- for every entity present at migrate time; QA's seed-zitadel creates Techrida Pvt. Ltd. after migrations.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-s21-main-warehouse', true);
+DO $s21$
+DECLARE
+  v_tenant uuid; v_org uuid; v_main uuid;
+BEGIN
+  SELECT o.tenant_id, o.id INTO v_tenant, v_org FROM app.organizations o WHERE o.legal_name = 'Techrida Pvt. Ltd.';
+  IF v_org IS NULL THEN
+    RAISE NOTICE 'S21 fixture skipped: Techrida Pvt. Ltd. missing';
+    RETURN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM app.warehouses WHERE organization_id = v_org AND is_default) THEN
+    INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+    VALUES (v_tenant, v_org, 'MAIN', 'Main', true)
+    RETURNING id INTO v_main;
+    INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+    VALUES
+      (v_tenant, v_org, v_main, 'MAIN', 'Main', 'storage'),
+      (v_tenant, v_org, v_main, 'QUARANTINE', 'Quarantine', 'quarantine'),
+      (v_tenant, v_org, v_main, 'TRANSIT', 'In transit', 'transit');
+  END IF;
+END
+$s21$;
+
 -- commercial
 -- C12: the demo company's default quotation template. 0866 gives one to every entity that exists when it runs; the QA
 -- entities are made after migrate, so they get the same row here (c12-templates reads the current default first).

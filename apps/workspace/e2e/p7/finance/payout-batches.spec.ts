@@ -248,8 +248,8 @@ test('E1 exports a bank file and confirms the outcomes for two payments', async 
     await preparer.getByRole('button', { name: 'Export bank file', exact: true }).click();
     const exportDialog = preparer.getByRole('dialog', { name: 'Export bank file' });
     await exportDialog.getByRole('button', { name: 'Export bank file', exact: true }).click();
-    await expect(exportDialog.getByText('The bank file is ready to download.')).toBeVisible();
-    await exportDialog.getByRole('button', { name: 'Done', exact: true }).click();
+    // BatchCommand("Export bank file") unmounts on revalidatePath once batch.status becomes exported.
+    await expect(exportDialog).toBeHidden();
     await until(preparer, `/payables/batches/${batchId}`, 'Download bank file');
 
     const rawLines = (await readDownload(preparer)).trimEnd().split(/\r?\n/);
@@ -268,8 +268,8 @@ test('E1 exports a bank file and confirms the outcomes for two payments', async 
     await bankReferences.nth(0).fill(`F14-${batchId.slice(0, 8)}-1`);
     await bankReferences.nth(1).fill(`F14-${batchId.slice(0, 8)}-2`);
     await confirmDialog.getByRole('button', { name: 'Confirm the batch', exact: true }).click();
-    await expect(confirmDialog.getByText('The batch was confirmed.')).toBeVisible();
-    await confirmDialog.getByRole('button', { name: 'Done', exact: true }).click();
+    // ConfirmBatchDialog unmounts on revalidatePath once batch.status becomes confirmed.
+    await expect(confirmDialog).toBeHidden();
     await until(finance, `/payables/batches/${batchId}`, /PV-/);
     const payoutLinks = finance
       .getByRole('table', { name: 'Payments in this batch' })

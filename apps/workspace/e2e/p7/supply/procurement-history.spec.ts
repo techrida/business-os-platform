@@ -46,7 +46,7 @@ async function openHistory(page: Page) {
   const dialog = page.getByRole('dialog', { name: 'Submit for approval?' });
   await dialog.getByRole('button', { name: 'Submit for approval' }).click();
   await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible();
-  return requestUrl.split('?')[0]!;
+  return new URL(requestUrl).pathname;
 }
 
 test('procurement records show their history, comments and row actions', async ({
