@@ -75,7 +75,7 @@ import { pendingDaysByEmployeeType } from './leave-pending';
 import { LeaveCaller } from '../leave.caller';
 import { RoleKeySchema } from '@bos/contracts';
 import { LeaveConflictsService } from '../team-calendar/leave-conflicts';
-import { queueLeaveDays } from './leave-request.subject';
+import { queueLeaveDays } from './leave-recalc';
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
 
 const ACTIVE_PROJECT_STATUSES = [

@@ -8,10 +8,10 @@ import { LEAVE_REQUEST_DOCUMENT_TYPE } from '../../access-settings/access-catalo
 import type { ApprovalSubject } from '../../approvals/requests.service';
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { readTxContext } from '../../../platform/documents/tx-context';
-import { enqueueAttendanceRecalc } from '../../employees/attendance-recalc';
 import { LeaveBalancesService } from '../leave-balances.service';
 import { LeaveYearsService } from '../leave-years.service';
 import { DocumentsService } from '../../../platform/documents/documents.service';
+import { queueLeaveDays } from './leave-recalc';
 import { evidenceRequired, requestStatusInvalid } from './leave-requests.rules';
 import { LEAVE_REQUEST_OWNER_TYPE } from './leave-request-document.policy';
 
@@ -70,19 +70,6 @@ async function daysByYear(
     group.hundredths += toHundredths(day.counted);
   }
   return [...groups.values()].sort((a, b) => a.year.startDate.localeCompare(b.year.startDate));
-}
-
-export async function queueLeaveDays(
-  tx: DbTransaction,
-  scope: TxScope,
-  employeeId: string,
-  snapshot: LeaveCalendarSnapshot | null,
-): Promise<void> {
-  if (!snapshot) return;
-  const days = snapshot.days
-    .filter((day) => day.counted !== '0.00')
-    .map((day) => ({ employeeId, workDate: day.date }));
-  if (days.length) await enqueueAttendanceRecalc(tx, scope, days, 'leave');
 }
 
 @Injectable()
