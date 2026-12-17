@@ -84,6 +84,154 @@ BEGIN
 END
 $f13$;
 
+-- F31: one historical locked payroll run on Shrawan 2083 with a published payslip for the demo employee
+-- (Anita Break, employee@dev.bos.test). document_id starts NULL so the running worker's PayslipRenderSweeper
+-- renders the real PDF via Gotenberg + ClamAV during qa-fixtures. payroll-run.spec.ts skips used months and picks
+-- Mangsir 2083; the retired component never clutters active payroll setup or salary structure dialogs.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-f31-payslip', true);
+DO $f31$
+DECLARE
+  v_tenant uuid; v_org uuid; v_founder uuid; v_hrhead uuid; v_hrstaff uuid; v_employee uuid;
+  v_fy uuid; v_fp uuid; v_att_period uuid;
+  v_reg uuid := 'f3100000-0000-4000-8000-000000000001';
+  v_comp uuid := 'f3100000-0000-4000-8000-000000000002';
+  v_comp_ver uuid := 'f3100000-0000-4000-8000-000000000003';
+  v_run uuid := 'f3100000-0000-4000-8000-000000000004';
+  v_slip uuid := 'f3100000-0000-4000-8000-000000000005';
+BEGIN
+  SELECT o.tenant_id, o.id INTO v_tenant, v_org FROM app.organizations o WHERE o.legal_name = 'Techrida Pvt. Ltd.';
+  SELECT id INTO v_founder FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'founder@dev.bos.test';
+  SELECT id INTO v_hrhead FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'hrhead@dev.bos.test';
+  SELECT id INTO v_hrstaff FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'hrstaff@dev.bos.test';
+  SELECT e.id INTO v_employee
+    FROM app.employees e
+    JOIN app.users u ON u.tenant_id = e.tenant_id AND u.id = e.user_id
+   WHERE e.organization_id = v_org AND lower(u.email) = 'employee@dev.bos.test' AND e.status <> 'exited'
+   LIMIT 1;
+  IF v_org IS NULL OR v_founder IS NULL OR v_hrhead IS NULL OR v_hrstaff IS NULL OR v_employee IS NULL THEN
+    RAISE NOTICE 'F31 fixture skipped: seed rows missing (org %, founder %, hrhead %, hrstaff %, employee %)',
+      v_org, v_founder, v_hrhead, v_hrstaff, v_employee;
+    RETURN;
+  END IF;
+
+  INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date, status, created_by)
+    SELECT v_tenant, v_org, '2083/84', '2026-07-17', '2027-07-16', 'open', v_founder
+    WHERE NOT EXISTS (SELECT 1 FROM app.fiscal_years WHERE organization_id = v_org AND label = '2083/84');
+  SELECT id INTO v_fy FROM app.fiscal_years WHERE organization_id = v_org AND label = '2083/84';
+
+  INSERT INTO app.fiscal_periods (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
+    SELECT v_tenant, v_org, v_fy, p.period_no, p.bs_year, p.bs_month, p.name, p.start_date::date, p.end_date::date
+    FROM (VALUES
+      (1,  2083,  4, 'Shrawan 2083', '2026-07-17', '2026-08-16'),
+      (2,  2083,  5, 'Bhadra 2083',  '2026-08-17', '2026-09-16'),
+      (3,  2083,  6, 'Aswin 2083',   '2026-09-17', '2026-10-17'),
+      (4,  2083,  7, 'Kartik 2083',  '2026-10-18', '2026-11-16'),
+      (5,  2083,  8, 'Mangsir 2083', '2026-11-17', '2026-12-15'),
+      (6,  2083,  9, 'Poush 2083',   '2026-12-16', '2027-01-14'),
+      (7,  2083, 10, 'Magh 2083',    '2027-01-15', '2027-02-12'),
+      (8,  2083, 11, 'Falgun 2083',  '2027-02-13', '2027-03-14'),
+      (9,  2083, 12, 'Chaitra 2083', '2027-03-15', '2027-04-13'),
+      (10, 2084,  1, 'Baisakh 2084', '2027-04-14', '2027-05-14'),
+      (11, 2084,  2, 'Jestha 2084',  '2027-05-15', '2027-06-14'),
+      (12, 2084,  3, 'Asar 2084',    '2027-06-15', '2027-07-16')
+    ) AS p(period_no, bs_year, bs_month, name, start_date, end_date)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM app.fiscal_periods fp
+       WHERE fp.organization_id = v_org AND fp.fiscal_year_id = v_fy AND fp.period_no = p.period_no
+    );
+  SELECT id INTO v_fp FROM app.fiscal_periods WHERE organization_id = v_org AND fiscal_year_id = v_fy AND period_no = 1;
+
+  INSERT INTO app.attendance_periods (tenant_id, organization_id, period_start, period_end, bs_year, bs_month, status, lock_count, locked_by, locked_at)
+    SELECT v_tenant, v_org, '2026-07-17', '2026-08-16', 2083, 4, 'locked', 1, v_hrhead, now()
+    WHERE NOT EXISTS (SELECT 1 FROM app.attendance_periods WHERE organization_id = v_org AND bs_year = 2083 AND bs_month = 4);
+  SELECT id INTO v_att_period FROM app.attendance_periods WHERE organization_id = v_org AND bs_year = 2083 AND bs_month = 4;
+  UPDATE app.attendance_periods
+     SET status = 'locked', lock_count = GREATEST(lock_count, 1),
+         locked_by = COALESCE(locked_by, v_hrhead), locked_at = COALESCE(locked_at, now()), updated_at = now()
+   WHERE id = v_att_period AND status = 'open';
+
+  INSERT INTO app.payroll_input_registers (id, tenant_id, organization_id, period_id, version_no, status,
+      built_by, locked_at, locked_by, source_digest, consumed_ref_id, consumed_at)
+    SELECT v_reg, v_tenant, v_org, v_att_period, 1, 'locked', v_hrstaff, now(), v_hrhead, repeat('0', 64), v_run, now()
+    WHERE NOT EXISTS (SELECT 1 FROM app.payroll_input_registers WHERE organization_id = v_org AND period_id = v_att_period AND version_no = 1);
+  SELECT id INTO v_reg FROM app.payroll_input_registers WHERE organization_id = v_org AND period_id = v_att_period AND version_no = 1;
+
+  INSERT INTO app.payroll_components (id, tenant_id, organization_id, code, name, kind, calc, sort, status, retired_at)
+    SELECT v_comp, v_tenant, v_org, 'QA_F31_BASIC', 'Basic salary', 'earning', 'fixed', 1, 'retired', now()
+    WHERE NOT EXISTS (SELECT 1 FROM app.payroll_components WHERE organization_id = v_org AND lower(code) = 'qa_f31_basic');
+  SELECT id INTO v_comp FROM app.payroll_components WHERE organization_id = v_org AND lower(code) = 'qa_f31_basic';
+
+  INSERT INTO app.payroll_component_versions (id, tenant_id, organization_id, component_id, effective_from, effective_to, is_example, created_by)
+    SELECT v_comp_ver, v_tenant, v_org, v_comp, '2026-07-17', '2026-08-17', false, v_founder
+    WHERE NOT EXISTS (SELECT 1 FROM app.payroll_component_versions WHERE organization_id = v_org AND component_id = v_comp);
+  SELECT id INTO v_comp_ver FROM app.payroll_component_versions WHERE organization_id = v_org AND component_id = v_comp LIMIT 1;
+
+  INSERT INTO app.payroll_runs (id, tenant_id, organization_id, fiscal_period_id, run_version, kind, is_trial,
+      input_register_id, input_register_version, status, totals, prepared_by, calculated_at, locked_at)
+    SELECT v_run, v_tenant, v_org, v_fp, 1, 'regular', false, v_reg, 1, 'locked',
+      '{"gross":"50000.00","deductions":"0.00","employerContributions":"0.00","net":"50000.00","employees":1}'::jsonb,
+      v_founder, now(), now()
+    WHERE NOT EXISTS (
+      SELECT 1 FROM app.payroll_runs
+       WHERE organization_id = v_org AND fiscal_period_id = v_fp AND kind = 'regular' AND run_version = 1
+    );
+  SELECT id INTO v_run FROM app.payroll_runs
+   WHERE organization_id = v_org AND fiscal_period_id = v_fp AND kind = 'regular' AND run_version = 1;
+
+  INSERT INTO app.payslips (id, tenant_id, organization_id, run_id, employee_id, gross, deductions, net, status, published_at, published_by)
+    SELECT v_slip, v_tenant, v_org, v_run, v_employee, 50000.00, 0.00, 50000.00, 'published', now(), v_founder
+    WHERE NOT EXISTS (SELECT 1 FROM app.payslips WHERE tenant_id = v_tenant AND run_id = v_run AND employee_id = v_employee);
+  SELECT id INTO v_slip FROM app.payslips WHERE tenant_id = v_tenant AND run_id = v_run AND employee_id = v_employee;
+
+  INSERT INTO app.payslip_lines (tenant_id, organization_id, payslip_id, component_id, component_version_id, inputs, amount)
+    SELECT v_tenant, v_org, v_slip, v_comp, v_comp_ver, '{}'::jsonb, 50000.00
+    WHERE NOT EXISTS (SELECT 1 FROM app.payslip_lines WHERE organization_id = v_org AND payslip_id = v_slip AND component_id = v_comp);
+END
+$f31$;
+
+-- F25: open Sideline Ventures' books to live so close.spec.ts can soft-close, sign/waive the checklist and
+-- hard-close without touching Techrida Pvt. Ltd. (which stays in setup/trial for the trial-books specs).
+DO $f25$
+DECLARE
+  v_tenant uuid; v_org uuid; v_founder uuid;
+  v_orig_tenant text := current_setting('bos.tenant_id', true);
+  v_orig_org text := current_setting('bos.organization_id', true);
+BEGIN
+  SELECT o.tenant_id, o.id, u.id INTO v_tenant, v_org, v_founder
+    FROM app.users u
+    JOIN app.organizations o ON o.tenant_id = u.tenant_id AND o.is_default
+   WHERE lower(u.email) = 'founder2@dev.bos.test'
+   LIMIT 1;
+  IF v_org IS NULL OR v_founder IS NULL THEN
+    RAISE NOTICE 'F25 fixture skipped: Sideline Ventures seed rows missing (org %, founder %)', v_org, v_founder;
+    RETURN;
+  END IF;
+
+  PERFORM set_config('bos.tenant_id', v_tenant::text, true);
+  PERFORM set_config('bos.organization_id', v_org::text, true);
+  PERFORM set_config('bos.actor_id', 'p7-qa-fixture-f25-close', true);
+
+  INSERT INTO app.gl_books (
+    tenant_id, organization_id, state, current_generation, books_start_date,
+    trial_started_at, trial_started_by, opened_at, opened_by
+  )
+  VALUES (v_tenant, v_org, 'live', 1, '2026-07-17', now(), v_founder, now(), v_founder)
+  ON CONFLICT (tenant_id, organization_id) DO UPDATE
+     SET state = 'live',
+         current_generation = GREATEST(app.gl_books.current_generation, 1),
+         books_start_date = COALESCE(app.gl_books.books_start_date, '2026-07-17'),
+         trial_started_at = COALESCE(app.gl_books.trial_started_at, now()),
+         trial_started_by = COALESCE(app.gl_books.trial_started_by, EXCLUDED.trial_started_by),
+         opened_at = COALESCE(app.gl_books.opened_at, now()),
+         opened_by = COALESCE(app.gl_books.opened_by, EXCLUDED.opened_by),
+         updated_at = now()
+   WHERE app.gl_books.state <> 'live';
+
+  PERFORM set_config('bos.tenant_id', v_orig_tenant, true);
+  PERFORM set_config('bos.organization_id', v_orig_org, true);
+END
+$f25$;
+
 -- supply
 -- S02: vendor emails on for the demo company, so the QA browser spec rfq-invite-email sees the invitation email.
 SELECT set_config('bos.actor_id', 'p7-qa-fixture-vendor-emails', true);

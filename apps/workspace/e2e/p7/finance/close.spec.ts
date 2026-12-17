@@ -1,3 +1,6 @@
+// Period close browser check (P7 F25): runs on Sideline Ventures (founder2 / Max Profit, whose gl_books row is
+// seeded live by .github/qa/demo-data-p7.sql) so Techrida Pvt. Ltd. stays in setup/trial for the trial-books specs
+// (books, opening-balances, cash-flow, trial-balance). Two-person SoD remains covered by gl-periods.integration.test.ts.
 import { expect, test } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
@@ -9,10 +12,10 @@ test('finance signs the checklist, hard closes a month and sees the year card', 
 }) => {
   test.setTimeout(180_000);
   const app = baseURL ?? 'https://app.localhost';
-  const finance = await signInAs(browser, app, 'finance');
+  const closer = await signInAs(browser, app, 'founder2');
   let closedPeriodName = '';
   try {
-    const { page } = finance;
+    const { page } = closer;
     await page.goto('/accounting/periods');
     await expect(page.getByRole('heading', { level: 1, name: 'Periods' })).toBeVisible();
     const empty = page.getByRole('heading', {
@@ -42,24 +45,18 @@ test('finance signs the checklist, hard closes a month and sees the year card', 
     await softLast.getByRole('button', { name: 'Soft close', exact: true }).click();
     await expect(softLast).toBeHidden();
     await expect(rows.last().getByText('Soft closed', { exact: true })).toBeVisible();
-  } finally {
-    await finance.context.close();
-  }
 
-  const checker = await signInAs(browser, app, 'finance2');
-  try {
-    const { page } = checker;
     await page.goto('/accounting/close');
     await expect(page).toHaveURL(/\/accounting\/periods\/[0-9a-f-]+\/close$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Close checklist' })).toBeVisible();
     const table = page.getByRole('table', { name: 'Checklist' });
     await expect(table).toBeVisible();
-    const rows = table.locator('tbody tr');
-    await expect(rows).toHaveCount(11);
+    const checklistRows = table.locator('tbody tr');
+    await expect(checklistRows).toHaveCount(11);
     await expect(table).not.toContainText('No check installed');
 
     for (let index = 0; index < 11; index += 1) {
-      const row = rows.nth(index);
+      const row = checklistRows.nth(index);
       const waive = row.getByRole('button', { name: 'Waive', exact: true });
       const sign = row.getByRole('button', { name: 'Sign', exact: true });
       if ((await waive.count()) > 0 && (await sign.isDisabled())) {
@@ -82,6 +79,9 @@ test('finance signs the checklist, hard closes a month and sees the year card', 
     await expect(hardClose).not.toHaveAttribute('aria-disabled', 'true');
     await hardClose.click();
     const dialog = page.getByRole('dialog');
+    await dialog
+      .getByLabel('Reason you are closing it alone', { exact: true })
+      .fill('Sole eligible closer on Sideline Ventures');
     await dialog.getByRole('button', { name: 'Hard close', exact: true }).click();
     await expect(dialog).toBeHidden();
     await captureBoth(page, 'f25-close-checklist');
@@ -97,8 +97,8 @@ test('finance signs the checklist, hard closes a month and sees the year card', 
     await expect(hardClosedRow.getByText('Hard closed', { exact: true })).toBeVisible();
 
     // M12's checklist shows the Year end card with Close the year blocked.
-    const lastRow = page.getByRole('table').first().locator('tbody tr').last();
-    await lastRow.getByRole('link', { name: 'Close checklist', exact: true }).click();
+    const m12Row = page.getByRole('table').first().locator('tbody tr').last();
+    await m12Row.getByRole('link', { name: 'Close checklist', exact: true }).click();
     const yearEnd = page.getByRole('region', { name: 'Year end' });
     await expect(yearEnd).toBeVisible();
     await yearEnd.getByRole('button', { name: 'Close the year', exact: true }).click();
@@ -108,6 +108,6 @@ test('finance signs the checklist, hard closes a month and sees the year card', 
       yearDialog.getByRole('button', { name: 'Close the year', exact: true }),
     ).toBeDisabled();
   } finally {
-    await checker.context.close();
+    await closer.context.close();
   }
 });
