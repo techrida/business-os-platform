@@ -3,14 +3,20 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { DEFAULT_ROLE_PERMISSIONS, PEOPLE_AUDIT_RECORD_TYPES } from '@bos/contracts';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
 import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fake-clamd';
+import { PEOPLE_AUDIT_RULES } from '../../src/platform/audit/people-redaction';
+import { systemActor, withTx } from '../../src/platform/db/tx';
 import { startApp, type TestApp } from './support/app';
+import { PRIVACY_VIEWERS, PRIVACY_VIEWER_ROLES } from '../../src/test/people-privacy-matrix';
 import { startWorker, type TestWorker } from './support/worker';
 import { WHO_SEES_WHAT } from './support/people-privacy-table';
 import {
   buildPeoplePrivacyWorld,
+  PEOPLE_PRIVACY_AUDIT_TYPES,
   seedPeoplePrivacyUsers,
   type PeoplePrivacyWorld,
   type SeededPeoplePrivacyUsers,
@@ -62,3 +68,68 @@ describe('H27 X1 Who sees what', () => {
     expect(actual, `${row.data} / ${viewer}`).toBe(expected);
   });
 });
+
+describe('H27 X2 audit visibility and redaction', () => {
+  it('keeps People events out of an audit-only account view', async () => {
+    await withTx(
+      world.db,
+      world.scope,
+      {
+        kind: 'user',
+        id: world.userIds.founder,
+        correlationId: `e2e-privacy-audit-${randomUUID()}`,
+      },
+      async (tx) => {
+        for (const type of PEOPLE_PRIVACY_AUDIT_TYPES) {
+          await tx.execute(sql`SELECT audit.record(
+          'test.privacy', ${type}, ${randomUUID()},
+          '{"private":"before"}'::jsonb, '{"private":"after"}'::jsonb, NULL
+        )`);
+        }
+      },
+    );
+    const response = await world.get('auditor', '/v1/audit?order=desc&limit=500');
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    const visiblePeopleTypes = response.body.items
+      .map((item: { entityType?: string }) => item.entityType)
+      .filter(
+        (type: string) =>
+          PEOPLE_AUDIT_RECORD_TYPES.some((allowed) => allowed === type) &&
+          !rowTestedAuditTypes.has(type),
+      );
+    expect(visiblePeopleTypes).toEqual([]);
+  });
+
+  it('does not return before/after payloads for People rows hidden from each audit reader', async () => {
+    const readers = PRIVACY_VIEWERS.filter(
+      (viewer) =>
+        DEFAULT_ROLE_PERMISSIONS[PRIVACY_VIEWER_ROLES[viewer]]['audit.read'] !== undefined,
+    );
+    for (const row of WHO_SEES_WHAT) {
+      for (const viewer of readers) {
+        if (row.expect[viewer] !== 'hidden') continue;
+        for (const entityType of row.auditTypes) {
+          if (rowTestedAuditTypes.has(entityType)) continue;
+          const response = await world.get(
+            viewer,
+            `/v1/audit?entityType=${encodeURIComponent(entityType)}&order=desc&limit=50`,
+          );
+          expect(response.status, `${viewer} ${entityType}: ${JSON.stringify(response.body)}`).toBe(
+            200,
+          );
+          for (const item of response.body.items as Array<Record<string, unknown>>) {
+            expect(item.before === undefined || item.before === null).toBe(true);
+            expect(item.after === undefined || item.after === null).toBe(true);
+          }
+        }
+      }
+    }
+    expect(PEOPLE_AUDIT_RULES.size).toBeGreaterThan(0);
+  });
+});
+
+const rowTestedAuditTypes = new Set(
+  [...PEOPLE_AUDIT_RULES.entries()]
+    .filter(([, rule]) => rule.rowTest !== undefined || rule.salaryTest !== undefined)
+    .map(([entityType]) => entityType),
+);
