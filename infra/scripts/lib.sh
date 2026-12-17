@@ -103,7 +103,7 @@ bos_trust_dev_ca() {
     win_script="$(wslpath -w "$root/infra/scripts/trust-dev-ca.ps1")"
     win_cert="$(wslpath -w "$cert")"
     echo "Importing Caddy root CA into Windows user certificate store (click Yes if prompted)..."
-    powershell.exe -ExecutionPolicy Bypass -File "$win_script" -CertPath "$win_cert"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$win_script" -CertPath "$win_cert"
     return $?
   fi
 
@@ -119,19 +119,26 @@ bos_trust_dev_ca() {
   fi
 }
 
-# Check for containers outside $project holding dev ports (80, 443, 5432, 6379, 1025).
+# Check for containers outside $project holding dev ports on loopback/wildcard (80, 443, 5432, 6379, 1025, plus 3310/3311 with ClamAV).
 bos_check_port_conflicts() {
   local project=$1
+  local with_clamav=${2:-0}
   command -v docker >/dev/null || return 0
 
+  local ports="80|443|5432|6379|1025"
+  if [[ "$with_clamav" -eq 1 ]]; then
+    ports="${ports}|3310|3311"
+  fi
+
   local lines conflict_ids=() conflict_projects=() conflict_desc=()
-  lines="$(docker ps --format '{{.ID}}\t{{.Names}}\t{{.Label "com.docker.compose.project"}}\t{{.Ports}}' 2>/dev/null || true)"
+  # Use a non-whitespace delimiter so an empty Compose project label is not collapsed by `read`.
+  lines="$(docker ps --format '{{.ID}}|{{.Names}}|{{.Label "com.docker.compose.project"}}|{{.Ports}}' 2>/dev/null || true)"
   [[ -n "$lines" ]] || return 0
 
-  while IFS=$'\t' read -r cid cname cproj cports; do
+  while IFS='|' read -r cid cname cproj cports; do
     [[ -n "$cid" ]] || continue
     [[ "$cproj" == "$project" ]] && continue
-    if [[ "$cports" =~ :(80|443|5432|6379|1025)-\> ]]; then
+    if [[ "$cports" =~ (0\.0\.0\.0|127\.0\.0\.1|\[::\]|\[::1\]):(${ports})-\> ]]; then
       conflict_ids+=("$cid")
       if [[ -n "$cproj" ]]; then
         conflict_projects+=("$cproj")
@@ -162,10 +169,57 @@ bos_check_port_conflicts() {
   fi
 }
 
-# Check if any host TCP port (3000, 3001, 3002) is already bound by an existing process.
+# Check if a host TCP port is already bound on 127.0.0.1.
 bos_port_in_use() {
   local port=$1
   timeout 1 bash -c "</dev/tcp/127.0.0.1/$port" 2>/dev/null
+}
+
+# Verify Node.js (>=24) and pnpm (11.x) match package.json engines.
+bos_check_runtime_versions() {
+  local node_ver pnpm_ver node_major pnpm_major
+  node_ver="$(node -v 2>/dev/null || true)"
+  if [[ "$node_ver" =~ ^v?([0-9]+) ]]; then
+    node_major="${BASH_REMATCH[1]}"
+    if ((node_major < 24)); then
+      echo "Node.js >= 24 is required (found $node_ver). Install Node 24 or run: bash infra/scripts/dev-machine-setup.sh" >&2
+      return 1
+    fi
+  else
+    echo "Could not determine Node.js version (got '${node_ver:-empty}'). Install Node 24 or run: bash infra/scripts/dev-machine-setup.sh" >&2
+    return 1
+  fi
+
+  pnpm_ver="$(pnpm -v 2>/dev/null || true)"
+  if [[ "$pnpm_ver" =~ ^v?([0-9]+) ]]; then
+    pnpm_major="${BASH_REMATCH[1]}"
+    if ((pnpm_major != 11)); then
+      echo "pnpm 11.x is required (found $pnpm_ver). Run: bash infra/scripts/dev-machine-setup.sh" >&2
+      return 1
+    fi
+  else
+    echo "Could not determine pnpm version (got '${pnpm_ver:-empty}'). Run: bash infra/scripts/dev-machine-setup.sh" >&2
+    return 1
+  fi
+}
+
+# Read the last KEY=VALUE assignment from $root/.env without exporting unrelated keys.
+bos_read_env_var() {
+  local root=$1 key=$2 default=${3:-}
+  local line="" val
+  if [[ -f "$root/.env" ]]; then
+    line="$(grep -E "^${key}=" "$root/.env" | tail -n 1 || true)"
+  fi
+  if [[ -n "$line" ]]; then
+    val="${line#*=}"
+    val="${val%$'\r'}"
+    if [[ "$val" =~ ^\"(.*)\"$ || "$val" =~ ^\'(.*)\'$ ]]; then
+      val="${BASH_REMATCH[1]}"
+    fi
+    printf '%s' "$val"
+  else
+    printf '%s' "$default"
+  fi
 }
 
 # Load env files for a single host-run dev service, keeping CA, persona, and file paths absolute.
@@ -195,8 +249,8 @@ bos_load_service_env() {
     portal)
       # shellcheck disable=SC1091
       source "$root/.dev/zitadel-portal.env"
-      export SESSION_ENC_KEY="$PORTAL_SESSION_ENC_KEY"
-      export SESSION_ENC_KEY_ID="$PORTAL_SESSION_ENC_KEY_ID"
+      export SESSION_ENC_KEY="${PORTAL_SESSION_ENC_KEY:-}"
+      export SESSION_ENC_KEY_ID="${PORTAL_SESSION_ENC_KEY_ID:-p1}"
       export OIDC_REDIRECT_URI="https://${PORTAL_HOST:-portal.localhost}/auth/callback"
       ;;
     *)
@@ -211,6 +265,16 @@ bos_load_service_env() {
   export NODE_EXTRA_CA_CERTS="$root/.dev/caddy-root.crt"
   export BOS_DEV_PERSONAS_FILE="$root/.dev/personas.json"
   export FILES_ROOT="$root/.dev/files"
+
+  if [[ "$svc" == "workspace" || "$svc" == "portal" ]]; then
+    # .env.example leaves BOS_DEV_IDENTITY_API_URL= blank; unset empty so `?? OIDC_ISSUER` falls back properly.
+    if [[ -z "${BOS_DEV_IDENTITY_API_URL:-}" ]]; then
+      unset BOS_DEV_IDENTITY_API_URL
+    fi
+    if [[ -z "${BOS_DEV_LOGIN_CLIENT_TOKEN_FILE:-}" && -f "$root/.dev/login-client.pat" ]]; then
+      export BOS_DEV_LOGIN_CLIENT_TOKEN_FILE="$root/.dev/login-client.pat"
+    fi
+  fi
 
   if [[ "$clamav_running" == "off" && -z "${DOCUMENTS_SCAN_MODE:-}" ]]; then
     export DOCUMENTS_SCAN_MODE=off

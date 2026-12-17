@@ -62,6 +62,11 @@ describe('portal build folder', () => {
     vi.resetModules();
     expect((await import('./next.config')).default.distDir).toBe('.next');
 
+    vi.stubEnv('BOS_BUILD_PROFILE', 'dev');
+    vi.resetModules();
+    expect((await import('./next.config')).default.distDir).toBe('.next-devtools');
+
+    vi.unstubAllEnvs();
     vi.stubEnv('BOS_NEXT_DIST_DIR', '../elsewhere');
     vi.resetModules();
     await expect(import('./next.config')).rejects.toThrow(/BOS_NEXT_DIST_DIR must look like/);
