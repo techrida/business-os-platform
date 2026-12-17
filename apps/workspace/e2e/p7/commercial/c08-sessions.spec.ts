@@ -72,15 +72,17 @@ test('a person signs out their other session from the profile dialog', async ({
     contexts.push(b.context);
 
     await test.step('A sees two sessions and one is marked as this device', async () => {
-      const { sessions, items } = await openSessions(a.page);
+      const { dialog, sessions, items } = await openSessions(a.page);
       await expect(items).toHaveCount(2);
       await expect(sessions.getByText('This device', { exact: true })).toHaveCount(1);
       await captureBoth(a.page, `c08-sessions-${testedSha()}`);
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       await a.page.setViewportSize({ width: 390, height: 844 });
       await fits(a.page);
     });
 
     await test.step('A signs out the other browser, completing fresh sign-in if required', async () => {
+      await a.page.setViewportSize({ width: 1280, height: 720 });
       let result = await revokeAnOtherSession(a.page);
       if (result === 'step-up') {
         await signInOnZitadel(a.page, persona('sales2'), appOrigin);

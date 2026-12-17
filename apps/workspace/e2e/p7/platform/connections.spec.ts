@@ -28,14 +28,15 @@ test('connections: a founder adds echo connections, sees a failed and a passing 
 
     await test.step('add a connection whose test fails', async () => {
       await page.getByRole('button', { name: 'Add connection' }).click();
+      const dialog = page.getByRole('dialog');
       const service = page.getByLabel('Service');
       if (!(await service.textContent())?.includes('echo')) {
         await service.click();
         await page.getByRole('option', { name: 'echo', exact: true }).click();
       }
-      await page.getByLabel('Name').fill(name);
-      await page.getByLabel('Settings').fill('{"failTest": true}');
-      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await dialog.getByLabel('Name').fill(name);
+      await dialog.getByLabel('Settings').fill('{"failTest": true}');
+      await dialog.getByRole('button', { name: 'Add', exact: true }).click();
       await expect(page.getByText(`Added ${name}.`)).toBeVisible();
     });
 
@@ -52,13 +53,14 @@ test('connections: a founder adds echo connections, sees a failed and a passing 
 
     await test.step('add a second connection that will pass', async () => {
       await page.getByRole('button', { name: 'Add connection' }).click();
+      const dialog = page.getByRole('dialog');
       const service = page.getByLabel('Service');
       if (!(await service.textContent())?.includes('echo')) {
         await service.click();
         await page.getByRole('option', { name: 'echo', exact: true }).click();
       }
-      await page.getByLabel('Name').fill(okName);
-      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await dialog.getByLabel('Name').fill(okName);
+      await dialog.getByRole('button', { name: 'Add', exact: true }).click();
       await expect(page.getByText(`Added ${okName}.`)).toBeVisible();
     });
 

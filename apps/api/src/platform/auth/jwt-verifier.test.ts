@@ -247,6 +247,21 @@ describe('JwtVerifier.verify: token checks (each must reject as a token error, n
     expect(fetchMock.mock.calls.map(([input]) => urlOf(input))).toEqual([DISCOVERY_URL, JWKS_URI]);
   });
 
+  it('accepts a generated API client machine identity with the project audience', async () => {
+    stubIdp();
+    const machineClient = 'bos-api-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    await expect(
+      newVerifier().verify(await sign(claims({ azp: machineClient }))),
+    ).resolves.toMatchObject({ azp: machineClient });
+  });
+
+  it('does not treat an arbitrary client using the API prefix as an API client', async () => {
+    await rejects(
+      await sign(claims({ azp: 'bos-api-not-a-client-id' })),
+      errors.JWTClaimValidationFailed,
+    );
+  });
+
   it('accepts a token expired within the 30 s clock tolerance', async () => {
     stubIdp();
     await expect(

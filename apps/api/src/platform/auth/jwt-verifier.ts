@@ -23,6 +23,7 @@ import {
 // token; here we only promise its shape, so this file loads without the health module.
 import type { JwksStatus } from '../health/jwks-status';
 import { MetricsService } from '../obs/metrics.service';
+import { MACHINE_USERNAME_PATTERN } from '../api-clients/api-clients.constants';
 
 /**
  * What the verifier trusts. AuthModule builds it from AppConfig (OIDC_ISSUER, OIDC_AUDIENCE,
@@ -154,7 +155,13 @@ export class JwtVerifier implements JwksStatus, OnApplicationBootstrap, OnModule
     // The client is `azp`; some ZITADEL token profiles carry only `client_id`, so that stands in
     // when `azp` is absent. A present `azp` is never overridden by `client_id`.
     const clientId = payload.azp ?? payload.client_id;
-    if (typeof clientId !== 'string' || !this.options.allowedAzp.includes(clientId)) {
+    // API client machine users are created on demand. They still pass signature, issuer and
+    // project-audience checks above; their generated identity is bound to an active api_clients
+    // row by TenancyInterceptor before any request can act.
+    if (
+      typeof clientId !== 'string' ||
+      (!this.options.allowedAzp.includes(clientId) && !MACHINE_USERNAME_PATTERN.test(clientId))
+    ) {
       throw new errors.JWTClaimValidationFailed(
         'unexpected "azp" claim value',
         payload,

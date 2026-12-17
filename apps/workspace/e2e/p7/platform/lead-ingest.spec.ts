@@ -109,7 +109,7 @@ test("the website sends a lead with an API client's token and it shows in the Le
         'idempotency-key': `qa-${stamp}`,
       };
       const first = await httpsPost(`${apiOrigin()}/v1/public/leads`, headers, body);
-      expect(first.status).toBe(201);
+      expect(first.status, first.body).toBe(201);
       const result = JSON.parse(first.body) as { created?: unknown; id?: unknown };
       expect(result.created).toBe(true);
       expect(typeof result.id).toBe('string');
