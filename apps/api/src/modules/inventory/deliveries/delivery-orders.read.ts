@@ -341,6 +341,14 @@ export async function listDeliveryOrders(
         eq(customers.id, deliveryOrders.customerPartyId),
       ),
     )
+    .innerJoin(
+      warehouses,
+      and(
+        eq(warehouses.tenantId, deliveryOrders.tenantId),
+        eq(warehouses.organizationId, deliveryOrders.organizationId),
+        eq(warehouses.id, deliveryOrders.warehouseId),
+      ),
+    )
     .where(where);
 
   const [totalRow] = await tx
@@ -359,6 +367,14 @@ export async function listDeliveryOrders(
       and(
         eq(customers.tenantId, deliveryOrders.tenantId),
         eq(customers.id, deliveryOrders.customerPartyId),
+      ),
+    )
+    .innerJoin(
+      warehouses,
+      and(
+        eq(warehouses.tenantId, deliveryOrders.tenantId),
+        eq(warehouses.organizationId, deliveryOrders.organizationId),
+        eq(warehouses.id, deliveryOrders.warehouseId),
       ),
     )
     .where(where);
