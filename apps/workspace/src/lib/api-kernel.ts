@@ -308,7 +308,7 @@ export function createDocument(
 export type InventoryOwnerKind = 'adjustments' | 'counts';
 
 function inventoryOwnerBase(owner: InventoryOwnerKind, ownerId: string): string {
-  return `/v1/inventory/${owner}/${seg(ownerId)}/files`;
+  return `/v1/inventory/${owner}/${seg(ownerId)}/evidence`;
 }
 
 /** Reserve inventory evidence through the owning record's upload policy. */

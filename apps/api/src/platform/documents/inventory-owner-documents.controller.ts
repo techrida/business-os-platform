@@ -46,7 +46,7 @@ export class InventoryOwnerDocumentsController {
     @Inject(DB) private readonly db: Db,
   ) {}
 
-  @Post('adjustments/:id/files')
+  @Post('adjustments/:id/evidence')
   @AnyAuthenticated()
   createAdjustmentFile(
     @Param('id') id: string,
@@ -55,7 +55,7 @@ export class InventoryOwnerDocumentsController {
     return this.create('adjustments', id, body);
   }
 
-  @Post('counts/:id/files')
+  @Post('counts/:id/evidence')
   @AnyAuthenticated()
   createCountFile(
     @Param('id') id: string,
@@ -64,7 +64,7 @@ export class InventoryOwnerDocumentsController {
     return this.create('counts', id, body);
   }
 
-  @Put('adjustments/:id/files/:documentId/versions/:versionId/content')
+  @Put('adjustments/:id/evidence/:documentId/versions/:versionId/content')
   @AnyAuthenticated()
   uploadAdjustmentFile(
     @Param('id') id: string,
@@ -75,7 +75,7 @@ export class InventoryOwnerDocumentsController {
     return this.upload('adjustments', id, documentId, versionId, req);
   }
 
-  @Put('counts/:id/files/:documentId/versions/:versionId/content')
+  @Put('counts/:id/evidence/:documentId/versions/:versionId/content')
   @AnyAuthenticated()
   uploadCountFile(
     @Param('id') id: string,
@@ -104,7 +104,7 @@ export class InventoryOwnerDocumentsController {
     );
     return {
       ...created,
-      uploadPath: `/v1/inventory/${owner}/${id}/files/${created.documentId}/versions/${created.versionId}/content`,
+      uploadPath: `/v1/inventory/${owner}/${id}/evidence/${created.documentId}/versions/${created.versionId}/content`,
     };
   }
 
@@ -118,6 +118,13 @@ export class InventoryOwnerDocumentsController {
     if (![id, documentId, versionId].every((value) => Id.safeParse(value).success)) {
       throw new BadRequestException('Inventory file ids must be UUIDs');
     }
+    const { scope } = requestTx();
+    const owned = await this.documents.getOwnedBy(
+      scope,
+      { ownerType: OWNER_TYPE[owner], ownerId: id },
+      documentId,
+    );
+    if (owned === null) throw new NotFoundException('Inventory file not found');
     const length = parseContentLength(req.headers['content-length']);
     if (length === 0) throw new BadRequestException('That file is empty');
     if (length > MAX_UPLOAD_BYTES) {
@@ -128,13 +135,6 @@ export class InventoryOwnerDocumentsController {
         'Send the file with its own Content-Type, not as JSON or a form',
       );
     }
-    const { scope } = requestTx();
-    const owned = await this.documents.getOwnedBy(
-      scope,
-      { ownerType: OWNER_TYPE[owner], ownerId: id },
-      documentId,
-    );
-    if (owned === null) throw new NotFoundException('Inventory file not found');
     return this.documents.receiveContent(versionId, req, length, { documentId });
   }
 }

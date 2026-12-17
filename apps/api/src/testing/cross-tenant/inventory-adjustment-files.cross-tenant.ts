@@ -4,7 +4,10 @@ import { inBuilderTx, type CrossTenantBuilder } from './builder';
 
 export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
   {
-    families: ['/v1/inventory/adjustments/:id/files'],
+    families: [
+      '/v1/inventory/adjustments/:id/files',
+      '/v1/inventory/adjustments/:id/evidence/:documentId/versions',
+    ],
     controlRoute: 'DELETE /v1/inventory/adjustments/:id/files/:documentId',
     build: async (ctx) => {
       const scope = { tenantId: ctx.tenantA.tenantId, organizationId: ctx.tenantA.organizationId };
@@ -31,12 +34,26 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         const id = adjustment.rows[0]?.id;
         if (id === undefined) throw new Error('no file adjustment was written');
         const documentId = randomUUID();
+        const versionId = randomUUID();
         await client.query(
           `INSERT INTO app.documents (id, tenant_id, organization_id, owner_type, owner_id, created_by)
            VALUES ($1, $2, $3, 'stock_adjustment', $4, $5)`,
           [documentId, scope.tenantId, scope.organizationId, id, ctx.userA],
         );
-        return { id, documentId };
+        await client.query(
+          `INSERT INTO app.document_versions
+             (id, tenant_id, organization_id, document_id, version, filename, declared_mime, size_bytes,
+              storage_key, status)
+           VALUES ($1, $2, $3, $4, 1, 'evidence.pdf', 'application/pdf', 1024, $5, 'clean')`,
+          [
+            versionId,
+            scope.tenantId,
+            scope.organizationId,
+            documentId,
+            `${scope.tenantId}/${versionId}`,
+          ],
+        );
+        return { id, documentId, versionId };
       });
     },
   },
