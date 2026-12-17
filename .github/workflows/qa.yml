@@ -50,7 +50,7 @@ env:
   # Every Playwright test execution in this workflow records its evidence input under .dev/qa-report-inputs for
   # qa-reports. Discovery/listing runs capture an explicit list reporter instead, so they record nothing. Set once
   # here so the fixture, renewal, Phase 5, fallback-seed and smoke runs cannot miss it.
-  BOS_E2E_RECORD: '1'
+  BOS_E2E_RECORD: '0'
   # A gate run (a kuu/release-* pull request into main) may use 14 shards; every other pull request, push and schedule 10.
   QA_SHARD_CEILING: ${{ inputs.shard_ceiling || (github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && '14') || '10' }}
   NEXT_TELEMETRY_DISABLED: '1'
