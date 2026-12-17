@@ -1,8 +1,6 @@
 import 'reflect-metadata';
 
-import { randomUUID } from 'node:crypto';
-
-import { employees, performanceReviews } from '@bos/db';
+import { performanceReviews } from '@bos/db';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -46,15 +44,9 @@ describe('reviews integration', () => {
         highlights: { rating: null, text: 'Built forms' },
       },
     });
-    const afterSelf = await empSvc.parts.submit(w.reviewId, 'self', {
+    await empSvc.parts.submit(w.reviewId, 'self', {
       expectedVersion: selfSaved.parts[0]!.version,
     });
-    await empSvc.goals
-      .put(w.reviewId, {
-        expectedVersion: afterSelf.version,
-        goals: [{ title: 'Goal 1', status: 'proposed' }],
-      })
-      .catch(() => undefined);
 
     // Goal with managerScore set by manager before manager submit.
     const latestForGoal = await mgrSvc.reviews.get(w.reviewId);
@@ -195,8 +187,6 @@ describe('reviews integration', () => {
         if (row.after !== null) expect(row.after).not.toHaveProperty('answers');
         expect(JSON.stringify(row)).not.toContain('Secret reflection text');
       }
-      void randomUUID;
-      void employees;
     } finally {
       await closeReviewWorld(world);
     }

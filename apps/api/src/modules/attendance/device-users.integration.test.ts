@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { refusalOf as refusal } from '../../testing/http-assertions.test-helpers';
 import { AttendanceDevicesService } from './devices.service';
 import { AttendanceDeviceUsersService } from './device-users.service';
 import { attendanceWorld, type AttendanceWorld } from './test/harness';
@@ -28,17 +29,6 @@ let e2 = '';
 let e4 = '';
 let frontDoorId = '';
 let firstMappingId = '';
-
-/** `status:code` of a refused call, or 'ok'. */
-async function refusal(run: () => Promise<unknown>): Promise<string> {
-  try {
-    await run();
-    return 'ok';
-  } catch (error) {
-    const e = error as { getStatus?: () => number; getResponse?: () => { code?: string } };
-    return `${e.getStatus?.()}:${e.getResponse?.().code}`;
-  }
-}
 
 /** A committed import batch and its raw punches, written as bos_owner (the import service is not this slice). */
 async function seedCommittedPunches(

@@ -3,6 +3,7 @@ import 'reflect-metadata';
 
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
+import { expectHttpError } from '../../../testing/http-assertions.test-helpers';
 import { consentTextSha256 } from './checkins.rules';
 import { checkinsWorld, type CheckinsWorld } from './test/checkins-world';
 
@@ -22,16 +23,8 @@ afterAll(async () => {
   await world?.close();
 });
 
-async function expectConflict(run: () => Promise<unknown>, code: string): Promise<void> {
-  try {
-    await run();
-    throw new Error(`expected 409 ${code}`);
-  } catch (error) {
-    const e = error as { getStatus?: () => number; getResponse?: () => { code?: string } };
-    expect(e.getStatus?.()).toBe(409);
-    expect(e.getResponse?.().code).toBe(code);
-  }
-}
+const expectConflict = (run: () => Promise<unknown>, code: string) =>
+  expectHttpError(run, 409, code);
 
 it('N1 consent state follows the text setting and the employee', async () => {
   const self = world.principalOf('sales', world.users.self);

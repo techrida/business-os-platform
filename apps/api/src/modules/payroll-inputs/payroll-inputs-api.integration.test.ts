@@ -29,7 +29,6 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { configureApp } from '../../app.setup';
-import { AuditService } from '../../platform/audit/audit.service';
 import { can, type DenyReason } from '../../platform/authz/can';
 import { RoleCache } from '../../platform/authz/role-cache';
 import { CAN_KEY } from '../../platform/authz/decorators';
@@ -316,6 +315,5 @@ describe('payroll-inputs routes over HTTP', () => {
       });
     expect(vetoed.status, JSON.stringify(vetoed.body)).toBe(409);
     expect(errorOf(vetoed.body)).toMatchObject({ code: 'register_consumed' });
-    void AuditService;
   });
 });

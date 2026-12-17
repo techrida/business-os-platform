@@ -1,6 +1,10 @@
 import type { PerformanceTemplateSpec } from '@bos/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  makePerformanceReview,
+  REVIEW_TEST_SPEC,
+} from '@/components/people/performance/review-fixtures';
 import { ApiError } from '@/lib/api';
 import type { Session } from '@/lib/session';
 
@@ -32,64 +36,16 @@ const REVIEW = '00000000-0000-4000-8000-0000000000d1';
 const EMP = '00000000-0000-4000-8000-0000000000e1';
 
 const SPEC: PerformanceTemplateSpec = {
-  ratingScale: {
-    min: 1,
-    max: 5,
-    labels: [
-      { value: 1, label: 'Well below expectations' },
-      { value: 2, label: 'Below expectations' },
-      { value: 3, label: 'Meets expectations' },
-      { value: 4, label: 'Above expectations' },
-      { value: 5, label: 'Well above expectations' },
-    ],
-  },
-  sections: [
-    {
-      id: 'overall',
-      title: 'Overall',
-      answeredBy: ['self', 'manager'],
-      questions: [
-        {
-          id: 'overall_rating',
-          label: 'Overall rating',
-          kind: 'rating',
-          required: true,
-          weight: null,
-        },
-        {
-          id: 'highlights',
-          label: 'Highlights of the period',
-          kind: 'text',
-          required: true,
-          weight: null,
-        },
-      ],
-    },
-  ],
-  goalsEnabled: true,
+  ...REVIEW_TEST_SPEC,
+  sections: REVIEW_TEST_SPEC.sections.filter((s) => s.id === 'overall'),
 };
 
 const EMPLOYEE = { id: EMP, employeeNo: 'E-001', displayName: 'Anita Break', userId: null };
-const review = {
+const review = makePerformanceReview({
   id: REVIEW,
-  cycleId: '00000000-0000-4000-8000-0000000000c1',
-  cycleName: 'Annual review 2026',
-  cycleStatus: 'self_review',
   employee: EMPLOYEE,
-  manager: null,
-  status: 'not_started',
   spec: SPEC,
-  parts: [],
-  goals: [],
-  attachmentDocumentIds: [],
-  releasedAt: null,
-  acknowledgedAt: null,
-  acknowledgementComment: null,
-  employeeDisagrees: false,
-  finalisedAt: null,
-  contentSha256: null,
-  version: 1,
-};
+});
 
 const form = (values: Record<string, string>) => {
   const data = new FormData();

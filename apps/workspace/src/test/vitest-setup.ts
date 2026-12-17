@@ -76,6 +76,10 @@ if (typeof Text !== 'undefined') {
   }
 }
 
+if (typeof window !== 'undefined') {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+}
+
 // jsdom has no ResizeObserver. Radix controls (the design-system Checkbox, Radio and Tooltip) measure
 // their element with it, so a test that mounts one would throw without this no-op.
 if (typeof window !== 'undefined' && typeof globalThis.ResizeObserver === 'undefined') {

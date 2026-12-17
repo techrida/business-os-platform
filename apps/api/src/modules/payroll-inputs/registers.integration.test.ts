@@ -3,8 +3,6 @@
 // Run: pnpm --filter @bos/api exec vitest run src/modules/payroll-inputs/registers.integration.test.ts
 import 'reflect-metadata';
 
-import { randomUUID } from 'node:crypto';
-
 import type { PayrollInputLineDto, PayrollRegisterDetailDto } from '@bos/contracts';
 import { payrollInputLines, scoped } from '@bos/db';
 import { registerDigest, type RegisterLine } from '@bos/people-rules';
@@ -14,9 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { buildPayrollWorld, type PayrollWorld } from './payroll-inputs.test-support';
 import {
-  attendanceDayRow as day,
   buildLockedRegisterFixture,
-  datesInclusive,
   seedAndBuildRegister,
   type BuiltRegisterFixture,
 } from './test/harness';

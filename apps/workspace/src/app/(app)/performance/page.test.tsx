@@ -27,15 +27,9 @@ vi.mock('@/lib/grants', () => ({
 const api = vi.hoisted(() => ({ listPerformanceReviews: vi.fn() }));
 vi.mock('@/lib/api-performance', () => api);
 
-const { default: PerformancePage, metadata } = await import('./page');
+import { visibleText as visible } from '@/test/visible-text';
 
-const visible = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&#x27;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ');
+const { default: PerformancePage, metadata } = await import('./page');
 
 const REVIEW_MINE = '00000000-0000-4000-8000-0000000000d1';
 const REVIEW_FEEDBACK = '00000000-0000-4000-8000-0000000000d2';

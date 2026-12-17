@@ -20,7 +20,8 @@ import {
   employees,
   type DbHandle,
 } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { createTestDatabase } from '@bos/db/testing';
+import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { ForbiddenException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
@@ -74,11 +75,17 @@ import {
   SKIP_LIVE_PUBLISHER_CHECK,
 } from '../../../../../test/support/second-person';
 
-export type Drizzle = (options: { client: never }) => Db;
-export type Grants = Principal['grants'];
+type Drizzle = (options: { client: never }) => Db;
+type Grants = Principal['grants'];
 
 /** 11:45 in Kathmandu on Monday 2026-12-07. */
-export const clock = (): Date => new Date('2026-12-07T06:00:00Z');
+const clock = (): Date => new Date('2026-12-07T06:00:00Z');
+
+export const TODAY = '2026-12-07';
+export const PAST = '2026-11-02';
+export const PM = bsMonthOfDay(PAST);
+export const PR = bsMonthRange(PM.bsYear, PM.bsMonth);
+export const T = (day: string, hhmm: string) => `${day}T${hhmm}:00+05:45`;
 
 const WORKSPACE_URL = 'http://workspace.test';
 const PDF_LINK_SECRET = '0123456789abcdef'.repeat(4);
@@ -86,23 +93,19 @@ const USER_KEYS = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9'] as cons
 type UserKey = (typeof USER_KEYS)[number];
 
 export interface PeriodWorld {
-  testDb: TestDatabase;
   db: Db;
   ownerDb: Db;
   ownerPool: DbHandle['pool'];
   scopeA1: TxScope;
-  scopeA2: TxScope;
   users: Record<UserKey, string>;
   employees: { E1: string; M1: string; E5: string };
   names: Record<UserKey, string>;
   roles: Partial<Record<RoleKey, string[]>>;
-  resetRoles: () => void;
   as: (userId: string) => void;
   caller: {
     current: () => { scope: TxScope; actor: Actor; principal: Principal };
   };
   clock: () => Date;
-  audit: AuditService;
   approvals: ApprovalsService;
   documents: DocumentsService;
   inputs: AttendanceDayInputsService;
@@ -111,25 +114,66 @@ export interface PeriodWorld {
   periods: AttendancePeriodsService;
   periodsAdmin: AttendancePeriodsAdminService;
   corrections: AttendanceCorrectionsService;
-  correctionSubject: AttendanceCorrectionSubject;
   reopenSubject: PeriodReopenSubject;
   policy: AttendanceCorrectionOwnerPolicy;
-  shifts: ShiftsService;
-  calendar: WorkCalendarService;
-  employeesService: EmployeesService;
-  reporting: ReportingLineService;
   close: () => Promise<void>;
 }
 
-async function createEntity(ownerDb: Db, tenantId: string): Promise<TxScope> {
-  const id = randomUUID();
-  await withTx(ownerDb, { tenantId, organizationId: id }, systemActor('test'), async (tx) => {
-    await tx.execute(
-      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
-          VALUES (${id}, ${tenantId}, ${id}, ${`E-${id}`}, ${`E-${id}`}, ${`E-${id}`}, false)`,
-    );
-  });
-  return { tenantId, organizationId: id };
+export type CorrectionInput = Parameters<PeriodWorld['corrections']['create']>[0];
+
+export function draftCorrectionInput(over: Partial<CorrectionInput> = {}): CorrectionInput {
+  return {
+    workDate: PAST,
+    kind: 'missed_punch',
+    requestedIn: T(PAST, '09:15'),
+    reason: 'Forgot to punch in',
+    ...over,
+  };
+}
+
+export async function requestVersion(world: PeriodWorld, requestId: string): Promise<number> {
+  const { rows } = await world.ownerPool.query<{ version: number }>(
+    'SELECT version FROM app.approval_requests WHERE id = $1',
+    [requestId],
+  );
+  return rows[0]!.version;
+}
+
+export async function actOnRequest(
+  world: PeriodWorld,
+  userId: string,
+  requestId: string,
+  action: 'approve' | 'return' | 'reject',
+  comment?: string,
+): Promise<void> {
+  const expectedVersion = await requestVersion(world, requestId);
+  world.as(userId);
+  await world.approvals.act(
+    requestId,
+    {
+      action,
+      expectedVersion,
+      ...(comment === undefined ? {} : { comment }),
+    },
+    randomUUID(),
+  );
+}
+
+export async function approveRequest(
+  world: PeriodWorld,
+  userId: string,
+  requestId: string,
+): Promise<void> {
+  await actOnRequest(world, userId, requestId, 'approve');
+}
+
+export async function lockPeriod(world: PeriodWorld, bsYear: number, bsMonth: number) {
+  world.as(world.users.U3);
+  const actor = world.caller.current().actor;
+  const upsertPeriod = (tx: Parameters<PeriodWorld['periods']['ensurePeriod']>[0]) =>
+    world.periods.ensurePeriod(tx, world.scopeA1, bsYear, bsMonth);
+  const ref = await withTx(world.db, world.scopeA1, actor, (tx) => upsertPeriod(tx));
+  return await world.periodsAdmin.lock(ref.id, { expectedVersion: 1 });
 }
 
 class MemoryLinkStore implements LinkStore {
@@ -163,7 +207,6 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     tenantId: tenant.tenantId,
     organizationId: tenant.organizationId,
   };
-  const scopeA2 = await createEntity(ownerDb, tenant.tenantId);
   const idpOrgId = tenant.idpOrgId;
 
   async function staff(
@@ -447,21 +490,17 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
   }
 
   return {
-    testDb,
     db,
     ownerDb,
     ownerPool: owner.pool,
     scopeA1,
-    scopeA2,
     users,
     employees: { E1, M1, E5 },
     names,
     roles,
-    resetRoles,
     as,
     caller,
     clock: clockFn,
-    audit,
     approvals,
     documents,
     inputs,
@@ -470,13 +509,8 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     periods,
     periodsAdmin,
     corrections,
-    correctionSubject,
     reopenSubject,
     policy,
-    shifts,
-    calendar,
-    employeesService,
-    reporting,
     close: async () => {
       await app.close();
       await owner.close();

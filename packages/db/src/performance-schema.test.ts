@@ -26,11 +26,7 @@ import {
   performanceTemplates,
   performanceTemplateVersions,
 } from './schema/performance.js';
-import {
-  catalogShape,
-  drizzleCatalogShape,
-  sortedCatalogShape,
-} from './testing/catalog-shape.js';
+import { catalogShape, drizzleCatalogShape, sortedCatalogShape } from './testing/catalog-shape.js';
 import {
   createStaffUser,
   createTenantWithEntity,
@@ -60,17 +56,11 @@ let app: Pool;
 type Scope = TenantWithEntity;
 
 /** Runs fn in one transaction on `pool` (the app pool unless named). */
-const inTx = <T>(
-  scope: Scope,
-  fn: (c: PoolClient) => Promise<T>,
-  pool: Pool = app,
-): Promise<T> => inFixtureTx(pool, scope, fn);
+const inTx = <T>(scope: Scope, fn: (c: PoolClient) => Promise<T>, pool: Pool = app): Promise<T> =>
+  inFixtureTx(pool, scope, fn);
 
-const insertRow = (
-  scope: Scope,
-  table: string,
-  values: Record<string, unknown>,
-): Promise<string> => insertScopedRow(app, scope, table, values);
+const insertRow = (scope: Scope, table: string, values: Record<string, unknown>): Promise<string> =>
+  insertScopedRow(app, scope, table, values);
 
 interface World {
   scope: Scope;
@@ -154,7 +144,7 @@ describe('performance tables (0430)', () => {
     const update = (c: PoolClient) =>
       c.query(`UPDATE app.performance_template_versions SET spec = $2 WHERE id = $1`, [
         versionId,
-        JSON.stringify({ ...SPEC, goalsEnabled: false }),
+        JSON.stringify({ ...PERFORMANCE_TEST_SPEC, goalsEnabled: false }),
       ]);
     await expect(inTx(w.scope, update)).resolves.toBeDefined();
     await expect(

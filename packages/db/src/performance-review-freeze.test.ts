@@ -24,17 +24,14 @@ interface ReviewWorld extends PerformanceReviewBaseWorld {
 const inTx = <T>(scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> =>
   inFixtureTx(owner, scope, fn);
 
-const insertRow = (
-  scope: Scope,
-  table: string,
-  values: Record<string, unknown>,
-): Promise<string> => insertScopedRow(owner, scope, table, values);
+const insertRow = (scope: Scope, table: string, values: Record<string, unknown>): Promise<string> =>
+  insertScopedRow(owner, scope, table, values);
 
 async function probeError(
   scope: Scope,
   action: (client: PoolClient) => Promise<unknown>,
 ): Promise<unknown> {
-  const sentinel = Symbol('no-error');
+  const sentinel = new Error('no-error');
   try {
     await inTx(scope, async (client) => {
       await action(client);

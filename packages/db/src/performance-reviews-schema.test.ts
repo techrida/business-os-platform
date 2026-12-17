@@ -11,11 +11,7 @@ import { checkAudit } from './check-audit.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { performanceGoals, performanceReviewParts } from './schema/performance-reviews.js';
-import {
-  catalogShape,
-  drizzleCatalogShape,
-  sortedCatalogShape,
-} from './testing/catalog-shape.js';
+import { catalogShape, drizzleCatalogShape, sortedCatalogShape } from './testing/catalog-shape.js';
 import { inFixtureTx, type TenantWithEntity } from './testing/fixtures.js';
 import {
   createPerformanceReviewBaseWorld,
@@ -30,15 +26,11 @@ const DRIZZLE: Record<string, PgTable> = {
 
 let testDb: TestDatabase;
 let owner: Pool;
-let app: Pool;
 
 type Scope = TenantWithEntity;
 
-const inTx = <T>(
-  scope: Scope,
-  fn: (c: PoolClient) => Promise<T>,
-  pool: Pool = owner,
-): Promise<T> => inFixtureTx(pool, scope, fn);
+const inTx = <T>(scope: Scope, fn: (c: PoolClient) => Promise<T>, pool: Pool = owner): Promise<T> =>
+  inFixtureTx(pool, scope, fn);
 
 const insertRow = (
   scope: Scope,
@@ -89,11 +81,9 @@ async function newWorld(): Promise<World> {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 2 });
 });
 
 afterAll(async () => {
-  await app?.end();
   await owner?.end();
   await testDb?.drop();
 });

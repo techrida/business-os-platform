@@ -16,6 +16,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { TxScope } from '../../platform/db/tx';
+import { refusalOf as refusal } from '../../testing/http-assertions.test-helpers';
 import { AttendanceDeviceUsersService } from './device-users.service';
 import { AttendanceDevicesService } from './devices.service';
 import { rowsDigest, punchPayloadHash } from './imports.rules';
@@ -31,17 +32,6 @@ let devicesA1: AttendanceDevicesService;
 let mappingsA1: AttendanceDeviceUsersService;
 let batchI1 = '';
 let committedI2: AttendanceImportBatchDto | null = null;
-
-/** `status:code` of a refused call, or 'ok'. */
-async function refusal(run: () => Promise<unknown>): Promise<string> {
-  try {
-    await run();
-    return 'ok';
-  } catch (error) {
-    const e = error as { getStatus?: () => number; getResponse?: () => { code?: string } };
-    return `${e.getStatus?.()}:${e.getResponse?.().code}`;
-  }
-}
 
 /** The API error a call throws, for its exact message. */
 async function failureOf(run: () => Promise<unknown>): Promise<unknown> {

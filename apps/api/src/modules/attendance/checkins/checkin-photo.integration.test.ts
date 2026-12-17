@@ -5,6 +5,7 @@ import { IMAGE_MAX_BYTES, IMAGE_MIME } from '@bos/contracts';
 import { expect, afterAll, beforeAll, beforeEach, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
+import { expectHttpError as expectError } from '../../../testing/http-assertions.test-helpers';
 import { ATTENDANCE_CHECKIN_OWNER_TYPE } from './checkin-photo.policy';
 import { checkinsWorld, type CheckinsWorld } from './test/checkins-world';
 
@@ -23,21 +24,6 @@ beforeEach(async () => {
 afterAll(async () => {
   await world?.close();
 });
-
-async function expectError(
-  run: () => Promise<unknown>,
-  status: number,
-  code?: string,
-): Promise<void> {
-  try {
-    await run();
-    throw new Error(`expected HTTP ${status}`);
-  } catch (error) {
-    const e = error as { getStatus?: () => number; getResponse?: () => { code?: string } };
-    expect(e.getStatus?.()).toBe(status);
-    if (code !== undefined) expect(e.getResponse?.().code).toBe(code);
-  }
-}
 
 it('P1 the policy takes images up to 512 KiB on the check-in own owner type', () => {
   expect(world.policy.ownerType).toBe('attendance_checkin');
