@@ -1,6 +1,9 @@
 import 'reflect-metadata';
 
-import { SYSTEM_ROLE_SELECT_COLUMNS, SYSTEM_ROLE_SELECT_TABLES } from '../../../../../packages/db/src/system-role.js';
+import {
+  SYSTEM_ROLE_SELECT_COLUMNS,
+  SYSTEM_ROLE_SELECT_TABLES,
+} from '../../../../../packages/db/src/system-role.js';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -88,6 +91,13 @@ describe('bos_system People privacy (H27 S1)', () => {
       await expect(
         client.query('SELECT id, tenant_id FROM app.document_versions LIMIT 1'),
       ).resolves.toBeDefined();
+      let filenameError: unknown;
+      try {
+        await client.query('SELECT filename FROM app.document_versions LIMIT 1');
+      } catch (caught) {
+        filenameError = caught;
+      }
+      expect((filenameError as { code?: string } | undefined)?.code).toBe('42501');
       for (const column of PRIVATE_DOCUMENT_VERSION_COLUMNS) {
         let error: unknown;
         try {
@@ -95,9 +105,10 @@ describe('bos_system People privacy (H27 S1)', () => {
         } catch (caught) {
           error = caught;
         }
-        expect((error as { code?: string } | undefined)?.code, `app.document_versions.${column}`).toBe(
-          '42501',
-        );
+        expect(
+          (error as { code?: string } | undefined)?.code,
+          `app.document_versions.${column}`,
+        ).toBe('42501');
       }
     } finally {
       await client.end();
