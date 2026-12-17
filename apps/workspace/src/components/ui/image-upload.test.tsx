@@ -99,7 +99,7 @@ async function settle() {
 
 async function openUpload() {
   const trigger = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
-    ['Upload picture', 'Replace picture'].includes(button.getAttribute('aria-label') ?? ''),
+    ['Upload picture', 'Replace picture'].some((name) => button.textContent?.includes(name)),
   );
   if (!trigger) throw new Error('No upload button');
   await click(trigger);
@@ -136,7 +136,9 @@ async function choose(file: File) {
 function byName(name: string): HTMLElement {
   const found = [...document.querySelectorAll<HTMLElement>('button')].find(
     (element) =>
-      element.getAttribute('aria-label') === name || element.textContent?.trim() === name,
+      element.getAttribute('aria-label') === name ||
+      element.textContent?.trim() === name ||
+      [...element.querySelectorAll('span')].some((span) => span.textContent?.trim() === name),
   );
   if (!found) throw new Error(`No button "${name}"`);
   return found;
@@ -183,6 +185,10 @@ describe('ImageUpload', () => {
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(input.accept).toBe('image/png,image/jpeg,image/webp');
     expect(input.getAttribute('aria-label')).toBe('Choose picture file');
+    const uploadTrigger = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.includes('Replace picture'),
+    );
+    expect(uploadTrigger?.hasAttribute('aria-label')).toBe(false);
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Replace picture');
   });
 

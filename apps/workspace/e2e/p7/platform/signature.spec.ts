@@ -25,7 +25,8 @@ test('an admin uploads and removes the signature on Document templates', async (
 
     if (await remove.isVisible()) await removeSignature();
 
-    await card.locator('input[type=file]').setInputFiles({
+    await card.getByRole('button', { name: 'Upload picture' }).click();
+    await page.getByLabel('Choose picture file').setInputFiles({
       name: 'signature.png',
       mimeType: 'image/png',
       buffer: Buffer.from(

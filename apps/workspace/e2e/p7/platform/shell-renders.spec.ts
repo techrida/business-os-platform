@@ -35,6 +35,8 @@ test('shell renders: typing in the menu and collapsing leave the page untouched'
       }).observe(main, { childList: true, subtree: true });
     });
 
+    const expandSidebar = page.getByRole('button', { name: 'Expand sidebar' });
+    if (await expandSidebar.isVisible()) await expandSidebar.click();
     const search = page.getByRole('searchbox', { name: 'Search menu' });
     await search.pressSequentially('Inb');
     await search.clear();
