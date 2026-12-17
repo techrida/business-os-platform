@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { ApiError, apiFetch } from '@/lib/api';
+import { ApiError, apiFetch, readBody } from '@/lib/api';
 import { createSalaryProofFile, linkSalaryProof } from '@/lib/api-payroll-outputs';
 import { dbBusyOf, forbiddenOrigin, isSameOrigin, jsonResponse, routeSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
@@ -13,16 +13,6 @@ const UPLOAD_PATH =
 
 const reply = (message: string, status: number): Response =>
   jsonResponse({ error: { message } }, status);
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

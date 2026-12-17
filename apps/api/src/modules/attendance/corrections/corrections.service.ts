@@ -126,7 +126,7 @@ export class AttendanceCorrectionsService {
         now,
       );
       if (message !== null) throw badRequest(message);
-      await updateVersioned(tx, attendanceCorrections, id, body.expectedVersion, {
+      const updated = await updateVersioned(tx, attendanceCorrections, id, body.expectedVersion, {
         workDate: body.correction.workDate,
         kind: body.correction.kind,
         requestedIn: toInstant(body.correction.requestedIn),
@@ -134,10 +134,7 @@ export class AttendanceCorrectionsService {
         reason: body.correction.reason,
         updatedAt: now,
       });
-      const next = await this.loadHead(tx, scope, id, null);
-      if (next === null) throw new Error('updated attendance correction vanished');
-      const evidence = await this.evidenceOf(tx, scope, [id]);
-      return this.toDto(next, evidence.get(id) ?? []);
+      return this.toDtoWithEvidence(tx, scope, { ...head, row: updated });
     });
   }
 
@@ -170,30 +167,23 @@ export class AttendanceCorrectionsService {
     return await withTx(this.db, scope, actor, async (tx) => {
       const head = await this.writable(tx, scope, principal, id);
       const status = head.row.status;
-      if (status === 'draft' || status === 'returned') {
-        await updateVersioned(tx, attendanceCorrections, id, body.expectedVersion, {
-          status: 'cancelled',
-          updatedAt: now,
-        });
-      } else if (status === 'submitted' || status === 'manager_approved') {
+      const isOpen = status === 'submitted' || status === 'manager_approved';
+      if (isOpen) {
         await this.approvals.cancel(
           tx,
           head.row.approvalRequestId as string,
           'Cancelled by the employee',
           actor,
         );
-        await updateVersioned(tx, attendanceCorrections, id, body.expectedVersion, {
-          status: 'cancelled',
-          decidedAt: now,
-          updatedAt: now,
-        });
-      } else {
+      } else if (status !== 'draft' && status !== 'returned') {
         throw correctionStatusInvalid();
       }
-      const next = await this.loadHead(tx, scope, id, null);
-      if (next === null) throw new Error('cancelled attendance correction vanished');
-      const evidence = await this.evidenceOf(tx, scope, [id]);
-      return this.toDto(next, evidence.get(id) ?? []);
+      const updated = await updateVersioned(tx, attendanceCorrections, id, body.expectedVersion, {
+        status: 'cancelled',
+        ...(isOpen ? { decidedAt: now } : {}),
+        updatedAt: now,
+      });
+      return this.toDtoWithEvidence(tx, scope, { ...head, row: updated });
     });
   }
 
@@ -233,24 +223,7 @@ export class AttendanceCorrectionsService {
           .select({ total: count() })
           .from(attendanceCorrections)
           .where(where);
-        const rows = await tx
-          .select({
-            row: attendanceCorrections,
-            employeeUserId: employees.userId,
-            employeeNo: employees.employeeNo,
-            legalName: employees.legalName,
-            preferredName: employees.preferredName,
-          })
-          .from(attendanceCorrections)
-          .innerJoin(
-            employees,
-            and(
-              eq(employees.tenantId, attendanceCorrections.tenantId),
-              eq(employees.organizationId, attendanceCorrections.organizationId),
-              eq(employees.id, attendanceCorrections.employeeId),
-            ),
-          )
-          .where(where)
+        const rows = await this.selectHeads(tx, scope, and(...filters))
           .orderBy(desc(attendanceCorrections.workDate), desc(attendanceCorrections.number))
           .limit(query.limit)
           .offset(query.offset);
@@ -278,11 +251,31 @@ export class AttendanceCorrectionsService {
         const head = await this.loadHead(tx, scope, id, null);
         if (head === null || !(await this.mayRead(tx, scope, principal, head)))
           throw correctionNotFound();
-        const evidence = await this.evidenceOf(tx, scope, [id]);
-        return this.toDto(head, evidence.get(id) ?? []);
+        return this.toDtoWithEvidence(tx, scope, head);
       },
       READ_ONLY,
     );
+  }
+
+  private selectHeads(tx: DbTransaction, scope: TxScope, filter: SQL | undefined) {
+    return tx
+      .select({
+        row: attendanceCorrections,
+        employeeUserId: employees.userId,
+        employeeNo: employees.employeeNo,
+        legalName: employees.legalName,
+        preferredName: employees.preferredName,
+      })
+      .from(attendanceCorrections)
+      .innerJoin(
+        employees,
+        and(
+          eq(employees.tenantId, attendanceCorrections.tenantId),
+          eq(employees.organizationId, attendanceCorrections.organizationId),
+          eq(employees.id, attendanceCorrections.employeeId),
+        ),
+      )
+      .where(scoped(scope).where(attendanceCorrections, filter));
   }
 
   async loadHead(
@@ -291,38 +284,16 @@ export class AttendanceCorrectionsService {
     id: string,
     lock: 'update' | 'share' | null,
   ): Promise<CorrectionHead | null> {
-    const ensureLocked = async () => {
-      if (!lock) return true;
-      const [row] = await tx
+    if (lock) {
+      const [locked] = await tx
         .select({ id: attendanceCorrections.id })
         .from(attendanceCorrections)
         .where(scoped(scope).where(attendanceCorrections, eq(attendanceCorrections.id, id)))
         .for(lock)
         .limit(1);
-      return Boolean(row);
-    };
-    const [row] = await (async () => {
-      if (!(await ensureLocked())) return [];
-      return await tx
-        .select({
-          row: attendanceCorrections,
-          employeeUserId: employees.userId,
-          employeeNo: employees.employeeNo,
-          legalName: employees.legalName,
-          preferredName: employees.preferredName,
-        })
-        .from(attendanceCorrections)
-        .innerJoin(
-          employees,
-          and(
-            eq(employees.tenantId, attendanceCorrections.tenantId),
-            eq(employees.organizationId, attendanceCorrections.organizationId),
-            eq(employees.id, attendanceCorrections.employeeId),
-          ),
-        )
-        .where(scoped(scope).where(attendanceCorrections, eq(attendanceCorrections.id, id)))
-        .limit(1);
-    })();
+      if (locked === undefined) return null;
+    }
+    const [row] = await this.selectHeads(tx, scope, eq(attendanceCorrections.id, id)).limit(1);
     return row ?? null;
   }
 
@@ -402,7 +373,7 @@ export class AttendanceCorrectionsService {
       ],
     });
     if (request.status === 'blocked') throw noCorrectionApprover();
-    await updateVersioned(tx, attendanceCorrections, id, body.expectedVersion, {
+    const updated = await updateVersioned(tx, attendanceCorrections, id, body.expectedVersion, {
       status: 'submitted',
       lockedPeriod,
       approvalRequestId: request.requestId,
@@ -410,10 +381,16 @@ export class AttendanceCorrectionsService {
       decidedAt: null,
       updatedAt: now,
     });
-    const next = await this.loadHead(tx, scope, id, null);
-    if (next === null) throw new Error('submitted attendance correction vanished');
-    const evidence = await this.evidenceOf(tx, scope, [id]);
-    return this.toDto(next, evidence.get(id) ?? []);
+    return this.toDtoWithEvidence(tx, scope, { ...head, row: updated });
+  }
+
+  private async toDtoWithEvidence(
+    tx: DbTransaction,
+    scope: TxScope,
+    head: CorrectionHead,
+  ): Promise<AttendanceCorrectionDto> {
+    const evidence = await this.evidenceOf(tx, scope, [head.row.id]);
+    return this.toDto(head, evidence.get(head.row.id) ?? []);
   }
 
   private ref(scope: TxScope, head: CorrectionHead) {

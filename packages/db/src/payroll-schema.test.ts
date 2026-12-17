@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -19,7 +19,14 @@ import {
   payrollComponents,
   payrollTables,
 } from './schema/payroll.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+  type SchemaShapeOptions,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -29,128 +36,13 @@ const SQL_TEXT = readFileSync(
   'utf8',
 );
 
-type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
-
-interface Shape {
-  columns: string[];
-  defaults: string[];
-  names: Record<Kind, string[]>;
-}
-
-const empty = (): Shape => ({
-  columns: [],
-  defaults: [],
-  names: { foreignKey: [], unique: [], check: [], index: [] },
-});
-
 /** Constraints that live in SQL only (Drizzle 0.45 cannot express EXCLUDE). */
 const SQL_ONLY = ['payroll_component_versions_no_overlap'];
-
-/** `"a", "b"` -> `a,b`. */
-const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
-
-/** An index column list as one comparable string; an expression such as lower("code") becomes (sql). */
-const indexColumns = (list: string[]) =>
-  list.map((c) => (c.includes('(') ? '(sql)' : c.replaceAll('"', '').trim())).join(',');
-
-/** One comparable line per constraint: the name, plus its columns (and parent, for a foreign key). */
-function sqlEntry(kind: Kind, name: string, definition: string): string {
-  if (kind === 'foreignKey') {
-    const m = /^FOREIGN KEY \(([^)]*)\) REFERENCES "app"\."(\w+)"\(([^)]*)\)/.exec(definition);
-    if (!m) throw new Error(`unparsed foreign key ${name}: ${definition}`);
-    return `${name} (${cols(m[1] ?? '')}) -> ${m[2] ?? ''}(${cols(m[3] ?? '')})`;
-  }
-  if (kind === 'unique') {
-    const m = /^UNIQUE\(([^)]*)\)/.exec(definition);
-    if (!m) throw new Error(`unparsed unique key ${name}: ${definition}`);
-    return `${name} (${cols(m[1] ?? '')})`;
-  }
-  return name;
-}
-
-function kindOf(definition: string): Kind {
-  if (definition.startsWith('FOREIGN KEY')) return 'foreignKey';
-  if (definition.startsWith('UNIQUE')) return 'unique';
-  if (definition.startsWith('CHECK')) return 'check';
-  throw new Error(`unknown constraint: ${definition}`);
-}
-
-/** Tables, columns, defaults and named constraints/indexes, read from the migration text. */
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  const shapeOf = (table: string) => {
-    const shape = tables.get(table) ?? empty();
-    tables.set(table, shape);
-    return shape;
-  };
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape = shapeOf(block[1] ?? '');
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" (.*)$/.exec(line);
-      if (constraint) {
-        const kind = kindOf(constraint[2] ?? '');
-        shape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
-        continue;
-      }
-      const column = /^\s*"(\w+)" /.exec(line);
-      if (column) {
-        shape.columns.push(column[1] ?? '');
-        if (/\bDEFAULT\b/.test(line)) shape.defaults.push(column[1] ?? '');
-      }
-    }
-  }
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
-    if (SQL_ONLY.includes(m[2] ?? '')) continue;
-    const kind = kindOf(m[3] ?? '');
-    shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
-  }
-  for (const m of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
-  )) {
-    // Split on top-level commas only, so lower("code") stays one column.
-    const parts = (m[3] ?? '').split(/,(?![^(]*\))/);
-    shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${indexColumns(parts)})`);
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    defaults: config.columns.filter((c) => c.hasDefault).map((c) => c.name),
-    names: {
-      foreignKey: config.foreignKeys.map((fk) => {
-        const ref = fk.reference();
-        const parent = getTableConfig(ref.foreignTable).name;
-        const own = ref.columns.map((c) => c.name).join(',');
-        const theirs = ref.foreignColumns.map((c) => c.name).join(',');
-        return `${fk.getName()} (${own}) -> ${parent}(${theirs})`;
-      }),
-      unique: config.uniqueConstraints.map(
-        (u) => `${u.getName() ?? '(unnamed)'} (${u.columns.map((c) => c.name).join(',')})`,
-      ),
-      check: config.checks.map((c) => c.name),
-      index: config.indexes.map(
-        (i) =>
-          `${i.config.name ?? '(unnamed)'} (${i.config.columns
-            .map((c) => ('name' in c ? c.name : '(sql)'))
-            .join(',')})`,
-      ),
-    },
-  };
-}
-
-const sorted = (shape: Shape): Shape => ({
-  columns: [...shape.columns].sort(),
-  defaults: [...shape.defaults].sort(),
-  names: {
-    foreignKey: [...shape.names.foreignKey].sort(),
-    unique: [...shape.names.unique].sort(),
-    check: [...shape.names.check].sort(),
-    index: [...shape.names.index].sort(),
-  },
-});
+const SHAPE_OPTIONS: SchemaShapeOptions = {
+  includeColumnTypes: false,
+  includeDefaults: true,
+  sqlOnlyConstraints: SQL_ONLY,
+};
 
 const DRIZZLE: Record<string, PgTable> = {
   payroll_components: payrollComponents,
@@ -168,13 +60,15 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0570_payroll_config and src/schema/payroll.ts', () => {
-  const parsed = parseSql(SQL_TEXT);
+  const parsed = parseSql(SQL_TEXT, SHAPE_OPTIONS);
 
   it('S1 matches the migration', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
     for (const [name, table] of Object.entries(DRIZZLE)) {
       expect(getTableConfig(table).schema).toBe('app');
-      expect(sorted(drizzleShape(table))).toEqual(sorted(parsed.get(name) ?? empty()));
+      expect(sortedTableShape(drizzleShape(table, SHAPE_OPTIONS))).toEqual(
+        sortedTableShape(parsed.get(name) ?? emptyTableShape(true)),
+      );
     }
     expect(SQL_TEXT).toContain(
       `ALTER TABLE "app"."payroll_component_versions" ADD CONSTRAINT "payroll_component_versions_no_overlap" EXCLUDE USING gist ("tenant_id" WITH =, "component_id" WITH =, daterange("effective_from", "effective_to", '[)') WITH &&);`,
@@ -211,30 +105,7 @@ interface Scope {
   organizationId: string;
 }
 
-/** Runs fn in one transaction on `pool`, with the actor and acting entity set (like withTx). */
-async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:payroll-config-test'],
-      ['bos.correlation_id', `payroll-config-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = inFixtureTx;
 
 async function insertEntity(tenantId: string): Promise<string> {
   const id = randomUUID();

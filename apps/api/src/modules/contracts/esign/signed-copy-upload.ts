@@ -1,6 +1,5 @@
 import type { ContractDto, RecordSignedCopyBody } from '@bos/contracts';
-import { contractVersions, documents, documentVersions } from '@bos/db';
-import { and, eq, isNull } from 'drizzle-orm';
+import { contractVersions } from '@bos/db';
 
 import type { AuditService } from '../../../platform/audit/audit.service';
 import type { DbTransaction } from '../../../platform/db/db.module';
@@ -11,6 +10,7 @@ import type { ContractsService } from '../contracts.service';
 import { CONTRACT_VERSION_OWNER_TYPE } from '../contract-document.policy';
 import { badSignedCopy, notClean, versionNotApproved } from './esign.errors';
 import type { ContractSignedHook } from './esign.adapter';
+import { ownedDocumentStatus } from './sign-step';
 
 export interface SignedCopyUploadDeps {
   contracts: ContractsService;
@@ -37,26 +37,13 @@ export async function recordSignedCopy(
     'contract.sign',
   );
   if (version === null || version.status !== 'approved') throw versionNotApproved();
-  const [file] = await tx
-    .select({ status: documentVersions.status })
-    .from(documents)
-    .innerJoin(documentVersions, eq(documentVersions.id, documents.currentVersionId))
-    .where(
-      and(
-        eq(documents.tenantId, scope.tenantId),
-        eq(documents.organizationId, scope.organizationId),
-        eq(documents.id, body.documentId),
-        eq(documents.ownerType, CONTRACT_VERSION_OWNER_TYPE),
-        eq(documents.ownerId, versionId),
-        isNull(documents.removedAt),
-        eq(documentVersions.tenantId, scope.tenantId),
-        eq(documentVersions.organizationId, scope.organizationId),
-      ),
-    )
-    .limit(1);
-  if (!file || ['infected', 'rejected', 'scan_failed'].includes(file.status)) throw badSignedCopy();
-  if (file.status === 'awaiting_content' || file.status === 'quarantined') throw notClean();
-  if (file.status !== 'clean') throw badSignedCopy();
+  const status = await ownedDocumentStatus(tx, scope, {
+    documentId: body.documentId,
+    ownerType: CONTRACT_VERSION_OWNER_TYPE,
+    ownerId: versionId,
+  });
+  if (status === 'awaiting_content' || status === 'quarantined') throw notClean();
+  if (status !== 'clean') throw badSignedCopy();
 
   await updateVersioned(tx, contractVersions, versionId, body.expectedVersion, {
     status: 'signed',

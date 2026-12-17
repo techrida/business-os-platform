@@ -2,8 +2,9 @@ import 'reflect-metadata';
 
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ModulesContainer } from '@nestjs/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+import { UserMirror } from './platform/users/user-mirror';
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
 import {
   ApiClientsExpiryProcessor,
@@ -166,6 +167,7 @@ import {
 describe('WorkerModule boot (DI graph)', () => {
   let moduleRef: TestingModule;
   let WorkerModule: typeof import('./worker.module').WorkerModule;
+  let userMirrorShutdown: MockInstance | undefined;
 
   beforeAll(async () => {
     // ConfigModule.forRoot() reads process.env when worker.module is evaluated, so set it first.
@@ -178,11 +180,22 @@ describe('WorkerModule boot (DI graph)', () => {
       FILES_ROOT: 'worker-boot-test-files',
     });
     ({ WorkerModule } = await import('./worker.module'));
+    userMirrorShutdown = vi
+      .spyOn(UserMirror.prototype, 'onApplicationShutdown')
+      .mockResolvedValue(undefined);
     moduleRef = await Test.createTestingModule({ imports: [WorkerModule] }).compile();
   }, 60_000);
 
   afterAll(async () => {
-    await moduleRef?.close();
+    if (moduleRef) {
+      await moduleRef.close();
+      expect(userMirrorShutdown).toHaveBeenCalledTimes(1);
+    }
+    userMirrorShutdown?.mockRestore();
+  });
+
+  it('resolves UserMirror so closing the worker frees identity leases', () => {
+    expect(moduleRef.get(UserMirror, { strict: false })).toBeInstanceOf(UserMirror);
   });
 
   it('compiles and resolves the document render processor, scheduler and registry', () => {

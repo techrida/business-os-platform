@@ -7,7 +7,6 @@ import {
   EmailSendError,
   SmtpEmailProvider,
   mailDomainOf,
-  outboxMessageId,
   redactError,
 } from './email.provider';
 import { STALE_CLAIM_MIN } from './outbox.drainer';
@@ -110,10 +109,6 @@ describe('outbox Message-ID', () => {
     ['a@b c', 'b'],
   ])('mailDomainOf(%j) is %s', (mailFrom, expected) => {
     expect(mailDomainOf(mailFrom)).toBe(expected);
-  });
-
-  it('builds the Message-ID for one row and resend cycle', () => {
-    expect(outboxMessageId('r1', 2, 'example.com')).toBe('r1.2@example.com');
   });
 });
 

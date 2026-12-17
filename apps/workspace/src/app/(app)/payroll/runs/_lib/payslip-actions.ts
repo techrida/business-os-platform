@@ -1,17 +1,12 @@
 'use server';
 
-import { randomUUID } from 'node:crypto';
-
 import { ErrorBodySchema } from '@bos/contracts';
-import { revalidatePath } from 'next/cache';
 
-import { keyOf, nextKey } from '@/components/p2/crm/idempotency';
 import { isIdempotencyInProgress } from '@/components/p2/quote-builder/failure';
 import { ApiError } from '@/lib/api';
 import { publishPayslips, unpublishPayslips } from '@/lib/api-payslips';
-import { requireStaffSession } from '@/lib/bff';
-import { getPermissionCheck } from '@/lib/live-permissions';
 
+import { runPayrollAction } from '../../_lib/run-action';
 import { parsePublishForm, parseUnpublishForm } from './payslip-forms';
 import type { PayrollRunFormState } from './state';
 
@@ -132,48 +127,32 @@ function payslipFailure(err: unknown): PayslipFailure {
   return { ...base, message: DID_NOT_RESPOND, definite: false };
 }
 
-async function allowedToPublish() {
-  const session = await requireStaffSession('/payroll/runs');
-  const allowed = await getPermissionCheck(session);
-  return { session, canPublish: allowed('payroll.payslip.publish') };
-}
+const PAYSLIP_ACTION_BASE = {
+  sessionPath: '/payroll/runs',
+  permissions: ['payroll.payslip.publish'] as const,
+  forbiddenMessage: NO_PUBLISH,
+  failure: payslipFailure,
+  revalidate: (parsed: { id: string }) => [`/payroll/runs/${parsed.id}`, '/payroll/payslips'],
+};
 
 export async function publishPayslipsAction(
   _prev: PayrollRunFormState,
   form: FormData,
 ): Promise<PayrollRunFormState> {
-  const key = keyOf(form);
-  const { session, canPublish } = await allowedToPublish();
-  if (!canPublish) return { key, error: NO_PUBLISH };
-  const parsed = parsePublishForm(form);
-  if (!parsed.ok) return { key, errors: parsed.errors };
-  try {
-    await publishPayslips(session, parsed.id, parsed.body, key);
-  } catch (err) {
-    const f = payslipFailure(err);
-    return { key: nextKey(err, key), error: f.message, ...(f.reload ? { reload: true } : {}) };
-  }
-  revalidatePath(`/payroll/runs/${parsed.id}`);
-  revalidatePath('/payroll/payslips');
-  return { key: randomUUID(), done: true };
+  return runPayrollAction(form, {
+    ...PAYSLIP_ACTION_BASE,
+    parse: parsePublishForm,
+    run: (session, parsed, key) => publishPayslips(session, parsed.id, parsed.body, key),
+  });
 }
 
 export async function unpublishPayslipsAction(
   _prev: PayrollRunFormState,
   form: FormData,
 ): Promise<PayrollRunFormState> {
-  const key = keyOf(form);
-  const { session, canPublish } = await allowedToPublish();
-  if (!canPublish) return { key, error: NO_PUBLISH };
-  const parsed = parseUnpublishForm(form);
-  if (!parsed.ok) return { key, errors: parsed.errors };
-  try {
-    await unpublishPayslips(session, parsed.id, parsed.body, key);
-  } catch (err) {
-    const f = payslipFailure(err);
-    return { key: nextKey(err, key), error: f.message, ...(f.reload ? { reload: true } : {}) };
-  }
-  revalidatePath(`/payroll/runs/${parsed.id}`);
-  revalidatePath('/payroll/payslips');
-  return { key: randomUUID(), done: true };
+  return runPayrollAction(form, {
+    ...PAYSLIP_ACTION_BASE,
+    parse: parseUnpublishForm,
+    run: (session, parsed, key) => unpublishPayslips(session, parsed.id, parsed.body, key),
+  });
 }

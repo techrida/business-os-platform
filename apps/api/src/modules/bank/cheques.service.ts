@@ -21,23 +21,20 @@ import { and, count, desc, eq, notInArray } from 'drizzle-orm';
 import { AuditService } from '../../platform/audit/audit.service';
 import { can } from '../../platform/authz/can';
 import { DB, type Db } from '../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
+import { updateVersioned } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { PaymentsService } from '../payments/payments.service';
 import { PayoutsService } from '../payouts/payouts.service';
-import { BankError } from './bank-entries.service';
+import {
+  BankError,
+  invalidTransition,
+  loadActiveAccount,
+  runBankCommand,
+  staleVersion,
+} from './bank-commands';
 import { hiddenBankAccountIds } from './bank-access';
 import { BankCaller } from './bank.caller';
 import { money2 } from './bank.rules';
-
-const staleVersion = () =>
-  new ConflictException({
-    code: 'conflict',
-    message: 'This record was changed by someone else; reload it and try again',
-  });
-
-const invalidTransition = (message: string) =>
-  new ConflictException({ code: 'invalid_transition', message });
 
 @Injectable()
 export class ChequesService {
@@ -96,29 +93,13 @@ export class ChequesService {
   register(body: RegisterChequeBody, key: string): Promise<ChequeDto> {
     const { scope, principal } = this.caller.current();
     return this.command('bank.cheque.register', key, null, body, 201, async (tx) => {
-      const hidden = new Set(await hiddenBankAccountIds(tx, scope, principal));
-      const [account] = await tx
-        .select({
-          name: companyBankAccounts.name,
-          status: companyBankAccounts.status,
-          currency: companyBankAccounts.currency,
-        })
-        .from(companyBankAccounts)
-        .where(
-          scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.id, body.bankAccountId)),
-        )
-        .for('share');
-      if (
-        !account ||
-        account.status !== 'active' ||
-        account.currency !== body.currency ||
-        hidden.has(body.bankAccountId)
-      ) {
-        throw new BankError(
-          'BANK_ACCOUNT_INVALID',
-          'Choose an active bank account of this company',
-        );
-      }
+      const account = await loadActiveAccount(
+        tx,
+        scope,
+        principal,
+        { kind: 'bank', id: body.bankAccountId },
+        { currency: body.currency },
+      );
       if (
         (body.payoutId !== undefined && body.direction !== 'issued') ||
         (body.paymentId !== undefined && body.direction !== 'received')
@@ -347,15 +328,7 @@ export class ChequesService {
     status: number,
     work: (tx: DbTransaction) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx) }),
-      );
-      return done.response;
-    });
+    return runBankCommand(this.db, this.caller.current(), { command, key, id, body, status }, work);
   }
 
   private async lock(

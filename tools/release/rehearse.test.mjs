@@ -23,13 +23,17 @@ test('both scripts are strict bash and never trace', () => {
 });
 
 test('both scripts use only the dev compose files', () => {
+  const lib = readScript('rehearse-lib.sh');
+  assert.match(
+    lib,
+    /-f infra\/compose\/compose\.yaml -f infra\/compose\/compose\.dev\.yaml/,
+    'rehearse-lib.sh uses the dev compose overlay',
+  );
+  assert.doesNotMatch(lib, /compose\.prod\.yaml/, 'rehearse-lib.sh never uses production compose');
+  assert.doesNotMatch(lib, /(^|\n)\s*set -x(?:\s|$)/, 'rehearse-lib.sh never traces');
   for (const name of scriptNames) {
     const script = readScript(name);
-    assert.match(
-      script,
-      /-f infra\/compose\/compose\.yaml -f infra\/compose\/compose\.dev\.yaml/,
-      `${name} uses the dev compose overlay`,
-    );
+    assert.match(script, /source .*rehearse-lib\.sh/, `${name} sources rehearse-lib.sh`);
     assert.doesNotMatch(script, /compose\.prod\.yaml/, `${name} never uses production compose`);
   }
 });

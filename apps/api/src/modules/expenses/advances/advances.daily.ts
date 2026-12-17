@@ -6,11 +6,12 @@ import { and, eq, lt } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
+import { shiftDay } from '../../../platform/settings/money.service';
 import type { PeopleDailyStep } from '../../employees/people-daily.service';
 import { displayNameOf } from '../../employees/employees.rules';
 import { ReportingLineService } from '../../employees/structure/reporting-line.service';
 import { outstandingByAdvance } from './advances.balances';
-import { addDaysIso, overdueNoticeDue, SETTLEMENT_DUE_NOTICE_DAYS } from './travel-advances.rules';
+import { overdueNoticeDue, SETTLEMENT_DUE_NOTICE_DAYS } from './travel-advances.rules';
 
 @Injectable()
 export class AdvancesDailySteps {
@@ -36,7 +37,7 @@ export class AdvancesDailySteps {
   }
 
   private async runSettlementDue(tx: DbTransaction, scope: TxScope, day: string): Promise<number> {
-    const dueDate = addDaysIso(day, SETTLEMENT_DUE_NOTICE_DAYS);
+    const dueDate = shiftDay(day, SETTLEMENT_DUE_NOTICE_DAYS);
     const rows = await tx
       .select({ advance: travelAdvances, userId: employees.userId })
       .from(travelAdvances)

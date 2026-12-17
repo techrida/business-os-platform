@@ -113,7 +113,10 @@ async function write(
     if (!idToken) return fail(STEP_UP_MESSAGE);
   }
   try {
-    await call(ctx.session, ctx.employeeId, idToken);
+    const result = await call(ctx.session, ctx.employeeId, idToken);
+    if (result && typeof result === 'object' && 'status' in result && result.status === 'error') {
+      return result as ActionState;
+    }
   } catch (error) {
     if (stepUp && isStepUpRequired(error)) return fail(STEP_UP_MESSAGE);
     return fail(failure(error), strings(form));
@@ -173,57 +176,55 @@ export async function updatePersonalAction(
   _prev: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('employee.personal.write'))
-    return fail('Your roles do not include this change.');
-  const parsed = parsePersonalForm(form);
-  if (!parsed.ok) return invalidForm('Check the highlighted fields.', parsed.errors, strings(form));
-  try {
-    await updateEmployeePersonal(ctx.session, ctx.employeeId, parsed.data);
-  } catch (error) {
-    return fail(failure(error), strings(form));
-  }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok('Personal details saved.');
+  return write(
+    form,
+    'employee.personal.write',
+    (session, id) => {
+      const parsed = parsePersonalForm(form);
+      if (!parsed.ok)
+        return Promise.resolve(
+          invalidForm('Check the highlighted fields.', parsed.errors, strings(form)),
+        );
+      return updateEmployeePersonal(session, id, parsed.data);
+    },
+    'Personal details saved.',
+  );
 }
 
 export async function moveStatusAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('employee.write')) return fail('Your roles do not include this change.');
-  const move = value(form, 'move');
-  if (move !== 'activate' && move !== 'suspend' && move !== 'resume') return invalidRecord();
-  const parsed = EmployeeStatusMoveBodySchema.safeParse({
-    expectedVersion: Number(value(form, 'expectedVersion')),
-    ...(value(form, 'reason').trim() ? { reason: value(form, 'reason').trim() } : {}),
-  });
-  if (!parsed.success) return fail('Check the highlighted fields.', strings(form));
-  try {
-    await moveEmployeeStatus(ctx.session, ctx.employeeId, move, parsed.data);
-  } catch (error) {
-    return fail(failure(error), strings(form));
-  }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok('Status changed.');
+  return write(
+    form,
+    'employee.write',
+    (session, id) => {
+      const move = value(form, 'move');
+      if (move !== 'activate' && move !== 'suspend' && move !== 'resume')
+        return Promise.resolve(invalidRecord());
+      const parsed = EmployeeStatusMoveBodySchema.safeParse({
+        expectedVersion: Number(value(form, 'expectedVersion')),
+        ...(value(form, 'reason').trim() ? { reason: value(form, 'reason').trim() } : {}),
+      });
+      if (!parsed.success)
+        return Promise.resolve(fail('Check the highlighted fields.', strings(form)));
+      return moveEmployeeStatus(session, id, move, parsed.data);
+    },
+    'Status changed.',
+  );
 }
 
 export async function recordExitAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('employee.write')) return fail('Your roles do not include this change.');
-  const parsed = parseExitForm(form);
-  if (!parsed.ok) return invalidForm('Check the highlighted fields.', parsed.errors, strings(form));
-  try {
-    await recordEmployeeExit(ctx.session, ctx.employeeId, parsed.data);
-  } catch (error) {
-    return fail(failure(error), strings(form));
-  }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok('Exit recorded.');
+  return write(
+    form,
+    'employee.write',
+    (session, id) => {
+      const parsed = parseExitForm(form);
+      if (!parsed.ok)
+        return Promise.resolve(
+          invalidForm('Check the highlighted fields.', parsed.errors, strings(form)),
+        );
+      return recordEmployeeExit(session, id, parsed.data);
+    },
+    'Exit recorded.',
+  );
 }
 
 export async function rehireAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -244,22 +245,20 @@ export async function rehireAction(_prev: ActionState, form: FormData): Promise<
 }
 
 export async function linkLoginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('employee.write')) return fail('Your roles do not include this change.');
-  const parsed = LinkEmployeeUserBodySchema.safeParse({
-    expectedVersion: Number(value(form, 'expectedVersion')),
-    userId: value(form, 'userId'),
-  });
-  if (!parsed.success) return fail('Check the highlighted fields.', strings(form));
-  try {
-    await linkEmployeeUser(ctx.session, ctx.employeeId, parsed.data);
-  } catch (error) {
-    return fail(failure(error), strings(form));
-  }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok('Login linked.');
+  return write(
+    form,
+    'employee.write',
+    (session, id) => {
+      const parsed = LinkEmployeeUserBodySchema.safeParse({
+        expectedVersion: Number(value(form, 'expectedVersion')),
+        userId: value(form, 'userId'),
+      });
+      if (!parsed.success)
+        return Promise.resolve(fail('Check the highlighted fields.', strings(form)));
+      return linkEmployeeUser(session, id, parsed.data);
+    },
+    'Login linked.',
+  );
 }
 
 export async function unlinkLoginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -275,115 +274,105 @@ export async function assignManagerAction(
   _prev: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('people.structure.manage'))
-    return fail('Your roles do not include this change.');
-  const parsed = parseManagerForm(form);
-  if (!parsed.ok) return invalidForm('Check the highlighted fields.', parsed.errors, strings(form));
-  try {
-    await addEmployeeManager(ctx.session, ctx.employeeId, parsed.data, keyOf(form));
-  } catch (error) {
-    return fail(failure(error), strings(form));
-  }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok('Manager assigned.');
+  return write(
+    form,
+    'people.structure.manage',
+    (session, id) => {
+      const parsed = parseManagerForm(form);
+      if (!parsed.ok)
+        return Promise.resolve(
+          invalidForm('Check the highlighted fields.', parsed.errors, strings(form)),
+        );
+      return addEmployeeManager(session, id, parsed.data, keyOf(form));
+    },
+    'Manager assigned.',
+  );
 }
 
 export async function assignPositionAction(
   _prev: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('people.structure.manage'))
-    return fail('Your roles do not include this change.');
-  const parsed = parsePositionForm(form);
-  if (!parsed.ok) return invalidForm('Check the highlighted fields.', parsed.errors, strings(form));
-  try {
-    await addEmployeePosition(ctx.session, ctx.employeeId, parsed.data, keyOf(form));
-  } catch (error) {
-    return fail(failure(error), strings(form));
-  }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok('Position assigned.');
+  return write(
+    form,
+    'people.structure.manage',
+    (session, id) => {
+      const parsed = parsePositionForm(form);
+      if (!parsed.ok)
+        return Promise.resolve(
+          invalidForm('Check the highlighted fields.', parsed.errors, strings(form)),
+        );
+      return addEmployeePosition(session, id, parsed.data, keyOf(form));
+    },
+    'Position assigned.',
+  );
 }
 
 export async function endAssignmentAction(
   _prev: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('people.structure.manage'))
-    return fail('Your roles do not include this change.');
-  const which = value(form, 'which');
-  const assignmentId = value(form, 'assignmentId');
-  const body = EndAssignmentBodySchema.safeParse({
-    expectedVersion: Number(value(form, 'expectedVersion')),
-    effectiveTo: kathmanduDateString(new Date()),
-  });
-  if (
-    (which !== 'position' && which !== 'manager') ||
-    !ID.safeParse(assignmentId).success ||
-    !body.success
-  )
-    return invalidRecord();
-  try {
-    if (which === 'position')
-      await endEmployeePosition(ctx.session, ctx.employeeId, assignmentId, body.data);
-    else await endEmployeeManager(ctx.session, ctx.employeeId, assignmentId, body.data);
-  } catch (error) {
-    return fail(failure(error), strings(form));
-  }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok('Assignment ended.');
+  return write(
+    form,
+    'people.structure.manage',
+    (session, id) => {
+      const which = value(form, 'which');
+      const assignmentId = value(form, 'assignmentId');
+      const body = EndAssignmentBodySchema.safeParse({
+        expectedVersion: Number(value(form, 'expectedVersion')),
+        effectiveTo: kathmanduDateString(new Date()),
+      });
+      if (
+        (which !== 'position' && which !== 'manager') ||
+        !ID.safeParse(assignmentId).success ||
+        !body.success
+      )
+        return Promise.resolve(invalidRecord());
+      return which === 'position'
+        ? endEmployeePosition(session, id, assignmentId, body.data)
+        : endEmployeeManager(session, id, assignmentId, body.data);
+    },
+    'Assignment ended.',
+  );
 }
 
 export async function setIdentifierAction(
   _prev: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('employee.write')) return fail('Your roles do not include this change.');
-  const kind = EmployeeIdentifierKindSchema.safeParse(value(form, 'kind'));
-  const body = SetEmployeeIdentifierBodySchema.safeParse({ value: value(form, 'value') });
-  if (!kind.success || !body.success) return fail('Check the highlighted fields.', strings(form));
-  const token = await readIdToken(ctx.session);
-  if (!token) return fail(STEP_UP_MESSAGE);
-  try {
-    await setEmployeeIdentifier(ctx.session, ctx.employeeId, kind.data, body.data, token);
-  } catch (error) {
-    return isStepUpRequired(error) ? fail(STEP_UP_MESSAGE) : fail(failure(error), strings(form));
-  }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok('Number saved.');
+  return write(
+    form,
+    'employee.write',
+    (session, id, token) => {
+      const kind = EmployeeIdentifierKindSchema.safeParse(value(form, 'kind'));
+      const body = SetEmployeeIdentifierBodySchema.safeParse({ value: value(form, 'value') });
+      if (!kind.success || !body.success)
+        return Promise.resolve(fail('Check the highlighted fields.', strings(form)));
+      return setEmployeeIdentifier(session, id, kind.data, body.data, token!);
+    },
+    'Number saved.',
+    true,
+  );
 }
 
 export async function addBankAccountAction(
   _prev: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('employee.bank.write')) return fail('Your roles do not include this change.');
-  const parsed = parseBankAccountForm(form);
-  if (!parsed.ok) return invalidForm('Check the highlighted fields.', parsed.errors, strings(form));
-  const token = await readIdToken(ctx.session);
-  if (!token) return fail(STEP_UP_MESSAGE);
-  try {
-    await createEmployeeBankAccount(ctx.session, ctx.employeeId, parsed.data, keyOf(form), token);
-  } catch (error) {
-    return isStepUpRequired(error) ? fail(STEP_UP_MESSAGE) : fail(failure(error), strings(form));
-  }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok('Bank account added.');
+  return write(
+    form,
+    'employee.bank.write',
+    (session, id, token) => {
+      const parsed = parseBankAccountForm(form);
+      if (!parsed.ok)
+        return Promise.resolve(
+          invalidForm('Check the highlighted fields.', parsed.errors, strings(form)),
+        );
+      return createEmployeeBankAccount(session, id, parsed.data, keyOf(form), token!);
+    },
+    'Bank account added.',
+    true,
+  );
 }
 
 export async function setPrimaryBankAccountAction(
@@ -400,61 +389,64 @@ export async function retireBankAccountAction(
   return bankAccountAction(form, 'Bank account retired.', retireEmployeeBankAccount);
 }
 
-async function bankAccountAction(
+function bankAccountAction(
   form: FormData,
   toast: string,
   call: typeof setPrimaryEmployeeBankAccount,
 ): Promise<ActionState> {
-  const ctx = await context(form);
-  if (!ctx) return invalidRecord();
-  if (!ctx.allowed('employee.bank.write')) return fail('Your roles do not include this change.');
-  const accountId = value(form, 'accountId');
-  const expectedVersion = Number(value(form, 'expectedVersion'));
-  if (!ID.safeParse(accountId).success || !Number.isInteger(expectedVersion) || expectedVersion < 1)
-    return invalidRecord();
-  const token = await readIdToken(ctx.session);
-  if (!token) return fail(STEP_UP_MESSAGE);
+  return write(
+    form,
+    'employee.bank.write',
+    (session, id, token) => {
+      const accountId = value(form, 'accountId');
+      const expectedVersion = Number(value(form, 'expectedVersion'));
+      if (
+        !ID.safeParse(accountId).success ||
+        !Number.isInteger(expectedVersion) ||
+        expectedVersion < 1
+      )
+        return Promise.resolve(invalidRecord());
+      return call(session, id, accountId, expectedVersion, token!);
+    },
+    toast,
+    true,
+  );
+}
+
+async function reveal(
+  employeeId: string,
+  valid: boolean,
+  call: (
+    session: Awaited<ReturnType<typeof requireStaffSession>>,
+    token: string,
+  ) => Promise<{ value: string }>,
+): Promise<{ value: string } | { stepUp: true }> {
+  const session = await requireStaffSession(`/people/${employeeId}`);
+  if (!ID.safeParse(employeeId).success || !valid) throw new Error('Unknown employee');
+  const token = await readIdToken(session);
+  if (!token) return { stepUp: true };
   try {
-    await call(ctx.session, ctx.employeeId, accountId, expectedVersion, token);
+    return await call(session, token);
   } catch (error) {
-    return isStepUpRequired(error) ? fail(STEP_UP_MESSAGE) : fail(failure(error), strings(form));
+    if (isStepUpRequired(error)) return { stepUp: true };
+    throw error;
   }
-  revalidatePath('/people');
-  revalidatePath(`/people/${ctx.employeeId}`);
-  return ok(toast);
 }
 
 export async function revealIdentifierAction(
   employeeId: string,
   kind: import('@bos/contracts').EmployeeIdentifierKind,
 ): Promise<{ value: string } | { stepUp: true }> {
-  const session = await requireStaffSession(`/people/${employeeId}`);
-  const id = ID.safeParse(employeeId);
-  if (!id.success || !EmployeeIdentifierKindSchema.safeParse(kind).success)
-    throw new Error('Unknown employee');
-  const token = await readIdToken(session);
-  if (!token) return { stepUp: true };
-  try {
-    return await revealEmployeeIdentifier(session, employeeId, kind, token);
-  } catch (error) {
-    if (isStepUpRequired(error)) return { stepUp: true };
-    throw error;
-  }
+  return reveal(employeeId, EmployeeIdentifierKindSchema.safeParse(kind).success, (s, token) =>
+    revealEmployeeIdentifier(s, employeeId, kind, token),
+  );
 }
 
 export async function revealBankAccountAction(
   employeeId: string,
   accountId: string,
 ): Promise<{ value: string } | { stepUp: true }> {
-  const session = await requireStaffSession(`/people/${employeeId}`);
-  if (!ID.safeParse(employeeId).success || !ID.safeParse(accountId).success)
-    throw new Error('Unknown employee');
-  const token = await readIdToken(session);
-  if (!token) return { stepUp: true };
-  try {
-    return await revealEmployeeBankAccount(session, employeeId, accountId, token);
-  } catch (error) {
-    if (isStepUpRequired(error)) return { stepUp: true };
-    throw error;
-  }
+  return reveal(employeeId, ID.safeParse(accountId).success, (s, token) =>
+    revealEmployeeBankAccount(s, employeeId, accountId, token),
+  );
 }

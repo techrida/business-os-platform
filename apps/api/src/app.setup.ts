@@ -9,6 +9,25 @@ import { newCorrelationId } from './platform/obs/correlation';
 export const BODY_LIMIT = '16kb';
 
 /**
+ * Saving a full posting rule set replaces all ~180 rules in one PUT (~36 KB JSON), which exceeds
+ * the default 16 KB cap. Only that route receives the higher ceiling.
+ */
+export const RULE_SET_BODY_LIMIT = '256kb';
+
+const RULE_SET_RULES_PATH = /^\/v1\/gl\/rule-sets\/[^/]+\/rules$/;
+
+function isRuleSetSave(req: Pick<Request, 'method' | 'path' | 'url'>): boolean {
+  const path = req.path ?? req.url?.split('?')[0] ?? '';
+  return req.method === 'PUT' && RULE_SET_RULES_PATH.test(path);
+}
+
+function isJsonContentType(contentType: string | undefined): boolean {
+  if (contentType === undefined) return false;
+  const media = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  return media === 'application/json' || media.endsWith('+json');
+}
+
+/**
  * Body-parser rejects an oversized or malformed body before Nest routes the request, so the
  * exception filter never sees it. This Express error handler (registered right after the
  * parsers) gives those two failures the same `ErrorBody` shape as every other error.
@@ -24,9 +43,10 @@ export function bodyParserErrorHandler(
   next: NextFunction,
 ): void {
   const type = typeof err === 'object' && err !== null && 'type' in err ? err.type : undefined;
+  const limit = isRuleSetSave(req) ? RULE_SET_BODY_LIMIT : BODY_LIMIT;
   const problem =
     type === 'entity.too.large'
-      ? { status: 413, code: 'payload_too_large', message: `Request body exceeds ${BODY_LIMIT}` }
+      ? { status: 413, code: 'payload_too_large', message: `Request body exceeds ${limit}` }
       : type === 'entity.parse.failed'
         ? { status: 400, code: 'bad_request', message: 'Request body is not valid JSON' }
         : undefined;
@@ -60,6 +80,10 @@ export function bodyParserErrorHandler(
  */
 export function configureApp(app: INestApplication): void {
   const express = app as NestExpressApplication;
+  express.useBodyParser('json', {
+    limit: RULE_SET_BODY_LIMIT,
+    type: (req) => isRuleSetSave(req as Request) && isJsonContentType(req.headers['content-type']),
+  });
   express.useBodyParser('json', { limit: BODY_LIMIT });
   express.useBodyParser('urlencoded', { limit: BODY_LIMIT, extended: true });
   express.use(bodyParserErrorHandler);

@@ -472,19 +472,12 @@ export class BankStatementsService {
           }
 
           const newRows = rows.filter((previewRow) => previewRow.status === 'new');
-          const known = await this.knownHashes(
-            tx,
-            scope,
-            row.bankAccountId,
-            newRows.map((previewRow) => previewRow.dedupeHash),
-          );
-          const toInsert = newRows.filter((previewRow) => !known.has(previewRow.dedupeHash));
           let inserted = 0;
-          if (toInsert.length > 0) {
+          if (newRows.length > 0) {
             const written = await tx
               .insert(bankStatementLines)
               .values(
-                toInsert.map((previewRow) => ({
+                newRows.map((previewRow) => ({
                   ...scope,
                   statementId: row.id,
                   bankAccountId: row.bankAccountId,

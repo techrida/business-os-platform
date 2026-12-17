@@ -58,9 +58,9 @@ export class ExpensePayoutPort {
   }
 
   async getHandoff(tx: DbTransaction, scope: TxScope, handoffId: string): Promise<PayoutHandoff> {
-    const handoff = await this.reload(tx, scope, handoffId);
-    if (handoff === null) throw handoffNotFound();
-    return handoff;
+    const { rows } = await readHandoffs(tx, scope, { ids: [handoffId] });
+    if (rows[0] === undefined) throw handoffNotFound();
+    return toPayoutHandoff(rows[0]);
   }
 
   async markPicked(
@@ -87,7 +87,7 @@ export class ExpensePayoutPort {
     } else if (row.financeRefId !== financeRefId) {
       throw handoffAlreadyPicked();
     }
-    return this.reloadRequired(tx, scope, handoffId);
+    return this.getHandoff(tx, scope, handoffId);
   }
 
   async markDone(
@@ -106,7 +106,7 @@ export class ExpensePayoutPort {
     if (row.status === 'done') {
       if (row.financeReference !== reference)
         throw conflict('conflict', 'This handoff is already paid under another reference.');
-      return this.reloadRequired(tx, scope, handoffId);
+      return this.getHandoff(tx, scope, handoffId);
     }
 
     const claim =
@@ -128,7 +128,7 @@ export class ExpensePayoutPort {
         updatedAt: new Date(),
       })
       .where(scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, handoffId)));
-    const completed = await this.reloadRequired(tx, scope, handoffId);
+    const completed = await this.getHandoff(tx, scope, handoffId);
     if (row.kind !== 'expense_reimbursement') {
       await this.advanceApplier!.applyHandoffDone(tx, scope, completed, done.doneAt);
     } else {
@@ -142,7 +142,7 @@ export class ExpensePayoutPort {
         })
         .where(scoped(scope).where(expenseClaims, eq(expenseClaims.id, claim!.id)));
     }
-    return this.reloadRequired(tx, scope, handoffId);
+    return completed;
   }
 
   async release(tx: DbTransaction, scope: TxScope, handoffId: string): Promise<PayoutHandoff> {
@@ -164,7 +164,7 @@ export class ExpensePayoutPort {
           scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, handoffId)),
         );
     }
-    return this.reloadRequired(tx, scope, handoffId);
+    return this.getHandoff(tx, scope, handoffId);
   }
 
   async reopen(
@@ -218,7 +218,7 @@ export class ExpensePayoutPort {
         meta: { reason: why },
       });
     }
-    return this.reloadRequired(tx, scope, handoffId);
+    return this.getHandoff(tx, scope, handoffId);
   }
 
   private async lockHandoff(tx: DbTransaction, scope: TxScope, handoffId: string) {
@@ -238,24 +238,5 @@ export class ExpensePayoutPort {
       .where(scoped(scope).where(expenseClaims, eq(expenseClaims.id, claimId)))
       .for('update');
     return row ?? null;
-  }
-
-  private async reload(
-    tx: DbTransaction,
-    scope: TxScope,
-    handoffId: string,
-  ): Promise<PayoutHandoff | null> {
-    const { rows } = await readHandoffs(tx, scope, { ids: [handoffId] });
-    return rows[0] === undefined ? null : toPayoutHandoff(rows[0]);
-  }
-
-  private async reloadRequired(
-    tx: DbTransaction,
-    scope: TxScope,
-    handoffId: string,
-  ): Promise<PayoutHandoff> {
-    const handoff = await this.reload(tx, scope, handoffId);
-    if (handoff === null) throw handoffNotFound();
-    return handoff;
   }
 }

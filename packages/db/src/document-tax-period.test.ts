@@ -16,8 +16,7 @@
 // then the real runner applies 0540 only. So the backfill runs in a populated transaction, exactly as the upgrade
 // does, and a later migration cannot change what this file sees.
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Pool, type PoolClient } from 'pg';
@@ -28,8 +27,10 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  inFixtureTx,
   type TenantWithEntity,
 } from './testing/fixtures.js';
+import { folderOf } from './testing/migration-harness.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const TAG = '0540_document_tax_period';
@@ -63,45 +64,7 @@ let draftBillId: string;
 
 /** A transaction as bos_owner with the audit settings every trigger demands (like withTx). */
 async function writeAs<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await owner.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(
-      `SELECT set_config('bos.tenant_id', $1, true),
-              set_config('bos.organization_id', $2, true),
-              set_config('bos.actor_kind', 'system', true),
-              set_config('bos.actor_id', 'document-tax-period-test', true),
-              set_config('bos.correlation_id', $3, true),
-              set_config('bos.ip', '', true),
-              set_config('bos.user_agent', '', true)`,
-      [org.tenantId, org.organizationId, randomUUID()],
-    );
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-/** A migrations folder holding the journal's entries up to `end` (exclusive), as the real runner reads it. */
-async function folderOf(
-  journal: { entries: JournalEntry[] },
-  end: number,
-  name: string,
-): Promise<string> {
-  const folder = await mkdtemp(join(tmpdir(), `bos-${name}-`));
-  folders.push(folder);
-  await mkdir(join(folder, 'meta'));
-  const entries = journal.entries.slice(0, end);
-  await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries }));
-  for (const entry of entries) {
-    await copyFile(join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), join(folder, `${entry.tag}.sql`));
-  }
-  return folder;
+  return inFixtureTx(owner, org, fn);
 }
 
 /** A draft invoice of the test's customer; `kind` decides the reason column each check demands. */
@@ -203,6 +166,7 @@ beforeAll(async () => {
   expect(index, `${TAG} is in the journal`).toBeGreaterThan(0);
   const beforeFolder = await folderOf(journal, index, 'before-0540');
   const throughFolder = await folderOf(journal, index + 1, 'through-0540');
+  folders.push(beforeFolder, throughFolder);
   sql0540 = (await readFile(join(MIGRATIONS_FOLDER, `${TAG}.sql`), 'utf8')).split(
     '--> statement-breakpoint',
   );

@@ -156,7 +156,7 @@ async function chequeCommand(
     id: string,
     version: number,
     key: string,
-  ) => Promise<unknown>,
+  ) => Promise<ActionState | void>,
   done: string,
 ): Promise<ActionState> {
   const key = keyOf(form);
@@ -169,7 +169,8 @@ async function chequeCommand(
   const expectedVersion = validVersion(form);
   if (expectedVersion === null) return { key, error: 'This form is out of date.', reload: true };
   try {
-    await run(access.session, id, expectedVersion, key);
+    const failure = await run(access.session, id, expectedVersion, key);
+    if (failure) return failure;
   } catch (error) {
     return refusal(key, error);
   }
@@ -183,55 +184,38 @@ export async function clearChequeAction(_prev: ActionState, form: FormData): Pro
   return chequeCommand(
     form,
     'bank.entry.record',
-    (session, id, expectedVersion, key) =>
-      clearCheque(session, id, { expectedVersion, clearedOn }, key),
+    async (session, id, expectedVersion, key) => {
+      await clearCheque(session, id, { expectedVersion, clearedOn }, key);
+    },
     'The cheque was marked cleared.',
   );
 }
 
 export async function cancelChequeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  const key = keyOf(form);
-  const id = text(form, 'chequeId');
-  const accountId = text(form, 'accountId');
-  if (!isGuid(id) || !isGuid(accountId))
-    return { key, error: 'This form is out of date.', reload: true };
-  const access = await can('bank.entry.record', `${BANK_PATH}/${accountId}`);
-  if (!access.allowed) return noPermission(key);
-  const expectedVersion = validVersion(form);
-  if (expectedVersion === null) return { key, error: 'This form is out of date.', reload: true };
-  const status = text(form, 'status');
-  const reason = parseReason(text(form, 'reason'));
-  if (status !== 'cancelled' && status !== 'stale')
-    return { key, errors: { status: 'Choose Cancelled or Stale.' } };
-  if (!reason.ok) return { key, errors: { reason: reason.error } };
-  try {
-    await cancelCheque(access.session, id, { expectedVersion, status, reason: reason.data }, key);
-  } catch (error) {
-    return refusal(key, error);
-  }
-  revalidatePath(BANK_PATH);
-  revalidatePath(`${BANK_PATH}/${encodeURIComponent(accountId)}`);
-  return { key: randomUUID(), done: 'The cheque was updated.' };
+  return chequeCommand(
+    form,
+    'bank.entry.record',
+    async (session, id, expectedVersion, key) => {
+      const status = text(form, 'status');
+      const reason = parseReason(text(form, 'reason'));
+      if (status !== 'cancelled' && status !== 'stale')
+        return { key, errors: { status: 'Choose Cancelled or Stale.' } };
+      if (!reason.ok) return { key, errors: { reason: reason.error } };
+      await cancelCheque(session, id, { expectedVersion, status, reason: reason.data }, key);
+    },
+    'The cheque was updated.',
+  );
 }
 
 export async function bounceChequeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  const key = keyOf(form);
-  const id = text(form, 'chequeId');
-  const accountId = text(form, 'accountId');
-  if (!isGuid(id) || !isGuid(accountId))
-    return { key, error: 'This form is out of date.', reload: true };
-  const access = await can('bank.entry.confirm', `${BANK_PATH}/${accountId}`);
-  if (!access.allowed) return noPermission(key);
-  const expectedVersion = validVersion(form);
-  if (expectedVersion === null) return { key, error: 'This form is out of date.', reload: true };
-  const reason = parseReason(text(form, 'reason'));
-  if (!reason.ok) return { key, errors: { reason: reason.error } };
-  try {
-    await bounceCheque(access.session, id, { expectedVersion, reason: reason.data }, key);
-  } catch (error) {
-    return refusal(key, error);
-  }
-  revalidatePath(BANK_PATH);
-  revalidatePath(`${BANK_PATH}/${encodeURIComponent(accountId)}`);
-  return { key: randomUUID(), done: 'The cheque was marked bounced.' };
+  return chequeCommand(
+    form,
+    'bank.entry.confirm',
+    async (session, id, expectedVersion, key) => {
+      const reason = parseReason(text(form, 'reason'));
+      if (!reason.ok) return { key, errors: { reason: reason.error } };
+      await bounceCheque(session, id, { expectedVersion, reason: reason.data }, key);
+    },
+    'The cheque was marked bounced.',
+  );
 }

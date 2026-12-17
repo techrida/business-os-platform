@@ -21,14 +21,6 @@ export interface InvariantFinding {
   detail: string;
 }
 
-/** Series key -> invoices.kind. Only these series store their counter on the document (seq, fiscal_year). */
-export const NUMBERED_INVOICE_SERIES = {
-  INV: 'tax_invoice',
-  PI: 'proforma',
-  CN: 'credit_note',
-  DN: 'debit_note',
-} as const;
-
 export async function readNumberingGaps(
   tx: DbTransaction,
   tenantId: string,

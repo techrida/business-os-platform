@@ -41,11 +41,12 @@ const actor = { kind: 'user' as const, id: 'u-1', correlationId: 'c-1' };
 
 /** The scope of every withTx the controller opened, in order. */
 const txScopes: unknown[] = [];
+let txOverride: unknown = undefined;
 vi.mock('../db/tx', () => ({
   requestTx: () => ({ scope, actor }),
   withTx: (_db: unknown, txScope: unknown, _actor: unknown, fn: (tx: unknown) => unknown) => {
     txScopes.push(txScope);
-    return fn({ fake: 'tx' });
+    return fn(txOverride ?? { fake: 'tx' });
   },
 }));
 
@@ -85,6 +86,7 @@ let controller: SettingsController;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  txOverride = undefined;
   currentPrincipal = principalOf('founder');
   controller = new SettingsController(
     {} as Db,
@@ -742,5 +744,91 @@ describe('users.self_profile_edit (PROD-U34 F4): one value per tenant, on its de
     fakeSettings.set.mockResolvedValue({ version: 3 });
     await controller.putSetting('tax.vat_rate', { value: '15' });
     expect(txScopes).toEqual([scope]);
+  });
+});
+
+describe('the six outbound switches', () => {
+  const KEYS = [
+    'outbound.payment_reminders',
+    'outbound.payment_notices',
+    'outbound.customer_statement',
+    'outbound.contract_signing',
+    'outbound.vendor_emails',
+    'outbound.vendor_payment_status',
+  ] as const;
+
+  const finance = principalOf('finance', {
+    'settings.fx_rate.write': 'all',
+    'settings.finance.write': 'all',
+  });
+  const accountant = principalOf('accountant', { 'settings.finance.write': 'all' });
+  const founder = principalOf('founder');
+
+  const readinessQuery = { from: vi.fn(), where: vi.fn(), limit: vi.fn() };
+  const outboundTx = { fake: 'tx', execute: vi.fn(), select: vi.fn() };
+
+  async function outcome(run: () => Promise<unknown>): Promise<200 | 403> {
+    try {
+      await run();
+      return 200;
+    } catch (error) {
+      if (error instanceof ForbiddenException) return 403;
+      throw error;
+    }
+  }
+
+  beforeEach(() => {
+    outboundTx.execute.mockResolvedValue({ rows: [{ value: ['signatory-user'], version: 1 }] });
+    outboundTx.select.mockReturnValue(readinessQuery);
+    readinessQuery.from.mockReturnValue(readinessQuery);
+    readinessQuery.where.mockReturnValue(readinessQuery);
+    readinessQuery.limit.mockResolvedValue([{ id: 'confirmed-template' }]);
+    txOverride = outboundTx;
+  });
+
+  it.each(KEYS)('%s defaults to off', (key) => {
+    expect(SETTING_DEFAULTS[key]).toBe(false);
+    expect(SETTINGS[key].safeParse(true).success).toBe(true);
+    expect(SETTINGS[key].safeParse(false).success).toBe(true);
+    expect(SETTINGS[key].safeParse('true').success).toBe(false);
+  });
+
+  it.each(KEYS)(
+    '%s: a settings.finance.write holder without admin.settings.write is refused GET and PUT',
+    async (key) => {
+      expect(finance.grants.has('admin.settings.write')).toBe(false);
+      expect(accountant.grants.has('admin.settings.write')).toBe(false);
+      for (const caller of [finance, accountant]) {
+        currentPrincipal = caller;
+        await expect(
+          outcome(() => controller.putSetting(key, { value: true, expectedVersion: null })),
+        ).resolves.toBe(403);
+        await expect(outcome(() => controller.getSetting(key))).resolves.toBe(403);
+      }
+      expect(fakeSettings.set).not.toHaveBeenCalled();
+      expect(fakeSettings.getCurrent).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(KEYS)('%s: the Founder reads and changes it', async (key) => {
+    fakeSettings.getCurrent.mockResolvedValue({ value: false, version: null });
+    fakeSettings.set.mockResolvedValue({ version: 1 });
+    currentPrincipal = founder;
+    await expect(
+      outcome(() => controller.putSetting(key, { value: true, expectedVersion: null })),
+    ).resolves.toBe(200);
+    expect(fakeSettings.set).toHaveBeenCalledWith(outboundTx, key, true, {
+      expectedVersion: null,
+    });
+    if (key === 'outbound.contract_signing') {
+      expect(outboundTx.execute).toHaveBeenCalledTimes(1);
+      expect(readinessQuery.limit).toHaveBeenCalledTimes(1);
+    }
+    await expect(controller.getSetting(key)).resolves.toEqual({
+      key,
+      value: false,
+      version: null,
+      writable: true,
+    });
   });
 });

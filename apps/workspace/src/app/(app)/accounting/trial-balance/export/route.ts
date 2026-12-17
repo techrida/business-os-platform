@@ -1,6 +1,7 @@
 import { TrialBalanceExportBodySchema } from '@bos/contracts';
 
 import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
+import { csvResponse } from '@/lib/csv';
 import { getPermissionCheck } from '@/lib/live-permissions';
 import { exportTrialBalance } from '@/lib/api-gl-journals';
 import { exportBody, trialBalanceCsv } from '../../_lib/journals-csv';
@@ -20,14 +21,7 @@ export async function POST(req: Request): Promise<Response> {
     return jsonResponse({ error: { message: 'Choose a valid trial balance period.' } }, 400);
   try {
     const report = await exportTrialBalance(session, parsed.data);
-    return new Response(trialBalanceCsv(report), {
-      headers: {
-        'content-type': 'text/csv; charset=utf-8',
-        'cache-control': 'no-store',
-        'content-disposition': 'attachment; filename="trial-balance.csv"',
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    return csvResponse(trialBalanceCsv(report), 'trial-balance.csv');
   } catch (error) {
     return errorResponse(error);
   }

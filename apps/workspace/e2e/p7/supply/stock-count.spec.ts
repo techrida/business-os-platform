@@ -173,18 +173,21 @@ test('a blind count entered at phone width ends in an adjustment waiting for app
       await workerPage.getByRole('button', { name: 'Submit', exact: true }).click();
       const dialog = workerPage.getByRole('dialog', { name: 'Submit this count?' });
       await dialog.getByRole('button', { name: 'Submit', exact: true }).click();
-      await expect(workerPage.getByText('Submitted', { exact: true }).first()).toBeVisible();
+      await expect(dialog).toBeHidden();
+      await expect(workerPage.getByRole('button', { name: 'Submit', exact: true })).toBeHidden();
     });
 
     await test.step('the accountant reviews the variance into one waiting adjustment', async () => {
+      const reviewButton = page.getByRole('button', { name: 'Review', exact: true });
       await expect(async () => {
         await page.goto(countUrl);
         await expect(page.getByText('Checks passed', { exact: true }).first()).toBeVisible({
           timeout: 2_000,
         });
+        await expect(reviewButton).toBeVisible({ timeout: 2_000 });
       }).toPass({ timeout: 90_000 });
       await expect(page.getByText(itemCode, { exact: false }).first()).toBeVisible();
-      await page.getByRole('button', { name: 'Review', exact: true }).click();
+      await reviewButton.click();
       await expect(page.getByText('Adjustment waiting', { exact: true }).first()).toBeVisible();
       await expect(page.getByRole('link', { name: /^Adjustment ADJ-/ })).toBeVisible();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(

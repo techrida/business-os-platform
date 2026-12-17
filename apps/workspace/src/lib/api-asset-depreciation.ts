@@ -77,8 +77,17 @@ export function reverseDepreciationRun(
   );
 }
 
-export function getAssetDisposal(session: Session, id: string): Promise<AssetDisposalDto | null> {
-  return call(session, `${ASSETS}/${seg(id)}/disposal`, AssetDisposalDtoSchema.nullable());
+export async function getAssetDisposal(
+  session: Session,
+  id: string,
+): Promise<AssetDisposalDto | null> {
+  // NestJS serialises a controller's `null` return as an empty 200 body, which `readBody` turns into `undefined`.
+  const result = await call(
+    session,
+    `${ASSETS}/${seg(id)}/disposal`,
+    AssetDisposalDtoSchema.nullable().optional(),
+  );
+  return result ?? null;
 }
 
 export function getAssetDepreciationSchedule(

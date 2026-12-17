@@ -4,29 +4,29 @@ import type {
   UnassignedDepositDto,
   UnassignedDepositListQuery,
 } from '@bos/contracts';
-import { cashAccounts, companyBankAccounts, parties, payments, scoped } from '@bos/db';
-import { ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { parties, payments, scoped } from '@bos/db';
+import { kathmanduDateString } from '@bos/locale';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, asc, count, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { DB, type Db } from '../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
+import { updateVersioned } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx } from '../../platform/db/tx';
 import { LedgerService } from '../ledger/ledger.service';
-import { BankError } from './bank-entries.service';
-import { hiddenBankAccountIds } from './bank-access';
+import {
+  BankError,
+  invalidTransition,
+  loadActiveAccount,
+  runBankCommand,
+  staleVersion,
+} from './bank-commands';
 import { BankCaller } from './bank.caller';
-import { kathmanduDay, money2 } from './bank.rules';
+import { money2 } from './bank.rules';
 
 type PaymentRow = typeof payments.$inferSelect;
 
 export const BANK_DEPOSITS_CLOCK = Symbol('BANK_DEPOSITS_CLOCK');
-
-const staleVersion = () =>
-  new ConflictException({
-    code: 'conflict',
-    message: 'This record was changed by someone else; reload it and try again',
-  });
 
 @Injectable()
 export class ReceiptDepositsService {
@@ -92,134 +92,92 @@ export class ReceiptDepositsService {
     key: string,
   ): Promise<UnassignedDepositDto> {
     const { scope, actor, principal } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        {
-          command: 'payment.deposit_assign',
-          key,
-          body: { id: paymentId, body, organizationId: scope.organizationId },
-        },
-        async () => {
-          const [payment] = await tx
-            .select()
-            .from(payments)
-            .where(scoped(scope).where(payments, eq(payments.id, paymentId)))
-            .for('update');
-          if (!payment)
-            throw new NotFoundException({ code: 'not_found', message: 'Payment not found' });
-          if (payment.status !== 'verified') {
-            throw new ConflictException({
-              code: 'invalid_transition',
-              message: 'Only a verified receipt gets a deposit account',
-            });
-          }
-          if (payment.depositBankAccountId !== null || payment.depositCashAccountId !== null) {
-            throw new BankError(
-              'DEPOSIT_ALREADY_ASSIGNED',
-              'This receipt already has a deposit account',
-            );
-          }
-          if (payment.version !== body.expectedVersion) throw staleVersion();
+    return runBankCommand(
+      this.db,
+      { scope, actor },
+      { command: 'payment.deposit_assign', key, id: paymentId, body, status: 200 },
+      async (tx) => {
+        const [payment] = await tx
+          .select()
+          .from(payments)
+          .where(scoped(scope).where(payments, eq(payments.id, paymentId)))
+          .for('update');
+        if (!payment)
+          throw new NotFoundException({ code: 'not_found', message: 'Payment not found' });
+        if (payment.status !== 'verified') {
+          throw invalidTransition('Only a verified receipt gets a deposit account');
+        }
+        if (payment.depositBankAccountId !== null || payment.depositCashAccountId !== null) {
+          throw new BankError(
+            'DEPOSIT_ALREADY_ASSIGNED',
+            'This receipt already has a deposit account',
+          );
+        }
+        if (payment.version !== body.expectedVersion) throw staleVersion();
 
-          let accountCurrency: string | undefined;
-          let isBank = false;
-          let accountId = '';
-          if (body.depositBankAccountId !== undefined) {
-            isBank = true;
-            accountId = body.depositBankAccountId;
-            const hidden = new Set(await hiddenBankAccountIds(tx, scope, principal));
-            const [account] = await tx
-              .select({
-                currency: companyBankAccounts.currency,
-                status: companyBankAccounts.status,
-              })
-              .from(companyBankAccounts)
-              .where(
-                scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.id, accountId)),
-              )
-              .for('share');
-            if (!account || account.status !== 'active' || hidden.has(accountId)) {
-              throw new BankError(
-                'BANK_ACCOUNT_INVALID',
-                'Choose an active bank account of this company',
-              );
-            }
-            accountCurrency = account.currency;
-          } else {
-            accountId = body.depositCashAccountId!;
-            const [account] = await tx
-              .select({ currency: cashAccounts.currency, status: cashAccounts.status })
-              .from(cashAccounts)
-              .where(scoped(scope).where(cashAccounts, eq(cashAccounts.id, accountId)))
-              .for('share');
-            if (!account || account.status !== 'active') {
-              throw new BankError(
-                'BANK_ACCOUNT_INVALID',
-                'Choose an active bank account of this company',
-              );
-            }
-            accountCurrency = account.currency;
-          }
-          if (accountCurrency !== payment.currency) {
-            throw new BankError(
-              'DEPOSIT_ACCOUNT_CURRENCY',
-              'The deposit account holds another currency than this receipt',
-            );
-          }
+        const isBank = body.depositBankAccountId !== undefined;
+        const accountId = isBank ? body.depositBankAccountId! : body.depositCashAccountId!;
+        const account = await loadActiveAccount(tx, scope, principal, {
+          kind: isBank ? 'bank' : 'cash',
+          id: accountId,
+        });
+        if (account.currency !== payment.currency) {
+          throw new BankError(
+            'DEPOSIT_ACCOUNT_CURRENCY',
+            'The deposit account holds another currency than this receipt',
+          );
+        }
 
-          const now = this.clock();
-          const updated = await updateVersioned(tx, payments, payment.id, body.expectedVersion, {
-            depositBankAccountId: body.depositBankAccountId ?? null,
-            depositCashAccountId: body.depositCashAccountId ?? null,
-            updatedAt: now,
-          });
-          const event: PostingEventV2 = {
-            eventType: 'finance.receipt.deposit_assigned',
-            sourceType: 'payment',
-            sourceId: payment.id,
-            accountingDate: kathmanduDay(now),
-            documentDate: payment.receivedOn,
-            documentNumber: payment.number!,
-            currency: payment.currency,
-            fxRate: payment.fxRate === null ? '1' : payment.fxRate,
-            ...(payment.fxSource ? { fxSource: payment.fxSource } : {}),
-            ...(payment.fxDate ? { fxDate: payment.fxDate } : {}),
-            party: { kind: 'customer', id: payment.customerPartyId! },
-            components: [
-              {
-                key: 'deposit',
-                amount: money2(payment.amount),
-                amountNpr: money2(payment.amountNpr!),
-                link: {
-                  ownerType: isBank ? 'company_bank_account' : 'cash_account',
-                  ownerId: accountId,
-                },
+        const now = this.clock();
+        const updated = await updateVersioned(tx, payments, payment.id, body.expectedVersion, {
+          depositBankAccountId: body.depositBankAccountId ?? null,
+          depositCashAccountId: body.depositCashAccountId ?? null,
+          updatedAt: now,
+        });
+        const event: PostingEventV2 = {
+          eventType: 'finance.receipt.deposit_assigned',
+          sourceType: 'payment',
+          sourceId: payment.id,
+          accountingDate: kathmanduDateString(now),
+          documentDate: payment.receivedOn,
+          documentNumber: payment.number!,
+          currency: payment.currency,
+          fxRate: payment.fxRate === null ? '1' : payment.fxRate,
+          ...(payment.fxSource ? { fxSource: payment.fxSource } : {}),
+          ...(payment.fxDate ? { fxDate: payment.fxDate } : {}),
+          party: { kind: 'customer', id: payment.customerPartyId! },
+          components: [
+            {
+              key: 'deposit',
+              amount: money2(payment.amount),
+              amountNpr: money2(payment.amountNpr!),
+              link: {
+                ownerType: isBank ? 'company_bank_account' : 'cash_account',
+                ownerId: accountId,
               },
-            ],
-          };
-          await this.ledger.recordPosting(tx, scope, actor, event);
-          await this.audit.record(tx, {
-            action: 'payment.deposit_assigned',
-            entityType: 'payments',
-            entityId: payment.id,
-            before: { depositBankAccountId: null, depositCashAccountId: null },
-            after: {
-              depositBankAccountId: updated.depositBankAccountId,
-              depositCashAccountId: updated.depositCashAccountId,
             },
-          });
-          const [customer] = await tx
-            .select({ name: parties.name })
-            .from(parties)
-            .where(
-              and(eq(parties.tenantId, scope.tenantId), eq(parties.id, payment.customerPartyId!)),
-            );
-          return { status: 200, response: this.toDto(updated, customer?.name ?? '') };
-        },
-      );
-      return done.response;
-    });
+          ],
+        };
+        await this.ledger.recordPosting(tx, scope, actor, event);
+        await this.audit.record(tx, {
+          action: 'payment.deposit_assigned',
+          entityType: 'payments',
+          entityId: payment.id,
+          before: { depositBankAccountId: null, depositCashAccountId: null },
+          after: {
+            depositBankAccountId: updated.depositBankAccountId,
+            depositCashAccountId: updated.depositCashAccountId,
+          },
+        });
+        const [customer] = await tx
+          .select({ name: parties.name })
+          .from(parties)
+          .where(
+            and(eq(parties.tenantId, scope.tenantId), eq(parties.id, payment.customerPartyId!)),
+          );
+        return this.toDto(updated, customer?.name ?? '');
+      },
+    );
   }
 
   private toDto(payment: PaymentRow, customerName: string): UnassignedDepositDto {

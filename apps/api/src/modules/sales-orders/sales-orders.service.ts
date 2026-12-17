@@ -619,11 +619,10 @@ export class SalesOrdersService {
       );
     }
     if (signedContract !== null) {
-      const filed = await fileSystemContractEvidence(tx, scope, actor, {
+      const filed = await fileSystemContractEvidence(tx, scope, {
         salesOrderId: orderId,
         documentId: signedContract.documentId,
         contractId: signedContract.contractId,
-        requestId: null,
       });
       if (filed.created) {
         await this.audit.record(tx, {

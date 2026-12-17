@@ -11,8 +11,8 @@ import {
 import { agingBucket } from '@bos/money-rules';
 import { describe, expect, it } from 'vitest';
 
+import { shiftDay } from '../../../platform/settings/money.service';
 import {
-  addDaysIso,
   advanceFactsOf,
   appliedAmount,
   daysBetweenIso,
@@ -28,7 +28,7 @@ describe('travel advance rules', () => {
   });
 
   it('dates, applied amounts, overdue rules, facts and aging', () => {
-    expect(addDaysIso('2026-12-07', 30)).toBe('2027-01-06');
+    expect(shiftDay('2026-12-07', 30)).toBe('2027-01-06');
     expect(daysBetweenIso('2026-12-01', '2026-12-09')).toBe(8);
 
     expect(appliedAmount('7000.00', '5000.00')).toBe('5000.00');

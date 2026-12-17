@@ -1,6 +1,7 @@
 // Pure rules of the reports hub: error makers, which entries a caller may see, and per-currency chart series.
 import type { Currency, ReportListItem, ReportSeries, ReportTileValue } from '@bos/contracts';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { sql, type SQL } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/principal';
 import type { ReportDefinition } from './report-definition';
@@ -24,6 +25,13 @@ export const invalidGroupBy = (allowed: readonly string[]) =>
 
 export const forbidden = () =>
   new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
+
+export function billingReach(
+  principal: Principal,
+  permission: 'invoice.read' | 'payment.read',
+): SQL | undefined {
+  return principal.grants.get(permission) === 'all' ? undefined : sql`false`;
+}
 
 /** The entries the caller may open, ordered by group order, then title. */
 export function listItemsFor(

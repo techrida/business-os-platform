@@ -23,17 +23,21 @@ function suffix(): string {
 }
 
 /** Runs fn in one transaction, after set_config(..., true) of the bos.* settings (like withTx). */
-async function inFixtureTx<T>(
+export async function inFixtureTx<T>(
   pool: FixturePool,
-  scope: { tenantId?: string; organizationId?: string },
+  scope: {
+    tenantId?: string;
+    organizationId?: string;
+    actor?: { kind?: string; id?: string };
+  },
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const settings: Record<string, string> = {
-      'bos.actor_kind': 'system',
-      'bos.actor_id': ACTOR_ID,
+      'bos.actor_kind': scope.actor?.kind ?? 'system',
+      'bos.actor_id': scope.actor?.id ?? ACTOR_ID,
       'bos.correlation_id': `fixture:${randomUUID()}`,
       'bos.ip': '',
       'bos.user_agent': '',

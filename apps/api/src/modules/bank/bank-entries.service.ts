@@ -15,15 +15,13 @@ import {
   type BankEntryRow,
 } from '@bos/db';
 import {
-  ConflictException,
   ForbiddenException,
-  HttpException,
-  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { kathmanduDateString } from '@bos/locale';
 import { and, count, desc, eq, gte, inArray, isNull, lte, notInArray, or } from 'drizzle-orm';
 import Decimal from 'decimal.js';
 
@@ -33,13 +31,22 @@ import type { Principal } from '../../platform/authz/principal';
 import { RoleCache } from '../../platform/authz/role-cache';
 import { isSoleEligible, otherEligibleUsers } from '../../platform/authz/sole-eligible';
 import { DB, type Db } from '../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
+import { updateVersioned } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { hiddenBankAccountIds } from './bank-access';
+import {
+  BANK_ERROR_CODES,
+  BankError,
+  invalidTransition,
+  loadActiveAccount,
+  runBankCommand,
+  staleVersion,
+  type BankErrorCode,
+} from './bank-commands';
 import { BankCaller } from './bank.caller';
 import { isSourceReconciled } from './reconciliations/reconciled-source';
 import {
@@ -47,33 +54,13 @@ import {
   entryAccountsViolation,
   entryComponents,
   entrySides,
-  kathmanduDay,
   money2,
   userIdOf,
   type AccountRef,
 } from './bank.rules';
 import { LedgerService } from '../ledger/ledger.service';
 
-export const BANK_ERROR_CODES = {
-  cash_account_name_taken: 409,
-  cash_account_has_balance: 409,
-  BANK_ENTRY_ACCOUNTS_INVALID: 422,
-  FX_RATE_REQUIRED: 422,
-  sole_eligible_reason_required: 422,
-  CHEQUE_NUMBER_TAKEN: 409,
-  CHEQUE_SOURCE_NOT_REVERSIBLE: 409,
-  DEPOSIT_ALREADY_ASSIGNED: 409,
-  DEPOSIT_ACCOUNT_CURRENCY: 409,
-  BANK_ACCOUNT_INVALID: 422,
-  BANK_ENTRY_IN_RECONCILIATION: HttpStatus.CONFLICT,
-} as const;
-export type BankErrorCode = keyof typeof BANK_ERROR_CODES;
-
-export class BankError extends HttpException {
-  constructor(code: BankErrorCode, message: string, details?: Record<string, unknown>) {
-    super({ code, message, ...details }, BANK_ERROR_CODES[code]);
-  }
-}
+export { BANK_ERROR_CODES, BankError, type BankErrorCode };
 
 @Injectable()
 export class BankEntriesService {
@@ -201,8 +188,8 @@ export class BankEntriesService {
     return this.command('bank.entry.confirm', key, id, body, 200, async (tx) => {
       const row = await this.lockEntry(tx, scope, id, principal);
       if (row.status !== 'recorded')
-        this.invalidTransition(`A ${row.status} bank entry cannot be confirmed`);
-      if (row.version !== body.expectedVersion) throw this.conflict();
+        throw invalidTransition(`A ${row.status} bank entry cannot be confirmed`);
+      if (row.version !== body.expectedVersion) throw staleVersion();
       const confirmer = userIdOf(actor);
       let sole = false;
       let reason = '';
@@ -307,15 +294,15 @@ export class BankEntriesService {
     return this.command('bank.entry.reverse', key, id, body, 200, async (tx) => {
       const row = await this.lockEntry(tx, scope, id, principal);
       if (row.status !== 'confirmed')
-        this.invalidTransition(`A ${row.status} bank entry cannot be reversed`);
-      if (row.version !== body.expectedVersion) throw this.conflict();
+        throw invalidTransition(`A ${row.status} bank entry cannot be reversed`);
+      if (row.version !== body.expectedVersion) throw staleVersion();
       if (await isSourceReconciled(tx, scope, { sourceType: 'bank_entry', sourceId: row.id }))
         throw new BankError(
           'BANK_ENTRY_IN_RECONCILIATION',
           'This bank entry is matched in a submitted or approved bank reconciliation; reopen the reconciliation first',
         );
       const reason = body.reason.trim();
-      const today = kathmanduDay(this.clock());
+      const today = kathmanduDateString(this.clock());
       await this.ledger.recordPosting(tx, scope, actor, {
         eventType: 'finance.bank_entry.reversed',
         sourceType: 'bank_entry',
@@ -357,15 +344,7 @@ export class BankEntriesService {
     status: number,
     work: (tx: DbTransaction) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx) }),
-      );
-      return done.response;
-    });
+    return runBankCommand(this.db, this.caller.current(), { command, key, id, body, status }, work);
   }
 
   private async lockEntry(
@@ -397,28 +376,11 @@ export class BankEntriesService {
     account: AccountRef,
     currency: string,
   ): Promise<void> {
-    if (account.kind === 'bank') {
-      const [row] = await tx
-        .select({ currency: companyBankAccounts.currency, status: companyBankAccounts.status })
-        .from(companyBankAccounts)
-        .where(scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.id, account.id)))
-        .for('share');
-      const hidden = new Set(
-        await hiddenBankAccountIds(tx, scope, this.caller.current().principal),
-      );
-      if (!row || row.status !== 'active' || row.currency !== currency || hidden.has(account.id)) {
-        throw new BankError('BANK_ENTRY_ACCOUNTS_INVALID', 'Choose two different active accounts');
-      }
-      return;
-    }
-    const [row] = await tx
-      .select({ currency: cashAccounts.currency, status: cashAccounts.status })
-      .from(cashAccounts)
-      .where(scoped(scope).where(cashAccounts, eq(cashAccounts.id, account.id)))
-      .for('share');
-    if (!row || row.status !== 'active' || row.currency !== currency) {
-      throw new BankError('BANK_ENTRY_ACCOUNTS_INVALID', 'Choose two different active accounts');
-    }
+    await loadActiveAccount(tx, scope, this.caller.current().principal, account, {
+      currency,
+      errorCode: 'BANK_ENTRY_ACCOUNTS_INVALID',
+      errorMessage: 'Choose two different active accounts',
+    });
   }
 
   private async toDto(tx: DbTransaction, scope: TxScope, row: BankEntryRow): Promise<BankEntryDto> {
@@ -512,16 +474,5 @@ export class BankEntriesService {
       { excludeUserIds: [principal.userId], entityScoped: true },
     );
     return isSoleEligible(principal.roles, others);
-  }
-
-  private conflict(): ConflictException {
-    return new ConflictException({
-      code: 'conflict',
-      message: 'This record was changed by someone else; reload it and try again',
-    });
-  }
-
-  private invalidTransition(message: string): never {
-    throw new ConflictException({ code: 'invalid_transition', message });
   }
 }

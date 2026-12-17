@@ -42,7 +42,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
-import type { ZodType } from 'zod';
 
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
@@ -51,6 +50,7 @@ import { updateVersioned } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { currentPrincipal } from '../../platform/tenancy/request-context';
+import { parseOr400 } from '../approvals/approvals.controller';
 import { employeeResource } from '../employees/employees.rules';
 import { EmployeesService } from '../employees/employees.service';
 import { EmployeeDocumentsCaller } from './employee-documents.caller';
@@ -84,21 +84,6 @@ const typeRetired = () =>
 
 const forbidden = () =>
   new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
-
-/** A contract violation is a 400; the body is parsed only after the scoped record lookup. */
-function parseBody<T>(schema: ZodType<T>, body: unknown): T {
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    throw new BadRequestException(
-      parsed.error.issues
-        .map((issue) =>
-          issue.path.length > 0 ? `${issue.path.join('.')}: ${issue.message}` : issue.message,
-        )
-        .join('; '),
-    );
-  }
-  return parsed.data;
-}
 
 /** The database's date order check is a 400, mapped outside the transaction it rolled back. */
 function mapDatesCheck(error: unknown): unknown {
@@ -192,7 +177,7 @@ export class EmployeeDocumentsService {
         // Locked: an exit purge cannot slip between this check and the file it now keeps.
         const employee = await this.employees.findRow(tx, scope, employeeId, true);
         if (employee === null) throw employeeNotFound();
-        const parsed = parseBody(CreateEmployeeDocumentBodySchema, body);
+        const parsed = parseOr400(CreateEmployeeDocumentBodySchema, body);
         const type = await this.loadType(tx, scope, parsed.docTypeId);
         const visibility = parsed.visibility ?? type.defaultVisibility;
         if (visibility === 'hr_only' && !access.restricted) throw forbidden();
@@ -256,11 +241,11 @@ export class EmployeeDocumentsService {
       return await withTx(this.db, scope, actor, async (tx) => {
         const access = await this.access(tx, scope, principal, employeeId);
         if (!access.mayWrite) throw employeeNotFound();
-        const doc = await this.findDoc(tx, scope, employeeId, docId, true);
+        const doc = await this.findDoc(tx, scope, employeeId, docId);
         if (doc === null || doc.status === 'removed') throw documentNotFound();
         if (doc.visibility === 'hr_only' && !access.restricted) throw documentNotFound();
 
-        const parsed = parseBody(UpdateEmployeeDocumentBodySchema, body);
+        const parsed = parseOr400(UpdateEmployeeDocumentBodySchema, body);
         const next = parsed.document;
         if (next.docTypeId !== undefined && next.docTypeId !== doc.docTypeId) {
           await this.loadType(tx, scope, next.docTypeId);
@@ -301,7 +286,7 @@ export class EmployeeDocumentsService {
     const { dto, unclean } = await withTx(this.db, scope, actor, async (tx) => {
       const access = await this.access(tx, scope, principal, employeeId);
       if (!access.mayWrite) throw employeeNotFound();
-      const doc = await this.findDoc(tx, scope, employeeId, docId, true);
+      const doc = await this.findDoc(tx, scope, employeeId, docId);
       if (doc === null || doc.status === 'removed') throw documentNotFound();
       if (doc.visibility === 'hr_only' && !access.restricted) throw documentNotFound();
       const linked = await tx
@@ -316,7 +301,7 @@ export class EmployeeDocumentsService {
       ) {
         throw documentNotFound();
       }
-      const expectedVersion = parseBody(PeopleVersionBodySchema, body).expectedVersion;
+      const expectedVersion = parseOr400(PeopleVersionBodySchema, body).expectedVersion;
 
       const removed = await this.documents.removeInTransaction(tx, scope, doc.documentId);
       const row = await updateVersioned(tx, employeeDocuments, docId, expectedVersion, {
@@ -448,20 +433,19 @@ export class EmployeeDocumentsService {
     return row?.name ?? '';
   }
 
-  /** One row of this employee, optionally locked for the rest of the mutation. */
+  /** One row of this employee, locked for the rest of the mutation. */
   private async findDoc(
     tx: DbTransaction,
     scope: TxScope,
     employeeId: string,
     docId: string,
-    lock: boolean,
   ): Promise<EmployeeDocumentRow | null> {
     const t = employeeDocuments;
-    const query = tx
+    const [row] = await tx
       .select()
       .from(t)
-      .where(scoped(scope).where(t, and(eq(t.id, docId), eq(t.employeeId, employeeId))));
-    const [row] = lock ? await query.for('update') : await query;
+      .where(scoped(scope).where(t, and(eq(t.id, docId), eq(t.employeeId, employeeId))))
+      .for('update');
     return row ?? null;
   }
 

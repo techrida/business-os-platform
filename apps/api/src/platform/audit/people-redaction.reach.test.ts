@@ -3,8 +3,6 @@
 // outsider on the other is withheld whole, canonical text included. Fakes, no database.
 // Run with: pnpm --filter @bos/api exec vitest run src/platform/audit/people-redaction.reach.test.ts
 import {
-  type AuditEventDto,
-  AuditEventDtoSchema,
   DEFAULT_ROLE_PERMISSIONS,
   PERMISSIONS,
   type Permission,
@@ -26,30 +24,7 @@ import {
   type PeopleAuditRule,
   peopleEventsVisibleTo,
 } from './people-redaction';
-
-const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const caller = { tenantId: id(1), organizationId: id(2) };
-
-function staff(
-  granted: readonly Permission[],
-  scope: Scope = 'all',
-  over: Partial<Principal> = {},
-): Principal {
-  return {
-    userId: id(3),
-    zitadelUserId: 'z-me',
-    tenantId: id(1),
-    organizationId: id(2),
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: id(9),
-    roles: ['finance'],
-    departmentId: null,
-    status: 'active',
-    grants: new Map<Permission, Scope>(granted.map((p) => [p, scope])),
-    ...over,
-  };
-}
+import { event, id, staff } from './people-redaction.test-helpers';
 
 /** A principal on a role's real production grants (packages/contracts/src/authz.ts). */
 function productionPrincipal(role: RoleKey): Principal {
@@ -63,45 +38,6 @@ function productionPrincipal(role: RoleKey): Principal {
 
 function reach(own: readonly string[] = [], team: readonly string[] = []): PeopleAuditReach {
   return { ownEmployeeIds: new Set(own), teamEmployeeIds: new Set(team) };
-}
-
-let seq = 0;
-interface EventOptions {
-  entityId?: string;
-  canonical?: { before: string | null; after: string | null; meta: string | null };
-}
-/** An event as AuditService.list returns it, with canonical text the way Postgres prints the jsonb. */
-function event(
-  entityType: string,
-  before: unknown,
-  after: unknown,
-  options: EventOptions = {},
-): AuditEventDto {
-  seq += 1;
-  const text = (v: unknown) => (v === null ? null : JSON.stringify(v));
-  return AuditEventDtoSchema.parse({
-    id: String(seq),
-    tenantId: caller.tenantId,
-    organizationId: caller.organizationId,
-    chainMonth: '2026-11-01',
-    seq,
-    occurredAt: '2026-11-19T10:00:00.000000Z',
-    actorKind: 'user',
-    actorId: id(3),
-    actorDisplayName: 'Asha',
-    action: `${entityType}.${before === null ? 'insert' : 'update'}`,
-    entityType,
-    entityId: options.entityId ?? id(100 + seq),
-    before,
-    after,
-    meta: null,
-    canonical: options.canonical ?? { before: text(before), after: text(after), meta: null },
-    ip: null,
-    userAgent: null,
-    correlationId: 'corr-1',
-    prevHash: '00'.repeat(32),
-    hash: 'ab'.repeat(32),
-  });
 }
 
 const OWN = id(60);

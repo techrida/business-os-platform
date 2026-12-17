@@ -18,11 +18,8 @@ import type { Principal } from '../../platform/authz/principal';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import type { DocumentsService } from '../../platform/documents/documents.service';
 import { PortalService } from './portal.service';
-import {
-  DrizzlePortalQuotationStore,
-  type PortalQuotationStore,
-  type PortalViewSource,
-} from './portal.store';
+import { DrizzlePortalQuotationStore, type PortalQuotationStore } from './portal.store';
+import { portalSourceOf } from './test/portal-source.fixture';
 import {
   seedQuotationFixture,
   type QuotationFixture,
@@ -42,64 +39,6 @@ let contractNumber: string;
 let signerId: string;
 let service: PortalService;
 let sequence = 30_000;
-
-const acceptedSource = (versionId: string, number: string): PortalViewSource => ({
-  version: {
-    id: versionId,
-    revisionNo: 1,
-    billingMode: 'schedule',
-    status: 'accepted',
-    rejectionSource: null,
-    currency: 'NPR',
-    issueDate: '2026-11-09',
-    validUntil: '2026-12-09',
-    scope: 'C17 portal contract signing',
-    assumptions: null,
-    exclusions: null,
-    termsAndConditions: null,
-    deliveryTimeline: '2 weeks',
-    paymentSchedule: [{ label: 'Advance', percent: '100' }],
-    subtotal: '1000.00',
-    discountAmount: '0.00',
-    taxableAmount: '1000.00',
-    taxAmount: '0.00',
-    total: '1000.00',
-    renderState: 'none',
-    renderedDocumentId: null,
-    renderedSha256: null,
-    fxRate: '1.000000',
-    amountNpr: '1000.00',
-    internalCostTotal: '500.00',
-    marginPct: '50.0000',
-  } as PortalViewSource['version'],
-  quotation: { number },
-  customer: {
-    legalName: 'C17 Customer Pvt. Ltd.',
-    panVatNo: null,
-    country: 'NP',
-    addressLine: '1 Durbar Marg',
-    addressCity: 'Kathmandu',
-  },
-  contact: { fullName: 'Sita Rai', emailNorm: 'sita@example.test' },
-  paymentTerm: null,
-  lines: [
-    {
-      lineNo: 1,
-      description: 'C17 service',
-      uom: 'lot',
-      quantity: '1.0000',
-      unitPrice: '1000.00',
-      gross: '1000.00',
-      unitCost: '500.00',
-    } as PortalViewSource['lines'][number],
-  ],
-  taxSummary: [],
-  issuerLegalName: 'C17 Supplier Pvt. Ltd.',
-  documentStyle: null,
-  renderAttempts: 0,
-  quotationCancelled: false,
-  sentAt: new Date('2026-11-10T06:00:00.000Z'),
-});
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -140,7 +79,11 @@ beforeAll(async () => {
   signerId = seeded.signerId;
 
   const realStore = new DrizzlePortalQuotationStore(db);
-  const source = acceptedSource(quotationVersionId, seeded.quotationNumber);
+  const source = portalSourceOf({
+    versionId: quotationVersionId,
+    number: seeded.quotationNumber,
+    status: 'accepted',
+  });
   const store: PortalQuotationStore = {
     listVersions: () => Promise.resolve([]),
     loadView: (_p: Principal, id: string) =>

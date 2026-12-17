@@ -63,6 +63,55 @@ export function PersonalTab({ employee, canEdit }: { employee: EmployeeDto; canE
   );
 }
 
+function AddressFields({
+  prefix,
+  labelPrefix,
+  address,
+}: {
+  prefix: 'currentAddress' | 'permanentAddress';
+  labelPrefix: 'Current' | 'Permanent';
+  address: EmployeeDto['currentAddress'];
+}) {
+  return (
+    <>
+      <Field label={`${labelPrefix} address line 1`}>
+        {(control) => (
+          <Input name={`${prefix}.line1`} defaultValue={address?.line1 ?? ''} {...control} />
+        )}
+      </Field>
+      <Field label={`${labelPrefix} address line 2`} optional>
+        {(control) => (
+          <Input name={`${prefix}.line2`} defaultValue={address?.line2 ?? ''} {...control} />
+        )}
+      </Field>
+      <Field label={`${labelPrefix} municipality`} optional>
+        {(control) => (
+          <Input
+            name={`${prefix}.municipality`}
+            defaultValue={address?.municipality ?? ''}
+            {...control}
+          />
+        )}
+      </Field>
+      <Field label={`${labelPrefix} district`} optional>
+        {(control) => (
+          <Input name={`${prefix}.district`} defaultValue={address?.district ?? ''} {...control} />
+        )}
+      </Field>
+      <Field label={`${labelPrefix} province`} optional>
+        {(control) => (
+          <Input name={`${prefix}.province`} defaultValue={address?.province ?? ''} {...control} />
+        )}
+      </Field>
+      <Field label={`${labelPrefix} country`}>
+        {(control) => (
+          <Input name={`${prefix}.country`} defaultValue={address?.country ?? 'NP'} {...control} />
+        )}
+      </Field>
+    </>
+  );
+}
+
 function EditPersonal({ employee }: { employee: EmployeeDto }) {
   const [state, action, pending] = useActionState(updatePersonalAction, IDLE);
   useEffect(() => {
@@ -114,114 +163,16 @@ function EditPersonal({ employee }: { employee: EmployeeDto }) {
             <Input name="personalPhone" defaultValue={employee.personalPhone ?? ''} {...control} />
           )}
         </Field>
-        <Field label="Current address line 1">
-          {(control) => (
-            <Input
-              name="currentAddress.line1"
-              defaultValue={employee.currentAddress?.line1 ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Current address line 2" optional>
-          {(control) => (
-            <Input
-              name="currentAddress.line2"
-              defaultValue={employee.currentAddress?.line2 ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Current municipality" optional>
-          {(control) => (
-            <Input
-              name="currentAddress.municipality"
-              defaultValue={employee.currentAddress?.municipality ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Current district" optional>
-          {(control) => (
-            <Input
-              name="currentAddress.district"
-              defaultValue={employee.currentAddress?.district ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Current province" optional>
-          {(control) => (
-            <Input
-              name="currentAddress.province"
-              defaultValue={employee.currentAddress?.province ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Current country">
-          {(control) => (
-            <Input
-              name="currentAddress.country"
-              defaultValue={employee.currentAddress?.country ?? 'NP'}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Permanent address line 1">
-          {(control) => (
-            <Input
-              name="permanentAddress.line1"
-              defaultValue={employee.permanentAddress?.line1 ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Permanent address line 2" optional>
-          {(control) => (
-            <Input
-              name="permanentAddress.line2"
-              defaultValue={employee.permanentAddress?.line2 ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Permanent municipality" optional>
-          {(control) => (
-            <Input
-              name="permanentAddress.municipality"
-              defaultValue={employee.permanentAddress?.municipality ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Permanent district" optional>
-          {(control) => (
-            <Input
-              name="permanentAddress.district"
-              defaultValue={employee.permanentAddress?.district ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Permanent province" optional>
-          {(control) => (
-            <Input
-              name="permanentAddress.province"
-              defaultValue={employee.permanentAddress?.province ?? ''}
-              {...control}
-            />
-          )}
-        </Field>
-        <Field label="Permanent country">
-          {(control) => (
-            <Input
-              name="permanentAddress.country"
-              defaultValue={employee.permanentAddress?.country ?? 'NP'}
-              {...control}
-            />
-          )}
-        </Field>
+        <AddressFields
+          prefix="currentAddress"
+          labelPrefix="Current"
+          address={employee.currentAddress}
+        />
+        <AddressFields
+          prefix="permanentAddress"
+          labelPrefix="Permanent"
+          address={employee.permanentAddress}
+        />
         <Field label="Emergency contact name" optional>
           {(control) => (
             <Input

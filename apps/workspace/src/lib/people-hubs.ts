@@ -19,8 +19,6 @@ export interface PeopleHubTab {
   order: number;
   permission: Permission;
   scope: PeopleTabScope;
-  /** False until the tab's page exists. */
-  ready: boolean;
 }
 
 export interface PeopleViewer {
@@ -39,7 +37,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'attendance.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.attendance.team',
@@ -49,7 +46,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'attendance.read',
     scope: 'team',
-    ready: true,
   },
   {
     id: 'people.attendance.all',
@@ -59,7 +55,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'attendance.read',
     scope: 'all',
-    ready: true,
   },
   {
     id: 'people.attendance.corrections',
@@ -69,7 +64,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 40,
     permission: 'attendance.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.leave.mine',
@@ -79,7 +73,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'leave.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.leave.team',
@@ -89,7 +82,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'leave.read',
     scope: 'team',
-    ready: true,
   },
   {
     id: 'people.leave.requests',
@@ -99,7 +91,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'leave.read',
     scope: 'all',
-    ready: true,
   },
   {
     id: 'people.leave.balances',
@@ -109,7 +100,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 40,
     permission: 'leave.read',
     scope: 'all',
-    ready: true,
   },
   {
     id: 'people.expenses.mine',
@@ -119,7 +109,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'expense.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.expenses.advances',
@@ -129,7 +118,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'expense.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.expenses.team',
@@ -139,7 +127,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'expense.read',
     scope: 'team',
-    ready: true,
   },
   {
     id: 'people.expenses.all',
@@ -149,7 +136,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 40,
     permission: 'expense.read',
     scope: 'all',
-    ready: true,
   },
   {
     id: 'people.employees.directory',
@@ -159,7 +145,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'employee.directory.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.employees.structure',
@@ -169,7 +154,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'employee.directory.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.employees.gaps',
@@ -179,7 +163,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'people.structure.manage',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.performance.mine',
@@ -189,7 +172,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'performance.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.performance.team',
@@ -199,7 +181,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'performance.read',
     scope: 'team',
-    ready: true,
   },
   {
     id: 'people.performance.cycles',
@@ -209,7 +190,6 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'performance.manage',
     scope: 'any',
-    ready: true,
   },
 ];
 
@@ -222,7 +202,6 @@ export const ATTENDANCE_ADMIN_LINKS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'attendance.read',
     scope: 'all',
-    ready: true,
   },
   {
     id: 'people.attendance.admin.exceptions',
@@ -232,7 +211,6 @@ export const ATTENDANCE_ADMIN_LINKS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'attendance.raw.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.attendance.admin.imports',
@@ -242,7 +220,6 @@ export const ATTENDANCE_ADMIN_LINKS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'attendance.raw.read',
     scope: 'any',
-    ready: true,
   },
   {
     id: 'people.attendance.admin.periods',
@@ -252,7 +229,6 @@ export const ATTENDANCE_ADMIN_LINKS: readonly PeopleHubTab[] = [
     order: 40,
     permission: 'attendance.read',
     scope: 'all',
-    ready: true,
   },
 ];
 
@@ -263,7 +239,6 @@ export function visiblePeopleTabs(
   // The map is read directly: hasGrant and grantScope live in grants.ts, which imports server-only.
   return tabs
     .filter((tab) => {
-      if (!tab.ready) return false;
       switch (tab.scope) {
         case 'any':
           return viewer.grants.has(tab.permission);

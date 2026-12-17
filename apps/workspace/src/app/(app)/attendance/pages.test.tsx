@@ -141,7 +141,6 @@ const tab = (id: string, label: string, href: string) => ({
   order: 10,
   permission: 'attendance.read',
   scope: 'any',
-  ready: true,
 });
 const mineTabs = [
   tab('people.attendance.mine', 'Mine', '/attendance'),

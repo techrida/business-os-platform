@@ -1,8 +1,10 @@
 // Schema and guard tests for 0470_payroll_inputs.sql and src/schema/payroll-inputs.ts.
 // Run with: pnpm --filter @bos/db exec vitest run src/payroll-inputs-schema.test.ts
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
-import { Pool, type PoolClient } from 'pg';
+import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -11,8 +13,21 @@ import {
   payrollInputRegisters,
   payrollManualInputs,
 } from './schema/payroll-inputs.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+  type SchemaShapeOptions,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
+
+const SQL_TEXT = readFileSync(
+  new URL('../migrations/0470_payroll_inputs.sql', import.meta.url),
+  'utf8',
+);
+const SHAPE_OPTIONS: SchemaShapeOptions = { includeColumnTypes: false, alterMode: 'existing' };
 
 interface Scope {
   tenantId: string;
@@ -28,42 +43,17 @@ let user2: string;
 let employee1: string;
 let periodId: string;
 
-async function inTx<T>(pool: Pool, s: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:payroll-inputs-schema-test'],
-      ['bos.correlation_id', `payroll-inputs-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', s.tenantId],
-      ['bos.organization_id', s.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const value = await fn(c);
-    await c.query('COMMIT');
-    return value;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = inFixtureTx;
 
-async function insertManual(
+async function insertRow(
+  table: string,
+  defaults: Record<string, unknown>,
   overrides: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
   const values: Record<string, unknown> = {
     tenantId: scope.tenantId,
     organizationId: scope.organizationId,
-    employeeId: employee1,
-    periodId,
-    kind: 'deduction',
-    amountNpr: '250.00',
-    reason: 'Uniform',
-    enteredBy: user1,
+    ...defaults,
     ...overrides,
   };
   const cols = Object.keys(values);
@@ -72,89 +62,55 @@ async function insertManual(
   const snake = cols.map((c) => c.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`));
   const { rows } = await inTx(owner, scope, (c) =>
     c.query<Record<string, unknown>>(
-      `INSERT INTO app.payroll_manual_inputs (${snake.join(', ')}) VALUES (${placeholders}) RETURNING *`,
+      `INSERT INTO app.${table} (${snake.join(', ')}) VALUES (${placeholders}) RETURNING *`,
       params,
     ),
   );
   return rows[0] ?? {};
 }
 
-async function insertRegister(
-  overrides: Record<string, unknown> = {},
-): Promise<Record<string, unknown>> {
-  const values: Record<string, unknown> = {
-    tenantId: scope.tenantId,
-    organizationId: scope.organizationId,
-    periodId,
-    builtBy: user1,
-    ...overrides,
-  };
-  const cols = Object.keys(values);
-  const params = cols.map((c) => values[c]);
-  const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
-  const snake = cols.map((c) => c.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`));
-  const { rows } = await inTx(owner, scope, (c) =>
-    c.query<Record<string, unknown>>(
-      `INSERT INTO app.payroll_input_registers (${snake.join(', ')}) VALUES (${placeholders}) RETURNING *`,
-      params,
-    ),
+const insertManual = (overrides: Record<string, unknown> = {}) =>
+  insertRow(
+    'payroll_manual_inputs',
+    {
+      employeeId: employee1,
+      periodId,
+      kind: 'deduction',
+      amountNpr: '250.00',
+      reason: 'Uniform',
+      enteredBy: user1,
+    },
+    overrides,
   );
-  return rows[0] ?? {};
-}
 
-async function insertLine(
-  registerId: string,
-  overrides: Record<string, unknown> = {},
-): Promise<Record<string, unknown>> {
-  const values: Record<string, unknown> = {
-    tenantId: scope.tenantId,
-    organizationId: scope.organizationId,
-    registerId,
-    employeeId: employee1,
-    kind: 'present_days',
-    quantity: '1.00',
-    unit: 'days',
-    sourceType: 'attendance_period',
-    ...overrides,
-  };
-  const cols = Object.keys(values);
-  const params = cols.map((c) => values[c]);
-  const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
-  const snake = cols.map((c) => c.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`));
-  const { rows } = await inTx(owner, scope, (c) =>
-    c.query<Record<string, unknown>>(
-      `INSERT INTO app.payroll_input_lines (${snake.join(', ')}) VALUES (${placeholders}) RETURNING *`,
-      params,
-    ),
-  );
-  return rows[0] ?? {};
-}
+const insertRegister = (overrides: Record<string, unknown> = {}) =>
+  insertRow('payroll_input_registers', { periodId, builtBy: user1 }, overrides);
 
-async function insertException(
-  registerId: string,
-  overrides: Record<string, unknown> = {},
-): Promise<Record<string, unknown>> {
-  const values: Record<string, unknown> = {
-    tenantId: scope.tenantId,
-    organizationId: scope.organizationId,
-    registerId,
-    code: 'no_join_date',
-    severity: 'blocker',
-    detail: 'The employee record has no join date.',
-    ...overrides,
-  };
-  const cols = Object.keys(values);
-  const params = cols.map((c) => values[c]);
-  const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
-  const snake = cols.map((c) => c.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`));
-  const { rows } = await inTx(owner, scope, (c) =>
-    c.query<Record<string, unknown>>(
-      `INSERT INTO app.payroll_input_exceptions (${snake.join(', ')}) VALUES (${placeholders}) RETURNING *`,
-      params,
-    ),
+const insertLine = (registerId: string, overrides: Record<string, unknown> = {}) =>
+  insertRow(
+    'payroll_input_lines',
+    {
+      registerId,
+      employeeId: employee1,
+      kind: 'present_days',
+      quantity: '1.00',
+      unit: 'days',
+      sourceType: 'attendance_period',
+    },
+    overrides,
   );
-  return rows[0] ?? {};
-}
+
+const insertException = (registerId: string, overrides: Record<string, unknown> = {}) =>
+  insertRow(
+    'payroll_input_exceptions',
+    {
+      registerId,
+      code: 'no_join_date',
+      severity: 'blocker',
+      detail: 'The employee record has no join date.',
+    },
+    overrides,
+  );
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -203,117 +159,18 @@ afterAll(async () => {
 
 describe('payroll-input register schema and guards (0470)', () => {
   it('D1 the four tables, their constraints and indexes exist', async () => {
-    const tables = {
+    const tables: Record<string, PgTable> = {
       payroll_manual_inputs: payrollManualInputs,
       payroll_input_registers: payrollInputRegisters,
       payroll_input_lines: payrollInputLines,
       payroll_input_exceptions: payrollInputExceptions,
     };
-    expect(Object.keys(tables)).toHaveLength(4);
-    const expectedConstraints: Record<string, string[]> = {
-      payroll_manual_inputs: [
-        'payroll_manual_inputs_pkey',
-        'payroll_manual_inputs_tenant_id_unique',
-        'payroll_manual_inputs_tenant_org_id_unique',
-        'payroll_manual_inputs_tenant_id_tenants_id_fk',
-        'payroll_manual_inputs_tenant_org_fk',
-        'payroll_manual_inputs_employee_fk',
-        'payroll_manual_inputs_period_fk',
-        'payroll_manual_inputs_entered_by_user_fk',
-        'payroll_manual_inputs_approved_by_user_fk',
-        'payroll_manual_inputs_kind_check',
-        'payroll_manual_inputs_status_check',
-        'payroll_manual_inputs_amount_check',
-        'payroll_manual_inputs_approved_check',
-        'payroll_manual_inputs_sod_check',
-        'payroll_manual_inputs_version_check',
-      ],
-      payroll_input_registers: [
-        'payroll_input_registers_pkey',
-        'payroll_input_registers_tenant_id_unique',
-        'payroll_input_registers_tenant_org_id_unique',
-        'payroll_input_registers_tenant_org_period_version_unique',
-        'payroll_input_registers_tenant_id_tenants_id_fk',
-        'payroll_input_registers_tenant_org_fk',
-        'payroll_input_registers_period_fk',
-        'payroll_input_registers_built_by_user_fk',
-        'payroll_input_registers_locked_by_user_fk',
-        'payroll_input_registers_status_check',
-        'payroll_input_registers_locked_check',
-        'payroll_input_registers_consumed_check',
-        'payroll_input_registers_version_no_check',
-        'payroll_input_registers_version_check',
-      ],
-      payroll_input_lines: [
-        'payroll_input_lines_pkey',
-        'payroll_input_lines_tenant_id_unique',
-        'payroll_input_lines_tenant_org_id_unique',
-        'payroll_input_lines_tenant_id_tenants_id_fk',
-        'payroll_input_lines_tenant_org_fk',
-        'payroll_input_lines_register_fk',
-        'payroll_input_lines_employee_fk',
-        'payroll_input_lines_kind_check',
-        'payroll_input_lines_unit_check',
-        'payroll_input_lines_value_check',
-        'payroll_input_lines_source_type_check',
-      ],
-      payroll_input_exceptions: [
-        'payroll_input_exceptions_pkey',
-        'payroll_input_exceptions_tenant_id_unique',
-        'payroll_input_exceptions_tenant_org_id_unique',
-        'payroll_input_exceptions_tenant_id_tenants_id_fk',
-        'payroll_input_exceptions_tenant_org_fk',
-        'payroll_input_exceptions_register_fk',
-        'payroll_input_exceptions_employee_fk',
-        'payroll_input_exceptions_waived_by_user_fk',
-        'payroll_input_exceptions_code_check',
-        'payroll_input_exceptions_severity_check',
-        'payroll_input_exceptions_waived_check',
-        'payroll_input_exceptions_version_check',
-      ],
-    };
-    const expectedIndexes: Record<string, string[]> = {
-      payroll_manual_inputs: [
-        'payroll_manual_inputs_pkey',
-        'payroll_manual_inputs_tenant_id_unique',
-        'payroll_manual_inputs_tenant_org_id_unique',
-        'payroll_manual_inputs_tenant_org_period_idx',
-      ],
-      payroll_input_registers: [
-        'payroll_input_registers_pkey',
-        'payroll_input_registers_tenant_id_unique',
-        'payroll_input_registers_tenant_org_id_unique',
-        'payroll_input_registers_tenant_org_period_version_unique',
-        'payroll_input_registers_one_live_per_period',
-      ],
-      payroll_input_lines: [
-        'payroll_input_lines_pkey',
-        'payroll_input_lines_tenant_id_unique',
-        'payroll_input_lines_tenant_org_id_unique',
-        'payroll_input_lines_tenant_org_register_employee_idx',
-        'payroll_input_lines_tenant_org_source_idx',
-      ],
-      payroll_input_exceptions: [
-        'payroll_input_exceptions_pkey',
-        'payroll_input_exceptions_tenant_id_unique',
-        'payroll_input_exceptions_tenant_org_id_unique',
-        'payroll_input_exceptions_tenant_org_register_idx',
-      ],
-    };
-    for (const table of Object.keys(tables)) {
-      const constraints = await owner.query<{ conname: string }>(
-        `SELECT conname FROM pg_constraint WHERE conrelid = $1::regclass`,
-        [`app.${table}`],
-      );
-      expect(constraints.rows.map((r) => r.conname).sort(), table).toEqual(
-        [...(expectedConstraints[table] ?? [])].sort(),
-      );
-      const indexes = await owner.query<{ indexname: string }>(
-        `SELECT indexname FROM pg_indexes WHERE schemaname = 'app' AND tablename = $1`,
-        [table],
-      );
-      expect(indexes.rows.map((r) => r.indexname).sort(), table).toEqual(
-        [...(expectedIndexes[table] ?? [])].sort(),
+    const parsed = parseSql(SQL_TEXT, SHAPE_OPTIONS);
+    expect([...parsed.keys()].sort()).toEqual(Object.keys(tables).sort());
+    for (const [name, table] of Object.entries(tables)) {
+      expect(getTableConfig(table).schema).toBe('app');
+      expect(sortedTableShape(drizzleShape(table, SHAPE_OPTIONS)), name).toEqual(
+        sortedTableShape(parsed.get(name) ?? emptyTableShape()),
       );
     }
     const { rows } = await owner.query<{ indexdef: string }>(

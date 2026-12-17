@@ -52,21 +52,22 @@ import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/d
 import { readTxContext } from '../../../platform/documents/tx-context';
 import { nudgeWithin } from '../../../platform/queue/nudge-timeout';
 import { ApprovalsService } from '../../approvals/requests.service';
-import { kathmanduDay } from '../../invoices/invoice-support';
+import { kathmanduDay, pgError } from '../../invoices/invoice-support';
 import { LedgerService } from '../../ledger/ledger.service';
 import { PayrollError } from '../config/payroll-components.service';
 import { PayrollInputsPort } from '../../payroll-inputs/payroll-inputs.port';
-import { PayrollCalculator, type FiscalPeriodRow } from './payroll-calculator';
+import { PayrollCalculator, type FiscalPeriodRow, type PayrollRunRow } from './payroll-calculator';
 import {
   canTransition,
   EMPTY_TOTALS,
   lockedEventComponents,
+  toPayslipRowDto,
   type ComponentTotal,
 } from './payroll-runs.rules';
 import { PAYROLL_CALCULATE_JOB, PAYROLL_QUEUE, payrollCalculateJobId } from './payroll.constants';
 import { PayrollRunsCaller } from './payroll-runs.caller';
 
-export type PayrollRunRow = typeof payrollRuns.$inferSelect;
+export type { PayrollRunRow };
 
 export interface PayrollRunLifecycleHook {
   key: string;
@@ -94,20 +95,8 @@ const staleRun = () =>
   });
 
 function pgConstraint(error: unknown): string | undefined {
-  for (
-    let e: unknown = error, depth = 0;
-    typeof e === 'object' && e !== null && depth < 3;
-    depth++
-  ) {
-    const { code, constraint, cause } = e as {
-      code?: unknown;
-      constraint?: unknown;
-      cause?: unknown;
-    };
-    if (code === '23505' && typeof constraint === 'string') return constraint;
-    e = cause;
-  }
-  return undefined;
+  const e = pgError(error);
+  return e?.code === '23505' ? e.constraint : undefined;
 }
 
 function displayNameOf(preferredName: string | null, legalName: string | null): string {
@@ -439,25 +428,9 @@ export class PayrollRunsService {
           .from(payslips)
           .where(scoped(scope).where(payslips, eq(payslips.runId, id)));
         return {
-          rows: rows.map(({ payslip, employeeName: name, employeeCode }) => ({
-            id: payslip.id,
-            runId: payslip.runId,
-            employeeId: payslip.employeeId,
-            gross: payslip.gross,
-            deductions: payslip.deductions,
-            net: payslip.net,
-            status: payslip.status,
-            documentId: payslip.documentId,
-            publishedAt: payslip.publishedAt?.toISOString() ?? null,
-            publishedBy: payslip.publishedBy,
-            unpublishedAt: payslip.unpublishedAt?.toISOString() ?? null,
-            unpublishReason: payslip.unpublishReason,
-            createdAt: payslip.createdAt.toISOString(),
-            updatedAt: payslip.updatedAt.toISOString(),
-            employeeName: name,
-            employeeCode,
-            periodName,
-          })),
+          rows: rows.map(({ payslip, employeeName: name, employeeCode }) =>
+            toPayslipRowDto({ payslip, employeeName: name, employeeCode, periodName }),
+          ),
           total: Number(totalRow?.n ?? 0),
         };
       },
@@ -522,23 +495,12 @@ export class PayrollRunsService {
           kind: component.kind,
         }));
         return {
-          id: row.payslip.id,
-          runId: row.payslip.runId,
-          employeeId: row.payslip.employeeId,
-          gross: row.payslip.gross,
-          deductions: row.payslip.deductions,
-          net: row.payslip.net,
-          status: row.payslip.status,
-          documentId: row.payslip.documentId,
-          publishedAt: row.payslip.publishedAt?.toISOString() ?? null,
-          publishedBy: row.payslip.publishedBy,
-          unpublishedAt: row.payslip.unpublishedAt?.toISOString() ?? null,
-          unpublishReason: row.payslip.unpublishReason,
-          createdAt: row.payslip.createdAt.toISOString(),
-          updatedAt: row.payslip.updatedAt.toISOString(),
-          employeeName: row.employeeName,
-          employeeCode: row.employeeCode,
-          periodName,
+          ...toPayslipRowDto({
+            payslip: row.payslip,
+            employeeName: row.employeeName,
+            employeeCode: row.employeeCode,
+            periodName,
+          }),
           lines,
         };
       },
@@ -647,9 +609,6 @@ export class PayrollRunsService {
         entityId: id,
         meta: { action: 'lock', requestId: approval.requestId },
       });
-      if ((approval.status as string) === 'approved') {
-        await this.decide(tx, run.id, 'approved');
-      }
       return id;
     });
   }
@@ -734,9 +693,6 @@ export class PayrollRunsService {
         entityId: id,
         meta: { action: 'supersede', requestId: approval.requestId, reason: body.reason },
       });
-      if ((approval.status as string) === 'approved') {
-        await this.decide(tx, run.id, 'approved');
-      }
       return id;
     });
   }

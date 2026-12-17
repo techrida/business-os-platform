@@ -1,5 +1,6 @@
 import type { FiscalYearDto, StatementDto } from '@bos/contracts';
 
+import { isGuid } from '@/components/p2/customers/format';
 import type { PeriodPickerValue } from '@/components/ui/period-picker-param';
 
 export interface StatementLink {
@@ -31,7 +32,6 @@ export const STATEMENT_LINKS: readonly StatementLink[] = [
   },
 ];
 
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_RANGE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
 
 function validIsoDate(value: string): boolean {
@@ -45,7 +45,7 @@ function validIsoDate(value: string): boolean {
 
 function statementPeriodParam(raw: string | undefined): PeriodPickerValue | null {
   if (!raw) return null;
-  if (GUID.test(raw)) return { kind: 'period', periodId: raw };
+  if (isGuid(raw)) return { kind: 'period', periodId: raw };
   const match = DATE_RANGE.exec(raw);
   if (!match) return null;
   const from = match[1]!;

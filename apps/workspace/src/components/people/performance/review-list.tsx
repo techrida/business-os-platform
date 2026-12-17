@@ -1,6 +1,6 @@
 import type { PerformanceReviewListItemDto } from '@bos/contracts';
 
-import { REVIEW_STATUS_LABELS } from '@/components/people/labels/performance';
+import { PERFORMANCE_REVIEW_STATUS_LABELS } from '@/components/people/labels/performance';
 import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -41,7 +41,7 @@ export function ReviewList(props: ReviewListProps): React.JSX.Element {
             <Td>{item.cycleName}</Td>
             <Td>{item.manager?.displayName ?? '-'}</Td>
             <Td>
-              {REVIEW_STATUS_LABELS[item.status]}
+              {PERFORMANCE_REVIEW_STATUS_LABELS[item.status]}
               {item.myTurn ? (
                 <>
                   {' '}

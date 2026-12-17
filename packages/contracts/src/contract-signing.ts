@@ -86,47 +86,44 @@ export type VoidSignatureRequestBody = z.infer<typeof VoidSignatureRequestBodySc
 
 export const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
+const SIGNATURE_PAYLOAD_FIELDS = {
+  method: ContractSignatureMethodSchema,
+  typedName: text(200).optional(),
+  signatureDocumentId: guid.optional(),
+  consent: z.literal(true),
+  consentTextVersion: z.literal(CONTRACT_CONSENT_TEXT_VERSION),
+  documentSha256: Sha256HexSchema,
+};
+
+function requireSignatureValue(
+  body: {
+    method: ContractSignatureMethod;
+    typedName?: string | undefined;
+    signatureDocumentId?: string | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (body.method === 'typed' && body.typedName === undefined)
+    ctx.addIssue({ code: 'custom', path: ['typedName'], message: 'Type your name.' });
+  if (body.method === 'drawn' && body.signatureDocumentId === undefined)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['signatureDocumentId'],
+      message: 'Draw your signature.',
+    });
+}
+
 export const CountersignBodySchema = z
-  .strictObject({
-    method: ContractSignatureMethodSchema,
-    typedName: text(200).optional(),
-    signatureDocumentId: guid.optional(),
-    consent: z.literal(true),
-    consentTextVersion: z.literal(CONTRACT_CONSENT_TEXT_VERSION),
-    documentSha256: Sha256HexSchema,
-  })
-  .superRefine((body, ctx) => {
-    if (body.method === 'typed' && body.typedName === undefined)
-      ctx.addIssue({ code: 'custom', path: ['typedName'], message: 'Type your name.' });
-    if (body.method === 'drawn' && body.signatureDocumentId === undefined)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['signatureDocumentId'],
-        message: 'Draw your signature.',
-      });
-  });
+  .strictObject(SIGNATURE_PAYLOAD_FIELDS)
+  .superRefine(requireSignatureValue);
 export type CountersignBody = z.infer<typeof CountersignBodySchema>;
 
 export const SignContractBodySchema = z
   .strictObject({
-    method: ContractSignatureMethodSchema,
-    typedName: text(200).optional(),
-    signatureDocumentId: guid.optional(),
-    consent: z.literal(true),
-    consentTextVersion: z.literal(CONTRACT_CONSENT_TEXT_VERSION),
-    documentSha256: Sha256HexSchema,
+    ...SIGNATURE_PAYLOAD_FIELDS,
     code: z.string().regex(/^[0-9]{6}$/),
   })
-  .superRefine((body, ctx) => {
-    if (body.method === 'typed' && body.typedName === undefined)
-      ctx.addIssue({ code: 'custom', path: ['typedName'], message: 'Type your name.' });
-    if (body.method === 'drawn' && body.signatureDocumentId === undefined)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['signatureDocumentId'],
-        message: 'Draw your signature.',
-      });
-  });
+  .superRefine(requireSignatureValue);
 export type SignContractBody = z.infer<typeof SignContractBodySchema>;
 
 export const RequestSigningCodeBodySchema = z.strictObject({});
