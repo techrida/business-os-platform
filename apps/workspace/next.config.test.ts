@@ -66,7 +66,27 @@ describe('workspace next.config', () => {
     expect(policies.length).toBeGreaterThan(0);
     for (const policy of policies) {
       expect(scriptSrc(policy)).not.toContain("'unsafe-inline'");
+      expect(policy.split(/[;\s]+/)).not.toContain("'unsafe-eval'");
       expect(policy.split(/[;\s]+/)).not.toContain('https:');
     }
+  });
+
+  it('scopes wasm-unsafe-eval solely to the bundled pdf.js worker static asset', async () => {
+    const workerSource = '/_next/static/media/:file(pdf\\.worker\\..*\\.mjs)';
+    const rules = await nextConfig.headers!();
+    const rootIndex = rules.findIndex((rule) => rule.source === '/:path*');
+    const workerIndex = rules.findIndex((rule) => rule.source === workerSource);
+    expect(rootIndex).toBeGreaterThanOrEqual(0);
+    expect(workerIndex).toBeGreaterThan(rootIndex);
+
+    const rootPolicy = await policyOf('/:path*');
+    expect(rootPolicy).not.toContain('wasm-unsafe-eval');
+    expect(rootPolicy).not.toContain('unsafe-eval');
+
+    const workerPolicy = await policyOf(workerSource);
+    expect(scriptSrc(workerPolicy)).toBe("script-src 'self' 'wasm-unsafe-eval'");
+    expect(workerPolicy.split(/[;\s]+/)).not.toContain("'unsafe-eval'");
+    expect(workerPolicy).toContain("object-src 'none'");
+    expect(workerPolicy).toContain("frame-ancestors 'none'");
   });
 });
