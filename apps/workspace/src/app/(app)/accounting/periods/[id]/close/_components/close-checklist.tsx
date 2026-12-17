@@ -48,7 +48,7 @@ export function CloseChecklist({
       />
       {open && current ? (
         <ItemDialog
-          key={`${open.mode}-${open.key}-${current.version}`}
+          key={`${open.mode}-${open.key}`}
           mode={open.mode}
           periodId={checklist.fiscalPeriodId}
           periodName={checklist.period.name}

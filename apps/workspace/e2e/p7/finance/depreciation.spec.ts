@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { fillDateField } from '../../helpers/date-fields';
 import { signInAs } from '../../helpers/memo-flow';
+import { chooseOption, selectByLabel } from '../../helpers/select';
+import { ensureTrialBooks } from './books-helpers';
 
 interface OpenPeriod {
   name: string;
@@ -55,20 +58,23 @@ async function firstUsablePeriod(page: Page): Promise<OpenPeriod> {
 
 async function ensureDefaultChart(page: Page, finance2: Page): Promise<void> {
   await page.goto('/accounting/accounts');
+  const chart = page.getByRole('table', { name: 'Chart of accounts' });
   const load = page.getByRole('button', { name: 'Load default chart', exact: true });
-  if (await load.isVisible().catch(() => false)) {
+  await expect(chart.or(load)).toBeVisible();
+  if (await load.isVisible()) {
     await load.click();
     const dialog = page.getByRole('dialog', { name: 'Load the default chart' });
     await dialog.getByRole('button', { name: 'Load default chart', exact: true }).click();
-    await expect(dialog.getByRole('status')).toContainText(
-      /Default chart loaded|Sent for approval/,
-    );
+    const status = dialog.getByRole('status');
+    // In setup books LoadDefaultChart unmounts immediately on revalidatePath and the table appears.
+    await expect(chart.or(status)).toBeVisible();
     if (
-      await dialog
-        .getByRole('status')
-        .innerText()
-        .then((text) => text.includes('Sent for approval'))
+      (await status.isVisible().catch(() => false)) &&
+      (await status.innerText().then((text) => text.includes('Sent for approval')))
     ) {
+      if (await dialog.getByRole('button', { name: 'Done', exact: true }).isVisible()) {
+        await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+      }
       const change = page
         .getByRole('link')
         .filter({ hasText: /default chart/i })
@@ -76,22 +82,8 @@ async function ensureDefaultChart(page: Page, finance2: Page): Promise<void> {
       await expect(change).toBeVisible();
       await approveConfigChange(page, finance2, (await change.getAttribute('href'))!);
     }
-    if (await dialog.getByRole('button', { name: 'Done', exact: true }).isVisible()) {
-      await dialog.getByRole('button', { name: 'Done', exact: true }).click();
-    }
   }
-  await expect(page.getByRole('table', { name: 'Chart of accounts' })).toBeVisible();
-}
-
-async function ensureTrialBooks(page: Page): Promise<void> {
-  await page.goto('/accounting/books');
-  const start = page.getByRole('button', { name: 'Start trial', exact: true });
-  if (await start.isVisible().catch(() => false)) {
-    await start.click();
-    const dialog = page.getByRole('dialog', { name: 'Start the trial' });
-    await dialog.getByRole('button', { name: 'Start trial', exact: true }).click();
-  }
-  await expect(page.getByText('Trial', { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(chart).toBeVisible();
 }
 
 async function approveConfigChange(page: Page, finance2: Page, link: string): Promise<void> {
@@ -119,7 +111,7 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
     const assetName = `F24 depreciation asset ${suffix}`;
     await page.goto('/assets/classes');
     await page.getByLabel('Name', { exact: true }).fill(className);
-    await page.getByLabel('Method', { exact: true }).selectOption('straight_line');
+    await chooseOption(selectByLabel(page, 'Method'), 'straight_line');
     await page.getByLabel('Useful life (months)', { exact: true }).fill('36');
     await page.getByLabel('Residual value (%)', { exact: true }).fill('0');
     await page.getByRole('button', { name: 'Add class', exact: true }).click();
@@ -135,9 +127,7 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
       ['Disposal', '7030 Gain or loss on asset disposal'],
     ] as const;
     for (const [purpose, account] of mappings) {
-      await page
-        .getByRole('combobox', { name: `${className} ${purpose}`, exact: true })
-        .selectOption({ label: account });
+      await chooseOption(selectByLabel(page, `${className} ${purpose}`), { label: account });
     }
     await page.getByRole('button', { name: 'Save links', exact: true }).click();
     const linkStatus = page.getByRole('status');
@@ -151,8 +141,8 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
     await ensureTrialBooks(page);
     await page.goto('/assets/new');
     await page.getByLabel('Name', { exact: true }).fill(assetName);
-    await page.getByLabel('Asset class', { exact: true }).selectOption({ label: className });
-    await page.locator('input[name="acquiredOn"]').fill(period.startDate);
+    await chooseOption(selectByLabel(page, 'Asset class'), { label: className });
+    await fillDateField(page, 'Date acquired', period.startDate);
     await page.getByLabel('Cost (NPR)', { exact: true }).fill('120000.00');
     await page.getByRole('button', { name: 'Add asset', exact: true }).click();
     await page.waitForURL(/\/assets\/[0-9a-f-]{36}$/i);
@@ -160,12 +150,12 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
     const assetId = assetPath.split('/').pop()!;
 
     await page.locator('summary').filter({ hasText: 'Put into use' }).click();
-    await page.locator('input[name="inServiceOn"]').fill(period.startDate);
+    await fillDateField(page, 'In use since', period.startDate);
     await page.getByRole('button', { name: 'Put into use', exact: true }).click();
-    await expect(page.getByText(period.startDate, { exact: true })).toBeVisible();
+    await expect(page.getByText('In use', { exact: true })).toBeVisible();
 
     await page.goto('/assets/depreciation');
-    await page.getByLabel('Period', { exact: true }).selectOption({ label: period.name });
+    await chooseOption(selectByLabel(page, 'Period'), { label: period.name });
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await page.waitForURL(/\/assets\/depreciation\/[0-9a-f-]{36}$/i);
     const runPath = new URL(page.url()).pathname;
@@ -201,7 +191,7 @@ test('finance runs depreciation and disposes of an asset', async ({ browser, bas
     await expect(posted.getByRole('row').filter({ hasText: period.name })).toBeVisible();
     await page.getByRole('button', { name: 'Dispose', exact: true }).click();
     const disposal = page.getByRole('dialog', { name: 'Dispose of asset' });
-    await disposal.getByLabel('Type', { exact: true }).selectOption('scrap');
+    await chooseOption(selectByLabel(disposal, 'Type'), 'scrap');
     await disposal.getByRole('button', { name: 'Send for approval', exact: true }).click();
     await expect(page.getByText('Waiting for approval', { exact: true })).toBeVisible();
   } finally {

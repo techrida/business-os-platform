@@ -2,23 +2,23 @@
 
 import { useActionState, useState } from 'react';
 
-import { ActionDialog } from '@/components/p2/quotations/action-dialog';
 import { Alert } from '@/components/ui/alert';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { todayInKathmandu } from '@/components/settings/number-format';
 
+import { ResettableDialog } from '../../_components/resettable-dialog';
 import { idleState } from '../../_lib/state';
 import { createComponentAction } from '../actions';
 
-export function ComponentDialog() {
+function ComponentDialogForm({ onDoneClose }: { onDoneClose: () => void }) {
   const [state, formAction, pending] = useActionState(createComponentAction, idleState);
   const [key] = useState(() => crypto.randomUUID());
   const fields = state.status === 'error' ? state.fields : {};
   const done = state.status === 'done';
   const today = todayInKathmandu();
   return (
-    <ActionDialog
+    <ResettableDialog
       triggerLabel="New component"
       title="New payroll component"
       intro="The code is the name formulas use, for example BASIC. It cannot change later."
@@ -26,7 +26,7 @@ export function ComponentDialog() {
       submitLabel="Add component"
       pending={pending}
       done={done}
-      refreshOnDone
+      onDoneClose={onDoneClose}
     >
       {done ? (
         <p role="status">{state.message}</p>
@@ -110,6 +110,11 @@ export function ComponentDialog() {
           </Field>
         </form>
       )}
-    </ActionDialog>
+    </ResettableDialog>
   );
+}
+
+export function ComponentDialog() {
+  const [cycle, setCycle] = useState(0);
+  return <ComponentDialogForm key={cycle} onDoneClose={() => setCycle((c) => c + 1)} />;
 }

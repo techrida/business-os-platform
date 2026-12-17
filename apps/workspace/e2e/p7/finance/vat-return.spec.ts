@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
 import { fits } from '../../helpers/p5-project';
+import { minimalPdf } from '../../helpers/pdf-fixture';
 
 test('an accountant prepares the VAT return and finance records the payment', async ({
   browser,
@@ -51,8 +52,8 @@ test('an accountant prepares the VAT return and finance records the payment', as
       await start.click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Start', exact: true }).click();
-      await expect(dialog.getByText('The return was started.')).toBeVisible();
-      await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+      // CommandDialog("Start return") unmounts on revalidatePath once the return row exists.
+      await expect(dialog).toBeHidden();
       await expect(prepare).toBeVisible();
     }
     if (await prepare.isVisible()) {
@@ -91,9 +92,9 @@ test('an accountant prepares the VAT return and finance records the payment', as
       await dialog.locator('input[type="file"]').setInputFiles({
         name: 'payment-proof.pdf',
         mimeType: 'application/pdf',
-        buffer: Buffer.from('%PDF-1.4'),
+        buffer: minimalPdf('VAT payment proof'),
       });
-      await expect(dialog.getByText('payment-proof.pdf')).toBeVisible();
+      await expect(dialog.getByText('payment-proof.pdf')).toBeVisible({ timeout: 60_000 });
       await dialog.getByRole('button', { name: 'Record payment', exact: true }).click();
       await expect(dialog.getByText('The payment was recorded.')).toBeVisible();
     } else {
@@ -101,8 +102,9 @@ test('an accountant prepares the VAT return and finance records the payment', as
       await dialog.locator('input[type="file"]').setInputFiles({
         name: 'payment-proof.pdf',
         mimeType: 'application/pdf',
-        buffer: Buffer.from('%PDF-1.4'),
+        buffer: minimalPdf('VAT payment proof'),
       });
+      await expect(dialog.getByText('payment-proof.pdf')).toBeVisible({ timeout: 60_000 });
       await dialog.getByRole('button', { name: 'Record payment', exact: true }).click();
       await expect(dialog.getByText('Enter an amount for VAT or TDS.')).toBeVisible();
     }

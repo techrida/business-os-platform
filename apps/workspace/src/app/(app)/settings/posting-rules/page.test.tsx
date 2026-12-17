@@ -1,5 +1,5 @@
+import { isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -235,5 +235,34 @@ describe('posting rules page', () => {
     expect(readOnly).toContain('Rules of this kind of document');
     expect(readOnly).not.toContain('Save rules');
     expect(readOnly).not.toContain('Submit for approval');
+  });
+
+  it('keys RuleEditor by rule set and event type so switching document kind resets rows', async () => {
+    mocks.listRuleSets.mockResolvedValue([draft]);
+    mocks.getRuleSet.mockResolvedValue(draftDetail);
+
+    const findRuleEditorKey = (node: unknown): string | null => {
+      if (!isValidElement<{ children?: ReactNode; eventType?: string }>(node)) return null;
+      if (node.props.eventType !== undefined) return node.key;
+      const children = node.props.children;
+      if (Array.isArray(children)) {
+        for (const child of children) {
+          const found = findRuleEditorKey(child);
+          if (found !== null) return found;
+        }
+        return null;
+      }
+      return findRuleEditorKey(children);
+    };
+
+    const invoiceTree = await PostingRulesPage({
+      searchParams: Promise.resolve({ set: draft.id, event: 'invoice_issued' }),
+    });
+    const creditTree = await PostingRulesPage({
+      searchParams: Promise.resolve({ set: draft.id, event: 'credit_note_issued' }),
+    });
+
+    expect(findRuleEditorKey(invoiceTree)).toBe(`${draft.id}:invoice_issued`);
+    expect(findRuleEditorKey(creditTree)).toBe(`${draft.id}:credit_note_issued`);
   });
 });

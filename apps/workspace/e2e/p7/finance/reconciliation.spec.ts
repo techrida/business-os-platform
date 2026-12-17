@@ -53,10 +53,11 @@ test('an accountant reconciles a bank account and finance approves it', async ({
       /\/accounting\/bank\/[0-9a-f-]{36}\/reconcile\/[0-9a-f-]{36}$/i,
     );
     const detailPath = new URL(accountant.url()).pathname;
-    await expect(accountant.getByText('Statement balance', { exact: true })).toBeVisible();
-    await expect(accountant.getByText('Book balance', { exact: true })).toBeVisible();
-    await expect(accountant.getByText('Difference', { exact: true })).toBeVisible();
-    await expect(accountant.getByText(/0\.00/)).toHaveCount(3);
+    const totals = accountant.locator('dl[aria-label="Reconciliation totals"]');
+    await expect(totals.getByText('Statement balance', { exact: true })).toBeVisible();
+    await expect(totals.getByText('Book balance', { exact: true })).toBeVisible();
+    await expect(totals.getByText('Difference', { exact: true })).toBeVisible();
+    await expect(totals.getByText(/0\.00/)).toHaveCount(3);
     await accountant.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(accountant.getByText(/Waiting for approval/).first()).toBeVisible();
     await expect(accountant.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);

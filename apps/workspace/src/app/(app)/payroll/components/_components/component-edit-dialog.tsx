@@ -3,22 +3,28 @@
 import type { PayrollComponentDto } from '@bos/contracts';
 import { useActionState, useState } from 'react';
 
-import { ActionDialog } from '@/components/p2/quotations/action-dialog';
 import { Alert } from '@/components/ui/alert';
 import { Radio, RadioGroup } from '@/components/ui/checkbox';
 import { Field, Input } from '@/components/ui/field';
 
+import { ResettableDialog } from '../../_components/resettable-dialog';
 import { idleState } from '../../_lib/state';
 import { updateComponentAction } from '../actions';
 
-export function ComponentEditDialog({ component }: { component: PayrollComponentDto }) {
+function ComponentEditDialogForm({
+  component,
+  onDoneClose,
+}: {
+  component: PayrollComponentDto;
+  onDoneClose: () => void;
+}) {
   const [state, formAction, pending] = useActionState(updateComponentAction, idleState);
   const [key] = useState(() => crypto.randomUUID());
   const fields = state.status === 'error' ? state.fields : {};
   const done = state.status === 'done';
   const formId = `payroll-component-edit-${component.id}`;
   return (
-    <ActionDialog
+    <ResettableDialog
       triggerLabel="Edit"
       title={`Edit ${component.code}`}
       intro="The code, kind and way of working out stay as they are. Retired components leave every new calculation."
@@ -26,7 +32,7 @@ export function ComponentEditDialog({ component }: { component: PayrollComponent
       submitLabel="Save"
       pending={pending}
       done={done}
-      refreshOnDone
+      onDoneClose={onDoneClose}
     >
       {done ? (
         <p role="status">{state.message}</p>
@@ -88,6 +94,17 @@ export function ComponentEditDialog({ component }: { component: PayrollComponent
           </Field>
         </form>
       )}
-    </ActionDialog>
+    </ResettableDialog>
+  );
+}
+
+export function ComponentEditDialog({ component }: { component: PayrollComponentDto }) {
+  const [cycle, setCycle] = useState(0);
+  return (
+    <ComponentEditDialogForm
+      key={cycle}
+      component={component}
+      onDoneClose={() => setCycle((c) => c + 1)}
+    />
   );
 }
