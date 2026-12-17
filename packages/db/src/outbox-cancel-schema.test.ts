@@ -5,7 +5,7 @@ import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { outbox } from './schema/notify.js';
-import { createTenantWithEntity } from './testing/fixtures.js';
+import { createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 let testDb: TestDatabase;
@@ -14,19 +14,7 @@ let app: Pool;
 let scope: { tenantId: string; organizationId: string };
 
 async function inTenant<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await admin.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query("SELECT set_config('bos.tenant_id', $1, true)", [scope.tenantId]);
-    const value = await fn(client);
-    await client.query('COMMIT');
-    return value;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+  return inFixtureTx(admin, { tenantId: scope.tenantId }, fn);
 }
 
 async function insertRow(input: {

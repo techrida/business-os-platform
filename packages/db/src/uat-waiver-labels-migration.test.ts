@@ -1,18 +1,15 @@
 // Migration 0302 on real Postgres: an entity still on the seeded uat_waiver route gets the project-value route as
 // its next published version (the old one retired, unchanged), audited as system:migration-0302; an entity whose
 // admin changed the route, and every other document type, are untouched; and rerunning the SQL changes nothing.
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createDb } from './client.js';
 import { MIGRATIONS_FOLDER, runMigrations } from './migrate.js';
-import { createTenantWithEntity } from './testing/fixtures.js';
+import { createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
+import { migrateWhere, rerunMigration } from './testing/migration-harness.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const ACTOR = 'system:migration-0302';
@@ -46,59 +43,6 @@ function ownerUrl(): string {
   return testDb.ownerUrl;
 }
 
-/** Migrates to the last migration before 0302: the journal is cut by file number. */
-async function migrateBefore0302(url: string): Promise<void> {
-  const folder = mkdtempSync(join(tmpdir(), 'bos-pre-0302-'));
-  try {
-    cpSync(MIGRATIONS_FOLDER, folder, { recursive: true });
-    const journalPath = join(folder, 'meta', '_journal.json');
-    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
-      entries: { tag: string }[];
-    };
-    journal.entries = journal.entries.filter((e) => Number(e.tag.slice(0, 4)) < 302);
-    writeFileSync(journalPath, JSON.stringify(journal));
-    const { db, close } = createDb(url, { max: 1 });
-    try {
-      await migrate(db, { migrationsFolder: folder });
-    } finally {
-      await close();
-    }
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-}
-
-async function inTx<T>(
-  pool: Pool,
-  scope: { tenantId: string; organizationId: string },
-  fn: (c: PoolClient) => Promise<T>,
-): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    const settings: Record<string, string> = {
-      'bos.tenant_id': scope.tenantId,
-      'bos.organization_id': scope.organizationId,
-      'bos.actor_kind': 'system',
-      'bos.actor_id': 'uat-waiver-labels-migration-test',
-      'bos.correlation_id': randomUUID(),
-      'bos.ip': '',
-      'bos.user_agent': '',
-    };
-    for (const [key, value] of Object.entries(settings)) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
-
 /** A workflow with its versions in order; the last one is published and current, the earlier ones retired. */
 async function seedWorkflow(
   pool: Pool,
@@ -106,7 +50,7 @@ async function seedWorkflow(
   key: string,
   specs: unknown[],
 ): Promise<string> {
-  return inTx(pool, t, async (c) => {
+  return inFixtureTx(pool, t, async (c) => {
     const { rows } = await c.query<{ id: string }>(
       `INSERT INTO app.workflow_definitions (tenant_id, organization_id, key, name, document_type)
        VALUES ($1, $2, $3, $3, $3) RETURNING id`,
@@ -156,26 +100,10 @@ async function versionsOf(pool: Pool, definitionId: string): Promise<VersionRow[
   return rows;
 }
 
-/** The migration's statements, run again in one transaction as the migrator runs them. */
-async function rerun0302(pool: Pool): Promise<void> {
-  const statements = readFileSync(SQL_FILE, 'utf8').split('--> statement-breakpoint');
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const statement of statements) await c.query(statement);
-    await c.query('COMMIT');
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
-
 describe('0302 UAT waiver project-value labels', () => {
   it('moves only entities on the seeded route, keeps the old version, and is idempotent', async () => {
     const url = ownerUrl();
-    await migrateBefore0302(url);
+    await migrateWhere(url, (n) => n < 302, 'bos-pre-0302-');
     const pool = new Pool({ connectionString: url, max: 2 });
     try {
       const vOld = migrationSpec('v_old');
@@ -237,7 +165,7 @@ describe('0302 UAT waiver project-value labels', () => {
       );
       expect(audited.rows.map((r) => r.tenant_id)).toEqual([a.tenantId]);
 
-      await rerun0302(pool);
+      await rerunMigration(pool, '0302_uat_waiver_labels.sql');
       expect(
         (await versionsOf(pool, aWaiver)).map((v) => [v.version, v.status, v.current]),
       ).toEqual([

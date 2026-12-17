@@ -1296,16 +1296,20 @@ async function writeFirstInstanceAdmin(
   return (result.rowCount ?? 0) > 0;
 }
 
+export function pgConnect(connectionString: string): PgConnect {
+  return async () => {
+    const client = new pg.Client({ connectionString });
+    await client.connect();
+    return { client, close: () => client.end() };
+  };
+}
+
 export class PgTenancyStore implements TenancyStore {
   constructor(private readonly connect: PgConnect) {}
 
   /** The real store: a fresh `pg.Client` per call on `DATABASE_MIGRATE_URL` (the table owner). */
   static fromUrl(connectionString: string): PgTenancyStore {
-    return new PgTenancyStore(async () => {
-      const client = new pg.Client({ connectionString });
-      await client.connect();
-      return { client, close: () => client.end() };
-    });
+    return new PgTenancyStore(pgConnect(connectionString));
   }
 
   /**
@@ -1524,7 +1528,7 @@ export class PgTenancyStore implements TenancyStore {
 
 // ---------------------------------------------------------------------------------------------
 
-function requiredEnv(name: string): string {
+export function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing environment variable ${name}`);
   return value;

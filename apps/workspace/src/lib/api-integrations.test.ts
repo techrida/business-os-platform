@@ -1,11 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type {
-  IntegrationAdapterInfoDto,
-  IntegrationCallDto,
-  IntegrationConnectionDto,
-} from '@bos/contracts';
+import type { IntegrationAdapterInfoDto } from '@bos/contracts';
 
+import { callRow, conn } from '@/app/(app)/settings/integrations/test-fixtures';
 import { ApiError, apiFetch } from './api';
 import {
   createConnection,
@@ -28,40 +25,6 @@ const CID = '11111111-1111-4111-8111-111111111111';
 const LID = '33333333-3333-4333-8333-333333333333';
 const KEY = '22222222-2222-4222-8222-222222222222';
 const session = { roles: ['founder'] } as Session;
-
-const conn = (over: Partial<IntegrationConnectionDto> = {}): IntegrationConnectionDto => ({
-  id: CID,
-  adapterKey: 'echo',
-  name: 'Echo test',
-  config: {},
-  hasCredentials: false,
-  status: 'active',
-  consecutiveFailures: 0,
-  lastOkAt: '2026-12-04T06:00:00.000Z',
-  lastError: null,
-  version: 2,
-  createdAt: '2026-12-01T00:00:00.000Z',
-  updatedAt: '2026-12-04T06:00:00.000Z',
-  ...over,
-});
-
-const callRow = (over: Partial<IntegrationCallDto> = {}): IntegrationCallDto => ({
-  id: LID,
-  connectionId: CID,
-  direction: 'out',
-  operation: 'echo',
-  status: 'dead',
-  attempts: 5,
-  maxAttempts: 5,
-  nextAttemptAt: null,
-  requestSummary: null,
-  responseSummary: null,
-  externalRef: null,
-  error: 'Provider answered 503',
-  createdAt: '2026-12-04T06:00:00.000Z',
-  finishedAt: '2026-12-04T06:40:00.000Z',
-  ...over,
-});
 
 const adapter: IntegrationAdapterInfoDto = {
   key: 'echo',

@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import pg from 'pg';
 
 import { setSeedActor } from '../db-seed.js';
+import { requiredEnv } from '../index.js';
 import { personaUsername } from '../personas.js';
 import {
   PgProvisionStore,
@@ -190,10 +191,4 @@ export async function seedSecondTenantRows(
   } finally {
     client.release();
   }
-}
-
-function requiredEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Missing environment variable ${name}`);
-  return value;
 }

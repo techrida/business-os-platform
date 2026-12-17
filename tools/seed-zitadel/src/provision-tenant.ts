@@ -4,13 +4,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { PORTAL_ROLE_KEYS } from '@bos/contracts';
-import pg from 'pg';
 
 import { FIRST_ADMIN_ROLE, STAFF_LOGIN_POLICY } from './bootstrap-prod.js';
 import {
   API_ENV_FILE,
   FOUNDER_ORG_ROLE,
   PgTenancyStore,
+  pgConnect,
   type PgConnect,
   type TenancyStore,
 } from './index.js';
@@ -475,54 +475,49 @@ export class PgProvisionStore extends PgTenancyStore implements ProvisionStore {
   }
 
   static fromUrls(ownerUrl: string, appUrl: string): PgProvisionStore {
-    const connectTo =
-      (connectionString: string): PgConnect =>
-      async () => {
-        const client = new pg.Client({ connectionString });
-        await client.connect();
-        return { client, close: () => client.end() };
-      };
-    return new PgProvisionStore(connectTo(ownerUrl), connectTo(appUrl));
+    return new PgProvisionStore(pgConnect(ownerUrl), pgConnect(appUrl));
+  }
+
+  private async withOwner<T>(
+    fn: (client: Awaited<ReturnType<PgConnect>>['client']) => Promise<T>,
+  ): Promise<T> {
+    const { client, close } = await this.open();
+    try {
+      return await fn(client);
+    } finally {
+      await close();
+    }
   }
 
   async idpOrgOwner(zitadelOrgId: string): Promise<{ tenantId: string; kind: string } | undefined> {
-    const { client, close } = await this.open();
-    try {
+    return this.withOwner(async (client) => {
       const result = await client.query<{ tenant_id: string; kind: string }>(
         'SELECT tenant_id, kind FROM app.idp_orgs WHERE zitadel_org_id = $1',
         [zitadelOrgId],
       );
       const row = result.rows[0];
       return row ? { tenantId: row.tenant_id, kind: row.kind } : undefined;
-    } finally {
-      await close();
-    }
+    });
   }
 
   async staffOrgOf(tenantId: string): Promise<string | undefined> {
-    const { client, close } = await this.open();
-    try {
+    return this.withOwner(async (client) => {
       const result = await client.query<{ zitadel_org_id: string }>(
         "SELECT zitadel_org_id FROM app.idp_orgs WHERE tenant_id = $1 AND kind = 'staff' ORDER BY zitadel_org_id LIMIT 1",
         [tenantId],
       );
       return result.rows[0]?.zitadel_org_id;
-    } finally {
-      await close();
-    }
+    });
   }
 
   async defaultEntityId(tenantId: string): Promise<string | undefined> {
-    const { client, close } = await this.open();
-    try {
+    return this.withOwner(async (client) => {
       const result = await client.query<{ id: string }>(
         'SELECT id FROM app.organizations WHERE tenant_id = $1 AND is_default',
         [tenantId],
       );
       return result.rows[0]?.id;
-    } finally {
-      await close();
-    }
+    });
   }
 
   async smoke(tenantId: string): Promise<string[]> {
@@ -659,26 +654,16 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
 
   const env = process.env;
-  const runtimeDir = env['BOS_RUNTIME_DIR'];
-  if (!runtimeDir) {
-    console.error('provision-tenant: missing environment variable BOS_RUNTIME_DIR');
-    return 2;
+  for (const name of ['BOS_RUNTIME_DIR', 'OIDC_ISSUER', 'DATABASE_MIGRATE_URL', 'DATABASE_URL']) {
+    if (!env[name]) {
+      console.error(`provision-tenant: missing environment variable ${name}`);
+      return 2;
+    }
   }
-  const issuerRaw = env['OIDC_ISSUER'];
-  if (!issuerRaw) {
-    console.error('provision-tenant: missing environment variable OIDC_ISSUER');
-    return 2;
-  }
-  const ownerUrl = env['DATABASE_MIGRATE_URL'];
-  if (!ownerUrl) {
-    console.error('provision-tenant: missing environment variable DATABASE_MIGRATE_URL');
-    return 2;
-  }
-  const appUrl = env['DATABASE_URL'];
-  if (!appUrl) {
-    console.error('provision-tenant: missing environment variable DATABASE_URL');
-    return 2;
-  }
+  const runtimeDir = env['BOS_RUNTIME_DIR']!;
+  const issuerRaw = env['OIDC_ISSUER']!;
+  const ownerUrl = env['DATABASE_MIGRATE_URL']!;
+  const appUrl = env['DATABASE_URL']!;
 
   const files = new DevDir(runtimeDir);
   const projectId = parseEnv(await files.read('zitadel.env'))['OIDC_AUDIENCE'];

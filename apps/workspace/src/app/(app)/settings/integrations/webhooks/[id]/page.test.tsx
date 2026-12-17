@@ -38,44 +38,13 @@ vi.mock('../webhook-forms', () => ({
 
 const { default: WebhookDeliveriesPage } = await import('./page');
 const { ApiError } = await import('@/lib/api');
+const { delivery, hook } = await import('../../test-fixtures');
 
 const WID = '11111111-1111-4111-8111-111111111111';
 const WID2 = '55555555-5555-4555-8555-555555555555';
-const DID = '33333333-3333-4333-8333-333333333333';
 const DID2 = '66666666-6666-4666-8666-666666666666';
 const DID3 = '77777777-7777-4777-8777-777777777777';
 const EID = '44444444-4444-4444-8444-444444444444';
-
-const hook = (over: Record<string, unknown> = {}) => ({
-  id: WID,
-  name: 'Books sync',
-  url: 'https://books.example.com/hook',
-  eventTypes: ['approval.decided'],
-  status: 'active',
-  consecutiveFailures: 0,
-  disabledReason: null,
-  lastDelivery: null,
-  version: 3,
-  createdAt: '2026-12-01T00:00:00.000Z',
-  updatedAt: '2026-12-01T00:00:00.000Z',
-  ...over,
-});
-
-const delivery = (over: Record<string, unknown> = {}) => ({
-  id: DID,
-  subscriptionId: WID,
-  eventId: EID,
-  eventType: 'approval.decided',
-  replaySeq: 0,
-  status: 'dead',
-  attempts: 5,
-  nextAttemptAt: null,
-  responseStatus: 500,
-  lastError: 'Receiver answered 500',
-  deliveredAt: null,
-  createdAt: '2026-12-04T06:00:00.000Z',
-  ...over,
-});
 
 const grants = (...permissions: string[]) => ({
   permissions: permissions.map((permission) => ({ permission, scope: 'all' })),

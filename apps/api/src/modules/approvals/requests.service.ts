@@ -76,7 +76,7 @@ import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import { RoleCache } from '../../platform/authz/role-cache';
 import { UserDirectory } from '../../platform/authz/user-directory';
-import { dbBusyKindOf } from '../../platform/db/busy';
+import { retryOnDeadlock } from '../../platform/db/busy';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
@@ -325,25 +325,6 @@ const forbidden = (reason: 'out_of_scope' | 'separation_of_duties', message: str
 
 /** How often act() runs its decision transaction when it ended as a deadlock victim (40P01), the first try included. */
 export const ACT_TX_TRIES = 3;
-
-/** Runs `fn` again when it ended as a deadlock victim (40P01), at most `tries` runs in all; anything else is rethrown. */
-async function retryOnDeadlock<T>(
-  tries: number,
-  onRetry: (nextTry: number) => void,
-  fn: () => Promise<T>,
-): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await fn();
-    } catch (error) {
-      if (dbBusyKindOf(error) === 'deadlock' && attempt < tries) {
-        onRetry(attempt + 1);
-        continue;
-      }
-      throw error;
-    }
-  }
-}
 
 /** The main company's setting governs all entities. Missing or malformed values keep the block on. */
 function samePersonBlockSql(scope: TxScope) {
@@ -830,9 +811,6 @@ export class ApprovalsService {
       | undefined;
     // The stored result (kept for replays) and the row keep the full snapshot; only the answer is filtered (D29).
     const result = await retryOnDeadlock(
-      ACT_TX_TRIES,
-      (nextTry) =>
-        this.log.warn(`act on ${requestId} lost a deadlock; try ${nextTry} of ${ACT_TX_TRIES}`),
       () => {
         // A rolled-back try must not leave its decision behind for afterDecided.
         decision = undefined;
@@ -1232,6 +1210,11 @@ export class ApprovalsService {
           }
           return dto;
         });
+      },
+      {
+        tries: ACT_TX_TRIES,
+        onRetry: (nextTry) =>
+          this.log.warn(`act on ${requestId} lost a deadlock; try ${nextTry} of ${ACT_TX_TRIES}`),
       },
     ).catch((error: unknown) =>
       this.refuseSelfApproval(error, scope, actor, { requestId, action: action.action, userId }),

@@ -14,7 +14,8 @@ import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import type { PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { assertDemoDatabase, resolveDemoTarget } from '../../../test/demo-data/target';
+import { TAX_INVOICE_WORKFLOW_SPEC } from '../../../../../tools/seed-zitadel/src/db-seed';
+import { assertDemoDatabase, demoTx, resolveDemoTarget } from '../../../test/demo-data/target';
 import {
   historyDate,
   HISTORY_MONTHS,
@@ -30,39 +31,6 @@ import { IntegrationSecrets } from '../integrations/integration-secrets';
 import { WebhookSecretBox } from '../webhooks/webhooks.secret';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
-
-const TAX_INVOICE_WORKFLOW_SPEC: unknown = {
-  documentType: 'tax_invoice',
-  steps: [],
-  rules: [
-    {
-      id: 'manual-invoice',
-      when: { field: 'fromSchedule', op: 'eq', value: false },
-      add: {
-        id: 'accountant',
-        kind: 'role',
-        role: 'accountant',
-        reason: 'Accountant checks a manual tax invoice',
-      },
-      position: 'end',
-      reason: 'Accountant check: a manual invoice, not from an approved billing schedule',
-    },
-    {
-      id: 'finance-approves',
-      when: { field: 'kind', op: 'eq', value: 'tax_invoice' },
-      add: {
-        id: 'finance',
-        kind: 'role',
-        role: 'finance',
-        reason: 'Finance approves every tax invoice',
-      },
-      position: 'end',
-      reason: 'Finance approves every tax invoice',
-    },
-  ],
-  distinctApprovers: true,
-  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
-};
 
 let testDb: TestDatabase;
 let handle: DbHandle;
@@ -98,16 +66,7 @@ beforeAll(async () => {
     });
     users[key] = userId;
   }
-  const client = await owner.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(
-      `SELECT set_config('bos.tenant_id', $1, true), set_config('bos.organization_id', $2, true),
-              set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 'test-setup', true),
-              set_config('bos.correlation_id', 'test-setup', true), set_config('bos.ip', '', true),
-              set_config('bos.user_agent', '', true)`,
-      [tenantId, organizationId],
-    );
+  await setupWrite(async (client) => {
     for (const key of Object.keys(users)) {
       await client.query('UPDATE app.users SET email = $1 WHERE tenant_id = $2 AND id = $3', [
         `${key}@dev.bos.test`,
@@ -152,61 +111,29 @@ beforeAll(async () => {
        VALUES ($1, $2, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2020-01-01')`,
       [randomUUID(), tenantId],
     );
-    const defId = randomUUID();
-    const verId = randomUUID();
-    await client.query(
-      `INSERT INTO app.workflow_definitions (id, tenant_id, organization_id, key, name, document_type)
-       VALUES ($1, $2, $3, 'tax_invoice', 'Tax invoice approval', 'tax_invoice')`,
-      [defId, tenantId, organizationId],
-    );
-    await client.query(
-      `INSERT INTO app.workflow_versions
-         (id, tenant_id, organization_id, definition_id, version, status, spec, published_at, published_by, created_by)
-       VALUES ($1, $2, $3, $4, 1, 'published', $5::jsonb, now(), $6, $6)`,
-      [
-        verId,
-        tenantId,
-        organizationId,
-        defId,
-        JSON.stringify(TAX_INVOICE_WORKFLOW_SPEC),
-        users['founder'],
-      ],
-    );
-    await client.query(
-      `UPDATE app.workflow_definitions SET current_version_id = $1 WHERE id = $2 AND tenant_id = $3`,
-      [verId, defId, tenantId],
-    );
-    const prDefId = randomUUID();
-    const prVerId = randomUUID();
-    await client.query(
-      `INSERT INTO app.workflow_definitions (id, tenant_id, organization_id, key, name, document_type)
-       VALUES ($1, $2, $3, 'purchase_request', 'Purchase request approval', 'purchase_request')`,
-      [prDefId, tenantId, organizationId],
-    );
-    await client.query(
-      `INSERT INTO app.workflow_versions
-         (id, tenant_id, organization_id, definition_id, version, status, spec, published_at, published_by, created_by)
-       VALUES ($1, $2, $3, $4, 1, 'published', $5::jsonb, now(), $6, $6)`,
-      [
-        prVerId,
-        tenantId,
-        organizationId,
-        prDefId,
-        JSON.stringify(PURCHASE_REQUEST_WORKFLOW_SPEC),
-        users['founder'],
-      ],
-    );
-    await client.query(
-      `UPDATE app.workflow_definitions SET current_version_id = $1 WHERE id = $2 AND tenant_id = $3`,
-      [prVerId, prDefId, tenantId],
-    );
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+    for (const [key, name, spec] of [
+      ['tax_invoice', 'Tax invoice approval', TAX_INVOICE_WORKFLOW_SPEC],
+      ['purchase_request', 'Purchase request approval', PURCHASE_REQUEST_WORKFLOW_SPEC],
+    ] as const) {
+      const defId = randomUUID();
+      const verId = randomUUID();
+      await client.query(
+        `INSERT INTO app.workflow_definitions (id, tenant_id, organization_id, key, name, document_type)
+         VALUES ($1, $2, $3, $4, $5, $4)`,
+        [defId, tenantId, organizationId, key, name],
+      );
+      await client.query(
+        `INSERT INTO app.workflow_versions
+           (id, tenant_id, organization_id, definition_id, version, status, spec, published_at, published_by, created_by)
+         VALUES ($1, $2, $3, $4, 1, 'published', $5::jsonb, now(), $6, $6)`,
+        [verId, tenantId, organizationId, defId, JSON.stringify(spec), users['founder']],
+      );
+      await client.query(
+        `UPDATE app.workflow_definitions SET current_version_id = $1 WHERE id = $2 AND tenant_id = $3`,
+        [verId, defId, tenantId],
+      );
+    }
+  });
   const ring = new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]]));
   config = { FIELD_ENC_KEYS: ring } as unknown as CoreConfig;
 }, 180_000);
@@ -326,25 +253,7 @@ describe('demo data', () => {
 });
 
 async function setupWrite<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await owner.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(
-      `SELECT set_config('bos.tenant_id', $1, true), set_config('bos.organization_id', $2, true),
-              set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 'test-setup', true),
-              set_config('bos.correlation_id', 'test-setup', true), set_config('bos.ip', '', true),
-              set_config('bos.user_agent', '', true)`,
-      [tenantId, organizationId],
-    );
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+  return demoTx(owner, { tenantId, organizationId }, fn);
 }
 
 describe('lane history (R-26)', () => {

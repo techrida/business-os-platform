@@ -24,19 +24,27 @@ const join = (a: string, b: string): string =>
     .filter((part) => part.length > 0)
     .join('/');
 
+/** `public`: @Public. `can`: @Can (wins over @AnyAuthenticated, as in the interceptor). `none`: unmarked. */
+export type RouteKind = 'public' | 'can' | 'any' | 'none';
+
+export interface DiscoveredRoute {
+  method: string;
+  template: string;
+  controller: string;
+  handler: string;
+  targets: Parameters<Reflector['getAllAndOverride']>[1];
+  kind: RouteKind;
+}
+
 /**
- * Returns one line per route handler that has none of the three markers, for example
- * `GET /open (OpenController.list)`. Empty when every route is marked.
- *
- * The services are built from the app's own `ModulesContainer` rather than injected, so AppModule
- * does not have to import DiscoveryModule just for this check.
+ * Walks every controller and route handler registered in `app`, deduplicated by `"METHOD template"`.
+ * Builds DiscoveryService from `ModulesContainer` directly so AppModule need not import DiscoveryModule.
  */
-export function findUnmarkedRoutes(app: INestApplicationContext): string[] {
+export function discoverRoutes(app: INestApplicationContext): DiscoveredRoute[] {
   const discovery = new DiscoveryService(app.get(ModulesContainer, { strict: false }));
   const scanner = new MetadataScanner();
   const reflector = new Reflector();
-  // Keyed by line: a controller declared by two modules is listed twice by Nest.
-  const offenders = new Set<string>();
+  const found = new Map<string, DiscoveredRoute>();
 
   for (const wrapper of discovery.getControllers()) {
     const controller = wrapper.metatype;
@@ -51,23 +59,44 @@ export function findUnmarkedRoutes(app: INestApplicationContext): string[] {
       if (method === undefined) continue; // not a route handler
 
       // Method metadata wins over class metadata, read the same way the guard and interceptor do.
-      const targets = [handler, controller];
+      const targets: Parameters<Reflector['getAllAndOverride']>[1] = [handler, controller];
       const read = (key: string): unknown => reflector.getAllAndOverride<unknown>(key, targets);
-      const marked =
-        read(IS_PUBLIC_KEY) === true ||
-        read(CAN_KEY) !== undefined ||
-        read(ANY_AUTHENTICATED_KEY) === true;
-      if (marked) continue;
-
+      const kind: RouteKind =
+        read(IS_PUBLIC_KEY) === true
+          ? 'public'
+          : read(CAN_KEY) !== undefined
+            ? 'can'
+            : read(ANY_AUTHENTICATED_KEY) === true
+              ? 'any'
+              : 'none';
       const verb = RequestMethod[method] ?? String(method);
+
       for (const base of controllerPaths) {
         for (const sub of asArray(Reflect.getMetadata(PATH_METADATA, handler))) {
-          offenders.add(`${verb} ${join(base, sub)} (${controller.name}.${name})`);
+          const template = join(base, sub);
+          found.set(`${verb} ${template}`, {
+            method: verb,
+            template,
+            controller: controller.name,
+            handler: name,
+            targets,
+            kind,
+          });
         }
       }
     }
   }
-  return [...offenders];
+  return [...found.values()];
+}
+
+/**
+ * Returns one line per route handler that has none of the three markers, for example
+ * `GET /open (OpenController.list)`. Empty when every route is marked.
+ */
+export function findUnmarkedRoutes(app: INestApplicationContext): string[] {
+  return discoverRoutes(app)
+    .filter((route) => route.kind === 'none')
+    .map((route) => `${route.method} ${route.template} (${route.controller}.${route.handler})`);
 }
 
 /** Throws one error listing every route that lacks @Can, @AnyAuthenticated or @Public. */
