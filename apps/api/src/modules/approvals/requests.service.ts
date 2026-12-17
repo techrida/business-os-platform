@@ -78,7 +78,7 @@ import { RoleCache } from '../../platform/authz/role-cache';
 import { UserDirectory } from '../../platform/authz/user-directory';
 import { dbBusyKindOf } from '../../platform/db/busy';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
@@ -1869,7 +1869,13 @@ export class ApprovalsService {
     const sole =
       request.sodExemptedUserIds.length === 0
         ? null
-        : await withTx(this.db, requestScope, actor, (tx) => soleFounderOf(tx, requestScope));
+        : await withTx(
+            this.db,
+            requestScope,
+            actor,
+            (tx) => soleFounderOf(tx, requestScope),
+            READ_ONLY,
+          );
     const lapsed = request.sodExemptedUserIds.filter(
       (id) => id.toLowerCase() !== sole?.toLowerCase(),
     );
