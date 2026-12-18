@@ -63,7 +63,8 @@ const PartyBlock = z.strictObject({
   panVatNo: PanVatNoSchema.nullable(),
   /** The party's country (FX9); the address carries only the street lines and city. */
   country: CountryCodeSchema,
-  address: AddressLinesSchema,
+  /** The street lines and city, or null when the party has no address (customers may omit it since 0985). */
+  address: AddressLinesSchema.nullable(),
 });
 
 /** How the selling company writes numbers and dates; the portal draws every amount and date with it (D30, D27). */

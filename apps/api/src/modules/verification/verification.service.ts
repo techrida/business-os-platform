@@ -62,9 +62,11 @@ import { SELECTABLE_U } from '../../platform/users/selectable';
 import { CustomerPartyOwner } from './customer-party-owner';
 import {
   PartyOwnerRegistry,
+  PROFILE_MISSING_TEXT,
   type PartyLabel,
   type PartyOwnerPort,
   type PartyQuery,
+  type ProfileMissing,
 } from './party-owner.port';
 import { VerificationCaller } from './verification.caller';
 import {
@@ -210,6 +212,52 @@ export class VerificationService implements OnModuleInit {
    */
   registerPartyOwner(port: PartyOwnerPort): void {
     this.partyOwners.register(port);
+  }
+
+  /**
+   * What the party's profile still lacks before submitting or approving a verification case (0985): an address,
+   * a phone or email on a contact, and for a non-foreign vendor a valid 9-digit PAN. Empty when ready.
+   */
+  async partyProfileMissing(
+    q: PartyQuery,
+    tenantId: string,
+    partyId: string,
+  ): Promise<ProfileMissing[]> {
+    const [party] = await q
+      .select({ kind: parties.kind })
+      .from(parties)
+      .where(and(eq(parties.tenantId, tenantId), eq(parties.id, partyId)));
+    if (party === undefined) return [];
+    const port = this.partyOwners.find(party.kind);
+    return port === undefined ? [] : port.readiness(q, tenantId, partyId);
+  }
+
+  /**
+   * Refuses (409 conflict) when the party profile is incomplete. `action` completes the sentence: "Complete the
+   * vendor profile before starting the case: ...". Used by VerificationService.submit/decide and the vendor's
+   * draft -> pending_kyc transition.
+   */
+  async assertPartyProfileReady(
+    q: PartyQuery,
+    tenantId: string,
+    partyId: string,
+    action: string,
+  ): Promise<void> {
+    const [party] = await q
+      .select({ kind: parties.kind })
+      .from(parties)
+      .where(and(eq(parties.tenantId, tenantId), eq(parties.id, partyId)));
+    if (party === undefined) return;
+    const port = this.partyOwners.find(party.kind);
+    if (port === undefined) return;
+    const missing = await port.readiness(q, tenantId, partyId);
+    if (missing.length === 0) return;
+    throw new ConflictException({
+      code: 'conflict',
+      message: `Complete the ${port.label.toLowerCase()} profile before ${action}: ${missing
+        .map((item) => PROFILE_MISSING_TEXT[item])
+        .join('; ')}.`,
+    });
   }
 
   /** Registers how the documents of a case are authorized. Runs once, when the module starts. */
@@ -889,6 +937,12 @@ export class VerificationService implements OnModuleInit {
         if (l.row.status !== 'draft') {
           throw conflict(`A case in status ${l.row.status} cannot be submitted`);
         }
+        await this.assertPartyProfileReady(
+          tx,
+          scope.tenantId,
+          l.row.partyId,
+          'submitting the case',
+        );
         const missing = missingRequired(checklistOf(l.row));
         if (missing.length > 0) {
           throw conflict(`Required documents are missing: ${missing.join(', ')}`);
@@ -921,6 +975,12 @@ export class VerificationService implements OnModuleInit {
           throw new BadRequestException('expectedVersion is required for customer submission');
         if (l.row.version !== body.expectedVersion) throw this.stale();
         if (l.row.status !== 'draft') throw conflict('Only a draft can be submitted');
+        await this.assertPartyProfileReady(
+          tx,
+          scope.tenantId,
+          l.row.partyId,
+          'submitting the case',
+        );
         const items = checklistOf(l.row);
         const missing = missingRequired(items);
         if (missing.length) throw conflict(`Required documents are missing: ${missing.join(', ')}`);
@@ -1024,6 +1084,7 @@ export class VerificationService implements OnModuleInit {
         throw conflict('Customer case requires document review activation');
       const approve = body.decision === 'approve';
       if (approve) {
+        await this.assertPartyProfileReady(tx, scope.tenantId, l.row.partyId, 'approving the case');
         if (documentReview) {
           if (
             !items.some((i) => i.required) ||

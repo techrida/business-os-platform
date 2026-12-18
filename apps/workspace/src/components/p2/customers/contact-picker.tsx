@@ -28,8 +28,6 @@ export interface ContactCreate {
   action: (prev: ContactFormState, form: FormData) => Promise<ContactFormState>;
   customerId: string;
   customerCountry?: CountryCode;
-  /** The customer has no contact with an email yet, or the caller needs one (a quotation is sent to it). */
-  requireEmail?: boolean;
 }
 
 /**
@@ -114,7 +112,6 @@ export function ContactPicker({
           idempotencyKey={creating.key}
           hasPrimary
           hidePrimary
-          requireEmail={create.requireEmail ?? false}
           {...(create.customerCountry ? { customerCountry: create.customerCountry } : {})}
           initialName={creating.name}
           inDialog

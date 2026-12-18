@@ -51,6 +51,7 @@
     "recharts": "catalog:",
     "server-only": "catalog:",
     "sonner": "catalog:",
+    "write-excel-file": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

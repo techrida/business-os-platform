@@ -6,6 +6,8 @@ export * from './audit.js';
 export * from './authz.js';
 export * from './countries.js';
 export * from './phones.js';
+export * from './emails.js';
+export * from './website.js';
 export * from './addresses.js';
 export * from './crm.js';
 export * from './leads-duplicates.js';

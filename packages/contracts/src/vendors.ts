@@ -5,15 +5,11 @@ import { z } from 'zod';
 
 import { AddressLinesSchema } from './addresses.js';
 import { CountryCodeSchema } from './countries.js';
-import {
-  checklistKeyNeedsExpiry,
-  EmailSchema,
-  NepalPanSchema,
-  PanVatNoSchema,
-  nepalPanProblem,
-} from './crm.js';
+import { checklistKeyNeedsExpiry, NepalPanSchema, PanVatNoSchema, nepalPanProblem } from './crm.js';
+import { contactEmailAliasProblem, EmailSchema, PartyEmailsSchema } from './emails.js';
 import { CurrencySchema } from './money.js';
 import { PartyPhonesSchema } from './phones.js';
+import { WebsiteSchema } from './website.js';
 
 import { VENDOR_STATUSES, VENDOR_KINDS } from './constants/vendors.js';
 export { VENDOR_STATUSES, VENDOR_KINDS } from './constants/vendors.js';
@@ -88,8 +84,8 @@ export const VendorPanSchema = NepalPanSchema;
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Create a vendor. Strict, so a client cannot send `status` or `approvedBy`. A foreign vendor may
- * leave the PAN out; every other kind needs it.
+ * Create a vendor. Strict, so a client cannot send `status` or `approvedBy`. A vendor starts as a draft, so its PAN
+ * is optional (0985); before leaving draft a domestic vendor needs a valid nine-digit PAN.
  */
 export const CreateVendorBodySchema = z
   .strictObject({
@@ -98,6 +94,8 @@ export const CreateVendorBodySchema = z
     kind: VendorKindSchema,
     /** A Nepal vendor's PAN is nine digits; a foreign vendor keeps the loose tax-id shape (checked below). */
     pan: PanVatNoSchema.optional(),
+    /** The company's website; normalised to http(s):// (0985). */
+    website: WebsiteSchema.optional(),
     vatRegistered: z.boolean(),
     /** ISO 3166-1 alpha-2, such as NP. The vendor's address country is this one (FX9). */
     country: CountryCodeSchema,
@@ -108,10 +106,6 @@ export const CreateVendorBodySchema = z
      * `address_line` and `address_city` columns, held together by `vendors_address_check`).
      */
     address: AddressLinesSchema.optional(),
-  })
-  .refine((v) => v.kind === 'foreign' || v.pan !== undefined, {
-    message: 'a PAN is required unless the vendor is foreign',
-    path: ['pan'],
   })
   .superRefine((v, ctx) => {
     const problem = nepalPanProblem(v.country, v.pan);
@@ -138,6 +132,8 @@ export const VendorDtoSchema = z.strictObject({
   id: z.guid(),
   legalName: z.string(),
   tradeName: z.string().nullable(),
+  /** The company's website (normalised http(s) URL), or null (0985). */
+  website: z.string().nullable().default(null),
   kind: VendorKindSchema,
   pan: z.string().nullable(),
   vatRegistered: z.boolean(),
@@ -168,14 +164,20 @@ export type VendorAccountDto = z.infer<typeof VendorAccountDtoSchema>;
  * A vendor contact. Its country may differ from the vendor's; each phone carries its own country (FX9). `phones`
  * defaults to none.
  */
-export const VendorContactBodySchema = z.strictObject({
-  name: text(120),
-  email: EmailSchema.optional(),
-  country: CountryCodeSchema,
-  phones: PartyPhonesSchema.default([]),
-  role: text(80).optional(),
-  isPortalAdmin: z.boolean().default(false),
-});
+export const VendorContactBodySchema = z
+  .strictObject({
+    name: text(120),
+    email: EmailSchema.optional(),
+    emails: PartyEmailsSchema.optional(),
+    country: CountryCodeSchema,
+    phones: PartyPhonesSchema.default([]),
+    role: text(80).optional(),
+    isPortalAdmin: z.boolean().default(false),
+  })
+  .superRefine((body, ctx) => {
+    const problem = contactEmailAliasProblem(body.email, body.emails);
+    if (problem !== null) ctx.addIssue({ code: 'custom', message: problem, path: ['email'] });
+  });
 export type VendorContactBody = z.infer<typeof VendorContactBodySchema>;
 
 /** Staff record a KYC document. `validUntil` is required for tax clearance, which is per fiscal year. */

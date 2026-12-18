@@ -8,25 +8,28 @@ import {
   parseContact,
   parseCreateCustomer,
   parseUpdateCustomer,
+  readEmailRows,
   readPhoneRows,
   valuesOfCustomer,
   type CustomerValues,
+  type EmailRow,
   type PhoneRow,
 } from './forms';
 
 const valid: CustomerValues = {
   ...EMPTY_CUSTOMER_VALUES,
   legalName: '  Himalayan Construction Pvt. Ltd.  ',
+  website: 'example.com',
   line: 'Balaju',
   city: 'Kathmandu',
   contactName: ' Sita Rai ',
-  contactEmail: ' sita@himalayan.example ',
 };
 
 const existing: CustomerDto = {
   id: '11111111-1111-4111-8111-111111111111',
   number: 'CUS-0001',
   legalName: 'Himalayan Construction Pvt. Ltd.',
+  website: null,
   panVatNo: '301234567',
   industry: 'Construction',
   relationship: 'prospect',
@@ -48,6 +51,12 @@ const us: PhoneRow = {
   isPrimary: false,
   index: 1,
 };
+
+const email = (address: string, isPrimary: boolean, index = 0): EmailRow => ({
+  email: address,
+  isPrimary,
+  index,
+});
 
 function form(fields: Record<string, string>): FormData {
   const f = new FormData();
@@ -96,29 +105,77 @@ describe('readPhoneRows', () => {
   });
 });
 
+describe('readEmailRows (0985)', () => {
+  it('reads rows in order, leaves out blanks and makes the first primary when none is marked', () => {
+    const f = form({
+      'emails.0.email': '',
+      'emails.0.isPrimary': 'true',
+      'emails.2.email': ' Sita@Example.com ',
+      'emails.2.label': 'work',
+      'emails.2.isPrimary': 'false',
+      'emails.1.email': 'billing@example.com',
+      'emails.1.label': '',
+      'emails.1.isPrimary': 'false',
+    });
+    expect(readEmailRows(f, 'emails')).toEqual([
+      { email: 'billing@example.com', isPrimary: true, index: 1 },
+      { email: 'Sita@Example.com', label: 'work', isPrimary: false, index: 2 },
+    ]);
+  });
+});
+
 describe('parseCreateCustomer', () => {
-  it('builds the contract body: trimmed, blanks left out, country top level and upper case', () => {
+  it('builds the contract body: trimmed, normalised website, blanks left out, country top level', () => {
     const out = parseCreateCustomer({ ...valid, country: ' np ', industry: '  ', panVatNo: '' });
     expect(out).toEqual({
       ok: true,
       data: {
         legalName: 'Himalayan Construction Pvt. Ltd.',
+        website: 'https://example.com/',
         relationship: 'prospect',
         country: 'NP',
         address: { line: 'Balaju', city: 'Kathmandu' },
         contact: {
           fullName: 'Sita Rai',
-          email: 'sita@himalayan.example',
           country: 'NP',
           phones: [],
+          emails: [],
         },
       },
     });
   });
 
-  it('refuses an address without a country, on the country field', () => {
+  it('saves a customer without an address, contact email or phones (0985)', () => {
+    const out = parseCreateCustomer({
+      ...valid,
+      line: '',
+      city: '',
+    });
+    expect(out.ok).toBe(true);
+    expect(out.ok && out.data.address).toBeUndefined();
+    expect(out.ok && out.data.contact).toMatchObject({
+      fullName: 'Sita Rai',
+      emails: [],
+      phones: [],
+    });
+  });
+
+  it('refuses half an address', () => {
+    const lineOnly = parseCreateCustomer({ ...valid, city: '' });
+    expect(!lineOnly.ok && lineOnly.errors.city).toMatch(/city too/i);
+    const cityOnly = parseCreateCustomer({ ...valid, line: '' });
+    expect(!cityOnly.ok && cityOnly.errors.line).toMatch(/street address/i);
+  });
+
+  it('refuses a customer without a country, on the country field', () => {
     const out = parseCreateCustomer({ ...valid, country: '' });
-    expect(out).toEqual({ ok: false, errors: { country: "Choose the company's country." } });
+    expect(out.ok).toBe(false);
+    if (!out.ok) expect(out.errors.country).toBe("Choose the company's country.");
+  });
+
+  it('refuses a bad website with words on its field', () => {
+    const out = parseCreateCustomer({ ...valid, website: 'javascript:alert(1)' });
+    expect(!out.ok && out.errors.website).toMatch(/website/i);
   });
 
   it('refuses a Nepal customer whose PAN is not 9 digits, on the PAN field', () => {
@@ -139,14 +196,18 @@ describe('parseCreateCustomer', () => {
     expect(!shortForeign.ok && shortForeign.errors.panVatNo).toMatch(/5 to 20/);
   });
 
-  it("sends the first contact's country and two phones in different countries intact", () => {
-    const out = parseCreateCustomer({ ...valid, contactCountry: 'us', contactTitle: 'Director' }, [
-      nepal,
-      us,
-    ]);
+  it("sends the first contact's country, two phones and two emails intact", () => {
+    const out = parseCreateCustomer(
+      { ...valid, contactCountry: 'us', contactTitle: 'Director' },
+      [nepal, us],
+      [email('sita@example.com', true, 0), email('billing@example.com', false, 1)],
+    );
     expect(out.ok && out.data.contact).toEqual({
       fullName: 'Sita Rai',
-      email: 'sita@himalayan.example',
+      emails: [
+        { email: 'sita@example.com', isPrimary: true },
+        { email: 'billing@example.com', isPrimary: false },
+      ],
       country: 'US',
       title: 'Director',
       phones: [
@@ -167,17 +228,21 @@ describe('parseCreateCustomer', () => {
     expect(out.errors.phoneRows?.slice(0, 3)).toEqual([undefined, undefined, undefined]);
   });
 
-  it('needs a first contact with an email, and says so on its fields', () => {
-    const out = parseCreateCustomer({ ...valid, contactName: '', contactEmail: '' });
+  it('puts a bad email on its row with plain words', () => {
+    const out = parseCreateCustomer(
+      valid,
+      [],
+      [email('not-an-email', true, 0), email('ok@example.com', false, 2)],
+    );
     expect(out.ok).toBe(false);
     if (out.ok) return;
-    expect(out.errors.contactName).toMatch(/full name/i);
-    expect(out.errors.contactEmail).toMatch(/email/i);
-    const bad = parseCreateCustomer({ ...valid, contactEmail: 'not-an-email' });
-    expect(!bad.ok && bad.errors.contactEmail).toMatch(/name@company.com/);
+    expect(out.errors.emailRows?.[0]).toMatch(/name@company\.com/);
+    expect(out.errors.emailRows?.[2]).toBeUndefined();
   });
 
-  it('keeps the optional fields that are filled', () => {
+  it('needs a first contact name, and keeps the optional fields that are filled', () => {
+    const noName = parseCreateCustomer({ ...valid, contactName: '' });
+    expect(!noName.ok && noName.errors.contactName).toMatch(/full name/i);
     const out = parseCreateCustomer({
       ...valid,
       panVatNo: ' 301234567 ',
@@ -198,9 +263,9 @@ describe('parseCreateCustomer', () => {
     expect(out.ok).toBe(false);
     if (out.ok) return;
     expect(out.errors.legalName).toMatch(/legal name/i);
-    expect(out.errors.line).toMatch(/address/i);
-    expect(out.errors.city).toMatch(/city/i);
     expect(out.errors.country).toMatch(/country/i);
+    expect(out.errors.line).toBeUndefined();
+    expect(out.errors.contactName).toMatch(/full name/i);
     expect(JSON.stringify(out.errors)).not.toMatch(/too small|invalid/i);
   });
 
@@ -227,6 +292,7 @@ describe('parseUpdateCustomer', () => {
   it('turns a customer into form values and back with no change', () => {
     expect(same.country).toBe('NP');
     expect(same.line).toBe('Balaju');
+    expect(same.website).toBe('');
     expect(same.defaultCurrency).toBe('NPR');
     expect(parseUpdateCustomer(same, existing)).toEqual({ ok: false, nothingChanged: true });
   });
@@ -236,12 +302,40 @@ describe('parseUpdateCustomer', () => {
     expect(out).toEqual({ ok: true, data: { industry: 'Hydropower', expectedVersion: 2 } });
   });
 
-  it('sends the whole address with the unchanged country when only the city changed', () => {
-    // The API refuses an address without its country, so a city-only edit must carry the form's country.
+  it('sends a website normalised, and null clears it', () => {
+    const added = parseUpdateCustomer({ ...same, website: 'example.com' }, existing);
+    expect(added).toEqual({
+      ok: true,
+      data: { website: 'https://example.com/', expectedVersion: 2 },
+    });
+    const cleared = parseUpdateCustomer(
+      { ...valuesOfCustomer({ ...existing, website: 'https://example.com/' }), website: '' },
+      { ...existing, website: 'https://example.com/' },
+    );
+    expect(cleared).toEqual({ ok: true, data: { website: null, expectedVersion: 2 } });
+  });
+
+  it('sends the whole address with the unchanged country when only the city changed, and null clears it', () => {
     const out = parseUpdateCustomer({ ...same, city: 'Lalitpur' }, existing);
     expect(out).toEqual({
       ok: true,
       data: { country: 'NP', address: { line: 'Balaju', city: 'Lalitpur' }, expectedVersion: 2 },
+    });
+    const cleared = parseUpdateCustomer({ ...same, line: '', city: '' }, existing);
+    expect(cleared).toEqual({ ok: true, data: { address: null, expectedVersion: 2 } });
+    const half = parseUpdateCustomer({ ...same, city: '' }, existing);
+    expect(!half.ok && 'errors' in half && half.errors.city).toMatch(/city too/i);
+  });
+
+  it('saves an address onto a customer that had none', () => {
+    const bare = { ...existing, address: null };
+    const out = parseUpdateCustomer(
+      { ...valuesOfCustomer(bare), line: 'Lakeside', city: 'Pokhara' },
+      bare,
+    );
+    expect(out).toEqual({
+      ok: true,
+      data: { country: 'NP', address: { line: 'Lakeside', city: 'Pokhara' }, expectedVersion: 2 },
     });
   });
 
@@ -292,27 +386,13 @@ describe('normalizePhone', () => {
 describe('parseContact', () => {
   const base = { ...EMPTY_CONTACT_VALUES, fullName: ' Sita Sharma ' };
 
-  it('needs an email while the customer has no contact with one, and only then', () => {
-    const out = parseContact(base, [], { requireEmail: true });
-    expect(out.ok).toBe(false);
-    if (!out.ok) expect(out.errors.email).toMatch(/no contact with an email/i);
-    expect(
-      parseContact({ ...base, email: 'sita@example.com' }, [], { requireEmail: true }).ok,
-    ).toBe(true);
-    expect(parseContact(base, [], { requireEmail: false }).ok).toBe(true);
-  });
-
-  it('keeps the other field errors when the email is also missing', () => {
-    const out = parseContact({ ...base, fullName: ' ' }, [], { requireEmail: true });
-    expect(!out.ok && Object.keys(out.errors).sort()).toEqual(['email', 'fullName']);
-  });
-
-  it('builds a contact with only a name and a country', () => {
+  it('builds a contact with only a name and a country, no email required', () => {
     expect(parseContact(base)).toEqual({
       ok: true,
       data: {
         fullName: 'Sita Sharma',
         country: 'NP',
+        emails: [],
         phones: [],
         isPrimary: false,
         receivesBilling: false,
@@ -320,16 +400,20 @@ describe('parseContact', () => {
     });
   });
 
-  it('sends two phones in different countries intact, with the contact country', () => {
+  it('sends two phones and two emails intact, with the contact country', () => {
     const out = parseContact(
-      { ...base, country: 'in', email: 'sita@example.com', isPrimary: true },
+      { ...base, country: 'in', isPrimary: true },
       [nepal, us],
+      [email('sita@example.com', true, 0), email('work@example.com', false, 1)],
     );
     expect(out).toEqual({
       ok: true,
       data: {
         fullName: 'Sita Sharma',
-        email: 'sita@example.com',
+        emails: [
+          { email: 'sita@example.com', isPrimary: true },
+          { email: 'work@example.com', isPrimary: false },
+        ],
         country: 'IN',
         isPrimary: true,
         receivesBilling: false,
@@ -357,12 +441,21 @@ describe('parseContact', () => {
     expect(!out.ok && out.errors.phoneRows).toEqual([undefined, 'This number is already listed.']);
   });
 
-  it('requires a name, a country and a real email', () => {
-    const out = parseContact({ ...base, fullName: '   ', country: '', email: 'not-an-email' });
+  it('puts a bad email on its row in plain words', () => {
+    const out = parseContact(
+      base,
+      [],
+      [email('sita@example.com', true, 0), email('nope', false, 1)],
+    );
+    expect(!out.ok && out.errors.emailRows?.[1]).toMatch(/name@company\.com/);
+    expect(!out.ok && out.errors.emailRows?.[0]).toBeUndefined();
+  });
+
+  it('requires a name and a country', () => {
+    const out = parseContact({ ...base, fullName: '   ', country: '' });
     expect(out.ok).toBe(false);
     if (out.ok) return;
     expect(out.errors.fullName).toMatch(/name/i);
     expect(out.errors.country).toMatch(/country/i);
-    expect(out.errors.email).toMatch(/email/i);
   });
 });

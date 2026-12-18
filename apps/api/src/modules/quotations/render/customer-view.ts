@@ -206,7 +206,10 @@ export function toCustomerQuotationView(
       legalName: customer.legalName,
       panVatNo: customer.panVatNo,
       country: customer.country,
-      address: { line: customer.addressLine, city: customer.addressCity },
+      address:
+        customer.addressLine !== null && customer.addressCity !== null
+          ? { line: customer.addressLine, city: customer.addressCity }
+          : null,
     },
     contact: contact ? { fullName: contact.fullName, email: contact.emailNorm } : null,
     scope: version.scope,

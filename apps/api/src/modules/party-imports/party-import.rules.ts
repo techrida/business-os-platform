@@ -1,27 +1,28 @@
-// Pure rules of the customer and vendor CSV import (round 5, K1): the CSV reader, the per-line checks and the
-// in-file duplicate marking. No database and no Nest, so a test can pin each rule. What the existing records hold is
-// the service's business (party-imports.service.ts); this file never sees it.
+// Pure rules of the unified customer/vendor spreadsheet import (round 5 K1; business-card master-schema
+// correction 2026-12-16): the CSV reader, the per-line checks and the in-file contact/duplicate marking. One
+// 18-column master schema serves every row; party_type picks customer or vendor. No database and no Nest, so a test
+// can pin each rule. What existing records hold is the service's business (party-imports.service.ts).
 import {
   checkPartyImportPlace,
-  EmailSchema,
+  CURRENCIES,
   isCountryCode,
   PanVatNoSchema,
+  parseEmailsCell,
+  parsePhonesCell,
+  PARTY_IMPORT_COLUMN_ALIASES,
   PARTY_IMPORT_COLUMNS,
   PARTY_IMPORT_MAX_ROWS,
   PARTY_IMPORT_REQUIRED,
+  PARTY_TYPES,
   VENDOR_KINDS,
+  WebsiteSchema,
   type PartyImportIssue,
-  type PartyImportKind,
   type PartyImportRow,
+  type PartyType,
 } from '@bos/contracts';
 
-import {
-  normalizeName,
-  normalizeEmail,
-  normalizePan,
-  panMatchKey,
-} from '../customers/customers.normalize';
-import { kindCountryProblem, vendorPanProblem } from '../vendors/vendors.rules';
+import { normalizeName, normalizePan, panMatchKey } from '../customers/customers.normalize';
+import { kindCountryProblem } from '../vendors/vendors.rules';
 
 /** A file-level refusal: the whole upload is unusable (400), not one line. */
 export class PartyImportFileError extends Error {}
@@ -96,19 +97,20 @@ export function parseCsv(input: string): string[][] {
 /** A cell a spreadsheet would run as a formula when the value is opened: it starts with = + - @, a tab or a CR. */
 export const startsLikeFormula = (value: string): boolean => /^[=+\-@\t\r]/.test(value);
 
-/**
- * Columns where a leading + is a number (an E.164 phone) rather than a formula, or the value is a fixed word. The
- * phones cells are read by `parsePhonesCell` (contracts), which refuses anything but +, digits, spaces, hyphens and
- * brackets, so they never pass through the text guard.
- */
+/** Columns with their own structured parser or fixed vocabulary, so the generic text formula guard is skipped. */
 const FORMULA_EXEMPT = new Set([
-  'contact_phones',
-  'contact_country',
-  'contact_phone',
+  'party_type',
+  'website',
+  'pan_vat_no',
   'kind',
   'vat_registered',
-  'address_country',
   'country',
+  'default_currency',
+  'contact_emails',
+  'contact_phones',
+  'contact_phone_labels',
+  'contact_country',
+  'contact_is_primary',
 ]);
 
 export interface ReadCsv {
@@ -116,46 +118,72 @@ export interface ReadCsv {
   records: { line: number; cells: Record<string, string> }[];
 }
 
-/** Reads the upload as `kind`'s template: the header must name exactly the template's columns, in any order. */
-export function readPartyCsv(kind: PartyImportKind, input: string): ReadCsv {
-  // A control character (NUL above all) cannot be stored and is never part of a name: refuse the file, not one cell.
-  // eslint-disable-next-line no-control-regex -- refusing control characters is the point
-  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(input))
-    throw new PartyImportFileError(
-      'The file contains control characters. Re-save it as plain CSV UTF-8.',
-    );
-  const table = parseCsv(input);
-  const header = table[0];
-  if (header === undefined) throw new PartyImportFileError('The file is empty');
-  const names = header.map((h) => h.trim().toLowerCase());
-  const expected: readonly string[] = PARTY_IMPORT_COLUMNS[kind];
-  const unknown = names.filter((n) => !expected.includes(n));
+/** Header names in lower-case with accepted legacy aliases mapped onto the master column names. */
+function canonicalHeader(header: string[]): string[] {
+  const raw = header.map((h) => h.trim().toLowerCase());
+  const names = raw.map((name) => {
+    const alias = (PARTY_IMPORT_COLUMN_ALIASES as Record<string, string>)[name];
+    return alias ?? name;
+  });
+  const unknown = names.filter((n) => !(PARTY_IMPORT_COLUMNS as readonly string[]).includes(n));
   if (unknown.length > 0)
     throw new PartyImportFileError(
-      `Unknown column ${unknown.map((n) => `"${n.slice(0, 40)}"`).join(', ')}. Use the template's columns.`,
+      `Unknown column ${unknown.map((n) => `"${n.slice(0, 40)}"`).join(', ')}. Use the master template's columns.`,
     );
   const repeated = names.filter((n, i) => names.indexOf(n) !== i);
   if (repeated.length > 0)
     throw new PartyImportFileError(`The column "${repeated[0]}" appears twice`);
-  const missing = PARTY_IMPORT_REQUIRED[kind].filter((c) => !names.includes(c));
+  const missing = PARTY_IMPORT_REQUIRED.filter((c) => !names.includes(c));
   if (missing.length > 0)
     throw new PartyImportFileError(
       `The column ${missing.map((c) => `"${c}"`).join(', ')} is missing`,
     );
-  const dataRows = table.slice(1);
+  return names;
+}
+
+/**
+ * Reads a parsed table (the first row is the header) as the master template: the header names columns from the
+ * 18-column schema in any order, with `pan`, `address_country`, `contact_email` and `contact_phone` accepted as
+ * legacy aliases. Completely empty rows are skipped; the line number is the 1-based row in the table.
+ */
+export function readPartyTable(table: readonly (readonly string[])[]): ReadCsv {
+  // A control character (NUL above all) cannot be stored and is never part of a name: refuse the file, not one cell.
+  // eslint-disable-next-line no-control-regex -- refusing control characters is the point
+  const forbidden = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+  for (const row of table) {
+    for (const cell of row) {
+      if (forbidden.test(cell))
+        throw new PartyImportFileError(
+          'The file contains control characters. Re-save it as plain CSV UTF-8.',
+        );
+    }
+  }
+  const header = table[0];
+  if (header === undefined) throw new PartyImportFileError('The file is empty');
+  const names = canonicalHeader([...header]);
+  const dataRows = table
+    .slice(1)
+    .map((row, index) => ({ row, line: index + 2 }))
+    .filter(({ row }) => row.some((cell) => (cell ?? '').trim() !== ''));
   if (dataRows.length === 0) throw new PartyImportFileError('The file has a header but no rows');
   if (dataRows.length > PARTY_IMPORT_MAX_ROWS)
     throw new PartyImportFileError(`The file has more than ${PARTY_IMPORT_MAX_ROWS} rows`);
-  const records = dataRows.map((row, index) => {
+  const records = dataRows.map(({ row, line }) => {
     if (row.length > names.length)
-      throw new PartyImportFileError(`Line ${index + 2} has more fields than the header`);
+      throw new PartyImportFileError(`Line ${line} has more fields than the header`);
     const cells: Record<string, string> = {};
     names.forEach((name, column) => {
       cells[name] = (row[column] ?? '').normalize('NFC').trim();
     });
-    return { line: index + 2, cells };
+    return { line, cells };
   });
   return { records };
+}
+
+/** Reads the CSV upload as the master template. */
+export function readPartyCsv(input: string): ReadCsv {
+  const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
+  return readPartyTable(parseCsv(text));
 }
 
 /** At most `max` UTF-16 units without splitting a character, so a cut never leaves half of a surrogate pair. */
@@ -189,11 +217,11 @@ export interface CheckedLine {
 }
 
 /**
- * Checks one data line. Every problem of the line is listed, not only the first. The address, the countries (a
- * vendor's optional contact_country included), the phones and the Nepal PAN rule are `checkPartyImportPlace`'s
- * (contracts, FX9), so the import and the forms agree.
+ * Checks one master-schema line. Every problem of the line is listed, not only the first. `party_type` and
+ * `legal_name` are required; `industry` is customer-only and `kind`/`vat_registered` are vendor-only (filling the
+ * wrong type's column is an error). Shared place/PAN/email/phone rules are `checkPartyImportPlace`'s (contracts).
  */
-export function checkLine(kind: PartyImportKind, cells: Record<string, string>): CheckedLine {
+export function checkLine(cells: Record<string, string>): CheckedLine {
   const issues: PartyImportIssue[] = [];
   const get = (column: string): string => cells[column] ?? '';
   const out: Record<string, string> = {};
@@ -209,165 +237,278 @@ export function checkLine(kind: PartyImportKind, cells: Record<string, string>):
       issues.push(formulaIssue(column));
     return value;
   };
-  /** The formula guard alone, for a cell whose presence and length the place check judges. */
   const guardFormula = (column: string): void => {
     if (!FORMULA_EXEMPT.has(column) && startsLikeFormula(get(column)))
       issues.push(formulaIssue(column));
   };
+
+  const rawType = get('party_type').toLowerCase();
+  const partyType = (PARTY_TYPES as readonly string[]).includes(rawType)
+    ? (rawType as PartyType)
+    : undefined;
+  if (partyType === undefined)
+    issues.push(issue('party_type', 'party type must be customer or vendor'));
+  out.party_type = partyType ?? rawType;
 
   const legalName = text('legal_name', 200, true);
   if (legalName !== '' && normalizeName(legalName) === '')
     issues.push(issue('legal_name', 'legal name needs letters or digits'));
   out.legal_name = legalName;
 
-  const email = (required: boolean): string => {
-    const raw = get('contact_email');
-    if (raw === '') {
-      if (required) issues.push(issue('contact_email', 'contact email is required'));
-      return '';
-    }
-    if (!EmailSchema.safeParse(raw).success) {
-      issues.push(issue('contact_email', 'contact email is not a valid email address'));
-      return '';
-    }
-    return normalizeEmail(raw);
-  };
-
-  let pan: string | null = null;
-  if (kind === 'customer') {
-    const rawPan = get('pan_vat_no');
-    if (rawPan !== '') {
-      if (!PanVatNoSchema.safeParse(rawPan).success || !/[A-Za-z0-9]/.test(rawPan))
-        issues.push(
-          issue('pan_vat_no', 'PAN or VAT number must be 5 to 20 letters, digits or hyphens'),
-        );
-      else pan = normalizePan(rawPan);
-    }
-    out.pan_vat_no = pan ?? '';
-    out.industry = text('industry', 100, false);
-    out.contact_email = email(true);
-    out.contact_name = text('contact_name', 200, false) || legalName;
+  const rawWebsite = get('website');
+  if (rawWebsite === '') {
+    out.website = '';
+  } else if (rawWebsite.length > 300) {
+    issues.push(issue('website', 'website is longer than 300 characters'));
   } else {
+    const parsedWebsite = WebsiteSchema.safeParse(rawWebsite);
+    if (!parsedWebsite.success)
+      issues.push(
+        issue('website', 'website must be a valid http(s) address, such as https://example.com'),
+      );
+    else out.website = parsedWebsite.data;
+  }
+
+  // Country first: it decides the PAN rule and the vendor kind/country pair. Blank defaults to NP.
+  const rawCountry = upper(get('country'));
+  const country = rawCountry === '' ? 'NP' : rawCountry;
+  const countryValid = isCountryCode(country);
+  if (!countryValid)
+    issues.push(issue('country', 'country must be a 2-letter country code such as NP'));
+  out.country = countryValid ? country : '';
+
+  // Applicable attributes: a vendor-only column on a customer row (or industry on a vendor row) is an error.
+  if (partyType === 'customer') {
+    if (get('kind') !== '')
+      issues.push(issue('kind', 'kind applies only to vendor rows; leave it blank for a customer'));
+    if (get('vat_registered') !== '')
+      issues.push(
+        issue(
+          'vat_registered',
+          'vat_registered applies only to vendor rows; leave it blank for a customer',
+        ),
+      );
+    out.kind = '';
+    out.vat_registered = '';
+    out.industry = text('industry', 100, false);
+  } else if (partyType === 'vendor') {
+    if (get('industry') !== '')
+      issues.push(
+        issue('industry', 'industry applies only to customer rows; leave it blank for a vendor'),
+      );
+    out.industry = '';
     const rawKind = (get('kind') || 'company').toLowerCase();
     const vendorKind = VENDOR_KINDS.find((k) => k === rawKind);
     if (vendorKind === undefined)
       issues.push(issue('kind', `kind must be one of ${VENDOR_KINDS.join(', ')}`));
     out.kind = vendorKind ?? rawKind;
-    const rawCountry = upper(get('country'));
-    const country = rawCountry === '' ? (vendorKind === 'foreign' ? '' : 'NP') : rawCountry;
-    if (!isCountryCode(country))
-      issues.push(
-        issue(
-          'country',
-          rawCountry === ''
-            ? 'country is required for a foreign vendor'
-            : 'country must be a 2-letter code such as NP',
-        ),
-      );
-    else if (vendorKind !== undefined) {
+    if (vendorKind !== undefined && countryValid) {
       const problem = kindCountryProblem(vendorKind, country);
       if (problem !== undefined) issues.push(issue('country', problem));
     }
-    out.country = country;
-    const rawPan = get('pan');
-    if (rawPan !== '') {
-      // As the vendors service judges it (FX9): a Nepal vendor's PAN is nine digits, a foreign vendor's tax id keeps
-      // the loose shape, stored upper-case as the column CHECK wants.
-      if (vendorPanProblem(country, rawPan) !== undefined)
-        issues.push(issue('pan', 'PAN must be 9 digits'));
-      else if (!PanVatNoSchema.safeParse(rawPan).success || !/[A-Za-z0-9]/.test(rawPan))
-        issues.push(issue('pan', 'tax id must be 5 to 20 letters, digits or hyphens'));
-      else pan = upper(rawPan);
-    } else if (vendorKind !== 'foreign' && vendorKind !== undefined) {
-      issues.push(issue('pan', 'PAN is required unless the vendor is foreign'));
-    }
-    out.pan = pan ?? '';
     const vat = get('vat_registered').toLowerCase();
     if (vat !== '' && !YES.has(vat) && !NO.has(vat))
       issues.push(issue('vat_registered', 'VAT registered must be yes or no'));
     out.vat_registered = YES.has(vat) ? 'yes' : 'no';
-    out.contact_email = email(false);
-    const hasContact = out.contact_email !== '' || get('contact_phone') !== '';
-    const contactName = text('contact_name', 120, false);
-    out.contact_name = contactName !== '' ? contactName : hasContact ? clip(legalName, 120) : '';
+  } else {
+    // Invalid/missing type: still check the values so every problem is listed, keep the raw words for display.
+    out.kind = get('kind');
+    out.vat_registered = get('vat_registered');
+    out.industry = text('industry', 100, false);
   }
-  // The address cells are free text a spreadsheet opens, so they keep the formula guard; whether they are present
-  // and short enough is the place check's.
+
+  // pan_vat_no is the single shared tax-number column for every party type: a Nepal row's PAN/VAT is nine digits
+  // when present; a foreign party keeps the loose tax-id shape. It is never treated as vendor-only.
+  const rawPan = get('pan_vat_no');
+  if (rawPan === '') {
+    out.pan_vat_no = '';
+  } else if (!PanVatNoSchema.safeParse(rawPan).success || !/[A-Za-z0-9]/.test(rawPan)) {
+    issues.push(
+      issue('pan_vat_no', 'PAN or VAT number must be 5 to 20 letters, digits or hyphens'),
+    );
+  } else {
+    const pan = normalizePan(rawPan);
+    if (countryValid && country === 'NP' && pan.length !== 9)
+      issues.push(
+        issue('pan_vat_no', 'a PAN/VAT number for a party in Nepal must be exactly 9 digits'),
+      );
+    else out.pan_vat_no = pan;
+  }
+
+  const rawCurrency = upper(get('default_currency'));
+  if (rawCurrency !== '' && !(CURRENCIES as readonly string[]).includes(rawCurrency))
+    issues.push(
+      issue('default_currency', `default currency must be one of ${CURRENCIES.join(', ')}`),
+    );
+  out.default_currency = rawCurrency;
+
+  const contactNameRaw = text('contact_name', 200, false);
+  out.contact_title = text('contact_title', 100, false);
+
+  const rawPrimary = get('contact_is_primary').toLowerCase();
+  if (rawPrimary === '') out.contact_is_primary = '';
+  else if (YES.has(rawPrimary)) out.contact_is_primary = 'yes';
+  else if (NO.has(rawPrimary)) out.contact_is_primary = 'no';
+  else issues.push(issue('contact_is_primary', 'contact is primary must be yes or no'));
+
   guardFormula('address_line');
   guardFormula('address_city');
-  // The PAN goes to the Nepal rule as it will be stored, and only when its shape passed above ('' otherwise), so a
-  // malformed PAN is reported once.
-  const place = checkPartyImportPlace(
-    kind,
-    kind === 'customer' ? { ...cells, pan_vat_no: out.pan_vat_no ?? '' } : cells,
-  );
+  const place = checkPartyImportPlace(cells);
   issues.push(...place.issues);
   Object.assign(out, place.values);
+
+  const hasContact =
+    contactNameRaw !== '' ||
+    out.contact_title !== '' ||
+    (out.contact_emails ?? '') !== '' ||
+    (out.contact_phones ?? '') !== '';
+  const nameMax = partyType === 'vendor' ? 120 : 200;
+  out.contact_name =
+    contactNameRaw !== '' ? contactNameRaw : hasContact ? clip(legalName, nameMax) : '';
+
   return issues.length === 0
     ? {
         name: legalName,
-        pan: get(kind === 'customer' ? 'pan_vat_no' : 'pan') || null,
+        pan: get('pan_vat_no') || null,
         issues,
         values: out,
       }
-    : { name: legalName, pan: get(kind === 'customer' ? 'pan_vat_no' : 'pan') || null, issues };
+    : { name: legalName, pan: get('pan_vat_no') || null, issues };
 }
 
 /**
- * What identifies a line against the existing records and against the other lines: the PAN when it has one (compared
- * without spaces and hyphens for a customer, exactly for a vendor), otherwise the normalised name. Null when the line
- * has neither (an invalid line is never keyed).
+ * What identifies a line against existing records and other lines: the party type and PAN when it has one, otherwise
+ * the party type and normalised legal name. Null without a valid type or name.
  */
-export function identityKey(kind: PartyImportKind, values: Record<string, string>): string | null {
-  const pan = kind === 'customer' ? values.pan_vat_no : values.pan;
-  if (pan !== undefined && pan !== '') {
-    const key = kind === 'customer' ? panMatchKey(pan) : pan;
-    if (key !== null) return `pan:${key}`;
+export function identityKey(values: Record<string, string>): string | null {
+  const type = values.party_type ?? '';
+  if (type === '') return null;
+  const pan = values.pan_vat_no ?? '';
+  if (pan !== '') {
+    const key = panMatchKey(pan);
+    if (key !== null) return `${type}:pan:${key}`;
   }
   const name = normalizeName(values.legal_name ?? '');
-  return name === '' ? null : `name:${name}`;
+  return name === '' ? null : `${type}:name:${name}`;
 }
 
-/** The checked lines of one file as the preview's rows. A key seen on an earlier line makes the later line a duplicate. */
+/** A row's contact identity: its emails when it has any, else its phones, else its normalised contact name. */
+function contactKeys(values: Record<string, string>): {
+  keys: string[];
+  kind: 'email' | 'phone' | 'name';
+} | null {
+  const emails = parseEmailsCell(values.contact_emails ?? '');
+  if (emails.ok && emails.emails.length > 0) {
+    return { keys: emails.emails.map((email) => `email:${email.email}`), kind: 'email' };
+  }
+  const phones = parsePhonesCell(values.contact_phones ?? '');
+  if (phones.ok && phones.phones.length > 0) {
+    return { keys: phones.phones.map((phone) => `phone:${phone.e164}`), kind: 'phone' };
+  }
+  const name = normalizeName(values.contact_name ?? '');
+  return name === '' ? null : { keys: [`name:${name}`], kind: 'name' };
+}
+
+interface FileGroup {
+  partyType: string;
+  nameKey: string;
+  panKey: string | null;
+  firstLine: number;
+  contactLines: Map<string, number>;
+  firstSeen: boolean;
+}
+
+/**
+ * The checked lines of one file as the preview's rows. Rows for the same party_type and organisation (same
+ * normalised legal name, or same PAN) become additional contacts; a line is a duplicate only when it repeats a
+ * contact already seen on that organisation in this file (same email, else phone, else name), or adds no contact to
+ * an organisation an earlier line already created.
+ */
 export function buildRows(
-  kind: PartyImportKind,
   records: readonly { line: number; cells: Record<string, string> }[],
 ): PartyImportRow[] {
-  const firstLine = new Map<string, number>();
-  // Every accepted line also reserves its name, so a later line without a PAN cannot repeat a company that an
-  // earlier line created with one (the database matches a name-only line against all customers).
-  const nameLine = new Map<string, number>();
+  const groupsByName = new Map<string, FileGroup[]>();
+  const groupsByPan = new Map<string, FileGroup>();
   return records.map(({ line, cells }): PartyImportRow => {
-    const checked = checkLine(kind, cells);
+    const checked = checkLine(cells);
     const base = {
       line,
       name: clip(checked.name, 500),
       pan: checked.pan === null ? null : clip(checked.pan, 100),
     };
     if (checked.values === undefined) return { ...base, status: 'error', issues: checked.issues };
-    const key = identityKey(kind, checked.values);
-    const nameKey = identityKey(kind, { legal_name: checked.values.legal_name ?? '' });
-    const earlier =
-      key === null
-        ? undefined
-        : key.startsWith('name:')
-          ? (nameLine.get(key) ?? firstLine.get(key))
-          : firstLine.get(key);
-    if (key !== null && earlier === undefined) firstLine.set(key, line);
-    if (earlier === undefined && nameKey !== null && !nameLine.has(nameKey))
-      nameLine.set(nameKey, line);
-    if (earlier !== undefined)
-      return {
-        ...base,
-        status: 'duplicate',
-        issues: [
-          issue(
-            null,
-            `Same ${key!.startsWith('pan:') ? 'PAN' : 'name'} as line ${earlier} of this file`,
-          ),
-        ],
+    const values = checked.values;
+    const type = values.party_type ?? '';
+    const nameKey = `${type}:${normalizeName(values.legal_name ?? '')}`;
+    const identity = identityKey(values);
+    const panKey = identity?.includes(':pan:') === true ? identity : null;
+
+    let group = panKey === null ? undefined : groupsByPan.get(panKey);
+    if (group === undefined) {
+      const candidates = groupsByName.get(nameKey) ?? [];
+      group = candidates.find(
+        (candidate) => panKey === null || candidate.panKey === null || candidate.panKey === panKey,
+      );
+    }
+    if (group === undefined) {
+      group = {
+        partyType: type,
+        nameKey,
+        panKey,
+        firstLine: line,
+        contactLines: new Map(),
+        firstSeen: false,
       };
-    return { ...base, status: 'valid', issues: [], values: checked.values };
+      const list = groupsByName.get(nameKey) ?? [];
+      list.push(group);
+      groupsByName.set(nameKey, list);
+    }
+    if (panKey !== null) {
+      if (group.panKey === null) group.panKey = panKey;
+      if (group.panKey === panKey) groupsByPan.set(panKey, group);
+    }
+
+    const hasContact = (values.contact_name ?? '') !== '';
+    if (!hasContact) {
+      if (group.firstSeen) {
+        return {
+          ...base,
+          status: 'duplicate',
+          issues: [
+            issue(
+              null,
+              `No new contact for this organization since line ${group.firstLine} of this file`,
+            ),
+          ],
+        };
+      }
+      group.firstSeen = true;
+      return { ...base, status: 'valid', issues: [], values };
+    }
+
+    const contact = contactKeys(values);
+    if (contact !== null) {
+      const earlier = contact.keys
+        .map((key) => group.contactLines.get(key))
+        .filter((value): value is number => value !== undefined)
+        .sort((a, b) => a - b)[0];
+      if (earlier !== undefined) {
+        return {
+          ...base,
+          status: 'duplicate',
+          issues: [
+            issue(
+              null,
+              `Same ${contact.kind} as line ${earlier} of this file on this organization`,
+            ),
+          ],
+        };
+      }
+      for (const key of contact.keys)
+        if (!group.contactLines.has(key)) group.contactLines.set(key, line);
+    }
+    group.firstSeen = true;
+    return { ...base, status: 'valid', issues: [], values };
   });
 }
 

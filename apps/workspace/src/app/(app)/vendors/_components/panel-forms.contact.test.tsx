@@ -64,7 +64,10 @@ describe('vendor contact form', () => {
     await typeKeys(number(1), '1 4155552671');
     expect(posted('0.country')).toBe('US');
     expect(posted('0.number')).toBe('+14155552671');
-    await click(q('button[data-action="add"]'));
+    const addPhone = [
+      ...document.querySelectorAll<HTMLButtonElement>('button[data-action="add"]'),
+    ].find((button) => button.textContent?.includes('Add phone number'))!;
+    await click(addPhone);
     await typeKeys(number(2), '9812345678');
     await submit(mounted.container);
 
@@ -74,6 +77,7 @@ describe('vendor contact form', () => {
       ok: true,
       data: {
         name: 'John Doe',
+        emails: [],
         country: 'NP',
         phones: [
           { country: 'US', e164: '+14155552671', isPrimary: true },

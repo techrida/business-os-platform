@@ -1,100 +1,90 @@
-// Contracts of the customer and vendor CSV import (round 5, K1; Kuu decision K-M3). Serves the NFR "inputs are validated
-// at the edge" and "no double effects": the upload is parsed and checked into a stored preview (one row per CSV line,
-// with its errors), and only the valid rows of that preview are committed, in one transaction. The file itself is never
-// stored; the batch record holds what was read from it.
+// Contracts of the unified customer/vendor spreadsheet import (round 5 K1, Kuu K-M3; master-schema correction
+// 2026-12-16). One master 18-column schema serves .csv/.xlsx/.ods: every row names party_type (customer | vendor),
+// customer-only and vendor-only fields are refused when filled on the wrong type, and the upload is parsed and
+// checked into a stored preview (one row per line, with its errors). Only the valid rows of that preview are
+// committed, in one transaction. The file itself is never stored.
 import { z } from 'zod';
 
 import { AddressLinesSchema } from './addresses.js';
 import { isCountryCode } from './countries.js';
 import { nepalPanProblem } from './crm.js';
+import { formatEmailsCell, parseEmailsCell, type PartyEmailInput } from './emails.js';
 import {
   MAX_PARTY_PHONES,
+  PHONE_LABELS,
   type PartyPhoneInput,
   PartyPhonesSchema,
   phoneCountryFromE164,
   phoneProblem,
 } from './phones.js';
 
-export const PARTY_IMPORT_KINDS = ['customer', 'vendor'] as const;
+export const PARTY_IMPORT_KINDS = ['customer', 'vendor', 'party'] as const;
 export const PartyImportKindSchema = z.enum(PARTY_IMPORT_KINDS);
 export type PartyImportKind = z.infer<typeof PartyImportKindSchema>;
+
+/** The party type of one master-schema row. */
+export const PARTY_TYPES = ['customer', 'vendor'] as const;
+export const PartyTypeSchema = z.enum(PARTY_TYPES);
+export type PartyType = z.infer<typeof PartyTypeSchema>;
 
 /** The largest upload (2 MiB) and the most data rows (header excluded) one file may hold. */
 export const PARTY_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 export const PARTY_IMPORT_MAX_ROWS = 2000;
 
-/** The columns of each template, in order. The header row of an upload must use exactly these names. */
-export const CUSTOMER_IMPORT_COLUMNS = [
+/** The single master header, in order. Every upload uses these 18 columns. */
+export const PARTY_IMPORT_COLUMNS = [
+  'party_type',
   'legal_name',
+  'website',
   'pan_vat_no',
   'industry',
-  'address_line',
-  'address_city',
-  'address_country',
-  'contact_name',
-  'contact_email',
-  'contact_phones',
-  'contact_country',
-] as const;
-export const VENDOR_IMPORT_COLUMNS = [
-  'legal_name',
   'kind',
-  'pan',
   'vat_registered',
-  'country',
   'address_line',
   'address_city',
+  'country',
+  'default_currency',
   'contact_name',
-  'contact_email',
-  'contact_phone',
+  'contact_title',
+  'contact_emails',
+  'contact_phones',
+  'contact_phone_labels',
   'contact_country',
+  'contact_is_primary',
 ] as const;
-export const PARTY_IMPORT_COLUMNS = {
-  customer: CUSTOMER_IMPORT_COLUMNS,
-  vendor: VENDOR_IMPORT_COLUMNS,
-} as const satisfies Record<PartyImportKind, readonly string[]>;
 
-/** Columns a row must fill. Everything else is optional or has a default (see the template's example row). */
-export const PARTY_IMPORT_REQUIRED = {
-  customer: [
-    'legal_name',
-    'address_line',
-    'address_city',
-    'address_country',
-    'contact_email',
-    'contact_country',
-  ],
-  vendor: ['legal_name'],
-} as const satisfies Record<PartyImportKind, readonly string[]>;
+/** Header aliases accepted in place of master column names (older sheets/templates). */
+export const PARTY_IMPORT_COLUMN_ALIASES = {
+  pan: 'pan_vat_no',
+  address_country: 'country',
+  contact_email: 'contact_emails',
+  contact_phone: 'contact_phones',
+} as const;
 
-/** The example row of each template (the first data line a person overwrites). */
-export const PARTY_IMPORT_EXAMPLE = {
-  customer: [
-    'Himalayan Traders Pvt. Ltd.',
-    '123456789',
-    'Retail',
-    'Thapathali Marg 12',
-    'Kathmandu',
-    'NP',
-    'Sita Sharma',
-    'accounts@example.com',
-    '+977 9812345678; +977 1-4123456',
-    'NP',
-  ],
-  vendor: [
-    'Everest Supplies Pvt. Ltd.',
-    'company',
-    '987654321',
-    'yes',
-    'NP',
-    'Balaju Industrial Area',
-    'Kathmandu',
-    'Ram Karki',
-    'sales@example.com',
-    '+977 9801234567',
-    'NP',
-  ],
-} as const satisfies Record<PartyImportKind, readonly string[]>;
+/** Header columns required. Only party_type and legal_name are required in every row. */
+export const PARTY_IMPORT_REQUIRED = ['party_type', 'legal_name'] as const;
+
+/** The example row of the master template (one customer row; type-specific vendor cells are blank). */
+export const PARTY_IMPORT_EXAMPLE = [
+  'customer',
+  'Himalayan Traders Pvt. Ltd.',
+  'https://example.com',
+  '123456789',
+  'Retail',
+  '',
+  '',
+  'Thapathali Marg 12',
+  'Kathmandu',
+  'NP',
+  'NPR',
+  'Sita Sharma',
+  'Accounts Manager',
+  'accounts@example.com; sita@example.com',
+  '+977 9812345678; +977 1-4123456',
+  'mobile; landline',
+  'NP',
+  'yes',
+] as const satisfies readonly string[];
 
 /** Shortens a cell for a message, so one long cell cannot push the message past its limit. */
 const quoteCell = (value: string): string =>
@@ -155,40 +145,33 @@ export interface PartyImportPlaceCheck {
 const columnLabel = (column: string) => column.replaceAll('_', ' ');
 
 /**
- * The FX9 checks of one import line: the address (line and city), the countries, the phones and the Nepal PAN rule.
- * A customer needs an address and its country (no default); its contact needs a country, and a Nepal customer's PAN
- * is 9 digits (a foreign one keeps the loose tax id). A vendor's address is optional, but line and city come
- * together; its country, kind and PAN stay with the caller. A vendor's contact may name its own country (empty means
- * the vendor's, which the caller fills in), independent of the countries of its phones. Phones cells are read by `parsePhonesCell` and written
- * back in the canonical form. Cells are expected trimmed; the PAN is judged as passed, so pass the normalised one.
+ * The shared checks of one master-schema row: optional address (line and city together), `country` defaulting NP,
+ * `contact_country` defaulting the row country, emails, phones and phone labels. Seller profile columns (PAN,
+ * kind/vat, industry, party_type) are the row checker's. Cells are expected trimmed.
  */
 export function checkPartyImportPlace(
-  kind: PartyImportKind,
   cells: Readonly<Record<string, string>>,
 ): PartyImportPlaceCheck {
   const issues: PartyImportIssue[] = [];
   const values: Record<string, string> = {};
-  const get = (column: string): string => (cells[column] ?? '').trim();
+  const get = (column: string, alias?: string): string => {
+    const value = (cells[column] ?? '').trim();
+    if (value !== '' || alias === undefined) return value;
+    return (cells[alias] ?? '').trim();
+  };
 
   const line = get('address_line');
   const city = get('address_city');
-  const addressRequired = kind === 'customer' || line !== '' || city !== '';
-  if (addressRequired) {
+  if (line !== '' || city !== '') {
     if (line === '')
       issues.push({
         column: 'address_line',
-        message:
-          kind === 'customer'
-            ? 'address line is required'
-            : 'address line is required when a city is given',
+        message: 'address line is required when a city is given',
       });
     if (city === '')
       issues.push({
         column: 'address_city',
-        message:
-          kind === 'customer'
-            ? 'address city is required'
-            : 'address city is required when an address line is given',
+        message: 'address city is required when an address line is given',
       });
     if (line !== '' && city !== '') {
       const parsed = AddressLinesSchema.safeParse({ line, city });
@@ -203,47 +186,76 @@ export function checkPartyImportPlace(
   values.address_line = line;
   values.address_city = city;
 
-  const country = (column: string, required: boolean): string => {
-    const raw = get(column).toUpperCase();
-    if (raw === '') {
-      if (required) issues.push({ column, message: `${columnLabel(column)} is required` });
-      return '';
-    }
-    if (!isCountryCode(raw)) {
+  const rawCountry = get('country', 'address_country').toUpperCase();
+  let country = 'NP';
+  if (rawCountry !== '') {
+    if (!isCountryCode(rawCountry)) {
       issues.push({
-        column,
-        message: `${columnLabel(column)} must be a 2-letter country code such as NP`,
+        column: 'country',
+        message: 'country must be a 2-letter country code such as NP',
       });
-      return '';
-    }
-    return raw;
-  };
+      country = '';
+    } else country = rawCountry;
+  }
+  values.country = country;
 
-  const phonesColumn = kind === 'customer' ? 'contact_phones' : 'contact_phone';
-  const phones = parsePhonesCell(get(phonesColumn));
-  if (phones.ok) values[phonesColumn] = formatPhonesCell(phones.phones);
+  const emails = parseEmailsCell(get('contact_emails', 'contact_email'));
+  if (emails.ok) values.contact_emails = formatEmailsCell(emails.emails);
+  else issues.push({ column: 'contact_emails', message: `contact emails: ${emails.message}` });
+
+  const phones = parsePhonesCell(get('contact_phones', 'contact_phone'));
+  if (phones.ok) values.contact_phones = formatPhonesCell(phones.phones);
   else
     issues.push({
-      column: phonesColumn,
-      message: `${columnLabel(phonesColumn)}: ${phones.message}`,
+      column: 'contact_phones',
+      message: `contact phones: ${phones.message}`,
     });
 
-  if (kind === 'customer') {
-    const partyCountry = country('address_country', true);
-    values.address_country = partyCountry;
-    const pan = get('pan_vat_no');
-    if (pan !== '' && nepalPanProblem(partyCountry, pan) !== null)
-      issues.push({
-        column: 'pan_vat_no',
-        message: 'a PAN for a customer in Nepal must be exactly 9 digits',
-      });
-    const hasContact =
-      get('contact_name') !== '' || get('contact_email') !== '' || get(phonesColumn) !== '';
-    values.contact_country = country('contact_country', hasContact);
+  const rawLabels = get('contact_phone_labels');
+  if (rawLabels === '' || !phones.ok) {
+    values.contact_phone_labels = '';
+  } else if (phones.phones.length === 0) {
+    issues.push({
+      column: 'contact_phone_labels',
+      message: 'contact phone labels need at least one phone number',
+    });
   } else {
-    values.contact_country = country('contact_country', false);
+    const labels = rawLabels.split(';').map((item) => item.trim().toLowerCase());
+    if (labels.some((item) => item === ''))
+      issues.push({
+        column: 'contact_phone_labels',
+        message: 'separate phone labels with one semicolon, with no empty item',
+      });
+    else if (labels.length !== phones.phones.length)
+      issues.push({
+        column: 'contact_phone_labels',
+        message: `provide one label for each phone number (${phones.phones.length})`,
+      });
+    else if (labels.some((item) => !(PHONE_LABELS as readonly string[]).includes(item)))
+      issues.push({
+        column: 'contact_phone_labels',
+        message: `phone labels must be one of ${PHONE_LABELS.join(', ')}`,
+      });
+    else values.contact_phone_labels = labels.join(';');
   }
+
+  const rawContactCountry = get('contact_country').toUpperCase();
+  if (rawContactCountry === '') {
+    values.contact_country = country || 'NP';
+  } else if (!isCountryCode(rawContactCountry)) {
+    issues.push({
+      column: 'contact_country',
+      message: 'contact country must be a 2-letter country code such as NP',
+    });
+    values.contact_country = '';
+  } else values.contact_country = rawContactCountry;
+
   return { issues, values };
+}
+
+/** The shared PAN/VAT rule for any party type: a Nepal row's number is 9 digits when present; foreign rows are loose. */
+export function partyImportPanProblem(country: string, pan: string): string | null {
+  return nepalPanProblem(country, pan);
 }
 
 export const PARTY_IMPORT_ROW_STATUSES = ['valid', 'duplicate', 'error', 'created'] as const;
@@ -299,7 +311,7 @@ export const PartyImportDetailSchema = PartyImportBatchSchema.extend({
 });
 export type PartyImportDetail = z.infer<typeof PartyImportDetailSchema>;
 
-/** `POST /v1/imports/:kind?filename=` takes the CSV as the raw `text/csv` body; this is its query. */
+/** `POST /v1/imports?filename=` takes the file as raw bytes; this is its query. */
 export const PreviewPartyImportQuerySchema = z.strictObject({
   filename: z
     .string()
@@ -314,3 +326,5 @@ export const PreviewPartyImportQuerySchema = z.strictObject({
 export const ListPartyImportsQuerySchema = z.strictObject({
   kind: PartyImportKindSchema.optional(),
 });
+
+export type PartyImportEmailInput = PartyEmailInput;

@@ -19,6 +19,7 @@ import { notFound } from 'next/navigation';
 
 import { listVerificationCases, type Listing } from '@/components/p2/customers/api';
 import { isGuid, VERIFICATION_STATUS_LABEL } from '@/components/p2/customers/format';
+import { ProfileCompletenessWarning, profileCompletenessItems } from '@/components/p2/completeness';
 import { Alert } from '@/components/ui/alert';
 import { SuccessNotice } from '@/components/p4/success-notice';
 import { Badge } from '@/components/ui/badge';
@@ -147,13 +148,28 @@ function ContactTable({
               ) : null}
             </Td>
             <Td>
-              {c.email !== null ? (
-                <a href={`mailto:${c.email}`} className={styles.long}>
-                  {c.email}
-                </a>
-              ) : (
-                <span className={styles.quiet}>Not set</span>
-              )}
+              {(() => {
+                const list = c.emails ?? [];
+                const emails =
+                  list.length > 0
+                    ? list
+                    : c.email !== null
+                      ? [{ email: c.email, label: null, isPrimary: true }]
+                      : [];
+                if (emails.length === 0) return <span className={styles.quiet}>Not set</span>;
+                return (
+                  <div className={styles.emailList}>
+                    {emails.map((email) => (
+                      <span key={email.email} className={styles.emailLine}>
+                        <a href={`mailto:${email.email}`} className={styles.long}>
+                          {email.email}
+                        </a>
+                        {email.isPrimary ? <Badge tone="neutral">Primary email</Badge> : null}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })()}
             </Td>
             <Td nowrap>
               {/* The API lists the primary number first. */}
@@ -590,8 +606,37 @@ export default async function VendorPage({
             ? 'Use the header actions to move this vendor to the next stage.'
             : null;
 
+  const completeness = profileCompletenessItems({
+    hasAddress: vendor.address !== null,
+    hasPhone:
+      contacts.status === 'fulfilled'
+        ? contacts.value.some((contact) => contact.phones.length > 0)
+        : null,
+    hasEmail:
+      contacts.status === 'fulfilled'
+        ? contacts.value.some(
+            (contact) =>
+              (contact.emails ?? []).length > 0 || (contact.email !== null && contact.email !== ''),
+          )
+        : null,
+    panRequired: vendor.kind !== 'foreign',
+    hasPan: vendor.pan !== null && /^[0-9]{9}$/.test(vendor.pan),
+  });
+
   const facts: Fact[] = [
     { key: 'kind', label: 'Kind', value: VENDOR_KIND_LABEL[vendor.kind] },
+    {
+      key: 'website',
+      label: 'Website',
+      value: vendor.website ? (
+        <a href={vendor.website} target="_blank" rel="noopener noreferrer" className={styles.long}>
+          {vendor.website}
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      ) : (
+        <span className={styles.quiet}>Not set</span>
+      ),
+    },
     {
       key: 'pan',
       label: vendor.kind === 'foreign' ? 'Tax ID' : 'PAN',
@@ -666,6 +711,8 @@ export default async function VendorPage({
       ) : flags.saved !== undefined ? (
         <SuccessNotice message="Changes saved." />
       ) : null}
+
+      <ProfileCompletenessWarning items={completeness} editHref={canEdit ? `${here}/edit` : null} />
 
       {activationBlock !== null ? (
         <Alert tone="info" role="status" title={activationBlock.title}>

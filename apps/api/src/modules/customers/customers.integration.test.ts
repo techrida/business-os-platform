@@ -1125,20 +1125,31 @@ describe('a customer always has a contact with an email (quotations are emailed)
     });
   });
 
-  it('is 400 without a first contact, or with one that has no valid email, and writes nothing', async () => {
-    const legalName = `No Contact ${randomUUID().slice(0, 8)} Pvt. Ltd.`;
-    for (const contact of [
-      undefined,
-      { country: 'NP', fullName: 'No Mail' },
-      { country: 'NP', fullName: 'Bad', email: 'x' },
-    ]) {
-      const res = await request(baseUrl)
-        .post('/v1/customers')
-        .set('Idempotency-Key', newKey())
-        .send({ legalName, ...nepal, ...(contact === undefined ? {} : { contact }) });
-      expect(res.status, JSON.stringify(contact)).toBe(400);
-    }
-    expect(await db.select().from(customers).where(eq(customers.legalName, legalName))).toEqual([]);
+  it('needs a first contact; its email is optional since 0985, and an invalid one is refused', async () => {
+    const noContact = `No Contact ${randomUUID().slice(0, 8)} Pvt. Ltd.`;
+    const none = await request(baseUrl)
+      .post('/v1/customers')
+      .set('Idempotency-Key', newKey())
+      .send({ legalName: noContact, ...nepal });
+    expect(none.status).toBe(400);
+    expect(await db.select().from(customers).where(eq(customers.legalName, noContact))).toEqual([]);
+    const noEmail = `No Email ${randomUUID().slice(0, 8)} Pvt. Ltd.`;
+    const ok = await request(baseUrl)
+      .post('/v1/customers')
+      .set('Idempotency-Key', newKey())
+      .send({ legalName: noEmail, ...nepal, contact: { country: 'NP', fullName: 'No Mail' } });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    const badName = `Bad Email ${randomUUID().slice(0, 8)} Pvt. Ltd.`;
+    const bad = await request(baseUrl)
+      .post('/v1/customers')
+      .set('Idempotency-Key', newKey())
+      .send({
+        legalName: badName,
+        ...nepal,
+        contact: { country: 'NP', fullName: 'Bad', email: 'x' },
+      });
+    expect(bad.status).toBe(400);
+    expect(await db.select().from(customers).where(eq(customers.legalName, badName))).toEqual([]);
   });
 
   it('leaves no customer behind when its first contact cannot be written', async () => {
@@ -1156,8 +1167,7 @@ describe('a customer always has a contact with an email (quotations are emailed)
     expect(await db.select().from(customers).where(eq(customers.legalName, legalName))).toEqual([]);
   });
 
-  it('refuses a contact without an email (422 contact_email_required) while the customer has none', async () => {
-    // A customer from before this rule: its only contact has no email.
+  it('accepts a contact without an email (0985), with or without phones', async () => {
     const customer = await createCustomer();
     await withTx(db, a, systemActor('test'), (tx) =>
       tx
@@ -1166,29 +1176,17 @@ describe('a customer always has a contact with an email (quotations are emailed)
         .where(eq(customerContacts.customerId, customer.id)),
     );
 
-    const refused = await post(customer.id, {
+    const accepted = await post(customer.id, {
       country: 'NP',
       fullName: 'Phone Only',
       phones: [{ ...npMobile, isPrimary: true }],
     });
-    expect(refused.status, JSON.stringify(refused.body)).toBe(422);
-    expect(errorOf(refused.body).code).toBe('contact_email_required');
-    expect((await contactsOf(customer.id)).map((r) => r.fullName)).toEqual(['First Contact']);
-
-    // A contact with an email is fine, and after it a contact without one is too.
-    expect(
-      (await post(customer.id, { country: 'NP', fullName: 'Has Mail', email: 'mail@example.com' }))
-        .status,
-    ).toBe(201);
-    expect(
-      (
-        await post(customer.id, {
-          country: 'NP',
-          fullName: 'Phone Only',
-          phones: [{ ...npMobile, isPrimary: true }],
-        })
-      ).status,
-    ).toBe(201);
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+    expect(accepted.body).toMatchObject({ fullName: 'Phone Only', email: null });
+    expect((await contactsOf(customer.id)).map((r) => r.fullName)).toEqual([
+      'First Contact',
+      'Phone Only',
+    ]);
   });
 });
 
@@ -1590,32 +1588,24 @@ describe('the Nepal PAN rule on the server (FX8)', () => {
     expect(errorOf(back.body).message).toContain('9 digits');
   });
 
-  it('refuses an address without its country, on create and on PATCH', async () => {
+  it('defaults the address country to NP on create and keeps the stored country on a PATCH without it', async () => {
     const legalName = `No Country ${randomUUID().slice(0, 8)} Pvt. Ltd.`;
     const created = await request(baseUrl)
       .post('/v1/customers')
       .set('Idempotency-Key', newKey())
       .send({ legalName, address, contact: firstContact() });
-    expect(created.status, JSON.stringify(created.body)).toBe(400);
-    expect(errorOf(created.body).message).toContain('country');
-    expect(await db.select().from(customers).where(eq(customers.legalName, legalName))).toEqual([]);
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(CustomerDtoSchema.parse(created.body)).toMatchObject({ country: 'NP', address });
 
     const customer = await createCustomer();
     const res = await patch(customer.id, {
       expectedVersion: customer.version,
       address: { line: 'New Road', city: 'Pokhara' },
     });
-    expect(res.status, JSON.stringify(res.body)).toBe(400);
-    expect(errorOf(res.body).message).toContain('country');
-    const moved = await patch(customer.id, {
-      expectedVersion: customer.version,
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(CustomerDtoSchema.parse(res.body)).toMatchObject({
       country: 'NP',
       address: { line: 'New Road', city: 'Pokhara' },
-    });
-    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
-    expect(CustomerDtoSchema.parse(moved.body).address).toEqual({
-      line: 'New Road',
-      city: 'Pokhara',
     });
   });
 
@@ -1626,18 +1616,8 @@ describe('the Nepal PAN rule on the server (FX8)', () => {
     const customer = await createCustomer({ ...nepal, address: { line, city: 'Kathmandu' } });
     expect(customer.address).toEqual({ line, city: 'Kathmandu' });
 
-    const refused = await patch(customer.id, {
-      expectedVersion: customer.version,
-      address: { line, city: 'Lalitpur' },
-    });
-    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(errorOf(refused.body).message).toContain('country');
-    const [untouched] = await db.select().from(customers).where(eq(customers.id, customer.id));
-    expect(untouched).toMatchObject({ addressCity: 'Kathmandu', version: customer.version });
-
     const res = await patch(customer.id, {
       expectedVersion: customer.version,
-      country: 'NP',
       address: { line, city: 'Lalitpur' },
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);

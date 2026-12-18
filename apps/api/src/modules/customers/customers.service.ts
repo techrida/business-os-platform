@@ -21,6 +21,7 @@ import {
   type CountryCode,
   type CustomerFields,
   nepalPanProblem,
+  type PartyEmail,
   type PartyPhone,
   type PartyAccountDto,
   type PaymentTerm,
@@ -70,17 +71,17 @@ import { roleLines } from '../../platform/users/person-role';
 import { SELECTABLE_U } from '../../platform/users/selectable';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { customerHasPortalUser, firstAdminRule } from '../portal-access/first-admin';
+import {
+  emailsForCreate,
+  loadContactEmails,
+  primaryEmailOf,
+  replaceContactEmails,
+} from './contact-emails';
 import { loadContactPhones, loadPrimaryPhones, replaceContactPhones } from './contact-phones';
 import { customerVisibleWhere } from './customer-read-scope';
 import { VerificationService } from '../verification/verification.service';
 import { CustomersCaller } from './customers.caller';
-import {
-  escapeLike,
-  normalizeEmail,
-  normalizeName,
-  normalizePan,
-  panMatchKey,
-} from './customers.normalize';
+import { escapeLike, normalizeName, normalizePan, panMatchKey } from './customers.normalize';
 import {
   type CustomerDetailDto,
   type CustomerList,
@@ -103,6 +104,14 @@ const PRIMARY_CONTACT_INDEX = 'customer_contacts_tenant_customer_primary_unique'
 const PARTY_ACCOUNT_INDEX = 'party_accounts_tenant_org_party_unique';
 
 const iso = (d: Date): string => d.toISOString();
+
+/** The nullable address columns for an optional address (line and city together, or neither). */
+const addressColumns = (
+  address: { line: string; city: string } | null | undefined,
+): { addressLine: string | null; addressCity: string | null } =>
+  address === null || address === undefined
+    ? { addressLine: null, addressCity: null }
+    : { addressLine: address.line, addressCity: address.city };
 
 const customerNotFound = () =>
   new NotFoundException({ code: 'not_found', message: 'Customer not found' });
@@ -149,13 +158,17 @@ export function toCustomerDto(row: CustomerRow): CustomerDto {
     id: row.id,
     number: row.number,
     legalName: row.legalName,
+    website: row.website,
     panVatNo: row.panVatNo,
     industry: row.industry,
     relationship: row.relationship,
     ownerUserId: row.ownerUserId,
     defaultCurrency: row.defaultCurrency as CustomerDto['defaultCurrency'],
     country: row.country as CountryCode,
-    address: { line: row.addressLine, city: row.addressCity },
+    address:
+      row.addressLine === null || row.addressCity === null
+        ? null
+        : { line: row.addressLine, city: row.addressCity },
     logoDocumentId: row.logoDocumentId,
     mergedIntoId: row.mergedIntoId,
     version: row.version,
@@ -164,13 +177,21 @@ export function toCustomerDto(row: CustomerRow): CustomerDto {
   };
 }
 
-/** A contact as the API returns it, with its numbers (loadContactPhones: primary first, then saved order). */
-export function toContactDto(row: ContactRow, phones: PartyPhone[]): ContactDto {
+/**
+ * A contact as the API returns it, with its numbers (loadContactPhones: primary first, then saved order) and emails
+ * (loadContactEmails: primary first, then saved order). `email` stays the primary scalar for existing callers.
+ */
+export function toContactDto(
+  row: ContactRow,
+  phones: PartyPhone[],
+  emails: PartyEmail[],
+): ContactDto {
   return {
     id: row.id,
     customerId: row.customerId,
     fullName: row.fullName,
     email: row.emailNorm,
+    emails,
     country: row.country as CountryCode,
     phones,
     title: row.title,
@@ -715,14 +736,14 @@ export class CustomersService {
           number,
           legalName: body.legalName,
           nameNorm: normalizeName(body.legalName),
+          website: body.website ?? null,
           panVatNo: pan,
           industry: body.industry ?? null,
           relationship: body.relationship,
           ownerUserId: body.ownerUserId ?? this.caller.current().principal.userId,
           defaultCurrency: body.defaultCurrency ?? null,
           country: body.country,
-          addressLine: body.address.line,
-          addressCity: body.address.city,
+          ...addressColumns(body.address),
           version: 1,
           createdAt: now,
           updatedAt: now,
@@ -811,14 +832,6 @@ export class CustomersService {
           });
         }
       }
-      // An address is its street lines, city and country together (FX9), so a new address names its country.
-      if (fields.address !== undefined && fields.country === undefined) {
-        throw new BadRequestException({
-          code: 'bad_request',
-          message: 'an address needs its country',
-          fieldErrors: { country: 'an address needs its country' },
-        });
-      }
       // A Nepal customer has a 9-digit PAN. The contract checks a body that sends both; here the other half comes from
       // the stored row: a new PAN against the stored country, or a new country against the stored PAN.
       if (fields.panVatNo !== undefined || fields.country !== undefined) {
@@ -832,14 +845,19 @@ export class CustomersService {
       if (pan !== undefined) await this.assertPanFree(tx, scope.tenantId, pan, id);
       if (ownerChange) await this.assertUser(tx, scope.tenantId, fields.ownerUserId!);
       // A PATCH that repeats the stored values writes nothing, so it keeps the version.
+      const nextAddress = fields.address === undefined ? undefined : addressColumns(fields.address);
+      const addressChanged =
+        nextAddress !== undefined &&
+        (nextAddress.addressLine !== row.addressLine ||
+          nextAddress.addressCity !== row.addressCity);
       const changes =
         identityChanged ||
         ownerChange ||
+        (fields.website !== undefined && fields.website !== row.website) ||
         (fields.industry !== undefined && fields.industry !== row.industry) ||
         (fields.relationship !== undefined && fields.relationship !== row.relationship) ||
         (fields.defaultCurrency !== undefined && fields.defaultCurrency !== row.defaultCurrency) ||
-        (fields.address !== undefined &&
-          (fields.address.line !== row.addressLine || fields.address.city !== row.addressCity));
+        addressChanged;
       if (!changes) {
         if (row.version !== expectedVersion) {
           throw new ConflictException(
@@ -855,15 +873,13 @@ export class CustomersService {
             nameNorm: normalizeName(fields.legalName),
           }),
           ...(pan !== undefined && { panVatNo: pan }),
+          ...(fields.website !== undefined && { website: fields.website }),
           ...(fields.industry !== undefined && { industry: fields.industry }),
           ...(fields.relationship !== undefined && { relationship: fields.relationship }),
           ...(ownerChange && { ownerUserId: fields.ownerUserId }),
           ...(fields.defaultCurrency !== undefined && { defaultCurrency: fields.defaultCurrency }),
           ...(fields.country !== undefined && { country: fields.country }),
-          ...(fields.address !== undefined && {
-            addressLine: fields.address.line,
-            addressCity: fields.address.city,
-          }),
+          ...(nextAddress !== undefined && nextAddress),
           updatedAt: now,
         });
         if (fields.legalName !== undefined) {
@@ -1076,12 +1092,10 @@ export class CustomersService {
         asc(customerContacts.fullName),
         asc(customerContacts.id),
       );
-    const phones = await loadContactPhones(
-      this.db,
-      scope.tenantId,
-      rows.map((r) => r.id),
-    );
-    return rows.map((r) => toContactDto(r, phones.get(r.id) ?? []));
+    const ids = rows.map((r) => r.id);
+    const phones = await loadContactPhones(this.db, scope.tenantId, ids);
+    const emails = await loadContactEmails(this.db, scope.tenantId, ids);
+    return rows.map((r) => toContactDto(r, phones.get(r.id) ?? [], emails.get(r.id) ?? []));
   }
 
   async createContact(
@@ -1115,9 +1129,9 @@ export class CustomersService {
   /**
    * The contact insert of createContact(), inside a transaction that withTx opened for `scope`. The customer must
    * exist and the caller must be allowed to write it: the caller of this method decides both (a 409
-   * `primary_contact_exists` is answered here, from the unique index). A contact without an email is refused
-   * (422 `contact_email_required`) while the customer has no contact with one, on every path: add contact, the
-   * first contact of a new customer and lead conversion.
+   * `primary_contact_exists` is answered here, from the unique index). Since 0985 a contact may have no email or
+   * phone: a prospect can be saved without them and KYC checks the profile before verification. The legacy single
+   * `email` and the `emails` list are both accepted and stored as the email rows, with email_norm kept as the primary.
    */
   async createContactInTx(
     tx: DbTransaction,
@@ -1126,29 +1140,15 @@ export class CustomersService {
     body: CreateContactBody,
     now: Date,
   ): Promise<ContactDto> {
-    if (body.email === undefined) {
-      const [withEmail] = await tx
-        .select({ id: customerContacts.id })
-        .from(customerContacts)
-        .where(
-          and(
-            eq(customerContacts.tenantId, scope.tenantId),
-            eq(customerContacts.customerId, customerId),
-            isNotNull(customerContacts.emailNorm),
-            isNull(customerContacts.removedAt),
-          ),
-        )
-        .limit(1);
-      if (withEmail === undefined) throw contactEmailRequired();
-    }
     try {
+      const emailList = emailsForCreate(body);
       const [row] = await tx
         .insert(customerContacts)
         .values({
           tenantId: scope.tenantId,
           customerId,
           fullName: body.fullName,
-          emailNorm: body.email === undefined ? null : normalizeEmail(body.email),
+          emailNorm: primaryEmailOf(emailList),
           country: body.country,
           title: body.title ?? null,
           isPrimary: body.isPrimary,
@@ -1158,14 +1158,19 @@ export class CustomersService {
           updatedAt: now,
         })
         .returning();
-      // The numbers go in with the contact, so a refused number leaves no contact behind.
+      // The numbers and emails go in with the contact, so a refused value leaves no contact behind.
       await replaceContactPhones(tx, {
         tenantId: scope.tenantId,
         contactId: row!.id,
         phones: body.phones,
       });
+      const emails = await replaceContactEmails(tx, {
+        tenantId: scope.tenantId,
+        contactId: row!.id,
+        emails: emailList,
+      });
       const phones = await loadContactPhones(tx, scope.tenantId, [row!.id]);
-      return toContactDto(row!, phones.get(row!.id) ?? []);
+      return toContactDto(row!, phones.get(row!.id) ?? [], emails);
     } catch (error) {
       if (isUnique(error, PRIMARY_CONTACT_INDEX)) {
         throw new ConflictException({

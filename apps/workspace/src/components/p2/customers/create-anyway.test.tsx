@@ -257,7 +257,10 @@ describe('the customer form posts the country, address and phone shapes (FX9)', 
     try {
       const { container } = mounted;
       await typeKeys(phoneBox(container, 1), '9812345678');
-      await click(container.querySelector('button[data-action="add"]'));
+      const addPhone = [
+        ...container.querySelectorAll<HTMLButtonElement>('button[data-action="add"]'),
+      ].find((button) => button.textContent?.includes('Add phone number'))!;
+      await click(addPhone);
       await pickPhoneCountry(phoneCountryButton(container, 2)!, '+1');
       await typeKeys(phoneBox(container, 2), '4155552671');
       const body = await submitAndReadBody(container);

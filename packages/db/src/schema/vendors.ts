@@ -22,7 +22,7 @@ import {
   type PgTableExtraConfigValue,
 } from 'drizzle-orm/pg-core';
 
-import { PHONE_LABELS } from './crm.js';
+import { EMAIL_LABELS, PHONE_LABELS } from './crm.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
@@ -76,8 +76,10 @@ export const vendors = appSchema.table(
     /** The name on the PAN certificate. */
     legalName: text('legal_name').notNull(),
     kind: text('kind', { enum: VENDOR_KINDS }).notNull().default('company'),
-    /** Nine digits (CHECK), absent only for a foreign vendor; unique per tenant. */
+    /** Nine digits (CHECK); optional while draft (0985), required once the status leaves draft; unique per tenant. */
     pan: text('pan'),
+    /** The company's website, normalised to http(s):// by the API (0985). */
+    website: text('website'),
     vatRegistered: boolean('vat_registered').notNull().default(false),
     /** ISO 3166-1 alpha-2; not 'NP' exactly when kind is 'foreign' (CHECK). */
     country: char('country', { length: 2 }).notNull().default('NP'),
@@ -141,7 +143,7 @@ export const vendors = appSchema.table(
     ),
     check(
       'vendors_pan_check',
-      sql`${t.kind} = 'foreign' OR (${t.pan} IS NOT NULL AND ${t.pan} ~ '^[0-9]{9}$')`,
+      sql`${t.kind} = 'foreign' OR ((${t.pan} IS NULL OR ${t.pan} ~ '^[0-9]{9}$') AND (${t.status} = 'draft' OR ${t.pan} IS NOT NULL))`,
     ),
     check('vendors_pan_format_check', sql`${t.pan} ~ '^[A-Z0-9-]{5,20}$'`),
     check('vendors_approved_by_check', sql`${t.approvedBy} <> ${t.createdBy}`),
@@ -224,6 +226,47 @@ export const vendorContactPhones = appSchema.table(
       sql`${t.label} in ('mobile', 'work', 'home', 'landline')`,
     ),
     check('vendor_contact_phones_sort_order_check', sql`${t.sortOrder} >= 0`),
+  ],
+);
+
+/**
+ * An email address of a vendor contact (0985). Mirror of customerContactEmails (crm.ts): tenant-level, deleted with
+ * the contact, one primary per contact, and the contact's scalar email_norm stays the primary address.
+ */
+export const vendorContactEmails = appSchema.table(
+  'vendor_contact_emails',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    contactId: uuid('contact_id').notNull(),
+    emailNorm: text('email_norm').notNull(),
+    label: text('label', { enum: EMAIL_LABELS }),
+    sortOrder: smallint('sort_order').notNull().default(0),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('vendor_contact_emails_owner_email_unique').on(t.tenantId, t.contactId, t.emailNorm),
+    foreignKey({
+      name: 'vendor_contact_emails_contact_fk',
+      columns: [t.tenantId, t.contactId],
+      foreignColumns: [vendorContacts.tenantId, vendorContacts.id],
+    }).onDelete('cascade'),
+    uniqueIndex('vendor_contact_emails_owner_primary_unique')
+      .on(t.tenantId, t.contactId)
+      .where(sql`${t.isPrimary}`),
+    index('vendor_contact_emails_tenant_email_norm_idx').on(t.tenantId, t.emailNorm),
+    check(
+      'vendor_contact_emails_email_norm_check',
+      sql`${t.emailNorm} = lower(btrim(${t.emailNorm}))`,
+    ),
+    check(
+      'vendor_contact_emails_label_check',
+      sql`${t.label} in ('work', 'personal', 'billing', 'other')`,
+    ),
+    check('vendor_contact_emails_sort_order_check', sql`${t.sortOrder} >= 0`),
   ],
 );
 

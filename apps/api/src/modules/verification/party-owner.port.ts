@@ -25,6 +25,16 @@ export interface PartyLabel {
   number: string | null;
 }
 
+/** What a party's profile still lacks before KYB/KYC (0985). `contact`: no phone or email across its contacts. */
+export type ProfileMissing = 'address' | 'contact' | 'pan';
+
+/** Plain-language wording of each missing profile piece, for the verification and vendor gates. */
+export const PROFILE_MISSING_TEXT: Readonly<Record<ProfileMissing, string>> = {
+  address: 'add an address (street and city)',
+  contact: 'add a phone number or email on a contact',
+  pan: 'add a valid 9-digit PAN',
+};
+
 export interface PartyOwnerPort {
   readonly kind: VerificationPartyKind;
   /** What the party is called in a "not found" message, for example `Customer`. */
@@ -56,6 +66,11 @@ export interface PartyOwnerPort {
     tenantId: string,
     partyIds: readonly string[],
   ): Promise<ReadonlyMap<string, PartyLabel>>;
+  /**
+   * What the party profile lacks before submitting or approving its verification case (0985): an address (line and
+   * city), at least one phone or email across its live contacts, and for a non-foreign vendor a valid 9-digit PAN.
+   */
+  readiness(q: PartyQuery, tenantId: string, partyId: string): Promise<ProfileMissing[]>;
   /** The counterparty field of the authz `ResourceRef` that names this party. */
   counterparty(partyId: string): Pick<ResourceRef, 'customerPartyId' | 'vendorPartyId'>;
 }

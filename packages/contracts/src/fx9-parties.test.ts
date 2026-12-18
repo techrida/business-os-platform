@@ -122,11 +122,11 @@ describe('customers: a country of their own and a three-field address (FX9)', ()
     ).toBe(true);
   });
 
-  it('refuses a customer without a country', () => {
+  it('defaults a customer country to NP when omitted (0985)', () => {
     const { country: _none, ...noCountry } = foreign;
-    const refused = CreateCustomerBodySchema.safeParse(noCountry);
-    expect(refused.success).toBe(false);
-    expect(issuePaths(refused)).toEqual(['country']);
+    const parsed = CreateCustomerBodySchema.safeParse(noCountry);
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.country).toBe('NP');
   });
 
   it('refuses an address that still carries the old shape or misses its city', () => {
@@ -335,14 +335,15 @@ describe('vendors: an optional three-field address and contacts with phones (FX9
     expect(issuePaths(lineOnly)).toEqual(['address.city']);
   });
 
-  it('still lets only a foreign vendor leave the PAN out', () => {
+  it('lets any draft vendor leave the PAN out (0985), and still validates a PAN when given', () => {
     const { pan: _none, ...noPan } = vendor;
     expect(
       CreateVendorBodySchema.safeParse({ ...noPan, kind: 'foreign', country: 'DE' }).success,
     ).toBe(true);
-    const resident = CreateVendorBodySchema.safeParse(noPan);
-    expect(resident.success).toBe(false);
-    expect(issuePaths(resident)).toEqual(['pan']);
+    expect(CreateVendorBodySchema.safeParse(noPan).success).toBe(true);
+    const badPan = CreateVendorBodySchema.safeParse({ ...vendor, pan: '12345' });
+    expect(badPan.success).toBe(false);
+    expect(issuePaths(badPan)).toEqual(['pan']);
   });
 
   it('gives a vendor contact a country and phones instead of one phone', () => {

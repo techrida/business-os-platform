@@ -123,7 +123,11 @@ export async function updateVendorAction(
   } catch (err) {
     return { key, errors: {}, error: vendorFailure(err, 'edit').message };
   }
-  const parsed = parseUpdateVendor(readVendorValues(form), original, seen);
+  const parsed = parseUpdateVendor(
+    readVendorValues(form),
+    { ...original, website: original.website ?? null },
+    seen,
+  );
   if (!parsed.ok) {
     return 'nothingChanged' in parsed
       ? { key, errors: {}, notice: 'Nothing changed, so there is nothing to save.' }

@@ -113,6 +113,8 @@ export const customers = appSchema.table(
     nameNorm: text('name_norm').notNull(),
     /** Upper-case (CHECK), so the per-tenant partial unique index holds whatever case was typed. */
     panVatNo: text('pan_vat_no'),
+    /** The company's website, normalised to http(s):// by the API (0985). */
+    website: text('website'),
     industry: text('industry'),
     relationship: text('relationship', { enum: CUSTOMER_RELATIONSHIPS })
       .notNull()
@@ -121,10 +123,10 @@ export const customers = appSchema.table(
     defaultCurrency: char('default_currency', { length: 3 }),
     /** ISO 3166-1 alpha-2 (0191, CHECK); also the address's country. */
     country: char('country', { length: 2 }).notNull().default('NP'),
-    /** The street lines of the address, one free-text field (0191; not blank, CHECK). */
-    addressLine: text('address_line').notNull(),
-    /** The address's city (0191; not blank, CHECK). */
-    addressCity: text('address_city').notNull(),
+    /** The street lines of the address, one free-text field (0191; blank when set, CHECK); 0985 makes it optional. */
+    addressLine: text('address_line'),
+    /** The address's city (0191; blank when set, CHECK); 0985 makes it optional, together with addressLine. */
+    addressCity: text('address_city'),
     /** Set when this record was merged into another; the target is the live one. */
     mergedIntoId: uuid('merged_into_id'),
     /**
@@ -168,8 +170,10 @@ export const customers = appSchema.table(
     check('customers_default_currency_check', sql`${t.defaultCurrency} in ('NPR', 'INR', 'USD')`),
     check('customers_pan_vat_no_check', sql`${t.panVatNo} ~ '^[A-Z0-9-]{5,20}$'`),
     check('customers_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
-    check('customers_address_line_check', sql`btrim(${t.addressLine}) <> ''`),
-    check('customers_address_city_check', sql`btrim(${t.addressCity}) <> ''`),
+    check(
+      'customers_address_check',
+      sql`(${t.addressLine} IS NULL) = (${t.addressCity} IS NULL) AND btrim(${t.addressLine}) <> '' AND btrim(${t.addressCity}) <> ''`,
+    ),
     check('customers_merged_into_check', sql`${t.mergedIntoId} <> ${t.id}`),
     check('customers_version_check', sql`${t.version} >= 1`),
     check(
@@ -276,6 +280,51 @@ export const customerContactPhones = appSchema.table(
       sql`${t.label} in ('mobile', 'work', 'home', 'landline')`,
     ),
     check('customer_contact_phones_sort_order_check', sql`${t.sortOrder} >= 0`),
+  ],
+);
+
+/** Mirrors EmailLabel of @bos/contracts (0985). */
+export const EMAIL_LABELS = ['work', 'personal', 'billing', 'other'] as const;
+
+/**
+ * An email address of a customer contact (0985). Tenant-level, like the contact; deleted with it. `emailNorm` is
+ * lower-case and trimmed (CHECK), listed once per contact, at most one primary. The contact's scalar `emailNorm`
+ * stays the primary address, so existing callers keep reading it.
+ */
+export const customerContactEmails = appSchema.table(
+  'customer_contact_emails',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    contactId: uuid('contact_id').notNull(),
+    emailNorm: text('email_norm').notNull(),
+    label: text('label', { enum: EMAIL_LABELS }),
+    sortOrder: smallint('sort_order').notNull().default(0),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('customer_contact_emails_owner_email_unique').on(t.tenantId, t.contactId, t.emailNorm),
+    foreignKey({
+      name: 'customer_contact_emails_contact_fk',
+      columns: [t.tenantId, t.contactId],
+      foreignColumns: [customerContacts.tenantId, customerContacts.id],
+    }).onDelete('cascade'),
+    uniqueIndex('customer_contact_emails_owner_primary_unique')
+      .on(t.tenantId, t.contactId)
+      .where(sql`${t.isPrimary}`),
+    index('customer_contact_emails_tenant_email_norm_idx').on(t.tenantId, t.emailNorm),
+    check(
+      'customer_contact_emails_email_norm_check',
+      sql`${t.emailNorm} = lower(btrim(${t.emailNorm}))`,
+    ),
+    check(
+      'customer_contact_emails_label_check',
+      sql`${t.label} in ('work', 'personal', 'billing', 'other')`,
+    ),
+    check('customer_contact_emails_sort_order_check', sql`${t.sortOrder} >= 0`),
   ],
 );
 

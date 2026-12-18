@@ -230,14 +230,34 @@ describe('updateVendorAction', () => {
     });
   });
 
-  it('D10: a switch to Nepal without a PAN stops before the API and names the PAN', async () => {
+  it('D10: a draft vendor switch to Nepal without a PAN is allowed; a non-draft one is stopped before the API', async () => {
     api.getVendor.mockResolvedValue({ ...original, kind: 'foreign', country: 'IN', pan: null });
+    api.updateVendor.mockResolvedValue({});
+    await expect(
+      updateVendorAction(
+        start,
+        form({ ...fields, kind: 'company', pan: '', 'address.country': 'NP', vatRegistered: '' }),
+      ),
+    ).rejects.toThrow('redirect /vendors/');
+    expect(api.updateVendor).toHaveBeenCalledWith(expect.anything(), ID, {
+      expectedVersion: 3,
+      kind: 'company',
+      country: 'NP',
+    });
+    api.updateVendor.mockClear();
+    api.getVendor.mockResolvedValue({
+      ...original,
+      kind: 'foreign',
+      country: 'IN',
+      pan: null,
+      status: 'pending_kyc',
+    });
     const r = await updateVendorAction(
       start,
       form({ ...fields, kind: 'company', pan: '', 'address.country': 'NP', vatRegistered: '' }),
     );
     expect(api.updateVendor).not.toHaveBeenCalled();
-    expect(r.errors.pan).toMatch(/PAN is required/);
+    expect(r.errors.pan).toMatch(/PAN is required once the vendor leaves draft/);
   });
 
   it('a save with nothing changed is a neutral notice, not an error (R6Q4)', async () => {
@@ -619,7 +639,9 @@ describe('contacts and portal access', () => {
         vendorId: ID,
         idempotencyKey: KEY,
         name: 'Sita Sharma',
-        email: 'sita@example.com',
+        'emails.0.email': 'sita@example.com',
+        'emails.0.label': 'work',
+        'emails.0.isPrimary': 'true',
         country: 'NP',
         'phones.0.country': 'NP',
         'phones.0.number': '+9779812345678',
@@ -636,7 +658,7 @@ describe('contacts and portal access', () => {
       ID,
       {
         name: 'Sita Sharma',
-        email: 'sita@example.com',
+        emails: [{ email: 'sita@example.com', label: 'work', isPrimary: true }],
         country: 'NP',
         phones: [
           { country: 'NP', e164: '+9779812345678', label: 'mobile', isPrimary: true },

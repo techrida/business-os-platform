@@ -7,6 +7,7 @@ import {
   type CreateVendorBody,
   type DocumentVersionDto,
   DocumentVersionDtoSchema,
+  PartyEmailsSchema,
   PartyPhonesSchema,
   type ProposeBankAccountBody,
   type RejectBankAccountBody,
@@ -58,6 +59,7 @@ export const VendorContactSchema = z.object({
   vendorPartyId: z.guid(),
   name: z.string(),
   email: z.string().nullable(),
+  emails: PartyEmailsSchema.default([]),
   country: CountryCodeSchema,
   phones: PartyPhonesSchema,
   role: z.string().nullable(),
@@ -90,8 +92,10 @@ export interface UpdateVendorFields {
   /** D10: the kind and country change together (a foreign vendor is outside Nepal) until the vendor is approved. */
   kind?: VendorKind | undefined;
   country?: CountryCode | undefined;
-  /** `null` clears the tax id of a foreign vendor. */
+  /** `null` clears the PAN of a draft or foreign vendor. */
   pan?: string | null | undefined;
+  /** The company website; `null` clears it (0985). */
+  website?: string | null | undefined;
   /** Replaces the street lines and city; `null` clears them. */
   address?: AddressLines | null | undefined;
   vatRegistered?: boolean | undefined;
@@ -181,7 +185,14 @@ export function findVendorNameMatches(
   ).then((r) => r.matches);
 }
 
-const VendorReviewReadinessSchema = z.strictObject({ kybSubmitted: z.boolean() });
+const VendorReviewReadinessSchema = z.strictObject({
+  kybSubmitted: z.boolean(),
+  profileReady: z.boolean().optional().default(true),
+  missing: z
+    .array(z.enum(['address', 'contact', 'pan']))
+    .optional()
+    .default([]),
+});
 
 /**
  * `GET /v1/vendors/:id/review-readiness`: whether the vendor's KYB case is submitted (or approved), the
@@ -190,7 +201,11 @@ const VendorReviewReadinessSchema = z.strictObject({ kybSubmitted: z.boolean() }
 export function getVendorReviewReadiness(
   session: Session,
   id: string,
-): Promise<{ kybSubmitted: boolean }> {
+): Promise<{
+  kybSubmitted: boolean;
+  profileReady: boolean;
+  missing: ('address' | 'contact' | 'pan')[];
+}> {
   return call(session, `/v1/vendors/${seg(id)}/review-readiness`, VendorReviewReadinessSchema);
 }
 

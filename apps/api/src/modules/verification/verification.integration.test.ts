@@ -216,14 +216,20 @@ async function newCustomer(
   ownerUserId: string | null = null,
 ): Promise<string> {
   const { partyId } = await createParty(appPool, { tenantId: s.tenantId, kind: 'customer' });
-  await withTx(db, s, systemActor('test'), (tx) =>
-    tx.execute(
+  await withTx(db, s, systemActor('test'), async (tx) => {
+    await tx.execute(
       sql`INSERT INTO app.customers
               (id, tenant_id, number, legal_name, name_norm, owner_user_id, country, address_line, address_city)
           VALUES (${partyId}, ${s.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme',
                   ${ownerUserId}, 'NP', 'Durbar Marg 1', 'Kathmandu')`,
-    ),
-  );
+    );
+    // 0985: submitting and approving a case need a contact with an email or phone on the profile.
+    await tx.execute(
+      sql`INSERT INTO app.customer_contacts
+              (tenant_id, customer_id, full_name, email_norm, country, is_primary)
+          VALUES (${s.tenantId}, ${partyId}, 'Test Contact', 'test-contact@example.com', 'NP', true)`,
+    );
+  });
   return partyId;
 }
 

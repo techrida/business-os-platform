@@ -42,7 +42,6 @@ export function ContactRowActions({
           idempotencyKey={contact.id}
           contact={contact}
           hasPrimary={otherIsPrimary}
-          requireEmail={false}
           customerCountry={customerCountry}
           inDialog
           open

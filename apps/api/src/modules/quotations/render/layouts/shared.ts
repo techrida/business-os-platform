@@ -130,7 +130,7 @@ type PrintableAddress = { line: string; city: string; country: CountryCode };
  * `ownCountry` (see formatAddressLines). The footer joins them inline, the memo letterhead stacks them.
  */
 export const addressParts = (a: PrintableAddress, ownCountry?: CountryCode): string[] =>
-  formatAddressLines(a, a.country, ownCountry);
+  a.line.trim() === '' || a.city.trim() === '' ? [] : formatAddressLines(a, a.country, ownCountry);
 
 export const addressLines = (a: PrintableAddress, ownCountry?: CountryCode): string =>
   addressParts(a, ownCountry)
@@ -143,8 +143,8 @@ export const addressInline = (a: PrintableAddress, ownCountry?: CountryCode): st
 type Party = CustomerQuotationView['issuer'];
 
 export const printable = (party: Party): PrintableAddress => ({
-  line: party.address.line,
-  city: party.address.city,
+  line: party.address?.line ?? '',
+  city: party.address?.city ?? '',
   country: party.country,
 });
 

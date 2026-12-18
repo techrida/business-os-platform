@@ -203,6 +203,7 @@ const vendorPort: PartyOwnerPort = {
           ),
         ),
       ),
+  readiness: () => Promise.resolve([]),
   counterparty: (partyId) => ({ vendorPartyId: partyId }),
 };
 

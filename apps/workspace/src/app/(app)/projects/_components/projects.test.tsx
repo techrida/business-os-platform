@@ -369,6 +369,7 @@ it('quick-creates a customer, checks required fields and preserves project value
         id: NEW_CUSTOMER_ID,
         number: 'CUS-1',
         legalName: 'New customer',
+        website: null,
         panVatNo: null,
         industry: null,
         relationship: 'prospect',
@@ -393,14 +394,15 @@ it('quick-creates a customer, checks required fields and preserves project value
     .querySelector<HTMLElement>('#quick-create-customer')!
     .closest<HTMLElement>('[role="dialog"]')!;
   await submit(quick);
-  expect(quick.textContent).toContain('Enter a street address');
-  expect(quick.textContent).toContain('Enter a valid email address');
+  // Address and contact email are optional since 0985; only the contact name is still needed.
+  expect(quick.textContent).toContain('Enter a contact name');
+  expect(quick.textContent).not.toContain('Enter a street address');
   expect(quick.textContent).not.toContain('Invalid input');
-  expect(document.activeElement).toBe(field('address.line'));
+  expect(document.activeElement).toBe(field('contact.fullName'));
   await fill(field('address.line'), 'Street');
   await fill(field('address.city'), 'Kathmandu');
   await fill(field('contact.fullName'), 'Customer contact');
-  await fill(field('contact.email'), 'contact@example.com');
+  await fill(quick.querySelector('input[name="contactEmails.0.email"]'), 'contact@example.com');
   expect(field('address.line')?.getAttribute('aria-invalid')).toBeNull();
   await submit(quick);
   expect(fetch.mock.calls[0]?.[0]).toBe('/api/customers');

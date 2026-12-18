@@ -128,7 +128,7 @@ function SendForm({
                   }))}
                   value={recipient}
                   onChange={setRecipient}
-                  create={createContact ? { ...createContact, requireEmail: true } : null}
+                  create={createContact ?? null}
                   placeholder="Search a contact"
                 />
               )}

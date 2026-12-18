@@ -37,6 +37,7 @@ const customer = (defaultCurrency: CustomerDto['defaultCurrency']): CustomerDeta
   id: ID,
   number: 'CUS-0001',
   legalName: 'Himalayan Construction Pvt. Ltd.',
+  website: null,
   panVatNo: '301234567',
   industry: 'Construction',
   relationship: 'active',

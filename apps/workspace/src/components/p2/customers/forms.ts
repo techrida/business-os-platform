@@ -5,14 +5,17 @@ import {
   CURRENCIES,
   CustomerFieldsSchema,
   DEFAULT_COUNTRY,
+  MAX_PARTY_EMAILS,
   MAX_PARTY_PHONES,
   nepalPanProblem,
+  WebsiteSchema,
   type CreateContactBody,
   type CreateCustomerBody,
   type CustomerDto,
   type UpdateCustomerBody,
 } from '@bos/contracts';
 
+import { postedEmailRowIndexes, rawEmailRows } from '@/components/ui/email-rows';
 import { postedPhoneRowIndexes, rawPhoneRows } from '@/components/ui/phone-rows';
 
 /**
@@ -33,6 +36,12 @@ export interface PhoneErrors {
   phoneRows?: (string | undefined)[];
 }
 
+/** Refusals about a person's email list, worded like the phone list's. */
+export interface EmailErrors {
+  emails?: string;
+  emailRows?: (string | undefined)[];
+}
+
 /** One phone row a form posted (`<name>.<i>.number|country|label|isPrimary`), blank rows left out. */
 export interface PhoneRow {
   country: string;
@@ -40,6 +49,14 @@ export interface PhoneRow {
   label?: string;
   isPrimary: boolean;
   /** The row's position in the form, for putting a refusal back on the right row. */
+  index: number;
+}
+
+/** One email row a form posted (`<name>.<i>.email|label|isPrimary`), blank rows left out. */
+export interface EmailRow {
+  email: string;
+  label?: string;
+  isPrimary: boolean;
   index: number;
 }
 
@@ -85,6 +102,33 @@ function phonesBody(rows: readonly PhoneRow[]): Record<string, unknown>[] {
   }));
 }
 
+/** The email rows `EmailListInput name={name}` posted, in row order, first primary when none is marked. */
+export function readEmailRows(form: FormData, name: string): EmailRow[] {
+  const rows: EmailRow[] = [];
+  for (const posted of rawEmailRows(form, name, { rows: postedEmailRowIndexes(form, name) })) {
+    const email = posted.email.trim();
+    if (email === '') continue;
+    rows.push({
+      email,
+      ...(posted.label !== '' ? { label: posted.label.toLowerCase() } : {}),
+      isPrimary: posted.isPrimary,
+      index: posted.row,
+    });
+  }
+  const first = rows[0];
+  if (first !== undefined && !rows.some((row) => row.isPrimary)) first.isPrimary = true;
+  return rows;
+}
+
+/** The rows as the contract's `emails` list. */
+function emailsBody(rows: readonly EmailRow[]): Record<string, unknown>[] {
+  return rows.map((row) => ({
+    email: row.email,
+    ...(row.label !== undefined ? { label: row.label } : {}),
+    isPrimary: row.isPrimary,
+  }));
+}
+
 const sentence = (message: string): string => {
   const s = message.trim();
   if (s === '') return s;
@@ -100,6 +144,16 @@ function rowMessage(field: PropertyKey | undefined, message: string): string {
     return 'Enter the whole number with its country code, for example +9779812345678.';
   }
   if (/listed twice/.test(message)) return 'This number is already listed.';
+  return sentence(message);
+}
+
+/** A row email refusal in words. */
+function emailRowMessage(field: PropertyKey | undefined, message: string): string {
+  if (field === 'label') return 'Choose a label from the list, or no label.';
+  if (/listed twice/.test(message)) return 'This email is already listed.';
+  if (/email/i.test(message) || /invalid/i.test(message)) {
+    return 'Enter an email address like name@company.com.';
+  }
   return sentence(message);
 }
 
@@ -127,6 +181,27 @@ function addPhoneIssue(
   errors.phoneRows = Array.from({ length: list.length }, (_, i) => list[i]);
 }
 
+/** Puts one email issue (its path starts after `emails`) on `errors`. */
+function addEmailIssue(
+  errors: EmailErrors,
+  rows: readonly EmailRow[],
+  rest: readonly PropertyKey[],
+  issue: { code?: string; message: string },
+): void {
+  const [at, field] = rest;
+  const row = typeof at === 'number' ? rows[at] : undefined;
+  if (row === undefined) {
+    errors.emails ??=
+      issue.code === 'too_big'
+        ? `Add up to ${MAX_PARTY_EMAILS} email addresses.`
+        : sentence(issue.message || 'Check the email addresses.');
+    return;
+  }
+  const list = errors.emailRows ?? [];
+  list[row.index] ??= emailRowMessage(field, issue.message);
+  errors.emailRows = Array.from({ length: list.length }, (_, i) => list[i]);
+}
+
 /** The words for a PAN that does not suit the party's country. */
 function panMessage(country: string): string {
   return country === 'NP'
@@ -137,36 +212,49 @@ function panMessage(country: string): string {
 const clean = (v: string): string => v.trim();
 const blankToUndefined = (v: string): string | undefined => (v === '' ? undefined : v);
 
+/** Half an address is refused with words on the missing field; both blank is no address. */
+function addressErrors(values: { line: string; city: string }): { line?: string; city?: string } {
+  const errors: { line?: string; city?: string } = {};
+  if (values.line !== '' && values.city === '')
+    errors.city = 'Enter the city too, or clear the address.';
+  else if (values.line === '' && values.city !== '')
+    errors.line = 'Enter the street address too, or clear the city.';
+  if (values.line.length > 500) errors.line = 'Enter the address, up to 500 characters.';
+  if (values.city.length > 100) errors.city = 'Enter the city, up to 100 characters.';
+  return errors;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Customer
 // ---------------------------------------------------------------------------------------------
 
 export interface CustomerValues {
   legalName: string;
+  website: string;
   panVatNo: string;
   industry: string;
   relationship: string;
   defaultCurrency: string;
-  /** The street lines (`address.line`) and city (`address.city`). */
+  /** The street lines (`address.line`) and city (`address.city`); both blank or both filled. */
   line: string;
   city: string;
   /** The customer's country (posted as `address.country`). Its PAN rule follows it. */
   country: string;
   /**
    * The first contact, asked for on create only (the edit form leaves these blank and never sends
-   * them). Its email is required: quotations are sent by email. Its phones are posted as
-   * `contactPhones` rows and read with `readPhoneRows`.
+   * them). Its emails are posted as `contactEmails` rows (`readEmailRows`) and its phones as
+   * `contactPhones` rows (`readPhoneRows`).
    */
   contactName: string;
-  contactEmail: string;
   contactTitle: string;
   contactCountry: string;
 }
 export type CustomerField = keyof CustomerValues;
-export type CustomerErrors = FieldErrors<CustomerField> & PhoneErrors;
+export type CustomerErrors = FieldErrors<CustomerField> & PhoneErrors & EmailErrors;
 
 export const EMPTY_CUSTOMER_VALUES: CustomerValues = {
   legalName: '',
+  website: '',
   panVatNo: '',
   industry: '',
   relationship: 'prospect',
@@ -175,7 +263,6 @@ export const EMPTY_CUSTOMER_VALUES: CustomerValues = {
   city: '',
   country: DEFAULT_COUNTRY,
   contactName: '',
-  contactEmail: '',
   contactTitle: '',
   contactCountry: DEFAULT_COUNTRY,
 };
@@ -185,26 +272,24 @@ export const CUSTOMER_FIELDS = Object.keys(EMPTY_CUSTOMER_VALUES) as CustomerFie
 /** Longest allowed text per field, from the contract. */
 const MAX: Partial<Record<CustomerField, number>> = {
   legalName: 200,
+  website: 300,
   industry: 100,
   line: 500,
   city: 100,
   contactName: 200,
-  contactEmail: 254,
   contactTitle: 100,
 };
 
 const REQUIRED: Partial<Record<CustomerField, string>> = {
   legalName: "Enter the company's legal name.",
-  line: 'Enter the address, such as the street or area.',
-  city: 'Enter the city.',
   country: "Choose the company's country.",
   contactName: "Enter the main contact's full name.",
-  contactEmail: "Enter the main contact's email. Quotations are sent to it.",
   contactCountry: "Choose the main contact's country.",
 };
 
 const INVALID: Record<CustomerField, string> = {
   legalName: "Enter the company's legal name.",
+  website: 'Enter a website address like example.com or https://example.com.',
   panVatNo: 'Use 5 to 20 letters, digits or hyphens, for example 301234567.',
   industry: 'Enter the industry in words.',
   relationship: `Choose one of: ${CUSTOMER_RELATIONSHIPS.join(', ')}.`,
@@ -213,7 +298,6 @@ const INVALID: Record<CustomerField, string> = {
   city: 'Enter the city.',
   country: 'Choose a country from the list.',
   contactName: "Enter the contact's full name, up to 200 characters.",
-  contactEmail: 'Enter an email address like name@company.com.',
   contactTitle: 'Use up to 100 characters for the job title.',
   contactCountry: 'Choose a country from the list.',
 };
@@ -221,7 +305,6 @@ const INVALID: Record<CustomerField, string> = {
 /** A contract path under `contact` (the first contact) and the form field it belongs to. */
 const CONTACT_PATH: Record<string, CustomerField> = {
   fullName: 'contactName',
-  email: 'contactEmail',
   title: 'contactTitle',
   country: 'contactCountry',
 };
@@ -239,27 +322,31 @@ export function tidyCustomerValues(raw: Partial<CustomerValues>): CustomerValues
 export function valuesOfCustomer(c: CustomerDto): CustomerValues {
   return {
     legalName: c.legalName,
+    website: c.website ?? '',
     panVatNo: c.panVatNo ?? '',
     industry: c.industry ?? '',
     relationship: c.relationship,
     defaultCurrency: c.defaultCurrency ?? '',
-    line: c.address.line,
-    city: c.address.city,
+    line: c.address?.line ?? '',
+    city: c.address?.city ?? '',
     country: c.country,
     contactName: '',
-    contactEmail: '',
     contactTitle: '',
     contactCountry: c.country,
   };
 }
 
 /** The first contact of a new customer. Blank optional fields are left out. */
-function firstContactBody(v: CustomerValues, phones: readonly PhoneRow[]): Record<string, unknown> {
+function firstContactBody(
+  v: CustomerValues,
+  phones: readonly PhoneRow[],
+  emails: readonly EmailRow[],
+): Record<string, unknown> {
   return {
     fullName: v.contactName,
-    email: v.contactEmail,
     country: v.contactCountry,
     phones: phonesBody(phones),
+    emails: emailsBody(emails),
     title: blankToUndefined(v.contactTitle),
   };
 }
@@ -268,21 +355,26 @@ function firstContactBody(v: CustomerValues, phones: readonly PhoneRow[]): Recor
 function customerBody(v: CustomerValues): Record<string, unknown> {
   return {
     legalName: v.legalName,
+    website: blankToUndefined(v.website),
     panVatNo: blankToUndefined(v.panVatNo),
     industry: blankToUndefined(v.industry),
     relationship: v.relationship,
     defaultCurrency: blankToUndefined(v.defaultCurrency),
     country: v.country,
-    address: { line: v.line, city: v.city },
+    ...(v.line !== '' && v.city !== '' ? { address: { line: v.line, city: v.city } } : {}),
   };
 }
 
-/** The contract path's form field, or a phone issue (put straight on `errors`). */
-function customerFieldOf(path: readonly PropertyKey[]): CustomerField | 'phones' | undefined {
+/** The contract path's form field, or a phone/email issue (put straight on `errors`). */
+function customerFieldOf(
+  path: readonly PropertyKey[],
+): CustomerField | 'phones' | 'emails' | undefined {
   const [first, second] = path;
   if (first === 'address') return second === 'city' ? 'city' : 'line';
   if (first === 'contact') {
     if (second === 'phones') return 'phones';
+    if (second === 'emails') return 'emails';
+    if (second === 'email') return 'emails';
     // A missing contact object is reported on its first required field.
     return typeof second === 'string' ? CONTACT_PATH[second] : 'contactName';
   }
@@ -294,13 +386,18 @@ function customerFieldOf(path: readonly PropertyKey[]): CustomerField | 'phones'
 function customerErrors(
   values: CustomerValues,
   phones: readonly PhoneRow[],
+  emails: readonly EmailRow[],
   issues: readonly { path: PropertyKey[]; code?: string; message: string }[],
 ): CustomerErrors {
-  const errors: CustomerErrors = {};
+  const errors: CustomerErrors = { ...addressErrors(values) };
   for (const issue of issues) {
     const field = customerFieldOf(issue.path);
     if (field === 'phones') {
       addPhoneIssue(errors, phones, issue.path.slice(2), issue);
+      continue;
+    }
+    if (field === 'emails') {
+      addEmailIssue(errors, emails, issue.path.slice(2), issue);
       continue;
     }
     if (field === undefined || errors[field]) continue;
@@ -311,9 +408,19 @@ function customerErrors(
         ? REQUIRED[field]
         : field === 'panVatNo'
           ? panMessage(values.country)
-          : max !== undefined && value.length > max
-            ? `Use ${max} characters or fewer.`
-            : INVALID[field];
+          : field === 'website' && value !== ''
+            ? INVALID.website
+            : max !== undefined && value.length > max
+              ? `Use ${max} characters or fewer.`
+              : INVALID[field];
+  }
+  // The website is normalised by the contract: check it here too so the message is in plain words.
+  if (
+    !errors.website &&
+    values.website !== '' &&
+    !WebsiteSchema.safeParse(values.website).success
+  ) {
+    errors.website = INVALID.website;
   }
   // The PAN rule follows the country: checked here too, so it shows alongside other refusals.
   if (!errors.panVatNo && nepalPanProblem(values.country, blankToUndefined(values.panVatNo))) {
@@ -326,19 +433,20 @@ export type CreateCustomerParse =
   { ok: true; data: CreateCustomerBody } | { ok: false; errors: CustomerErrors };
 
 /**
- * Checks the create form, first contact and its phones included, against `CreateCustomerBodySchema`.
- * `phones` are the first contact's rows (`readPhoneRows(form, 'contactPhones')`).
+ * Checks the create form, first contact, its phones (`readPhoneRows`) and emails (`readEmailRows`)
+ * against `CreateCustomerBodySchema`. Address, contact email and phones may be left blank.
  */
 export function parseCreateCustomer(
   raw: CustomerValues,
   phones: readonly PhoneRow[] = [],
+  emails: readonly EmailRow[] = [],
 ): CreateCustomerParse {
   const values = tidyCustomerValues(raw);
   const parsed = CreateCustomerBodySchema.safeParse({
     ...customerBody(values),
-    contact: firstContactBody(values, phones),
+    contact: firstContactBody(values, phones, emails),
   });
-  const errors = customerErrors(values, phones, parsed.success ? [] : parsed.error.issues);
+  const errors = customerErrors(values, phones, emails, parsed.success ? [] : parsed.error.issues);
   if (parsed.success && Object.keys(errors).length === 0) return { ok: true, data: parsed.data };
   return { ok: false, errors };
 }
@@ -351,14 +459,10 @@ export type UpdateCustomerParse =
 const CANNOT_CLEAR = 'This cannot be cleared yet. Enter a new value, or put back the old one.';
 
 /**
- * Checks the edit form and keeps only what changed, plus `expectedVersion` (the version the person
- * opened). The update contract is a shallow partial with no way to send "empty": a field that had a
- * value and is now blank is refused with words rather than silently left as it was. The address is
- * sent whole when its line or city changed, because the contract replaces it as one object, and it
- * goes with the form's country: the API refuses an address without one (an FX9 address is its line,
- * city and country together), even when only the street or city changed. The PAN is checked against
- * the country on the form, so a Nepal customer cannot keep a PAN that is not 9 digits whichever of
- * the two changed.
+ * Checks the edit form and keeps only what changed, plus `expectedVersion` (the version the person opened). The
+ * address is optional: both blank clears it (`address: null`), both filled sends the address and country. The PAN is
+ * checked against the country on the form. Website, PAN/VAT, industry and currency cannot silently disappear via a
+ * blank except website, which `null` clears.
  */
 export function parseUpdateCustomer(
   raw: CustomerValues,
@@ -374,7 +478,7 @@ export function parseUpdateCustomer(
 
   const parsed = CustomerFieldsSchema.safeParse(customerBody(values));
   Object.assign(errors, {
-    ...customerErrors(values, [], parsed.success ? [] : parsed.error.issues),
+    ...customerErrors(values, [], [], parsed.success ? [] : parsed.error.issues),
     ...errors,
   });
   if (Object.keys(errors).length > 0 || !parsed.success) return { ok: false, errors };
@@ -391,9 +495,16 @@ export function parseUpdateCustomer(
   ] as const) {
     if (values[field] !== before[field]) data[field] = body[field];
   }
+  if (values.website !== before.website) {
+    data.website = values.website === '' ? null : (body.website ?? null);
+  }
   if (values.line !== before.line || values.city !== before.city) {
-    data.address = body.address;
-    data.country = body.country;
+    if (values.line === '' && values.city === '') {
+      data.address = null;
+    } else {
+      data.address = body.address;
+      data.country = body.country;
+    }
   }
 
   if (Object.keys(data).length === 0) return { ok: false, nothingChanged: true };
@@ -404,24 +515,22 @@ export function parseUpdateCustomer(
 // Contact
 // ---------------------------------------------------------------------------------------------
 
-/** The add-contact form's text fields. Its phones are posted as `phones` rows (`readPhoneRows`). */
+/** The add-contact form's text fields. Its phones and emails are posted as rows (`readPhoneRows`, `readEmailRows`). */
 export interface ContactValues {
   fullName: string;
   title: string;
-  email: string;
   /** The person's country (it may differ from the company's). */
   country: string;
   isPrimary: boolean;
   /** C31: receives invoices and payment reminders. */
   receivesBilling: boolean;
 }
-export type ContactField = 'fullName' | 'title' | 'email' | 'country';
-export type ContactErrors = FieldErrors<ContactField> & PhoneErrors;
+export type ContactField = 'fullName' | 'title' | 'country';
+export type ContactErrors = FieldErrors<ContactField> & PhoneErrors & EmailErrors;
 
 export const EMPTY_CONTACT_VALUES: ContactValues = {
   fullName: '',
   title: '',
-  email: '',
   country: DEFAULT_COUNTRY,
   isPrimary: false,
   receivesBilling: false,
@@ -435,47 +544,28 @@ const CONTACT_REQUIRED: Partial<Record<ContactField, string>> = {
 const CONTACT_INVALID: Record<ContactField, string> = {
   fullName: "Enter the contact's full name, up to 200 characters.",
   title: 'Use up to 100 characters for the job title.',
-  email: 'Enter an email address like name@company.com.',
   country: 'Choose a country from the list.',
 };
 
 export type ContactParse =
   { ok: true; data: CreateContactBody } | { ok: false; errors: ContactErrors };
 
-/** The words for a missing email while the customer has no contact with one. */
-export const CONTACT_EMAIL_REQUIRED =
-  'This customer has no contact with an email yet, so enter one. Quotations are sent to it.';
-
-/**
- * Checks the add-contact form, with its phone rows (`readPhoneRows(form, 'phones')`), against
- * `CreateContactBodySchema`. `requireEmail`: the customer has no contact with an email yet, so this
- * one needs it (the API refuses it too, with 422 `contact_email_required`).
- */
+/** Checks the contact form with its phone rows (`readPhoneRows`) and email rows (`readEmailRows`). */
 export function parseContact(
   raw: ContactValues,
   phones: readonly PhoneRow[] = [],
-  { requireEmail = false } = {},
+  emails: readonly EmailRow[] = [],
 ): ContactParse {
-  const parsed = parseContactFields(raw, phones);
-  if (!requireEmail || clean(raw.email) !== '') return parsed;
-  return {
-    ok: false,
-    errors: { ...(parsed.ok ? {} : parsed.errors), email: CONTACT_EMAIL_REQUIRED },
-  };
-}
-
-function parseContactFields(raw: ContactValues, phones: readonly PhoneRow[]): ContactParse {
   const values: Record<ContactField, string> = {
     fullName: clean(raw.fullName),
     title: clean(raw.title),
-    email: clean(raw.email),
     country: clean(raw.country).toUpperCase(),
   };
   const parsed = CreateContactBodySchema.safeParse({
     fullName: values.fullName,
     title: blankToUndefined(values.title),
-    email: blankToUndefined(values.email),
     country: values.country,
+    emails: emailsBody(emails),
     phones: phonesBody(phones),
     isPrimary: raw.isPrimary,
     receivesBilling: raw.receivesBilling,
@@ -486,6 +576,10 @@ function parseContactFields(raw: ContactValues, phones: readonly PhoneRow[]): Co
     const [first] = issue.path;
     if (first === 'phones') {
       addPhoneIssue(errors, phones, issue.path.slice(1), issue);
+      continue;
+    }
+    if (first === 'emails') {
+      addEmailIssue(errors, emails, issue.path.slice(1), issue);
       continue;
     }
     const field = first as ContactField | undefined;
