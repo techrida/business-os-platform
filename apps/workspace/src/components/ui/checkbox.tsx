@@ -172,11 +172,7 @@ export function RadioGroup({
         // tap leaves the checked option behind. Move focus and select in the same keydown instead.
         const radios = Array.from(
           event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'),
-        ).filter(
-          (radio) =>
-            radio.getAttribute('aria-disabled') !== 'true' &&
-            !(radio as HTMLButtonElement).disabled,
-        );
+        ).filter((radio) => !(radio as HTMLButtonElement).disabled);
         const index = radios.indexOf(current);
         if (index < 0 || radios.length === 0) return;
         const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
@@ -190,7 +186,7 @@ export function RadioGroup({
         }
         const radio = radios[next]!;
         radio.focus();
-        radio.click();
+        if (radio.getAttribute('aria-disabled') !== 'true') radio.click();
       }}
       {...(onValueChange
         ? {
