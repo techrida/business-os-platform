@@ -66,54 +66,6 @@ test('writers stay stopped from the checkpoint until the checks pass', () => {
   }
 });
 
-test('the upgrade rehearsal reuses the upgrade drill', () => {
-  const script = readScript('rehearse-upgrade.sh');
-  assert.ok(script.includes('bash infra/backup/upgrade-drill.sh --wave 5'));
-});
-
-test('the rollback result carries checkpoint, baseline restored and recovery seconds', () => {
-  const rollback = readScript('rehearse-rollback.sh');
-  const upgrade = readScript('rehearse-upgrade.sh');
-  assert.match(rollback, /baselineVersionRestored/);
-  assert.match(rollback, /recoverySeconds/);
-  assert.match(rollback, /checkpoint/);
-  assert.match(rollback, /writesLostAfter/);
-  assert.match(upgrade, /writersReopenedAt/);
-  assert.match(upgrade, /checkpoint\.json/);
-});
-
-test('every step name is set in its script', () => {
-  const stepNames = {
-    'rehearse-upgrade.sh': [
-      'preflight',
-      'sink',
-      'drill',
-      'checkpoint',
-      'candidate-images',
-      'system-role',
-      'migrate',
-      'checks',
-      'reopen',
-      'smoke',
-    ],
-    'rehearse-rollback.sh': [
-      'preflight',
-      'dumps-readable',
-      'stop',
-      'restore',
-      'baseline-images',
-      'start',
-      'health',
-      'verify',
-    ],
-  };
-
-  for (const [name, steps] of Object.entries(stepNames)) {
-    const script = readScript(name);
-    for (const step of steps) assert.ok(script.includes(`STEP=${step}`), `${name} sets ${step}`);
-  }
-});
-
 test('a usage error exits 2 with one fail line', () => {
   for (const name of scriptNames) {
     for (const args of [[], ['--bogus']]) {

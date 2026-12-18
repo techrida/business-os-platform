@@ -152,6 +152,10 @@ describe('route policy sweep on the real AppModule', () => {
       const { PUBLIC_API_ROUTES } = await import('@bos/contracts');
       const { findPublicApiGaps } = await import('../openapi/test/public-api-coverage');
       expect(findPublicApiGaps(moduleRef, PUBLIC_API_ROUTES)).toEqual([]);
+      const { ServerErrorAlerter } = await import('../obs/server-error-alerter');
+      expect(moduleRef.get(ServerErrorAlerter, { strict: false })).toBeInstanceOf(
+        ServerErrorAlerter,
+      );
       expect(findUnmarkedRoutes(moduleRef)).toEqual([]);
       expect(() => assertRoutePolicy(moduleRef)).not.toThrow();
     } finally {
