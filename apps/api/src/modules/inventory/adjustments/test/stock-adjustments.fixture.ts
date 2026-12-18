@@ -99,6 +99,7 @@ export interface SharedStockAdjustmentsDb {
 export interface StockAdjustmentsFixtureOptions {
   existingDb?: SharedStockAdjustmentsDb;
   grantsForRole?: (role: RoleKey) => Map<Permission, Scope>;
+  seedInitialStock?: boolean;
 }
 
 export interface StockAdjustmentsFixture {
@@ -129,6 +130,7 @@ export interface StockAdjustmentsFixture {
   items: { cab: string; phn: string; oil: string; sup: string };
   departmentId: string;
   taxCodeId: string;
+  unitId: string;
   /** A confirmed legacy receipt of CAB with one receipt line per inner array of serial numbers. */
   seedLegacyReceipt(serialsPerLine: string[][]): Promise<void>;
   as(person: FixturePerson): void;
@@ -470,16 +472,18 @@ export async function createStockAdjustmentsFixture(
       scopeA,
     );
   };
-  await receive({ itemId: items.cab, quantity: '10', valueNpr: '1000.00' });
-  await receive({
-    itemId: items.phn,
-    quantity: '2',
-    valueNpr: '1000.00',
-    serials: [
-      { serialNo: 'P-1', costNpr: '500.00' },
-      { serialNo: 'P-2', costNpr: '500.00' },
-    ],
-  });
+  if (options.seedInitialStock !== false) {
+    await receive({ itemId: items.cab, quantity: '10', valueNpr: '1000.00' });
+    await receive({
+      itemId: items.phn,
+      quantity: '2',
+      valueNpr: '1000.00',
+      serials: [
+        { serialNo: 'P-1', costNpr: '500.00' },
+        { serialNo: 'P-2', costNpr: '500.00' },
+      ],
+    });
+  }
 
   const seedLegacyReceipt = async (serialsPerLine: string[][]) => {
     await run(async (tx) => {
@@ -649,6 +653,7 @@ export async function createStockAdjustmentsFixture(
     items,
     departmentId,
     taxCodeId,
+    unitId,
     seedLegacyReceipt,
     as,
     setCaller,

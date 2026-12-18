@@ -156,4 +156,24 @@ describe('the movements page', () => {
     api.listStockMovements.mockResolvedValue({ items: [], total: 0 });
     expect(visible(await render())).toContain('No movements in this period');
   });
+
+  it('keeps item and date filters and drops movement type on the export link', async () => {
+    held.grants = new Set(['inventory.stock.read', 'inventory.report.read']);
+    api.listStockMovements.mockResolvedValue({ items: [], total: 0 });
+    const html = await render({ itemId: ITEM, from: '2026-11-01', movementType: 'delivery' });
+    expect(html).toContain(
+      `href="/inventory/reports/movements/export?itemId=${ITEM}&amp;from=2026-11-01"`,
+    );
+    expect(html).toContain('>Export CSV</a>');
+    expect(html).not.toContain(
+      `href="/inventory/reports/movements/export?itemId=${ITEM}&amp;from=2026-11-01&amp;movementType`,
+    );
+  });
+
+  it('hides the export link without inventory report permission', async () => {
+    held.grants = new Set(['inventory.stock.read']);
+    api.listStockMovements.mockResolvedValue({ items: [], total: 0 });
+    const html = await render({ itemId: ITEM, from: '2026-11-01', movementType: 'delivery' });
+    expect(html).not.toContain('Export CSV');
+  });
 });

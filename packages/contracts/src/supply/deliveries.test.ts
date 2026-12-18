@@ -2,27 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CancelDeliveryOrderBodySchema,
-  canTransitionDeliveryOrder,
   CreateDeliveryOrderBodySchema,
-  DELIVERY_ORDER_STATUSES,
   DeliveryOrderViewSchema,
   DeliveryPlanQuerySchema,
-  type DeliveryOrderStatus,
   type DeliveryOrderView,
 } from './deliveries.js';
-
-// A literal copy of the map in plan/units/S28.md section 7: a change to the map must change this test too.
-const EXPECTED: Readonly<Record<DeliveryOrderStatus, readonly DeliveryOrderStatus[]>> = {
-  draft: ['reserved', 'cancelled'],
-  reserved: ['draft', 'cancelled', 'dispatched'],
-  dispatched: ['delivered'],
-  delivered: [],
-  cancelled: [],
-};
-
-const PAIRS = DELIVERY_ORDER_STATUSES.flatMap((from) =>
-  DELIVERY_ORDER_STATUSES.map((to) => [from, to, EXPECTED[from].includes(to)] as const),
-);
 
 const ORDER = '7f8d3a52-1c4e-4b8a-9d2f-0a1b2c3d4e5f';
 const WAREHOUSE = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
@@ -68,17 +52,6 @@ const view: DeliveryOrderView = {
     openReturn: false,
   },
 };
-
-describe('allows exactly the delivery order transitions of the table', () => {
-  it.each(PAIRS)('%s to %s is %s', (from, to, allowed) => {
-    expect(canTransitionDeliveryOrder(from, to)).toBe(allowed);
-  });
-
-  it('spot checks', () => {
-    expect(canTransitionDeliveryOrder('reserved', 'draft')).toBe(true);
-    expect(canTransitionDeliveryOrder('dispatched', 'cancelled')).toBe(false);
-  });
-});
 
 describe('parses delivery order bodies and the plan query', () => {
   const line = { salesOrderLineId: ORDER_LINE, itemId: ITEM, quantity: '2' };

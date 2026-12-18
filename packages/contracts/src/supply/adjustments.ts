@@ -74,24 +74,6 @@ export const STOCK_ADJUSTMENT_SOURCE_LABEL: Readonly<Record<StockAdjustmentSourc
   activation: 'Stock valuation start',
 };
 
-/** names/supply/tables.md 8.3. */
-export const STOCK_ADJUSTMENT_TRANSITIONS: Readonly<
-  Record<StockAdjustmentStatus, readonly StockAdjustmentStatus[]>
-> = {
-  draft: ['pending_approval', 'discarded'],
-  pending_approval: ['approved', 'draft', 'rejected'],
-  approved: [],
-  rejected: [],
-  discarded: [],
-};
-
-export function canTransitionStockAdjustment(
-  from: StockAdjustmentStatus,
-  to: StockAdjustmentStatus,
-): boolean {
-  return STOCK_ADJUSTMENT_TRANSITIONS[from].includes(to);
-}
-
 export const StockAdjustmentLineBodySchema = z.strictObject({
   itemId: z.guid(),
   locationId: z.guid().optional(),

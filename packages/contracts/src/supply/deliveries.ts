@@ -29,23 +29,6 @@ export const DELIVERY_HOLD_STATES = [
 export const DeliveryHoldStateSchema = z.enum(DELIVERY_HOLD_STATES);
 export type DeliveryHoldState = z.infer<typeof DeliveryHoldStateSchema>;
 
-/** names/supply/tables.md 8.2. A return (S34) opens a new document and does not change the delivery order's status. */
-export const DELIVERY_ORDER_TRANSITIONS: Readonly<
-  Record<DeliveryOrderStatus, readonly DeliveryOrderStatus[]>
-> = {
-  draft: ['reserved', 'cancelled'],
-  reserved: ['draft', 'cancelled', 'dispatched'],
-  dispatched: ['delivered'],
-  delivered: [],
-  cancelled: [],
-};
-export function canTransitionDeliveryOrder(
-  from: DeliveryOrderStatus,
-  to: DeliveryOrderStatus,
-): boolean {
-  return DELIVERY_ORDER_TRANSITIONS[from].includes(to);
-}
-
 export const DeliveryOrderLineBodySchema = z.strictObject({
   salesOrderLineId: z.guid(),
   itemId: z.guid(),

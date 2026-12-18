@@ -17,18 +17,6 @@ export const STOCK_ISSUE_STATUSES = ['draft', 'posted', 'discarded'] as const;
 export const StockIssueStatusSchema = z.enum(STOCK_ISSUE_STATUSES);
 export type StockIssueStatus = z.infer<typeof StockIssueStatusSchema>;
 
-/** names/supply/tables.md 8.7. An undo posts a new issue; the original stays posted. */
-export const STOCK_ISSUE_TRANSITIONS: Readonly<
-  Record<StockIssueStatus, readonly StockIssueStatus[]>
-> = {
-  draft: ['posted', 'discarded'],
-  posted: [],
-  discarded: [],
-};
-export function canTransitionStockIssue(from: StockIssueStatus, to: StockIssueStatus): boolean {
-  return STOCK_ISSUE_TRANSITIONS[from].includes(to);
-}
-
 export const StockIssueLineBodySchema = z.strictObject({
   itemId: z.guid(),
   locationId: z.guid(),
