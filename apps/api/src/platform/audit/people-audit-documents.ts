@@ -481,15 +481,15 @@ export async function loadDocumentAuditVisibility(
 
   const documentIds = new Set<string>();
   const versionIds = new Set<string>();
-  const ownersByType: Record<string, Set<string>> = {
-    [EMPLOYEE_DOCUMENT_OWNER_TYPE]: new Set<string>(),
-    expense_claim: new Set<string>(),
-    travel_advance: new Set<string>(),
-    [ATTENDANCE_CHECKIN_OWNER_TYPE]: new Set<string>(),
-    leave_request: new Set<string>(),
-  };
+  const ownersByType = new Map<string, Set<string>>([
+    [EMPLOYEE_DOCUMENT_OWNER_TYPE, new Set<string>()],
+    ['expense_claim', new Set<string>()],
+    ['travel_advance', new Set<string>()],
+    [ATTENDANCE_CHECKIN_OWNER_TYPE, new Set<string>()],
+    ['leave_request', new Set<string>()],
+  ]);
   const addOwner = (ownerType: string, ownerId: string) => {
-    const bucket = ownersByType[ownerType];
+    const bucket = ownersByType.get(ownerType);
     if (bucket !== undefined && UUID.test(ownerId)) bucket.add(ownerId);
   };
 
@@ -523,7 +523,7 @@ export async function loadDocumentAuditVisibility(
           .where(scoped(scope).where(documents, inArray(documents.id, [...documentIds])));
   for (const document of documentRows) addOwner(document.ownerType, document.ownerId);
 
-  const employeeOwnerIds = ownersByType[EMPLOYEE_DOCUMENT_OWNER_TYPE]!;
+  const employeeOwnerIds = ownersByType.get(EMPLOYEE_DOCUMENT_OWNER_TYPE)!;
   const employeeDocumentRows: EmployeeDocumentRow[] =
     employeeOwnerIds.size === 0
       ? []
@@ -559,15 +559,15 @@ export async function loadDocumentAuditVisibility(
     tx,
     scope,
     expenseClaims,
-    ownersByType['expense_claim']!,
+    ownersByType.get('expense_claim')!,
   );
   const travelAdvanceRows = await loadEmployeeOwnedRows(
     tx,
     scope,
     travelAdvances,
-    ownersByType['travel_advance']!,
+    ownersByType.get('travel_advance')!,
   );
-  const attendanceOwnerIds = ownersByType[ATTENDANCE_CHECKIN_OWNER_TYPE]!;
+  const attendanceOwnerIds = ownersByType.get(ATTENDANCE_CHECKIN_OWNER_TYPE)!;
   const attendanceCheckinRows: AttendanceCheckinRow[] =
     attendanceOwnerIds.size === 0
       ? []
@@ -589,7 +589,7 @@ export async function loadDocumentAuditVisibility(
     tx,
     scope,
     leaveRequests,
-    ownersByType['leave_request']!,
+    ownersByType.get('leave_request')!,
   );
 
   const context: VisibilityContext = {

@@ -80,6 +80,7 @@ describe('QuotationDetailLayout', () => {
   it('keeps no ancestor loading.tsx that would flush HTTP 200 ahead of 404 detail routes', () => {
     const appGroup = path.resolve(__dirname, '../../..');
     expect(existsSync(path.join(appGroup, 'loading.tsx'))).toBe(false);
+    expect(existsSync(path.join(appGroup, 'customers/loading.tsx'))).toBe(false);
     expect(existsSync(path.join(appGroup, 'customers/[id]/loading.tsx'))).toBe(false);
   });
 });

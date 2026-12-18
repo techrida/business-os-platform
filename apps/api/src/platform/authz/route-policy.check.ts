@@ -74,7 +74,7 @@ export function discoverRoutes(app: INestApplicationContext): DiscoveredRoute[] 
       for (const base of controllerPaths) {
         for (const sub of asArray(Reflect.getMetadata(PATH_METADATA, handler))) {
           const template = join(base, sub);
-          found.set(`${verb} ${template}`, {
+          found.set(`${verb} ${template} (${controller.name}.${name})`, {
             method: verb,
             template,
             controller: controller.name,
