@@ -15,7 +15,7 @@ import { sql } from 'drizzle-orm';
 
 import type { Principal } from '../../../../platform/authz/principal';
 import type { DbTransaction } from '../../../../platform/db/db.module';
-import type { Actor, TxScope } from '../../../../platform/db/tx';
+import type { TxScope } from '../../../../platform/db/tx';
 import { NumberingService } from '../../../../platform/settings/numbering.service';
 import { drizzleStockCountHeadLoader, StockCountOwnerPolicy } from '../stock-count-owner.policy';
 import type { StockCountsCaller } from '../stock-counts.caller';
@@ -59,7 +59,6 @@ export interface StockCountsFixture {
   scopeA: TxScope;
   scopeB: TxScope;
   users: Record<StockCountFixturePerson, string>;
-  warehouseId: string;
   main: StockPlace;
   quarantine: StockPlace;
   transit: StockPlace;
@@ -70,7 +69,6 @@ export interface StockCountsFixture {
   sheet(countId: string, status?: 'clean' | 'infected' | 'awaiting_content'): Promise<string>;
   moveSerial(serialNo: string, from: StockPlace, to: StockPlace): Promise<void>;
   run<T>(work: (tx: DbTransaction) => Promise<T>, scope?: TxScope): Promise<T>;
-  actor(): Actor;
   close(): Promise<void>;
 }
 
@@ -211,7 +209,6 @@ export async function createStockCountsFixture(): Promise<StockCountsFixture> {
     caller,
     base.audit,
     new NumberingService(),
-    base.settings,
     base.documents,
     base.service,
     () => new Date('2026-12-16T06:00:00.000Z'),
@@ -228,41 +225,14 @@ export async function createStockCountsFixture(): Promise<StockCountsFixture> {
   const useScope = (scope: TxScope) => {
     current.scope = scope;
   };
-  const actor = (): Actor => ({
-    kind: 'user',
-    id: users[current.person],
-    correlationId: 'stock-count:' + randomUUID(),
-  });
   const createBody = (overrides: Partial<CreateStockCountBody> = {}): CreateStockCountBody => ({
     warehouseId: base.warehouseId,
     scope: { kind: 'all' },
     blind: true,
     ...overrides,
   });
-  const sheet = async (
-    countId: string,
-    status: 'clean' | 'infected' | 'awaiting_content' = 'clean',
-  ) => {
-    const documentId = randomUUID();
-    await base.run(async (tx) => {
-      await tx.execute(sql`
-        INSERT INTO app.documents (id, tenant_id, organization_id, owner_type, owner_id)
-        VALUES (${documentId}, ${scopeA.tenantId}, ${scopeA.organizationId}, 'stock_count', ${countId})
-      `);
-      await tx.execute(sql`
-        INSERT INTO app.document_versions
-          (tenant_id, organization_id, document_id, version, filename, declared_mime, size_bytes, storage_key, status)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${documentId}, 1, 'count-sheet.pdf',
-                'application/pdf', 128, ${randomUUID()}, ${status})
-      `);
-      await tx.execute(sql`
-        UPDATE app.documents SET current_version_id =
-          (SELECT id FROM app.document_versions WHERE document_id = ${documentId} ORDER BY version DESC LIMIT 1)
-        WHERE id = ${documentId}
-      `);
-    }, scopeA);
-    return documentId;
-  };
+  const sheet = (countId: string, status: 'clean' | 'infected' | 'awaiting_content' = 'clean') =>
+    base.file(countId, status, { ownerType: 'stock_count', filename: 'count-sheet.pdf' });
   const moveSerial = async (serialNo: string, from: StockPlace, to: StockPlace) =>
     base.run(async (tx) => {
       const rows = await tx.execute<{ id: string }>(sql`
@@ -295,7 +265,6 @@ export async function createStockCountsFixture(): Promise<StockCountsFixture> {
     scopeA,
     scopeB,
     users,
-    warehouseId: base.warehouseId,
     main: base.main,
     quarantine,
     transit,
@@ -306,7 +275,6 @@ export async function createStockCountsFixture(): Promise<StockCountsFixture> {
     sheet,
     moveSerial,
     run: base.run,
-    actor,
     close: () => closeStockAdjustmentsFixture(base),
   };
 }

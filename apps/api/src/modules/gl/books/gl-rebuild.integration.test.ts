@@ -18,7 +18,7 @@ import {
 } from '@bos/db';
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { createLoaderHarness, type LoaderHarness, type World } from '../loaders/test/harness';
-import { bootBooks } from './test/books-harness';
+import { bootBooks, runGeneration as runRebuildGeneration } from './test/books-harness';
 
 let h: LoaderHarness;
 
@@ -30,94 +30,50 @@ afterAll(async () => {
   await h?.stop();
 });
 
-async function runGeneration(w: World, generation: number) {
-  const { rebuild } = await bootBooks(h, w);
-  const run = await withTx(h.db, w.scope, systemActor('books-test'), (tx) =>
-    rebuild.startRun(tx, w.scope, 'rebuild', generation, w.user.id),
-  );
-  await rebuild.run(w.scope, run.id);
-  const [finished] = await withTx(h.db, w.scope, systemActor('books-test'), (tx) =>
-    tx
-      .select()
-      .from(postingRuns)
-      .where(scoped(w.scope).where(postingRuns, eq(postingRuns.id, run.id))),
-  );
-  if (!finished) throw new Error('rebuild run was not found');
-  return finished;
-}
+const runGeneration = (w: World, generation: number) => runRebuildGeneration(h, w, generation);
 
-async function totals(w: World, generation: number) {
-  return withTx(h.db, w.scope, systemActor('books-test'), async (tx) =>
-    tx
+async function totals(
+  w: World,
+  generation: number,
+  dateFilter?: { op: 'lt' | 'lte'; date: string },
+) {
+  return withTx(h.db, w.scope, systemActor('books-test'), async (tx) => {
+    const base = tx
       .select({
         account: journalLines.glAccountId,
         debit: sql<string>`coalesce(sum(${journalLines.debitNpr}), 0)::text`,
         credit: sql<string>`coalesce(sum(${journalLines.creditNpr}), 0)::text`,
       })
-      .from(journalLines)
-      .where(scoped(w.scope).where(journalLines, eq(journalLines.generation, generation)))
-      .groupBy(journalLines.glAccountId)
-      .orderBy(journalLines.glAccountId),
-  );
+      .from(journalLines);
+    const query = dateFilter
+      ? base
+          .innerJoin(
+            journals,
+            and(
+              eq(journals.tenantId, journalLines.tenantId),
+              eq(journals.organizationId, journalLines.organizationId),
+              eq(journals.id, journalLines.journalId),
+            ),
+          )
+          .where(
+            and(
+              scoped(w.scope).where(journalLines),
+              eq(journals.generation, generation),
+              dateFilter.op === 'lt'
+                ? lt(journals.accountingDate, dateFilter.date)
+                : lte(journals.accountingDate, dateFilter.date),
+            ),
+          )
+      : base.where(scoped(w.scope).where(journalLines, eq(journalLines.generation, generation)));
+    return query.groupBy(journalLines.glAccountId).orderBy(journalLines.glAccountId);
+  });
 }
 
-async function totalsBefore(w: World, generation: number, date: string) {
-  return withTx(h.db, w.scope, systemActor('books-test'), async (tx) =>
-    tx
-      .select({
-        account: journalLines.glAccountId,
-        debit: sql<string>`coalesce(sum(${journalLines.debitNpr}), 0)::text`,
-        credit: sql<string>`coalesce(sum(${journalLines.creditNpr}), 0)::text`,
-      })
-      .from(journalLines)
-      .innerJoin(
-        journals,
-        and(
-          eq(journals.tenantId, journalLines.tenantId),
-          eq(journals.organizationId, journalLines.organizationId),
-          eq(journals.id, journalLines.journalId),
-        ),
-      )
-      .where(
-        and(
-          scoped(w.scope).where(journalLines),
-          eq(journals.generation, generation),
-          lt(journals.accountingDate, date),
-        ),
-      )
-      .groupBy(journalLines.glAccountId)
-      .orderBy(journalLines.glAccountId),
-  );
-}
+const totalsBefore = (w: World, generation: number, date: string) =>
+  totals(w, generation, { op: 'lt', date });
 
-async function totalsThrough(w: World, generation: number, date: string) {
-  return withTx(h.db, w.scope, systemActor('books-test'), async (tx) =>
-    tx
-      .select({
-        account: journalLines.glAccountId,
-        debit: sql<string>`coalesce(sum(${journalLines.debitNpr}), 0)::text`,
-        credit: sql<string>`coalesce(sum(${journalLines.creditNpr}), 0)::text`,
-      })
-      .from(journalLines)
-      .innerJoin(
-        journals,
-        and(
-          eq(journals.tenantId, journalLines.tenantId),
-          eq(journals.organizationId, journalLines.organizationId),
-          eq(journals.id, journalLines.journalId),
-        ),
-      )
-      .where(
-        and(
-          scoped(w.scope).where(journalLines),
-          eq(journals.generation, generation),
-          lte(journals.accountingDate, date),
-        ),
-      )
-      .groupBy(journalLines.glAccountId)
-      .orderBy(journalLines.glAccountId),
-  );
-}
+const totalsThrough = (w: World, generation: number, date: string) =>
+  totals(w, generation, { op: 'lte', date });
 
 async function readRun(w: World, id: string) {
   const [run] = await withTx(h.db, w.scope, systemActor('books-test'), (tx) =>

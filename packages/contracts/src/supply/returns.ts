@@ -37,23 +37,6 @@ export const STOCK_RETURN_DISPOSITIONS = ['restock', 'scrap', 'return_to_vendor'
 export const StockReturnDispositionSchema = z.enum(STOCK_RETURN_DISPOSITIONS);
 export type StockReturnDisposition = z.infer<typeof StockReturnDispositionSchema>;
 
-/** names/supply/tables.md 8.5, customer rows. */
-export const CUSTOMER_RETURN_TRANSITIONS: Readonly<
-  Record<CustomerReturnStatus, readonly CustomerReturnStatus[]>
-> = {
-  draft: ['authorised', 'cancelled'],
-  authorised: ['received', 'cancelled'],
-  received: ['closed'],
-  closed: [],
-  cancelled: [],
-};
-export function canTransitionCustomerReturn(
-  from: CustomerReturnStatus,
-  to: CustomerReturnStatus,
-): boolean {
-  return CUSTOMER_RETURN_TRANSITIONS[from].includes(to);
-}
-
 export const CustomerReturnLineBodySchema = z.strictObject({
   deliveryOrderLineId: z.guid(),
   quantity: QuantityString,

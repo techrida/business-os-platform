@@ -14,67 +14,55 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  DEFAULT_ROLE_PERMISSIONS,
-  type Permission,
-  type RoleKey,
-  type Scope,
-} from '@bos/contracts';
+import type { Permission, Scope } from '@bos/contracts';
 import {
   createCostCenter,
-  createDepartment,
   createExpenseAccount,
   createParty,
-  createPortalUser,
-  createStaffUser,
-  createTenantWithEntity,
   vendorBills,
   vendorBillSubmissions,
 } from '@bos/db';
-import { ForbiddenException, HttpException } from '@nestjs/common';
+import { HttpException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
-import { can } from '../../../platform/authz/can';
-import type { Principal } from '../../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
-import { ApprovalsAdminService } from '../../approvals/admin.service';
-import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { PurchaseOrdersService } from '../../procurement/orders/purchase-orders.service';
 import { ReceiptsService } from '../../procurement/receipts/receipts.service';
 import { quotationLineAmounts } from '../../procurement/sourcing/sourcing.rules';
+import { grantsOf } from '../../../testing/test/principal';
 import {
-  MATCH_EXCEPTION_DOCUMENT_TYPE,
-  MATCH_EXCEPTION_WORKFLOW_SPEC,
-  VENDOR_BILL_DOCUMENT_TYPE,
-  VENDOR_BILL_WORKFLOW_SPEC,
-} from './vendor-bill.rules';
+  createBillsHarness,
+  httpErrorOf,
+  type BillsCallerState,
+  type BillsUsers,
+} from './test/harness';
 import { MatchExceptionSubject, VendorBillSubject } from './vendor-bill.subject';
 import { BillSubmissionsController } from './bill-submissions.controller';
 import { BillSubmissionsService } from './bill-submissions.service';
 import { VendorBillsService } from './vendor-bills.service';
 import { VendorPortalInboxService } from '../../portal-vendor/inbox/portal-vendor-inbox.service';
 import { vendorIntakeOwnerPolicy } from '../../portal-vendor/inbox/vendor-intake.policy';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 const now = new Date('2026-11-09T04:00:00Z');
 
-let testDb: TestDatabase;
+let h: Awaited<ReturnType<typeof createBillsHarness>>;
 let ownerPool: Pool;
 let appPool: Pool;
 let db: Db;
 let scopeA: TxScope;
 let scopeB: TxScope;
+let U: BillsUsers;
+let current: BillsCallerState;
 let approvals: ApprovalsService;
 let service: VendorBillsService;
 let inbox: BillSubmissionsService;
@@ -83,188 +71,74 @@ let orders: PurchaseOrdersService;
 let receiptsService: ReceiptsService;
 let deptA = '';
 let vatCode = '';
-/** An active expense account of entity A: bill lines must book to one (round 5, unit P1). */
 let expenseAccountId = '';
-/** The same for entity B, for the bills these tests key in there. */
 let expenseAccountB = '';
 
-const U = {
-  req: '',
-  proc: '',
-  acct: '',
-  acct2: '',
-  fin: '',
-  mgmt: '',
-  founder: '',
-  wh: '',
-  portal: '',
-};
-const roles: Partial<Record<RoleKey, string[]>> = {};
-
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-const current: { userId: string; role: RoleKey; scope: TxScope | null } = {
-  userId: '',
-  role: 'accountant',
-  scope: null,
-};
-const as = (userId: string, role: RoleKey) => {
-  current.userId = userId;
-  current.role = role;
-};
-const scopeNow = (): TxScope => current.scope ?? scopeA;
-/** The active expense account of the acting entity. */
+const as = (userId: string, role: Parameters<typeof h.as>[1]) => h.as(userId, role);
+const scopeNow = (): TxScope => h.scopeNow();
+const principalNow = () => h.principalNow();
 const accountHere = () => (scopeNow() === scopeB ? expenseAccountB : expenseAccountId);
-const principalNow = (): Principal => ({
-  userId: current.userId,
-  zitadelUserId: `z-${current.userId}`,
-  ...scopeNow(),
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [current.role],
-  departmentId: null,
-  status: 'active',
-  grants: grantsOf(current.role),
-});
-const caller = {
-  current: () => ({
-    scope: scopeNow(),
-    actor: { kind: 'user' as const, id: current.userId, correlationId: 'test-corr' },
-    principal: principalNow(),
-  }),
-};
-const authz = {
-  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-    const d = can(principalNow(), action, ref);
-    if (!d.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-    }
-  },
-};
-const notify = {
-  notifyUser: vi.fn(() => Promise.resolve(undefined)),
-  notifyRole: vi.fn(() => Promise.resolve(undefined)),
-};
-const directory = {
-  userIdsWithRole: vi.fn((_s: unknown, role: RoleKey) => Promise.resolve(roles[role] ?? [])),
-  resolve: vi.fn(),
-  emailOf: vi.fn(() => Promise.resolve(null)),
-};
-
 const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
   withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
+  h = await createBillsHarness({
+    rls: false,
+    now,
+    withOwnerPool: true,
+    withSecondEntity: true,
+    withSecondEntityExpense: true,
+    withDepartment: true,
+    withPortalUser: true,
+    withMatchExceptionWorkflow: true,
+  });
+  ownerPool = h.ownerPool!;
+  appPool = h.appPool;
+  db = h.db;
+  scopeA = h.scopeA;
+  scopeB = h.scopeB;
+  U = h.U;
+  current = h.current;
+  deptA = h.deptA;
+  vatCode = h.vatCode;
+  expenseAccountId = h.expenseAccountId;
+  expenseAccountB = h.expenseAccountB;
 
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  db = drizzle({ client: appPool });
-
-  const tenant = await createTenantWithEntity(appPool);
-  scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  const otherEntityId = randomUUID();
-  await exec(
-    scopeA,
-    sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
-        VALUES (${otherEntityId}, ${scopeA.tenantId}, ${otherEntityId}, ${`E-${otherEntityId}`},
-                ${`E-${otherEntityId}`}, ${`E-${otherEntityId}`}, false)`,
-  );
-  scopeB = { tenantId: scopeA.tenantId, organizationId: otherEntityId };
-
-  const staff = async (roleKey: RoleKey) =>
-    (await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId, roleKeys: [roleKey] }))
-      .userId;
-  U.req = await staff('operations_officer');
-  U.proc = await staff('procurement');
-  U.acct = await staff('accountant');
-  U.acct2 = await staff('accountant');
-  U.fin = await staff('finance');
-  U.mgmt = await staff('management');
-  U.founder = await staff('founder');
-  U.wh = await staff('warehouse');
-  U.portal = (await createPortalUser(appPool, tenant)).userId;
-  roles.accountant = [U.acct, U.acct2];
-  roles.finance = [U.fin];
-  roles.management = [U.mgmt];
-  roles.founder = [U.founder];
-  deptA = (await createDepartment(appPool, scopeA)).departmentId;
-
-  const { rows } = await exec(
-    scopeA,
-    sql`INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
-        VALUES (${scopeA.tenantId}, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2020-01-01') RETURNING id`,
-  );
-  vatCode = (rows[0] as { id: string }).id;
-  expenseAccountId = (await createExpenseAccount(appPool, scopeA)).id;
-  expenseAccountB = (await createExpenseAccount(appPool, scopeB)).id;
-
-  const audit = new AuditService(db);
-  as(U.founder, 'founder');
-  const admin = new ApprovalsAdminService(db, audit, caller, () => now);
-  const adminPublisher = new ApprovalsAdminService(db, audit, asSecondPerson(caller), () => now);
-  for (const [key, name, spec] of [
-    [VENDOR_BILL_DOCUMENT_TYPE, 'Vendor bill', VENDOR_BILL_WORKFLOW_SPEC],
-    [MATCH_EXCEPTION_DOCUMENT_TYPE, 'Match exception', MATCH_EXCEPTION_WORKFLOW_SPEC],
-  ] as const) {
-    await admin.createWorkflow({ key, name, spec });
-    await adminPublisher.publish(key, 1, SKIP_LIVE_PUBLISHER_CHECK);
-  }
-
-  approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now);
-  approvals.registerSubject(new VendorBillSubject(audit, () => now));
-  approvals.registerSubject(new MatchExceptionSubject(audit, () => now));
+  approvals = new ApprovalsService(db, h.audit, h.notify, h.directory, h.caller, () => now);
+  approvals.registerSubject(new VendorBillSubject(h.audit, () => now));
+  approvals.registerSubject(new MatchExceptionSubject(h.audit, () => now));
   service = new VendorBillsService(
     db,
     approvals,
-    audit,
+    h.audit,
     new SettingsService(db),
-    caller,
+    h.caller,
     () => now,
   );
-  inbox = new BillSubmissionsService(db, audit, caller, () => now);
+  inbox = new BillSubmissionsService(db, h.audit, h.caller, () => now);
   controller = new BillSubmissionsController(service, inbox);
-  orders = new PurchaseOrdersService(db, approvals, audit, caller, () => now);
+  orders = new PurchaseOrdersService(db, approvals, h.audit, h.caller, () => now);
   receiptsService = new ReceiptsService(
     db,
-    authz as unknown as AuthzService,
-    audit,
+    h.authz as unknown as AuthzService,
+    h.audit,
     new NumberingService(),
-    caller,
+    h.caller,
     () => now,
   );
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  await h?.close();
 });
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  current.scope = null;
-  as(U.acct, 'accountant');
+  h.resetCaller();
 });
 
 // ---------------------------------------------------------------------------------------- helpers
-
-async function httpErrorOf(promise: Promise<unknown>): Promise<HttpException> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) return error;
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
 const codeOf = (e: HttpException) => (e.getResponse() as { code?: string }).code;
 
 let panSeq = 0;

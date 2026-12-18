@@ -1,33 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  issueHeading,
-  ISSUE_PURPOSE_LABEL,
-  ISSUE_STATUS_LABEL,
-  quantityText,
-  serialCount,
-  wholeUndoLines,
-} from './model';
+import { issueHeading, quantityText, serialCount, wholeUndoLines } from './model';
 
 const serialApi = vi.hoisted(() => ({ listStockSerials: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/api-serials', () => serialApi);
-import { serialIdsFor } from './stock-refs';
+import { serialIdsFor } from '@/lib/inventory-serials.server';
 
 const id = '11111111-1111-4111-8111-111111111111';
 
 describe('issue screen model', () => {
-  it('labels issue statuses and purposes', () => {
-    expect(ISSUE_STATUS_LABEL).toEqual({
-      draft: 'Draft',
-      posted: 'Posted',
-      discarded: 'Discarded',
-    });
-    expect(ISSUE_PURPOSE_LABEL).toEqual({
-      project: 'Project',
-      internal_use: 'Internal use',
-      fixed_asset: 'Fixed asset',
-    });
+  it('words issue headings', () => {
     expect(issueHeading({ number: null, isReversal: false })).toBe('Draft issue');
     expect(issueHeading({ number: 'ISS-2', isReversal: false })).toBe('Issue ISS-2');
     expect(issueHeading({ number: 'ISS-3', isReversal: true })).toBe('Undo ISS-3');

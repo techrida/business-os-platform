@@ -6,12 +6,9 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-type Result<T> = { ok: true; data: T } | { ok: false; errors: Record<string, string> };
+import { formText as text } from '../../../../_lib/request-helpers';
 
-const text = (form: FormData, key: string) => {
-  const value = form.get(key);
-  return typeof value === 'string' ? value : '';
-};
+type Result<T> = { ok: true; data: T } | { ok: false; errors: Record<string, string> };
 
 const periodIdSchema = z.guid();
 const versionSchema = z.number().int().min(1);

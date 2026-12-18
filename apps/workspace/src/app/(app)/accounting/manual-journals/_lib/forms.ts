@@ -10,13 +10,10 @@ import {
 } from '@bos/contracts';
 import { Dec, toNpr } from '@bos/money-rules';
 
+import { formText as str } from '../../_lib/request-helpers';
+
 export const MAX_LINES = 200;
 export type FieldErrors = Record<string, string>;
-
-const str = (form: FormData, name: string): string => {
-  const value = form.get(name);
-  return typeof value === 'string' ? value : '';
-};
 
 const lineIndexes = (form: FormData): number[] => {
   const indexes = new Set<number>();

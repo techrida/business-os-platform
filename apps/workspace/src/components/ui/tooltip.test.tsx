@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createRef, type ReactNode } from 'react';
+import { act, createRef, Suspense, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { click, mountForm as mountRaw } from '@/test/form-interactions';
@@ -452,4 +452,67 @@ it('keeps the same label node when a field label becomes cut short', async () =>
     scrollWidth.mockRestore();
     globalThis.ResizeObserver = RealObserver;
   }
+});
+
+/** Builds a resolved React 19 RSC Flight lazy element wrapper (`react.lazy` with thenable `_payload`). */
+function rscLazyElement(element: ReactElement): ReactElement {
+  const payload = Object.assign(Promise.resolve(element), {
+    status: 'fulfilled',
+    value: element,
+  });
+  return {
+    $$typeof: Symbol.for('react.lazy'),
+    _payload: payload,
+    _init: () => element,
+  } as unknown as ReactElement;
+}
+
+it('unwraps a React 19 RSC lazy element child instead of crashing on undefined children.props', async () => {
+  const lazyTrigger = rscLazyElement(
+    <button type="button" aria-disabled="true" aria-label="Lock Alice (unavailable)">
+      Lock
+    </button>,
+  );
+  await mountForm(
+    <Suspense fallback={null}>
+      <Tooltip content="You can’t change your own access">{lazyTrigger}</Tooltip>
+    </Suspense>,
+  );
+  const button = document.querySelector('button')!;
+  expect(button).not.toBeNull();
+  expect(button.getAttribute('aria-label')).toBe('Lock Alice (unavailable)');
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(visible()?.textContent).toContain('You can’t change your own access');
+});
+
+it('detects duplicate aria-label after unwrapping a React 19 RSC lazy element child', async () => {
+  const lazyTrigger = rscLazyElement(
+    <button type="button" aria-label="Invite again">
+      Mail
+    </button>,
+  );
+  await mountForm(
+    <Suspense fallback={null}>
+      <Tooltip content="Invite again">{lazyTrigger}</Tooltip>
+    </Suspense>,
+  );
+  const button = document.querySelector('button')!;
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(visible()?.textContent).toContain('Invite again');
+  expect(button.getAttribute('aria-describedby')).toBeNull();
+});
+
+it('does not crash when a non-element child arrives at runtime', async () => {
+  const { container } = await mountForm(
+    <Tooltip content="Hint">{undefined as unknown as ReactElement}</Tooltip>,
+  );
+  expect(container.innerHTML).toBe('');
 });

@@ -15,7 +15,7 @@ import {
   type TxScope,
 } from '../../../platform/db/tx';
 import { GlLinkOwnerRegistry } from '../../ledger/gl-link-owner.registry';
-import { lockBooks } from '../engine/books-lock';
+import { ensureAndLockGlBooks } from '../engine/gl-engine.queries';
 import type { StockValuationSource } from './stock-valuation.source';
 
 export const STOCK_VALUATION_ERROR_CODES = {
@@ -104,23 +104,7 @@ export class GlStockValuationService {
     actor: Actor,
     body: StartStockValuationBody,
   ): Promise<StockValuationDto> {
-    await tx
-      .insert(glBooks)
-      .values({ ...scope })
-      .onConflictDoNothing();
-    await lockBooks(tx, scope, 'exclusive');
-
-    const [row] = await tx
-      .select({
-        stockValuationStartDate: glBooks.stockValuationStartDate,
-        version: glBooks.version,
-      })
-      .from(glBooks)
-      .where(
-        and(eq(glBooks.tenantId, scope.tenantId), eq(glBooks.organizationId, scope.organizationId)),
-      )
-      .limit(1);
-    if (row === undefined) throw new Error('books row disappeared while it was locked');
+    const row = await ensureAndLockGlBooks(tx, scope);
     if (row.version !== body.expectedVersion) {
       throw new ConflictException({
         code: 'conflict',

@@ -12,7 +12,6 @@ import type {
   UpdateStockIssueBody,
 } from '@bos/contracts';
 import {
-  catalogItems,
   costCenters,
   departments,
   projects,
@@ -25,20 +24,18 @@ import {
   scoped,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
+import { updateVersioned } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { runIdempotentCommand } from '../_shared/command';
+import { lockVersionedRow } from '../_shared/lock';
+import { loadActiveStockItems } from '../_shared/queries';
 import { StockLedgerService } from '../stock/stock-ledger.service';
 import type { StockInLine, StockOutLine } from '../stock/stock-ledger.types';
 import { STOCK_POSTING_PORT, type StockPostingPort } from '../ports/stock-posting.port';
@@ -48,6 +45,7 @@ import {
   issueConfirmedEvent,
   issueReversedEvent,
   notFound,
+  OPEN_PROJECT_STATUSES,
   overReturn,
   STOCK_ISSUE_AUDIT_ENTITY,
   STOCK_ISSUE_SERIES,
@@ -550,40 +548,18 @@ export class StockIssuesService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope) }),
-      );
-      return done.response;
-    });
+    return runIdempotentCommand(this.db, this.caller, { command, key, id, body, status }, work);
   }
 
   private view(tx: DbTransaction, scope: TxScope, id: string): Promise<StockIssueView> {
     return loadStockIssueView(tx, scope, id, this.opts());
   }
 
-  private async lockIssue(
-    tx: DbTransaction,
-    scope: TxScope,
-    id: string,
-    expectedVersion: number | null,
-  ) {
-    const [row] = await tx
-      .select()
-      .from(stockIssues)
-      .where(scoped(scope).where(stockIssues, eq(stockIssues.id, id)))
-      .for('update');
-    if (!row) throw notFound('Issue');
-    if (expectedVersion !== null && row.version !== expectedVersion) {
-      throw new ConflictException({
-        code: 'conflict',
-        message: 'This record was changed by someone else; reload it and try again',
-      });
-    }
-    return row;
+  private lockIssue(tx: DbTransaction, scope: TxScope, id: string, expectedVersion: number | null) {
+    return lockVersionedRow(tx, stockIssues, scope, id, {
+      expectedVersion,
+      notFoundError: () => notFound('Issue'),
+    });
   }
 
   private async checkHead(tx: DbTransaction, scope: TxScope, head: Head): Promise<void> {
@@ -599,11 +575,7 @@ export class StockIssuesService {
         .from(projects)
         .where(scoped(scope).where(projects, eq(projects.id, head.projectId)));
       if (!project) throw notFound('Project');
-      if (
-        !(
-          ['planned', 'active', 'on_hold', 'awaiting_customer', 'uat'] as readonly string[]
-        ).includes(project.status)
-      ) {
+      if (!(OPEN_PROJECT_STATUSES as readonly string[]).includes(project.status)) {
         throw unprocessable('Stock can be issued only to an open project.');
       }
     }
@@ -637,18 +609,12 @@ export class StockIssuesService {
     lines: readonly StockIssueLineBody[],
   ): Promise<void> {
     if (lines.length === 0) return;
-    const itemIds = [...new Set(lines.map((line) => line.itemId))];
-    const itemRows = await tx
-      .select({
-        id: catalogItems.id,
-        code: catalogItems.code,
-        name: catalogItems.name,
-        itemType: catalogItems.itemType,
-        status: catalogItems.status,
-      })
-      .from(catalogItems)
-      .where(and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, itemIds)));
-    const itemById = new Map(itemRows.map((item) => [item.id, item]));
+    await loadActiveStockItems(
+      tx,
+      scope,
+      lines.map((line) => line.itemId),
+      () => notFound('Item'),
+    );
     const locationIds = [...new Set(lines.map((line) => line.locationId))];
     const locationRows = await tx
       .select({
@@ -667,20 +633,6 @@ export class StockIssuesService {
     const locationById = new Map(locationRows.map((location) => [location.id, location]));
 
     for (const line of lines) {
-      const item = itemById.get(line.itemId);
-      if (!item) throw notFound('Item');
-      if (item.itemType !== 'stock') {
-        throw new UnprocessableEntityException({
-          code: 'item_not_stock',
-          message: item.code + ' ' + item.name + ' is not a stock item.',
-        });
-      }
-      if (item.status === 'retired') {
-        throw new UnprocessableEntityException({
-          code: 'item_retired',
-          message: item.code + ' ' + item.name + ' is retired.',
-        });
-      }
       const location = locationById.get(line.locationId);
       if (!location) throw notFound('Location');
       if (location.warehouseId !== warehouseId || location.kind !== 'storage') {

@@ -1,9 +1,8 @@
-import {
-  RequestSigningCodeBodySchema,
-  type DocumentVersionDto,
-  type PortalContractDto,
-  type SignatureImageUpload,
-  type SigningCodeSent,
+import type {
+  DocumentVersionDto,
+  PortalContractDto,
+  SignatureImageUpload,
+  SigningCodeSent,
 } from '@bos/contracts';
 import {
   Body,
@@ -21,7 +20,6 @@ import type { Request } from 'express';
 
 import { Can } from '../../../platform/authz/decorators';
 import { parseContentLength } from '../../../platform/documents/documents.controller';
-import { parseOr400 } from '../../approvals/approvals.controller';
 import { PortalContractSignService } from './portal-contract-sign.service';
 
 @Controller('v1/portal/contracts')
@@ -35,7 +33,7 @@ export class PortalContractSignController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ): Promise<SigningCodeSent> {
-    return this.signing.requestCode(id, parseOr400(RequestSigningCodeBodySchema, body ?? {}));
+    return this.signing.requestCode(id, body ?? {});
   }
 
   @Post(':id/sign')

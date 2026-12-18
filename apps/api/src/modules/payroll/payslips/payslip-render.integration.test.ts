@@ -9,44 +9,27 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createStaffUser, createTenantWithEntity } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { Logger } from '@nestjs/common';
-import type { Queue } from 'bullmq';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../../../platform/db/db.module';
 import { TenantRunner } from '../../../platform/db/tenant-run';
 import type { TxScope } from '../../../platform/db/tx';
-import { DocumentsService } from '../../../platform/documents/documents.service';
-import { SignedLinks, type LinkStore } from '../../../platform/documents/signed-link';
-import { DiskStorageAdapter } from '../../../platform/documents/storage.adapter';
-import { drizzlePayslipHeadLoader, PayslipDocumentOwnerPolicy } from './payslip-owner.policy';
-import { PAYSLIP_RENDER_PDF, PayslipRenderSweeper } from './payslip-render.sweeper';
+import type { DocumentsService } from '../../../platform/documents/documents.service';
+import { PayslipRenderSweeper } from './payslip-render.sweeper';
 import { PAYSLIP_OWNER_TYPE } from './payslips.constants';
+import {
+  createPayslipDocumentsService,
+  createPayslipsDbHarness,
+  PAYSLIP_TEST_PDF as PDF,
+  seedPayslipCompany,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-const SECRET = 'an-integration-test-secret-of-32-plus-chars';
-const PDF = Buffer.concat([
-  Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n'),
-  Buffer.alloc(200, 0x20),
-]);
-
-class MemoryStore implements LinkStore {
-  private readonly keys = new Set<string>();
-  claim(key: string): Promise<boolean> {
-    if (this.keys.has(key)) return Promise.resolve(false);
-    this.keys.add(key);
-    return Promise.resolve(true);
-  }
-}
-
-let testDb: TestDatabase;
-let ownerPool: Pool;
-let appPool: Pool;
+let dbHarness: Awaited<ReturnType<typeof createPayslipsDbHarness>>;
+let ownerPool: Awaited<ReturnType<typeof createPayslipsDbHarness>>['ownerPool'];
+let appPool: Awaited<ReturnType<typeof createPayslipsDbHarness>>['appPool'];
 let db: Db;
 let storageRoot: string;
 let workerDocs: DocumentsService;
@@ -73,175 +56,23 @@ interface Fixture {
 }
 
 async function seedCompanyL(monthName = 'Shrawan 2082'): Promise<Fixture> {
-  const tenant = await createTenantWithEntity(appPool);
-  const scope: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  const info = { tenantId: tenant.tenantId, organizationId: scope.organizationId };
-  const staff = async () =>
-    (
-      await createStaffUser(appPool, {
-        tenantId: info.tenantId,
-        organizationId: info.organizationId,
-        idpOrgId: tenant.idpOrgId,
-      })
-    ).userId;
-  const founder1 = await staff();
-  const founder2 = await staff();
-  const finance1 = await staff();
-  const empA = await staff();
-  const empC = await staff();
-
-  const client = await ownerPool.connect();
-  let ids: { runId: string; a: string; b: string; c: string };
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:payslip-render-test'],
-      ['bos.correlation_id', `payslip-render-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ] as const) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const q = async <T extends Record<string, unknown>>(text: string, values: unknown[]) =>
-      (await client.query<T>(text, values)).rows[0]!;
-    const doc = await q<{ id: string }>(
-      `INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id, created_by)
-       VALUES ($1, $2, 'adviser_signoff', $3, $4) RETURNING id`,
-      [scope.tenantId, scope.organizationId, randomUUID(), founder1],
-    );
-    const signoff = await q<{ id: string }>(
-      `INSERT INTO app.adviser_signoffs
-         (tenant_id, organization_id, area, adviser_name, signed_on, document_id, recorded_by)
-       VALUES ($1, $2, 'payroll', 'Test Adviser', '2026-07-01', $3, $4) RETURNING id`,
-      [scope.tenantId, scope.organizationId, doc.id, founder1],
-    );
-    await client.query(
-      `INSERT INTO app.gl_books (tenant_id, organization_id, state, opened_at, opened_by, books_start_date)
-       VALUES ($1, $2, 'live', now(), $3, '2026-07-17')`,
-      [scope.tenantId, scope.organizationId, founder1],
-    );
-    const fy = await q<{ id: string }>(
-      `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
-       VALUES ($1, $2, '2083/84', '2026-07-17', '2027-07-16') RETURNING id`,
-      [scope.tenantId, scope.organizationId],
-    );
-    const fp = await q<{ id: string }>(
-      `INSERT INTO app.fiscal_periods
-         (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
-       VALUES ($1, $2, $3, 1, 2083, 1, $4, '2026-07-17', '2026-08-16') RETURNING id`,
-      [scope.tenantId, scope.organizationId, fy.id, monthName],
-    );
-    const ap = await q<{ id: string }>(
-      `INSERT INTO app.attendance_periods
-         (tenant_id, organization_id, period_start, period_end, bs_year, bs_month, status, locked_at, locked_by)
-       VALUES ($1, $2, '2026-07-17', '2026-08-16', 2083, 1, 'locked', now(), $3) RETURNING id`,
-      [scope.tenantId, scope.organizationId, finance1],
-    );
-    const reg = await q<{ id: string }>(
-      `INSERT INTO app.payroll_input_registers
-         (tenant_id, organization_id, period_id, status, locked_at, locked_by, source_digest, built_by)
-       VALUES ($1, $2, $3, 'locked', now(), $4, 'digest', $4) RETURNING id`,
-      [scope.tenantId, scope.organizationId, ap.id, finance1],
-    );
-    const run = await q<{ id: string }>(
-      `INSERT INTO app.payroll_runs
-         (tenant_id, organization_id, fiscal_period_id, run_version, kind, is_trial,
-          input_register_id, input_register_version, status, prepared_by, locked_at, version)
-       VALUES ($1, $2, $3, 1, 'regular', false, $4, 1, 'locked', $5, now(), 3) RETURNING id`,
-      [scope.tenantId, scope.organizationId, fp.id, reg.id, finance1],
-    );
-    const component = async (code: string, kind: string, sort: number) => {
-      const comp = await q<{ id: string }>(
-        `INSERT INTO app.payroll_components (tenant_id, organization_id, code, name, kind, calc, sort)
-         VALUES ($1, $2, $3, $3, $4, 'fixed', $5) RETURNING id`,
-        [scope.tenantId, scope.organizationId, code, kind, sort],
-      );
-      const version = await q<{ id: string }>(
-        `INSERT INTO app.payroll_component_versions
-           (tenant_id, organization_id, component_id, effective_from, is_example, signoff_id, created_by)
-         VALUES ($1, $2, $3, '2026-01-01', false, $4, $5) RETURNING id`,
-        [scope.tenantId, scope.organizationId, comp.id, signoff.id, founder1],
-      );
-      return { compId: comp.id, versionId: version.id };
-    };
-    const basic = await component('BASIC', 'earning', 10);
-    const tax = await component('TAX', 'deduction', 20);
-    await component('SSF_ER', 'employer_contribution', 30);
-    const employee = async (no: string, name: string, userId: string | null) =>
-      (
-        await q<{ id: string }>(
-          `INSERT INTO app.employees (tenant_id, organization_id, employee_no, legal_name, status, user_id, created_by)
-           VALUES ($1, $2, $3, $4, 'active', $5, $6) RETURNING id`,
-          [scope.tenantId, scope.organizationId, no, name, userId, founder1],
-        )
-      ).id;
-    const empIds = {
-      a: await employee('E-001', 'Alpha Rao', empA),
-      b: await employee('E-002', 'Beta Shah', null),
-      c: await employee('E-003', 'Gamma Lama', empC),
-    };
-    const payslip = async (
-      employeeId: string,
-      gross: string,
-      deductions: string,
-      net: string,
-      status: 'final' | 'published',
-    ) => {
-      const p = await q<{ id: string }>(
-        `INSERT INTO app.payslips
-           (tenant_id, organization_id, run_id, employee_id, gross, deductions, net, status,
-            published_at, published_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-        [
-          scope.tenantId,
-          scope.organizationId,
-          run.id,
-          employeeId,
-          gross,
-          deductions,
-          net,
-          status,
-          status === 'published' ? new Date().toISOString() : null,
-          status === 'published' ? founder2 : null,
-        ],
-      );
-      const basicAmount = gross;
-      const taxAmount = deductions;
-      await client.query(
-        `INSERT INTO app.payslip_lines
-           (tenant_id, organization_id, payslip_id, component_id, component_version_id, inputs, amount)
-         VALUES ($1, $2, $3, $4, $5, '{}'::jsonb, $6), ($1, $2, $3, $7, $8, '{}'::jsonb, $9)`,
-        [
-          scope.tenantId,
-          scope.organizationId,
-          p.id,
-          basic.compId,
-          basic.versionId,
-          basicAmount,
-          tax.compId,
-          tax.versionId,
-          taxAmount,
-        ],
-      );
-      return p.id;
-    };
-    const a = await payslip(empIds.a, '50000.00', '5000.00', '45000.00', 'published');
-    const b = await payslip(empIds.b, '40000.00', '4000.00', '36000.00', 'final');
-    const c = await payslip(empIds.c, '30000.00', '3000.00', '27000.00', 'published');
-    await client.query('COMMIT');
-    ids = { runId: run.id, a, b, c };
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+  const seeded = await seedPayslipCompany(appPool, ownerPool, new Map(), {
+    books: 'live',
+    periodName: monthName,
+    publishAC: true,
+    withSsfEr: true,
+  });
   return {
-    scope,
-    runId: ids.runId,
-    payslips: { a: ids.a, b: ids.b, c: ids.c },
-    users: { founder1, founder2, finance1, empA, empC },
+    scope: seeded.scope,
+    runId: seeded.runId,
+    payslips: { a: seeded.payslips.a, b: seeded.payslips.b, c: seeded.payslips.c },
+    users: {
+      founder1: seeded.users.founder1.id,
+      founder2: seeded.users.founder2.id,
+      finance1: seeded.users.finance1.id,
+      empA: seeded.users.empA.id,
+      empC: seeded.users.empC.id,
+    },
   };
 }
 
@@ -277,31 +108,19 @@ async function interviewPayslipDocs(
 }
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 4 });
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  db = drizzle({ client: appPool });
+  dbHarness = await createPayslipsDbHarness();
+  ownerPool = dbHarness.ownerPool;
+  appPool = dbHarness.appPool;
+  db = dbHarness.db;
   storageRoot = await mkdtemp(join(tmpdir(), 'bos-payslip-render-'));
-  const storage = new DiskStorageAdapter(storageRoot);
-  workerDocs = new DocumentsService(
-    db,
-    storage,
-    new SignedLinks(SECRET, new MemoryStore(), () => Date.now()),
-    { add: vi.fn() } as unknown as Queue,
-    { assert: vi.fn() },
-    { record: vi.fn().mockResolvedValue(undefined) },
-  );
-  workerDocs.registerOwner(new PayslipDocumentOwnerPolicy(drizzlePayslipHeadLoader(db), 'worker'));
-  const tenants = new TenantRunner(db, drizzle({ client: ownerPool }));
+  workerDocs = createPayslipDocumentsService(db, storageRoot, 'worker');
+  const tenants = new TenantRunner(db, dbHarness.ownerDb);
   sweeper = new PayslipRenderSweeper(tenants, workerDocs, renderer);
-  void PAYSLIP_RENDER_PDF;
 });
 
 afterAll(async () => {
   await rm(storageRoot, { recursive: true, force: true });
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  await dbHarness?.close();
 });
 
 describe('payslip render sweeper (F31)', () => {

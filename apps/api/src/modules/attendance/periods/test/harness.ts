@@ -12,15 +12,8 @@ import {
   type Permission,
   type RoleKey,
 } from '@bos/contracts';
-import {
-  createDb,
-  createStaffUser,
-  createTenantWithEntity,
-  employeeManagerAssignments,
-  employees,
-  type DbHandle,
-} from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { createStaffUser, type DbHandle } from '@bos/db';
+import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { ForbiddenException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
@@ -50,6 +43,13 @@ import { ApprovalsService } from '../../../approvals/requests.service';
 import { EmployeesService } from '../../../employees/employees.service';
 import { ReportingLineService } from '../../../employees/structure/reporting-line.service';
 import { StructureReadService } from '../../../employees/structure/structure-read.service';
+import {
+  addEmployee,
+  addManagerRow,
+  closeStructureWorld,
+  createStructureWorld,
+  type Drizzle,
+} from '../../../employees/structure/test/harness';
 import { LeaveRequestsReadService } from '../../../leave/requests/leave-requests-read.service';
 import { WorkCalendarService } from '../../../work-calendar/work-calendar.service';
 import {
@@ -74,11 +74,16 @@ import {
   SKIP_LIVE_PUBLISHER_CHECK,
 } from '../../../../../test/support/second-person';
 
-export type Drizzle = (options: { client: never }) => Db;
-export type Grants = Principal['grants'];
+type Grants = Principal['grants'];
 
 /** 11:45 in Kathmandu on Monday 2026-12-07. */
-export const clock = (): Date => new Date('2026-12-07T06:00:00Z');
+const clock = (): Date => new Date('2026-12-07T06:00:00Z');
+
+export const TODAY = '2026-12-07';
+export const PAST = '2026-11-02';
+export const PM = bsMonthOfDay(PAST);
+export const PR = bsMonthRange(PM.bsYear, PM.bsMonth);
+export const T = (day: string, hhmm: string) => `${day}T${hhmm}:00+05:45`;
 
 const WORKSPACE_URL = 'http://workspace.test';
 const PDF_LINK_SECRET = '0123456789abcdef'.repeat(4);
@@ -86,23 +91,19 @@ const USER_KEYS = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9'] as cons
 type UserKey = (typeof USER_KEYS)[number];
 
 export interface PeriodWorld {
-  testDb: TestDatabase;
   db: Db;
   ownerDb: Db;
   ownerPool: DbHandle['pool'];
   scopeA1: TxScope;
-  scopeA2: TxScope;
   users: Record<UserKey, string>;
   employees: { E1: string; M1: string; E5: string };
   names: Record<UserKey, string>;
   roles: Partial<Record<RoleKey, string[]>>;
-  resetRoles: () => void;
   as: (userId: string) => void;
   caller: {
     current: () => { scope: TxScope; actor: Actor; principal: Principal };
   };
   clock: () => Date;
-  audit: AuditService;
   approvals: ApprovalsService;
   documents: DocumentsService;
   inputs: AttendanceDayInputsService;
@@ -111,25 +112,66 @@ export interface PeriodWorld {
   periods: AttendancePeriodsService;
   periodsAdmin: AttendancePeriodsAdminService;
   corrections: AttendanceCorrectionsService;
-  correctionSubject: AttendanceCorrectionSubject;
   reopenSubject: PeriodReopenSubject;
   policy: AttendanceCorrectionOwnerPolicy;
-  shifts: ShiftsService;
-  calendar: WorkCalendarService;
-  employeesService: EmployeesService;
-  reporting: ReportingLineService;
   close: () => Promise<void>;
 }
 
-async function createEntity(ownerDb: Db, tenantId: string): Promise<TxScope> {
-  const id = randomUUID();
-  await withTx(ownerDb, { tenantId, organizationId: id }, systemActor('test'), async (tx) => {
-    await tx.execute(
-      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
-          VALUES (${id}, ${tenantId}, ${id}, ${`E-${id}`}, ${`E-${id}`}, ${`E-${id}`}, false)`,
-    );
-  });
-  return { tenantId, organizationId: id };
+export type CorrectionInput = Parameters<PeriodWorld['corrections']['create']>[0];
+
+export function draftCorrectionInput(over: Partial<CorrectionInput> = {}): CorrectionInput {
+  return {
+    workDate: PAST,
+    kind: 'missed_punch',
+    requestedIn: T(PAST, '09:15'),
+    reason: 'Forgot to punch in',
+    ...over,
+  };
+}
+
+export async function requestVersion(world: PeriodWorld, requestId: string): Promise<number> {
+  const { rows } = await world.ownerPool.query<{ version: number }>(
+    'SELECT version FROM app.approval_requests WHERE id = $1',
+    [requestId],
+  );
+  return rows[0]!.version;
+}
+
+export async function actOnRequest(
+  world: PeriodWorld,
+  userId: string,
+  requestId: string,
+  action: 'approve' | 'return' | 'reject',
+  comment?: string,
+): Promise<void> {
+  const expectedVersion = await requestVersion(world, requestId);
+  world.as(userId);
+  await world.approvals.act(
+    requestId,
+    {
+      action,
+      expectedVersion,
+      ...(comment === undefined ? {} : { comment }),
+    },
+    randomUUID(),
+  );
+}
+
+export async function approveRequest(
+  world: PeriodWorld,
+  userId: string,
+  requestId: string,
+): Promise<void> {
+  await actOnRequest(world, userId, requestId, 'approve');
+}
+
+export async function lockPeriod(world: PeriodWorld, bsYear: number, bsMonth: number) {
+  world.as(world.users.U3);
+  const actor = world.caller.current().actor;
+  const upsertPeriod = (tx: Parameters<PeriodWorld['periods']['ensurePeriod']>[0]) =>
+    world.periods.ensurePeriod(tx, world.scopeA1, bsYear, bsMonth);
+  const ref = await withTx(world.db, world.scopeA1, actor, (tx) => upsertPeriod(tx));
+  return await world.periodsAdmin.lock(ref.id, { expectedVersion: 1 });
 }
 
 class MemoryLinkStore implements LinkStore {
@@ -150,21 +192,10 @@ function grantsFor(role: RoleKey, extra: Partial<Record<Permission, AccessScope>
 }
 
 export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> {
-  const testDb = await createTestDatabase();
   // The approvals engine reads approval_requests outside a request transaction (it filters by scope itself), so the
   // hand-built services use the no-RLS test role, as the timesheets harness does.
-  const app = createDb(testDb.appNoRlsUrl, { max: 4 });
-  const owner = createDb(testDb.ownerUrl, { max: 2 });
-  const db = drizzle({ client: app.pool as never });
-  const ownerDb = drizzle({ client: owner.pool as never });
-
-  const tenant = await createTenantWithEntity(app.pool);
-  const scopeA1: TxScope = {
-    tenantId: tenant.tenantId,
-    organizationId: tenant.organizationId,
-  };
-  const scopeA2 = await createEntity(ownerDb, tenant.tenantId);
-  const idpOrgId = tenant.idpOrgId;
+  const base = await createStructureWorld(drizzle, { appRole: 'noRls' });
+  const { db, ownerDb, ownerPool, appPool, scope: scopeA1, idpOrgId } = base;
 
   async function staff(
     key: UserKey,
@@ -172,7 +203,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     name: string,
     extra: Partial<Record<Permission, AccessScope>> = {},
   ): Promise<string> {
-    const userId = (await createStaffUser(app.pool, { ...scopeA1, idpOrgId, roleKeys: [role] }))
+    const userId = (await createStaffUser(appPool, { ...scopeA1, idpOrgId, roleKeys: [role] }))
       .userId;
     await withTx(ownerDb, scopeA1, systemActor('test'), async (tx) => {
       await tx.execute(sql`UPDATE app.users SET display_name = ${name} WHERE id = ${userId}`);
@@ -210,7 +241,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
   await staff('U9', 'finance', 'Second Finance', financeExtra);
 
   const adminUserId = (
-    await createStaffUser(app.pool, { ...scopeA1, idpOrgId, roleKeys: ['founder'] })
+    await createStaffUser(appPool, { ...scopeA1, idpOrgId, roleKeys: ['founder'] })
   ).userId;
   const adminRecord: UserRecord = {
     userId: adminUserId,
@@ -224,44 +255,28 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     );
   });
 
-  async function insertEmployee(
-    userId: string | null,
-    employeeNo: string,
-    legalName: string,
-  ): Promise<string> {
-    return await withTx(ownerDb, scopeA1, systemActor('test'), async (tx) => {
-      const [row] = await tx
-        .insert(employees)
-        .values({
-          tenantId: scopeA1.tenantId,
-          organizationId: scopeA1.organizationId,
-          employeeNo,
-          legalName,
-          userId,
-          employmentType: 'permanent',
-          status: 'active',
-          createdBy: records.U3.userId,
-        })
-        .returning({ id: employees.id });
-      if (row === undefined) throw new Error('no employee was written');
-      return row.id;
-    });
-  }
-
-  const E1 = await insertEmployee(records.U1.userId, 'E-001', 'Anita Break');
-  const M1 = await insertEmployee(records.U2.userId, 'E-002', 'Manoj Manager');
-  const E5 = await insertEmployee(records.U5.userId, 'E-005', 'Sita Other');
-  await withTx(ownerDb, scopeA1, systemActor('test'), async (tx) => {
-    await tx.insert(employeeManagerAssignments).values({
-      tenantId: scopeA1.tenantId,
-      organizationId: scopeA1.organizationId,
-      employeeId: E1,
-      managerEmployeeId: M1,
-      kind: 'functional',
-      effectiveFrom: '2026-01-01',
-      createdBy: records.U3.userId,
-    });
-  });
+  const E1 = (
+    await addEmployee(base, {
+      userId: records.U1.userId,
+      employeeNo: 'E-001',
+      legalName: 'Anita Break',
+    })
+  ).employeeId;
+  const M1 = (
+    await addEmployee(base, {
+      userId: records.U2.userId,
+      employeeNo: 'E-002',
+      legalName: 'Manoj Manager',
+    })
+  ).employeeId;
+  const E5 = (
+    await addEmployee(base, {
+      userId: records.U5.userId,
+      employeeNo: 'E-005',
+      legalName: 'Sita Other',
+    })
+  ).employeeId;
+  await addManagerRow(base, E1, M1, '2026-01-01');
 
   const registries = new Map<string, UserRecord>();
   for (const key of USER_KEYS) registries.set(records[key].userId, records[key]);
@@ -371,6 +386,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
   const inputs = new AttendanceDayInputsService();
   inputs.registerPunchSource(devicePunchSource());
   inputs.registerPunchSource(webCheckinSource());
+  const periods = new AttendancePeriodsService();
   const shifts = new ShiftsService(db, caller, clockFn);
   const days = new AttendanceDaysService(
     db,
@@ -379,6 +395,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     calendar,
     new LeaveRequestsReadService(db),
     inputs,
+    periods,
     clockFn,
   );
   const daysRead = new AttendanceDaysReadService(
@@ -390,7 +407,6 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     clockFn,
   );
 
-  const periods = new AttendancePeriodsService();
   const periodsAdmin = new AttendancePeriodsAdminService(
     db,
     caller,
@@ -435,9 +451,6 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
   documents.registerOwner(policy);
 
   inputs.registerPunchSource(correctionPunchSource());
-  days.registerLockCheck({
-    lockedDays: (tx, scope, from, to) => periods.lockedDays(tx, scope, from, to),
-  });
 
   const users = {} as Record<UserKey, string>;
   const names = {} as Record<UserKey, string>;
@@ -447,21 +460,17 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
   }
 
   return {
-    testDb,
     db,
     ownerDb,
-    ownerPool: owner.pool,
+    ownerPool,
     scopeA1,
-    scopeA2,
     users,
     employees: { E1, M1, E5 },
     names,
     roles,
-    resetRoles,
     as,
     caller,
     clock: clockFn,
-    audit,
     approvals,
     documents,
     inputs,
@@ -470,17 +479,10 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     periods,
     periodsAdmin,
     corrections,
-    correctionSubject,
     reopenSubject,
     policy,
-    shifts,
-    calendar,
-    employeesService,
-    reporting,
     close: async () => {
-      await app.close();
-      await owner.close();
-      await testDb.drop();
+      await closeStructureWorld(base);
       await rm(storageRoot, { recursive: true, force: true });
     },
   };

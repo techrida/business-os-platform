@@ -1,20 +1,19 @@
 import type { DeliveryOrderStatus, DeliveryOrderView } from '@bos/contracts';
 import { Dec } from '@bos/locale';
 
-export const DELIVERIES_PATH = '/inventory/deliveries';
+import { NO_STOCK_ACCESS } from '@/components/supply/format';
+import { STOCK_STATUS_LABELS } from '@/components/supply/stock-status-badge';
 
-export const NO_STOCK_ACCESS = 'Your roles do not include stock.';
+export { NO_STOCK_ACCESS };
+
+export const DELIVERIES_PATH = '/inventory/deliveries';
 
 export const NO_PREPARE_ACCESS =
   'Preparing delivery orders is for the warehouse, PMO and operations. Ask an administrator if you need it.';
 
-export const DELIVERY_STATUS_LABEL: Readonly<Record<DeliveryOrderStatus, string>> = {
-  draft: 'Draft',
-  reserved: 'Reserved',
-  dispatched: 'Dispatched',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
-};
+export const DELIVERY_STATUS_LABEL = STOCK_STATUS_LABELS.delivery as Readonly<
+  Record<DeliveryOrderStatus, string>
+>;
 
 export function deliveryHeading(view: Pick<DeliveryOrderView, 'number'>): string {
   return view.number === null ? 'Draft delivery order' : `Delivery order ${view.number}`;

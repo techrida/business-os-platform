@@ -4,7 +4,6 @@ import {
   OpenTaxReturnBodySchema,
   RecordTaxPaymentBodySchema,
   TaxProofFileBodySchema,
-  TaxReturnExportQuerySchema,
   TaxReturnListQuerySchema,
   VersionBodySchema,
   type DocumentVersionDto,
@@ -27,6 +26,7 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { z } from 'zod';
 
 import { Can } from '../../../platform/authz/decorators';
 import { parseContentLength } from '../../../platform/documents/documents.controller';
@@ -35,6 +35,8 @@ import { parseOr400 } from '../../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../../customers/customers.types';
 import { TaxPaymentsService } from './tax-payments.service';
 import { TaxReturnsService } from './tax-returns.service';
+
+const EmptyQuerySchema = z.strictObject({});
 
 @Controller('v1/tax')
 export class TaxReturnsController {
@@ -57,7 +59,8 @@ export class TaxReturnsController {
   @Get('returns/:id')
   @Can('tax.register.read')
   get(@Param('id', ParseUUIDPipe) id: string, @Query() query: unknown): Promise<TaxReturnDto> {
-    return this.returns.get(id, parseOr400(TaxReturnExportQuerySchema, query));
+    parseOr400(EmptyQuerySchema, query);
+    return this.returns.get(id);
   }
 
   @Post('returns/:id/export')

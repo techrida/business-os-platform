@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import type { StockTransferView } from '@bos/contracts';
-import { Alert } from '@/components/ui/alert';
+import { ActionProblem as Problem } from '@/components/supply/action-problem';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog, DialogClose } from '@/components/ui/dialog';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -13,21 +13,6 @@ import { toast } from '@/components/ui/toast';
 
 import type { ActionState } from '../../../procurement/orders/_lib/state';
 import { cancelStockTransferAction, dispatchStockTransferAction } from '../actions';
-
-function Problem({ state }: { state: ActionState | undefined }) {
-  const router = useRouter();
-  if (!state?.error) return null;
-  return (
-    <Alert tone="error" role="alert">
-      {state.error}
-      {state.reload ? (
-        <Button type="button" variant="secondary" onClick={() => router.refresh()}>
-          Reload
-        </Button>
-      ) : null}
-    </Alert>
-  );
-}
 
 export function TransferActions({ view, today }: { view: StockTransferView; today: string }) {
   const router = useRouter();

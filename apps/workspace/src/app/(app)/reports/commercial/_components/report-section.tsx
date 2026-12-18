@@ -3,9 +3,9 @@ import Link from 'next/link';
 
 import { ChartCard } from '@/components/charts';
 import { Alert } from '@/components/ui/alert';
+import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 
-import { ExportCsvButton } from './export-csv-button';
 import { ReportView } from '../../_components/report-view';
 import styles from '../../_components/reports.module.css';
 
@@ -44,7 +44,11 @@ export function ReportSection({
           ))}
         </nav>
       ) : null}
-      {exportHref ? <ExportCsvButton href={exportHref} /> : null}
+      {exportHref ? (
+        <LinkButton href={exportHref} native download variant="secondary" size="small">
+          Export CSV
+        </LinkButton>
+      ) : null}
     </>
   );
   return (

@@ -1,20 +1,16 @@
 import type { StockTransferStatus, StockTransferView } from '@bos/contracts';
-import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
+
+import { invalidTransition, unprocessable } from '../_shared/errors';
 
 export const STOCK_TRANSFER_SERIES = 'TRF';
 export const STOCK_TRANSFER_AUDIT_ENTITY = 'stock_transfers';
 export type LocationKind = 'storage' | 'quarantine' | 'transit';
 
+export { invalidTransition, unprocessable };
+
 export function notFound(what: 'Transfer' | 'Warehouse' | 'Location' | 'Item'): NotFoundException {
   return new NotFoundException({ code: 'not_found', message: `${what} not found` });
-}
-
-export function invalidTransition(message: string): ConflictException {
-  return new ConflictException({ code: 'invalid_transition', message });
-}
-
-export function unprocessable(message: string): UnprocessableEntityException {
-  return new UnprocessableEntityException({ code: 'unprocessable', message });
 }
 
 export function transferCan(

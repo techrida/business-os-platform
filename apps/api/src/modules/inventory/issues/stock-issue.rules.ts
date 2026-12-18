@@ -6,7 +6,9 @@ import type {
 } from '@bos/contracts';
 import { SUPPLY_STOCK_ISSUE_CONFIRMED, SUPPLY_STOCK_ISSUE_REVERSED } from '@bos/contracts';
 import { Dec } from '@bos/money-rules';
-import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+
+import { invalidTransition, unprocessable } from '../_shared/errors';
 
 export const STOCK_ISSUE_SERIES = 'ISS';
 export const STOCK_ISSUE_AUDIT_ENTITY = 'stock_issues';
@@ -25,18 +27,12 @@ export const ISSUE_COMPONENT_KEY: Readonly<
   fixed_asset: 'issue_fixed_asset',
 };
 
+export { invalidTransition, unprocessable };
+
 export function notFound(
   what: 'Issue' | 'Project' | 'Department' | 'Cost centre' | 'Warehouse' | 'Location' | 'Item',
 ): NotFoundException {
   return new NotFoundException({ code: 'not_found', message: what + ' not found' });
-}
-
-export function invalidTransition(message: string): ConflictException {
-  return new ConflictException({ code: 'invalid_transition', message });
-}
-
-export function unprocessable(message: string): UnprocessableEntityException {
-  return new UnprocessableEntityException({ code: 'unprocessable', message });
 }
 
 export function overReturn(): UnprocessableEntityException {

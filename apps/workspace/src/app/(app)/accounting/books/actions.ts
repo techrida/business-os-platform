@@ -10,6 +10,7 @@ import {
 } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 
+import { keyOf } from '@/components/p2/crm/idempotency';
 import { createDocument, uploadDocumentContent } from '@/lib/api-kernel';
 import { isStepUpRequired, redirectToStepUp, requireStaffSession } from '@/lib/bff';
 import { listGlAccounts } from '@/lib/api-gl';
@@ -25,21 +26,12 @@ import { getPermissionCheck } from '@/lib/live-permissions';
 import { peekSession } from '@/lib/session';
 import { ApiError } from '@/lib/api';
 
+import { formText as value } from '../_lib/request-helpers';
 import { booksFailure } from './failure';
 import type { ActionState } from './action-state';
 
 const BOOKS = '/accounting/books';
 const EXCEPTIONS = '/accounting/exceptions';
-
-function value(form: FormData, key: string): string {
-  const result = form.get(key);
-  return typeof result === 'string' ? result : '';
-}
-
-function keyOf(form: FormData): string {
-  const key = value(form, 'idempotencyKey');
-  return /^[A-Za-z0-9-]{8,64}$/.test(key) ? key : randomUUID();
-}
 
 function invalid(key: string): ActionState {
   return { key, error: 'This form is incomplete. Reload the page and try again.', reload: true };

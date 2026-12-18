@@ -101,8 +101,6 @@ async function subjectRead(subject: CommentSubject, p: Principal, id: string) {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin.end();
   pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   db = drizzle({ client: pool });
   const tenant = await createTenantWithEntity(pool);

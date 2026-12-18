@@ -2,8 +2,9 @@ import 'reflect-metadata';
 
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ModulesContainer } from '@nestjs/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+import { UserMirror } from './platform/users/user-mirror';
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
 import {
   ApiClientsExpiryProcessor,
@@ -56,6 +57,12 @@ import {
   PeopleRetentionScheduler,
 } from './modules/people-retention/retention.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { BankStatementWorkerModule } from './modules/bank/statements/bank-statement.worker.module';
+import { GlRebuildWorkerModule } from './modules/gl/books/gl-rebuild.worker.module';
+import { FinanceRemindersWorkerModule } from './modules/gl/close/finance-reminders.worker.module';
+import { GlPostWorkerModule } from './modules/gl/engine/gl-post.worker.module';
+import { PayslipRenderWorkerModule } from './modules/payroll/payslips/payslip-render.worker.module';
+import { PayrollWorkerModule } from './modules/payroll/runs/payroll.worker.module';
 import { SERIAL_REGISTER_PORT } from './modules/inventory/ports/serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './modules/inventory/ports/stock-availability.port';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
@@ -166,6 +173,7 @@ import {
 describe('WorkerModule boot (DI graph)', () => {
   let moduleRef: TestingModule;
   let WorkerModule: typeof import('./worker.module').WorkerModule;
+  let userMirrorShutdown: MockInstance | undefined;
 
   beforeAll(async () => {
     // ConfigModule.forRoot() reads process.env when worker.module is evaluated, so set it first.
@@ -178,11 +186,22 @@ describe('WorkerModule boot (DI graph)', () => {
       FILES_ROOT: 'worker-boot-test-files',
     });
     ({ WorkerModule } = await import('./worker.module'));
+    userMirrorShutdown = vi
+      .spyOn(UserMirror.prototype, 'onApplicationShutdown')
+      .mockResolvedValue(undefined);
     moduleRef = await Test.createTestingModule({ imports: [WorkerModule] }).compile();
   }, 60_000);
 
   afterAll(async () => {
-    await moduleRef?.close();
+    if (moduleRef) {
+      await moduleRef.close();
+      expect(userMirrorShutdown).toHaveBeenCalledTimes(1);
+    }
+    userMirrorShutdown?.mockRestore();
+  });
+
+  it('resolves UserMirror so closing the worker frees identity leases', () => {
+    expect(moduleRef.get(UserMirror, { strict: false })).toBeInstanceOf(UserMirror);
   });
 
   it('compiles and resolves the document render processor, scheduler and registry', () => {
@@ -609,4 +628,19 @@ describe('WorkerModule boot (DI graph)', () => {
       FinanceRemindersScheduler,
     );
   });
+
+  // P7 F00: the six Finance worker modules are loaded in WorkerModule.
+  it.each([
+    ['GlPostWorkerModule', GlPostWorkerModule],
+    ['GlRebuildWorkerModule', GlRebuildWorkerModule],
+    ['FinanceRemindersWorkerModule', FinanceRemindersWorkerModule],
+    ['BankStatementWorkerModule', BankStatementWorkerModule],
+    ['PayrollWorkerModule', PayrollWorkerModule],
+    ['PayslipRenderWorkerModule', PayslipRenderWorkerModule],
+  ] as readonly (readonly [string, new (...args: never[]) => object])[])(
+    'loads %s in the worker',
+    (_name, Class) => {
+      expect(moduleRef.get(Class, { strict: false })).toBeInstanceOf(Class);
+    },
+  );
 });

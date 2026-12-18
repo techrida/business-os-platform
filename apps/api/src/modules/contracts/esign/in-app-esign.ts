@@ -3,7 +3,7 @@ import {
   contractSignatureEvents,
   contractSignatureRequests,
   contractSigners,
-  contractVersions,
+  scoped,
   users,
 } from '@bos/db';
 import { Injectable } from '@nestjs/common';
@@ -12,20 +12,15 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { DbTransaction } from '../../../platform/db/db.module';
 import type { Actor, TxScope } from '../../../platform/db/tx';
-import { requestNotFound, requestClosed } from './esign.errors';
+import { requestNotFound } from './esign.errors';
 import type {
   CreateSignatureRequestInput,
   ESignAdapter,
   SignatureEventInput,
 } from './esign.adapter';
+import { lockOpenRequest, transitionOutForSignatureVersion } from './sign-step';
 import { maskEmail } from './signing-code';
 
-const scopedRequest = (scope: TxScope, id: string) =>
-  and(
-    eq(contractSignatureRequests.tenantId, scope.tenantId),
-    eq(contractSignatureRequests.organizationId, scope.organizationId),
-    eq(contractSignatureRequests.id, id),
-  );
 const nameOf = (user: { displayName: string | null; email: string | null } | undefined) =>
   user?.displayName ?? user?.email ?? 'Unnamed user';
 
@@ -98,11 +93,18 @@ export class InAppESign implements ESignAdapter {
     });
   }
 
-  async status(tx: DbTransaction, scope: TxScope, requestId: string): Promise<SignatureRequestDto> {
+  async status(
+    tx: DbTransaction,
+    scope: TxScope,
+    requestId: string,
+    callerUserId?: string,
+  ): Promise<SignatureRequestDto> {
     const [request] = await tx
       .select()
       .from(contractSignatureRequests)
-      .where(scopedRequest(scope, requestId))
+      .where(
+        scoped(scope).where(contractSignatureRequests, eq(contractSignatureRequests.id, requestId)),
+      )
       .limit(1);
     if (request === undefined) throw requestNotFound();
 
@@ -133,13 +135,10 @@ export class InAppESign implements ESignAdapter {
       request.sentBy,
       ...events.filter((event) => event.actorKind === 'user').map((event) => event.actorId),
     ];
-    const actorRows =
-      actorIds.length === 0
-        ? []
-        : await tx
-            .select({ id: users.id, displayName: users.displayName, email: users.email })
-            .from(users)
-            .where(and(eq(users.tenantId, scope.tenantId), inArray(users.id, actorIds)));
+    const actorRows = await tx
+      .select({ id: users.id, displayName: users.displayName, email: users.email })
+      .from(users)
+      .where(and(eq(users.tenantId, scope.tenantId), inArray(users.id, actorIds)));
     const actorNames = new Map(actorRows.map((user) => [user.id, nameOf(user)]));
     const signerNames = new Map(signers.map((signer) => [signer.id, signer.name]));
 
@@ -161,7 +160,7 @@ export class InAppESign implements ESignAdapter {
         method: signer.method,
         signedAt: signer.signedAt?.toISOString() ?? null,
         declineReason: signer.declineReason,
-        isCaller: false,
+        isCaller: callerUserId !== undefined && signer.userId === callerUserId,
       })),
       events: events.map((event) => ({
         id: event.id,
@@ -180,24 +179,6 @@ export class InAppESign implements ESignAdapter {
     };
   }
 
-  async completedCopy(
-    tx: DbTransaction,
-    scope: TxScope,
-    requestId: string,
-  ): Promise<{ documentId: string; sha256Hex: string } | null> {
-    const [request] = await tx
-      .select({
-        documentId: contractSignatureRequests.completedDocumentId,
-        sha256: contractSignatureRequests.completedSha256,
-      })
-      .from(contractSignatureRequests)
-      .where(scopedRequest(scope, requestId))
-      .limit(1);
-    if (request === undefined) throw requestNotFound();
-    if (request.documentId === null || request.sha256 === null) return null;
-    return { documentId: request.documentId, sha256Hex: request.sha256.toString('hex') };
-  }
-
   async void(
     tx: DbTransaction,
     scope: TxScope,
@@ -205,14 +186,7 @@ export class InAppESign implements ESignAdapter {
     requestId: string,
     reason: string,
   ): Promise<void> {
-    const [request] = await tx
-      .select()
-      .from(contractSignatureRequests)
-      .where(scopedRequest(scope, requestId))
-      .limit(1)
-      .for('update');
-    if (request === undefined) throw requestNotFound();
-    if (request.status !== 'sent' && request.status !== 'partially_signed') throw requestClosed();
+    const request = await lockOpenRequest(tx, scope, requestId);
 
     const now = new Date();
     await tx
@@ -225,18 +199,13 @@ export class InAppESign implements ESignAdapter {
         updatedAt: now,
         version: sql`${contractSignatureRequests.version} + 1`,
       })
-      .where(scopedRequest(scope, requestId));
-    await tx
-      .update(contractVersions)
-      .set({ status: 'approved', updatedAt: now, version: sql`${contractVersions.version} + 1` })
       .where(
-        and(
-          eq(contractVersions.tenantId, scope.tenantId),
-          eq(contractVersions.organizationId, scope.organizationId),
-          eq(contractVersions.id, request.contractVersionId),
-          eq(contractVersions.status, 'out_for_signature'),
-        ),
+        scoped(scope).where(contractSignatureRequests, eq(contractSignatureRequests.id, requestId)),
       );
+    await transitionOutForSignatureVersion(tx, scope, request.contractVersionId, {
+      status: 'approved',
+      updatedAt: now,
+    });
     await this.recordEvent(tx, scope, {
       requestId,
       signerId: null,

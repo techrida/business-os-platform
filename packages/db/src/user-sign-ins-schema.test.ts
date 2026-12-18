@@ -1,6 +1,5 @@
 // 0955_user_sign_ins (P7 C08), with src/schema/user-sign-ins.ts.
 // Run with: pnpm --filter @bos/db exec vitest run src/user-sign-ins-schema.test.ts
-import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
@@ -11,7 +10,14 @@ import { AUDIT_ALLOWLIST, checkAudit } from './check-audit.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { userSignIns } from './schema/user-sign-ins.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+  type SchemaShapeOptions,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = readFileSync(
@@ -20,64 +26,7 @@ const SQL_TEXT = readFileSync(
 );
 
 const DRIZZLE: Record<string, PgTable> = { user_sign_ins: userSignIns };
-
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
-
-const indexColumns = (list: string[]) =>
-  list
-    .map((column) => (column.includes('(') ? '(sql)' : column.replaceAll('"', '').trim()))
-    .join(',');
-
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape: Shape = { columns: [], constraints: [], indexes: [] };
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
-      if (constraint) shape.constraints.push(constraint[1] ?? '');
-      else {
-        const column = /^\s*"(\w+)" /.exec(line);
-        if (column) shape.columns.push(column[1] ?? '');
-      }
-    }
-    tables.set(block[1] ?? '', shape);
-  }
-  for (const match of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
-  )) {
-    const parts = (match[3] ?? '').split(/,(?![^()]*\))/);
-    tables.get(match[2] ?? '')?.indexes.push(`${match[1] ?? ''} (${indexColumns(parts)})`);
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((column) => column.name),
-    constraints: [
-      ...config.foreignKeys.map((foreignKey) => foreignKey.getName()),
-      ...config.uniqueConstraints.map((constraint) => constraint.getName() ?? '(unnamed)'),
-      ...config.checks.map((constraint) => constraint.name),
-    ],
-    indexes: config.indexes.map(
-      (index) =>
-        `${index.config.name ?? '(unnamed)'} (${index.config.columns
-          .map((column) => ('name' in column ? column.name : '(sql)'))
-          .join(',')})`,
-    ),
-  };
-}
-
-const sorted = (shape: Shape): Shape => ({
-  columns: [...shape.columns].sort(),
-  constraints: [...shape.constraints].sort(),
-  indexes: [...shape.indexes].sort(),
-});
+const SHAPE_OPTIONS: SchemaShapeOptions = { includeColumnTypes: false, alterMode: 'existing' };
 
 interface Scope {
   tenantId: string;
@@ -92,27 +41,7 @@ let tenantA: Scope;
 let tenantB: Scope;
 
 async function inTx<T>(scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await app.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:user-sign-ins-schema-test'],
-      ['bos.correlation_id', `user-sign-ins-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+  return inFixtureTx(app, scope, fn);
 }
 
 async function insertSignIn(
@@ -138,15 +67,6 @@ async function insertSignIn(
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:user-sign-ins-schema-test'],
-    ['bos.correlation_id', 'user-sign-ins-schema-test-0001'],
-  ]) {
-    await admin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
-  }
-  await admin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   app = new Pool({ connectionString: testDb.appUrl, max: 2 });
 
@@ -166,11 +86,13 @@ afterAll(async () => {
 
 describe('0955 user_sign_ins', () => {
   it('the Drizzle table describes the SQL; tenancy and audit checks pass', async () => {
-    const parsed = parseSql(SQL_TEXT);
+    const parsed = parseSql(SQL_TEXT, SHAPE_OPTIONS);
     expect([...parsed.keys()]).toEqual(Object.keys(DRIZZLE));
     expect(getTableConfig(userSignIns).schema).toBe('app');
-    const sqlShape = parsed.get('user_sign_ins') ?? { columns: [], constraints: [], indexes: [] };
-    expect(sorted(drizzleShape(userSignIns))).toEqual(sorted(sqlShape));
+    const sqlShape = parsed.get('user_sign_ins') ?? emptyTableShape();
+    expect(sortedTableShape(drizzleShape(userSignIns, SHAPE_OPTIONS))).toEqual(
+      sortedTableShape(sqlShape),
+    );
     expect(AUDIT_ALLOWLIST).toContain('app.user_sign_ins');
     expect(SQL_TEXT).not.toContain('audit.attach');
 

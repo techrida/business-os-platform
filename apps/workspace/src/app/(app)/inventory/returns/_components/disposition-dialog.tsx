@@ -1,19 +1,16 @@
 'use client';
 
 import type { StockReturnDisposition, StockReturnLineView } from '@bos/contracts';
-import { useRouter } from 'next/navigation';
 import { useState, type JSX } from 'react';
 
+import { ActionProblem } from '@/components/supply/action-problem';
 import { LocationPicker } from '@/components/supply/warehouse-picker';
-import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Radio, RadioGroup } from '@/components/ui/checkbox';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
-import { toast } from '@/components/ui/toast';
 
 import { disposeLineAction, type ReturnActionState } from '../actions';
-
-const newKey = () => globalThis.crypto.randomUUID();
+import { useReturnAction } from './return-action-dialogs';
 
 export interface DispositionDialogProps {
   returnId: string;
@@ -32,41 +29,27 @@ export function DispositionDialog({
   open,
   onClose,
 }: DispositionDialogProps): JSX.Element {
-  const router = useRouter();
+  const { pending, run, reload } = useReturnAction();
   const [disposition, setDisposition] = useState<StockReturnDisposition>(() =>
     line.disposition === 'return_to_vendor' ? 'return_to_vendor' : 'restock',
   );
   const [toLocationId, setToLocationId] = useState<string | null>(line.locationId);
-  const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<ReturnActionState | null>(null);
 
-  async function save(): Promise<void> {
-    if (pending) return;
-    setPending(true);
-    setProblem(null);
-    try {
-      const result = await disposeLineAction(
-        returnId,
-        line.id,
-        version,
-        disposition,
-        disposition === 'restock' ? toLocationId : null,
-        newKey(),
-      );
-      if (result.done) {
-        setProblem(null);
-        toast.success(result.done);
-        onClose();
-        router.refresh();
-        return;
-      }
-      setProblem(result);
-    } catch {
-      setProblem({ key: newKey(), error: 'The server did not respond. Try again.' });
-    } finally {
-      setPending(false);
-    }
-  }
+  const save = () =>
+    run(
+      (key) =>
+        disposeLineAction(
+          returnId,
+          line.id,
+          version,
+          disposition,
+          disposition === 'restock' ? toLocationId : null,
+          key,
+        ),
+      setProblem,
+      onClose,
+    );
 
   return (
     <Dialog
@@ -139,16 +122,7 @@ export function DispositionDialog({
         {disposition === 'return_to_vendor' ? (
           <p>The goods stay in quarantine until a return to the vendor is opened.</p>
         ) : null}
-        {problem?.error ? (
-          <Alert tone="error" role="alert">
-            {problem.error}
-            {problem.reload ? (
-              <Button type="button" variant="secondary" onClick={() => router.refresh()}>
-                Reload
-              </Button>
-            ) : null}
-          </Alert>
-        ) : null}
+        <ActionProblem state={problem} onReload={reload} />
       </form>
     </Dialog>
   );

@@ -8,7 +8,6 @@
  * is still the authority. Flip `ready` to true in the same change that adds the section's page.
  * The sections live in the lane registry files (lib/registry/<lane>.ts).
  */
-import type { LaneIconName } from '@/components/ui/icons/lanes';
 
 import type { NavIconName } from './nav';
 import { ALL_SETTINGS, buildSettingsGroups } from './registry/assemble';
@@ -46,7 +45,7 @@ export interface SettingsSection {
   id: SettingsSectionId;
   label: string;
   href: string;
-  icon: SettingsIconName | LaneIconName;
+  icon: SettingsIconName;
   /** One line under the name on the index and the phone menu. */
   description: string;
   /** The permission, or any one of a list, that opens the section. */
@@ -62,7 +61,7 @@ export interface SettingsGroup {
   label: string;
   /** Addressable section index URL; redirects to the first sub-tab the person may open. */
   href: string;
-  icon: SettingsIconName | LaneIconName;
+  icon: SettingsIconName;
   /** One line under the section name on the index and the phone menu. */
   description: string;
   /** Sub-tabs within this left-hand section. */

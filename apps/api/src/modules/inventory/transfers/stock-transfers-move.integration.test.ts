@@ -12,8 +12,8 @@ import {
   stockSerialEvents,
   stockSerials,
 } from '@bos/db';
+import type { CreateStockTransferBody } from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -35,6 +35,7 @@ import { SerialRegisterService } from '../stock/serials/serial-register.service'
 import { StockLedgerService } from '../stock/stock-ledger.service';
 import { sourceNumbers } from '../stock/source-numbers';
 import type { StockPlace } from '../stock/stock-ledger.types';
+import { failure } from '../test/harness';
 import { StockTransfersService } from './stock-transfers.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -49,8 +50,22 @@ let userId = '';
 let unitId = '';
 let categoryId = '';
 let service: StockTransfersService;
-let w1: { id: string; main: string; shelf: string; quarantine: string; transit: string };
-let w2: { id: string; main: string; shelf: string; quarantine: string; transit: string };
+let w1: {
+  id: string;
+  code: string;
+  main: string;
+  shelf: string;
+  quarantine: string;
+  transit: string;
+};
+let w2: {
+  id: string;
+  code: string;
+  main: string;
+  shelf: string;
+  quarantine: string;
+  transit: string;
+};
 const current: { scope: TxScope; grants: Principal['grants'] } = {
   scope: { tenantId: '', organizationId: '' },
   grants: new Map([
@@ -96,11 +111,16 @@ async function insertId(scope: TxScope, query: ReturnType<typeof sql>): Promise<
   });
 }
 
-async function createWarehouse(scope: TxScope, code: string, defaultWarehouse = false) {
+async function createWarehouse(
+  scope: TxScope,
+  code: string,
+  defaultWarehouse = false,
+  retired = false,
+) {
   const id = await insertId(
     scope,
-    sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
-        VALUES (${scope.tenantId}, ${scope.organizationId}, ${code}, ${code}, ${defaultWarehouse}) RETURNING id`,
+    sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default, status, retired_at)
+        VALUES (${scope.tenantId}, ${scope.organizationId}, ${code}, ${code}, ${defaultWarehouse}, ${retired ? 'retired' : 'active'}, ${retired ? new Date() : null}) RETURNING id`,
   );
   const location = async (suffix: string, kind: 'storage' | 'quarantine' | 'transit') =>
     insertId(
@@ -114,7 +134,7 @@ async function createWarehouse(scope: TxScope, code: string, defaultWarehouse = 
     location('QUARANTINE', 'quarantine'),
     location('TRANSIT', 'transit'),
   ]);
-  return { id, main, shelf, quarantine, transit };
+  return { id, code, main, shelf, quarantine, transit };
 }
 
 async function newItem(
@@ -241,25 +261,6 @@ async function movements(sourceId: string) {
       )
       .orderBy(stockMovements.movementSeq),
   );
-}
-
-async function failure(
-  promise: Promise<unknown>,
-): Promise<{ status?: number; code?: string; message: string }> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      const body = error.getResponse() as { code?: string; message?: string };
-      return {
-        status: error.getStatus(),
-        ...(body.code === undefined ? {} : { code: body.code }),
-        message: body.message ?? '',
-      };
-    }
-    return { message: error instanceof Error ? error.message : String(error) };
-  }
-  throw new Error('expected a failure');
 }
 
 async function transferAuditActions(id: string): Promise<string[]> {
@@ -879,5 +880,79 @@ describe('races and rollback', () => {
     expect(await movements(invalid.id)).toHaveLength(0);
     expect((await service.get(invalid.id)).status).toBe('draft');
     expect((await service.get(invalid.id)).number).toBeNull();
+  });
+
+  it('creates a draft and checks warehouses, locations and items', async () => {
+    const w3 = await createWarehouse(scopeA, 'W3', false, true);
+    const foreignWarehouse = await createWarehouse(scopeB, 'WB');
+    const cab = await newItem('none', 'stock');
+    const svc = await newItem('none', 'service');
+    const body: CreateStockTransferBody = {
+      fromWarehouseId: w1.id,
+      toWarehouseId: w2.id,
+      lines: [{ itemId: cab, fromLocationId: w1.main, quantity: '3' }],
+    };
+    const key = randomUUID();
+    const created = await service.create(body, key);
+    expect(created).toMatchObject({ status: 'draft', number: null });
+    expect(created.lines[0]).toMatchObject({
+      fromLocationId: w1.main,
+      toLocationId: null,
+      quantity: '3.0000',
+    });
+    expect((await service.create(body, key)).id).toBe(created.id);
+
+    const rejected = async (input: typeof body, message: string) => {
+      expect(await failure(service.create(input, randomUUID()))).toMatchObject({
+        status: 422,
+        message,
+      });
+    };
+    await rejected(
+      { ...body, lines: [{ ...body.lines[0]!, fromLocationId: w2.main }] },
+      `Choose a from location in ${w1.code}.`,
+    );
+    await rejected(
+      { ...body, lines: [{ ...body.lines[0]!, fromLocationId: w1.transit }] },
+      `Choose a from location in ${w1.code}.`,
+    );
+    await rejected(
+      { ...body, lines: [{ ...body.lines[0]!, fromLocationId: w1.quarantine }] },
+      'Stock in quarantine moves only inside its warehouse.',
+    );
+
+    const internal = await service.create(
+      {
+        fromWarehouseId: w1.id,
+        toWarehouseId: w1.id,
+        lines: [
+          { itemId: cab, fromLocationId: w1.quarantine, toLocationId: w1.main, quantity: '1' },
+        ],
+      },
+      randomUUID(),
+    );
+    expect(internal.status).toBe('draft');
+    await rejected(
+      { ...body, lines: [{ ...body.lines[0]!, toLocationId: w2.transit }] },
+      `Choose a to location in ${w2.code}.`,
+    );
+    await rejected(
+      { ...body, lines: [{ ...body.lines[0]!, toLocationId: w1.main }] },
+      'A line cannot move stock to the place it is already in.',
+    );
+    await rejected({ ...body, fromWarehouseId: w3.id }, 'This warehouse is retired.');
+    expect(
+      await failure(
+        service.create({ ...body, lines: [{ ...body.lines[0]!, itemId: svc }] }, randomUUID()),
+      ),
+    ).toMatchObject({ status: 422, code: 'item_not_stock' });
+    expect(
+      await failure(
+        service.create(
+          { ...body, lines: [{ ...body.lines[0]!, fromLocationId: foreignWarehouse.main }] },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 404, message: 'Location not found' });
   });
 });

@@ -29,25 +29,7 @@ export class StockReceivingAdapter implements StockReceivingPort {
     @Inject(STOCK_POSTING_PORT) private readonly posting: StockPostingPort,
   ) {}
 
-  postReceipt(
-    tx: DbTransaction,
-    scope: TxScope,
-    actor: Actor,
-    input: StockReceiptInput,
-  ): Promise<void> {
-    return this.postReceiptIn(tx, scope, actor, input);
-  }
-
-  postReceiptReversal(
-    tx: DbTransaction,
-    scope: TxScope,
-    actor: Actor,
-    input: StockReceiptReversalInput,
-  ): Promise<void> {
-    return this.postReceiptReversalIn(tx, scope, actor, input);
-  }
-
-  private async postReceiptIn(
+  async postReceipt(
     tx: DbTransaction,
     scope: TxScope,
     actor: Actor,
@@ -141,7 +123,7 @@ export class StockReceivingAdapter implements StockReceivingPort {
     await this.posting.post(tx, scope, actor, receiptPostingEvent(input, components));
   }
 
-  private async postReceiptReversalIn(
+  async postReceiptReversal(
     tx: DbTransaction,
     scope: TxScope,
     actor: Actor,
@@ -208,7 +190,6 @@ export class StockReceivingAdapter implements StockReceivingPort {
           id: stockSerials.id,
           status: stockSerials.status,
           locationId: stockSerials.locationId,
-          batchId: stockSerials.batchId,
         })
         .from(stockSerials)
         .where(

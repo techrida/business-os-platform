@@ -1,19 +1,13 @@
 // The owner policy of a delivery order: a person may add the signed note while dispatched, and the render job may add
 // the generated delivery note while dispatched or delivered. Both files share owner type `delivery_order`.
 import { deliveryOrders } from '@bos/db';
-import { and, eq } from 'drizzle-orm';
 
 import type { DeliveryOrderStatus } from '@bos/contracts';
 import type { ResourceRef } from '../../../../platform/authz/can';
 import type { Db, DbTransaction } from '../../../../platform/db/db.module';
-import {
-  type Actor,
-  READ_ONLY,
-  systemActor,
-  type TxScope,
-  withTx,
-} from '../../../../platform/db/tx';
+import type { Actor, TxScope } from '../../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../../platform/documents/documents.ports';
+import { createScopedHeadLoader } from '../../../../platform/documents/scoped-head-loader';
 
 export const DELIVERY_ORDER_OWNER_TYPE = 'delivery_order';
 /** The job name (after `system:`) that may add the rendered note. */
@@ -73,41 +67,25 @@ export class DeliveryOrderOwnerPolicy implements DocumentOwnerPolicy {
 
 /** Reads on the caller's transaction, else in its own READ_ONLY transaction under the table's tenant RLS. */
 export function drizzleDeliveryOrderHeadLoader(db: Db): DeliveryOrderHeadLoader {
-  const read = async (
-    scope: TxScope,
-    id: string,
-    tx: DbTransaction,
-    lock: boolean,
-  ): Promise<DeliveryOrderOwnerHead | undefined> => {
-    const query = tx
-      .select({
-        tenantId: deliveryOrders.tenantId,
-        organizationId: deliveryOrders.organizationId,
-        customerPartyId: deliveryOrders.customerPartyId,
-        status: deliveryOrders.status,
-      })
-      .from(deliveryOrders)
-      .where(
-        and(
-          eq(deliveryOrders.tenantId, scope.tenantId),
-          eq(deliveryOrders.organizationId, scope.organizationId),
-          eq(deliveryOrders.id, id),
-        ),
-      )
-      .limit(1);
-    const [row] = lock ? await query.for('share') : await query;
+  const load = createScopedHeadLoader(
+    db,
+    deliveryOrders,
+    {
+      tenantId: deliveryOrders.tenantId,
+      organizationId: deliveryOrders.organizationId,
+      customerPartyId: deliveryOrders.customerPartyId,
+      status: deliveryOrders.status,
+    },
+    'delivery-order-read',
+  );
+
+  return async (scope, id, tx, lock = false) => {
+    const row = await load(
+      scope,
+      id,
+      tx === undefined ? undefined : { tx, lock: lock ? 'share' : undefined },
+    );
     if (row === undefined || row.customerPartyId === null) return undefined;
     return { ...row, customerPartyId: row.customerPartyId };
   };
-
-  return (scope, id, tx, lock = false) =>
-    tx !== undefined
-      ? read(scope, id, tx, lock)
-      : withTx(
-          db,
-          scope,
-          systemActor('delivery-order-read'),
-          (t) => read(scope, id, t, false),
-          READ_ONLY,
-        );
 }

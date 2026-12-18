@@ -47,7 +47,6 @@ const { saveCheckinPolicyAction, saveConsentTextAction } =
 let mounted: Awaited<ReturnType<typeof mountForm>>;
 
 beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.spyOn(HTMLFormElement.prototype, 'requestSubmit').mockImplementation(() => undefined);
 });
 afterEach(async () => {

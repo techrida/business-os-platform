@@ -1,12 +1,12 @@
 import type { AdviserSignoffDto, RecordSignoffBody } from '@bos/contracts';
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { adviserSignoffs, documents, scoped } from '@bos/db';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
-import { withIdempotency } from '../../../platform/db/idempotency';
+import { runGlIdempotentCommand } from '../engine/gl-command';
 import { ExampleConfigRegistry } from '../engine/example-config.registry';
 import { GlBooksCaller } from './gl-books.caller';
 import { GlBooksError } from './gl-books.errors';
@@ -112,28 +112,24 @@ export class AdviserSignoffsService {
     };
   }
 
-  private async command<T>(
+  private command<T>(
     name: string,
     key: string,
     body: unknown,
     status: number,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    if (actor.kind !== 'user') {
-      throw new ForbiddenException({
-        code: 'forbidden',
-        message: 'Forbidden',
-        reason: 'no_permission',
-      });
-    }
-    return withTx(this.db, scope, actor, async (tx) => {
-      const result = await withIdempotency(
-        tx,
-        { command: name, key, body: { body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope, actor) }),
-      );
-      return result.response;
-    });
+    return runGlIdempotentCommand(
+      {
+        db: this.db,
+        context: this.caller.current(),
+        command: name,
+        key,
+        requestBody: { body },
+        status,
+        requireUser: true,
+      },
+      work,
+    );
   }
 }

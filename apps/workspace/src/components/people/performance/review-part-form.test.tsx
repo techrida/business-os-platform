@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import type { PerformanceReviewPartDto, PerformanceTemplateSpec } from '@bos/contracts';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { PerformanceReviewPartDto } from '@bos/contracts';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { click, mountForm } from '@/test/form-interactions';
+import { REVIEW_TEST_SPEC as SPEC } from './review-fixtures';
 
 const actions = vi.hoisted(() => ({ reviewPartAction: vi.fn() }));
 vi.mock('@/app/(app)/performance/reviews/[id]/actions', () => actions);
@@ -11,15 +12,6 @@ const { ReviewPartForm } = await import('./review-part-form');
 
 let mounted: Awaited<ReturnType<typeof mountForm>> | undefined;
 
-beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-  Element.prototype.scrollIntoView = vi.fn();
-});
 afterEach(async () => {
   await mounted?.unmount();
   mounted = undefined;
@@ -32,58 +24,6 @@ const AUTHOR = {
   employeeNo: 'E-001',
   displayName: 'Anita Break',
   userId: null,
-};
-
-const SPEC: PerformanceTemplateSpec = {
-  ratingScale: {
-    min: 1,
-    max: 5,
-    labels: [
-      { value: 1, label: 'Well below expectations' },
-      { value: 2, label: 'Below expectations' },
-      { value: 3, label: 'Meets expectations' },
-      { value: 4, label: 'Above expectations' },
-      { value: 5, label: 'Well above expectations' },
-    ],
-  },
-  sections: [
-    {
-      id: 'overall',
-      title: 'Overall',
-      answeredBy: ['self', 'manager'],
-      questions: [
-        {
-          id: 'overall_rating',
-          label: 'Overall rating',
-          kind: 'rating',
-          required: true,
-          weight: null,
-        },
-        {
-          id: 'highlights',
-          label: 'Highlights of the period',
-          kind: 'text',
-          required: true,
-          weight: null,
-        },
-      ],
-    },
-    {
-      id: 'project_work',
-      title: 'Project work',
-      answeredBy: ['pm_feedback'],
-      questions: [
-        {
-          id: 'collaboration',
-          label: 'How was working together?',
-          kind: 'text',
-          required: true,
-          weight: null,
-        },
-      ],
-    },
-  ],
-  goalsEnabled: true,
 };
 
 const text = (el: Element | null | undefined) =>

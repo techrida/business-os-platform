@@ -3,10 +3,23 @@ import { randomUUID } from 'node:crypto';
 import { postingEventType, type PostingEventV2, type PostingLink } from '@bos/contracts';
 import { glAccountLinks, glAccounts } from '@bos/db';
 import { Dec } from '@bos/money-rules';
+import { vi } from 'vitest';
 
 import type { Db } from '../../../../platform/db/db.module';
 import { systemActor, withTx } from '../../../../platform/db/tx';
 import type { World } from '../../loaders/test/harness';
+import type { StockValuationSource } from '../../stock-valuation/stock-valuation.source';
+
+export function createStockSourceStub() {
+  const stockLinesByBill = new Map<string, string[]>();
+  const stockSource: StockValuationSource = {
+    activate: vi.fn().mockResolvedValue({ adjustmentId: randomUUID() }),
+    stockBillLineIds: vi.fn<StockValuationSource['stockBillLineIds']>((_tx, _scope, billId) =>
+      Promise.resolve(stockLinesByBill.get(billId) ?? []),
+    ),
+  };
+  return { stockLinesByBill, stockSource };
+}
 
 export const CATEGORY_ID = '00000000-0000-4000-8000-000000000351';
 export const SUPPLY_PARTY_ID = '00000000-0000-4000-8000-000000000352';

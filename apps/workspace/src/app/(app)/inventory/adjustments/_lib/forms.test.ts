@@ -1,19 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { form } from '../../_test/helpers';
 import { parseAdjustmentForm } from './forms';
 
 const WAREHOUSE = '11111111-1111-4111-8111-111111111111';
 const ITEM = '22222222-2222-4222-8222-222222222222';
 const LOCATION = '33333333-3333-4333-8333-333333333333';
-
-function form(fields: Record<string, string>, serials: Record<string, readonly string[]> = {}) {
-  const data = new FormData();
-  for (const [name, value] of Object.entries(fields)) data.set(name, value);
-  for (const [name, values] of Object.entries(serials)) {
-    for (const value of values) data.append(name, value);
-  }
-  return data;
-}
 
 function adjustment(overrides: Record<string, string> = {}) {
   return form({

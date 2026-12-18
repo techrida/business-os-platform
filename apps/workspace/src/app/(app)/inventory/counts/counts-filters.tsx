@@ -2,71 +2,25 @@
 
 import { STOCK_COUNT_STATUSES } from '@bos/contracts';
 
-import { FilterBar, useFilterNavigation } from '@/components/ui/filter-bar';
-import { MultiSelect } from '@/components/ui/multi-select';
+import {
+  StatusWarehouseFilters,
+  type WarehouseFilterOption,
+} from '@/components/supply/status-warehouse-filters';
 
 import { STOCK_COUNT_STATUS_LABEL } from './_lib/model';
 
-interface WarehouseOption {
-  id: string;
-  code: string;
-  name: string;
-}
-
-function Controls({
-  status,
-  warehouseId,
-  warehouses,
-}: {
+export function CountsFilters(props: {
   status: readonly string[];
   warehouseId: readonly string[];
-  warehouses: readonly WarehouseOption[];
-}) {
-  const { setParam } = useFilterNavigation();
-  return (
-    <>
-      <MultiSelect
-        name="status"
-        label="Status"
-        options={STOCK_COUNT_STATUSES.map((value) => ({
-          value,
-          label: STOCK_COUNT_STATUS_LABEL[value],
-        }))}
-        value={status}
-        onChange={(values) => setParam('status', values)}
-        allLabel="All statuses"
-        pluralLabel="statuses"
-      />
-      <MultiSelect
-        name="warehouseId"
-        label="Warehouse"
-        options={warehouses.map(({ id, code, name }) => ({ value: id, label: `${code} ${name}` }))}
-        value={warehouseId}
-        onChange={(values) => setParam('warehouseId', values)}
-        allLabel="All warehouses"
-        pluralLabel="warehouses"
-      />
-    </>
-  );
-}
-
-export function CountsFilters({
-  status,
-  warehouseId,
-  warehouses,
-  rows,
-}: {
-  status: readonly string[];
-  warehouseId: readonly string[];
-  warehouses: readonly WarehouseOption[];
+  warehouses: readonly WarehouseFilterOption[];
   rows: number | undefined;
 }) {
   return (
-    <FilterBar
+    <StatusWarehouseFilters
+      {...props}
+      statuses={STOCK_COUNT_STATUSES}
+      statusLabels={STOCK_COUNT_STATUS_LABEL}
       search={{ label: 'Search by number', placeholder: 'Count number' }}
-      preserve={{ rows: rows === undefined ? undefined : String(rows) }}
-    >
-      <Controls status={status} warehouseId={warehouseId} warehouses={warehouses} />
-    </FilterBar>
+    />
   );
 }

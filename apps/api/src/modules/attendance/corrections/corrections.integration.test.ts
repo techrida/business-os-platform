@@ -1,26 +1,23 @@
-import { randomUUID } from 'node:crypto';
-
-import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { withTx } from '../../../platform/db/tx';
+import { runWithRequestStore } from '../../../platform/tenancy/request-context';
+import { bindTestCaller } from '../../../testing/request-context.test-helpers';
 import {
-  bindIdentity,
-  bindPrincipal,
-  runWithRequestStore,
-} from '../../../platform/tenancy/request-context';
-import { createPeriodWorld, type PeriodWorld } from '../periods/test/harness';
+  approveRequest,
+  createPeriodWorld,
+  draftCorrectionInput as draftInput,
+  lockPeriod,
+  PAST,
+  PM,
+  PR,
+  T,
+  TODAY,
+  type PeriodWorld,
+} from '../periods/test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
-
-const TODAY = '2026-12-07';
-const PAST = '2026-11-02';
-const PM = bsMonthOfDay(PAST);
-const PR = bsMonthRange(PM.bsYear, PM.bsMonth);
-const T = (day: string, hhmm: string) => `${day}T${hhmm}:00+05:45`;
-
-type CorrectionInput = Parameters<PeriodWorld['corrections']['create']>[0];
 
 let world: PeriodWorld;
 
@@ -32,44 +29,13 @@ afterEach(async () => {
   await world?.close();
 });
 
-function draftInput(over: Partial<CorrectionInput> = {}): CorrectionInput {
-  return {
-    workDate: PAST,
-    kind: 'missed_punch',
-    requestedIn: T(PAST, '09:15'),
-    reason: 'Forgot to punch in',
-    ...over,
-  };
-}
-
-async function requestVersion(requestId: string): Promise<number> {
-  const { rows } = await world.ownerPool.query<{ version: number }>(
-    'SELECT version FROM app.approval_requests WHERE id = $1',
-    [requestId],
-  );
-  return rows[0]!.version;
-}
-
-async function approve(userId: string, requestId: string): Promise<void> {
-  const expectedVersion = await requestVersion(requestId);
-  world.as(userId);
-  await world.approvals.act(requestId, { action: 'approve', expectedVersion }, randomUUID());
-}
+const approve = (userId: string, requestId: string) => approveRequest(world, userId, requestId);
 
 function bindCaller(identityUserId: string): void {
-  const principal = world.caller.current().principal;
-  bindIdentity({
-    tenantId: world.scopeA1.tenantId,
-    organizationId: world.scopeA1.organizationId,
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: 'unused',
+  bindTestCaller(world.caller.current().principal, {
     userId: identityUserId,
-    roles: [],
-    departmentId: null,
     tokenExp: 2_000_000_000,
   });
-  bindPrincipal(principal);
 }
 
 describe('attendance corrections', () => {
@@ -216,12 +182,7 @@ describe('attendance corrections', () => {
   });
 
   it('W4 a correction for a locked month adds the Management step', async () => {
-    world.as(world.users.U3);
-    const actor = world.caller.current().actor;
-    const period = await withTx(world.db, world.scopeA1, actor, (tx) =>
-      world.periods.ensurePeriod(tx, world.scopeA1, PM.bsYear, PM.bsMonth),
-    );
-    await world.periodsAdmin.lock(period.id, { expectedVersion: 1 });
+    await lockPeriod(world, PM.bsYear, PM.bsMonth);
 
     world.as(world.users.U1);
     const draft = await world.corrections.create(draftInput());

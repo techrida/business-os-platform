@@ -4,7 +4,7 @@ import type { StockIssueView, StockIssuePurpose } from '@bos/contracts';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { Alert } from '@/components/ui/alert';
+import { ActionProblem as Problem, newKey } from '@/components/supply/action-problem';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog, DialogClose } from '@/components/ui/dialog';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -14,26 +14,10 @@ import { toast } from '@/components/ui/toast';
 import type { ActionState } from '../../../procurement/orders/_lib/state';
 import { discardStockIssueAction, postStockIssueAction, reverseStockIssueAction } from '../actions';
 
-const newKey = () => globalThis.crypto.randomUUID();
-
 function purposeCost(purpose: StockIssuePurpose): string {
   if (purpose === 'project') return 'the project';
   if (purpose === 'fixed_asset') return 'fixed assets';
   return 'internal use';
-}
-
-function Problem({ state, onReload }: { state: ActionState | undefined; onReload: () => void }) {
-  if (!state?.error) return null;
-  return (
-    <Alert tone="error" role="alert">
-      {state.error}
-      {state.reload ? (
-        <Button type="button" variant="secondary" onClick={onReload}>
-          Reload
-        </Button>
-      ) : null}
-    </Alert>
-  );
 }
 
 export function IssueActions({ view, today }: { view: StockIssueView; today: string }) {

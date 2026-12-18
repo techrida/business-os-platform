@@ -11,22 +11,6 @@ const ver = { expectedVersion: z.number().int().min(1) };
 
 export type VendorReturnStatus = (typeof VENDOR_RETURN_STATUSES)[number];
 
-/** names/supply/tables.md 8.5, vendor rows. */
-export const VENDOR_RETURN_TRANSITIONS: Readonly<
-  Record<VendorReturnStatus, readonly VendorReturnStatus[]>
-> = {
-  draft: ['dispatched', 'cancelled'],
-  dispatched: ['settled'],
-  settled: [],
-  cancelled: [],
-};
-export function canTransitionVendorReturn(
-  from: VendorReturnStatus,
-  to: VendorReturnStatus,
-): boolean {
-  return VENDOR_RETURN_TRANSITIONS[from].includes(to);
-}
-
 export const VendorReturnLineBodySchema = z.strictObject({
   receiptLineId: z.guid(),
   locationId: z.guid(),

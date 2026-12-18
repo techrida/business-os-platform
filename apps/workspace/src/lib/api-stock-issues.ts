@@ -9,7 +9,6 @@ import {
   StockIssueListItemSchema,
   StockIssueViewSchema,
   StockIssueVersionBodySchema,
-  UpdateStockIssueBodySchema,
   type CreateStockIssueBody,
   type IssueProjectOption,
   type PostStockIssueBody,
@@ -19,7 +18,6 @@ import {
   type StockIssueStatus,
   type StockIssueView,
   type StockIssueVersionBody,
-  type UpdateStockIssueBody,
 } from '@bos/contracts';
 import { z } from 'zod';
 
@@ -66,20 +64,6 @@ export function createStockIssue(
     PATH,
     StockIssueViewSchema,
     jsonInit('POST', CreateStockIssueBodySchema.parse(body), idempotencyKey),
-  );
-}
-
-export function updateStockIssue(
-  session: Session,
-  id: string,
-  body: UpdateStockIssueBody,
-  idempotencyKey: string,
-): Promise<StockIssueView> {
-  return call(
-    session,
-    PATH + '/' + seg(id),
-    StockIssueViewSchema,
-    jsonInit('PATCH', UpdateStockIssueBodySchema.parse(body), idempotencyKey),
   );
 }
 

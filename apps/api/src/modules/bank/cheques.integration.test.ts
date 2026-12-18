@@ -24,7 +24,13 @@ import type { NumberingService } from '../../platform/settings/numbering.service
 import { PaymentsService } from '../payments/payments.service';
 import { LedgerService } from '../ledger/ledger.service';
 import type { PayoutsService } from '../payouts/payouts.service';
-import { as, bankWorld, closeBankWorld, type BankWorld } from './test/harness';
+import {
+  as,
+  auditCount as bankAuditCount,
+  bankWorld,
+  closeBankWorld,
+  type BankWorld,
+} from './test/harness';
 import { ChequesService } from './cheques.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -88,13 +94,7 @@ const issued = (over: Partial<RegisterChequeBody> = {}): RegisterChequeBody => (
   ...over,
 });
 
-async function auditCount(entityId: string, action: string): Promise<number> {
-  const result = await world.ownerPool.query<{ count: string }>(
-    'SELECT count(*)::text AS count FROM audit.audit_events WHERE entity_id = $1 AND action = $2',
-    [entityId, action],
-  );
-  return Number(result.rows[0]?.count ?? 0);
-}
+const auditCount = (entityId: string, action: string) => bankAuditCount(world, entityId, action);
 
 async function makeReceipt() {
   const now = new Date();

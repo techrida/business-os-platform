@@ -1,18 +1,38 @@
 import Decimal from 'decimal.js';
-import { BadRequestException } from '@nestjs/common';
-import type { InventoryReportName, ReportColumn, SupplyReportColumn } from '@bos/contracts';
+import type { InventoryReportName, SupplyReportColumn } from '@bos/contracts';
 
-export const INVENTORY_EXPORT_MAX_ROWS = 10_000;
+import {
+  assertExportSize,
+  money2,
+  percent1,
+  PROCUREMENT_EXPORT_MAX_ROWS,
+  reportCsv,
+  statusText,
+  toReportColumns,
+  type ReportPage,
+  type ReportRead,
+  type ReportRow,
+} from '../../procurement/reports/procurement-report.rules';
+import { quantityText } from '../reorder/reorder.rules';
+
+export const INVENTORY_EXPORT_MAX_ROWS = PROCUREMENT_EXPORT_MAX_ROWS;
 export const INVENTORY_GROUP = { key: 'inventory', heading: 'Inventory', order: 50 } as const;
 export const WARRANTY_DEFAULT_DAYS = 90;
 /** Serial statuses that count as stock on hand. */
 export const ON_HAND_SERIAL_STATUSES = ['in_stock', 'reserved', 'quarantine'] as const;
 
-export type ReportRow = Record<string, string | null>;
-export interface ReportPage {
-  limit: number;
-  offset: number;
-}
+export {
+  assertExportSize,
+  money2,
+  percent1,
+  quantityText,
+  reportCsv,
+  statusText,
+  toReportColumns,
+  type ReportPage,
+  type ReportRead,
+  type ReportRow,
+};
 export interface ReportFilter {
   asOf?: string | undefined;
   from?: string | undefined;
@@ -21,11 +41,6 @@ export interface ReportFilter {
   categoryId?: readonly string[] | undefined;
   itemId?: string | undefined;
   withinDays?: number | undefined;
-}
-export interface ReportRead {
-  rows: ReportRow[];
-  total: number;
-  totals: Record<string, string> | null;
 }
 
 export interface InventoryColumn extends SupplyReportColumn {
@@ -208,71 +223,6 @@ export function onlyVisible(
     column.kind === 'link' ? [column.key, `${column.key}Href`] : [column.key],
   );
   return rows.map((row) => Object.fromEntries(keys.map((key) => [key, row[key] ?? null])));
-}
-
-/** `partially_received` -> `Partially received`. */
-export function statusText(status: string): string {
-  return status === '' ? '' : status.charAt(0).toUpperCase() + status.slice(1).replaceAll('_', ' ');
-}
-
-/** 2 places, half up. */
-export function money2(value: Decimal.Value): string {
-  return new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
-}
-
-/** (part / whole) x 100 to 1 place, half up; null when whole is 0. */
-export function percent1(part: Decimal.Value, whole: Decimal.Value): string | null {
-  const denominator = new Decimal(whole);
-  if (denominator.isZero()) return null;
-  return new Decimal(part)
-    .div(denominator)
-    .times(100)
-    .toDecimalPlaces(1, Decimal.ROUND_HALF_UP)
-    .toFixed(1);
-}
-
-/** At most four decimal places, without trailing zeros. */
-export function quantityText(value: Decimal.Value): string {
-  return new Decimal(value).toDecimalPlaces(4).toString();
-}
-
-/** Supply column kinds as Commercial's: quantity -> number, link -> text. */
-export function toReportColumns(columns: readonly SupplyReportColumn[]): ReportColumn[] {
-  return columns.map((column) => ({
-    key: column.key,
-    label: column.label,
-    kind: column.kind === 'quantity' ? 'number' : column.kind === 'link' ? 'text' : column.kind,
-  }));
-}
-
-const BOM = String.fromCodePoint(0xfeff);
-
-/** A CSV value a spreadsheet would run as a formula gets a leading apostrophe. */
-function csvCell(value: string | null | undefined): string {
-  let text = value ?? '';
-  if (/^[\t\r]/.test(text) || (!/^-?\d+(?:\.\d+)?$/.test(text) && /^\s*[=+@-]/.test(text)))
-    text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-}
-
-export function reportCsv(
-  columns: readonly SupplyReportColumn[],
-  rows: readonly ReportRow[],
-): string {
-  const lines = [
-    columns.map((column) => column.label),
-    ...rows.map((row) => columns.map((column) => row[column.key] ?? '')),
-  ];
-  return `${BOM}${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
-}
-
-/** Throws 400 bad_request when an export would hold more than `max` rows. */
-export function assertExportSize(total: number, max = INVENTORY_EXPORT_MAX_ROWS): void {
-  if (total <= max) return;
-  throw new BadRequestException({
-    code: 'bad_request',
-    message: 'This export has more than 10,000 rows. Narrow the dates or filters and try again.',
-  });
 }
 
 export function allocateValue(valueNpr: string, quantities: readonly string[]): string[] {

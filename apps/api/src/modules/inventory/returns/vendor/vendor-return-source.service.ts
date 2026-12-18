@@ -16,19 +16,21 @@ import {
   scoped,
   stockBalances,
   stockBatches,
-  stockReturnLines,
-  stockReturnSerials,
-  stockReturns,
   stockSerials,
   vendors,
   warehouseLocations,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../../platform/db/db.module';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../../platform/db/tx';
+import {
+  liveReturned,
+  liveReturnedSerials,
+  loadWaitingVendorReturnLine,
+} from '../stock-return.queries';
 import { invalidTransition, notFound } from '../stock-return.rules';
 import { StockReturnsCaller } from '../stock-returns.caller';
 
@@ -97,58 +99,11 @@ export class VendorReturnSourceService {
     }
 
     const sourceReturnLineId = query.returnLineId!;
-    const [customerLine] = await tx
-      .select({
-        id: stockReturnLines.id,
-        itemId: stockReturnLines.itemId,
-        quantity: stockReturnLines.quantity,
-        locationId: stockReturnLines.locationId,
-        batchId: stockReturnLines.batchId,
-        disposition: stockReturnLines.disposition,
-        dispositionDocumentId: stockReturnLines.dispositionDocumentId,
-        kind: stockReturns.kind,
-        status: stockReturns.status,
-        warehouseId: stockReturns.warehouseId,
-      })
-      .from(stockReturnLines)
-      .innerJoin(
-        stockReturns,
-        and(
-          eq(stockReturns.tenantId, stockReturnLines.tenantId),
-          eq(stockReturns.organizationId, stockReturnLines.organizationId),
-          eq(stockReturns.id, stockReturnLines.stockReturnId),
-        ),
-      )
-      .where(scoped(scope).where(stockReturnLines, eq(stockReturnLines.id, sourceReturnLineId)));
-    if (!customerLine) throw notFound('Return line');
-    if (
-      customerLine.kind !== 'customer' ||
-      customerLine.status !== 'received' ||
-      customerLine.disposition !== 'return_to_vendor' ||
-      customerLine.dispositionDocumentId !== null
-    ) {
-      throw invalidTransition('This line is not waiting for a return to vendor.');
-    }
-
-    const [item] = await tx
-      .select({ tracking: catalogItems.tracking })
-      .from(catalogItems)
-      .where(
-        and(eq(catalogItems.tenantId, scope.tenantId), eq(catalogItems.id, customerLine.itemId)),
-      );
-    const tracking = item?.tracking ?? 'none';
-
-    const customerSerials = await tx
-      .select({ serialId: stockReturnSerials.serialId })
-      .from(stockReturnSerials)
-      .where(
-        and(
-          eq(stockReturnSerials.tenantId, scope.tenantId),
-          eq(stockReturnSerials.organizationId, scope.organizationId),
-          eq(stockReturnSerials.stockReturnLineId, customerLine.id),
-        ),
-      );
-    const customerSerialIds = customerSerials.map((s) => s.serialId);
+    const {
+      line: customerLine,
+      tracking,
+      serialIds: customerSerialIds,
+    } = await loadWaitingVendorReturnLine(tx, scope, sourceReturnLineId);
 
     let receiptLineId: string | null = null;
     if (tracking === 'serial') {
@@ -338,9 +293,10 @@ export class VendorReturnSourceService {
       .orderBy(asc(receiptLines.lineNo));
     if (lineRows.length === 0) return [];
 
-    const onOpen = await this.liveVendorReturned(
+    const onOpen = await liveReturned(
       tx,
       scope,
+      'vendor',
       lineRows.map((l) => l.receiptLineId),
     );
 
@@ -462,9 +418,10 @@ export class VendorReturnSourceService {
           ),
         )
         .orderBy(asc(sql`lower(${stockSerials.serialNo})`), asc(stockSerials.id));
-      const liveSerials = await this.liveVendorReturnedSerials(
+      const liveSerials = await liveReturnedSerials(
         tx,
         scope,
+        'vendor',
         serialRows.map((s) => s.id),
       );
       const serials = serialRows
@@ -487,80 +444,5 @@ export class VendorReturnSourceService {
       });
     }
     return result;
-  }
-
-  /** Quantity of these receipt lines on vendor returns that are not cancelled. */
-  private async liveVendorReturned(
-    tx: DbTransaction,
-    scope: TxScope,
-    receiptLineIds: readonly string[],
-  ): Promise<Map<string, string>> {
-    if (receiptLineIds.length === 0) return new Map();
-    const rows = await tx
-      .select({
-        receiptLineId: stockReturnLines.receiptLineId,
-        total: sql<string>`sum(${stockReturnLines.quantity})`,
-      })
-      .from(stockReturnLines)
-      .innerJoin(
-        stockReturns,
-        and(
-          eq(stockReturns.tenantId, stockReturnLines.tenantId),
-          eq(stockReturns.organizationId, stockReturnLines.organizationId),
-          eq(stockReturns.id, stockReturnLines.stockReturnId),
-        ),
-      )
-      .where(
-        and(
-          eq(stockReturnLines.tenantId, scope.tenantId),
-          eq(stockReturnLines.organizationId, scope.organizationId),
-          inArray(stockReturnLines.receiptLineId, [...receiptLineIds]),
-          eq(stockReturns.kind, 'vendor'),
-          ne(stockReturns.status, 'cancelled'),
-        ),
-      )
-      .groupBy(stockReturnLines.receiptLineId);
-    return new Map(
-      rows.flatMap((r) =>
-        r.receiptLineId === null || r.total === null ? [] : [[r.receiptLineId, r.total] as const],
-      ),
-    );
-  }
-
-  private async liveVendorReturnedSerials(
-    tx: DbTransaction,
-    scope: TxScope,
-    serialIds: readonly string[],
-  ): Promise<Set<string>> {
-    if (serialIds.length === 0) return new Set();
-    const rows = await tx
-      .select({ serialId: stockReturnSerials.serialId })
-      .from(stockReturnSerials)
-      .innerJoin(
-        stockReturnLines,
-        and(
-          eq(stockReturnLines.tenantId, stockReturnSerials.tenantId),
-          eq(stockReturnLines.organizationId, stockReturnSerials.organizationId),
-          eq(stockReturnLines.id, stockReturnSerials.stockReturnLineId),
-        ),
-      )
-      .innerJoin(
-        stockReturns,
-        and(
-          eq(stockReturns.tenantId, stockReturnLines.tenantId),
-          eq(stockReturns.organizationId, stockReturnLines.organizationId),
-          eq(stockReturns.id, stockReturnLines.stockReturnId),
-        ),
-      )
-      .where(
-        and(
-          eq(stockReturnSerials.tenantId, scope.tenantId),
-          eq(stockReturnSerials.organizationId, scope.organizationId),
-          inArray(stockReturnSerials.serialId, [...serialIds]),
-          eq(stockReturns.kind, 'vendor'),
-          ne(stockReturns.status, 'cancelled'),
-        ),
-      );
-    return new Set(rows.map((r) => r.serialId));
   }
 }

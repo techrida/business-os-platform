@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { READ_ONLY, systemActor, withTx } from '../../../platform/db/tx';
+import { expectHttpError } from '../../../testing/http-assertions.test-helpers';
 import {
   buildModeration,
   closeReviewWorld,
@@ -113,15 +114,7 @@ describe('performance moderation integration', () => {
     expect(audits).toHaveLength(1);
     expect(audits[0]?.meta).toEqual({ contentSha256: current.sha });
 
-    const conflict = async (operation: Promise<unknown>) => {
-      try {
-        await operation;
-        throw new Error('expected a conflict');
-      } catch (error) {
-        expect(error).toBeInstanceOf(HttpException);
-        expect((error as HttpException).getStatus()).toBe(409);
-      }
-    };
+    const conflict = (operation: Promise<unknown>) => expectHttpError(() => operation, 409);
     await conflict(employee.parts.save(world.reviewId, 'self', { answers: {} }));
     await conflict(
       employee.parts.submit(world.reviewId, 'self', { expectedVersion: finalised.version }),

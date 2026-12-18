@@ -8,7 +8,6 @@
 // The database is migrated up to the migration before 0355, four tenants are given rows, then the real runner
 // applies 0355 and nothing after it (a later grant migration, S00's 0360, would move the counts). Writes set the
 // bos.* audit settings the triggers demand.
-import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +16,7 @@ import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { MIGRATIONS_FOLDER, runMigrations } from './migrate.js';
-import { createTenantWithEntity, type TenantWithEntity } from './testing/fixtures.js';
+import { createTenantWithEntity, inFixtureTx, type TenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const TAG = '0355_people_role_grants';
@@ -133,30 +132,8 @@ let empty: TenantWithEntity;
 const versionsBefore = new Map<string, number>();
 
 /** One transaction as bos_owner with the audit settings the role_permissions trigger needs. */
-async function writeAs<T>(
-  org: TenantWithEntity,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(
-      `SELECT set_config('bos.actor_kind', 'system', true),
-              set_config('bos.actor_id', 'people-role-grants-migration-test', true),
-              set_config('bos.correlation_id', $1, true),
-              set_config('bos.organization_id', $2, true)`,
-      [randomUUID(), org.organizationId],
-    );
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+const writeAs = <T>(org: TenantWithEntity, fn: (client: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, { organizationId: org.organizationId }, fn);
 
 async function seedTenant(rows: Row[]): Promise<TenantWithEntity> {
   const org = await createTenantWithEntity(pool);

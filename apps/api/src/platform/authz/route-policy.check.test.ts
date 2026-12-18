@@ -127,6 +127,7 @@ describe('route policy sweep on the real AppModule', () => {
       const names = discovery.getControllers().map((controller) => controller.metatype?.name);
       expect(names).toEqual(
         expect.arrayContaining([
+          'OpenApiController',
           'ProjectsController',
           'HandoversController',
           'BudgetsController',
@@ -148,6 +149,13 @@ describe('route policy sweep on the real AppModule', () => {
         import('../../modules/pm/milestones/delivery-billing.port').DeliveryBillingPort
       >(DELIVERY_BILLING_PORT, { strict: false });
       expect(typeof port.markBillableFromDelivery).toBe('function');
+      const { PUBLIC_API_ROUTES } = await import('@bos/contracts');
+      const { findPublicApiGaps } = await import('../openapi/test/public-api-coverage');
+      expect(findPublicApiGaps(moduleRef, PUBLIC_API_ROUTES)).toEqual([]);
+      const { ServerErrorAlerter } = await import('../obs/server-error-alerter');
+      expect(moduleRef.get(ServerErrorAlerter, { strict: false })).toBeInstanceOf(
+        ServerErrorAlerter,
+      );
       expect(findUnmarkedRoutes(moduleRef)).toEqual([]);
       expect(() => assertRoutePolicy(moduleRef)).not.toThrow();
     } finally {

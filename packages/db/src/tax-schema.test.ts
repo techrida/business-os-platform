@@ -7,11 +7,11 @@ import {
   createCompanyBankAccount,
   createStaffUser,
   createTenantWithEntity,
+  inFixtureTx,
 } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 let testDb: TestDatabase;
-let owner: Pool;
 let app: Pool;
 
 interface Scope {
@@ -26,22 +26,7 @@ async function inTx<T>(
   scope: Pick<Scope, 'tenantId' | 'organizationId'>,
   fn: (c: PoolClient) => Promise<T>,
 ) {
-  const client = await app.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query("SELECT set_config('bos.tenant_id', $1, true)", [scope.tenantId]);
-    await client.query("SELECT set_config('bos.organization_id', $1, true)", [
-      scope.organizationId,
-    ]);
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+  return inFixtureTx(app, scope, fn);
 }
 
 async function run<T extends object = { id: string }>(
@@ -100,22 +85,11 @@ async function insertReturn(
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:tax-schema-test'],
-    ['bos.correlation_id', 'tax-schema-test-0001'],
-  ]) {
-    await admin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
-  }
-  await admin.end();
-  owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   app = new Pool({ connectionString: testDb.appUrl, max: 4 });
 });
 
 afterAll(async () => {
   await app?.end();
-  await owner?.end();
   await testDb?.drop();
 });
 

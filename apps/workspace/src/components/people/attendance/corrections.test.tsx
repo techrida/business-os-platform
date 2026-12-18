@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import type { AttendanceCorrectionDto, AttendancePeriodDto } from '@bos/contracts';
 import Link from 'next/link';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,71 +31,13 @@ const { CorrectionForm } = await import('./correction-form');
 const { PeriodList } = await import('./period-list');
 const { ReopenDialog } = await import('./reopen-dialog');
 
+import { makeCorrection as correction, makePeriod as period } from './attendance-fixtures';
+
 const ID = '00000000-0000-4000-8000-0000000000c1';
-const E1 = '00000000-0000-4000-8000-0000000000e1';
-const U1 = '00000000-0000-4000-8000-0000000000a1';
-const AT = '2026-11-02T04:00:00.000Z';
-
-const correction = (over: Partial<AttendanceCorrectionDto> = {}): AttendanceCorrectionDto => ({
-  id: ID,
-  number: 'ATC-2083/84-00001',
-  employeeId: E1,
-  workDate: '2026-11-02',
-  kind: 'missed_punch',
-  requestedIn: '2026-11-02T03:30:00.000Z',
-  requestedOut: null,
-  reason: 'Forgot to punch in',
-  status: 'manager_approved',
-  approvalRequestId: null,
-  lockedPeriod: false,
-  appliedAt: null,
-  filedBy: U1,
-  submittedAt: null,
-  decidedAt: null,
-  version: 1,
-  createdAt: AT,
-  updatedAt: AT,
-  employee: {
-    id: E1,
-    employeeNo: 'EMP-0001',
-    displayName: 'Anita Break',
-    userId: U1,
-  },
-  evidenceDocumentIds: [],
-  ...over,
-});
-
-const period = (over: Partial<AttendancePeriodDto> = {}): AttendancePeriodDto => ({
-  id: ID,
-  periodStart: '2026-10-18',
-  periodEnd: '2026-11-16',
-  bsYear: 2083,
-  bsMonth: 7,
-  status: 'open',
-  lockCount: 0,
-  lockedBy: null,
-  lockedAt: null,
-  reopenRequestId: null,
-  version: 1,
-  createdAt: AT,
-  updatedAt: AT,
-  label: 'Kartik 2083',
-  queuedDays: 0,
-  registerStatus: null,
-  lockedByName: null,
-  ...over,
-});
 
 let mounted: Awaited<ReturnType<typeof mountForm>> | undefined;
 
 beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-  Element.prototype.scrollIntoView = vi.fn();
   vi.clearAllMocks();
   correctionActions.saveCorrectionDraftAction.mockResolvedValue({
     ok: true,

@@ -14,7 +14,6 @@ import {
   stockIssueLines,
   stockIssues,
   stockIssueSerials,
-  stockSerials,
   warehouseLocations,
   warehouses,
   scoped,
@@ -23,11 +22,9 @@ import { Dec } from '@bos/money-rules';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, or, sum } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
+import { escapeLike } from '../../../platform/list';
+import { loadLineSerials } from '../_shared/queries';
 import { issueCan, notFound, OPEN_PROJECT_STATUSES } from './stock-issue.rules';
-
-function escapeLike(value: string): string {
-  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
-}
 
 export async function loadStockIssueView(
   tx: DbTransaction,
@@ -160,34 +157,13 @@ export async function loadStockIssueView(
     .orderBy(asc(stockIssueLines.lineNo));
 
   const lineIds = lines.map((line) => line.id);
-  const serialRows =
-    lineIds.length === 0
-      ? []
-      : await tx
-          .select({
-            lineId: stockIssueSerials.stockIssueLineId,
-            id: stockSerials.id,
-            serialNo: stockSerials.serialNo,
-          })
-          .from(stockIssueSerials)
-          .innerJoin(
-            stockSerials,
-            and(
-              eq(stockSerials.tenantId, stockIssueSerials.tenantId),
-              eq(stockSerials.organizationId, stockIssueSerials.organizationId),
-              eq(stockSerials.id, stockIssueSerials.serialId),
-            ),
-          )
-          .where(
-            and(
-              eq(stockIssueSerials.tenantId, scope.tenantId),
-              eq(stockIssueSerials.organizationId, scope.organizationId),
-              inArray(stockIssueSerials.stockIssueLineId, lineIds),
-            ),
-          )
-          .orderBy(asc(stockSerials.serialNo));
-  serialRows.sort((a, b) =>
-    a.serialNo.localeCompare(b.serialNo, undefined, { sensitivity: 'base' }),
+  const serialsByLine = await loadLineSerials(
+    tx,
+    scope,
+    stockIssueSerials,
+    stockIssueSerials.stockIssueLineId,
+    lineIds,
+    { localeSort: true },
   );
 
   const reversedRows =
@@ -222,12 +198,6 @@ export async function loadStockIssueView(
       row.lineId === null ? [] : [[row.lineId, row.quantity ?? '0'] as const],
     ),
   );
-  const serialsByLine = new Map<string, { id: string; serialNo: string }[]>();
-  for (const serial of serialRows) {
-    const group = serialsByLine.get(serial.lineId) ?? [];
-    group.push({ id: serial.id, serialNo: serial.serialNo });
-    serialsByLine.set(serial.lineId, group);
-  }
 
   const isReversal = head.reversesIssueId !== null;
   return {

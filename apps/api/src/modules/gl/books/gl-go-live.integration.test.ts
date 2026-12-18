@@ -21,7 +21,12 @@ import {
 } from '@bos/db';
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { createLoaderHarness, type LoaderHarness, type World } from '../loaders/test/harness';
-import { bootBooks } from './test/books-harness';
+import {
+  addRun,
+  bootBooks,
+  errorCode as responseCode,
+  runGeneration as runRebuildGeneration,
+} from './test/books-harness';
 
 let h: LoaderHarness;
 
@@ -35,43 +40,11 @@ afterAll(async () => {
 
 async function finishCleanRun(w: World) {
   const { rebuild } = await bootBooks(h, w);
-  const [run] = await withTx(h.db, w.scope, systemActor('books-test'), (tx) =>
-    tx
-      .insert(postingRuns)
-      .values({
-        ...w.scope,
-        kind: 'rebuild',
-        generation: 1,
-        startedBy: w.user.id,
-      })
-      .returning(),
-  );
-  if (!run) throw new Error('test run was not created');
+  const run = await addRun(h, w, { kind: 'rebuild', generation: 1 });
   await rebuild.run(w.scope, run.id);
 }
 
-async function runGeneration(w: World, generation: number) {
-  const { rebuild } = await bootBooks(h, w);
-  const run = await withTx(h.db, w.scope, systemActor('books-test'), (tx) =>
-    rebuild.startRun(tx, w.scope, 'rebuild', generation, w.user.id),
-  );
-  await rebuild.run(w.scope, run.id);
-  const [finished] = await withTx(h.db, w.scope, systemActor('books-test'), (tx) =>
-    tx
-      .select()
-      .from(postingRuns)
-      .where(scoped(w.scope).where(postingRuns, eq(postingRuns.id, run.id))),
-  );
-  if (!finished) throw new Error('posting run was not found');
-  return finished;
-}
-
-function responseCode(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null || !('getResponse' in error)) return undefined;
-  const response = (error as { getResponse(): unknown }).getResponse();
-  if (typeof response !== 'object' || response === null || !('code' in response)) return undefined;
-  return String(response.code);
-}
+const runGeneration = (w: World, generation: number) => runRebuildGeneration(h, w, generation);
 
 function hasExampleAccount(error: unknown, code: string): boolean {
   if (typeof error !== 'object' || error === null || !('getResponse' in error)) return false;

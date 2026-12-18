@@ -1,26 +1,17 @@
-import { randomUUID } from 'node:crypto';
-
-import { postingEvents, scoped, vendorBillLines } from '@bos/db';
+import { scoped, vendorBillLines } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { systemActor, withTx } from '../../../platform/db/tx';
 import { GlStockValuationService } from '../stock-valuation/gl-stock-valuation.service';
-import type { StockValuationSource } from '../stock-valuation/stock-valuation.source';
+import { createStockSourceStub } from '../templates/test/other-lanes-fixture';
 import { createLoaderHarness, type LoaderHarness } from './test/harness';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
 
 let h: LoaderHarness;
-const stockLinesByBill = new Map<string, string[]>();
-const stockSource: StockValuationSource = {
-  activate: vi.fn().mockResolvedValue({ adjustmentId: randomUUID() }),
-  stockBillLineIds: vi.fn<StockValuationSource['stockBillLineIds']>((_tx, _scope, billId) =>
-    Promise.resolve(stockLinesByBill.get(billId) ?? []),
-  ),
-};
+const { stockLinesByBill, stockSource } = createStockSourceStub();
 
 beforeAll(async () => {
   h = await createLoaderHarness(drizzle);
@@ -42,18 +33,8 @@ async function lineIdsFor(
     .then((rows) => rows.map((row) => row.id));
 }
 
-async function loadEvent(scope: { tenantId: string; organizationId: string }, eventId: string) {
-  return withTx(h.db, scope, systemActor('vendor-bill-stock-test'), async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(postingEvents)
-      .where(scoped(scope).where(postingEvents, eq(postingEvents.id, eventId)));
-    if (!row) throw new Error(`event ${eventId} not found`);
-    const loader = h.loaders.loaderFor(row.event);
-    if (!loader) throw new Error(`no loader for ${row.event}`);
-    return loader.load(tx, scope, row);
-  });
-}
+const loadEvent = (scope: { tenantId: string; organizationId: string }, eventId: string) =>
+  h.loadEvent(scope, eventId);
 
 describe('vendor bill stock lines', () => {
   it('L1 without a source every bill line remains an expense line', async () => {

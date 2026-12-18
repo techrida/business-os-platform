@@ -2,8 +2,6 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { IntegrationCallDto, IntegrationConnectionDto } from '@bos/contracts';
-
 import type { Session } from '@/lib/session';
 
 // Settings > Integrations > Connections > one connection: the call log with its five ledger columns, the Failed tab,
@@ -51,45 +49,11 @@ vi.mock('../connection-forms', () => ({
 
 const { default: ConnectionCallsPage } = await import('./page');
 const { ApiError } = await import('@/lib/api');
+const { callRow, conn } = await import('../../test-fixtures');
 
 const CID = '11111111-1111-4111-8111-111111111111';
-const LID = '33333333-3333-4333-8333-333333333333';
 const LID2 = '55555555-5555-4555-8555-555555555555';
 const UNKNOWN = '99999999-9999-4999-8999-999999999999';
-
-const conn = (over: Partial<IntegrationConnectionDto> = {}): IntegrationConnectionDto => ({
-  id: CID,
-  adapterKey: 'echo',
-  name: 'Echo test',
-  config: {},
-  hasCredentials: false,
-  status: 'active',
-  consecutiveFailures: 0,
-  lastOkAt: '2026-12-04T06:00:00.000Z',
-  lastError: null,
-  version: 2,
-  createdAt: '2026-12-01T00:00:00.000Z',
-  updatedAt: '2026-12-04T06:00:00.000Z',
-  ...over,
-});
-
-const callRow = (over: Partial<IntegrationCallDto> = {}): IntegrationCallDto => ({
-  id: LID,
-  connectionId: CID,
-  direction: 'out',
-  operation: 'echo',
-  status: 'dead',
-  attempts: 5,
-  maxAttempts: 5,
-  nextAttemptAt: null,
-  requestSummary: null,
-  responseSummary: null,
-  externalRef: null,
-  error: 'Provider answered 503',
-  createdAt: '2026-12-04T06:00:00.000Z',
-  finishedAt: '2026-12-04T06:40:00.000Z',
-  ...over,
-});
 
 const grants = (...permissions: string[]) => ({
   permissions: permissions.map((permission) => ({ permission, scope: 'all' })),

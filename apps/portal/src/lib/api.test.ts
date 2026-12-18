@@ -43,6 +43,7 @@ const validMe = {
   tenantId: '00000000-0000-4000-8000-000000000001',
   organizationId: '00000000-0000-4000-8000-000000000002',
   orgKind: 'staff',
+  partyId: null,
   roles: ['founder'],
   correlationId: 'req-12345678',
 };
@@ -324,17 +325,19 @@ describe('getMe', () => {
     expect(headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
   });
 
-  // The customer gate in /auth/callback reads partyId (ADR 0027). It must survive the parse: the
-  // shared MeResponseSchema alone would strip it, and every customer would be turned away.
   it('keeps a GUID partyId', async () => {
     const me = { ...validMe, orgKind: 'customer', partyId: '00000000-0000-4000-8000-0000000000aa' };
     fetchMock.mockResolvedValue(Response.json(me));
     await expect(getMe({ accessToken: TOKEN })).resolves.toEqual(me);
   });
 
-  it('parses a body without partyId, leaving it undefined', async () => {
-    fetchMock.mockResolvedValue(Response.json(validMe));
-    expect((await getMe({ accessToken: TOKEN })).partyId).toBeUndefined();
+  it('throws ApiError 502 when partyId is omitted', async () => {
+    const { partyId: _omitted, ...withoutPartyId } = validMe;
+    fetchMock.mockResolvedValue(Response.json(withoutPartyId));
+    await expect(getMe({ accessToken: TOKEN })).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 502,
+    });
   });
 
   it('throws ApiError 502 for a partyId that is not a GUID', async () => {

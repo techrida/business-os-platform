@@ -8,7 +8,6 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
-import { UploadGlyph } from '@/components/ui/evidence-upload';
 import uploadStyles from '@/components/ui/evidence-upload.module.css';
 import { Icon } from '@/components/ui/icon';
 import type { SelectHandle } from '@/components/ui/select';
@@ -322,7 +321,7 @@ export function AddDocumentDialog({ employeeId, types, canRestricted }: AddDocum
                   }}
                 />
                 <span className={uploadStyles.dropIcon} aria-hidden="true">
-                  <UploadGlyph />
+                  <Icon name="upload" size={20} />
                 </span>
                 <span className={uploadStyles.dropText}>
                   <span className={uploadStyles.dropTitle}>Drop a file here or choose one</span>

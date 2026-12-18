@@ -5,13 +5,14 @@
 // approved reconciliations release the account, and tenant RLS hides all three tables from other tenants.
 import { randomUUID } from 'node:crypto';
 
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   createCompanyBankAccount,
   createStaffUser,
   createTenantWithEntity,
+  inFixtureTx,
 } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
@@ -28,33 +29,7 @@ interface World {
   bankAccountId: string;
 }
 
-async function inTx<T>(
-  pool: Pool,
-  scope: Scope,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:bank-reconciliations-schema-test'],
-      ['bos.correlation_id', `bank-reconciliations-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+const inTx = inFixtureTx;
 
 let testDb: TestDatabase;
 let owner: Pool;

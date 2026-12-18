@@ -45,8 +45,10 @@ test('the aging report loads and its customers open a statement', async ({ brows
     await test.step('a customer link opens that customer statement', async () => {
       const link = page.locator('a[href^="/receivables/customers/"]');
       if ((await link.count()) === 0) test.skip(true, 'no open receivables seeded for this tenant');
-      await link.first().click();
-      await expect(page).toHaveURL(/\/receivables\/customers\/[0-9a-f-]{36}$/);
+      await Promise.all([
+        page.waitForURL(/\/receivables\/customers\/[0-9a-f-]{36}$/, { timeout: 45_000 }),
+        link.first().click(),
+      ]);
       await expect(page.getByRole('link', { name: 'View payments' })).toBeVisible();
       await expect(page.getByRole('heading', { level: 2, name: 'Customer advance' })).toBeVisible();
     });

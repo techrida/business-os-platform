@@ -22,16 +22,8 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import {
-  ApiError,
-  apiFetch,
-  call,
-  callWithResponse,
-  parseTotalCount,
-  readBody,
-  seg,
-  uploadPortalDocument,
-} from './api';
+import { ApiError, apiFetch, uploadPortalDocument } from './api';
+import { call, callWithResponse, parseTotalCount, readBody, seg } from './api-call';
 import type { Session } from './session';
 
 /**

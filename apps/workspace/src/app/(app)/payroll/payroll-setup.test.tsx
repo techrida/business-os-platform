@@ -4,16 +4,14 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PayrollComponentDto, PayrollTableDto } from '@bos/contracts';
+import type { PayrollComponentDto } from '@bos/contracts';
 
 import { ApiError } from '@/lib/api';
 
 import { SetupTabs } from './_components/setup-tabs';
-import { ComponentTable } from './components/_components/component-table';
 import ComponentsPage from './components/page';
 import { payrollFailure } from './_lib/failure';
 import { parseNameValueLines } from './_lib/params';
-import { PayrollTableList } from './tables/_components/payroll-table-list';
 
 vi.mock('server-only', () => ({}));
 
@@ -21,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   requireStaffSession: vi.fn(),
   getPermissionCheck: vi.fn(),
   listPayrollComponents: vi.fn(),
-  listPayrollTables: vi.fn(),
   redirect: vi.fn(),
 }));
 
@@ -29,7 +26,6 @@ vi.mock('@/lib/bff', () => ({ requireStaffSession: mocks.requireStaffSession }))
 vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: mocks.getPermissionCheck }));
 vi.mock('@/lib/api-payroll', () => ({
   listPayrollComponents: mocks.listPayrollComponents,
-  listPayrollTables: mocks.listPayrollTables,
 }));
 vi.mock('next/navigation', () => ({
   redirect: mocks.redirect,
@@ -48,7 +44,6 @@ vi.mock('./components/actions', () => ({
   addVersionAction: vi.fn(),
   testCalculationAction: vi.fn(),
 }));
-vi.mock('./tables/actions', () => ({ saveTableAction: vi.fn() }));
 vi.mock('@/components/ui/hub-layout', () => ({
   HubLayout: ({
     title,
@@ -187,35 +182,10 @@ const basic: PayrollComponentDto = {
   linked: true,
 };
 
-const band = { from: '0.00', to: null, rate: '10', fixed: '0.00' };
-
-const tableMarried: PayrollTableDto = {
-  id: ID4,
-  key: 'income_tax',
-  effectiveFrom: '2026-01-01',
-  effectiveTo: null,
-  dimension: { marital: 'married' },
-  rows: [band],
-  isExample: true,
-  signoffId: null,
-  version: 1,
-  createdAt: AT,
-  updatedAt: AT,
-};
-
-const tableEveryone: PayrollTableDto = {
-  ...tableMarried,
-  id: ID3,
-  effectiveFrom: '2026-07-01',
-  dimension: {},
-  isExample: false,
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireStaffSession.mockResolvedValue(session);
   mocks.listPayrollComponents.mockResolvedValue([basic, hra]);
-  mocks.listPayrollTables.mockResolvedValue([tableEveryone, tableMarried]);
 });
 
 describe('payroll setup pages (F28)', () => {
@@ -229,22 +199,6 @@ describe('payroll setup pages (F28)', () => {
     await ComponentsPage();
     expect(mocks.redirect).toHaveBeenCalledWith('/payroll/structures');
     expect(mocks.listPayrollComponents).not.toHaveBeenCalled();
-  });
-
-  it('W2 lists components with badges and history', () => {
-    const html = renderToStaticMarkup(
-      <ComponentTable components={[basic, hra]} writer={false} can={() => false} />,
-    );
-    for (const text of [
-      'HRA',
-      'Formula',
-      'round(BASIC * pct / 100, 2)',
-      'Example',
-      'Not linked',
-      'Earlier versions (1)',
-    ]) {
-      expect(html).toContain(text);
-    }
   });
 
   it('W3 shows write buttons only to a writer', async () => {
@@ -329,13 +283,7 @@ describe('payroll setup pages (F28)', () => {
     });
   });
 
-  it('W6 lists band tables and reads name = value lines', () => {
-    const html = renderToStaticMarkup(
-      <PayrollTableList tables={[tableEveryone, tableMarried]} writer={false} can={() => false} />,
-    );
-    for (const text of ['Everyone', 'marital: married', 'Open', 'Example']) {
-      expect(html, text).toContain(text);
-    }
+  it('W6 reads name = value lines', () => {
     expect(parseNameValueLines('pct = 40\n\nrate=2')).toEqual({
       ok: true,
       value: { pct: '40', rate: '2' },

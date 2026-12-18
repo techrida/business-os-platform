@@ -22,23 +22,12 @@ import {
 
 const exportLimit = INVENTORY_EXPORT_MAX_ROWS + 1;
 
-function str(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
-    return value.toString();
-  }
-  return null;
+function quantity(value: string | number | null | undefined): string | null {
+  return value === null || value === undefined ? null : quantityText(String(value));
 }
 
-function quantity(value: unknown): string | null {
-  const raw = str(value);
-  return raw === null ? null : quantityText(raw);
-}
-
-function money(value: unknown): string | null {
-  const raw = str(value);
-  return raw === null ? null : money2(raw);
+function money(value: string | number | null | undefined): string | null {
+  return value === null || value === undefined ? null : money2(String(value));
 }
 
 function int(value: unknown): number {
@@ -75,14 +64,10 @@ function dateTo(column: ReturnType<typeof sql>, date: string | undefined) {
   return date ? sql`AND ${column} <= ${date}::date` : sql``;
 }
 
-function pagedRows<T>(rows: T[], _page: ReportPage | null): { rows: T[]; total: number } {
+function pagedRows<T>(rows: T[]): { rows: T[]; total: number } {
   const first = rows[0] as { total_count?: unknown } | undefined;
   const total = int(first?.total_count);
   return { rows, total };
-}
-
-function outputPage(rows: ReportRow[], total: number, _page: ReportPage | null): ReportRead {
-  return { rows, total, totals: null };
 }
 
 function scopeWhere(alias: string, scope: TxScope) {
@@ -190,7 +175,7 @@ async function movements(
 ): Promise<ReportRead> {
   const where = sql`${scopeWhere('m', scope)}
     ${dateFrom(sql`m.occurred_on`, filter.from)} ${dateTo(sql`m.occurred_on`, filter.to)}
-    ${filter.warehouseId?.length ? sql`AND m.warehouse_id = ANY(${uuidArray(filter.warehouseId)})` : sql``}
+    ${idFilter(sql`m.warehouse_id`, filter.warehouseId)}
     ${filter.itemId ? sql`AND m.item_id = ${filter.itemId}` : sql``}
     ${idFilter(sql`i.category_id`, filter.categoryId)}`;
   const result = await tx.execute<{
@@ -219,7 +204,7 @@ async function movements(
     LEFT JOIN app.stock_batches b ON b.tenant_id = m.tenant_id AND b.organization_id = m.organization_id AND b.id = m.batch_id
     WHERE ${where}
     ORDER BY m.occurred_on DESC, m.movement_seq DESC, m.id DESC ${pageSql(page)}`);
-  const { rows: pageRows, total } = pagedRows(result.rows, page);
+  const { rows: pageRows, total } = pagedRows(result.rows);
   const numbers = await sourceNumbers(
     tx,
     scope,
@@ -228,8 +213,8 @@ async function movements(
       sourceId: row.source_id,
     })),
   );
-  return outputPage(
-    pageRows.map((row) => ({
+  return {
+    rows: pageRows.map((row) => ({
       occurredOn: row.occurred_on,
       type: statusText(row.movement_type),
       document: numbers.get(`${row.source_type}:${row.source_id}`) ?? null,
@@ -243,8 +228,8 @@ async function movements(
       valueNpr: money2(row.value_npr),
     })),
     total,
-    page,
-  );
+    totals: null,
+  };
 }
 
 async function serials(
@@ -276,12 +261,12 @@ async function serials(
     LEFT JOIN app.warehouses w ON w.tenant_id = s.tenant_id AND w.organization_id = s.organization_id AND w.id = s.warehouse_id
     LEFT JOIN app.warehouse_locations l ON l.tenant_id = s.tenant_id AND l.organization_id = s.organization_id AND l.id = s.location_id
     LEFT JOIN app.customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_party_id
-    WHERE ${scopeWhere('s', scope)} ${filter.warehouseId?.length ? sql`AND s.warehouse_id = ANY(${uuidArray(filter.warehouseId)})` : sql``}
+    WHERE ${scopeWhere('s', scope)} ${idFilter(sql`s.warehouse_id`, filter.warehouseId)}
       ${filter.itemId ? sql`AND s.item_id = ${filter.itemId}` : sql``} ${idFilter(sql`i.category_id`, filter.categoryId)}
     ORDER BY i.code, lower(s.serial_no), s.id ${pageSql(page)}`);
-  const { rows, total } = pagedRows(result.rows, page);
-  return outputPage(
-    rows.map((row) => ({
+  const { rows, total } = pagedRows(result.rows);
+  return {
+    rows: rows.map((row) => ({
       serialNo: row.serial_no,
       serialNoHref: `/inventory/serials/${row.id}`,
       item: row.item_code,
@@ -295,8 +280,8 @@ async function serials(
       costNpr: money2(row.cost_npr),
     })),
     total,
-    page,
-  );
+    totals: null,
+  };
 }
 
 async function batches(
@@ -317,15 +302,15 @@ async function batches(
   }>(sql`SELECT b.id, b.batch_no, b.expiry_on::text AS expiry_on, b.item_id, i.code AS item_code, i.name AS item_name,
       COALESCE((SELECT sum(bal.quantity)::text FROM app.stock_balances bal
         WHERE bal.tenant_id = b.tenant_id AND bal.organization_id = b.organization_id AND bal.batch_id = b.id
-          ${filter.warehouseId?.length ? sql`AND bal.warehouse_id = ANY(${uuidArray(filter.warehouseId)})` : sql``}), '0') AS quantity,
+          ${idFilter(sql`bal.warehouse_id`, filter.warehouseId)}), '0') AS quantity,
       count(*) OVER()::text AS total_count
     FROM app.stock_batches b INNER JOIN app.catalog_items i ON i.tenant_id = b.tenant_id AND i.id = b.item_id
     WHERE ${scopeWhere('b', scope)} ${filter.itemId ? sql`AND b.item_id = ${filter.itemId}` : sql``}
       ${idFilter(sql`i.category_id`, filter.categoryId)}
     ORDER BY b.expiry_on ASC NULLS LAST, i.code, b.batch_no, b.id ${pageSql(page)}`);
-  const { rows, total } = pagedRows(result.rows, page);
-  return outputPage(
-    rows.map((row) => ({
+  const { rows, total } = pagedRows(result.rows);
+  return {
+    rows: rows.map((row) => ({
       batchNo: row.batch_no,
       item: row.item_code,
       itemHref: `/inventory/items/${row.item_id}`,
@@ -334,8 +319,8 @@ async function batches(
       quantity: quantityText(row.quantity),
     })),
     total,
-    page,
-  );
+    totals: null,
+  };
 }
 
 async function deliveries(
@@ -362,7 +347,7 @@ async function deliveries(
     INNER JOIN app.warehouses w ON w.tenant_id = d.tenant_id AND w.organization_id = d.organization_id AND w.id = d.warehouse_id
     WHERE ${scopeWhere('d', scope)} AND d.status IN ('dispatched', 'delivered')
       ${dateFrom(sql`d.dispatched_on`, filter.from)} ${dateTo(sql`d.dispatched_on`, filter.to)}
-      ${filter.warehouseId?.length ? sql`AND d.warehouse_id = ANY(${uuidArray(filter.warehouseId)})` : sql``}
+      ${idFilter(sql`d.warehouse_id`, filter.warehouseId)}
       ${
         filter.categoryId?.length || filter.itemId
           ? sql`AND EXISTS (SELECT 1 FROM app.delivery_order_lines dl
@@ -372,7 +357,7 @@ async function deliveries(
           : sql``
       }
     ORDER BY d.dispatched_on DESC, d.number DESC, d.id DESC ${pageSql(page)}`);
-  const { rows, total } = pagedRows(result.rows, page);
+  const { rows, total } = pagedRows(result.rows);
   const orderIds = rows.map((row) => row.id);
   const lineTotals = orderIds.length
     ? (
@@ -387,8 +372,8 @@ async function deliveries(
       ).rows
     : [];
   const totalsByOrder = new Map(lineTotals.map((line) => [line.delivery_order_id, line]));
-  return outputPage(
-    rows.map((row) => {
+  return {
+    rows: rows.map((row) => {
       const lines = totalsByOrder.get(row.id);
       return {
         number: row.number,
@@ -403,8 +388,8 @@ async function deliveries(
       };
     }),
     total,
-    page,
-  );
+    totals: null,
+  };
 }
 
 async function returns(
@@ -435,9 +420,9 @@ async function returns(
     WHERE ${scopeWhere('r', scope)}
       ${dateFrom(sql`(r.created_at AT TIME ZONE 'Asia/Kathmandu')::date`, filter.from)}
       ${dateTo(sql`(r.created_at AT TIME ZONE 'Asia/Kathmandu')::date`, filter.to)}
-      ${filter.warehouseId?.length ? sql`AND r.warehouse_id = ANY(${uuidArray(filter.warehouseId)})` : sql``}
+      ${idFilter(sql`r.warehouse_id`, filter.warehouseId)}
     ORDER BY r.created_at DESC, r.id DESC ${pageSql(page)}`);
-  const { rows, total } = pagedRows(result.rows, page);
+  const { rows, total } = pagedRows(result.rows);
   const ids = rows.map((row) => row.id);
   const lineTotals = ids.length
     ? (
@@ -455,8 +440,8 @@ async function returns(
       ).rows
     : [];
   const byReturn = new Map(lineTotals.map((line) => [line.stock_return_id, line]));
-  return outputPage(
-    rows.map((row) => {
+  return {
+    rows: rows.map((row) => {
       const lines = byReturn.get(row.id);
       return {
         number: row.number ?? 'Draft',
@@ -473,8 +458,8 @@ async function returns(
       };
     }),
     total,
-    page,
-  );
+    totals: null,
+  };
 }
 
 async function warranty(
@@ -513,9 +498,9 @@ async function warranty(
     SELECT e.id, e.serial_no, e.item_id, e.item_code, e.item_name, e.customer_name, e.warranty,
       e.ends_on::text AS ends_on, (e.ends_on - ${today}::date)::text AS days_left, count(*) OVER()::text AS total_count
     FROM ending e ORDER BY e.ends_on, lower(e.serial_no), e.id ${pageSql(page)}`);
-  const { rows, total } = pagedRows(result.rows, page);
-  return outputPage(
-    rows.map((row) => ({
+  const { rows, total } = pagedRows(result.rows);
+  return {
+    rows: rows.map((row) => ({
       serialNo: row.serial_no,
       serialNoHref: `/inventory/serials/${row.id}`,
       item: row.item_code,
@@ -526,8 +511,8 @@ async function warranty(
       daysLeft: row.days_left,
     })),
     total,
-    page,
-  );
+    totals: null,
+  };
 }
 
 async function counts(
@@ -550,9 +535,9 @@ async function counts(
     WHERE ${scopeWhere('c', scope)}
       ${dateFrom(sql`(c.created_at AT TIME ZONE 'Asia/Kathmandu')::date`, filter.from)}
       ${dateTo(sql`(c.created_at AT TIME ZONE 'Asia/Kathmandu')::date`, filter.to)}
-      ${filter.warehouseId?.length ? sql`AND c.warehouse_id = ANY(${uuidArray(filter.warehouseId)})` : sql``}
+      ${idFilter(sql`c.warehouse_id`, filter.warehouseId)}
     ORDER BY c.created_at DESC, c.id DESC ${pageSql(page)}`);
-  const { rows, total } = pagedRows(result.rows, page);
+  const { rows, total } = pagedRows(result.rows);
   const ids = rows.map((row) => row.id);
   const lineTotals = ids.length
     ? (
@@ -570,8 +555,8 @@ async function counts(
       ).rows
     : [];
   const byCount = new Map(lineTotals.map((line) => [line.stock_count_id, line]));
-  return outputPage(
-    rows.map((row) => {
+  return {
+    rows: rows.map((row) => {
       const sums = byCount.get(row.id);
       const variance = sums?.variance_quantity ?? null;
       return {
@@ -587,8 +572,8 @@ async function counts(
       };
     }),
     total,
-    page,
-  );
+    totals: null,
+  };
 }
 
 async function reorder(
@@ -597,6 +582,10 @@ async function reorder(
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
+  const availableSql = sql`(SELECT sum(b.quantity - b.reserved) FROM app.stock_balances b
+        INNER JOIN app.warehouse_locations l ON l.tenant_id = b.tenant_id AND l.organization_id = b.organization_id AND l.id = b.location_id
+        WHERE b.tenant_id = r.tenant_id AND b.organization_id = r.organization_id AND b.item_id = r.item_id
+          AND b.warehouse_id = r.warehouse_id AND l.kind = 'storage')`;
   const result = await tx.execute<{
     id: string;
     item_id: string;
@@ -610,10 +599,7 @@ async function reorder(
     alert_since: string | null;
     total_count: string;
   }>(sql`SELECT r.id, r.item_id, i.code AS item_code, i.name AS item_name, w.code AS warehouse_code,
-      COALESCE((SELECT sum(b.quantity - b.reserved)::text FROM app.stock_balances b
-        INNER JOIN app.warehouse_locations l ON l.tenant_id = b.tenant_id AND l.organization_id = b.organization_id AND l.id = b.location_id
-        WHERE b.tenant_id = r.tenant_id AND b.organization_id = r.organization_id AND b.item_id = r.item_id
-          AND b.warehouse_id = r.warehouse_id AND l.kind = 'storage'), '0') AS available,
+      COALESCE(${availableSql}, 0)::text AS available,
       r.min_quantity::text AS min_quantity, r.reorder_quantity::text AS reorder_quantity, v.legal_name AS vendor_name,
       (a.opened_at AT TIME ZONE 'Asia/Kathmandu')::date::text AS alert_since, count(*) OVER()::text AS total_count
     FROM app.stock_reorder_rules r INNER JOIN app.catalog_items i ON i.tenant_id = r.tenant_id AND i.id = r.item_id
@@ -622,18 +608,15 @@ async function reorder(
     LEFT JOIN app.stock_reorder_alerts a ON a.tenant_id = r.tenant_id AND a.organization_id = r.organization_id
       AND a.rule_id = r.id AND a.resolved_at IS NULL
     WHERE ${scopeWhere('r', scope)} AND r.active = true
-      ${filter.warehouseId?.length ? sql`AND r.warehouse_id = ANY(${uuidArray(filter.warehouseId)})` : sql``}
+      ${idFilter(sql`r.warehouse_id`, filter.warehouseId)}
       ${filter.itemId ? sql`AND r.item_id = ${filter.itemId}` : sql``} ${idFilter(sql`i.category_id`, filter.categoryId)}
-      AND COALESCE((SELECT sum(b.quantity - b.reserved) FROM app.stock_balances b
-        INNER JOIN app.warehouse_locations l ON l.tenant_id = b.tenant_id AND l.organization_id = b.organization_id AND l.id = b.location_id
-        WHERE b.tenant_id = r.tenant_id AND b.organization_id = r.organization_id AND b.item_id = r.item_id
-          AND b.warehouse_id = r.warehouse_id AND l.kind = 'storage'), 0) <= r.min_quantity
+      AND COALESCE(${availableSql}, 0) <= r.min_quantity
     ORDER BY i.code, w.code, r.id ${pageSql(page)}`);
-  const { rows, total } = pagedRows(result.rows, page);
+  const { rows, total } = pagedRows(result.rows);
   const itemIds = [...new Set(rows.map((row) => row.item_id))];
   const onOrder = await onOrderQuantities(tx, scope, itemIds);
-  return outputPage(
-    rows.map((row) => ({
+  return {
+    rows: rows.map((row) => ({
       item: row.item_code,
       itemHref: `/inventory/items/${row.item_id}`,
       itemName: row.item_name,
@@ -646,8 +629,8 @@ async function reorder(
       alertSince: row.alert_since,
     })),
     total,
-    page,
-  );
+    totals: null,
+  };
 }
 
 export async function readInventoryReport(

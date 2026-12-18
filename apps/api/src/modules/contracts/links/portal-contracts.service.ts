@@ -14,11 +14,9 @@ import {
   contractSigners,
   contractVersions,
   contracts,
-  documents,
-  documentVersions,
 } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
@@ -32,11 +30,30 @@ import {
 import { readBranding } from '../../../platform/settings/company-branding';
 import { assertCustomerCaller, PortalCaller } from '../../portal/portal.caller';
 import { pdfNotReady, contractNotFound } from '../contracts.errors';
-import { CONTRACT_VERSION_OWNER_TYPE } from '../contract-document.policy';
 import { CONTRACTS_CLOCK } from '../contracts.service';
 import { InAppESign } from '../esign/in-app-esign';
-import { nextPendingSigner } from '../esign/sign-step';
+import {
+  issueCleanVersionLink,
+  newestRequestOfVersion,
+  openRequestOfVersion,
+} from '../esign/sign-step';
 import { DocumentsService } from '../../../platform/documents/documents.service';
+
+const visibleSelect = {
+  contractId: contracts.id,
+  number: contracts.number,
+  title: contracts.title,
+  contractType: contracts.contractType,
+  contractStatus: contracts.status,
+  versionId: contractVersions.id,
+  versionStatus: contractVersions.status,
+  versionNo: contractVersions.versionNo,
+  signedAt: contractVersions.signedAt,
+  renderedSha256: contractVersions.renderedSha256,
+  renderedDocumentId: contractVersions.renderedDocumentId,
+  signedCopyDocumentId: contractVersions.signedCopyDocumentId,
+  effectiveTo: contracts.effectiveTo,
+};
 
 type VisibleRow = {
   contractId: string;
@@ -44,7 +61,6 @@ type VisibleRow = {
   title: string;
   contractType: string;
   contractStatus: string;
-  customerPartyId: string;
   versionId: string;
   versionStatus: string;
   versionNo: number;
@@ -92,11 +108,7 @@ export class PortalContractsService {
   ) {}
 
   async list(query: PortalListQuery): Promise<{ rows: PortalContractListItem[]; total: number }> {
-    const p = this.caller.current();
-    assertCustomerCaller(p);
-    const partyId = p.partyId;
-    if (partyId === null) throw contractNotFound();
-    const { scope, actor } = requestTx();
+    const { partyId, scope, actor } = this.portalCaller();
     return withTx(
       this.db,
       scope,
@@ -112,22 +124,7 @@ export class PortalContractsService {
           noNewerVisibleVersion,
         );
         const rows = await tx
-          .select({
-            contractId: contracts.id,
-            number: contracts.number,
-            title: contracts.title,
-            contractType: contracts.contractType,
-            contractStatus: contracts.status,
-            customerPartyId: contracts.customerPartyId,
-            versionId: contractVersions.id,
-            versionStatus: contractVersions.status,
-            versionNo: contractVersions.versionNo,
-            signedAt: contractVersions.signedAt,
-            renderedSha256: contractVersions.renderedSha256,
-            renderedDocumentId: contractVersions.renderedDocumentId,
-            signedCopyDocumentId: contractVersions.signedCopyDocumentId,
-            effectiveTo: contracts.effectiveTo,
-          })
+          .select(visibleSelect)
           .from(contracts)
           .innerJoin(
             contractVersions,
@@ -206,57 +203,25 @@ export class PortalContractsService {
   }
 
   async get(contractId: string): Promise<PortalContractDto> {
-    const p = this.caller.current();
-    assertCustomerCaller(p);
-    const partyId = p.partyId;
-    if (partyId === null) throw contractNotFound();
-    const { scope, actor } = requestTx();
+    const { p, partyId, scope, actor } = this.portalCaller();
     return withTx(
       this.db,
       scope,
       actor,
       async (tx) => {
         const row = await this.visibleContract(tx, scope, partyId, contractId);
-        const request = await this.newestRequest(tx, scope, row.versionId);
+        const request = await newestRequestOfVersion(tx, scope, row.versionId);
         const status = request === undefined ? null : request.status;
         const open =
           status !== null &&
           (CONTRACT_SIGNATURE_OPEN_STATUSES as readonly string[]).includes(status);
         const signing =
-          request === undefined ? null : await this.esign.status(tx, scope, request.id);
-        const signerRows =
-          request === undefined
-            ? []
-            : await tx
-                .select({
-                  id: contractSigners.id,
-                  userId: contractSigners.userId,
-                  status: contractSigners.status,
-                  name: contractSigners.name,
-                  title: contractSigners.title,
-                })
-                .from(contractSigners)
-                .where(
-                  and(
-                    eq(contractSigners.tenantId, scope.tenantId),
-                    eq(contractSigners.organizationId, scope.organizationId),
-                    eq(contractSigners.requestId, request.id),
-                  ),
-                );
-        const callerSigner = signerRows.find((signer) => signer.userId === p.userId);
-        const next =
-          open && request !== undefined
-            ? await nextPendingSigner(tx, scope, request.id)
-            : undefined;
+          request === undefined ? null : await this.esign.status(tx, scope, request.id, p.userId);
+        const signers = signing?.signers ?? [];
+        const callerSigner = signers.find((signer) => signer.isCaller);
+        const next = open ? signers.find((signer) => signer.status === 'pending') : undefined;
         const mayAct = can(p, 'portal.contract.sign').allowed;
         const isTurn = open && callerSigner?.status === 'pending' && next?.id === callerSigner.id;
-        const signers =
-          signing === null
-            ? []
-            : signing.signers.map((signer) => ({
-                ...signer,
-                isCaller: signerRows.some((row) => row.id === signer.id && row.userId === p.userId),
-              }));
         const branding = await readBranding(tx, scope);
         const state = portalStateOf(
           { status: row.versionStatus, signedAt: row.signedAt },
@@ -289,19 +254,11 @@ export class PortalContractsService {
   }
 
   async recordViewed(contractId: string): Promise<void> {
-    const p = this.caller.current();
-    assertCustomerCaller(p);
-    const partyId = p.partyId;
-    if (partyId === null) throw contractNotFound();
-    const { scope, actor } = requestTx();
+    const { p, partyId, scope, actor } = this.portalCaller();
     await withTx(this.db, scope, actor, async (tx) => {
       const row = await this.visibleContract(tx, scope, partyId, contractId);
-      const request = await this.newestRequest(tx, scope, row.versionId);
-      if (
-        request === undefined ||
-        !(CONTRACT_SIGNATURE_OPEN_STATUSES as readonly string[]).includes(request.status)
-      )
-        return;
+      const request = await openRequestOfVersion(tx, scope, row.versionId, false);
+      if (request === undefined) return;
       const [signer] = await tx
         .select({ id: contractSigners.id, status: contractSigners.status })
         .from(contractSigners)
@@ -341,11 +298,7 @@ export class PortalContractsService {
   }
 
   async pdfLink(contractId: string): Promise<SignedLinkDto> {
-    const p = this.caller.current();
-    assertCustomerCaller(p);
-    const partyId = p.partyId;
-    if (partyId === null) throw contractNotFound();
-    const { scope, actor } = requestTx();
+    const { partyId, scope, actor } = this.portalCaller();
     return withTx(
       this.db,
       scope,
@@ -354,32 +307,17 @@ export class PortalContractsService {
         const row = await this.visibleContract(tx, scope, partyId, contractId);
         const documentId = row.signedCopyDocumentId ?? row.renderedDocumentId;
         if (documentId === null) throw pdfNotReady();
-        const [file] = await tx
-          .select({ status: documentVersions.status })
-          .from(documents)
-          .innerJoin(documentVersions, eq(documentVersions.id, documents.currentVersionId))
-          .where(
-            and(
-              eq(documents.tenantId, scope.tenantId),
-              eq(documents.organizationId, scope.organizationId),
-              eq(documents.id, documentId),
-              eq(documents.ownerType, CONTRACT_VERSION_OWNER_TYPE),
-              eq(documents.ownerId, row.versionId),
-              isNull(documents.removedAt),
-              eq(documentVersions.tenantId, scope.tenantId),
-              eq(documentVersions.organizationId, scope.organizationId),
-            ),
-          )
-          .limit(1);
-        if (file?.status !== 'clean') throw pdfNotReady();
-        return this.documents.issueLinkForOwner(
-          scope,
-          { ownerType: CONTRACT_VERSION_OWNER_TYPE, ownerId: row.versionId },
-          documentId,
-        );
+        return issueCleanVersionLink(tx, scope, this.documents, row.versionId, documentId);
       },
       READ_ONLY,
     );
+  }
+
+  private portalCaller() {
+    const p = this.caller.current();
+    assertCustomerCaller(p);
+    const { scope, actor } = requestTx();
+    return { p, partyId: p.partyId!, scope, actor };
   }
 
   private async visibleContract(
@@ -389,22 +327,7 @@ export class PortalContractsService {
     contractId: string,
   ): Promise<VisibleRow> {
     const [row] = await tx
-      .select({
-        contractId: contracts.id,
-        number: contracts.number,
-        title: contracts.title,
-        contractType: contracts.contractType,
-        contractStatus: contracts.status,
-        customerPartyId: contracts.customerPartyId,
-        versionId: contractVersions.id,
-        versionStatus: contractVersions.status,
-        versionNo: contractVersions.versionNo,
-        signedAt: contractVersions.signedAt,
-        renderedSha256: contractVersions.renderedSha256,
-        renderedDocumentId: contractVersions.renderedDocumentId,
-        signedCopyDocumentId: contractVersions.signedCopyDocumentId,
-        effectiveTo: contracts.effectiveTo,
-      })
+      .select(visibleSelect)
       .from(contracts)
       .innerJoin(
         contractVersions,
@@ -425,24 +348,7 @@ export class PortalContractsService {
         ),
       )
       .limit(1);
-    if (row === undefined || row.customerPartyId === null) throw contractNotFound();
-    const customerPartyId = row.customerPartyId;
-    return { ...row, customerPartyId };
-  }
-
-  private async newestRequest(tx: DbTransaction, scope: TxScope, versionId: string) {
-    const [request] = await tx
-      .select()
-      .from(contractSignatureRequests)
-      .where(
-        and(
-          eq(contractSignatureRequests.tenantId, scope.tenantId),
-          eq(contractSignatureRequests.organizationId, scope.organizationId),
-          eq(contractSignatureRequests.contractVersionId, versionId),
-        ),
-      )
-      .orderBy(desc(contractSignatureRequests.sentAt), desc(contractSignatureRequests.id))
-      .limit(1);
-    return request;
+    if (row === undefined) throw contractNotFound();
+    return row;
   }
 }

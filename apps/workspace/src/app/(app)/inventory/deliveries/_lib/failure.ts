@@ -1,8 +1,6 @@
-import { ErrorBodySchema } from '@bos/contracts';
+import type { ProcFailure } from '../../../procurement/orders/_lib/failure-core';
+import { inventoryFailure } from '@/components/supply/inventory-failure';
 
-import { ApiError } from '@/lib/api';
-
-import { failureWith, type ProcFailure } from '../../../procurement/orders/_lib/failure-core';
 import { NO_PREPARE_ACCESS } from './model';
 
 /** What the person was doing when a delivery order call was refused. */
@@ -23,6 +21,8 @@ const API_WORDED: ReadonlySet<string> = new Set([
   'evidence_required',
   'document_infected',
 ]);
+const RELOAD_CODES: ReadonlySet<string> = new Set(['over_delivery']);
+const NON_DEFINITE_CODES: ReadonlySet<string> = new Set(['evidence_required']);
 
 /** The sentence for a 409 `invalid_transition`, keyed on the operation. */
 const MOVED: Readonly<Record<DeliveryOp, string>> = {
@@ -42,19 +42,13 @@ const NOT_FOUND =
 export const CONFLICT = 'This delivery order changed since you opened it. Reload and try again.';
 
 export function deliveryFailure(err: unknown, op: DeliveryOp): ProcFailure {
-  if (err instanceof ApiError) {
-    const parsed = ErrorBodySchema.safeParse(err.body);
-    if (parsed.success) {
-      const { code, message } = parsed.data.error;
-      if (API_WORDED.has(code)) {
-        return {
-          message,
-          reload: code === 'over_delivery',
-          definite: code !== 'evidence_required',
-          status: err.status,
-        };
-      }
-      if (op === 'dispatch' && code === 'delivery_hold') {
+  return inventoryFailure(err, {
+    apiWorded: API_WORDED,
+    reloadCodes: RELOAD_CODES,
+    nonDefiniteCodes: NON_DEFINITE_CODES,
+    onParsed: (error) => {
+      if (op !== 'dispatch') return undefined;
+      if (error.code === 'delivery_hold') {
         return {
           message: 'Dispatch is blocked: the order is on hold',
           reload: true,
@@ -62,17 +56,16 @@ export function deliveryFailure(err: unknown, op: DeliveryOp): ProcFailure {
           status: 409,
         };
       }
-      if (op === 'dispatch' && code === 'sales_order_not_open') {
-        return { message, reload: true, definite: true, status: 409 };
+      if (error.code === 'sales_order_not_open') {
+        return { message: error.message, reload: true, definite: true, status: 409 };
       }
-      if (op === 'dispatch' && code === 'PERIOD_CLOSED') {
-        const details = parsed.data.error.details;
+      if (error.code === 'PERIOD_CLOSED') {
         const accountingDate =
-          typeof details === 'object' &&
-          details !== null &&
-          'accountingDate' in details &&
-          typeof details.accountingDate === 'string'
-            ? details.accountingDate
+          typeof error.details === 'object' &&
+          error.details !== null &&
+          'accountingDate' in error.details &&
+          typeof error.details.accountingDate === 'string'
+            ? error.details.accountingDate
             : undefined;
         return {
           message: accountingDate
@@ -83,14 +76,15 @@ export function deliveryFailure(err: unknown, op: DeliveryOp): ProcFailure {
           status: 409,
         };
       }
-    }
-  }
-  return failureWith(err, {
-    notFound: NOT_FOUND,
-    noPermission: NO_PREPARE_ACCESS,
-    conflict: (code) =>
-      code === 'invalid_transition' ? { message: MOVED[op], reload: true } : undefined,
-    conflictFallback: CONFLICT,
-    unprocessable: () => undefined,
+      return undefined;
+    },
+    words: () => ({
+      notFound: NOT_FOUND,
+      noPermission: NO_PREPARE_ACCESS,
+      conflict: (code) =>
+        code === 'invalid_transition' ? { message: MOVED[op], reload: true } : undefined,
+      conflictFallback: CONFLICT,
+      unprocessable: () => undefined,
+    }),
   });
 }

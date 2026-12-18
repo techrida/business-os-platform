@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { kathmanduDateString } from '@bos/locale';
 import type { Metadata } from 'next';
 
 import { Alert } from '@/components/ui/alert';
@@ -14,10 +15,6 @@ import { TransferForm } from '../_components/transfer-form';
 
 export const metadata: Metadata = { title: 'New transfer · Business OS' };
 export const dynamic = 'force-dynamic';
-
-function todayInKathmandu(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
-}
 
 export default async function NewTransferPage() {
   const session = await requireStaffSession(`${TRANSFERS_PATH}/new`);
@@ -59,7 +56,7 @@ export default async function NewTransferPage() {
         name,
         isDefault,
       }))}
-      today={todayInKathmandu()}
+      today={kathmanduDateString(new Date())}
       idempotencyKey={randomUUID()}
     />,
   );

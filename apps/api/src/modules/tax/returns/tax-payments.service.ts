@@ -27,7 +27,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
@@ -54,10 +54,6 @@ const invalidAccount = () =>
   });
 const forbidden = () =>
   new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
-
-/** `bankReferenceKey` in SQL: runs of white space become one space, then trim and lower case. */
-const referenceKeySql = (value: SQL) =>
-  sql`lower(btrim(regexp_replace(${value}, '[[:space:]]+', ' ', 'g')))`;
 
 @Injectable()
 export class TaxPaymentsService {
@@ -136,32 +132,14 @@ export class TaxPaymentsService {
             }
           }
           if (body.bankReference !== undefined && body.fromBankAccountId !== undefined) {
-            const accountKey = `bank:${body.fromBankAccountId.toLowerCase()}`;
-            await tx.execute(
-              sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${accountKey}:`} || ${referenceKeySql(sql`${body.bankReference}::text`)}, 0))`,
+            await this.payouts.assertReferenceFree(
+              tx,
+              scope,
+              body.fromBankAccountId,
+              null,
+              body.bankReference,
+              null,
             );
-            const [clash] = await tx
-              .select({ id: payouts.id })
-              .from(payouts)
-              .where(
-                and(
-                  scoped(scope).where(
-                    payouts,
-                    eq(payouts.fromBankAccountId, body.fromBankAccountId),
-                  ),
-                  inArray(payouts.status, [...LIVE_PAYOUT_STATUSES]),
-                  sql`${payouts.bankReference} IS NOT NULL`,
-                  sql`${referenceKeySql(sql`${payouts.bankReference}`)} = ${referenceKeySql(sql`${body.bankReference}::text`)}`,
-                ),
-              )
-              .limit(1);
-            if (clash !== undefined) {
-              throw new PayoutError(
-                'DUPLICATE_BANK_REFERENCE',
-                'Another payment from this account already has this bank reference',
-                { payoutId: clash.id },
-              );
-            }
           }
           const amount = body.lines
             .reduce((sum, line) => sum.plus(new Dec(line.amount)), new Dec(0))

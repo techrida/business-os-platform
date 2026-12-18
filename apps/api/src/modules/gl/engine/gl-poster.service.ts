@@ -19,11 +19,10 @@ import {
   journals,
   postingEvents,
   postingExceptions,
-  postingRuns,
   scoped,
 } from '@bos/db';
 import { Injectable } from '@nestjs/common';
-import { and, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
+import { and, eq, type SQL, sql } from 'drizzle-orm';
 
 import { TenantRunner } from '../../../platform/db/tenant-run';
 import { type DbTransaction, systemActor, type TxScope } from '../../../platform/db/tx';
@@ -31,6 +30,12 @@ import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import type { PostingEventRow } from '../../ledger/ledger.service';
 import { lockBooks } from './books-lock';
+import {
+  findAlreadyPostedOrIgnored,
+  findCoveringPeriodForShare,
+  hasRunningPostingRun,
+  toJournalLineInserts,
+} from './gl-engine.queries';
 import { booksStartFilter, manualJournalKind } from './books-start-filter';
 import { GL_POST_ACTOR_JOB } from './gl-post.constants';
 import { type BooksView, JournalBuilder, readBooks } from './journal-builder';
@@ -168,18 +173,7 @@ export class GlPosterService {
     postingEventId: string,
   ): Promise<'posted' | 'exception' | 'skipped'> {
     await lockBooks(tx, scope, 'share');
-    const [runningRun] = await tx
-      .select({ id: postingRuns.id })
-      .from(postingRuns)
-      .where(
-        and(
-          eq(postingRuns.tenantId, scope.tenantId),
-          eq(postingRuns.organizationId, scope.organizationId),
-          eq(postingRuns.status, 'running'),
-        ),
-      )
-      .limit(1);
-    if (runningRun !== undefined) return 'skipped';
+    if (await hasRunningPostingRun(tx, scope)) return 'skipped';
 
     const books = await readBooks(tx, scope);
     if (books.state === 'setup' || books.generation === 0) return 'skipped';
@@ -212,33 +206,7 @@ export class GlPosterService {
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${'gl-post:' + row.id}, 0))`,
     );
 
-    const [posted] = await tx
-      .select({ id: journals.id })
-      .from(journals)
-      .where(
-        scoped(scope).where(
-          journals,
-          and(eq(journals.postingEventId, row.id), eq(journals.generation, books.generation)),
-        ),
-      )
-      .limit(1);
-    if (posted !== undefined) return 'skipped';
-
-    const [ignored] = await tx
-      .select({ id: postingExceptions.id })
-      .from(postingExceptions)
-      .where(
-        scoped(scope).where(
-          postingExceptions,
-          and(
-            eq(postingExceptions.postingEventId, row.id),
-            eq(postingExceptions.generation, books.generation),
-            eq(postingExceptions.status, 'ignored_with_reason'),
-          ),
-        ),
-      )
-      .limit(1);
-    if (ignored !== undefined) return 'skipped';
+    if (await findAlreadyPostedOrIgnored(tx, scope, row.id, books.generation)) return 'skipped';
     // Taken under the event lock, so a refusal knows whether another poster rewrote the exception since.
     const attemptedAt = new Date();
     const seen = await this.openException(tx, scope, row.id, books.generation);
@@ -330,20 +298,7 @@ export class GlPosterService {
     }
 
     // The covering period, share-locked so a close waits for this posting (the books row is already locked).
-    const [period] = await tx
-      .select({ id: fiscalPeriods.id, name: fiscalPeriods.name, status: fiscalPeriods.status })
-      .from(fiscalPeriods)
-      .where(
-        scoped(scope).where(
-          fiscalPeriods,
-          and(
-            lte(fiscalPeriods.startDate, accountingDate),
-            gte(fiscalPeriods.endDate, accountingDate),
-          ),
-        ),
-      )
-      .limit(1)
-      .for('share');
+    const period = await findCoveringPeriodForShare(tx, scope, accountingDate);
     const yearEnd = (YEAR_CLOSE_EVENT_TYPES as readonly string[]).includes(event.eventType);
     if (
       period !== undefined &&
@@ -423,24 +378,18 @@ export class GlPosterService {
       if (journal === undefined)
         throw new Error(`journal for posting event ${row.id} was not written`);
 
-      await tx.insert(journalLines).values(
-        built.lines.map((line, i) => ({
-          ...scope,
-          journalId: journal.id,
-          lineNo: i + 1,
-          glAccountId: line.glAccountId,
-          debitNpr: line.side === 'debit' ? line.amountNpr : '0',
-          creditNpr: line.side === 'credit' ? line.amountNpr : '0',
-          currency: line.currency ?? event.currency,
-          amount: line.amount,
-          fxRate: line.fxRate ?? event.fxRate,
-          componentKey: line.componentKey,
-          accountingDate,
-          generation: books.generation,
-          ...line.dims,
-          memo: line.memo,
-        })),
-      );
+      await tx
+        .insert(journalLines)
+        .values(
+          toJournalLineInserts(
+            scope,
+            journal.id,
+            accountingDate,
+            books.generation,
+            event,
+            built.lines,
+          ),
+        );
       if (event.eventType === 'finance.year.closed') {
         await tx.execute(sql`UPDATE app.fiscal_years SET closing_journal_id = ${journal.id}, updated_at = now()
           WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
@@ -490,32 +439,7 @@ export class GlPosterService {
       .from(postingEvents)
       .where(scoped(scope).where(postingEvents, eq(postingEvents.id, postingEventId)));
     if (row === undefined) return 'skipped';
-    const [posted] = await tx
-      .select({ id: journals.id })
-      .from(journals)
-      .where(
-        scoped(scope).where(
-          journals,
-          and(eq(journals.postingEventId, row.id), eq(journals.generation, books.generation)),
-        ),
-      )
-      .limit(1);
-    if (posted !== undefined) return 'skipped';
-    const [ignored] = await tx
-      .select({ id: postingExceptions.id })
-      .from(postingExceptions)
-      .where(
-        scoped(scope).where(
-          postingExceptions,
-          and(
-            eq(postingExceptions.postingEventId, row.id),
-            eq(postingExceptions.generation, books.generation),
-            eq(postingExceptions.status, 'ignored_with_reason'),
-          ),
-        ),
-      )
-      .limit(1);
-    if (ignored !== undefined) return 'skipped';
+    if (await findAlreadyPostedOrIgnored(tx, scope, row.id, books.generation)) return 'skipped';
     // Another poster wrote the exception between this attempt's rollback and now: its diagnosis is newer, keep it.
     const open = await this.openException(tx, scope, row.id, books.generation);
     if (open !== undefined && !sameException(open, refused.seen)) return 'exception';

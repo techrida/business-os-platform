@@ -5,10 +5,10 @@ import type {
   PeopleVersionBodySchema,
   UpdatePayrollManualInputBody,
 } from '@bos/contracts';
-import { employees, payrollInputRegisters, payrollManualInputs, scoped } from '@bos/db';
+import { payrollInputRegisters, payrollManualInputs, scoped } from '@bos/db';
 import { parseDecimal } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import { DB, type Db } from '../../platform/db/db.module';
@@ -16,7 +16,7 @@ import { updateVersioned } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { AttendancePeriodsService } from '../attendance/periods/periods.service';
 import { EmployeesService } from '../employees/employees.service';
-import { displayNameOf } from '../employees/employees.rules';
+import { loadEmployeeRefs, type EmployeeRef } from './employee-refs';
 import { PayrollInputsCaller } from './payroll-inputs.caller';
 import {
   badRequest,
@@ -29,12 +29,6 @@ import {
 
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
 type ManualRow = typeof payrollManualInputs.$inferSelect;
-interface Ref {
-  id: string;
-  employeeNo: string;
-  displayName: string;
-  userId: string | null;
-}
 
 @Injectable()
 export class PayrollManualInputsService {
@@ -71,7 +65,7 @@ export class PayrollManualInputsService {
           .orderBy(desc(payrollManualInputs.createdAt), asc(payrollManualInputs.id))
           .limit(500);
         if (rows.length === 0) return [];
-        const refs = await this.refs(
+        const refs = await loadEmployeeRefs(
           tx,
           scope,
           rows.map((row) => row.employeeId),
@@ -184,7 +178,7 @@ export class PayrollManualInputsService {
     }
   }
 
-  private toDto(row: ManualRow, ref: Ref): PayrollManualInputDto {
+  private toDto(row: ManualRow, ref: EmployeeRef): PayrollManualInputDto {
     return {
       id: row.id,
       employeeId: row.employeeId,
@@ -206,36 +200,6 @@ export class PayrollManualInputsService {
         userId: ref.userId,
       },
     };
-  }
-
-  private async refs(
-    tx: DbTransaction,
-    scope: TxScope,
-    ids: readonly string[],
-  ): Promise<Map<string, Ref>> {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return new Map();
-    const rows = await tx
-      .select({
-        id: employees.id,
-        employeeNo: employees.employeeNo,
-        legalName: employees.legalName,
-        preferredName: employees.preferredName,
-        userId: employees.userId,
-      })
-      .from(employees)
-      .where(scoped(scope).where(employees, inArray(employees.id, unique)));
-    return new Map(
-      rows.map((row) => [
-        row.id,
-        {
-          id: row.id,
-          employeeNo: row.employeeNo,
-          displayName: displayNameOf(row),
-          userId: row.userId,
-        },
-      ]),
-    );
   }
 
   private async periodLocked(

@@ -9,7 +9,7 @@ import { listReorderRules } from '@/lib/api-reorder';
 import { requireStaffSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
 
-import { quantityText } from '../../reorder/_lib/model';
+import { quantityText } from '@/components/supply/format';
 
 export async function ItemReorderPanel(props: {
   itemId: string;

@@ -6,19 +6,17 @@
 // money command does; the poster then runs in its own transaction, as the worker does.
 import { randomUUID } from 'node:crypto';
 
-import type { PostingComponent, PostingEventV2 } from '@bos/contracts';
+import type { PostingEventV2 } from '@bos/contracts';
 import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
-  glAccountRoles,
   glAccounts,
   journalLines,
   journals,
   postingEvents,
   postingExceptions,
   postingRuleSets,
-  postingRules,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import type { Queue } from 'bullmq';
@@ -47,15 +45,19 @@ import { GlPosterService } from './gl-poster.service';
 import { JournalBuilder } from './journal-builder';
 import { PostingGateRegistry } from './posting-gate.registry';
 import { PostingLoaderRegistry } from './posting-loader.registry';
+import {
+  createPosterFixtureHelpers,
+  POSTER_C1 as C1,
+  POSTER_C2 as C2,
+  POSTER_C3 as C3,
+  POSTER_DATE as DATE,
+  POSTER_TEST_EVENT as TEST_EVENT,
+  roleRule,
+  type RuleSeedInput as RuleInput,
+  STANDARD_POSTER_RULES as STANDARD_RULES,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
-
-/** The first Finance event type that is not as-built and has at least two components. */
-const TEST_EVENT = 'finance.vendor_credit_note.posted';
-const C1 = 'expense';
-const C2 = 'grni_clearing';
-const C3 = 'vat_input';
-const DATE = '2026-08-17';
 
 let testDb: TestDatabase;
 let appPool: Pool;
@@ -103,138 +105,16 @@ interface World {
   accounts: { ar: string; revenue: string; vat: string; rounding: string };
 }
 
-const seedTx = <T>(w: { scope: TxScope }, fn: Parameters<typeof withTx<T>>[3]): Promise<T> =>
-  withTx(db, w.scope, seed, fn);
-
-async function seedBooks(
-  w: { scope: TxScope },
-  state: 'setup' | 'trial' | 'live' = 'trial',
-  generation = 1,
-  booksStartDate: string | null = null,
-  openedBy: string | null = null,
-): Promise<void> {
-  await seedTx(w, (tx) =>
-    tx.execute(sql`
-      INSERT INTO app.gl_books (tenant_id, organization_id, state, current_generation, books_start_date, opened_at,
-        opened_by)
-      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${state}, ${generation}, ${booksStartDate},
-        ${state === 'live' ? sql`now()` : null}, ${state === 'live' ? openedBy : null})`),
-  );
-}
-
-async function insertAccount(
-  w: { scope: TxScope },
-  code: string,
-  over: Partial<typeof glAccounts.$inferInsert> = {},
-): Promise<string> {
-  const [row] = await seedTx(w, (tx) =>
-    tx
-      .insert(glAccounts)
-      .values({
-        ...w.scope,
-        code,
-        name: `Account ${code}`,
-        type: 'asset',
-        normalSide: 'debit',
-        effectiveFrom: '2000-01-01',
-        ...over,
-      })
-      .returning({ id: glAccounts.id }),
-  );
-  return row!.id;
-}
-
-async function setRole(w: { scope: TxScope }, roleKey: string, glAccountId: string): Promise<void> {
-  await seedTx(w, (tx) =>
-    tx
-      .insert(glAccountRoles)
-      .values({ ...w.scope, roleKey, glAccountId, effectiveFrom: '2000-01-01' }),
-  );
-}
-
-/** Accounts 1100 AR control, 4000 Revenue, 2200 VAT output, 9999 Rounding, and their four roles. */
-async function seedAccounts(w: { scope: TxScope }): Promise<World['accounts']> {
-  const accounts = {
-    ar: await insertAccount(w, '1100', { isControl: true }),
-    revenue: await insertAccount(w, '4000', { type: 'income', normalSide: 'credit' }),
-    vat: await insertAccount(w, '2200', { type: 'liability', normalSide: 'credit' }),
-    rounding: await insertAccount(w, '9999', { type: 'expense' }),
-  };
-  await setRole(w, 'ar_control', accounts.ar);
-  await setRole(w, 'revenue_services', accounts.revenue);
-  await setRole(w, 'vat_output', accounts.vat);
-  await setRole(w, 'rounding', accounts.rounding);
-  return accounts;
-}
-
-type RuleInput = Omit<
-  typeof postingRules.$inferInsert,
-  'tenantId' | 'organizationId' | 'ruleSetId' | 'eventType' | 'accountSource'
-> & { eventType?: string; accountSource?: 'role' | 'link' | 'fixed' };
-
-const roleRule = (
-  componentKey: string,
-  lineNo: number,
-  side: 'debit' | 'credit',
-  roleKey: string,
-): RuleInput => ({
-  componentKey,
-  lineNo,
-  side,
-  roleKey,
-});
-
-/** The test event's rules: c1 debit ar_control, c2 credit revenue_services, c3 credit vat_output. */
-const STANDARD_RULES: RuleInput[] = [
-  { ...roleRule(C1, 1, 'debit', 'ar_control'), carryDimensions: ['party'] },
-  roleRule(C2, 1, 'credit', 'revenue_services'),
-  roleRule(C3, 1, 'credit', 'vat_output'),
-];
-
-let setVersion = 0;
-
-/** Inserted as draft with its rules, then moved to `status` (the frozen trigger allows that order). */
-async function seedRuleSet(
-  w: World,
-  rules: RuleInput[],
-  over: {
-    status?: 'draft' | 'active' | 'retired';
-    effectiveFrom?: string;
-    isExample?: boolean;
-  } = {},
-): Promise<string> {
-  const status = over.status ?? 'active';
-  setVersion += 1;
-  return seedTx(w, async (tx) => {
-    const [set] = await tx
-      .insert(postingRuleSets)
-      .values({
-        ...w.scope,
-        version: setVersion,
-        isExample: over.isExample ?? false,
-        createdBy: w.user.id,
-      })
-      .returning({ id: postingRuleSets.id });
-    if (rules.length > 0) {
-      await tx.insert(postingRules).values(
-        rules.map((r) => ({
-          ...w.scope,
-          ruleSetId: set!.id,
-          eventType: TEST_EVENT,
-          accountSource: 'role' as const,
-          ...r,
-        })),
-      );
-    }
-    if (status !== 'draft') {
-      await tx
-        .update(postingRuleSets)
-        .set({ status, effectiveFrom: over.effectiveFrom ?? '2000-01-01', activatedAt: new Date() })
-        .where(eq(postingRuleSets.id, set!.id));
-    }
-    return set!.id;
-  });
-}
+const {
+  seedTx,
+  seedBooks,
+  insertAccount,
+  setRole,
+  seedAccounts,
+  seedRuleSet,
+  testEvent,
+  recordV2,
+} = createPosterFixtureHelpers(() => db, seed, ledger);
 
 async function newWorld(
   books: {
@@ -292,40 +172,6 @@ async function newWorld(
   }
   const accounts = await seedAccounts(partial);
   return { scope, user, finance, customer, openItem: item.id, accounts };
-}
-
-function testEvent(
-  w: World,
-  over: Partial<PostingEventV2> = {},
-  amounts = ['113.00', '100.00', '13.00'],
-): PostingEventV2 {
-  const [a1, a2, a3] = amounts;
-  const components: PostingComponent[] = [
-    { key: C1, amount: a1!, amountNpr: a1!, dims: { openItemId: w.openItem } },
-    { key: C2, amount: a2!, amountNpr: a2! },
-    { key: C3, amount: a3!, amountNpr: a3! },
-  ];
-  return {
-    eventType: TEST_EVENT,
-    sourceType: 'vendor_credit_note',
-    sourceId: randomUUID(),
-    accountingDate: DATE,
-    documentDate: DATE,
-    documentNumber: `VCN-${randomUUID().slice(0, 6)}`,
-    currency: 'NPR',
-    fxRate: '1',
-    party: { kind: 'customer', id: w.customer },
-    components,
-    ...over,
-  };
-}
-
-/** Records the event as a money command does (user actor, committed); returns the posting event id. */
-async function recordV2(w: World, event: PostingEventV2): Promise<string> {
-  const { event: row } = await withTx(db, w.scope, w.user, (tx) =>
-    ledger.recordPosting(tx, w.scope, w.user, event),
-  );
-  return row.id;
 }
 
 const read = <T>(w: { scope: TxScope }, fn: Parameters<typeof withTx<T>>[3]): Promise<T> =>

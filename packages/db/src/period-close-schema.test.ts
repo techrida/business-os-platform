@@ -1,11 +1,10 @@
 // 0645_period_close (P7 unit F25), with src/schema/gl-close.ts and gl-periods.ts.
 // Run with: pnpm --filter @bos/db exec vitest run src/period-close-schema.test.ts
 // The Drizzle tables describe the SQL; the database refuses bad close rows and period_balances is append-only.
-import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Use the package-root source entry because @bos/db has no runtime dependency on @bos/contracts.
@@ -17,7 +16,14 @@ import {
   periodCloseItems,
 } from './schema/gl-close.js';
 import { fiscalYearCloses, fiscalYears } from './schema/gl-periods.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+  type SchemaShapeOptions,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -34,48 +40,14 @@ const DRIZZLE: Record<string, PgTable> = {
   fiscal_year_closes: fiscalYearCloses,
 };
 
-interface Shape {
-  columns: string[];
-  constraints: string[];
-}
-
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape: Shape = { columns: [], constraints: [] };
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
-      if (constraint) shape.constraints.push(constraint[1] ?? '');
-      else {
-        const column = /^\s*"(\w+)" /.exec(line);
-        if (column) shape.columns.push(column[1] ?? '');
-      }
-    }
-    tables.set(block[1] ?? '', shape);
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    constraints: [
-      ...config.primaryKeys.map((p) => p.getName()),
-      ...config.foreignKeys.map((fk) => fk.getName()),
-      ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
-      ...config.checks.map((c) => c.name),
-    ],
-  };
-}
-
-const sorted = (s: Shape): Shape => ({
-  columns: [...s.columns].sort(),
-  constraints: [...s.constraints].sort(),
-});
+const SHAPE_OPTIONS: SchemaShapeOptions = {
+  detailed: false,
+  includeIndexes: false,
+  alterMode: 'existing',
+};
 
 describe('0645_period_close and src/schema/gl-close.ts, gl-periods.ts', () => {
-  const parsed = parseSql(SQL_TEXT);
+  const parsed = parseSql(SQL_TEXT, SHAPE_OPTIONS);
 
   it('drizzle tables match 0645 and the key list matches the contract', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
@@ -83,8 +55,8 @@ describe('0645_period_close and src/schema/gl-close.ts, gl-periods.ts', () => {
       const table = DRIZZLE[name];
       if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
       expect(getTableConfig(table).schema).toBe('app');
-      expect(sorted(drizzleShape(table))).toEqual(
-        sorted(parsed.get(name) ?? { columns: [], constraints: [] }),
+      expect(sortedTableShape(drizzleShape(table, SHAPE_OPTIONS))).toEqual(
+        sortedTableShape(parsed.get(name) ?? emptyTableShape()),
       );
     }
 
@@ -134,29 +106,7 @@ let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
 
-async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:period-close-schema-test'],
-      ['bos.correlation_id', `period-close-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = inFixtureTx;
 
 interface World {
   scope: Scope;
@@ -247,18 +197,6 @@ async function pgError(
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:period-close-schema-test'],
-    ['bos.correlation_id', 'period-close-schema-test-0001'],
-  ]) {
-    await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
-    await bosAdmin.query(
-      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
-    );
-  }
-  await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   app = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
 });

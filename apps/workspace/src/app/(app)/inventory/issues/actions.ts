@@ -9,10 +9,15 @@ import {
 } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { z } from 'zod';
 
 import { keyOf } from '@/components/p2/crm/idempotency';
 import { isGuid } from '@/components/p2/customers/format';
-import { listStockBatches } from '@/lib/api-serials';
+import {
+  actionRefused,
+  formText as text,
+  INCOMPLETE_FORM as INCOMPLETE,
+} from '@/components/supply/form-helpers';
 import {
   createStockIssue,
   discardStockIssue,
@@ -21,35 +26,21 @@ import {
   reverseStockIssue,
 } from '@/lib/api-stock-issues';
 import { requireStaffSession } from '@/lib/bff';
+import { findBatchId } from '@/lib/inventory-actions.server';
+import { serialIdsFor } from '@/lib/inventory-serials.server';
 import type { Session } from '@/lib/session';
 
 import type { ActionState } from '../../procurement/orders/_lib/state';
-import { issueFailure, type IssueOp } from './_lib/failure';
+import { issueFailure } from './_lib/failure';
 import { ISSUES_PATH, wholeUndoLines, serialCount } from './_lib/model';
-import { serialIdsFor } from './_lib/stock-refs';
 
-const INCOMPLETE = 'This form is incomplete. Reload the page and try again.';
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATE = z.iso.date();
 
-function text(formData: FormData, name: string): string {
-  const value = formData.get(name);
-  return typeof value === 'string' ? value : '';
+function refused(key: string, error: unknown): ActionState {
+  return actionRefused(key, issueFailure(error), randomUUID);
 }
 
-function refused(key: string, error: unknown, op: IssueOp): ActionState {
-  const failure = issueFailure(error, op);
-  return {
-    key: failure.definite ? randomUUID() : key,
-    error: failure.message,
-    ...(failure.reload ? { reload: true } : {}),
-  };
-}
-
-function dateValue(value: string): boolean {
-  if (!DATE.test(value)) return false;
-  const date = new Date(value + 'T00:00:00Z');
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
+const dateValue = (value: string): boolean => ISO_DATE.safeParse(value).success;
 
 function rowKeys(formData: FormData): string[] {
   return text(formData, 'rowKeys')
@@ -110,19 +101,11 @@ export async function createStockIssueAction(
     let batchId: string | undefined;
     if (batchNo !== '') {
       try {
-        const batches = await listStockBatches(session, {
-          itemId,
-          q: batchNo,
-          limit: 20,
-          offset: 0,
-        });
-        const match = batches.items.find(
-          (batch) => batch.batchNo.toLowerCase() === batchNo.toLowerCase(),
-        );
-        if (!match) errors[row + '.batch'] = 'No batch ' + batchNo + ' for this item.';
-        else batchId = match.id;
+        const match = await findBatchId(session, itemId, batchNo, 20);
+        if (match === undefined) errors[row + '.batch'] = 'No batch ' + batchNo + ' for this item.';
+        else batchId = match;
       } catch (error) {
-        return refused(key, error, 'load');
+        return refused(key, error);
       }
     }
     let serialIds: string[] | undefined;
@@ -138,7 +121,7 @@ export async function createStockIssueAction(
               'Serial ' + resolved.missing[0] + ' is not in stock at this location.';
           } else serialIds = resolved.ids;
         } catch (error) {
-          return refused(key, error, 'load');
+          return refused(key, error);
         }
       }
     }
@@ -179,7 +162,7 @@ export async function createStockIssueAction(
   try {
     view = await createStockIssue(session, parsed.data, key);
   } catch (error) {
-    return refused(key, error, 'create');
+    return refused(key, error);
   }
 
   if (intent === 'post') {
@@ -195,17 +178,13 @@ export async function createStockIssueAction(
       revalidatePath(ISSUES_PATH + '/' + view.id);
       return {
         key: randomUUID(),
-        error: issueFailure(error, 'post').message + ' The issue was saved as a draft.',
+        error: issueFailure(error).message + ' The issue was saved as a draft.',
       };
     }
   }
   revalidatePath(ISSUES_PATH);
   revalidatePath(ISSUES_PATH + '/' + view.id);
   redirect(ISSUES_PATH + '/' + view.id);
-}
-
-function checkedId(id: string): boolean {
-  return isGuid(id);
 }
 
 function badId(key: string): ActionState {
@@ -219,7 +198,7 @@ export async function postStockIssueAction(
   idempotencyKey: string,
 ): Promise<ActionState> {
   const key = idempotencyKey || randomUUID();
-  if (!checkedId(id)) return badId(key);
+  if (!isGuid(id)) return badId(key);
   const session = await requireStaffSession(ISSUES_PATH + '/' + id);
   if (!dateValue(occurredOn)) return { key, errors: { occurredOn: 'Choose the date.' } };
   try {
@@ -228,7 +207,7 @@ export async function postStockIssueAction(
     revalidatePath(ISSUES_PATH + '/' + id);
     return { key: randomUUID(), done: 'Posted. Issue ' + view.number + '.' };
   } catch (error) {
-    return refused(key, error, 'post');
+    return refused(key, error);
   }
 }
 
@@ -238,7 +217,7 @@ export async function discardStockIssueAction(
   idempotencyKey: string,
 ): Promise<ActionState> {
   const key = idempotencyKey || randomUUID();
-  if (!checkedId(id)) return badId(key);
+  if (!isGuid(id)) return badId(key);
   const session = await requireStaffSession(ISSUES_PATH + '/' + id);
   try {
     await discardStockIssue(session, id, { expectedVersion }, key);
@@ -246,7 +225,7 @@ export async function discardStockIssueAction(
     revalidatePath(ISSUES_PATH + '/' + id);
     return { key: randomUUID(), done: 'Draft discarded.' };
   } catch (error) {
-    return refused(key, error, 'discard');
+    return refused(key, error);
   }
 }
 
@@ -257,7 +236,7 @@ export async function reverseStockIssueAction(
   idempotencyKey: string,
 ): Promise<ActionState & { redirectTo?: string }> {
   const key = idempotencyKey || randomUUID();
-  if (!checkedId(id)) return badId(key);
+  if (!isGuid(id)) return badId(key);
   const session: Session = await requireStaffSession(ISSUES_PATH + '/' + id);
   if (reason.trim() === '') return { key, errors: { reason: 'Say why the issue is undone.' } };
   if (reason.trim().length > 500) {
@@ -268,7 +247,7 @@ export async function reverseStockIssueAction(
   try {
     view = await getStockIssue(session, id);
   } catch (error) {
-    return refused(key, error, 'load');
+    return refused(key, error);
   }
   const body = {
     reason: reason.trim(),
@@ -288,6 +267,6 @@ export async function reverseStockIssueAction(
       redirectTo: ISSUES_PATH + '/' + reversal.id,
     };
   } catch (error) {
-    return refused(key, error, 'reverse');
+    return refused(key, error);
   }
 }

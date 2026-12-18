@@ -35,7 +35,7 @@ import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { type Actor, type TxScope, withTx, READ_ONLY } from '../../../platform/db/tx';
-import { MoneyService } from '../../../platform/settings/money.service';
+import { MoneyService, shiftDay } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsService } from '../../approvals/requests.service';
@@ -58,7 +58,6 @@ import {
 import {
   ADVANCE_COLLECT_KINDS,
   ADVANCE_EDITABLE,
-  addDaysIso,
   advanceFactsOf,
   advanceNotEditable,
   advanceNotOverdue,
@@ -481,7 +480,7 @@ export class AdvancesService {
     const next = await updateVersioned(tx, travelAdvances, id, body.expectedVersion, {
       status: 'submitted',
       ...fx,
-      settlementDueDate: addDaysIso(head.row.tripEnd, days),
+      settlementDueDate: shiftDay(head.row.tripEnd, days),
       overPolicy: false,
       submittedAt: this.clock(),
       approvalRequestId: request.requestId,

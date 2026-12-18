@@ -10,7 +10,18 @@ import { checkAudit } from './check-audit.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { stockIssueLines, stockIssues, stockIssueSerials } from './schema/supply-issues.js';
-import { createDepartment, createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import {
+  createDepartment,
+  createStaffUser,
+  createTenantWithEntity,
+  inFixtureTx,
+} from './testing/fixtures.js';
+import {
+  drizzleShape,
+  parseSql,
+  sortedTableShape,
+  type TableShape,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = readFileSync(
@@ -24,54 +35,6 @@ const DRIZZLE: Record<string, PgTable> = {
 };
 const TABLES = Object.keys(DRIZZLE).map((name) => 'app.' + name);
 
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
-
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape: Shape = { columns: [], constraints: [], indexes: [] };
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
-      if (constraint) shape.constraints.push(constraint[1] ?? '');
-      else {
-        const column = /^\s*"(\w+)" /.exec(line);
-        if (column) shape.columns.push(column[1] ?? '');
-      }
-    }
-    tables.set(block[1] ?? '', shape);
-  }
-  for (const match of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\);$/gm,
-  )) {
-    const indexes = tables.get(match[2] ?? '')?.indexes;
-    if (indexes) indexes.push(match[1] ?? '');
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((column) => column.name),
-    constraints: [
-      ...config.foreignKeys.map((fk) => fk.getName()),
-      ...config.uniqueConstraints.map((unique) => unique.getName() ?? '(unnamed)'),
-      ...config.checks.map((check) => check.name),
-    ],
-    indexes: config.indexes.map((index) => index.config.name ?? '(unnamed)'),
-  };
-}
-
-const sorted = (shape: Shape): Shape => ({
-  columns: [...shape.columns].sort(),
-  constraints: [...shape.constraints].sort(),
-  indexes: [...shape.indexes].sort(),
-});
-
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
@@ -81,40 +44,18 @@ interface Scope {
   organizationId: string;
 }
 
-async function inTx<T>(
-  pool: Pool,
-  scope: Scope,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:supply-issues-test'],
-      ['bos.correlation_id', 'supply-issues-test:' + randomUUID()],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+const constraintNames = (shape: TableShape): string[] => [
+  ...shape.names.foreignKey,
+  ...shape.names.unique,
+  ...shape.names.check,
+];
 
 async function fixture() {
   const entity = await createTenantWithEntity(app);
   const scope = { tenantId: entity.tenantId, organizationId: entity.organizationId };
   const { userId } = await createStaffUser(app, entity);
   const { departmentId } = await createDepartment(app, scope);
-  const { warehouseId, locationId, itemId } = await inTx(app, scope, async (client) => {
+  const { warehouseId, locationId, itemId } = await inFixtureTx(app, scope, async (client) => {
     const unitId = (
       await client.query<{ id: string }>(
         'INSERT INTO app.sales_units (tenant_id, code) VALUES ($1, $2) RETURNING id',
@@ -160,7 +101,7 @@ async function fixture() {
 
 async function refusal(scope: Scope, query: (client: PoolClient) => Promise<unknown>) {
   try {
-    await inTx(app, scope, query);
+    await inFixtureTx(app, scope, query);
   } catch (error) {
     const value = error as { code?: string; constraint?: string };
     return { code: value.code, constraint: value.constraint };
@@ -182,11 +123,13 @@ afterAll(async () => {
 
 describe('stock issues schema', () => {
   it('D1 the Drizzle tables describe the SQL and migrated database', async () => {
-    const parsed = parseSql(SQL_TEXT);
+    const parsed = parseSql(SQL_TEXT, { detailed: false });
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
     for (const [name, table] of Object.entries(DRIZZLE)) {
       expect(getTableConfig(table).schema, name).toBe('app');
-      expect(sorted(drizzleShape(table)), name).toEqual(sorted(parsed.get(name)!));
+      expect(sortedTableShape(drizzleShape(table, { detailed: false })), name).toEqual(
+        sortedTableShape(parsed.get(name)!),
+      );
     }
     const { rows } = await owner.query<{ table: string; column: string }>(
       'SELECT table_name AS table, column_name AS column FROM information_schema.columns WHERE table_schema = $1 AND table_name = ANY($2) ORDER BY table_name, ordinal_position',
@@ -201,15 +144,17 @@ describe('stock issues schema', () => {
         name,
       ).toEqual(parsed.get(name)!.columns.sort());
     }
-    const expectedConstraints = Object.values(DRIZZLE).flatMap(
-      (table) => drizzleShape(table).constraints,
+    const expectedConstraints = Object.values(DRIZZLE).flatMap((table) =>
+      constraintNames(drizzleShape(table, { detailed: false })),
     );
     const { rows: constraints } = await owner.query<{ name: string }>(
       'SELECT conname AS name FROM pg_constraint c JOIN pg_namespace n ON n.oid = (SELECT relnamespace FROM pg_class WHERE oid = c.conrelid) WHERE n.nspname = $1 AND conname = ANY($2)',
       ['app', expectedConstraints],
     );
     expect(constraints.map((row) => row.name).sort()).toEqual(expectedConstraints.sort());
-    const expectedIndexes = Object.values(DRIZZLE).flatMap((table) => drizzleShape(table).indexes);
+    const expectedIndexes = Object.values(DRIZZLE).flatMap(
+      (table) => drizzleShape(table, { detailed: false }).names.index,
+    );
     const { rows: indexes } = await owner.query<{ name: string }>(
       'SELECT indexname AS name FROM pg_indexes WHERE schemaname = $1 AND indexname = ANY($2)',
       ['app', expectedIndexes],
@@ -228,7 +173,7 @@ describe('stock issues schema', () => {
   it('D3 rejects invalid project, posting, reversal and line rows', async () => {
     const scope = await fixture();
     const insertIssue = () =>
-      inTx(app, scope, async (client) => {
+      inFixtureTx(app, scope, async (client) => {
         const result = await client.query<{ id: string }>(
           'INSERT INTO app.stock_issues (tenant_id, organization_id, purpose, department_id, warehouse_id, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
           [

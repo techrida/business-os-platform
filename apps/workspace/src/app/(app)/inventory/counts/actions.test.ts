@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '@/lib/api';
+import { apiError, form } from '../_test/helpers';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/bff', () => ({
@@ -21,23 +21,7 @@ const { revalidatePath } = await import('next/cache');
 const ID = '11111111-1111-4111-8111-111111111111';
 const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 
-const apiError = (
-  status: number,
-  code: string,
-  message: string,
-  extra: Record<string, unknown> = {},
-) =>
-  new ApiError(status, 'x', {
-    error: { code, message, correlationId: 'corr-12345678', ...extra },
-  });
-
-function reviewForm(): FormData {
-  const form = new FormData();
-  form.set('countId', ID);
-  form.set('expectedVersion', '2');
-  form.set('idempotencyKey', KEY);
-  return form;
-}
+const reviewForm = (): FormData => form({ countId: ID, expectedVersion: '2', idempotencyKey: KEY });
 
 beforeEach(() => vi.clearAllMocks());
 

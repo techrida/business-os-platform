@@ -1,9 +1,18 @@
-import type { ProcurementReportName } from '@bos/contracts';
+import 'server-only';
+
+import {
+  BILL_STATUSES,
+  PO_STATUSES,
+  PR_STATUSES,
+  RECEIPT_STATUSES,
+  RFQ_STATUSES,
+  type ProcurementReportName,
+} from '@bos/contracts';
 
 /**
  * What the nine procurement report screens show: the report's catalogue title and sentence, whether it offers the
- * vendor and project filters, and the statuses its status filter accepts. Plain data only, so the Server Components
- * can hand it to the client filter bar without sending a value from `@bos/contracts` into the browser bundle.
+ * vendor and project filters, and the statuses its status filter accepts. Server-only so Server Components hand plain
+ * serialized options to the client filter bar.
  */
 export interface ReportPageMeta {
   name: ProcurementReportName;
@@ -16,6 +25,8 @@ export interface ReportPageMeta {
   statuses: readonly string[];
 }
 
+const REPORT_BILL_STATUSES = BILL_STATUSES.filter((status) => status !== 'discarded');
+
 /** The nine reports, in hub order (`names/supply/keys.md` 12.2). */
 export const REPORT_PAGES: readonly ReportPageMeta[] = [
   {
@@ -24,19 +35,7 @@ export const REPORT_PAGES: readonly ReportPageMeta[] = [
     definition: 'Every purchase request with its status, requester and estimated total.',
     vendor: false,
     project: true,
-    statuses: [
-      'draft',
-      'submitted',
-      'returned',
-      'dept_approved',
-      'sourcing',
-      'commitment_pending',
-      'approved',
-      'po_issued',
-      'closed',
-      'rejected',
-      'cancelled',
-    ],
+    statuses: PR_STATUSES,
   },
   {
     name: 'rfqs',
@@ -45,7 +44,7 @@ export const REPORT_PAGES: readonly ReportPageMeta[] = [
       'Every request for quotation with its deadline, invited vendors and quotes received.',
     vendor: true,
     project: true,
-    statuses: ['open', 'closed', 'recommended', 'cancelled'],
+    statuses: RFQ_STATUSES,
   },
   {
     name: 'comparisons',
@@ -53,7 +52,7 @@ export const REPORT_PAGES: readonly ReportPageMeta[] = [
     definition: 'The recommended quotation of each request for quotation against the other quotes.',
     vendor: true,
     project: true,
-    statuses: ['open', 'closed', 'recommended', 'cancelled'],
+    statuses: RFQ_STATUSES,
   },
   {
     name: 'purchase-orders',
@@ -61,16 +60,7 @@ export const REPORT_PAGES: readonly ReportPageMeta[] = [
     definition: 'Every purchase order with its vendor, total, received and remaining value.',
     vendor: true,
     project: true,
-    statuses: [
-      'draft',
-      'issued',
-      'partially_received',
-      'fully_received',
-      'amendment_pending',
-      'closed',
-      'short_closed',
-      'cancelled',
-    ],
+    statuses: PO_STATUSES,
   },
   {
     name: 'receipts',
@@ -78,7 +68,7 @@ export const REPORT_PAGES: readonly ReportPageMeta[] = [
     definition: 'Every goods receipt with its purchase order, date and lines.',
     vendor: true,
     project: true,
-    statuses: ['draft', 'confirmed', 'reversed', 'discarded'],
+    statuses: RECEIPT_STATUSES,
   },
   {
     name: 'bills',
@@ -86,18 +76,7 @@ export const REPORT_PAGES: readonly ReportPageMeta[] = [
     definition: 'Every vendor bill with its match result and status.',
     vendor: true,
     project: true,
-    statuses: [
-      'draft',
-      'matching',
-      'variance',
-      'exception_pending',
-      'pending_approval',
-      'approved',
-      'partially_paid',
-      'paid',
-      'voided',
-      'rejected',
-    ],
+    statuses: REPORT_BILL_STATUSES,
   },
   {
     name: 'open-commitments',

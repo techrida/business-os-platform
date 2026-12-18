@@ -12,8 +12,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { StockStatusBadge } from '@/components/supply/stock-status-badge';
 import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
@@ -27,13 +27,7 @@ import { getPermissionCheck } from '@/lib/live-permissions';
 
 import { ListPager } from '../../invoices/_components/list-pager';
 import { adjustmentFailure } from './_lib/failure';
-import {
-  ADJUSTMENTS_PATH,
-  NO_STOCK_ACCESS,
-  STOCK_ADJUSTMENT_REASON_LABEL,
-  STOCK_ADJUSTMENT_STATUS_LABEL,
-  statusTone,
-} from './_lib/model';
+import { ADJUSTMENTS_PATH, NO_STOCK_ACCESS, STOCK_ADJUSTMENT_REASON_LABEL } from './_lib/model';
 import { AdjustmentsFilters } from './adjustments-filters';
 import styles from './adjustments.module.css';
 
@@ -177,9 +171,7 @@ export default async function AdjustmentsPage({
                   </Td>
                 ) : null}
                 <Td>
-                  <Badge tone={statusTone(row.status)}>
-                    {STOCK_ADJUSTMENT_STATUS_LABEL[row.status]}
-                  </Badge>
+                  <StockStatusBadge kind="adjustment" status={row.status} />
                 </Td>
                 <Td>{row.requestedByName}</Td>
                 <Td>{row.occurredOn ? when(row.occurredOn, 'date') : '-'}</Td>

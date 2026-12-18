@@ -8,7 +8,7 @@ import {
 export type ReorderFieldErrors = Record<string, string>;
 type Parsed<T> = { ok: true; body: T } | { ok: false; fieldErrors: ReorderFieldErrors };
 
-const text = (form: FormData, name: string): string => {
+export const text = (form: FormData, name: string): string => {
   const value = form.get(name);
   return typeof value === 'string' ? value.trim() : '';
 };
@@ -73,13 +73,7 @@ export function parseRaiseRequestForm(form: FormData): Parsed<RaiseReorderPurcha
     estimatedUnitPrice,
   };
   const parsed = RaiseReorderPurchaseRequestBodySchema.safeParse(body);
-  if (!parsed.success)
-    return { ok: false, fieldErrors: errorsOf(parsed.error.issues, RAISE_MESSAGES) };
-  if (!/^\d+(?:\.\d{1,2})?$/.test(estimatedUnitPrice)) {
-    return {
-      ok: false,
-      fieldErrors: { estimatedUnitPrice: RAISE_MESSAGES.estimatedUnitPrice! },
-    };
-  }
-  return { ok: true, body: parsed.data };
+  return parsed.success
+    ? { ok: true, body: parsed.data }
+    : { ok: false, fieldErrors: errorsOf(parsed.error.issues, RAISE_MESSAGES) };
 }

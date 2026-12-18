@@ -16,17 +16,13 @@ import { fileURLToPath } from 'node:url';
 import { ErrorBodySchema } from '@bos/contracts';
 import { createParty, createPortalUser, createStaffUser } from '@bos/db';
 import { TEST_OWNER_PASSWORD } from '@bos/db/testing';
-import { Module, RequestMethod } from '@nestjs/common';
-import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
-import { DiscoveryModule, DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { createTwoTenants } from '../../../../../packages/db/src/testing/fixtures';
 import { seedKernelRows } from '../../../../../tools/seed-zitadel/src/db-seed';
 import { CLIENT_ID, startApp, type TestApp } from '../../../test/e2e/support/app';
-import { IS_PUBLIC_KEY } from '../../platform/auth/public.decorator';
-import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../../platform/authz/decorators';
+import { discoverRoutes, type RouteKind } from '../../platform/authz/route-policy.check';
 import type { CrossTenantBuilder, CrossTenantContext } from './builder';
 import {
   checkCoverage,
@@ -40,25 +36,12 @@ import {
 } from './match';
 import { CROSS_TENANT_PENDING } from './pending';
 
-/** `public`: @Public. `can`: @Can (wins over @AnyAuthenticated, as in the interceptor). `none`: a bug. */
-type RouteKind = 'public' | 'can' | 'any' | 'none';
-
 interface RouteInfo {
   method: string;
   /** The template, for messages and for the public-route comparison. */
   template: string;
   kind: RouteKind;
 }
-
-const asArray = (value: unknown): string[] =>
-  Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : [''];
-
-const join = (a: string, b: string): string =>
-  '/' +
-  [a, b]
-    .flatMap((part) => part.split('/'))
-    .filter((part) => part.length > 0)
-    .join('/');
 
 const label = (r: RouteInfo): string => `${r.method} ${r.template}`;
 
@@ -79,49 +62,7 @@ let portalBearerB: string;
 const subOf = new Map<string, string>();
 
 function listRoutes(): RouteInfo[] {
-  const discovery = t.app.get(DiscoveryService);
-  const scanner = t.app.get(MetadataScanner);
-  const reflector = t.app.get(Reflector);
-  // Keyed by "METHOD template": a controller declared by two modules is listed twice by Nest.
-  const found = new Map<string, RouteInfo>();
-
-  for (const wrapper of discovery.getControllers()) {
-    const controller = wrapper.metatype;
-    if (typeof controller !== 'function') continue;
-    const prototype = controller.prototype as Record<string, unknown>;
-    const controllerPaths = asArray(Reflect.getMetadata(PATH_METADATA, controller));
-
-    for (const name of scanner.getAllMethodNames(prototype)) {
-      const handler = prototype[name];
-      if (typeof handler !== 'function') continue;
-      const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
-      if (method === undefined) continue; // not a route handler
-      // Method metadata overrides class metadata, read the same way the guard and interceptor do.
-      const targets = [handler, controller];
-      const meta = (key: string): unknown => reflector.getAllAndOverride<unknown>(key, targets);
-      const kind: RouteKind =
-        meta(IS_PUBLIC_KEY) === true
-          ? 'public'
-          : meta(CAN_KEY) !== undefined
-            ? 'can'
-            : meta(ANY_AUTHENTICATED_KEY) === true
-              ? 'any'
-              : 'none';
-
-      for (const base of controllerPaths) {
-        for (const sub of asArray(Reflect.getMetadata(PATH_METADATA, handler))) {
-          const template = join(base, sub);
-          const route: RouteInfo = {
-            method: RequestMethod[method] ?? String(method),
-            template,
-            kind,
-          };
-          found.set(label(route), route);
-        }
-      }
-    }
-  }
-  return [...found.values()];
+  return discoverRoutes(t.app).map(({ method, template, kind }) => ({ method, template, kind }));
 }
 
 /** Every `*.cross-tenant.ts` file under apps/api/src, imported, with one entry per builder it exports. */
@@ -300,14 +241,7 @@ beforeAll(async () => {
     filesRoot,
   };
 
-  // DiscoveryService lives in DiscoveryModule, which AppModule does not import: wrap it.
-  t = await startApp({
-    wrapRoot: (appModule) => {
-      class CrossTenantRoot {}
-      Module({ imports: [appModule, DiscoveryModule] })(CrossTenantRoot);
-      return CrossTenantRoot;
-    },
-  });
+  t = await startApp();
 
   bearerA =
     'Bearer ' +

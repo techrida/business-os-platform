@@ -3,7 +3,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { ConflictException, HttpException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 
 import { SUPPLY_CUSTOMER_RETURN_RECEIVED } from '@bos/contracts';
@@ -14,6 +14,7 @@ import {
   insertConfirmedSalesOrder,
   insertDeliveryOrderLine,
 } from '../deliveries/testing/delivery-order-fixture';
+import { failure } from '../test/harness';
 import {
   closeDispatchedDeliveryFixture,
   createDispatchedDeliveryFixture,
@@ -23,28 +24,6 @@ import {
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 let f: ReturnsFixture;
-
-async function failure(promise: Promise<unknown>) {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      const body = error.getResponse() as {
-        code?: string;
-        message?: string;
-        reason?: string;
-      };
-      return {
-        status: error.getStatus(),
-        code: body.code,
-        message: body.message ?? '',
-        reason: body.reason,
-      };
-    }
-    return { message: error instanceof Error ? error.message : String(error) };
-  }
-  throw new Error('expected a failure');
-}
 
 async function rows<T extends Record<string, unknown>>(query: SQL): Promise<T[]> {
   return f.run(async (tx) => (await tx.execute(query)).rows as T[]);

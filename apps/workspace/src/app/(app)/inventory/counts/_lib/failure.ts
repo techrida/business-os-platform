@@ -1,10 +1,8 @@
-import { ErrorBodySchema } from '@bos/contracts';
-
-import { ApiError } from '@/lib/api';
+import { inventoryFailure } from '@/components/supply/inventory-failure';
 
 import { NO_COUNT_ACCESS } from './model';
 
-const API_WORDED = new Set([
+const API_WORDED: ReadonlySet<string> = new Set([
   'not_found',
   'conflict',
   'invalid_transition',
@@ -18,21 +16,13 @@ const API_WORDED = new Set([
   'NO_ELIGIBLE_APPROVER',
 ]);
 
-const FALLBACK = 'The count could not be saved. Try again.';
-
 export { NO_COUNT_ACCESS };
 
 export function countFailure(err: unknown): string {
-  if (err instanceof ApiError) {
-    const parsed = ErrorBodySchema.safeParse(err.body);
-    if (parsed.success) {
-      const { code, message, reason } = parsed.data.error;
-      if (err.status === 403 && reason === 'separation_of_duties') {
-        return 'Someone other than the only counter must review this count.';
-      }
-      if (err.status === 403) return NO_COUNT_ACCESS;
-      if (API_WORDED.has(code)) return message;
-    }
-  }
-  return FALLBACK;
+  return inventoryFailure(err, {
+    apiWorded: API_WORDED,
+    noPermission: NO_COUNT_ACCESS,
+    sodMessage: 'Someone other than the only counter must review this count.',
+    fallback: 'The count could not be saved. Try again.',
+  }).message;
 }

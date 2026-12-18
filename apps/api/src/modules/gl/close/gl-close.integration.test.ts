@@ -2,12 +2,8 @@
 // Run with: pnpm --filter @bos/api exec vitest run src/modules/gl/close/gl-close.integration.test.ts
 import 'reflect-metadata';
 
-import { randomUUID } from 'node:crypto';
-
 import {
   CloseChecklistDtoSchema,
-  DEFAULT_ROLE_PERMISSIONS,
-  GL_PERIOD_REOPEN_DOCUMENT_TYPE,
   PERIOD_CLOSE_ITEM_KEYS,
   type CloseCheckResult,
   type CloseChecklistDto,
@@ -17,33 +13,30 @@ import {
   type RoleKey,
   type Scope,
 } from '@bos/contracts';
-import { createStaffUser, createTenantWithEntity } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { HttpException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool, type PoolClient } from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { AuditService } from '../../../platform/audit/audit.service';
-import type { Principal } from '../../../platform/authz/principal';
 import { RoleCache } from '../../../platform/authz/role-cache';
-import { DB, type Db } from '../../../platform/db/db.module';
-import { type TxScope } from '../../../platform/db/tx';
+import { DB } from '../../../platform/db/db.module';
 import { EventsService } from '../../../platform/events/events.service';
-import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { GlPosterService } from '../engine/gl-poster.service';
-import { PostingGateRegistry } from '../engine/posting-gate.registry';
-import { PostingLoaderRegistry } from '../engine/posting-loader.registry';
 import { LedgerService } from '../../ledger/ledger.service';
 import { CloseCheckRegistry } from '../periods/close-check.registry';
 import { GlPeriodReopenSubject } from '../periods/gl-period-reopen.subject';
 import { GlPeriodsCaller } from '../periods/gl-periods.caller';
 import { GlPeriodsController } from '../periods/gl-periods.controller';
-import { GL_PERIOD_REOPEN_WORKFLOW_SPEC } from '../periods/gl-periods.rules';
 import { GlPeriodsService } from '../periods/gl-periods.service';
+import {
+  bodyOf,
+  createPeriodsHarness,
+  dummyGlPoster,
+  httpErrorOf,
+  key,
+  type FullPeriodsWorld as World,
+  type PeriodsHarness,
+} from '../periods/test/harness';
 import { registerPassingChecks } from './close-checks.test-helpers';
 import { GlCloseCaller } from './gl-close.caller';
 import { GlCloseController } from './gl-close.controller';
@@ -53,175 +46,26 @@ import { InventoryCloseCheck } from './inventory.check';
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 180_000 });
 
-let testDb: TestDatabase;
-let ownerPool: Pool;
-let appPool: Pool;
-let db: Db;
-let audit: AuditService;
-let approvals: ApprovalsService;
+let h: PeriodsHarness;
+let ownerPool: PeriodsHarness['ownerPool'];
 const ledger = new LedgerService();
 
-interface World {
-  scope: TxScope;
-  idpOrgId: string;
-  finance1: string;
-  finance2: string;
-  founder: string;
-}
-
-const current: {
-  world: World | null;
-  userId: string;
-  role: RoleKey;
-  grants?: Map<Permission, Scope> | undefined;
-} = { world: null, userId: '', role: 'finance' };
-
-function as(
+const as = (w: World, userId: string, role: RoleKey = 'finance', grants?: Map<Permission, Scope>) =>
+  h.as(w, userId, role, { grants });
+const setBooksLive = (w: World) => h.setBooksLive(w);
+const newWorld = () => h.newWorld({ skipWorkflow: true }) as Promise<World>;
+const publishWorkflow = (w: World, spec?: unknown) => h.publishWorkflow(w, spec);
+const decide = (w: World, userId: string, role: RoleKey, requestId: string) =>
+  h.decide(w, userId, role, requestId, 'approve');
+const auditCount = (w: World, action: string, entityId?: string) =>
+  h.auditCount(w, action, entityId);
+const insertAccount = (w: World, code: string, type: string, normalSide: string) =>
+  h.insertAccount(w, code, type, normalSide);
+const insertJournal = (
   w: World,
-  userId: string,
-  role: RoleKey = 'finance',
-  grants?: Map<Permission, Scope>,
-): void {
-  current.world = w;
-  current.userId = userId;
-  current.role = role;
-  current.grants = grants;
-}
-
-const principalNow = (): Principal => ({
-  userId: current.userId,
-  zitadelUserId: `z-${current.userId}`,
-  ...current.world!.scope,
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: current.world!.idpOrgId,
-  roles: [current.role],
-  departmentId: null,
-  status: 'active',
-  grants:
-    current.grants ??
-    (new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[current.role])) as Map<Permission, Scope>),
-});
-
-const caller = {
-  current: () => ({
-    scope: current.world!.scope,
-    actor: { kind: 'user' as const, id: current.userId, correlationId: 'gl-close-test' },
-    principal: principalNow(),
-  }),
-};
-
-const notify = {
-  notifyUser: vi.fn(() => Promise.resolve(undefined)),
-  notifyRole: vi.fn(() => Promise.resolve(undefined)),
-};
-
-const rolesOf = new Map<string, Record<string, string[]>>();
-const directory = {
-  userIdsWithRole: vi.fn((scope: TxScope, role: string) =>
-    Promise.resolve(rolesOf.get(scope.tenantId)?.[role] ?? []),
-  ),
-  resolve: vi.fn(),
-  emailOf: vi.fn(() => Promise.resolve(null)),
-};
-
-const key = () => randomUUID();
-
-async function httpErrorOf(run: () => Promise<unknown>): Promise<HttpException> {
-  try {
-    await run();
-  } catch (error) {
-    if (error instanceof HttpException) return error;
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
-
-const bodyOf = (e: HttpException) =>
-  e.getResponse() as {
-    code?: string;
-    message?: string;
-    reason?: string;
-    details?: Record<string, string>;
-  };
-
-async function asSystem(
-  w: { scope: TxScope },
-  work: (c: PoolClient) => Promise<unknown>,
-): Promise<void> {
-  const c = await ownerPool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [k, v] of Object.entries({
-      'bos.tenant_id': w.scope.tenantId,
-      'bos.organization_id': w.scope.organizationId,
-      'bos.actor_kind': 'system',
-      'bos.actor_id': 'system:gl-close-test',
-      'bos.correlation_id': randomUUID(),
-    })) {
-      await c.query('SELECT set_config($1, $2, true)', [k, v]);
-    }
-    await work(c);
-    await c.query('COMMIT');
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
-
-async function setBooksLive(w: World): Promise<void> {
-  await asSystem(w, (c) =>
-    c.query(
-      `INSERT INTO app.gl_books (tenant_id, organization_id, state, opened_at, opened_by, current_generation)
-       VALUES ($1, $2, 'live', now(), $3::uuid, 1)
-       ON CONFLICT (tenant_id, organization_id) DO UPDATE
-         SET state = 'live', opened_at = now(), opened_by = $3::uuid, current_generation = 1`,
-      [w.scope.tenantId, w.scope.organizationId, w.finance1],
-    ),
-  );
-}
-
-async function newWorld(): Promise<World> {
-  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
-  const scope = { tenantId, organizationId };
-  const staff = async (roleKey: string) =>
-    (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: [roleKey] })).userId;
-  const w: World = {
-    scope,
-    idpOrgId,
-    finance1: await staff('finance'),
-    finance2: await staff('finance'),
-    founder: await staff('founder'),
-  };
-  rolesOf.set(tenantId, {
-    finance: [w.finance1, w.finance2],
-    founder: [w.founder],
-  });
-  return w;
-}
-
-async function publishWorkflow(
-  w: World,
-  spec: unknown = GL_PERIOD_REOPEN_WORKFLOW_SPEC,
-): Promise<void> {
-  as(w, w.founder, 'founder');
-  const clock = () => new Date();
-  const admin = new ApprovalsAdminService(db, audit, caller, clock);
-  const publisher = new ApprovalsAdminService(db, audit, asSecondPerson(caller), clock);
-  await admin.createWorkflow({ key: GL_PERIOD_REOPEN_DOCUMENT_TYPE, name: 'Period reopen', spec });
-  await publisher.publish(GL_PERIOD_REOPEN_DOCUMENT_TYPE, 1, SKIP_LIVE_PUBLISHER_CHECK);
-}
-
-async function decide(w: World, userId: string, role: RoleKey, requestId: string): Promise<void> {
-  as(w, userId, role);
-  const { rows } = await ownerPool.query<{ version: number }>(
-    'SELECT version FROM app.approval_requests WHERE id = $1',
-    [requestId],
-  );
-  await approvals.act(requestId, { action: 'approve', expectedVersion: rows[0]!.version }, key());
-}
+  accountingDate: string,
+  lines: { accountId: string; debit: string; credit: string }[],
+) => h.insertJournal(w, accountingDate, lines);
 
 interface App {
   periods: GlPeriodsController;
@@ -231,7 +75,6 @@ interface App {
   registry: CloseCheckRegistry;
 }
 
-const apps: App[] = [];
 let subjectRegistered = false;
 
 async function buildApp(options: {
@@ -241,51 +84,41 @@ async function buildApp(options: {
   const registry = new CloseCheckRegistry();
   options.register(registry, options.bankAnswer);
   const events = new EventsService();
-  const roleCache = new RoleCache(db);
-  const moduleRef = await Test.createTestingModule({
-    controllers: [GlPeriodsController, GlCloseController],
-    providers: [
-      GlPeriodsService,
-      GlCloseService,
-      GlYearCloseService,
-      { provide: DB, useValue: db },
-      { provide: GlPeriodsCaller, useValue: caller },
-      { provide: GlCloseCaller, useValue: caller },
-      { provide: AuditService, useValue: audit },
-      { provide: ApprovalsService, useValue: approvals },
-      { provide: EventsService, useValue: events },
-      { provide: CloseCheckRegistry, useValue: registry },
-      { provide: LedgerService, useValue: ledger },
-      {
-        provide: GlPosterService,
-        useValue: new GlPosterService(
-          {} as never,
-          {} as never,
-          new PostingLoaderRegistry(),
-          new PostingGateRegistry(),
-          {} as never,
-          {} as never,
-        ),
-      },
-      { provide: RoleCache, useValue: roleCache },
-    ],
-  }).compile();
+  const roleCache = new RoleCache(h.db);
+  const moduleRef = h.trackModule(
+    await Test.createTestingModule({
+      controllers: [GlPeriodsController, GlCloseController],
+      providers: [
+        GlPeriodsService,
+        GlCloseService,
+        GlYearCloseService,
+        { provide: DB, useValue: h.db },
+        { provide: GlPeriodsCaller, useValue: h.caller },
+        { provide: GlCloseCaller, useValue: h.caller },
+        { provide: AuditService, useValue: h.audit },
+        { provide: ApprovalsService, useValue: h.approvals },
+        { provide: EventsService, useValue: events },
+        { provide: CloseCheckRegistry, useValue: registry },
+        { provide: LedgerService, useValue: ledger },
+        { provide: GlPosterService, useValue: dummyGlPoster() },
+        { provide: RoleCache, useValue: roleCache },
+      ],
+    }).compile(),
+  );
   const periodsService = moduleRef.get(GlPeriodsService);
   const close = moduleRef.get(GlCloseService);
   if (!subjectRegistered) {
-    approvals.registerSubject(new GlPeriodReopenSubject(periodsService));
+    h.approvals.registerSubject(new GlPeriodReopenSubject(periodsService));
     subjectRegistered = true;
   }
   close.onModuleInit();
-  const app: App = {
+  return {
     periods: moduleRef.get(GlPeriodsController),
     closeCtl: moduleRef.get(GlCloseController),
     close,
     periodsService,
     registry,
   };
-  apps.push(app);
-  return app;
 }
 
 async function createYear(app: App, w: World, fiscalYear = '2082/83'): Promise<FiscalYearDto> {
@@ -322,114 +155,6 @@ async function signAll(
   }
 }
 
-async function auditCount(w: World, action: string, entityId?: string): Promise<number> {
-  const { rows } = await ownerPool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM audit.audit_events
-      WHERE tenant_id = $1 AND action = $2 AND ($3::text IS NULL OR entity_id = $3::text)`,
-    [w.scope.tenantId, action, entityId ?? null],
-  );
-  return rows[0]!.n;
-}
-
-async function insertAccount(
-  w: World,
-  code: string,
-  type: string,
-  normalSide: string,
-): Promise<string> {
-  const c = await appPool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [k, v] of Object.entries({
-      'bos.tenant_id': w.scope.tenantId,
-      'bos.organization_id': w.scope.organizationId,
-      'bos.actor_kind': 'system',
-      'bos.actor_id': 'system:gl-close-test',
-      'bos.correlation_id': randomUUID(),
-    })) {
-      await c.query('SELECT set_config($1, $2, true)', [k, v]);
-    }
-    const { rows } = await c.query<{ id: string }>(
-      `INSERT INTO app.gl_accounts (tenant_id, organization_id, code, name, type, normal_side, effective_from)
-       VALUES ($1, $2, $3, $3, $4, $5, '2020-01-01') RETURNING id`,
-      [w.scope.tenantId, w.scope.organizationId, code, type, normalSide],
-    );
-    await c.query('COMMIT');
-    return rows[0]!.id;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
-
-async function insertJournal(
-  w: World,
-  accountingDate: string,
-  lines: { accountId: string; debit: string; credit: string }[],
-): Promise<void> {
-  const total = lines.reduce((sum, line) => sum + Number(line.debit), 0);
-  const sourceId = randomUUID();
-  const c = await appPool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [k, v] of Object.entries({
-      'bos.tenant_id': w.scope.tenantId,
-      'bos.organization_id': w.scope.organizationId,
-      'bos.actor_kind': 'system',
-      'bos.actor_id': 'system:gl-close-test',
-      'bos.correlation_id': randomUUID(),
-    })) {
-      await c.query('SELECT set_config($1, $2, true)', [k, v]);
-    }
-    const ev = await c.query<{ id: string }>(
-      `INSERT INTO app.posting_events (tenant_id, organization_id, source_type, source_id, event, accounting_date)
-       VALUES ($1, $2, 'tax_invoice', $3, 'invoice_issued', $4) RETURNING id`,
-      [w.scope.tenantId, w.scope.organizationId, sourceId, accountingDate],
-    );
-    const journal = await c.query<{ id: string }>(
-      `INSERT INTO app.journals
-         (tenant_id, organization_id, generation, posting_event_id, accounting_date, document_date,
-          journal_type, source_type, source_id, total_npr)
-       VALUES ($1, $2, 1, $3, $4, $4, 'system', 'tax_invoice', $5, $6) RETURNING id`,
-      [
-        w.scope.tenantId,
-        w.scope.organizationId,
-        ev.rows[0]!.id,
-        accountingDate,
-        sourceId,
-        total.toFixed(2),
-      ],
-    );
-    for (const [index, line] of lines.entries()) {
-      await c.query(
-        `INSERT INTO app.journal_lines
-           (tenant_id, organization_id, journal_id, line_no, gl_account_id, debit_npr, credit_npr,
-            currency, amount, fx_rate, accounting_date, generation)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'NPR', $8, 1, $9, 1)`,
-        [
-          w.scope.tenantId,
-          w.scope.organizationId,
-          journal.rows[0]!.id,
-          index + 1,
-          line.accountId,
-          line.debit,
-          line.credit,
-          line.debit !== '0.00' ? line.debit : line.credit,
-          accountingDate,
-        ],
-      );
-    }
-    await c.query('COMMIT');
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
-
 const passing: CloseCheckResult = { ok: true, blockers: 0, detail: 'Stub check passes' };
 
 let mainBankAnswer: CloseCheckResult = { ok: true, blockers: 0, detail: 'Stub check passes' };
@@ -446,13 +171,8 @@ function registerMain(registry: CloseCheckRegistry): void {
 let mainApp: App;
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  appPool.on('error', () => undefined);
-  db = drizzle({ client: appPool });
-  audit = new AuditService(db);
-  approvals = new ApprovalsService(db, audit, notify, directory, caller, () => new Date());
+  h = await createPeriodsHarness({ maxAppPool: 8, correlationId: 'gl-close-test' });
+  ownerPool = h.ownerPool;
   mainApp = await buildApp({
     bankAnswer: () => mainBankAnswer,
     register: (registry) => registerMain(registry),
@@ -466,9 +186,7 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  await h?.close();
 });
 
 describe('C1: the first read creates eleven items and stores each check result', () => {

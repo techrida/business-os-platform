@@ -36,6 +36,7 @@ export interface StructureWorld {
   appPool: DbHandle['pool'];
   ownerPool: DbHandle['pool'];
   db: Db;
+  ownerDb: Db;
   scope: TxScope;
   idpOrgId: string;
   hrUserId: string;
@@ -54,15 +55,30 @@ export const HR_GRANTS = new Map<string, Scope>([
  */
 export type Drizzle = (options: { client: never }) => Db;
 
-export async function createStructureWorld(drizzle: Drizzle): Promise<StructureWorld> {
+export async function createStructureWorld(
+  drizzle?: Drizzle,
+  opts: { appRole?: 'rls' | 'noRls'; maxApp?: number } = {},
+): Promise<StructureWorld> {
   const testDb = await createTestDatabase();
-  const { pool: appPool } = createDb(testDb.appUrl, { max: 4 });
-  const { pool: ownerPool } = createDb(testDb.ownerUrl, { max: 2 });
-  const db = drizzle({ client: appPool as never });
-  const tenant = await createTenantWithEntity(appPool);
+  const appUrl = opts.appRole === 'noRls' ? testDb.appNoRlsUrl : testDb.appUrl;
+  const app = createDb(appUrl, { max: opts.maxApp ?? 4 });
+  const owner = createDb(testDb.ownerUrl, { max: 2 });
+  const db = drizzle ? drizzle({ client: app.pool as never }) : (app.db as unknown as Db);
+  const ownerDb = drizzle ? drizzle({ client: owner.pool as never }) : (owner.db as unknown as Db);
+  const tenant = await createTenantWithEntity(app.pool);
   const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  const hrUserId = (await createStaffUser(appPool, { ...scope, idpOrgId: tenant.idpOrgId })).userId;
-  return { testDb, appPool, ownerPool, db, scope, idpOrgId: tenant.idpOrgId, hrUserId };
+  const hrUserId = (await createStaffUser(app.pool, { ...scope, idpOrgId: tenant.idpOrgId }))
+    .userId;
+  return {
+    testDb,
+    appPool: app.pool,
+    ownerPool: owner.pool,
+    db,
+    ownerDb,
+    scope,
+    idpOrgId: tenant.idpOrgId,
+    hrUserId,
+  };
 }
 
 export async function closeStructureWorld(w: StructureWorld | undefined): Promise<void> {
@@ -119,6 +135,7 @@ export async function addEmployee(
     status?: 'onboarding' | 'active' | 'suspended' | 'exited';
     userId?: string;
     legalName?: string;
+    employeeNo?: string;
   } = {},
 ): Promise<{ employeeId: string; userId: string | null }> {
   const userId =
@@ -137,7 +154,7 @@ export async function addEmployee(
       .values({
         tenantId: w.scope.tenantId,
         organizationId: w.scope.organizationId,
-        employeeNo: `T-${suffix}`,
+        employeeNo: opts.employeeNo ?? `T-${suffix}`,
         legalName: opts.legalName ?? `Person ${suffix}`,
         employmentType: 'permanent',
         status,

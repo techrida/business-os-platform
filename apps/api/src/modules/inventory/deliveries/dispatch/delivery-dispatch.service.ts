@@ -10,7 +10,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import { DB, type Db } from '../../../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../../../platform/db/idempotency';
+import { updateVersioned } from '../../../../platform/db/idempotency';
 import {
   READ_ONLY,
   withTx,
@@ -20,6 +20,7 @@ import {
 } from '../../../../platform/db/tx';
 import { EventsService } from '../../../../platform/events/events.service';
 import { DeliveryGate } from '../../../sales-orders/delivery-gate';
+import { runIdempotentCommand } from '../../_shared/command';
 import { StockLedgerService } from '../../stock/stock-ledger.service';
 import { STOCK_POSTING_PORT, type StockPostingPort } from '../../ports/stock-posting.port';
 import { DELIVERY_ORDER_AUDIT_ENTITY, invalidTransition, notFound } from '../delivery-order.rules';
@@ -30,7 +31,7 @@ import {
   lockDeliveryOrder,
 } from '../delivery-orders.read';
 import { DeliveryNoteRenderNudge } from '../render/delivery-note-render.nudge';
-import { dispatchComponents, dispatchPostingEvent } from './dispatch-posting';
+import { dispatchPostingEvent } from './dispatch-posting';
 import { holdStateFromGate, warrantyEnd } from './hold-state';
 
 @Injectable()
@@ -160,16 +161,16 @@ export class DeliveryDispatchService {
               );
           }
 
-          const postingInput = {
+          const postingEvent = dispatchPostingEvent({
             deliveryOrderId: id,
             number: row.number!,
             dispatchedOn: body.dispatchedOn,
             customerPartyId: row.customerPartyId!,
             projectId: row.projectId,
             movements,
-          };
-          if (dispatchComponents(postingInput).length > 0) {
-            await this.posting.post(tx, txScope, actor, dispatchPostingEvent(postingInput));
+          });
+          if (postingEvent !== null) {
+            await this.posting.post(tx, txScope, actor, postingEvent);
           }
 
           const holdState = holdStateFromGate(await this.gate.status(txScope, row.salesOrderId));
@@ -255,15 +256,7 @@ export class DeliveryDispatchService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope) }),
-      );
-      return done.response;
-    });
+    return runIdempotentCommand(this.db, this.caller, { command, key, id, body, status }, work);
   }
 
   private codeOf(error: unknown): string | undefined {

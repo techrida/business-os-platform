@@ -10,7 +10,6 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import {
-  DEFAULT_ROLE_PERMISSIONS,
   ErrorBodySchema,
   PAYROLL_RUN_DOCUMENT_TYPE,
   PayrollExceptionDtoSchema,
@@ -23,14 +22,8 @@ import {
   type Scope,
 } from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import {
-  ConflictException,
-  ForbiddenException,
-  type CanActivate,
-  type ExecutionContext,
-  type INestApplication,
-} from '@nestjs/common';
+import { createTestDatabase, inFixtureTx, type TestDatabase } from '@bos/db/testing';
+import { ConflictException, type INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -41,12 +34,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PAYROLL_RUN_WORKFLOW_SPEC } from '../../../../../../tools/seed-zitadel/src/workflow-specs';
 import { configureApp } from '../../../app.setup';
 import { AuditService } from '../../../platform/audit/audit.service';
-import { can, type DenyReason } from '../../../platform/authz/can';
-import { CAN_KEY } from '../../../platform/authz/decorators';
 import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { ErrorBodyFilter } from '../../../platform/tenancy/error-body.filter';
+import { grantsOf, staffPrincipal } from '../../../testing/test/principal';
+import { createRouteGrantGuard } from '../../../testing/test/route-grant-guard';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsService } from '../../approvals/requests.service';
@@ -73,9 +66,6 @@ interface User {
   scope: TxScope;
   grants: Map<Permission, Scope>;
 }
-
-const grantsOf = (role: RoleKey): Map<Permission, Scope> =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
 
 const payrollGrants = (role: RoleKey): Map<Permission, Scope> => {
   const grants = grantsOf(role);
@@ -231,19 +221,14 @@ let wageEmployee: string;
 const current: { user: User } = { user: undefined as never };
 const rolesByOrg = new Map<string, Partial<Record<RoleKey, string[]>>>();
 
-const principalNow = (): Principal => ({
-  userId: current.user.id,
-  zitadelUserId: `z-${current.user.id}`,
-  tenantId: current.user.scope.tenantId,
-  organizationId: current.user.scope.organizationId,
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [current.user.role],
-  departmentId: null,
-  status: 'active',
-  grants: current.user.grants,
-});
+const principalNow = (): Principal =>
+  staffPrincipal({
+    userId: current.user.id,
+    tenantId: current.user.scope.tenantId,
+    organizationId: current.user.scope.organizationId,
+    roles: [current.user.role],
+    grants: current.user.grants,
+  });
 
 const caller = {
   current: (): PayrollRunsCallerInfo => ({
@@ -272,33 +257,22 @@ const as = (user: User): void => {
 
 const errorOf = (body: unknown) => ErrorBodySchema.parse(body).error;
 
-async function inTx<T>(
+const inTx = <T>(
   pool: Pool,
   scope: TxScope,
   fn: (client: import('pg').PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'user'],
-      ['bos.actor_id', usersA?.finance1?.id ?? '00000000-0000-4000-8000-000000000001'],
-      ['bos.correlation_id', `payroll-runs-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ] as const) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+): Promise<T> =>
+  inFixtureTx(
+    pool,
+    {
+      ...scope,
+      actor: {
+        kind: 'user',
+        id: usersA?.finance1?.id ?? '00000000-0000-4000-8000-000000000001',
+      },
+    },
+    fn,
+  );
 
 async function makeUser(
   tenant: { tenantId: string; idpOrgId: string },
@@ -808,23 +782,7 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-class RouteGrantGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
-
-  canActivate(context: ExecutionContext): boolean {
-    const action = this.reflector.getAllAndOverride<Permission | undefined>(CAN_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-    if (action === undefined) throw refused('no_permission');
-    const decision = can(principalNow(), action);
-    if (!decision.allowed) throw refused(decision.reason);
-    return true;
-  }
-}
-
-const refused = (reason: DenyReason) =>
-  new ForbiddenException({ code: 'forbidden', reason, message: 'Forbidden' });
+const RouteGrantGuard = createRouteGrantGuard(principalNow);
 
 describe('payroll runs (F30)', () => {
   it('I1 create needs a locked register and one live run per month', async () => {

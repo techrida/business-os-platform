@@ -1,7 +1,7 @@
 import { PostingEventV2Schema, type ReasonVersionBody } from '@bos/contracts';
-import { fiscalPeriods, glAccounts, journalLines, journals, postingEvents, scoped } from '@bos/db';
+import { glAccounts, journalLines, journals, postingEvents, scoped } from '@bos/db';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, gte, lte, max, sql } from 'drizzle-orm';
+import { and, asc, eq, max, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
@@ -10,6 +10,7 @@ import { exceptionReason } from './rule-evaluator';
 import { JournalBuilder, readBooks } from './journal-builder';
 import { PostingLoaderRegistry } from './posting-loader.registry';
 import { lockBooks } from './books-lock';
+import { findCoveringPeriodForShare, toJournalLineInserts } from './gl-engine.queries';
 import {
   GlJournalError,
   invalidJournalTransition,
@@ -101,31 +102,26 @@ export class GlRepostService {
       .where(and(scoped(scope).where(postingEvents), eq(postingEvents.id, target.postingEventId)))
       .limit(1);
     if (!eventRow) throw notFound();
-    const row = eventRow;
     const event =
-      row.schemaVersion === 2
-        ? PostingEventV2Schema.parse(row.payload)
-        : await this.loaders.loaderFor(row.event)?.load(tx, scope, row);
+      eventRow.schemaVersion === 2
+        ? PostingEventV2Schema.parse(eventRow.payload)
+        : await this.loaders.loaderFor(eventRow.event)?.load(tx, scope, eventRow);
     if (!event) throw invalidJournalTransition('The document could not be read');
-    const built = await this.builder.build(tx, scope, books, row, event, target.accountingDate);
+    const built = await this.builder.build(
+      tx,
+      scope,
+      books,
+      eventRow,
+      event,
+      target.accountingDate,
+    );
     if ('nothingToPost' in built)
       throw invalidJournalTransition('Nothing to post: this event moves no ledger amount');
     if (!built.ok)
       throw invalidJournalTransition(exceptionReason(built.code, built.detail), {
         code: built.code,
       });
-    const [period] = await tx
-      .select({ id: fiscalPeriods.id, name: fiscalPeriods.name, status: fiscalPeriods.status })
-      .from(fiscalPeriods)
-      .where(
-        and(
-          scoped(scope).where(fiscalPeriods),
-          lte(fiscalPeriods.startDate, target.accountingDate),
-          gte(fiscalPeriods.endDate, target.accountingDate),
-        ),
-      )
-      .limit(1)
-      .for('share');
+    const period = await findCoveringPeriodForShare(tx, scope, target.accountingDate);
     if (!period || period.status !== 'open')
       throw new GlJournalError(
         'journal_period_closed',
@@ -246,24 +242,18 @@ export class GlRepostService {
       })
       .returning();
     if (!created) throw new Error('Repost replacement journal was not written');
-    await tx.insert(journalLines).values(
-      built.lines.map((line, i) => ({
-        ...scope,
-        journalId: created.id,
-        lineNo: i + 1,
-        glAccountId: line.glAccountId,
-        debitNpr: line.side === 'debit' ? line.amountNpr : '0',
-        creditNpr: line.side === 'credit' ? line.amountNpr : '0',
-        currency: line.currency ?? event.currency,
-        amount: line.amount,
-        fxRate: line.fxRate ?? event.fxRate,
-        componentKey: line.componentKey,
-        accountingDate: target.accountingDate,
-        generation: books.generation,
-        ...line.dims,
-        memo: line.memo,
-      })),
-    );
+    await tx
+      .insert(journalLines)
+      .values(
+        toJournalLineInserts(
+          scope,
+          created.id,
+          target.accountingDate,
+          books.generation,
+          event,
+          built.lines,
+        ),
+      );
     await this.audit.record(tx, {
       action: 'gl.journal.reposted',
       entityType: 'journals',

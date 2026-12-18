@@ -12,22 +12,6 @@ export const STOCK_TRANSFER_STATUSES = ['draft', 'dispatched', 'received', 'canc
 export const StockTransferStatusSchema = z.enum(STOCK_TRANSFER_STATUSES);
 export type StockTransferStatus = z.infer<typeof StockTransferStatusSchema>;
 
-/** names/supply/tables.md 8.6. `draft` to `received` is the one-step dispatch inside one warehouse. */
-export const STOCK_TRANSFER_TRANSITIONS: Readonly<
-  Record<StockTransferStatus, readonly StockTransferStatus[]>
-> = {
-  draft: ['dispatched', 'received', 'cancelled'],
-  dispatched: ['received'],
-  received: [],
-  cancelled: [],
-};
-export function canTransitionStockTransfer(
-  from: StockTransferStatus,
-  to: StockTransferStatus,
-): boolean {
-  return STOCK_TRANSFER_TRANSITIONS[from].includes(to);
-}
-
 export const StockTransferLineBodySchema = z.strictObject({
   itemId: z.guid(),
   fromLocationId: z.guid(),

@@ -22,7 +22,7 @@ function text(form: FormData, name: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function version(
+export function parseVersion(
   form: FormData,
 ):
   | { ok: true; id: string; expectedVersion: number }
@@ -68,10 +68,24 @@ export function parseStart(form: FormData): Result<StartBankReconciliationBody> 
       };
 }
 
+function parseVersioned<T>(
+  form: FormData,
+  schema: z.ZodType<T>,
+  payload: (expectedVersion: number) => unknown,
+  messages: Record<string, string> = {},
+): { ok: true; id: string; data: T } | { ok: false; errors: Record<string, string> } {
+  const base = parseVersion(form);
+  if (!base.ok) return base;
+  const parsed = schema.safeParse(payload(base.expectedVersion));
+  return parsed.success
+    ? { ok: true, id: base.id, data: parsed.data }
+    : { ok: false, errors: schemaErrors(parsed.error.issues, messages) };
+}
+
 export function parseMatch(
   form: FormData,
 ): { ok: true; id: string; data: MatchBody } | { ok: false; errors: Record<string, string> } {
-  const base = version(form);
+  const base = parseVersion(form);
   if (!base.ok) return base;
   const statementLineIds = form
     .getAll('statementLineIds')
@@ -106,15 +120,10 @@ export function parseMatch(
 export function parseUnmatch(
   form: FormData,
 ): { ok: true; id: string; data: UnmatchBody } | { ok: false; errors: Record<string, string> } {
-  const base = version(form);
-  if (!base.ok) return base;
-  const parsed = UnmatchBodySchema.safeParse({
-    expectedVersion: base.expectedVersion,
+  return parseVersioned(form, UnmatchBodySchema, (expectedVersion) => ({
+    expectedVersion,
     groupId: text(form, 'groupId'),
-  });
-  return parsed.success
-    ? { ok: true, id: base.id, data: parsed.data }
-    : { ok: false, errors: schemaErrors(parsed.error.issues, {}) };
+  }));
 }
 
 export function parseExclude(
@@ -122,27 +131,16 @@ export function parseExclude(
 ):
   | { ok: true; id: string; data: ExcludeStatementLineBody }
   | { ok: false; errors: Record<string, string> } {
-  const base = version(form);
-  if (!base.ok) return base;
-  const parsed = ExcludeStatementLineBodySchema.safeParse({
-    expectedVersion: base.expectedVersion,
-    statementLineId: text(form, 'statementLineId'),
-    reason: text(form, 'reason'),
-  });
-  return parsed.success
-    ? { ok: true, id: base.id, data: parsed.data }
-    : {
-        ok: false,
-        errors: schemaErrors(parsed.error.issues, { reason: 'Give a reason.' }),
-      };
-}
-
-export function parseVersion(
-  form: FormData,
-):
-  | { ok: true; id: string; expectedVersion: number }
-  | { ok: false; errors: Record<string, string> } {
-  return version(form);
+  return parseVersioned(
+    form,
+    ExcludeStatementLineBodySchema,
+    (expectedVersion) => ({
+      expectedVersion,
+      statementLineId: text(form, 'statementLineId'),
+      reason: text(form, 'reason'),
+    }),
+    { reason: 'Give a reason.' },
+  );
 }
 
 export function parseReopen(
@@ -150,13 +148,13 @@ export function parseReopen(
 ):
   | { ok: true; id: string; data: ReopenReconciliationBody }
   | { ok: false; errors: Record<string, string> } {
-  const base = version(form);
-  if (!base.ok) return base;
-  const parsed = ReopenReconciliationBodySchema.safeParse({
-    expectedVersion: base.expectedVersion,
-    reason: text(form, 'reason'),
-  });
-  return parsed.success
-    ? { ok: true, id: base.id, data: parsed.data }
-    : { ok: false, errors: schemaErrors(parsed.error.issues, { reason: 'Give a reason.' }) };
+  return parseVersioned(
+    form,
+    ReopenReconciliationBodySchema,
+    (expectedVersion) => ({
+      expectedVersion,
+      reason: text(form, 'reason'),
+    }),
+    { reason: 'Give a reason.' },
+  );
 }

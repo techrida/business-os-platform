@@ -1,14 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { checkAudit } from './check-audit.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { openingItemImports } from './schema/gl-opening.js';
-import { createParty, createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import {
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+  inFixtureTx,
+} from './testing/fixtures.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = readFileSync(
@@ -16,56 +27,7 @@ const SQL_TEXT = readFileSync(
   'utf8',
 );
 
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
-
-function sqlShape(text: string, name: string): Shape {
-  const block = [...text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)].find(
-    (match) => match[1] === name,
-  )?.[2];
-  if (block === undefined) return { columns: [], constraints: [], indexes: [] };
-  const columns: string[] = [];
-  const constraints: string[] = [];
-  for (const line of block.split('\n')) {
-    const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
-    const column = /^\s*"(\w+)" /.exec(line);
-    if (constraint) constraints.push(constraint[1] ?? '');
-    else if (column) columns.push(column[1] ?? '');
-  }
-  const indexes = [
-    ...text.matchAll(/CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);/g),
-  ]
-    .filter((match) => match[2] === name)
-    .map(
-      (match) => `${match[1] ?? ''} (${(match[3] ?? '').replaceAll('"', '').replaceAll(',', ',')})`,
-    );
-  return { columns, constraints, indexes };
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((column) => column.name),
-    constraints: [
-      ...config.foreignKeys.map((foreignKey) => foreignKey.getName()),
-      ...config.uniqueConstraints.map((unique) => unique.getName() ?? '(unnamed)'),
-      ...config.checks.map((check) => check.name),
-    ],
-    indexes: config.indexes.map(
-      (index) =>
-        `${index.config.name ?? '(unnamed)'} (${index.config.columns.map((column) => ('name' in column ? column.name : '(sql)')).join(',')})`,
-    ),
-  };
-}
-
-const sorted = (shape: Shape): Shape => ({
-  columns: [...shape.columns].sort(),
-  constraints: [...shape.constraints].sort(),
-  indexes: [...shape.indexes].sort(),
-});
+const SHAPE_OPTIONS = { includeColumnTypes: false, alterMode: 'existing' } as const;
 
 let testDb: TestDatabase;
 let owner: Pool;
@@ -78,33 +40,8 @@ interface Scope {
   userId: string;
 }
 
-async function inTx<T>(
-  pool: Pool,
-  scope: Scope,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:gl-opening-schema-test'],
-      ['bos.correlation_id', `gl-opening-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+const inTx = <T>(pool: Pool, scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, { ...scope, actor: { id: 'system:gl-opening-schema-test' } }, fn);
 
 async function newScope(): Promise<Scope> {
   const entity = await createTenantWithEntity(app);
@@ -165,10 +102,18 @@ afterAll(async () => {
 
 describe('0640 opening item imports and the opening-journal index', () => {
   it('opening_item_imports has its keys, checks, audit and tenant rule', async () => {
-    const parsed = sqlShape(SQL_TEXT, 'opening_item_imports');
+    const parsed =
+      parseSql(SQL_TEXT, SHAPE_OPTIONS).get('opening_item_imports') ?? emptyTableShape();
     expect(getTableConfig(openingItemImports).schema).toBe('app');
-    expect(sorted(drizzleShape(openingItemImports))).toEqual(sorted(parsed));
-    expect(parsed.constraints).toEqual(
+    expect(sortedTableShape(drizzleShape(openingItemImports, SHAPE_OPTIONS))).toEqual(
+      sortedTableShape(parsed),
+    );
+    const constraintNames = [
+      ...parsed.names.foreignKey,
+      ...parsed.names.unique,
+      ...parsed.names.check,
+    ].map((entry) => entry.split(' ')[0] ?? '');
+    expect(constraintNames).toEqual(
       expect.arrayContaining([
         'opening_item_imports_tenant_id_tenants_id_fk',
         'opening_item_imports_tenant_org_fk',

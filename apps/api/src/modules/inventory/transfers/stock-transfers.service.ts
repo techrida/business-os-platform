@@ -10,7 +10,6 @@ import type {
   UpdateStockTransferBody,
 } from '@bos/contracts';
 import {
-  catalogItems,
   scoped,
   stockMovements,
   stockTransferLines,
@@ -19,20 +18,18 @@ import {
   warehouseLocations,
   warehouses,
 } from '@bos/db';
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
-import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
+import { updateVersioned } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { runIdempotentCommand } from '../_shared/command';
+import { lockVersionedRow } from '../_shared/lock';
+import { assertLineBijection, loadActiveStockItems } from '../_shared/queries';
 import { StockLedgerService } from '../stock/stock-ledger.service';
 import {
   fromLocationProblem,
@@ -251,22 +248,13 @@ export class StockTransfersService {
         throw unprocessable('The receive date cannot be before the dispatch date.');
       }
       const { lines, serials } = await this.storedLines(tx, scope, id);
-      this.assertReceiveLines(lines, body.lines);
+      assertLineBijection(lines, body.lines);
 
-      const warehouseRows = await tx
+      const [toWarehouse] = await tx
         .select({ id: warehouses.id, code: warehouses.code })
         .from(warehouses)
-        .where(
-          and(
-            eq(warehouses.tenantId, scope.tenantId),
-            eq(warehouses.organizationId, scope.organizationId),
-            inArray(warehouses.id, [row.fromWarehouseId, row.toWarehouseId]),
-          ),
-        );
-      const warehouseById = new Map(warehouseRows.map((warehouse) => [warehouse.id, warehouse]));
-      const toWarehouse = warehouseById.get(row.toWarehouseId);
-      const fromWarehouse = warehouseById.get(row.fromWarehouseId);
-      if (!toWarehouse || !fromWarehouse) throw notFound('Warehouse');
+        .where(scoped(scope).where(warehouses, eq(warehouses.id, row.toWarehouseId)));
+      if (!toWarehouse) throw notFound('Warehouse');
 
       const locationIds = body.lines.map((line) => line.toLocationId);
       const locations = await tx
@@ -418,36 +406,14 @@ export class StockTransfersService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope) }),
-      );
-      return done.response;
-    });
+    return runIdempotentCommand(this.db, this.caller, { command, key, id, body, status }, work);
   }
 
-  private async lockTransfer(
-    tx: DbTransaction,
-    scope: TxScope,
-    id: string,
-    expectedVersion: number | null,
-  ) {
-    const [row] = await tx
-      .select()
-      .from(stockTransfers)
-      .where(scoped(scope).where(stockTransfers, eq(stockTransfers.id, id)))
-      .for('update');
-    if (!row) throw notFound('Transfer');
-    if (expectedVersion !== null && row.version !== expectedVersion) {
-      throw new ConflictException({
-        code: 'conflict',
-        message: 'This record was changed by someone else; reload it and try again',
-      });
-    }
-    return row;
+  private lockTransfer(tx: DbTransaction, scope: TxScope, id: string, expectedVersion: number) {
+    return lockVersionedRow(tx, stockTransfers, scope, id, {
+      expectedVersion,
+      notFoundError: () => notFound('Transfer'),
+    });
   }
 
   private async loadWarehouses(tx: DbTransaction, scope: TxScope, fromId: string, toId: string) {
@@ -477,39 +443,12 @@ export class StockTransfersService {
     wh: { from: { id: string; code: string }; to: { id: string; code: string } },
     lines: readonly StockTransferLineBody[],
   ): Promise<void> {
-    const itemIds = [...new Set(lines.map((line) => line.itemId))];
-    const items =
-      itemIds.length === 0
-        ? []
-        : await tx
-            .select({
-              id: catalogItems.id,
-              code: catalogItems.code,
-              name: catalogItems.name,
-              itemType: catalogItems.itemType,
-              status: catalogItems.status,
-            })
-            .from(catalogItems)
-            .where(
-              and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, itemIds)),
-            );
-    const itemById = new Map(items.map((item) => [item.id, item]));
-    for (const line of lines) {
-      const item = itemById.get(line.itemId);
-      if (!item) throw notFound('Item');
-      if (item.itemType !== 'stock') {
-        throw new UnprocessableEntityException({
-          code: 'item_not_stock',
-          message: `${item.code} ${item.name} is not a stock item.`,
-        });
-      }
-      if (item.status === 'retired') {
-        throw new UnprocessableEntityException({
-          code: 'item_retired',
-          message: `${item.code} ${item.name} is retired.`,
-        });
-      }
-    }
+    await loadActiveStockItems(
+      tx,
+      scope,
+      lines.map((line) => line.itemId),
+      () => notFound('Item'),
+    );
 
     const locationIds = [
       ...new Set(
@@ -657,21 +596,5 @@ export class StockTransfersService {
       );
     if (!location) throw unprocessable('The destination warehouse has no transit location.');
     return location.id;
-  }
-
-  private assertReceiveLines(
-    transferLines: readonly { id: string }[],
-    inputLines: readonly { lineId: string; toLocationId: string }[],
-  ): void {
-    if (inputLines.length !== transferLines.length)
-      throw unprocessable('Choose a location for every line.');
-    const ids = new Set(transferLines.map((line) => line.id));
-    const seen = new Set<string>();
-    for (const line of inputLines) {
-      if (!ids.has(line.lineId) || seen.has(line.lineId)) {
-        throw unprocessable('Choose a location for every line.');
-      }
-      seen.add(line.lineId);
-    }
   }
 }

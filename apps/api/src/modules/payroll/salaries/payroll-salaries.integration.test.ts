@@ -12,7 +12,6 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import {
-  DEFAULT_ROLE_PERMISSIONS,
   EmployeeSalaryDtoSchema,
   EmployeeSalaryHistoryDtoSchema,
   ErrorBodySchema,
@@ -33,6 +32,8 @@ import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+
+import { grantsOf, staffPrincipal } from '../../../testing/test/principal';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -101,9 +102,6 @@ let staffAId: string | null = null;
 const current: { user: User } = { user: undefined as never };
 const rolesByOrg = new Map<string, Partial<Record<RoleKey, string[]>>>();
 
-const grantsOf = (role: RoleKey): Map<Permission, Scope> =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-
 const salaryGrants = (role: RoleKey): Map<Permission, Scope> => {
   const grants = grantsOf(role);
   grants.set('payroll.salary.read', 'all');
@@ -111,19 +109,13 @@ const salaryGrants = (role: RoleKey): Map<Permission, Scope> => {
   return grants;
 };
 
-const principalNow = (): Principal => ({
-  userId: current.user.id,
-  zitadelUserId: `z-${current.user.id}`,
-  tenantId: current.user.scope.tenantId,
-  organizationId: current.user.scope.organizationId,
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [current.user.role],
-  departmentId: null,
-  status: 'active',
-  grants: current.user.grants,
-});
+const principalNow = (): Principal =>
+  staffPrincipal({
+    userId: current.user.id,
+    ...current.user.scope,
+    roles: [current.user.role],
+    grants: current.user.grants,
+  });
 
 const caller = {
   current: () => ({
@@ -883,18 +875,21 @@ describe('approval', () => {
     expect(again.status, JSON.stringify(again.body)).toBe(202);
   });
 
-  it('I11 the salary in force follows the dates', async () => {
+  it('I11 superseded salary history follows the dates', async () => {
     const employeeId = await newEmployee(scopeA);
     const structure = await makeStructure(`Grade I11 ${randomUUID().slice(0, 6)}`);
     const first = await approvedChange(employeeId, structure.id, '2026-08-01');
     const second = await approvedChange(employeeId, structure.id, '2026-11-01');
-    const inForce = (day: string) =>
-      withTx(db, scopeA, systemActor('test'), (tx) =>
-        salariesService.salaryInForce(tx, scopeA, employeeId, day),
-      );
-    expect((await inForce('2026-10-31'))?.salaryId).toBe(first.id);
-    expect((await inForce('2026-11-01'))?.salaryId).toBe(second.id);
-    expect(await inForce('2026-07-31')).toBeNull();
+    const history = await historyOfEmployee(usersA.finance1, employeeId);
+    const firstRow = history.history.find((row) => row.id === first.id);
+    const secondRow = history.current;
+    expect(firstRow?.effectiveFrom).toBe('2026-08-01');
+    expect(firstRow?.effectiveTo).toBe('2026-11-01');
+    expect(firstRow?.status).toBe('superseded');
+    expect(secondRow?.id).toBe(second.id);
+    expect(secondRow?.effectiveFrom).toBe('2026-11-01');
+    expect(secondRow?.effectiveTo).toBeNull();
+    expect(secondRow?.status).toBe('active');
   });
 });
 

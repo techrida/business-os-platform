@@ -1,6 +1,7 @@
 import { AccountLedgerExportBodySchema } from '@bos/contracts';
 
 import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
+import { csvResponse } from '@/lib/csv';
 import { getPermissionCheck } from '@/lib/live-permissions';
 import { exportAccountLedger } from '@/lib/api-gl-journals';
 import { exportBody, ledgerCsv } from '../../../_lib/journals-csv';
@@ -21,14 +22,7 @@ export async function POST(
   try {
     const { id } = await params;
     const ledger = await exportAccountLedger(session, id, parsed.data);
-    return new Response(ledgerCsv(ledger), {
-      headers: {
-        'content-type': 'text/csv; charset=utf-8',
-        'cache-control': 'no-store',
-        'content-disposition': 'attachment; filename="account-ledger.csv"',
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    return csvResponse(ledgerCsv(ledger), 'account-ledger.csv');
   } catch (error) {
     return errorResponse(error);
   }

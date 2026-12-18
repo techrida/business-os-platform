@@ -11,13 +11,9 @@ import 'reflect-metadata';
 import { createHmac } from 'node:crypto';
 
 import { ErrorBodySchema } from '@bos/contracts';
-import { Module, RequestMethod } from '@nestjs/common';
-import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
-import { DiscoveryModule, DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
-import { IS_PUBLIC_KEY } from '../../src/platform/auth/public.decorator';
-import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../../src/platform/authz/decorators';
+import { discoverRoutes, type RouteKind } from '../../src/platform/authz/route-policy.check';
 import { CLIENT_ID, PROJECT_ID, startApp, type TestApp } from './support/app';
 import { zitadelClaims } from './support/test-issuer';
 
@@ -28,9 +24,6 @@ const SIGNING_KEY = 'e2e-route-sweep-signing-key-not-a-real-secret';
 process.env.ZITADEL_ACTIONS_SIGNING_KEY = SIGNING_KEY;
 
 const e2e = inject('e2e');
-
-/** `public`: @Public. `can`: @Can (wins over @AnyAuthenticated, as in the interceptor). `none`: a bug. */
-type RouteKind = 'public' | 'can' | 'any' | 'none';
 
 interface RouteInfo {
   method: string;
@@ -58,66 +51,18 @@ const STAFF_ROLES = ['founder', 'management', 'finance', 'accountant', 'sales'];
 /** A valid v4 uuid, so a `ParseUUIDPipe` would accept it if a request ever got that far. */
 const DUMMY_ID = '00000000-0000-4000-8000-000000000001';
 
-const asArray = (value: unknown): string[] =>
-  Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : [''];
-
-const join = (a: string, b: string): string =>
-  '/' +
-  [a, b]
-    .flatMap((part) => part.split('/'))
-    .filter((part) => part.length > 0)
-    .join('/');
-
 const label = (r: RouteInfo): string => `${r.method} ${r.template}`;
 
 let t: TestApp;
 let routes: RouteInfo[];
 
 function listRoutes(): RouteInfo[] {
-  const discovery = t.app.get(DiscoveryService);
-  const scanner = t.app.get(MetadataScanner);
-  const reflector = t.app.get(Reflector);
-  // Keyed by "METHOD template": a controller declared by two modules is listed twice by Nest.
-  const found = new Map<string, RouteInfo>();
-
-  for (const wrapper of discovery.getControllers()) {
-    const controller = wrapper.metatype;
-    if (typeof controller !== 'function') continue;
-    const prototype = controller.prototype as Record<string, unknown>;
-    const controllerPaths = asArray(Reflect.getMetadata(PATH_METADATA, controller));
-
-    for (const name of scanner.getAllMethodNames(prototype)) {
-      const handler = prototype[name];
-      if (typeof handler !== 'function') continue;
-      const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
-      if (method === undefined) continue; // not a route handler
-      // Method metadata overrides class metadata, read the same way the guard and interceptor do.
-      const targets = [handler, controller];
-      const meta = (key: string): unknown => reflector.getAllAndOverride<unknown>(key, targets);
-      const kind: RouteKind =
-        meta(IS_PUBLIC_KEY) === true
-          ? 'public'
-          : meta(CAN_KEY) !== undefined
-            ? 'can'
-            : meta(ANY_AUTHENTICATED_KEY) === true
-              ? 'any'
-              : 'none';
-
-      for (const base of controllerPaths) {
-        for (const sub of asArray(Reflect.getMetadata(PATH_METADATA, handler))) {
-          const template = join(base, sub);
-          const route: RouteInfo = {
-            method: RequestMethod[method] ?? String(method),
-            template,
-            path: template.replace(/:[^/]+/g, DUMMY_ID),
-            kind,
-          };
-          found.set(label(route), route);
-        }
-      }
-    }
-  }
-  return [...found.values()];
+  return discoverRoutes(t.app).map(({ method, template, kind }) => ({
+    method,
+    template,
+    path: template.replace(/:[^/]+/g, DUMMY_ID),
+    kind,
+  }));
 }
 
 function send(route: RouteInfo, authorization?: string) {
@@ -181,14 +126,7 @@ async function sweep(
 const bearer = (token: string): string => `Bearer ${token}`;
 
 beforeAll(async () => {
-  // DiscoveryService lives in DiscoveryModule, which AppModule does not import: wrap it.
-  t = await startApp({
-    wrapRoot: (appModule) => {
-      class SweepRoot {}
-      Module({ imports: [appModule, DiscoveryModule] })(SweepRoot);
-      return SweepRoot;
-    },
-  });
+  t = await startApp();
   routes = listRoutes();
 });
 

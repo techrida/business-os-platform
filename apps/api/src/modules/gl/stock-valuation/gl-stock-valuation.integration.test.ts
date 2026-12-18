@@ -3,14 +3,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { DEFAULT_ROLE_PERMISSIONS, type Permission } from '@bos/contracts';
-import {
-  glAccountLinks,
-  glAccounts,
-  glBooks,
-  journalLines,
-  journals,
-  postingExceptions,
-} from '@bos/db';
+import { glAccounts, glBooks, journalLines, journals, postingExceptions } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { HttpException } from '@nestjs/common';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -27,7 +20,11 @@ import { GlStockValuationService } from './gl-stock-valuation.service';
 import type { StockValuationSource } from './stock-valuation.source';
 import type { GlLinkOwnerRow } from '../../ledger/gl-link-owner.registry';
 import { GlLinkOwnerRegistry } from '../../ledger/gl-link-owner.registry';
-import { supplyEvent } from '../templates/test/other-lanes-fixture';
+import {
+  configureOtherLanesFixture,
+  linkAccount,
+  supplyEvent,
+} from '../templates/test/other-lanes-fixture';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -35,6 +32,7 @@ let h: LoaderHarness;
 
 beforeAll(async () => {
   h = await createLoaderHarness(drizzle);
+  configureOtherLanesFixture(h.db);
 }, 180_000);
 
 afterAll(async () => {
@@ -67,26 +65,7 @@ function source(): StockValuationSource {
 }
 
 async function linkInventory(w: World, ownerId: string, code: string): Promise<void> {
-  await withTx(h.db, w.scope, systemActor('stock-valuation-test'), async (tx) => {
-    const [account] = await tx
-      .insert(glAccounts)
-      .values({
-        ...w.scope,
-        code,
-        name: code,
-        type: 'asset',
-        normalSide: 'debit',
-        effectiveFrom: '2000-01-01',
-      })
-      .returning({ id: glAccounts.id });
-    await tx.insert(glAccountLinks).values({
-      ...w.scope,
-      ownerType: 'catalog_category',
-      ownerId,
-      purpose: 'inventory',
-      glAccountId: account!.id,
-    });
-  });
+  await linkAccount(w, 'catalog_category', ownerId, 'inventory', code);
 }
 
 async function httpErrorOf(run: () => Promise<unknown>): Promise<HttpException> {

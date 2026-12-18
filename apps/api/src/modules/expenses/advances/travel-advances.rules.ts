@@ -5,22 +5,10 @@ import { ConflictException } from '@nestjs/common';
 
 export const TRAVEL_ADVANCE_SERIES = 'ADV';
 export const ADVANCE_EDITABLE: readonly TravelAdvanceStatus[] = ['draft', 'returned'];
-export const ADVANCE_CANCELLABLE: readonly TravelAdvanceStatus[] = [
-  'draft',
-  'returned',
-  'submitted',
-];
 /** Handoff kinds that collect money back; only one may be open or picked per advance. */
 export const ADVANCE_COLLECT_KINDS = ['advance_refund_due', 'advance_payroll_recovery'] as const;
 export const SETTLEMENT_DUE_NOTICE_DAYS = 3;
 export const OVERDUE_NOTICE_EVERY_DAYS = 7;
-
-/** '2026-12-07' + 30 -> '2027-01-06' (AD days, no time zone). */
-export function addDaysIso(day: string, days: number): string {
-  const t = new Date(`${day}T00:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + days);
-  return t.toISOString().slice(0, 10);
-}
 
 /** Whole days from `from` to `to` (negative when `to` is before). */
 export function daysBetweenIso(from: string, to: string): number {

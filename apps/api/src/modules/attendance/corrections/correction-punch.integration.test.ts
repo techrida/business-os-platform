@@ -7,21 +7,22 @@ import {
   attendanceImportBatches,
   rawAttendanceLogs,
 } from '@bos/db';
-import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { addDays } from '../shifts/shifts.rules';
-import { createPeriodWorld, type PeriodWorld } from '../periods/test/harness';
+import {
+  approveRequest,
+  createPeriodWorld,
+  PAST,
+  PR,
+  T,
+  TODAY,
+  type PeriodWorld,
+} from '../periods/test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
-
-const TODAY = '2026-12-07';
-const PAST = '2026-11-02';
-const PM = bsMonthOfDay(PAST);
-const PR = bsMonthRange(PM.bsYear, PM.bsMonth);
-const T = (day: string, hhmm: string) => `${day}T${hhmm}:00+05:45`;
 
 let world: PeriodWorld;
 
@@ -33,19 +34,7 @@ afterAll(async () => {
   await world?.close();
 });
 
-async function requestVersion(requestId: string): Promise<number> {
-  const { rows } = await world.ownerPool.query<{ version: number }>(
-    'SELECT version FROM app.approval_requests WHERE id = $1',
-    [requestId],
-  );
-  return rows[0]!.version;
-}
-
-async function approve(userId: string, requestId: string): Promise<void> {
-  const expectedVersion = await requestVersion(requestId);
-  world.as(userId);
-  await world.approvals.act(requestId, { action: 'approve', expectedVersion }, randomUUID());
-}
+const approve = (userId: string, requestId: string) => approveRequest(world, userId, requestId);
 
 describe('correction punch source and day detail', () => {
   it('W9 approved corrections reach the day as inputs; raw rows never change', async () => {

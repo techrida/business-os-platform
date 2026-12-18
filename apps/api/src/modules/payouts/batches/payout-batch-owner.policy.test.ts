@@ -1,13 +1,7 @@
-import type { Permission, RoleKey, Scope } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import type { Principal } from '../../../platform/authz/principal';
 import type { DbTransaction } from '../../../platform/db/db.module';
-import {
-  bindIdentity,
-  bindPrincipal,
-  runWithRequestStore,
-} from '../../../platform/tenancy/request-context';
+import { inPrincipal, principalWith } from '../../../testing/test/principal';
 import {
   PAYOUT_BATCH_EXPORT_JOB,
   PAYOUT_BATCH_OWNER_TYPE,
@@ -25,43 +19,6 @@ const headOf = (over: Partial<PayoutBatchHead> = {}): PayoutBatchHead => ({
   organizationId: 'o1',
   ...over,
 });
-
-function principalWith(
-  grants: readonly [Permission, Scope][],
-  roles: readonly RoleKey[] = ['finance'],
-): Principal {
-  return {
-    userId: 'u1',
-    zitadelUserId: 'z1',
-    tenantId: 't1',
-    organizationId: 'o1',
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: 'idp1',
-    roles: [...roles],
-    departmentId: null,
-    status: 'active',
-    grants: new Map(grants),
-  };
-}
-
-function inPrincipal<T>(p: Principal, fn: () => Promise<T>): Promise<T> {
-  return runWithRequestStore('test-batch-policy', () => {
-    bindIdentity({
-      tenantId: p.tenantId,
-      organizationId: p.organizationId,
-      orgKind: p.orgKind,
-      partyId: p.partyId,
-      idpOrgId: p.idpOrgId,
-      userId: p.zitadelUserId,
-      roles: p.roles,
-      departmentId: p.departmentId,
-      tokenExp: Math.floor(Date.now() / 1000) + 300,
-    });
-    bindPrincipal(p);
-    return fn();
-  });
-}
 
 describe('PayoutBatchDocumentOwnerPolicy', () => {
   it('O1 a normal batch file is readable', async () => {

@@ -270,6 +270,16 @@ const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
     file: 'modules/payables/bills/stock-match/test/stock-match.fixture.ts',
     fn: 'configureOtherLanesFixture',
   },
+  // AdvancesService.runTx wraps write callbacks passed by callers (read-only callers use runReadTx with READ_ONLY).
+  { file: 'modules/expenses/advances/travel-advances.service.ts', fn: 'runTx' },
+  // Sales-orders harness setThreshold writes through SettingsService.set, which the heuristic cannot see.
+  { file: 'modules/sales-orders/test/harness.ts', fn: 'createSalesOrdersHarness' },
+  // Contract-links harness seeds generated documents through DocumentsService.createGenerated.
+  { file: 'modules/contracts/links/test/harness.ts', fn: 'createContractLinksHarness' },
+  // Books harness runGeneration inserts a posting_runs row through GlRebuildService.startRun.
+  { file: 'modules/gl/books/test/books-harness.ts', fn: 'runGeneration' },
+  // Poster fixture harness recordV2 inserts a posting_events row through LedgerService.recordPosting.
+  { file: 'modules/gl/engine/test/harness.ts', fn: 'createPosterFixtureHelpers' },
 ];
 
 /** `file:line (fn)` of each withTx call with a callback that shows no sign of a write and no options argument. */

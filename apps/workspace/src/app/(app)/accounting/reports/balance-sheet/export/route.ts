@@ -1,20 +1,18 @@
 import { BalanceSheetExportBodySchema } from '@bos/contracts';
 import { kathmanduDateString } from '@bos/locale';
 
-import { csvDocument } from '@/lib/csv';
 import { exportBalanceSheet } from '@/lib/api-gl-reports';
-import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
-import { getPermissionCheck } from '@/lib/live-permissions';
+import { errorResponse, jsonResponse } from '@/lib/bff';
+import { csvDocument, csvResponse } from '@/lib/csv';
 
+import { requireStatementSession } from '../../_lib/statement-export';
 import { statementCsv } from '../../_lib/statement-links';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request): Promise<Response> {
-  const session = await routeSession();
+  const session = await requireStatementSession();
   if (session instanceof Response) return session;
-  if (!(await getPermissionCheck(session))('gl.report.read'))
-    return jsonResponse({ error: { message: 'Your roles do not include the statements.' } }, 403);
 
   const params = new URL(req.url).searchParams;
   const asOf = params.get('asOf') || kathmanduDateString(new Date());
@@ -28,14 +26,10 @@ export async function GET(req: Request): Promise<Response> {
 
   try {
     const dto = await exportBalanceSheet(session, parsed.data);
-    return new Response(csvDocument(statementCsv(dto, 'Balance sheet')), {
-      headers: {
-        'content-type': 'text/csv; charset=utf-8',
-        'cache-control': 'no-store',
-        'content-disposition': `attachment; filename="balance-sheet-${parsed.data.asOf}.csv"`,
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    return csvResponse(
+      csvDocument(statementCsv(dto, 'Balance sheet')),
+      `balance-sheet-${parsed.data.asOf}.csv`,
+    );
   } catch (error) {
     return errorResponse(error);
   }

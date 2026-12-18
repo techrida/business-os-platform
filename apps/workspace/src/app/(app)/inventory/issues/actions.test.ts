@@ -1,6 +1,8 @@
 import { ApiError } from '@/lib/api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { form } from '../_test/helpers';
+
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/bff', () => ({
   requireStaffSession: vi.fn(() => Promise.resolve({ roles: ['warehouse'] })),
@@ -22,7 +24,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/lib/api-stock-issues', () => api);
 const refs = vi.hoisted(() => ({ listStockBatches: vi.fn(), serialIdsFor: vi.fn() }));
 vi.mock('@/lib/api-serials', () => ({ listStockBatches: refs.listStockBatches }));
-vi.mock('./_lib/stock-refs', () => ({ serialIdsFor: refs.serialIdsFor }));
+vi.mock('@/lib/inventory-serials.server', () => ({ serialIdsFor: refs.serialIdsFor }));
 
 const {
   createStockIssueAction,
@@ -76,12 +78,6 @@ const view = {
     },
   ],
 };
-
-function form(values: Record<string, string>): FormData {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(values)) data.set(key, value);
-  return data;
-}
 
 function createForm(intent: string, overrides: Record<string, string> = {}) {
   return form({

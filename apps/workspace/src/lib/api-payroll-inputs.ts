@@ -18,57 +18,11 @@ import {
 } from '@bos/contracts';
 import type { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
-import { seg } from './api-call';
+import { ApiError, apiFetch, readBody } from './api';
+import { call, jsonInit, seg } from './api-call';
 import type { Session } from './session';
 
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
-
-async function send(
-  session: Session,
-  path: string,
-  init?: RequestInit,
-): Promise<{ res: Response; body: unknown }> {
-  const res = await apiFetch(session, path, init);
-  const text = await res.text();
-  let body: unknown = text || undefined;
-  try {
-    body = JSON.parse(text) as unknown;
-  } catch {
-    /* Keep a non-JSON error body as text. */
-  }
-  if (!res.ok) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  }
-  return { res, body };
-}
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const { body } = await send(session, path, init);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
-function write(method: string, idempotencyKey: string, body?: unknown): RequestInit {
-  return {
-    method,
-    headers: {
-      'idempotency-key': idempotencyKey,
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  };
-}
 
 function totalOf(res: Response, label: string, issues?: unknown): number {
   const header = res.headers.get('x-total-count');
@@ -86,9 +40,11 @@ export async function listPayrollRegisters(
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
   const path = `/v1/payroll-inputs/registers${params.size ? `?${params}` : ''}`;
-  const { res, body } = await send(session, path);
-  const parsed = PayrollRegisterDtoSchema.array().safeParse(body);
+  const res = await apiFetch(session, path);
+  const body = await readBody(res);
   const label = 'GET /v1/payroll-inputs/registers';
+  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
+  const parsed = PayrollRegisterDtoSchema.array().safeParse(body);
   if (!parsed.success) {
     throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
   }
@@ -111,7 +67,7 @@ export function buildPayrollRegister(
     session,
     '/v1/payroll-inputs/registers',
     PayrollRegisterDetailDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -125,7 +81,7 @@ export function rebuildPayrollRegister(
     session,
     `/v1/payroll-inputs/registers/${seg(id)}/rebuild`,
     PayrollRegisterDetailDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -139,7 +95,7 @@ export function lockPayrollRegister(
     session,
     `/v1/payroll-inputs/registers/${seg(id)}/lock`,
     PayrollRegisterDetailDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -153,7 +109,7 @@ export function waivePayrollException(
     session,
     `/v1/payroll-inputs/exceptions/${seg(exceptionId)}/waive`,
     PayrollRegisterDetailDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -167,7 +123,7 @@ export function requestPayrollRegisterReopen(
     session,
     `/v1/payroll-inputs/registers/${seg(id)}/reopen-request`,
     PayrollRegisterDetailDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -191,7 +147,7 @@ export function createPayrollManualInput(
     session,
     '/v1/payroll-inputs/manual',
     PayrollManualInputDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -205,7 +161,7 @@ export function approvePayrollManualInput(
     session,
     `/v1/payroll-inputs/manual/${seg(id)}/approve`,
     PayrollManualInputDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -219,7 +175,7 @@ export function cancelPayrollManualInput(
     session,
     `/v1/payroll-inputs/manual/${seg(id)}/cancel`,
     PayrollManualInputDtoSchema,
-    write('POST', idempotencyKey, body),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 

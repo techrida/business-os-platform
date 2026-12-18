@@ -2,18 +2,16 @@
 // and the decisions allowed on a return line and a return.
 import type { StockReturnView } from '@bos/contracts';
 import { Dec, roundMoney } from '@bos/money-rules';
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 
+import { badRequest, invalidTransition } from '../_shared/errors';
 import { vendorReturnCan } from './vendor/vendor-return.rules';
 
 export const CUSTOMER_RETURN_SERIES = 'RMA';
 export const STOCK_RETURN_AUDIT_ENTITY = 'stock_returns';
 export const OVER_RETURN_MESSAGE = 'The return is more than the quantity that was moved';
+
+export { badRequest, invalidTransition };
 
 export function notFound(
   what:
@@ -29,14 +27,6 @@ export function notFound(
     | 'Replacement receipt',
 ): NotFoundException {
   return new NotFoundException({ code: 'not_found', message: `${what} not found` });
-}
-
-export function invalidTransition(message: string): ConflictException {
-  return new ConflictException({ code: 'invalid_transition', message });
-}
-
-export function badRequest(message: string): BadRequestException {
-  return new BadRequestException({ code: 'bad_request', message });
 }
 
 export function overReturn(): UnprocessableEntityException {

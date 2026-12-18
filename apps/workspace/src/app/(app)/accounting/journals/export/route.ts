@@ -1,6 +1,7 @@
 import { JournalExportBodySchema } from '@bos/contracts';
 
 import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
+import { csvResponse } from '@/lib/csv';
 import { getPermissionCheck } from '@/lib/live-permissions';
 import { exportJournals } from '@/lib/api-gl-journals';
 import { exportBody, journalsCsv } from '../../_lib/journals-csv';
@@ -17,14 +18,7 @@ export async function POST(req: Request): Promise<Response> {
     return jsonResponse({ error: { message: 'Choose valid journal export filters.' } }, 400);
   try {
     const rows = await exportJournals(session, parsed.data);
-    return new Response(journalsCsv(rows), {
-      headers: {
-        'content-type': 'text/csv; charset=utf-8',
-        'cache-control': 'no-store',
-        'content-disposition': 'attachment; filename="journals.csv"',
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    return csvResponse(journalsCsv(rows), 'journals.csv');
   } catch (error) {
     return errorResponse(error);
   }

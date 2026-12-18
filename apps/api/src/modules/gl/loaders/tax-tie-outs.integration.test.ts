@@ -4,51 +4,20 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import type { Permission } from '@bos/contracts';
-import { createStaffUser, fiscalPeriods, fiscalYears } from '@bos/db';
-import { bsPeriodsOf } from '@bos/locale';
-import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from '../../../platform/audit/audit.service';
-import { can } from '../../../platform/authz/can';
-import type { Principal } from '../../../platform/authz/principal';
-import { systemActor, withTx, type Actor } from '../../../platform/db/tx';
-import { DocumentsService } from '../../../platform/documents/documents.service';
-import { EventsService } from '../../../platform/events/events.service';
-import { MoneyService } from '../../../platform/settings/money.service';
-import { NumberingService } from '../../../platform/settings/numbering.service';
-import { PayoutReadService } from '../../payouts/payout-read.service';
-import { PayoutsService } from '../../payouts/payouts.service';
-import { TaxAuthorityPayeeHandler } from '../../tax/returns/tax-authority-payee.handler';
-import {
-  TaxPaymentDocumentOwnerPolicy,
-  TaxReturnDocumentOwnerPolicy,
-  drizzleTaxReturnHeadLoader,
-} from '../../tax/returns/tax-return-owner.policy';
-import { TaxReturnReader } from '../../tax/returns/tax-return.reader';
-import { TaxPaymentsService } from '../../tax/returns/tax-payments.service';
-import { TaxReturnsService } from '../../tax/returns/tax-returns.service';
+import { bsOf, createTaxReturnsHelpers, TAX_BS as BS } from '../../tax/returns/test/harness';
 import { createLoaderHarness, type LoaderHarness, type World } from './test/harness';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
 
-const NOW = new Date('2026-12-20T04:00:00Z');
-const BS = bsPeriodsOf('2083/84');
-const bsOf = (day: string) => BS.find((p) => p.start <= day && day <= p.end)!;
 const M_BS = bsOf('2026-11-25');
 const PREV_BS = bsOf('2026-10-25');
 
-const ALL: readonly Permission[] = [
-  'tax.register.read',
-  'tax.return.prepare',
-  'tax.return.file',
-  'payables.payout.record',
-  'payables.payout.confirm',
-];
-
 let h: LoaderHarness;
+
+const tax = createTaxReturnsHelpers(() => h, 'tax-tie-out-test');
 
 interface Ctx {
   w: World;
@@ -60,242 +29,28 @@ interface Ctx {
   approverId: string;
 }
 
-function principalFor(w: World, userId: string, perms: readonly Permission[]): Principal {
-  return {
-    userId,
-    zitadelUserId: `z-${userId}`,
-    ...w.scope,
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: w.idpOrgId,
-    roles: [],
-    departmentId: null,
-    status: 'active',
-    grants: new Map(perms.map((p) => [p, 'all' as const])),
-  };
-}
-
-function callerFor(w: World, userId: string, perms: readonly Permission[] = ALL) {
-  return {
-    current: () => ({
-      scope: w.scope,
-      actor: {
-        kind: 'user' as const,
-        id: userId,
-        correlationId: 'tax-tie-out-test',
-      } satisfies Actor,
-      principal: principalFor(w, userId, perms),
-    }),
-  };
-}
-
 async function setup(): Promise<Ctx> {
-  const w = await h.newWorld();
-  await h.seedBooks(w);
-  const userId = (
-    await createStaffUser(h.appPool, { ...w.scope, idpOrgId: w.idpOrgId, roleKeys: ['finance'] })
-  ).userId;
-  const approverId = (
-    await createStaffUser(h.appPool, { ...w.scope, idpOrgId: w.idpOrgId, roleKeys: ['finance'] })
-  ).userId;
-  const period = await withTx(h.db, w.scope, systemActor('test'), async (tx) => {
-    const [year] = await tx
-      .insert(fiscalYears)
-      .values({ ...w.scope, label: '2083/84', startDate: BS[0]!.start, endDate: BS[11]!.end })
-      .returning({ id: fiscalYears.id });
-    const rows = await tx
-      .insert(fiscalPeriods)
-      .values(
-        BS.map((p) => ({
-          ...w.scope,
-          fiscalYearId: year!.id,
-          periodNo: p.periodNo,
-          bsYear: p.bsYear,
-          bsMonth: p.bsMonth,
-          name: p.name,
-          startDate: p.start,
-          endDate: p.end,
-        })),
-      )
-      .returning({
-        id: fiscalPeriods.id,
-        periodNo: fiscalPeriods.periodNo,
-        name: fiscalPeriods.name,
-        startDate: fiscalPeriods.startDate,
-        endDate: fiscalPeriods.endDate,
-      });
-    return rows.find((r) => r.periodNo === M_BS.periodNo)!;
-  });
+  const tw = await tax.openWorld();
+  const period = tw.periods.find((r) => r.periodNo === M_BS.periodNo)!;
   return {
-    w,
+    w: tw.w,
     periodId: period.id,
     periodName: period.name,
     periodStart: period.startDate,
     periodEnd: period.endDate,
-    userId,
-    approverId,
+    userId: tw.finance1,
+    approverId: tw.finance2,
   };
 }
 
-function returnsAs(c: Ctx) {
-  return new TaxReturnsService(
-    h.db,
-    new AuditService(h.db),
-    callerFor(c.w, c.userId),
-    new TaxReturnReader(),
-    h.ledger,
-    h.poster,
-    () => NOW,
-  );
-}
-
-function documentsFor(c: Ctx, userId: string): DocumentsService {
-  const audit = new AuditService(h.db);
-  const principal = principalFor(c.w, userId, ALL);
-  const authz = {
-    assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-      if (!can(principal, action, ref).allowed) throw new Error('forbidden');
-    },
-  };
-  const documents = new DocumentsService(h.db, {} as never, {} as never, {} as never, authz, audit);
-  documents.registerOwner(new TaxReturnDocumentOwnerPolicy(drizzleTaxReturnHeadLoader(h.db)));
-  documents.registerOwner(new TaxPaymentDocumentOwnerPolicy());
-  return documents;
-}
-
-function payoutsAs(c: Ctx, userId: string) {
-  const caller = callerFor(c.w, userId);
-  const principal = principalFor(c.w, userId, ALL);
-  const authz = {
-    assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-      if (!can(principal, action, ref).allowed) throw new Error('forbidden');
-    },
-  };
-  const documents = documentsFor(c, userId);
-  const read = new PayoutReadService(h.db);
-  const payouts = new PayoutsService(
-    h.db,
-    new AuditService(h.db),
-    authz as never,
-    caller,
-    documents,
-    new EventsService(),
-    h.ledger,
-    new MoneyService(h.db, { get: () => Promise.resolve(7) } as never),
-    {
-      notifyUser: vi.fn(() => Promise.resolve(undefined)),
-      notifyRole: vi.fn(() => Promise.resolve(undefined)),
-    } as never,
-    new NumberingService(),
-    read,
-  );
-  payouts.registerPayeeHandler(new TaxAuthorityPayeeHandler(h.ledger, () => NOW));
-  return payouts;
-}
-
-function paymentsAs(c: Ctx, userId: string): TaxPaymentsService {
-  const caller = callerFor(c.w, userId);
-  const principal = principalFor(c.w, userId, ALL);
-  const authz = {
-    assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-      if (!can(principal, action, ref).allowed) throw new Error('forbidden');
-    },
-  };
-  const documents = documentsFor(c, userId);
-  const read = new PayoutReadService(h.db);
-  const payouts = new PayoutsService(
-    h.db,
-    new AuditService(h.db),
-    authz as never,
-    caller,
-    documents,
-    new EventsService(),
-    h.ledger,
-    new MoneyService(h.db, { get: () => Promise.resolve(7) } as never),
-    {
-      notifyUser: vi.fn(() => Promise.resolve(undefined)),
-      notifyRole: vi.fn(() => Promise.resolve(undefined)),
-    } as never,
-    new NumberingService(),
-    read,
-  );
-  payouts.registerPayeeHandler(new TaxAuthorityPayeeHandler(h.ledger, () => NOW));
-  return new TaxPaymentsService(
-    h.db,
-    new AuditService(h.db),
-    caller,
-    documents,
-    {
-      notifyUser: vi.fn(() => Promise.resolve(undefined)),
-      notifyRole: vi.fn(() => Promise.resolve(undefined)),
-    } as never,
-    payouts,
-    read,
-    new TaxReturnReader(),
-  );
-}
-
-async function setTaxPeriod(c: Ctx, table: 'invoices' | 'vendor_bills', id: string, day: string) {
-  if (table === 'vendor_bills') {
-    await withTx(h.db, c.w.scope, systemActor('test'), (tx) =>
-      tx.execute(
-        `UPDATE app.vendor_bills SET tax_period_date = '${day}'::date WHERE id = '${id}'::uuid`,
-      ),
-    );
-    return;
-  }
-  const client = await h.ownerPool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(
-      `SELECT set_config('bos.tenant_id', $1, true), set_config('bos.organization_id', $2, true),
-              set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 'system:tax-tieout', true),
-              set_config('bos.correlation_id', 'tax-tieout-0001', true)`,
-      [c.w.scope.tenantId, c.w.scope.organizationId],
-    );
-    await client.query(`ALTER TABLE app.invoices DISABLE TRIGGER "invoices_guard"`);
-    await client.query(`UPDATE app.invoices SET tax_period_date = $1::date WHERE id = $2::uuid`, [
-      day,
-      id,
-    ]);
-    await client.query('COMMIT');
-    await client.query(`ALTER TABLE app.invoices ENABLE TRIGGER "invoices_guard"`);
-  } finally {
-    await client
-      .query(`ALTER TABLE app.invoices ENABLE TRIGGER "invoices_guard"`)
-      .catch(() => undefined);
-    client.release();
-  }
-}
-
-async function cleanDoc(c: Ctx, ownerType: string, ownerId: string): Promise<string> {
-  return withTx(h.db, c.w.scope, systemActor('test'), async (tx) => {
-    const res = await tx.execute<{ id: string }>(sql`
-      INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
-      VALUES (${c.w.scope.tenantId}::uuid, ${c.w.scope.organizationId}::uuid, ${ownerType}, ${ownerId}::uuid)
-      RETURNING id`);
-    const id = res.rows[0]!.id;
-    await tx.execute(sql`
-      INSERT INTO app.document_versions
-        (tenant_id, organization_id, document_id, version, filename, declared_mime, size_bytes, storage_key, status)
-      VALUES (${c.w.scope.tenantId}::uuid, ${c.w.scope.organizationId}::uuid, ${id}::uuid, 1,
-              'proof.pdf', 'application/pdf', 1024, ${`${c.w.scope.tenantId}/${randomUUID()}`}, 'clean')`);
-    return id;
-  });
-}
-
-async function setFiling(c: Ctx): Promise<void> {
-  await withTx(h.db, c.w.scope, systemActor('test'), (tx) =>
-    tx.execute(sql`
-      INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
-      SELECT ${c.w.scope.tenantId}::uuid, ${c.w.scope.organizationId}::uuid, 'tax.vat_filing_enabled',
-             coalesce(max(version), 0) + 1, 'true'::jsonb
-        FROM app.settings
-       WHERE tenant_id = ${c.w.scope.tenantId}::uuid
-         AND organization_id = ${c.w.scope.organizationId}::uuid
-         AND key = 'tax.vat_filing_enabled'`),
-  );
-}
+const returnsAs = (c: Ctx) => tax.returnsAs(c.w, c.userId);
+const payoutsAs = (c: Ctx, userId: string) => tax.payoutsAs(c.w, userId);
+const paymentsAs = (c: Ctx, userId: string) => tax.paymentsAs(c.w, userId);
+const setTaxPeriod = (c: Ctx, table: 'invoices' | 'vendor_bills', id: string, day: string) =>
+  tax.setTaxPeriod(c.w, table, id, day);
+const cleanDoc = (c: Ctx, ownerType: string, ownerId: string) =>
+  tax.proofDoc(c.w, ownerType, ownerId);
+const setFiling = (c: Ctx) => tax.setFiling(c.w, true);
 
 beforeAll(async () => {
   h = await createLoaderHarness(drizzle);

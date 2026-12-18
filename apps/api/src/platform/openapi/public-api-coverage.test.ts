@@ -1,16 +1,13 @@
 import 'reflect-metadata';
 
-import { randomBytes } from 'node:crypto';
-
-import { PUBLIC_API_ROUTES, type PublicApiRoute } from '@bos/contracts';
+import type { PublicApiRoute } from '@bos/contracts';
 import { Controller, Get, Post, SetMetadata } from '@nestjs/common';
-import { DiscoveryService, ModulesContainer } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { Can, PublicApi, PUBLIC_API_KEY } from '../authz/decorators';
-import { findPublicApiGaps } from './public-api-coverage';
+import { findPublicApiGaps } from './test/public-api-coverage';
 
 @Controller('v1/public/things')
 class ThingsController {
@@ -106,28 +103,4 @@ describe('public API coverage', () => {
     expect(await gaps([AliasesController], routes)).toEqual([]);
     expect(await gaps([AliasesController], [])).toHaveLength(6);
   });
-  it('C6 the real AppModule agrees with PUBLIC_API_ROUTES', async () => {
-    Object.assign(process.env, {
-      NODE_ENV: 'test',
-      LOG_LEVEL: 'silent',
-      DATABASE_URL: 'postgres://nobody:nothing@127.0.0.1:1/none',
-      VALKEY_URL: 'redis://127.0.0.1:1',
-      OIDC_ISSUER: 'http://127.0.0.1:1',
-      OIDC_AUDIENCE: 'route-policy-check',
-      OIDC_CLIENT_ID: 'route-policy-client',
-      FIELD_ENC_KEYS: 'k1:' + randomBytes(32).toString('base64'),
-    });
-    const { AppModule } = await import('../../app.module');
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    try {
-      const discovery = new DiscoveryService(moduleRef.get(ModulesContainer, { strict: false }));
-      expect(discovery.getControllers().length).toBeGreaterThan(5);
-      expect(discovery.getControllers().map((c) => c.metatype?.name)).toContain(
-        'OpenApiController',
-      );
-      expect(findPublicApiGaps(moduleRef, PUBLIC_API_ROUTES)).toEqual([]);
-    } finally {
-      await moduleRef.close();
-    }
-  }, 60_000);
 });

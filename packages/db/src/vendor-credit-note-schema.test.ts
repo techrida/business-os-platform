@@ -5,7 +5,12 @@ import { randomUUID } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createParty, createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import {
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+  inFixtureTx,
+} from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 let testDb: TestDatabase;
@@ -18,19 +23,7 @@ interface Scope {
 }
 
 async function inTx<T>(organizationId: string, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await app.connect();
-  try {
-    await c.query('BEGIN');
-    await c.query(`SELECT set_config('bos.organization_id', $1, true)`, [organizationId]);
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
+  return inFixtureTx(app, { organizationId }, fn);
 }
 
 async function insertReturningId(
@@ -110,18 +103,6 @@ async function insertBillRow(
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:vendor-credit-note-schema-test'],
-    ['bos.correlation_id', 'vendor-credit-note-schema-test'],
-  ]) {
-    await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
-    await bosAdmin.query(
-      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
-    );
-  }
-  await bosAdmin.end();
   app = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
 });
 

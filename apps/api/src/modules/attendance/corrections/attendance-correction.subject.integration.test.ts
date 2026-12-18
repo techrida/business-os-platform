@@ -1,23 +1,22 @@
-import { randomUUID } from 'node:crypto';
-
 import { attendanceDays } from '@bos/db';
-import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
-import { createPeriodWorld, type PeriodWorld } from '../periods/test/harness';
+import {
+  actOnRequest,
+  createPeriodWorld,
+  draftCorrectionInput as draftInput,
+  lockPeriod,
+  PAST,
+  PM,
+  PR,
+  TODAY,
+  type PeriodWorld,
+} from '../periods/test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
-
-const TODAY = '2026-12-07';
-const PAST = '2026-11-02';
-const PM = bsMonthOfDay(PAST);
-const PR = bsMonthRange(PM.bsYear, PM.bsMonth);
-const T = (day: string, hhmm: string) => `${day}T${hhmm}:00+05:45`;
-
-type CorrectionInput = Parameters<PeriodWorld['corrections']['create']>[0];
 
 let world: PeriodWorld;
 
@@ -29,42 +28,12 @@ afterEach(async () => {
   await world?.close();
 });
 
-function draftInput(over: Partial<CorrectionInput> = {}): CorrectionInput {
-  return {
-    workDate: PAST,
-    kind: 'missed_punch',
-    requestedIn: T(PAST, '09:15'),
-    reason: 'Forgot to punch in',
-    ...over,
-  };
-}
-
-async function requestVersion(requestId: string): Promise<number> {
-  const { rows } = await world.ownerPool.query<{ version: number }>(
-    'SELECT version FROM app.approval_requests WHERE id = $1',
-    [requestId],
-  );
-  return rows[0]!.version;
-}
-
-async function act(
+const act = (
   userId: string,
   requestId: string,
   action: 'approve' | 'return' | 'reject',
   comment?: string,
-): Promise<void> {
-  const expectedVersion = await requestVersion(requestId);
-  world.as(userId);
-  await world.approvals.act(
-    requestId,
-    {
-      action,
-      expectedVersion,
-      ...(comment === undefined ? {} : { comment }),
-    },
-    randomUUID(),
-  );
-}
+) => actOnRequest(world, userId, requestId, action, comment);
 
 async function submittedCorrection(key: string) {
   world.as(world.users.U1);
@@ -86,14 +55,7 @@ async function queueRows(workDate: string) {
   return rows;
 }
 
-async function lockPastPeriod() {
-  world.as(world.users.U3);
-  const actor = world.caller.current().actor;
-  const period = await withTx(world.db, world.scopeA1, actor, (tx) =>
-    world.periods.ensurePeriod(tx, world.scopeA1, PM.bsYear, PM.bsMonth),
-  );
-  return await world.periodsAdmin.lock(period.id, { expectedVersion: 1 });
-}
+const lockPastPeriod = () => lockPeriod(world, PM.bsYear, PM.bsMonth);
 
 describe('attendance correction approval subject', () => {
   it('W7 manager step, HR approval queues the day, return and resubmit, reject', async () => {

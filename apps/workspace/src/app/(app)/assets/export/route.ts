@@ -1,4 +1,4 @@
-import { csvDocument } from '@/lib/csv';
+import { csvDocument, csvResponse } from '@/lib/csv';
 import { exportAssets } from '@/lib/api-assets';
 import { jsonResponse, routeSession, errorResponse } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
@@ -48,14 +48,7 @@ export async function GET(req: Request): Promise<Response> {
         a.location,
       ]),
     ];
-    return new Response(csvDocument(rows), {
-      headers: {
-        'content-type': 'text/csv; charset=utf-8',
-        'cache-control': 'no-store',
-        'content-disposition': `attachment; filename="fixed-assets-${todayInKathmandu()}.csv"`,
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    return csvResponse(csvDocument(rows), `fixed-assets-${todayInKathmandu()}.csv`);
   } catch (e) {
     return errorResponse(e);
   }

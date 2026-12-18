@@ -102,7 +102,7 @@ export default async function IssuesPage({ searchParams }: { searchParams: Promi
     rows = result.items;
     total = result.total;
   } catch (error) {
-    problem = issueFailure(error, 'load').message;
+    problem = issueFailure(error).message;
   }
   const filtersOn =
     list.q !== undefined || list.multi.status.length > 0 || list.multi.purpose.length > 0;

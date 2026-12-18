@@ -5,8 +5,10 @@ import type {
   PayrollComponentKind,
   PayrollRunStatus,
   PayrollRunTotals,
+  PayslipRowDto,
   PostingComponent,
 } from '@bos/contracts';
+import type { payslips } from '@bos/db';
 import { Dec, moneyToString, parseMoney } from '@bos/money-rules';
 
 export const EMPTY_TOTALS: PayrollRunTotals = {
@@ -121,4 +123,32 @@ export function canTransition(
     case 'return':
       return status === 'pending_approval';
   }
+}
+
+export function toPayslipRowDto(row: {
+  payslip: typeof payslips.$inferSelect;
+  employeeName: string;
+  employeeCode: string;
+  periodName: string;
+}): PayslipRowDto {
+  const p = row.payslip;
+  return {
+    id: p.id,
+    runId: p.runId,
+    employeeId: p.employeeId,
+    gross: p.gross,
+    deductions: p.deductions,
+    net: p.net,
+    status: p.status,
+    documentId: p.documentId,
+    publishedAt: p.publishedAt?.toISOString() ?? null,
+    publishedBy: p.publishedBy,
+    unpublishedAt: p.unpublishedAt?.toISOString() ?? null,
+    unpublishReason: p.unpublishReason,
+    createdAt: p.createdAt.toISOString(),
+    updatedAt: p.updatedAt.toISOString(),
+    employeeName: row.employeeName,
+    employeeCode: row.employeeCode,
+    periodName: row.periodName,
+  };
 }

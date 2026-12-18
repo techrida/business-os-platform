@@ -20,13 +20,7 @@ const item: PerformanceReviewListItemDto = {
   myTurn: true,
 };
 
-const visible = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&#x27;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ');
+import { visibleText as visible } from '@/test/visible-text';
 
 describe('ReviewList', () => {
   it('G3 the review list shows labels, my turn and the empty state', () => {

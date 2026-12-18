@@ -10,8 +10,7 @@ import {
   type OpeningStatusDto,
 } from '@bos/contracts';
 
-import { ApiError, apiFetch, readBody } from './api';
-import { call, jsonInit, seg } from './api-procurement';
+import { call, jsonInit, seg } from './api-call';
 import type { Session } from './session';
 
 const ROOT = '/v1/gl/opening';
@@ -33,28 +32,17 @@ export function createOpeningJournal(
   );
 }
 
-export async function previewOpeningItems(
+export function previewOpeningItems(
   session: Session,
   fileName: string,
   bytes: ArrayBuffer,
 ): Promise<OpeningItemImportDto> {
   const path = `${ROOT}/items/preview?${new URLSearchParams({ filename: fileName.slice(0, 200) })}`;
-  const response = await apiFetch(session, path, {
+  return call(session, path, OpeningItemImportDtoSchema, {
     method: 'POST',
     headers: { 'content-type': 'text/csv' },
     body: bytes,
   });
-  const body = await readBody(response);
-  if (!response.ok)
-    throw new ApiError(response.status, 'POST /v1/gl/opening/items/preview failed', body);
-  const parsed = OpeningItemImportDtoSchema.safeParse(body);
-  if (!parsed.success)
-    throw new ApiError(
-      502,
-      'POST /v1/gl/opening/items/preview returned an invalid body',
-      parsed.error.issues,
-    );
-  return parsed.data;
 }
 
 export function getOpeningImport(session: Session, id: string): Promise<OpeningItemImportDto> {

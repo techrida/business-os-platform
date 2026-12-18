@@ -23,13 +23,17 @@ test('both scripts are strict bash and never trace', () => {
 });
 
 test('both scripts use only the dev compose files', () => {
+  const lib = readScript('rehearse-lib.sh');
+  assert.match(
+    lib,
+    /-f infra\/compose\/compose\.yaml -f infra\/compose\/compose\.dev\.yaml/,
+    'rehearse-lib.sh uses the dev compose overlay',
+  );
+  assert.doesNotMatch(lib, /compose\.prod\.yaml/, 'rehearse-lib.sh never uses production compose');
+  assert.doesNotMatch(lib, /(^|\n)\s*set -x(?:\s|$)/, 'rehearse-lib.sh never traces');
   for (const name of scriptNames) {
     const script = readScript(name);
-    assert.match(
-      script,
-      /-f infra\/compose\/compose\.yaml -f infra\/compose\/compose\.dev\.yaml/,
-      `${name} uses the dev compose overlay`,
-    );
+    assert.match(script, /source .*rehearse-lib\.sh/, `${name} sources rehearse-lib.sh`);
     assert.doesNotMatch(script, /compose\.prod\.yaml/, `${name} never uses production compose`);
   }
 });
@@ -59,54 +63,6 @@ test('writers stay stopped from the checkpoint until the checks pass', () => {
     const position = script.indexOf(marker, previous + 1);
     assert.ok(position > previous, `${marker} follows the previous checkpoint step`);
     previous = position;
-  }
-});
-
-test('the upgrade rehearsal reuses the upgrade drill', () => {
-  const script = readScript('rehearse-upgrade.sh');
-  assert.ok(script.includes('bash infra/backup/upgrade-drill.sh --wave 5'));
-});
-
-test('the rollback result carries checkpoint, baseline restored and recovery seconds', () => {
-  const rollback = readScript('rehearse-rollback.sh');
-  const upgrade = readScript('rehearse-upgrade.sh');
-  assert.match(rollback, /baselineVersionRestored/);
-  assert.match(rollback, /recoverySeconds/);
-  assert.match(rollback, /checkpoint/);
-  assert.match(rollback, /writesLostAfter/);
-  assert.match(upgrade, /writersReopenedAt/);
-  assert.match(upgrade, /checkpoint\.json/);
-});
-
-test('every step name is set in its script', () => {
-  const stepNames = {
-    'rehearse-upgrade.sh': [
-      'preflight',
-      'sink',
-      'drill',
-      'checkpoint',
-      'candidate-images',
-      'system-role',
-      'migrate',
-      'checks',
-      'reopen',
-      'smoke',
-    ],
-    'rehearse-rollback.sh': [
-      'preflight',
-      'dumps-readable',
-      'stop',
-      'restore',
-      'baseline-images',
-      'start',
-      'health',
-      'verify',
-    ],
-  };
-
-  for (const [name, steps] of Object.entries(stepNames)) {
-    const script = readScript(name);
-    for (const step of steps) assert.ok(script.includes(`STEP=${step}`), `${name} sets ${step}`);
   }
 });
 

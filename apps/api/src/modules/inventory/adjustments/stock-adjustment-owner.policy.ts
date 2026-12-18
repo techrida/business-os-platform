@@ -4,12 +4,12 @@
 // refused. The policy decides on the head alone and reads it through a loader, so unit tests need no database; the
 // real loader (`drizzleStockAdjustmentHeadLoader`) is what AdjustmentsModule registers.
 import { stockAdjustments } from '@bos/db';
-import { and, eq } from 'drizzle-orm';
 
 import type { ResourceRef } from '../../../platform/authz/can';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
-import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import type { TxScope } from '../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../platform/documents/documents.ports';
+import { createScopedHeadLoader } from '../../../platform/documents/scoped-head-loader';
 import { STOCK_ADJUSTMENT_OWNER_TYPE } from './stock-adjustment.rules';
 
 /** What the policy needs of an adjustment: its status and what authz decides on. */
@@ -81,31 +81,15 @@ export function stockAdjustmentRef(row: {
  * FOR SHARE in the caller's transaction.
  */
 export function drizzleStockAdjustmentHeadLoader(db: Db): StockAdjustmentHeadLoader {
-  return async (scope, id, lock) => {
-    const key = and(
-      eq(stockAdjustments.tenantId, scope.tenantId),
-      eq(stockAdjustments.organizationId, scope.organizationId),
-      eq(stockAdjustments.id, id),
-    );
-    const columns = {
+  return createScopedHeadLoader(
+    db,
+    stockAdjustments,
+    {
       tenantId: stockAdjustments.tenantId,
       organizationId: stockAdjustments.organizationId,
       requestedBy: stockAdjustments.requestedBy,
       status: stockAdjustments.status,
-    };
-    if (lock !== undefined) {
-      const [row] = await lock.tx.select(columns).from(stockAdjustments).where(key).for('share');
-      return row;
-    }
-    return withTx(
-      db,
-      scope,
-      systemActor('stock-adjustment-file-read'),
-      async (tx) => {
-        const [row] = await tx.select(columns).from(stockAdjustments).where(key);
-        return row;
-      },
-      READ_ONLY,
-    );
-  };
+    },
+    'stock-adjustment-file-read',
+  );
 }

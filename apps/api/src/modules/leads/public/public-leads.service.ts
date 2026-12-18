@@ -6,7 +6,7 @@ import { withIdempotency } from '../../../platform/db/idempotency';
 import { withTx } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { LeadIntakeService } from '../lead-intake.service';
-import { PublicLeadsCaller } from './public-leads.caller';
+import { LeadsCaller } from '../leads.caller';
 
 /** The Idempotency-Key command name of the public lead route. */
 export const PUBLIC_LEAD_CREATE_COMMAND = 'lead.public_create';
@@ -17,7 +17,7 @@ export class PublicLeadsService {
     @Inject(DB) private readonly db: Db,
     private readonly intake: LeadIntakeService,
     private readonly notify: NotifyService,
-    private readonly caller: PublicLeadsCaller,
+    private readonly caller: LeadsCaller,
   ) {}
 
   /** Records a website lead for an API client. Idempotent on the key; a known externalRef answers created: false. */

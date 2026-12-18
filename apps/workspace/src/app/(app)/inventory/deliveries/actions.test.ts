@@ -1,5 +1,6 @@
-import { ApiError } from '@/lib/api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { apiError, form } from '../_test/helpers';
 
 // `server-only` throws outside the react-server condition, which Vitest does not use.
 vi.mock('server-only', () => ({}));
@@ -43,23 +44,7 @@ const UNIT_1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 const UNIT_2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
 const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const prev = { key: KEY };
-
-const apiError = (status: number, code: string, message: string) =>
-  new ApiError(status, 'x', {
-    error: { code, message, correlationId: 'corr-12345678' },
-  });
-
-function form(fields: Record<string, string>): FormData {
-  const f = new FormData();
-  for (const [name, value] of Object.entries(fields)) f.set(name, value);
-  return f;
-}
-
-function formAll(entries: readonly (readonly [string, string])[]): FormData {
-  const f = new FormData();
-  for (const [name, value] of entries) f.append(name, value);
-  return f;
-}
+const formAll = form;
 
 function line(over: Record<string, unknown> = {}) {
   return {

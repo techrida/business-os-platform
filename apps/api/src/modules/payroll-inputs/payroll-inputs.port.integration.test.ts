@@ -12,9 +12,9 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { READ_ONLY, withTx } from '../../platform/db/tx';
-import type { AttendanceDayRow } from '../attendance/days/attendance-days-read.service';
 import { PayrollInputsPort } from './payroll-inputs.port';
 import { buildPayrollWorld, type PayrollWorld } from './payroll-inputs.test-support';
+import { buildLockedRegisterFixture } from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -28,87 +28,8 @@ afterEach(async () => {
   await world.close();
 });
 
-function datesInclusive(from: string, to: string): string[] {
-  const out: string[] = [];
-  for (
-    let t = Date.parse(`${from}T00:00:00Z`);
-    t <= Date.parse(`${to}T00:00:00Z`);
-    t += 86_400_000
-  ) {
-    out.push(new Date(t).toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-function day(employeeId: string, workDate: string): AttendanceDayRow {
-  return {
-    employeeId,
-    workDate,
-    dayKind: 'workday',
-    status: 'present',
-    workedMinutes: 480,
-    lateMinutes: 0,
-    earlyMinutes: 0,
-    overtimeMinutes: 0,
-    leaveRequestId: null,
-    exceptionCodes: [],
-  };
-}
-
-async function lockedRegister(w: PayrollWorld): Promise<PayrollRegisterDetailDto> {
-  const handoffId = randomUUID();
-  await w.addCorrection({
-    employeeId: w.employees.E1,
-    workDate: '2026-11-10',
-    kind: 'remote_work',
-    number: 'ATC-1',
-    status: 'approved',
-    lockedPeriod: true,
-    filedBy: w.users.UH,
-  });
-  const rows: AttendanceDayRow[] = [];
-  for (const date of datesInclusive(w.P.periodStart, w.P.periodEnd)) {
-    rows.push(day(w.employees.E1, date));
-    rows.push(day(w.employees.E2, date));
-  }
-  rows.push({ ...day(w.employees.E1, '2026-11-10'), status: 'absent', workedMinutes: 0 });
-  w.dayRows = rows;
-  w.handoffs = [
-    {
-      id: handoffId,
-      kind: 'advance_payroll_recovery',
-      sourceType: 'travel_advance',
-      sourceId: 'a1',
-      sourceNumber: 'ADV-1',
-      employeeId: w.employees.E1,
-      employeeName: 'Employee One',
-      direction: 'collect_from_employee',
-      amountNpr: '5000.00',
-      status: 'open',
-      financeRefId: null,
-      version: 1,
-    },
-  ];
-  w.as('UH');
-  const manual = await w.manualInputs.create({
-    employeeId: w.employees.E1,
-    periodId: w.P.id,
-    kind: 'deduction',
-    amountNpr: '250.00',
-    reason: 'Uniform',
-  });
-  w.as('UF');
-  await w.manualInputs.approve(manual.id, { expectedVersion: manual.version });
-  w.as('UH');
-  const built = await w.registers.build({ periodId: w.P.id });
-  const blocker = built.exceptions.find((e) => e.code === 'no_join_date')!;
-  const waived = await w.registers.waive(blocker.id, {
-    expectedVersion: blocker.version,
-    reason: 'Known',
-  });
-  w.as('UL');
-  return await w.registers.lock(built.id, { expectedVersion: waived.version });
-}
+const lockedRegister = async (w: PayrollWorld): Promise<PayrollRegisterDetailDto> =>
+  (await buildLockedRegisterFixture(w)).locked;
 
 describe('payroll-inputs port', () => {
   it('W9 the port returns the locked register and marks it consumed and recovered', async () => {

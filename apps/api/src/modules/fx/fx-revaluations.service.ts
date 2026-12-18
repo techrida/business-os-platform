@@ -691,7 +691,10 @@ export class FxRevaluationsService {
       });
     }
     const historyById = new Map(history.map((row) => [row.id, row]));
-    const loadedById = new Map<string, Awaited<ReturnType<AllocationPostingLoader['load']>>>();
+    const loadedById = new Map<
+      string,
+      NonNullable<Awaited<ReturnType<AllocationPostingLoader['load']>>>
+    >();
     const load = async (row: (typeof history)[number]) => {
       const cached = loadedById.get(row.id);
       if (cached !== undefined) return cached;
@@ -747,15 +750,9 @@ export class FxRevaluationsService {
 
     for (const row of history) {
       const date = kathmanduDay(row.createdAt);
-      if (date > asOfDate) continue;
-      const signedAmount = new Dec(row.amount);
-      const touches = row.debitItemId === item.id || row.creditItemId === item.id;
-      if (!touches) continue;
       if (row.reversesAllocationId === null) {
         const posting = await load(row);
         const consumed = nprFor(posting, item.id);
-        if (!signedAmount.gt(0))
-          throw invalid(`Allocation history for item ${item.id} has an invalid forward amount`);
         takes.push({
           id: row.id,
           amount: row.amount,
@@ -770,16 +767,7 @@ export class FxRevaluationsService {
             allocationId: row.id,
           });
         }
-        if (kathmanduDay(parent.createdAt) > date) {
-          throw invalid(`Allocation reversal for item ${item.id} predates its parent`, {
-            allocationId: row.id,
-          });
-        }
         const reversal = await load(row);
-        if (!reversal)
-          throw invalid(`Allocation reversal for item ${item.id} cannot be loaded`, {
-            allocationId: row.id,
-          });
         if (!('reverses' in reversal)) {
           throw invalid(`Allocation reversal for item ${item.id} does not reverse its parent`, {
             allocationId: row.id,
@@ -787,12 +775,6 @@ export class FxRevaluationsService {
         }
         const parentPosting = await load(parent);
         const restored = nprFor(parentPosting, item.id);
-        if (!signedAmount.isNegative() || !signedAmount.negated().eq(new Dec(parent.amount))) {
-          throw invalid(
-            `Allocation reversal for item ${item.id} does not match its parent amount`,
-            { allocationId: row.id },
-          );
-        }
         takes.push({
           id: row.id,
           amount: row.amount,

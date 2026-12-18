@@ -4,6 +4,8 @@ import { BadRequestException } from '@nestjs/common';
 import type { ProcurementReportName, ReportColumn, SupplyReportColumn } from '@bos/contracts';
 import Decimal from 'decimal.js';
 
+import { csvDocument } from '../../reports/report-csv';
+
 export const PROCUREMENT_EXPORT_MAX_ROWS = 10_000;
 export const PURCHASING_GROUP = { key: 'purchasing', heading: 'Purchasing', order: 40 } as const;
 /** RFQs whose deadline falls within this many days count as closing soon. */
@@ -208,26 +210,15 @@ export function toReportColumns(columns: readonly SupplyReportColumn[]): ReportC
   }));
 }
 
-const BOM = String.fromCodePoint(0xfeff);
-
-/** One CSV cell, always quoted; text a spreadsheet would run as a formula gets a leading apostrophe. */
-function csvCell(value: string | null | undefined): string {
-  let text = value ?? '';
-  if (/^[\t\r]/.test(text) || (!/^-?\d+(?:\.\d+)?$/.test(text) && /^\s*[=+@-]/.test(text)))
-    text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-}
-
 /** The CSV of a table: header of labels, one line per row (link columns give their text). */
 export function reportCsv(
   columns: readonly SupplyReportColumn[],
   rows: readonly ReportRow[],
 ): string {
-  const lines = [
+  return csvDocument([
     columns.map((column) => column.label),
     ...rows.map((row) => columns.map((column) => row[column.key] ?? '')),
-  ];
-  return `${BOM}${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  ]);
 }
 
 /** Throws 400 bad_request when an export would hold more than `max` rows. */

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { PerformanceGoalDto } from '@bos/contracts';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { click, mountForm } from '@/test/form-interactions';
 
@@ -11,15 +11,6 @@ const { GoalsEditor } = await import('./goals-editor');
 
 let mounted: Awaited<ReturnType<typeof mountForm>> | undefined;
 
-beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-  Element.prototype.scrollIntoView = vi.fn();
-});
 afterEach(async () => {
   await mounted?.unmount();
   mounted = undefined;

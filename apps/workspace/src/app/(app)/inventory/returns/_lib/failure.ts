@@ -1,6 +1,4 @@
-import { ErrorBodySchema } from '@bos/contracts';
-
-import { ApiError } from '@/lib/api';
+import { inventoryFailure } from '@/components/supply/inventory-failure';
 
 /** Words for a refusal from the stock return routes (unit S34 section 8). */
 const API_WORDED: ReadonlySet<string> = new Set([
@@ -12,6 +10,7 @@ const API_WORDED: ReadonlySet<string> = new Set([
   'conflict',
   'stock_date_in_future',
 ]);
+const RELOAD_CODES: ReadonlySet<string> = new Set(['conflict']);
 
 export const NO_RETURN_WRITE = 'Your roles do not include returns.';
 
@@ -22,27 +21,23 @@ export interface ReturnFailure {
 }
 
 export function returnFailure(err: unknown, action: 'load' | 'save'): ReturnFailure {
-  const fallback =
-    action === 'load'
-      ? 'The return could not be loaded. Try again.'
-      : 'The return could not be saved. Try again.';
-  if (!(err instanceof ApiError)) return { message: fallback };
-  if (err.status === 403) return { message: NO_RETURN_WRITE };
-  const parsed = ErrorBodySchema.safeParse(err.body);
-  if (!parsed.success) return { message: fallback };
-  const error = parsed.data.error;
-  if (error.code === 'PERIOD_CLOSED') {
-    return {
-      message: 'The accounting period for that date is closed. Choose another date or ask Finance.',
-      definite: true,
-    };
-  }
-  if (API_WORDED.has(error.code)) {
-    return {
-      message: error.message,
-      definite: true,
-      ...(error.code === 'conflict' ? { reload: true } : {}),
-    };
-  }
-  return { message: fallback };
+  return inventoryFailure(err, {
+    apiWorded: API_WORDED,
+    reloadCodes: RELOAD_CODES,
+    onParsed: (error, status) =>
+      error.code === 'PERIOD_CLOSED'
+        ? {
+            message:
+              'The accounting period for that date is closed. Choose another date or ask Finance.',
+            reload: false,
+            definite: true,
+            status,
+          }
+        : undefined,
+    noPermission: NO_RETURN_WRITE,
+    fallback:
+      action === 'load'
+        ? 'The return could not be loaded. Try again.'
+        : 'The return could not be saved. Try again.',
+  });
 }

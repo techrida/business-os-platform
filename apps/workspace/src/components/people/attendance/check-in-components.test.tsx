@@ -68,7 +68,6 @@ function button(container: HTMLElement, label: string): HTMLButtonElement | null
 }
 
 beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.clearAllMocks();
   actions.acceptConsentAction.mockResolvedValue({ status: 'ok', message: 'Thank you.' });
 });

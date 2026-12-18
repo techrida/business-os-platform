@@ -87,8 +87,6 @@ export const HandoverListQuerySchema = z.strictObject({
   ...pagination,
 });
 
-export const ProjectListQuerySchema = ListProjectsQuerySchema;
-
 export type HandoverListQuery = z.input<typeof HandoverListQuerySchema>;
 export type ProjectListQuery = z.input<typeof ListProjectsQuerySchema>;
 

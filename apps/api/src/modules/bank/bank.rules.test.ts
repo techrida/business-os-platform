@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { RecordBankEntryBody } from '@bos/contracts';
 import type { BankEntryRow } from '@bos/db';
+import { kathmanduDateString } from '@bos/locale';
 
 import {
-  BANK_ENTRY_KIND_LABELS,
   bookLines,
   entryAccountsViolation,
   entryComponents,
   entrySides,
-  kathmanduDay,
   money2,
 } from './bank.rules';
 
@@ -177,7 +176,7 @@ describe('bank entry rules', () => {
 
   it('R4 rounds money and reads the Kathmandu day', () => {
     expect(money2('1.005')).toBe('1.01');
-    expect(kathmanduDay(new Date('2026-12-04T19:00:00Z'))).toBe('2026-12-05');
+    expect(kathmanduDateString(new Date('2026-12-04T19:00:00Z'))).toBe('2026-12-05');
   });
 
   it.each([
@@ -208,15 +207,5 @@ describe('bank entry rules', () => {
     ],
   ] as const)('R5 names the paying and receiving accounts for %s', (_name, entry, expected) => {
     expect(entrySides(entry as EntrySides)).toEqual(expected);
-  });
-
-  it('R6 labels the five entry kinds', () => {
-    expect(BANK_ENTRY_KIND_LABELS).toEqual({
-      transfer: 'Transfer',
-      bank_charge: 'Bank charge',
-      interest: 'Interest',
-      cash_deposit: 'Cash deposit',
-      cash_withdrawal: 'Cash withdrawal',
-    });
   });
 });

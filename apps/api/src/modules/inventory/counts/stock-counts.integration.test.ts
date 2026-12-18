@@ -1,31 +1,82 @@
 import { randomUUID } from 'node:crypto';
 
-import { HttpException } from '@nestjs/common';
+import type { CreateStockCountBody } from '@bos/contracts';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
-import { createStockCountsFixture, type StockCountsFixture } from './test/stock-counts.fixture';
+import { failure } from '../test/harness';
+import {
+  createStockCountsFixture,
+  type StockCountFixturePerson,
+  type StockCountsFixture,
+} from './test/stock-counts.fixture';
 import { drizzleStockCountHeadLoader } from './stock-count-owner.policy';
 
 let f: StockCountsFixture;
 
-async function failure(promise: Promise<unknown>) {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      const body = error.getResponse() as { code?: string; message?: string; reason?: string };
-      return {
-        status: error.getStatus(),
-        code: body.code,
-        message: body.message ?? '',
-        reason: body.reason,
-      };
-    }
-    return { message: error instanceof Error ? error.message : String(error) };
+async function startCount(overrides: Partial<CreateStockCountBody> = {}) {
+  const draft = await f.service.create(f.createBody(overrides), randomUUID());
+  const started = await f.service.start(draft.id, { expectedVersion: draft.version }, randomUUID());
+  return { draft, started };
+}
+
+async function submitCount(input: {
+  cabQty: string;
+  phnQty: string;
+  serialNos: string[];
+  blind?: boolean;
+  counter?: StockCountFixturePerson;
+  secondCounter?: StockCountFixturePerson;
+}) {
+  const { started } = await startCount(input.blind === undefined ? {} : { blind: input.blind });
+  const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
+  const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
+  const phnQuarantine = started.lines.find(
+    (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
+  );
+  const quarantineLine = phnQuarantine
+    ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] as string[] }]
+    : [];
+
+  const firstCounter = input.counter ?? 'counter';
+  f.as(firstCounter);
+  if (input.secondCounter) {
+    await f.service.putLines(
+      started.id,
+      { lines: [{ lineId: cab.id, countedQuantity: input.cabQty }] },
+      randomUUID(),
+    );
+    f.as(input.secondCounter);
+    await f.service.putLines(
+      started.id,
+      {
+        lines: [
+          { lineId: phn.id, countedQuantity: input.phnQty, serialNos: input.serialNos },
+          ...quarantineLine,
+        ],
+      },
+      randomUUID(),
+    );
+  } else {
+    await f.service.putLines(
+      started.id,
+      {
+        lines: [
+          { lineId: cab.id, countedQuantity: input.cabQty },
+          { lineId: phn.id, countedQuantity: input.phnQty, serialNos: input.serialNos },
+          ...quarantineLine,
+        ],
+      },
+      randomUUID(),
+    );
   }
-  throw new Error('expected a failure');
+  const submitted = await f.service.submit(
+    started.id,
+    { expectedVersion: started.version },
+    randomUUID(),
+  );
+  return { started, submitted, cab, phn };
 }
 
 beforeAll(async () => {
@@ -59,12 +110,7 @@ describe('stock counts integration', () => {
   });
 
   it('A2 start creates one line per place, skips transit, and numbers the count', async () => {
-    const draft = await f.service.create(f.createBody(), randomUUID());
-    const started = await f.service.start(
-      draft.id,
-      { expectedVersion: draft.version },
-      randomUUID(),
-    );
+    const { draft, started } = await startCount();
 
     expect(started.status).toBe('counting');
     expect(started.number).toMatch(/^CNT/);
@@ -89,12 +135,7 @@ describe('stock counts integration', () => {
   });
 
   it("A3 a blind count's view has no system quantity while counting", async () => {
-    const blindDraft = await f.service.create(f.createBody({ blind: true }), randomUUID());
-    const blindCount = await f.service.start(
-      blindDraft.id,
-      { expectedVersion: blindDraft.version },
-      randomUUID(),
-    );
+    const { started: blindCount } = await startCount({ blind: true });
     f.as('counter');
     const blindView = await f.service.get(blindCount.id);
     const hiddenKeys = [
@@ -109,12 +150,7 @@ describe('stock counts integration', () => {
     }
 
     f.as('accountant');
-    const visibleDraft = await f.service.create(f.createBody({ blind: false }), randomUUID());
-    const visibleCount = await f.service.start(
-      visibleDraft.id,
-      { expectedVersion: visibleDraft.version },
-      randomUUID(),
-    );
+    const { started: visibleCount } = await startCount({ blind: false });
     expect(visibleCount.lines.find((line) => line.itemCode.startsWith('CAB'))?.systemQuantity).toBe(
       '10.0000',
     );
@@ -123,12 +159,7 @@ describe('stock counts integration', () => {
   it('A4 entering counts checks serials and the count', async () => {
     await f.moveSerial('P-3', f.main, f.quarantine);
     try {
-      const draft = await f.service.create(f.createBody(), randomUUID());
-      const started = await f.service.start(
-        draft.id,
-        { expectedVersion: draft.version },
-        randomUUID(),
-      );
+      const { started } = await startCount();
       const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
       const phnMain = started.lines.find(
         (line) => line.itemCode.startsWith('PHN') && line.locationId === f.main.locationId,
@@ -196,37 +227,12 @@ describe('stock counts integration', () => {
   });
 
   it('A5 submit freezes the system quantity and computes the variance', async () => {
-    const draft = await f.service.create(f.createBody({ blind: false }), randomUUID());
-    const started = await f.service.start(
-      draft.id,
-      { expectedVersion: draft.version },
-      randomUUID(),
-    );
-    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
-    const phnQuarantine = started.lines.find(
-      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
-    );
-
-    f.as('counter');
-    await f.service.putLines(
-      started.id,
-      {
-        lines: [
-          { lineId: cab.id, countedQuantity: '8' },
-          { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
-          ...(phnQuarantine
-            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
-            : []),
-        ],
-      },
-      randomUUID(),
-    );
-    const submitted = await f.service.submit(
-      started.id,
-      { expectedVersion: started.version },
-      randomUUID(),
-    );
+    const { submitted } = await submitCount({
+      blind: false,
+      cabQty: '8',
+      phnQty: '2',
+      serialNos: ['P-1', 'P-2'],
+    });
 
     f.as('accountant');
     try {
@@ -293,37 +299,11 @@ describe('stock counts integration', () => {
   });
 
   it('A6 submit lists missing and unexpected serial units', async () => {
-    const draft = await f.service.create(f.createBody(), randomUUID());
-    const started = await f.service.start(
-      draft.id,
-      { expectedVersion: draft.version },
-      randomUUID(),
-    );
-    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
-    const phnQuarantine = started.lines.find(
-      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
-    );
-
-    f.as('counter');
-    await f.service.putLines(
-      started.id,
-      {
-        lines: [
-          { lineId: cab.id, countedQuantity: '10' },
-          { lineId: phn.id, countedQuantity: '3', serialNos: ['p-1', 'P-2', 'Z-7'] },
-          ...(phnQuarantine
-            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
-            : []),
-        ],
-      },
-      randomUUID(),
-    );
-    const submitted = await f.service.submit(
-      started.id,
-      { expectedVersion: started.version },
-      randomUUID(),
-    );
+    const { submitted, phn } = await submitCount({
+      cabQty: '10',
+      phnQty: '3',
+      serialNos: ['p-1', 'P-2', 'Z-7'],
+    });
     const phnResult = submitted.lines.find((line) => line.id === phn.id)!;
     expect(phnResult).toMatchObject({
       missingSerialNos: ['P-3'],
@@ -357,36 +337,11 @@ describe('stock counts integration', () => {
   });
 
   it('A7 review with variance needs a clean count sheet', async () => {
-    const draft = await f.service.create(f.createBody(), randomUUID());
-    const started = await f.service.start(
-      draft.id,
-      { expectedVersion: draft.version },
-      randomUUID(),
-    );
-    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
-    const phnQuarantine = started.lines.find(
-      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
-    );
-    f.as('counter');
-    await f.service.putLines(
-      started.id,
-      {
-        lines: [
-          { lineId: cab.id, countedQuantity: '8' },
-          { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
-          ...(phnQuarantine
-            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
-            : []),
-        ],
-      },
-      randomUUID(),
-    );
-    const submitted = await f.service.submit(
-      started.id,
-      { expectedVersion: started.version },
-      randomUUID(),
-    );
+    const { submitted } = await submitCount({
+      cabQty: '8',
+      phnQty: '2',
+      serialNos: ['P-1', 'P-2'],
+    });
 
     f.as('accountant');
     const review = (version = submitted.version) =>
@@ -399,36 +354,11 @@ describe('stock counts integration', () => {
   });
 
   it('A8 review creates exactly one count adjustment with the counters barred from approving', async () => {
-    const draft = await f.service.create(f.createBody(), randomUUID());
-    const started = await f.service.start(
-      draft.id,
-      { expectedVersion: draft.version },
-      randomUUID(),
-    );
-    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
-    const phnQuarantine = started.lines.find(
-      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
-    );
-    f.as('counter');
-    await f.service.putLines(
-      started.id,
-      {
-        lines: [
-          { lineId: cab.id, countedQuantity: '8' },
-          { lineId: phn.id, countedQuantity: '3', serialNos: ['P-1', 'P-2', 'Z-7'] },
-          ...(phnQuarantine
-            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
-            : []),
-        ],
-      },
-      randomUUID(),
-    );
-    const submitted = await f.service.submit(
-      started.id,
-      { expectedVersion: started.version },
-      randomUUID(),
-    );
+    const { submitted } = await submitCount({
+      cabQty: '8',
+      phnQty: '3',
+      serialNos: ['P-1', 'P-2', 'Z-7'],
+    });
     await f.sheet(submitted.id, 'clean');
 
     f.as('accountant');
@@ -516,36 +446,11 @@ describe('stock counts integration', () => {
   });
 
   it('A9 approving the adjustment closes the count; a count without variance closes at review', async () => {
-    const draft = await f.service.create(f.createBody(), randomUUID());
-    const started = await f.service.start(
-      draft.id,
-      { expectedVersion: draft.version },
-      randomUUID(),
-    );
-    const cab = started.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    const phn = started.lines.find((line) => line.itemCode.startsWith('PHN'))!;
-    const phnQuarantine = started.lines.find(
-      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
-    );
-    f.as('counter');
-    await f.service.putLines(
-      started.id,
-      {
-        lines: [
-          { lineId: cab.id, countedQuantity: '8' },
-          { lineId: phn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
-          ...(phnQuarantine
-            ? [{ lineId: phnQuarantine.id, countedQuantity: '0', serialNos: [] }]
-            : []),
-        ],
-      },
-      randomUUID(),
-    );
-    const submitted = await f.service.submit(
-      started.id,
-      { expectedVersion: started.version },
-      randomUUID(),
-    );
+    const { submitted } = await submitCount({
+      cabQty: '8',
+      phnQty: '2',
+      serialNos: ['P-1', 'P-2'],
+    });
     await f.sheet(submitted.id, 'clean');
     f.as('accountant');
     const reviewed = await f.service.review(
@@ -583,36 +488,11 @@ describe('stock counts integration', () => {
     });
 
     f.as('accountant');
-    const equalDraft = await f.service.create(f.createBody(), randomUUID());
-    const equalStarted = await f.service.start(
-      equalDraft.id,
-      { expectedVersion: equalDraft.version },
-      randomUUID(),
-    );
-    const equalCab = equalStarted.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    const equalPhn = equalStarted.lines.find((line) => line.itemCode.startsWith('PHN'))!;
-    const equalPhnQuarantine = equalStarted.lines.find(
-      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
-    );
-    f.as('counter');
-    await f.service.putLines(
-      equalStarted.id,
-      {
-        lines: [
-          { lineId: equalCab.id, countedQuantity: '8' },
-          { lineId: equalPhn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
-          ...(equalPhnQuarantine
-            ? [{ lineId: equalPhnQuarantine.id, countedQuantity: '0', serialNos: [] }]
-            : []),
-        ],
-      },
-      randomUUID(),
-    );
-    const equalSubmitted = await f.service.submit(
-      equalStarted.id,
-      { expectedVersion: equalStarted.version },
-      randomUUID(),
-    );
+    const { submitted: equalSubmitted } = await submitCount({
+      cabQty: '8',
+      phnQty: '2',
+      serialNos: ['P-1', 'P-2'],
+    });
     f.as('accountant');
     const equalClosed = await f.service.review(
       equalSubmitted.id,
@@ -643,36 +523,12 @@ describe('stock counts integration', () => {
   });
 
   it('A10 the only counter cannot review; rejection also closes the count', async () => {
-    const selfCountDraft = await f.service.create(f.createBody(), randomUUID());
-    const selfCountStarted = await f.service.start(
-      selfCountDraft.id,
-      { expectedVersion: selfCountDraft.version },
-      randomUUID(),
-    );
-    const selfCab = selfCountStarted.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    const selfPhn = selfCountStarted.lines.find((line) => line.itemCode.startsWith('PHN'))!;
-    const selfPhnQuarantine = selfCountStarted.lines.find(
-      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
-    );
-    f.as('accountant');
-    await f.service.putLines(
-      selfCountStarted.id,
-      {
-        lines: [
-          { lineId: selfCab.id, countedQuantity: '8' },
-          { lineId: selfPhn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
-          ...(selfPhnQuarantine
-            ? [{ lineId: selfPhnQuarantine.id, countedQuantity: '0', serialNos: [] }]
-            : []),
-        ],
-      },
-      randomUUID(),
-    );
-    const selfSubmitted = await f.service.submit(
-      selfCountStarted.id,
-      { expectedVersion: selfCountStarted.version },
-      randomUUID(),
-    );
+    const { submitted: selfSubmitted } = await submitCount({
+      cabQty: '8',
+      phnQty: '2',
+      serialNos: ['P-1', 'P-2'],
+      counter: 'accountant',
+    });
     await f.sheet(selfSubmitted.id, 'clean');
     expect(
       await failure(
@@ -684,41 +540,13 @@ describe('stock counts integration', () => {
       ),
     ).toMatchObject({ status: 403, reason: 'separation_of_duties' });
 
-    const dualCountDraft = await f.service.create(f.createBody(), randomUUID());
-    const dualCountStarted = await f.service.start(
-      dualCountDraft.id,
-      { expectedVersion: dualCountDraft.version },
-      randomUUID(),
-    );
-    const dualCab = dualCountStarted.lines.find((line) => line.itemCode.startsWith('CAB'))!;
-    const dualPhn = dualCountStarted.lines.find((line) => line.itemCode.startsWith('PHN'))!;
-    const dualPhnQuarantine = dualCountStarted.lines.find(
-      (line) => line.itemCode.startsWith('PHN') && line.locationId === f.quarantine.locationId,
-    );
-    f.as('counter');
-    await f.service.putLines(
-      dualCountStarted.id,
-      { lines: [{ lineId: dualCab.id, countedQuantity: '7' }] },
-      randomUUID(),
-    );
-    f.as('counter2');
-    await f.service.putLines(
-      dualCountStarted.id,
-      {
-        lines: [
-          { lineId: dualPhn.id, countedQuantity: '2', serialNos: ['P-1', 'P-2'] },
-          ...(dualPhnQuarantine
-            ? [{ lineId: dualPhnQuarantine.id, countedQuantity: '0', serialNos: [] }]
-            : []),
-        ],
-      },
-      randomUUID(),
-    );
-    const dualSubmitted = await f.service.submit(
-      dualCountStarted.id,
-      { expectedVersion: dualCountStarted.version },
-      randomUUID(),
-    );
+    const { submitted: dualSubmitted } = await submitCount({
+      cabQty: '7',
+      phnQty: '2',
+      serialNos: ['P-1', 'P-2'],
+      counter: 'counter',
+      secondCounter: 'counter2',
+    });
     await f.sheet(dualSubmitted.id, 'clean');
     f.as('accountant');
     const dualReviewed = await f.service.review(
@@ -745,12 +573,7 @@ describe('stock counts integration', () => {
   });
 
   it('A11 cancel ends a counting count only', async () => {
-    const draft = await f.service.create(f.createBody(), randomUUID());
-    const started = await f.service.start(
-      draft.id,
-      { expectedVersion: draft.version },
-      randomUUID(),
-    );
+    const { started } = await startCount();
     const cancelled = await f.service.cancel(
       started.id,
       { expectedVersion: started.version },
@@ -774,12 +597,7 @@ describe('stock counts integration', () => {
     );
     expect(Number(cancelAudit.rows[0]?.n ?? 0)).toBe(1);
 
-    const submittedDraft = await f.service.create(f.createBody(), randomUUID());
-    const submittedStarted = await f.service.start(
-      submittedDraft.id,
-      { expectedVersion: submittedDraft.version },
-      randomUUID(),
-    );
+    const { started: submittedStarted } = await startCount();
     // Put the row into the forbidden target state directly; this test only covers cancel's transition guard.
     await f.run(
       (tx) =>
@@ -804,8 +622,7 @@ describe('stock counts integration', () => {
   });
 
   it('A12 the owner-policy loader reads under the tenant rule with and without a transaction', async () => {
-    const draft = await f.service.create(f.createBody(), randomUUID());
-    const count = await f.service.start(draft.id, { expectedVersion: draft.version }, randomUUID());
+    const { started: count } = await startCount();
     const load = drizzleStockCountHeadLoader(f.base.db);
     expect(await load(f.scopeA, count.id)).toMatchObject({ status: 'counting' });
     expect(await load(f.scopeB, count.id)).toBeUndefined();

@@ -5,6 +5,7 @@ import { previewBankStatement } from '@/lib/api-bank-statements';
 import { forbiddenOrigin, isSameOrigin, jsonResponse, routeSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
+import { readBounded } from '../../../../_lib/request-helpers';
 import { statementFailure } from '../_lib/failure';
 
 export const dynamic = 'force-dynamic';
@@ -13,24 +14,6 @@ export const dynamic = 'force-dynamic';
 const MAX_BODY = BANK_STATEMENT_MAX_BYTES + 16_384;
 const TOO_LARGE =
   'The file is larger than 5 MB. Split it by month and upload the parts one by one.';
-
-async function readBounded(req: Request, max: number): Promise<Uint8Array | null> {
-  if (req.body === null) return new Uint8Array();
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
-}
 
 const importPage = (accountId: string) => `/accounting/bank/${accountId}/import`;
 

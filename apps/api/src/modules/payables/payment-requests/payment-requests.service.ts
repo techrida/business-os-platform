@@ -33,7 +33,6 @@ import {
   openItems,
   paymentRequestLines,
   paymentRequests,
-  payoutLines,
   payouts,
   purchaseOrders,
   scoped,
@@ -68,8 +67,8 @@ import { LedgerError, LedgerService } from '../../ledger/ledger.service';
 import { VENDOR_BILL_DOCUMENT_TYPE } from '../bills/vendor-bill.rules';
 import { VendorBankService } from '../../vendors/bank/bank.service';
 import { vendorRef } from '../../vendors/vendors.service';
+import { claimedOpenItemAmounts } from './claimed-open-items';
 import {
-  CLAIMING_REQUEST_STATUSES,
   PAYABLE_BILL_STATUSES,
   PAYMENT_REQUEST_AUDIT_ENTITY,
   PAYMENT_REQUEST_DOCUMENT_TYPE,
@@ -338,7 +337,7 @@ export class PaymentRequestsService {
         if (rows.length === 0) return [];
         const ids = rows.map((row) => row.openItemId);
         const open = await this.ledger.openAmounts(tx, scope, ids);
-        const claimed = await this.claims(tx, scope, ids, null);
+        const claimed = await claimedOpenItemAmounts(tx, scope, ids, null);
         return rows.flatMap((row) => {
           const openAmount = parseDecimal(open.get(row.openItemId) ?? '0');
           const claimedAmount = parseDecimal(claimed.get(row.openItemId) ?? '0');
@@ -1091,7 +1090,7 @@ export class PaymentRequestsService {
             .where(scoped(scope).where(vendorBills, inArray(vendorBills.id, billIds)));
     const billById = new Map(bills.map((b) => [b.id, b]));
     const open = await this.ledger.openAmounts(tx, scope, ids);
-    const claimed = await this.claims(tx, scope, ids, requestId);
+    const claimed = await claimedOpenItemAmounts(tx, scope, ids, requestId);
 
     return lines.map((line) => {
       const item = itemById.get(line.openItemId);
@@ -1129,63 +1128,6 @@ export class PaymentRequestsService {
       }
       return { openItemId: item.id, amount: line.amount, bill };
     });
-  }
-
-  /**
-   * What the other pending, approved or part-paid requests of this entity still ask of each item: each line's amount
-   * less what confirmed payouts paid on it.
-   */
-  private async claims(
-    tx: DbTransaction,
-    scope: TxScope,
-    ids: readonly string[],
-    requestId: string | null,
-  ): Promise<Map<string, string>> {
-    if (ids.length === 0) return new Map();
-    const paid = tx
-      .select({
-        paymentRequestLineId: payoutLines.paymentRequestLineId,
-        amount: sql<string>`sum(${payoutLines.amount})`.as('paid_amount'),
-      })
-      .from(payoutLines)
-      .innerJoin(
-        payouts,
-        and(
-          eq(payouts.tenantId, payoutLines.tenantId),
-          eq(payouts.organizationId, payoutLines.organizationId),
-          eq(payouts.id, payoutLines.payoutId),
-        ),
-      )
-      .where(scoped(scope).where(payouts, eq(payouts.status, 'confirmed')))
-      .groupBy(payoutLines.paymentRequestLineId)
-      .as('paid');
-    const rows = await tx
-      .select({
-        openItemId: paymentRequestLines.openItemId,
-        claimed: sql<string>`sum(${paymentRequestLines.amount} - coalesce(${paid.amount}, 0))::text`,
-      })
-      .from(paymentRequestLines)
-      .innerJoin(
-        paymentRequests,
-        and(
-          eq(paymentRequests.tenantId, paymentRequestLines.tenantId),
-          eq(paymentRequests.organizationId, paymentRequestLines.organizationId),
-          eq(paymentRequests.id, paymentRequestLines.paymentRequestId),
-        ),
-      )
-      .leftJoin(paid, eq(paid.paymentRequestLineId, paymentRequestLines.id))
-      .where(
-        scoped(scope).where(
-          paymentRequestLines,
-          and(
-            inArray(paymentRequestLines.openItemId, [...ids]),
-            inArray(paymentRequests.status, [...CLAIMING_REQUEST_STATUSES]),
-            requestId === null ? undefined : ne(paymentRequests.id, requestId),
-          ),
-        ),
-      )
-      .groupBy(paymentRequestLines.openItemId);
-    return new Map(rows.map((r) => [r.openItemId, r.claimed]));
   }
 
   /**

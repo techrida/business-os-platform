@@ -7,11 +7,16 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { MIGRATIONS_FOLDER, runMigrations } from './migrate.js';
-import { createParty, createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import {
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+  inFixtureTx,
+} from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const TAG = '0760_delivery_orders';
@@ -42,27 +47,6 @@ interface World {
   lineId: string;
 }
 
-/** Runs fn in one transaction, with `organizationId` as the acting entity (like withTx). */
-async function inTx<T>(
-  pool: Pool,
-  organizationId: string,
-  fn: (c: PoolClient) => Promise<T>,
-): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    await c.query(`SELECT set_config('bos.organization_id', $1, true)`, [organizationId]);
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
-
 /** One statement in `scope`'s entity; returns the first row's id when the statement has RETURNING id. */
 async function exec(
   pool: Pool,
@@ -70,7 +54,7 @@ async function exec(
   sql: string,
   params: unknown[] = [],
 ): Promise<string> {
-  return inTx(pool, scope.organizationId, async (c) => {
+  return inFixtureTx(pool, { organizationId: scope.organizationId }, async (c) => {
     const { rows } = await c.query<{ id?: string }>(sql, params);
     return rows[0]?.id ?? '';
   });

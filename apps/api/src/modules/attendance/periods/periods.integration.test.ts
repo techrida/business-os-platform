@@ -8,14 +8,10 @@ import { systemActor, withTx } from '../../../platform/db/tx';
 import { enqueueAttendanceRecalc } from '../../employees/attendance-recalc';
 import { addDays, daysFrom } from '../shifts/shifts.rules';
 import { periodLabel } from './periods.rules';
-import { createPeriodWorld, type PeriodWorld } from './test/harness';
+import { createPeriodWorld, PAST, PM, PR, TODAY, type PeriodWorld } from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-const TODAY = '2026-12-07';
-const PAST = '2026-11-02';
-const PM = bsMonthOfDay(PAST);
-const PR = bsMonthRange(PM.bsYear, PM.bsMonth);
 const CUR = '2026-12-01';
 const CM = bsMonthOfDay(CUR);
 
@@ -183,7 +179,6 @@ describe('attendance periods', () => {
       expect(row).toMatchObject({
         label: periodLabel(CM.bsYear, row.bsMonth),
         queuedDays: 0,
-        registerStatus: null,
       });
     }
     await expect(world.periodsAdmin.list({ bsYear: 1999 })).rejects.toMatchObject({

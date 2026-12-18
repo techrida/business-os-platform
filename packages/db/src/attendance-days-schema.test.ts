@@ -13,54 +13,22 @@ import {
   ATTENDANCE_DAY_STATUSES,
   attendanceDays,
 } from './schema/attendance-days.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { catalogShape, drizzleCatalogShape, sortedCatalogShape } from './testing/catalog-shape.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
 
-async function inTx<T>(
+const inTx = <T>(
   pool: Pool,
   scope: { tenantId: string; organizationId: string },
   fn: (c: PoolClient) => Promise<T>,
-): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:attendance-days-schema-test'],
-      ['bos.correlation_id', `attendance-days-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ])
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    const value = await fn(c);
-    await c.query('COMMIT');
-    return value;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+): Promise<T> => inFixtureTx(pool, scope, fn);
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:attendance-days-schema-test'],
-    ['bos.correlation_id', 'attendance-days-schema-test-0001'],
-  ]) {
-    await admin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
-    await admin.query(
-      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
-    );
-  }
-  await admin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   app = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
 });
@@ -91,31 +59,17 @@ describe('attendance_days (0455)', () => {
       'no_shift',
       'calendar_unpublished',
     ]);
-    const config = getTableConfig(attendanceDays);
-    expect(config.schema).toBe('app');
-    const columns = await owner.query<{ column_name: string }>(
-      `SELECT column_name FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'attendance_days'`,
-    );
-    expect(columns.rows.map((r) => r.column_name).sort()).toEqual(
-      config.columns.map((c) => c.name).sort(),
-    );
-    const constraints = await owner.query<{ conname: string }>(
-      `SELECT conname FROM pg_constraint WHERE conrelid = 'app.attendance_days'::regclass AND contype IN ('f', 'u', 'c')`,
-    );
-    expect(constraints.rows.map((r) => r.conname).sort()).toEqual(
-      [
-        ...config.foreignKeys.map((fk) => fk.getName()),
-        ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
-        ...config.checks.map((c) => c.name),
-        // H22 migration 0465 adds the FK to attendance_periods in SQL only (the Drizzle table has no FK).
-        'attendance_days_period_fk',
-      ].sort(),
-    );
-    const indexes = await owner.query<{ indexname: string }>(
-      `SELECT indexname FROM pg_indexes WHERE schemaname = 'app' AND tablename = 'attendance_days' AND indexname <> 'attendance_days_pkey' AND indexname NOT IN (SELECT conname FROM pg_constraint WHERE conrelid = 'app.attendance_days'::regclass)`,
-    );
-    expect(indexes.rows.map((r) => r.indexname).sort()).toEqual(
-      config.indexes.map((i) => i.config.name ?? '(unnamed)').sort(),
+    expect(getTableConfig(attendanceDays).schema).toBe('app');
+    const drizzle = drizzleCatalogShape(attendanceDays);
+    expect(sortedCatalogShape(await catalogShape(owner, 'attendance_days'))).toEqual(
+      sortedCatalogShape({
+        ...drizzle,
+        constraints: [
+          ...drizzle.constraints,
+          // H22 migration 0465 adds the FK to attendance_periods in SQL only (the Drizzle table has no FK).
+          'attendance_days_period_fk',
+        ],
+      }),
     );
   });
 

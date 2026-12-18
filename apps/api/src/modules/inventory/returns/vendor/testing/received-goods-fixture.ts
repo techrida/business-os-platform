@@ -1,54 +1,35 @@
-// Real-database fixture for the vendor return service integration tests (P7 unit S35). One tenant with entity A,
-// a second entity B, the people the story names, a catalogue and warehouse, real purchase orders and receipts
-// through ReceiptsService, a real stock ledger, customer returns, numbering, audit and a recording posting port.
+// Real-database fixture for the vendor return service integration tests (P7 unit S35), composed over S32's
+// stock adjustments fixture. One test database is shared by the file; each call seeds a fresh tenant.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  DEFAULT_ROLE_PERMISSIONS,
-  type Permission,
-  type PostingEventV2,
-  type RoleKey,
-  type Scope,
-} from '@bos/contracts';
-import {
-  createCostCenter,
-  createDb,
-  createDepartment,
-  createParty,
-  createStaffUser,
-  createTenantWithEntity,
-  type DbHandle,
-} from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { type Permission, type RoleKey, type Scope } from '@bos/contracts';
+import { createCostCenter, createParty, createStaffUser, type DbHandle } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
 import { Dec } from '@bos/money-rules';
 import { ForbiddenException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
-import { AuditService } from '../../../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../../../platform/authz/authz.service';
-import type { Principal } from '../../../../../platform/authz/principal';
-import type { Db, DbTransaction } from '../../../../../platform/db/db.module';
+import type { DbTransaction } from '../../../../../platform/db/db.module';
 import { withTx, type Actor, type TxScope } from '../../../../../platform/db/tx';
 import { EventsService } from '../../../../../platform/events/events.service';
-import { NumberingService } from '../../../../../platform/settings/numbering.service';
 import { LedgerService } from '../../../../ledger/ledger.service';
 import { ReceiptsService } from '../../../../procurement/receipts/receipts.service';
-import { StockAdjustmentsService } from '../../../adjustments/stock-adjustments.service';
-import type { StockPostingPort } from '../../../ports/stock-posting.port';
-import { SerialRegisterService } from '../../../stock/serials/serial-register.service';
-import { LedgerStockPostingAdapter } from '../../../stock/stock-posting.adapter';
-import { StockLedgerService } from '../../../stock/stock-ledger.service';
-import { StockReceivingAdapter } from '../../../stock/receiving.adapter';
-import type { StockPlace } from '../../../stock/stock-ledger.types';
+import { createStockAdjustmentsFixture } from '../../../adjustments/test/stock-adjustments.fixture';
 import {
   insertConfirmedSalesOrder,
   insertDeliveryOrderLine,
 } from '../../../deliveries/testing/delivery-order-fixture';
+import { StockReceivingAdapter } from '../../../stock/receiving.adapter';
+import type { StockLedgerService } from '../../../stock/stock-ledger.service';
+import type { StockPlace } from '../../../stock/stock-ledger.types';
+import { LedgerStockPostingAdapter } from '../../../stock/stock-posting.adapter';
+import type { RecordingPostingPort } from '../../../test/harness';
 import { CustomerReturnsService } from '../../customer-returns.service';
 import { StockReturnsReadService } from '../../stock-returns-read.service';
+import { createSharedReturnsDb, insertReturnsLocation, roleGrantsWith } from '../../test/harness';
 import { VendorReturnSourceService } from '../vendor-return-source.service';
 import { VendorReturnsService } from '../vendor-returns.service';
 
@@ -76,20 +57,10 @@ const EXTRA_GRANTS: Record<FixturePerson, [Permission, Scope][]> = {
   ],
 };
 
-const grantsOf = (person: FixturePerson): Map<Permission, Scope> => {
-  const role = ROLE_OF[person];
-  return new Map<Permission, Scope>([
-    ...(Object.entries(DEFAULT_ROLE_PERMISSIONS[role] ?? {}) as [Permission, Scope][]),
-    ...EXTRA_GRANTS[person],
-  ]);
-};
+const grantsOf = (person: FixturePerson): Map<Permission, Scope> =>
+  roleGrantsWith(ROLE_OF[person], EXTRA_GRANTS[person]);
 
-export interface RecordingPostingPort extends StockPostingPort {
-  events: PostingEventV2[];
-  failNext: Error | null;
-}
-
-export interface ReceiveGoodsInput {
+interface ReceiveGoodsInput {
   cabQuantity: string;
   cabUnitPrice: string;
   phnSerials: string[];
@@ -98,7 +69,7 @@ export interface ReceiveGoodsInput {
   purchaseOrderId?: string;
 }
 
-export interface ReceivedGoods {
+interface ReceivedGoods {
   purchaseOrderId: string;
   purchaseOrderNumber: string;
   receiptId: string;
@@ -109,7 +80,7 @@ export interface ReceivedGoods {
   phnReceiptLineId: string;
 }
 
-export interface ApprovedBillInput {
+interface ApprovedBillInput {
   purchaseOrderId: string;
   poLineId: string;
   quantity: string;
@@ -120,26 +91,18 @@ export interface ApprovedBillInput {
 }
 
 export interface VendorReturnsFixture {
-  appPool: DbHandle['pool'];
   ownerPool: DbHandle['pool'];
-  db: Db;
   scopeA: TxScope;
   scopeB: TxScope;
-  idpOrgId: string;
-  users: Record<FixturePerson, string>;
   service: VendorReturnsService;
   sources: VendorReturnSourceService;
   read: StockReturnsReadService;
   customerReturns: CustomerReturnsService;
   receipts: ReceiptsService;
   ledger: StockLedgerService;
-  numbering: NumberingService;
   posting: RecordingPostingPort;
-  audit: AuditService;
   warehouseId: string;
-  otherWarehouseId: string;
   mainId: string;
-  shelfId: string;
   quarantineId: string;
   otherMainId: string;
   places: { main: StockPlace; shelf: StockPlace; quarantine: StockPlace };
@@ -147,8 +110,6 @@ export interface VendorReturnsFixture {
   vendorId: string;
   vendorName: string;
   otherVendorId: string;
-  otherVendorName: string;
-  taxCodeId: string;
   items: { cab: string; phn: string; srv: string };
   as(person: FixturePerson): void;
   useScope(scope: TxScope): void;
@@ -167,103 +128,42 @@ export interface VendorReturnsFixture {
   serialId(serialNo: string): Promise<string>;
 }
 
-interface SharedDb {
-  testDb: TestDatabase;
-  appPool: DbHandle['pool'];
-  ownerPool: DbHandle['pool'];
-  db: Db;
-}
+const sharedDb = createSharedReturnsDb();
 
-let shared: SharedDb | null = null;
-
-async function sharedDb(): Promise<SharedDb> {
-  if (shared) return shared;
-  const testDb = await createTestDatabase();
-  const appHandle = createDb(testDb.appNoRlsUrl, { max: 8 });
-  const ownerHandle = createDb(testDb.ownerUrl, { max: 2 });
-  shared = {
-    testDb,
-    appPool: appHandle.pool,
-    ownerPool: ownerHandle.pool,
-    db: appHandle.db as unknown as Db,
-  };
-  return shared;
-}
-
-export async function closeReceivedGoodsFixture(): Promise<void> {
-  if (!shared) return;
-  const current = shared;
-  shared = null;
-  await current.appPool.end();
-  await current.ownerPool.end();
-  await current.testDb.drop();
-}
+export const closeReceivedGoodsFixture = (): Promise<void> => sharedDb.close();
 
 export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture> {
-  const { appPool, ownerPool, db } = await sharedDb();
-  const tenant = await createTenantWithEntity(appPool);
-  const scopeA: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  const scopeB: TxScope = { tenantId: tenant.tenantId, organizationId: randomUUID() };
+  const existingDb = await sharedDb.get();
+  const base = await createStockAdjustmentsFixture({
+    existingDb,
+    seedInitialStock: false,
+    grantsForRole: (role) => {
+      const person = (Object.keys(ROLE_OF) as FixturePerson[]).find((key) => ROLE_OF[key] === role);
+      return grantsOf(person ?? 'finance');
+    },
+  });
+  const { scopeA, scopeB, warehouseId, main, ownerPool, appPool, db } = base;
+  const run: VendorReturnsFixture['run'] = (work, scope) => base.run(work, scope);
+  const tenantRef = { ...scopeA, idpOrgId: base.idpOrgId };
 
-  const users = {} as Record<FixturePerson, string>;
-  for (const person of Object.keys(ROLE_OF) as FixturePerson[]) {
-    users[person] = (
-      await createStaffUser(ownerPool, { ...tenant, roleKeys: [ROLE_OF[person]] })
-    ).userId;
-  }
-  const customerParty = await createParty(appPool, {
-    tenantId: scopeA.tenantId,
-    kind: 'customer',
-  });
-  const vendorParty = await createParty(appPool, { tenantId: scopeA.tenantId, kind: 'vendor' });
-  const otherVendorParty = await createParty(appPool, {
-    tenantId: scopeA.tenantId,
-    kind: 'vendor',
-  });
+  const users: Record<FixturePerson, string> = {
+    procurement: (await createStaffUser(ownerPool, { ...tenantRef, roleKeys: ['procurement'] }))
+      .userId,
+    warehouse: (await createStaffUser(ownerPool, { ...tenantRef, roleKeys: ['warehouse'] })).userId,
+    finance: base.users.finance,
+  };
 
-  const current: { userId: string; person: FixturePerson; scope: TxScope } = {
-    userId: users.warehouse,
-    person: 'warehouse',
-    scope: scopeA,
-  };
-  const principalNow = (): Principal => ({
-    userId: current.userId,
-    zitadelUserId: `z-${current.userId}`,
-    ...current.scope,
-    orgKind: 'staff',
-    partyId: null,
-    idpOrgId: tenant.idpOrgId,
-    roles: [ROLE_OF[current.person]],
-    departmentId: null,
-    status: 'active',
-    grants: grantsOf(current.person),
-  });
-  const caller = {
-    current: () => ({
-      scope: current.scope,
-      actor: {
-        kind: 'user' as const,
-        id: current.userId,
-        correlationId: 'vendor-return-test',
-      },
-      principal: principalNow(),
-    }),
-  };
+  let currentPerson: FixturePerson = 'warehouse';
+  let currentScope: TxScope = scopeA;
   const as = (person: FixturePerson) => {
-    current.userId = users[person];
-    current.person = person;
+    currentPerson = person;
+    base.setCaller(users[person], ROLE_OF[person], grantsOf(person));
   };
   const useScope = (scope: TxScope) => {
-    current.scope = scope;
+    currentScope = scope;
+    base.useScope(scope);
   };
-  const actor = (): Actor => ({
-    kind: 'user',
-    id: current.userId,
-    correlationId: 'vendor-return:' + randomUUID(),
-  });
-
-  const run = <T>(work: (tx: DbTransaction) => Promise<T>, scope: TxScope = scopeA) =>
-    withTx(db, scope, actor(), work);
+  as('warehouse');
 
   const ownerRun = async <T extends Record<string, unknown>>(
     organizationId: string,
@@ -291,33 +191,21 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
     }
   };
 
-  const audit = new AuditService(db);
-  const numbering = new NumberingService();
   const now = new Date();
   const today = () => kathmanduDateString(now);
-  const posting: RecordingPostingPort = {
-    events: [],
-    failNext: null,
-    post(_tx, _scope, _actor, event) {
-      if (this.failNext) throw this.failNext;
-      this.events.push(event);
-      return Promise.resolve({ created: true, accountingDate: event.accountingDate });
-    },
-  };
-  const register = new SerialRegisterService();
-  const ledger = new StockLedgerService(register);
 
   const authz = {
     assert(action: Permission, resource?: { ownerUserId?: string; sodUserIds?: string[] }) {
-      const scope = grantsOf(current.person).get(action);
+      const scope = grantsOf(currentPerson).get(action);
       if (scope === undefined) {
         throw new ForbiddenException({ code: 'forbidden', reason: 'no_permission' });
       }
       if (resource !== undefined) {
-        if (scope === 'own' && resource.ownerUserId !== current.userId) {
+        const userId = users[currentPerson];
+        if (scope === 'own' && resource.ownerUserId !== userId) {
           throw new ForbiddenException({ code: 'forbidden', reason: 'not_owner' });
         }
-        if (resource.sodUserIds?.includes(current.userId) === true) {
+        if (resource.sodUserIds?.includes(userId) === true) {
           throw new ForbiddenException({ code: 'forbidden', reason: 'separation_of_duties' });
         }
       }
@@ -325,131 +213,78 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
   };
 
   const stock = new StockReceivingAdapter(
-    ledger,
+    base.ledger,
     new LedgerStockPostingAdapter(new LedgerService()),
   );
   const receipts = new ReceiptsService(
     db,
     authz as unknown as AuthzService,
-    audit,
-    numbering,
-    caller,
+    base.audit,
+    base.numbering,
+    base.caller,
     () => now,
     undefined,
     stock,
     new EventsService(),
   );
 
-  // Entity B and the fixture's master data.
-  await ownerRun(
-    scopeB.organizationId,
-    `INSERT INTO app.organizations (id, tenant_id, organization_id, code, name, legal_name, is_default)
-     VALUES ($1, $2, $1, $3, 'Other entity', 'Other entity', false)`,
-    [scopeB.organizationId, scopeA.tenantId, `E-${randomUUID().slice(0, 8)}`],
-  );
-  const departmentA = (await createDepartment(appPool, scopeA)).departmentId;
   const costCenterA = (await createCostCenter(appPool, scopeA)).costCenterId;
-  const [unitRow] = await ownerRun<{ id: string }>(
-    scopeA.organizationId,
-    `INSERT INTO app.sales_units (tenant_id, code) VALUES ($1, 'pcs') RETURNING id`,
-    [scopeA.tenantId],
-  );
-  const unitId = unitRow!.id;
-  const [taxRow] = await ownerRun<{ id: string }>(
-    scopeA.organizationId,
-    `INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
-     VALUES ($1, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2024-01-01') RETURNING id`,
-    [scopeA.tenantId],
-  );
-  const taxCodeId = taxRow!.id;
+  const customerParty = await createParty(appPool, {
+    tenantId: scopeA.tenantId,
+    kind: 'customer',
+  });
+  const vendorParty = await createParty(appPool, { tenantId: scopeA.tenantId, kind: 'vendor' });
+  const otherVendorParty = await createParty(appPool, {
+    tenantId: scopeA.tenantId,
+    kind: 'vendor',
+  });
 
   const vendorName = 'S35 Test Vendor';
-  const otherVendorName = 'S35 Other Vendor';
   const panOf = () => randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
-  await ownerRun(
-    scopeA.organizationId,
-    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-     VALUES ($1, $2, $3, 'company', $4, 'NP', $5)`,
-    [vendorParty.partyId, scopeA.tenantId, vendorName, panOf(), users.procurement],
-  );
-  await ownerRun(
-    scopeA.organizationId,
-    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-     VALUES ($1, $2, $3, 'company', $4, 'NP', $5)`,
-    [otherVendorParty.partyId, scopeA.tenantId, otherVendorName, panOf(), users.procurement],
-  );
-  for (const vendorId of [vendorParty.partyId, otherVendorParty.partyId]) {
+  for (const [partyId, name] of [
+    [vendorParty.partyId, vendorName],
+    [otherVendorParty.partyId, 'S35 Other Vendor'],
+  ] as const) {
+    await ownerRun(
+      scopeA.organizationId,
+      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
+       VALUES ($1, $2, $3, 'company', $4, 'NP', $5)`,
+      [partyId, scopeA.tenantId, name, panOf(), users.procurement],
+    );
     for (const scope of [scopeA, scopeB]) {
       await ownerRun(
         scope.organizationId,
         `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency)
          VALUES ($1, $2, $3, 'NPR')`,
-        [scope.tenantId, scope.organizationId, vendorId],
+        [scope.tenantId, scope.organizationId, partyId],
       );
     }
   }
 
-  const [categoryRow] = await ownerRun<{ id: string }>(
+  const [srvRow] = await ownerRun<{ id: string }>(
     scopeA.organizationId,
-    `INSERT INTO app.catalog_categories (tenant_id, code, name) VALUES ($1, 'HW', 'Hardware') RETURNING id`,
-    [scopeA.tenantId],
+    `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+     VALUES ($1, 'SRV', 'Service item', 'service', 'none', $2, NULL) RETURNING id`,
+    [scopeA.tenantId, base.unitId],
   );
-  const categoryId = categoryRow!.id;
-  const item = async (code: string, type: string, tracking: string) => {
-    const [row] = await ownerRun<{ id: string }>(
-      scopeA.organizationId,
-      `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-      [
-        scopeA.tenantId,
-        code,
-        code === 'SRV' ? 'Service item' : `${code} item`,
-        type,
-        tracking,
-        unitId,
-        type === 'stock' ? categoryId : null,
-      ],
-    );
-    return row!.id;
-  };
-  const items = {
-    cab: await item('CAB', 'stock', 'none'),
-    phn: await item('PHN', 'stock', 'serial'),
-    srv: await item('SRV', 'service', 'none'),
-  };
+  const items = { cab: base.items.cab, phn: base.items.phn, srv: srvRow!.id };
 
-  const warehouse = async (code: string, locations: [string, 'storage' | 'quarantine'][]) => {
-    const [row] = await ownerRun<{ id: string }>(
-      scopeA.organizationId,
-      `INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
-       VALUES ($1, $2, $3, $3, false) RETURNING id`,
-      [scopeA.tenantId, scopeA.organizationId, code],
-    );
-    const locationsOut: Record<string, string> = {};
-    for (const [locCode, kind] of locations) {
-      const [loc] = await ownerRun<{ id: string }>(
-        scopeA.organizationId,
-        `INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
-         VALUES ($1, $2, $3, $4, $4, $5) RETURNING id`,
-        [scopeA.tenantId, scopeA.organizationId, row!.id, locCode, kind],
-      );
-      locationsOut[locCode] = loc!.id;
-    }
-    return { id: row!.id, locations: locationsOut };
-  };
-  const w1 = await warehouse('W1', [
-    ['MAIN', 'storage'],
-    ['SHELF', 'storage'],
-    ['QUARANTINE', 'quarantine'],
-  ]);
-  const w2 = await warehouse('W2', [['MAIN', 'storage']]);
-  const warehouseId = w1.id;
-  const otherWarehouseId = w2.id;
-  const mainId = w1.locations.MAIN!;
-  const shelfId = w1.locations.SHELF!;
-  const quarantineId = w1.locations.QUARANTINE!;
-  const otherMainId = w2.locations.MAIN!;
-  const main: StockPlace = { warehouseId, locationId: mainId, batchId: null };
+  const shelfId = await insertReturnsLocation(run, scopeA, warehouseId, 'SHELF', 'storage');
+  const quarantineId = await insertReturnsLocation(
+    run,
+    scopeA,
+    warehouseId,
+    'QUARANTINE',
+    'quarantine',
+  );
+  const [w2Row] = await ownerRun<{ id: string }>(
+    scopeA.organizationId,
+    `INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+     VALUES ($1, $2, 'W2', 'W2', false) RETURNING id`,
+    [scopeA.tenantId, scopeA.organizationId],
+  );
+  const otherMainId = await insertReturnsLocation(run, scopeA, w2Row!.id, 'MAIN', 'storage');
+  const mainId = main.locationId;
   const places = {
     main,
     shelf: { warehouseId, locationId: shelfId, batchId: null },
@@ -457,17 +292,11 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
   };
 
   // Customer order seed for A12's delivery.
-  const customerName = 'S35 Returns Customer';
   await ownerRun(
     scopeA.organizationId,
     `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city)
-     VALUES ($1, $2, $3, $4, 's35 returns', 'NP', '1 Durbar Marg', 'Kathmandu')`,
-    [
-      customerParty.partyId,
-      scopeA.tenantId,
-      `CUS-${customerParty.partyId.slice(0, 8)}`,
-      customerName,
-    ],
+     VALUES ($1, $2, $3, 'S35 Returns Customer', 's35 returns', 'NP', '1 Durbar Marg', 'Kathmandu')`,
+    [customerParty.partyId, scopeA.tenantId, `CUS-${customerParty.partyId.slice(0, 8)}`],
   );
   const [oppRow] = await ownerRun<{ id: string }>(
     scopeA.organizationId,
@@ -484,46 +313,33 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
   const orderSeed = {
     customerPartyId: customerParty.partyId,
     opportunityId: oppRow!.id,
-    taxCodeId,
+    taxCodeId: base.taxCodeId,
   };
 
-  const read = new StockReturnsReadService(db, caller);
-  const adjustments = new StockAdjustmentsService(
-    db,
-    { current: () => caller.current() },
-    audit,
-    {} as never,
-    numbering,
-    {} as never,
-    {} as never,
-    {} as never,
-    ledger,
-    posting,
-    new EventsService(),
-  );
+  const read = new StockReturnsReadService(db, base.caller);
   const customerReturns = new CustomerReturnsService(
     db,
-    caller,
+    base.caller,
     read,
-    ledger,
-    adjustments,
-    numbering,
-    audit,
-    posting,
+    base.ledger,
+    base.service,
+    base.numbering,
+    base.audit,
+    base.posting,
     () => now,
   );
   const service = new VendorReturnsService(
     db,
-    caller,
+    base.caller,
     read,
     customerReturns,
-    ledger,
-    numbering,
-    audit,
-    posting,
+    base.ledger,
+    base.numbering,
+    base.audit,
+    base.posting,
     () => now,
   );
-  const sources = new VendorReturnSourceService(db, caller);
+  const sources = new VendorReturnSourceService(db, base.caller);
 
   let requestSequence = 0;
   const nextSequence = () => ++requestSequence;
@@ -556,7 +372,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
         scopeA.tenantId,
         scopeA.organizationId,
         `PR-S35-${seq}`,
-        departmentA,
+        base.departmentId,
         users.procurement,
         costCenterA,
         projectId,
@@ -612,7 +428,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
           lineNo === 1 ? 'Cable' : 'Phone',
           quantity,
           price,
-          taxCodeId,
+          base.taxCodeId,
           g.toFixed(2),
           t.toFixed(2),
           (g + t).toFixed(2),
@@ -628,11 +444,11 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
   };
 
   const receiveGoods = async (input: ReceiveGoodsInput): Promise<ReceivedGoods> => {
-    const saved = { ...current };
+    const savedPerson = currentPerson;
+    const savedScope = currentScope;
     try {
-      current.userId = users.warehouse;
-      current.person = 'warehouse';
-      current.scope = scopeA;
+      as('warehouse');
+      useScope(scopeA);
       let order: {
         purchaseOrderId: string;
         purchaseOrderNumber: string;
@@ -714,7 +530,8 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
         phnReceiptLineId: phnReceiptLine?.id ?? '',
       };
     } finally {
-      Object.assign(current, saved);
+      as(savedPerson);
+      useScope(savedScope);
     }
   };
 
@@ -785,7 +602,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
              account_id, quantity, unit_price, net_amount, tax_code_id, vat_amount, stock_matched)
           VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${created}, ${billPurchaseOrderId},
                   ${input.poLineId}, 1, 'Fixture bill line', NULL, ${input.quantity}, 100, ${net},
-                  ${taxCodeId}, 0, true)
+                  ${base.taxCodeId}, 0, true)
         `);
       });
     }
@@ -807,99 +624,100 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
   const customerLineAwaitingVendor = async (
     phnSerial: string,
   ): Promise<{ returnId: string; lineId: string }> => {
-    const saved = { ...current };
+    const savedPerson = currentPerson;
+    const savedScope = currentScope;
     try {
-      current.userId = users.warehouse;
-      current.person = 'warehouse';
-      current.scope = scopeA;
+      as('warehouse');
+      useScope(scopeA);
       deliveryNumber += 1;
       const n = deliveryNumber;
       const sid = await serialId(phnSerial);
-      const deliveryOrderId = await withTx(db, scopeA, actor(), async (tx) => {
-        const order = await insertConfirmedSalesOrder(tx, scopeA, orderSeed, [
-          { quantity: '1', supplyKind: 'goods', catalogItemId: items.phn },
-        ]);
-        const first = await insertDeliveryOrderLine(tx, scopeA, {
-          salesOrderId: order.salesOrderId,
-          itemId: items.phn,
-          warehouseId,
-          createdBy: users.warehouse,
-          quantity: '1',
-        });
-        await ledger.reserve(
-          tx,
-          scopeA,
-          actor(),
-          { sourceType: 'delivery_order', sourceId: first.deliveryOrderId },
-          [
-            {
-              sourceLineId: first.deliveryOrderLineId,
-              itemId: items.phn,
-              place: main,
-              quantity: '1',
-              serialIds: [sid],
-            },
-          ],
-        );
-        const out = await ledger.postOut(
-          tx,
-          scopeA,
-          actor(),
-          { sourceType: 'delivery_order', sourceId: first.deliveryOrderId, occurredOn: today() },
-          [
-            {
-              sourceLineId: first.deliveryOrderLineId,
-              movementType: 'delivery',
-              itemId: items.phn,
-              place: main,
-              quantity: '1',
-              serialIds: [sid],
-              fromReservation: true,
-              delivery: {
-                customerPartyId: customerParty.partyId,
-                salesOrderId: order.salesOrderId,
-                projectId: null,
-                deliveryOrderLineId: first.deliveryOrderLineId,
-                customerWarrantyUntil: null,
+      const { deliveryOrderId, deliveryOrderLineId } = await withTx(
+        db,
+        scopeA,
+        base.actor(),
+        async (tx) => {
+          const order = await insertConfirmedSalesOrder(tx, scopeA, orderSeed, [
+            { quantity: '1', supplyKind: 'goods', catalogItemId: items.phn },
+          ]);
+          const first = await insertDeliveryOrderLine(tx, scopeA, {
+            salesOrderId: order.salesOrderId,
+            itemId: items.phn,
+            warehouseId,
+            createdBy: users.warehouse,
+            quantity: '1',
+          });
+          await base.ledger.reserve(
+            tx,
+            scopeA,
+            base.actor(),
+            { sourceType: 'delivery_order', sourceId: first.deliveryOrderId },
+            [
+              {
+                sourceLineId: first.deliveryOrderLineId,
+                itemId: items.phn,
+                place: main,
+                quantity: '1',
+                serialIds: [sid],
               },
-            },
-          ],
-        );
-        const movement = out[0]!;
-        await tx.execute(sql`
-          UPDATE app.delivery_order_lines
-             SET location_id = ${mainId}, cost_npr = ${new Dec(movement.valueNpr).abs().toFixed(2)},
-                 updated_at = now()
-           WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
-             AND id = ${first.deliveryOrderLineId}
-        `);
-        await tx.execute(sql`
-          INSERT INTO app.delivery_order_serials (tenant_id, organization_id, delivery_order_line_id, serial_id)
-          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${first.deliveryOrderLineId}, ${sid})
-        `);
-        await tx.execute(sql`
-          UPDATE app.delivery_orders
-             SET status = 'dispatched', number = ${`DO-T-${n}`}, number_seq = ${n},
-                 fiscal_year = '2083/84', dispatched_on = ${today()}, dispatched_at = now(),
-                 dispatched_by = ${users.warehouse}, updated_at = now()
-           WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
-             AND id = ${first.deliveryOrderId}
-        `);
-        return first.deliveryOrderId;
-      });
-      const [deliveryLine] = await ownerRun<{ id: string }>(
-        scopeA.organizationId,
-        `SELECT id FROM app.delivery_order_lines
-         WHERE tenant_id = $1 AND organization_id = $2 AND delivery_order_id = $3`,
-        [scopeA.tenantId, scopeA.organizationId, deliveryOrderId],
+            ],
+          );
+          const out = await base.ledger.postOut(
+            tx,
+            scopeA,
+            base.actor(),
+            { sourceType: 'delivery_order', sourceId: first.deliveryOrderId, occurredOn: today() },
+            [
+              {
+                sourceLineId: first.deliveryOrderLineId,
+                movementType: 'delivery',
+                itemId: items.phn,
+                place: main,
+                quantity: '1',
+                serialIds: [sid],
+                fromReservation: true,
+                delivery: {
+                  customerPartyId: customerParty.partyId,
+                  salesOrderId: order.salesOrderId,
+                  projectId: null,
+                  deliveryOrderLineId: first.deliveryOrderLineId,
+                  customerWarrantyUntil: null,
+                },
+              },
+            ],
+          );
+          const movement = out[0]!;
+          await tx.execute(sql`
+            UPDATE app.delivery_order_lines
+               SET location_id = ${mainId}, cost_npr = ${new Dec(movement.valueNpr).abs().toFixed(2)},
+                   updated_at = now()
+             WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
+               AND id = ${first.deliveryOrderLineId}
+          `);
+          await tx.execute(sql`
+            INSERT INTO app.delivery_order_serials (tenant_id, organization_id, delivery_order_line_id, serial_id)
+            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${first.deliveryOrderLineId}, ${sid})
+          `);
+          await tx.execute(sql`
+            UPDATE app.delivery_orders
+               SET status = 'dispatched', number = ${`DO-T-${n}`}, number_seq = ${n},
+                   fiscal_year = '2083/84', dispatched_on = ${today()}, dispatched_at = now(),
+                   dispatched_by = ${users.warehouse}, updated_at = now()
+             WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
+               AND id = ${first.deliveryOrderId}
+          `);
+          return {
+            deliveryOrderId: first.deliveryOrderId,
+            deliveryOrderLineId: first.deliveryOrderLineId,
+          };
+        },
       );
-      current.userId = users.procurement;
-      current.person = 'procurement';
+      as('procurement');
       let customerReturn = await customerReturns.create(
         {
           deliveryOrderId,
           reason: 'Returned to vendor',
-          lines: [{ deliveryOrderLineId: deliveryLine!.id, quantity: '1', serialIds: [sid] }],
+          lines: [{ deliveryOrderLineId, quantity: '1', serialIds: [sid] }],
         },
         randomUUID(),
       );
@@ -908,8 +726,7 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
         { expectedVersion: customerReturn.version },
         randomUUID(),
       );
-      current.userId = users.warehouse;
-      current.person = 'warehouse';
+      as('warehouse');
       customerReturn = await customerReturns.receive(
         customerReturn.id,
         { expectedVersion: customerReturn.version, receivedOn: today() },
@@ -924,45 +741,36 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
       );
       return { returnId: customerReturn.id, lineId: returnLine.id };
     } finally {
-      Object.assign(current, saved);
+      as(savedPerson);
+      useScope(savedScope);
     }
   };
 
   return {
-    appPool,
     ownerPool,
-    db,
     scopeA,
     scopeB,
-    idpOrgId: tenant.idpOrgId,
-    users,
     service,
     sources,
     read,
     customerReturns,
     receipts,
-    ledger,
-    numbering,
-    posting,
-    audit,
+    ledger: base.ledger,
+    posting: base.posting,
     warehouseId,
-    otherWarehouseId,
     mainId,
-    shelfId,
     quarantineId,
     otherMainId,
     places,
-    categoryId,
+    categoryId: base.categoryId,
     vendorId: vendorParty.partyId,
     vendorName,
     otherVendorId: otherVendorParty.partyId,
-    otherVendorName,
-    taxCodeId,
     items,
     as,
     useScope,
     run,
-    actor,
+    actor: () => base.actor(),
     today,
     createGoodsOrder,
     receiveGoods,

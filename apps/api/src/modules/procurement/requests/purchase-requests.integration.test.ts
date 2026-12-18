@@ -74,7 +74,6 @@ const WORKSPACE_URL = 'http://workspace.test';
 const now = new Date('2026-11-09T04:00:00Z');
 
 let testDb: TestDatabase;
-let ownerPool: Pool;
 let appPool: Pool;
 let db: Db;
 let scopeA: TxScope;
@@ -197,12 +196,7 @@ const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
 
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
@@ -287,7 +281,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await appPool?.end();
-  await ownerPool?.end();
   await testDb?.drop();
 });
 
