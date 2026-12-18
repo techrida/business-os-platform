@@ -6,16 +6,7 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-function text(form: FormData, name: string): string {
-  const value = form.get(name);
-  return typeof value === 'string' ? value : '';
-}
-
-function version(form: FormData): number | null {
-  const raw = text(form, 'expectedVersion').trim();
-  const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
-}
+import { text, version } from './forms';
 
 function keyOfForm(form: FormData): string {
   return text(form, 'idempotency-key').trim() || text(form, 'idempotencyKey').trim();

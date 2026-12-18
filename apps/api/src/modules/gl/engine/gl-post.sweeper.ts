@@ -2,10 +2,10 @@
 // events of every entity that have no journal in the current generation. No event-number watermark: an event whose
 // transaction commits late is still found by "no journal in this generation".
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
-import { organizations, postingRuns } from '@bos/db';
+import { organizations } from '@bos/db';
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import { TenantRunner } from '../../../platform/db/tenant-run';
 import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
@@ -20,6 +20,7 @@ import {
 } from './gl-post.constants';
 import { GlPostJobSchema } from './gl-post.nudge';
 import { GlPosterService } from './gl-poster.service';
+import { hasRunningPostingRun } from './gl-engine.queries';
 import { readBooks } from './journal-builder';
 
 @Processor(GL_POST_QUEUE)
@@ -96,18 +97,7 @@ export class GlPostSweeper extends WorkerHost {
       async (tx) => {
         const books = await readBooks(tx, entity);
         if (books.state === 'setup' || books.generation === 0) return [];
-        const [runningRun] = await tx
-          .select({ id: postingRuns.id })
-          .from(postingRuns)
-          .where(
-            and(
-              eq(postingRuns.tenantId, entity.tenantId),
-              eq(postingRuns.organizationId, entity.organizationId),
-              eq(postingRuns.status, 'running'),
-            ),
-          )
-          .limit(1);
-        if (runningRun !== undefined) return [];
+        if (await hasRunningPostingRun(tx, entity)) return [];
         const s = sql`tenant_id = ${entity.tenantId} AND organization_id = ${entity.organizationId}`;
         const openException = sql`SELECT 1 FROM app.posting_exceptions x WHERE x.tenant_id = pe.tenant_id
           AND x.organization_id = pe.organization_id AND x.posting_event_id = pe.id

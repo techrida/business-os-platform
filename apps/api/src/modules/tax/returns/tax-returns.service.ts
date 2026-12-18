@@ -4,7 +4,6 @@ import {
   type FileTaxReturnBody,
   type OpenTaxReturnBody,
   type TaxReturnDto,
-  type TaxReturnExportQuery,
   type TaxReturnListQuery,
   type VersionBody,
 } from '@bos/contracts';
@@ -153,7 +152,15 @@ export class TaxReturnsService {
     );
   }
 
-  async get(id: string, _query: TaxReturnExportQuery): Promise<TaxReturnDto> {
+  get(id: string): Promise<TaxReturnDto> {
+    return this.read(id, false);
+  }
+
+  exportReturn(id: string): Promise<TaxReturnDto> {
+    return this.read(id, true);
+  }
+
+  private async read(id: string, auditedExport: boolean): Promise<TaxReturnDto> {
     const { scope, actor, principal } = this.caller.current();
     if (actor.kind !== 'user' || principal.orgKind !== 'staff') throw forbidden();
     return withTx(
@@ -166,29 +173,18 @@ export class TaxReturnsService {
           .from(taxReturns)
           .where(scoped(scope).where(taxReturns, eq(taxReturns.id, id)));
         if (row === undefined) throw notFound();
+        if (auditedExport) {
+          await this.audit.record(tx, {
+            action: 'tax.return.exported',
+            entityType: TAX_RETURN_AUDIT_ENTITY,
+            entityId: id,
+            after: { revision: row.revision, status: row.status },
+          });
+        }
         return (await this.reader.toDtos(tx, scope, [row], true))[0]!;
       },
-      READ_ONLY,
+      auditedExport ? undefined : READ_ONLY,
     );
-  }
-
-  async exportReturn(id: string): Promise<TaxReturnDto> {
-    const { scope, actor, principal } = this.caller.current();
-    if (actor.kind !== 'user' || principal.orgKind !== 'staff') throw forbidden();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const [row] = await tx
-        .select()
-        .from(taxReturns)
-        .where(scoped(scope).where(taxReturns, eq(taxReturns.id, id)));
-      if (row === undefined) throw notFound();
-      await this.audit.record(tx, {
-        action: 'tax.return.exported',
-        entityType: TAX_RETURN_AUDIT_ENTITY,
-        entityId: id,
-        after: { revision: row.revision, status: row.status },
-      });
-      return (await this.reader.toDtos(tx, scope, [row], true))[0]!;
-    });
   }
 
   open(body: OpenTaxReturnBody, idempotencyKey: string): Promise<TaxReturnDto> {

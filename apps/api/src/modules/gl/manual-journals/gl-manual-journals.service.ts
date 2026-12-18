@@ -46,7 +46,7 @@ import { randomUUID } from 'node:crypto';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
-import { withIdempotency } from '../../../platform/db/idempotency';
+import { runGlIdempotentCommand } from '../engine/gl-command';
 import {
   READ_ONLY,
   type Actor,
@@ -430,19 +430,9 @@ export class GlManualJournalsService {
             }
             throw error;
           }
-          const reversalLines = originalLines.map((line) => ({
-            glAccountId: line.glAccountId,
-            side: swapSide(line.side),
-            currency: line.currency,
-            amount: line.amount,
-            fxRate: line.fxRate,
-            ...(line.customerPartyId === null ? {} : { customerPartyId: line.customerPartyId }),
-            ...(line.vendorPartyId === null ? {} : { vendorPartyId: line.vendorPartyId }),
-            ...(line.projectId === null ? {} : { projectId: line.projectId }),
-            ...(line.costCenterId === null ? {} : { costCenterId: line.costCenterId }),
-            ...(line.departmentId === null ? {} : { departmentId: line.departmentId }),
-            ...(line.memo === null ? {} : { memo: line.memo }),
-          })) as ManualJournalLineInput[];
+          const reversalLines = originalLines.map((line) =>
+            this.toLineInput(line, swapSide(line.side)),
+          );
           await this.writeLines(tx, scope, reversal.id, reversalLines);
           await this.audit.record(tx, {
             action: 'gl.manual_journal.reversal_started',
@@ -460,13 +450,6 @@ export class GlManualJournalsService {
           code: 'NO_ELIGIBLE_APPROVER',
           message: 'This manual journal cannot be submitted: nobody else may approve it',
         });
-      }
-      const pg = (error as { cause?: { code?: string; constraint?: string } }).cause;
-      if (pg?.code === '23505' && pg.constraint === 'manual_journals_tenant_reverses_unique') {
-        throw new ManualJournalError(
-          'manual_journal_already_reversed',
-          'This manual journal was already reversed',
-        );
       }
       throw error;
     }
@@ -615,33 +598,7 @@ export class GlManualJournalsService {
       .limit(1);
     if (row === undefined) throw notFound('Manual journal');
 
-    const lineRows = await q
-      .select({
-        line: manualJournalLines,
-        account: { id: glAccounts.id, code: glAccounts.code, name: glAccounts.name },
-        partyName: parties.name,
-      })
-      .from(manualJournalLines)
-      .innerJoin(
-        glAccounts,
-        and(
-          eq(glAccounts.tenantId, manualJournalLines.tenantId),
-          eq(glAccounts.organizationId, manualJournalLines.organizationId),
-          eq(glAccounts.id, manualJournalLines.glAccountId),
-        ),
-      )
-      .leftJoin(
-        parties,
-        and(
-          eq(parties.tenantId, manualJournalLines.tenantId),
-          or(
-            eq(parties.id, manualJournalLines.customerPartyId),
-            eq(parties.id, manualJournalLines.vendorPartyId),
-          ),
-        ),
-      )
-      .where(scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, id)))
-      .orderBy(asc(manualJournalLines.lineNo));
+    const lineRows = await this.loadJournalLinesWithMeta(q, scope, id);
     const attachmentRows = await q
       .select({ id: documents.id })
       .from(documents)
@@ -747,22 +704,18 @@ export class GlManualJournalsService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    if (actor.kind !== 'user') {
-      throw new ForbiddenException({
-        code: 'forbidden',
-        message: 'Forbidden',
-        reason: 'no_permission',
-      });
-    }
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope, actor) }),
-      );
-      return done.response;
-    });
+    return runGlIdempotentCommand(
+      {
+        db: this.db,
+        context: this.caller.current(),
+        command,
+        key,
+        requestBody: { id, body },
+        status,
+        requireUser: true,
+      },
+      work,
+    );
   }
 
   private async checkLines(
@@ -770,7 +723,7 @@ export class GlManualJournalsService {
     scope: TxScope,
     accountingDate: string,
     lines: readonly ManualJournalLineInput[],
-  ): Promise<void> {
+  ): Promise<Map<string, typeof glAccounts.$inferSelect>> {
     const accountIds = [...new Set(lines.map((line) => line.glAccountId))];
     const accounts = await tx
       .select()
@@ -795,73 +748,123 @@ export class GlManualJournalsService {
       }
     }
 
-    const customers = [
-      ...new Set(lines.flatMap((line) => (line.customerPartyId ? [line.customerPartyId] : []))),
-    ];
-    if (customers.length > 0) {
-      const found = await tx
-        .select({ id: parties.id })
-        .from(parties)
-        .where(
-          and(
-            eq(parties.tenantId, scope.tenantId),
-            eq(parties.kind, 'customer'),
-            inArray(parties.id, customers),
-          ),
-        );
-      const ids = new Set(found.map((party) => party.id));
-      const missing = customers.find((partyId) => !ids.has(partyId));
-      if (missing !== undefined) throw notFound('Customer');
-    }
-    const vendors = [
-      ...new Set(lines.flatMap((line) => (line.vendorPartyId ? [line.vendorPartyId] : []))),
-    ];
-    if (vendors.length > 0) {
-      const found = await tx
-        .select({ id: parties.id })
-        .from(parties)
-        .where(
-          and(
-            eq(parties.tenantId, scope.tenantId),
-            eq(parties.kind, 'vendor'),
-            inArray(parties.id, vendors),
-          ),
-        );
-      const ids = new Set(found.map((party) => party.id));
-      const missing = vendors.find((partyId) => !ids.has(partyId));
-      if (missing !== undefined) throw notFound('Vendor');
-    }
+    await this.assertPartiesExist(
+      tx,
+      scope,
+      'customer',
+      [...new Set(lines.flatMap((line) => (line.customerPartyId ? [line.customerPartyId] : [])))],
+      'Customer',
+    );
+    await this.assertPartiesExist(
+      tx,
+      scope,
+      'vendor',
+      [...new Set(lines.flatMap((line) => (line.vendorPartyId ? [line.vendorPartyId] : [])))],
+      'Vendor',
+    );
+    await this.assertScopedIdsExist(
+      tx,
+      scope,
+      projects,
+      [...new Set(lines.flatMap((line) => (line.projectId ? [line.projectId] : [])))],
+      'Project',
+    );
+    await this.assertScopedIdsExist(
+      tx,
+      scope,
+      costCenters,
+      [...new Set(lines.flatMap((line) => (line.costCenterId ? [line.costCenterId] : [])))],
+      'Cost centre',
+    );
+    await this.assertScopedIdsExist(
+      tx,
+      scope,
+      departments,
+      [...new Set(lines.flatMap((line) => (line.departmentId ? [line.departmentId] : [])))],
+      'Department',
+    );
+    return accountById;
+  }
 
-    const projectsIds = [
-      ...new Set(lines.flatMap((line) => (line.projectId ? [line.projectId] : []))),
-    ];
-    if (projectsIds.length > 0) {
-      const found = await tx
-        .select({ id: projects.id })
-        .from(projects)
-        .where(scoped(scope).where(projects, inArray(projects.id, projectsIds)));
-      if (found.length !== projectsIds.length) throw notFound('Project');
-    }
-    const costCenterIds = [
-      ...new Set(lines.flatMap((line) => (line.costCenterId ? [line.costCenterId] : []))),
-    ];
-    if (costCenterIds.length > 0) {
-      const found = await tx
-        .select({ id: costCenters.id })
-        .from(costCenters)
-        .where(scoped(scope).where(costCenters, inArray(costCenters.id, costCenterIds)));
-      if (found.length !== costCenterIds.length) throw notFound('Cost centre');
-    }
-    const departmentIds = [
-      ...new Set(lines.flatMap((line) => (line.departmentId ? [line.departmentId] : []))),
-    ];
-    if (departmentIds.length > 0) {
-      const found = await tx
-        .select({ id: departments.id })
-        .from(departments)
-        .where(scoped(scope).where(departments, inArray(departments.id, departmentIds)));
-      if (found.length !== departmentIds.length) throw notFound('Department');
-    }
+  private async assertPartiesExist(
+    tx: DbTransaction,
+    scope: TxScope,
+    kind: 'customer' | 'vendor',
+    ids: string[],
+    label: string,
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    const found = await tx
+      .select({ id: parties.id })
+      .from(parties)
+      .where(
+        and(eq(parties.tenantId, scope.tenantId), eq(parties.kind, kind), inArray(parties.id, ids)),
+      );
+    if (found.length !== ids.length) throw notFound(label);
+  }
+
+  private async assertScopedIdsExist(
+    tx: DbTransaction,
+    scope: TxScope,
+    table: typeof projects | typeof costCenters | typeof departments,
+    ids: string[],
+    label: string,
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    const found = await tx
+      .select({ id: table.id })
+      .from(table)
+      .where(scoped(scope).where(table, inArray(table.id, ids)));
+    if (found.length !== ids.length) throw notFound(label);
+  }
+
+  private toLineInput(
+    line: ManualJournalLineRow,
+    side: ManualJournalLineRow['side'] = line.side,
+  ): ManualJournalLineInput {
+    return {
+      glAccountId: line.glAccountId,
+      side,
+      currency: line.currency,
+      amount: line.amount,
+      fxRate: line.fxRate,
+      ...(line.customerPartyId === null ? {} : { customerPartyId: line.customerPartyId }),
+      ...(line.vendorPartyId === null ? {} : { vendorPartyId: line.vendorPartyId }),
+      ...(line.projectId === null ? {} : { projectId: line.projectId }),
+      ...(line.costCenterId === null ? {} : { costCenterId: line.costCenterId }),
+      ...(line.departmentId === null ? {} : { departmentId: line.departmentId }),
+      ...(line.memo === null ? {} : { memo: line.memo }),
+    } as ManualJournalLineInput;
+  }
+
+  private loadJournalLinesWithMeta(q: Db | DbTransaction, scope: TxScope, id: string) {
+    return q
+      .select({
+        line: manualJournalLines,
+        account: { id: glAccounts.id, code: glAccounts.code, name: glAccounts.name },
+        partyName: parties.name,
+      })
+      .from(manualJournalLines)
+      .innerJoin(
+        glAccounts,
+        and(
+          eq(glAccounts.tenantId, manualJournalLines.tenantId),
+          eq(glAccounts.organizationId, manualJournalLines.organizationId),
+          eq(glAccounts.id, manualJournalLines.glAccountId),
+        ),
+      )
+      .leftJoin(
+        parties,
+        and(
+          eq(parties.tenantId, manualJournalLines.tenantId),
+          or(
+            eq(parties.id, manualJournalLines.customerPartyId),
+            eq(parties.id, manualJournalLines.vendorPartyId),
+          ),
+        ),
+      )
+      .where(scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, id)))
+      .orderBy(asc(manualJournalLines.lineNo));
   }
 
   private async writeLines(
@@ -973,27 +976,8 @@ export class GlManualJournalsService {
         scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, row.id)),
       )
       .orderBy(asc(manualJournalLines.lineNo));
-    const lines = lineRows.map((line) => ({
-      glAccountId: line.glAccountId,
-      side: line.side,
-      currency: line.currency,
-      amount: line.amount,
-      fxRate: line.fxRate,
-      ...(line.customerPartyId === null ? {} : { customerPartyId: line.customerPartyId }),
-      ...(line.vendorPartyId === null ? {} : { vendorPartyId: line.vendorPartyId }),
-      ...(line.projectId === null ? {} : { projectId: line.projectId }),
-      ...(line.costCenterId === null ? {} : { costCenterId: line.costCenterId }),
-      ...(line.departmentId === null ? {} : { departmentId: line.departmentId }),
-      ...(line.memo === null ? {} : { memo: line.memo }),
-    })) as ManualJournalLineInput[];
-    await this.checkLines(tx, scope, row.accountingDate, lines);
-
-    const accountIds = [...new Set(lineRows.map((line) => line.glAccountId))];
-    const accounts = await tx
-      .select({ id: glAccounts.id, isControl: glAccounts.isControl })
-      .from(glAccounts)
-      .where(scoped(scope).where(glAccounts, inArray(glAccounts.id, accountIds)));
-    const accountById = new Map(accounts.map((account) => [account.id, account]));
+    const lines = lineRows.map((line) => this.toLineInput(line));
+    const accountById = await this.checkLines(tx, scope, row.accountingDate, lines);
     const missingParty = lineRows.find(
       (line) =>
         accountById.get(line.glAccountId)?.isControl === true &&
@@ -1093,34 +1077,12 @@ export class GlManualJournalsService {
       partyName: string | null;
     })[]
   > {
-    const rows = await tx
-      .select({
-        line: manualJournalLines,
-        accountCode: glAccounts.code,
-        accountName: glAccounts.name,
-        partyName: parties.name,
-      })
-      .from(manualJournalLines)
-      .innerJoin(
-        glAccounts,
-        and(
-          eq(glAccounts.tenantId, manualJournalLines.tenantId),
-          eq(glAccounts.organizationId, manualJournalLines.organizationId),
-          eq(glAccounts.id, manualJournalLines.glAccountId),
-        ),
-      )
-      .leftJoin(
-        parties,
-        and(
-          eq(parties.tenantId, manualJournalLines.tenantId),
-          or(
-            eq(parties.id, manualJournalLines.customerPartyId),
-            eq(parties.id, manualJournalLines.vendorPartyId),
-          ),
-        ),
-      )
-      .where(scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, id)))
-      .orderBy(asc(manualJournalLines.lineNo));
-    return rows.map(({ line, ...extra }) => ({ ...line, ...extra }));
+    const rows = await this.loadJournalLinesWithMeta(tx, scope, id);
+    return rows.map(({ line, account, partyName }) => ({
+      ...line,
+      accountCode: account.code,
+      accountName: account.name,
+      partyName,
+    }));
   }
 }

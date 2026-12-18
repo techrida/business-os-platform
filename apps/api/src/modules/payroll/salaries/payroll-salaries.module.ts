@@ -16,7 +16,6 @@ import { SalaryStructuresService } from './salary-structures.service';
   imports: [AuditModule, ApprovalsModule, EmployeesCoreModule, PayrollConfigModule],
   controllers: [PayrollSalariesController],
   providers: [PayrollSalariesCaller, SalaryStructuresService, EmployeeSalariesService],
-  exports: [EmployeeSalariesService],
 })
 export class PayrollSalariesModule implements OnModuleInit {
   constructor(

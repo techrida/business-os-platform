@@ -27,15 +27,15 @@ import {
   UnsupportedMediaTypeException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { Readable } from 'node:stream';
 
 import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import { AuditService } from '../../../platform/audit/audit.service';
-import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
+import { DB, type Db } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
-import { READ_ONLY, withTx, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { EmployeeBankAccountsService } from '../../employees/employee-bank-accounts.service';
@@ -45,7 +45,6 @@ import { PayoutError } from '../payout.errors';
 import { PayoutReadService } from '../payout-read.service';
 import { redactPayout } from '../payout-redaction';
 import { PayoutsService } from '../payouts.service';
-import { bankReferenceKey, LIVE_PAYOUT_STATUSES } from '../payout.rules';
 import { EmployeePayoutsCaller } from './employee-payouts.caller';
 import { EMPLOYEE_PAYOUT_OWNER_TYPE } from './employee-payout-owner.policy';
 
@@ -182,7 +181,14 @@ export class EmployeePayoutsService {
             payeeBankLast4 = employeeAccount.last4;
           }
           if (body.bankReference !== undefined) {
-            await this.assertReferenceFree(tx, scope, body.fromBankAccountId, body.bankReference);
+            await this.payouts.assertReferenceFree(
+              tx,
+              scope,
+              body.fromBankAccountId,
+              null,
+              body.bankReference,
+              null,
+            );
           }
           if (actor.kind !== 'user') {
             throw new ForbiddenException({ code: 'forbidden', reason: 'no_permission' });
@@ -380,44 +386,4 @@ export class EmployeePayoutsService {
       });
     }
   }
-
-  private async assertReferenceFree(
-    tx: DbTransaction,
-    scope: TxScope,
-    bankAccountId: string,
-    reference: string,
-  ): Promise<void> {
-    if (bankReferenceKey(reference) === '') return;
-    const accountKey = `bank:${bankAccountId.toLowerCase()}`;
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${accountKey}:`} || ${referenceKeySql(sql`${reference}::text`)}, 0))`,
-    );
-    const [clash] = await tx
-      .select({ id: payouts.id })
-      .from(payouts)
-      .where(
-        and(
-          scoped(scope).where(
-            payouts,
-            and(
-              eq(payouts.fromBankAccountId, bankAccountId),
-              inArray(payouts.status, [...LIVE_PAYOUT_STATUSES]),
-            ),
-          ),
-          sql`${payouts.bankReference} IS NOT NULL`,
-          sql`${referenceKeySql(sql`${payouts.bankReference}`)} = ${referenceKeySql(sql`${reference}::text`)}`,
-        ),
-      )
-      .limit(1);
-    if (clash !== undefined) {
-      throw new PayoutError(
-        'DUPLICATE_BANK_REFERENCE',
-        'Another payment from this account already has this bank reference',
-        { payoutId: clash.id },
-      );
-    }
-  }
 }
-
-const referenceKeySql = (value: SQL) =>
-  sql`lower(btrim(regexp_replace(${value}, '[[:space:]]+', ' ', 'g')))`;

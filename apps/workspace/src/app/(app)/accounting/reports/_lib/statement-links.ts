@@ -3,6 +3,10 @@ import type { FiscalYearDto, StatementDto } from '@bos/contracts';
 import { isGuid } from '@/components/p2/customers/format';
 import type { PeriodPickerValue } from '@/components/ui/period-picker-param';
 
+export function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 export interface StatementLink {
   href: string;
   title: string;

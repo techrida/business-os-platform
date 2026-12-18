@@ -36,7 +36,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
@@ -55,10 +55,11 @@ import { SqlUsersStore } from '../../../platform/users/users.store';
 import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
 import { LedgerService } from '../../ledger/ledger.service';
 import { PayoutError } from '../payout.errors';
+import { bankReferenceKey } from '../payout.rules';
 import { PayoutReadService } from '../payout-read.service';
 import { redactPayout } from '../payout-redaction';
 import { PayoutsCaller } from '../payouts.caller';
-import { PayoutsService } from '../payouts.service';
+import { assertMayRead, PayoutsService, userOf } from '../payouts.service';
 import { buildBankFile } from './bank-file';
 import { PAYOUT_BATCH_EXPORT_JOB, PAYOUT_BATCH_OWNER_TYPE } from './payout-batch-owner.policy';
 
@@ -97,9 +98,6 @@ const invalidTransition = (status: string, verb: string) =>
 
 const iso = (at: Date) => at.toISOString();
 const isoOrNull = (at: Date | null) => (at === null ? null : at.toISOString());
-const referenceKeySql = (value: SQL) =>
-  sql`lower(btrim(regexp_replace(${value}, '[[:space:]]+', ' ', 'g')))`;
-const normalizeRef = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 @Injectable()
 export class PayoutBatchesService {
@@ -562,7 +560,7 @@ export class PayoutBatchesService {
 
           const seenRefs = new Set<string>();
           for (const item of paidItems) {
-            const key = normalizeRef(item.reference);
+            const key = bankReferenceKey(item.reference);
             if (seenRefs.has(key)) {
               throw new PayoutError(
                 'DUPLICATE_BANK_REFERENCE',
@@ -573,34 +571,17 @@ export class PayoutBatchesService {
             seenRefs.add(key);
           }
           for (const item of [...paidItems].sort((a, b) =>
-            normalizeRef(a.reference).localeCompare(normalizeRef(b.reference)),
+            bankReferenceKey(a.reference).localeCompare(bankReferenceKey(b.reference)),
           )) {
-            await tx.execute(
-              sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:bank:${batch.fromBankAccountId.toLowerCase()}:`} || ${referenceKeySql(sql`${item.reference}::text`)}, 0))`,
+            await this.payouts.assertReferenceFree(
+              tx,
+              scope,
+              batch.fromBankAccountId,
+              null,
+              item.reference,
+              null,
+              id,
             );
-            const [clash] = await tx
-              .select({ id: payouts.id })
-              .from(payouts)
-              .where(
-                and(
-                  scoped(scope).where(
-                    payouts,
-                    eq(payouts.fromBankAccountId, batch.fromBankAccountId),
-                  ),
-                  inArray(payouts.status, ['recorded', 'confirmed']),
-                  sql`${payouts.bankReference} IS NOT NULL`,
-                  sql`${referenceKeySql(sql`${payouts.bankReference}`)} = ${referenceKeySql(sql`${item.reference}::text`)}`,
-                  or(isNull(payouts.batchId), ne(payouts.batchId, id)),
-                ),
-              )
-              .limit(1);
-            if (clash !== undefined) {
-              throw new PayoutError(
-                'DUPLICATE_BANK_REFERENCE',
-                'Another payment from this account already has this bank reference',
-                { payoutId: clash.id },
-              );
-            }
           }
 
           const paidIds = paidItems.map((i) => i.payout.id);
@@ -1011,18 +992,6 @@ function sumAmounts(rows: readonly Pick<PayoutRow, 'amount'>[]): string {
   return moneyToString(roundMoney(sum));
 }
 
-function assertMayRead(principal: Principal): void {
-  if (
-    !can(principal, 'payables.payout.record').allowed &&
-    !can(principal, 'payables.payout.confirm').allowed
-  ) {
-    throw new ForbiddenException({
-      code: 'forbidden',
-      message: 'Your roles do not include payments made',
-    });
-  }
-}
-
 function assertSalaryAccess(
   principal: Principal,
   batch: Pick<PayoutBatchRow, 'containsSalary'>,
@@ -1033,11 +1002,4 @@ function assertSalaryAccess(
       message: 'Your roles do not include salary payments',
     });
   }
-}
-
-function userOf(actor: Actor): string {
-  if (actor.kind !== 'user') {
-    throw new ForbiddenException({ code: 'forbidden', reason: 'no_permission' });
-  }
-  return actor.id;
 }
