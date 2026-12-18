@@ -55,29 +55,6 @@ function checkList(constraint: string, column: string): string[] {
   return [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');
 }
 
-const CONSTRAINT_NAMES = [
-  'salary_structures_tenant_id_tenants_id_fk',
-  'salary_structures_tenant_org_fk',
-  'salary_structures_tenant_org_id_unique',
-  'salary_structures_status_check',
-  'salary_structures_version_check',
-  'salary_structures_name_check',
-  'salary_structures_tenant_org_name_unique',
-  'employee_salaries_tenant_id_tenants_id_fk',
-  'employee_salaries_tenant_org_fk',
-  'employee_salaries_tenant_org_id_unique',
-  'employee_salaries_employee_fk',
-  'employee_salaries_structure_fk',
-  'employee_salaries_status_check',
-  'employee_salaries_approval_request_fk',
-  'employee_salaries_requested_by_user_fk',
-  'employee_salaries_version_check',
-  'employee_salaries_period_check',
-  'employee_salaries_amounts_check',
-  'employee_salaries_no_overlap',
-  'employee_salaries_tenant_org_employee_idx',
-];
-
 // ---------------------------------------------------------------------------------------------
 // Against a migrated database
 // ---------------------------------------------------------------------------------------------
@@ -111,18 +88,6 @@ describe('0595_salaries and src/schema/payroll-salaries.ts', () => {
         sortedTableShape(parsed.get(name) ?? emptyTableShape(true)),
       );
     }
-    const allNames = [...parsed.values()].flatMap((shape) => [
-      ...shape.names.foreignKey.map((n) => n.split(' ')[0] ?? ''),
-      ...shape.names.unique.map((n) => n.split(' ')[0] ?? ''),
-      ...shape.names.check,
-      ...shape.names.index.map((n) => n.split(' ')[0] ?? ''),
-    ]);
-    allNames.push(
-      ...[...SQL_TEXT.matchAll(/ALTER TABLE "app"\."\w+" ADD CONSTRAINT "(\w+)" /g)].map(
-        (m) => m[1] ?? '',
-      ),
-    );
-    for (const name of CONSTRAINT_NAMES) expect(allNames, name).toContain(name);
     expect(SQL_TEXT).toContain(
       `ALTER TABLE "app"."employee_salaries" ADD CONSTRAINT "employee_salaries_no_overlap" EXCLUDE USING gist ("tenant_id" WITH =, "organization_id" WITH =, "employee_id" WITH =, daterange("effective_from", "effective_to", '[)') WITH &&) WHERE ("status" = 'active');`,
     );

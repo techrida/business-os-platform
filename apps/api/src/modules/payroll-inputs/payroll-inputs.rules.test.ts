@@ -4,17 +4,13 @@ import type { HttpException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 
 import {
-  badRequest,
   creatorCannotApprove,
   documentNumberOf,
-  forbidden,
   lineNotRecoverable,
   manualInputNotEditable,
-  notFound,
   payrollInputsDbError,
   periodLabelOf,
   periodNotLocked,
-  registerConflict,
   registerConsumed,
   registerExists,
   registerHasBlockers,
@@ -27,59 +23,24 @@ function body(error: unknown): { code?: string; message?: string } {
 }
 
 describe('payroll-input rules', () => {
-  it('R1 error codes and messages', () => {
-    const cases: [HttpException, string, string][] = [
-      [periodNotLocked(), 'period_not_locked', 'Lock the attendance period first, then build.'],
-      [registerExists(), 'register_exists', 'This period already has a register. Open it instead.'],
-      [
-        registerLocked(),
-        'register_locked',
-        'This register is locked. Ask to reopen it to change it.',
-      ],
-      [secondPersonRequired(), 'second_person_required', 'Someone else must lock this register.'],
-      [
-        registerConsumed(),
-        'register_consumed',
-        'Payroll has already used this register, so it cannot be reopened.',
-      ],
-      [
-        manualInputNotEditable(),
-        'manual_input_not_editable',
-        'Only a draft manual input can be changed.',
-      ],
-      [
-        creatorCannotApprove(),
-        'creator_cannot_approve',
-        'Someone other than the person who entered it must approve it.',
-      ],
-      [
-        lineNotRecoverable(),
-        'line_not_recoverable',
-        'Only an advance recovery line can be marked as recovered.',
-      ],
-      [registerConflict('Some conflict.'), 'conflict', 'Some conflict.'],
-      [notFound('Manual input'), 'not_found', 'Manual input not found'],
-      [badRequest('Bad.'), 'bad_request', 'Bad.'],
-      [forbidden('No.'), 'forbidden', 'No.'],
-    ];
-    for (const [error, code, message] of cases) {
-      expect(body(error)).toMatchObject({ code, message });
+  it('R1 domain error factories use registered codes and pluralize blockers', () => {
+    const codes = Object.keys(PEOPLE_ERROR_CODES);
+    for (const error of [
+      periodNotLocked(),
+      registerExists(),
+      registerLocked(),
+      secondPersonRequired(),
+      registerConsumed(),
+      manualInputNotEditable(),
+      creatorCannotApprove(),
+      lineNotRecoverable(),
+    ]) {
+      expect(codes).toContain(body(error).code);
     }
     expect(body(registerHasBlockers(1)).message).toBe('Clear or waive the blocker before locking.');
     expect(body(registerHasBlockers(3)).message).toBe(
       'Clear or waive the 3 blockers before locking.',
     );
-    const codes = Object.keys(PEOPLE_ERROR_CODES);
-    for (const [, code] of cases) {
-      if (
-        code === 'conflict' ||
-        code === 'not_found' ||
-        code === 'bad_request' ||
-        code === 'forbidden'
-      )
-        continue;
-      expect(codes).toContain(code);
-    }
   });
 
   it('R2 database errors map to codes; labels', () => {

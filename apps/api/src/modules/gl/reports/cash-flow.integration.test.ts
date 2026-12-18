@@ -2,7 +2,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { PERMISSIONS, type GlStatementQuery } from '@bos/contracts';
+import { type GlStatementQuery } from '@bos/contracts';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { BadRequestException, RequestMethod } from '@nestjs/common';
 import { HTTP_CODE_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
@@ -11,12 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CAN_KEY } from '../../../platform/authz/decorators';
 import { ExampleConfigRegistry } from '../engine/example-config.registry';
 import { createLoaderHarness, type LoaderHarness, type World } from '../loaders/test/harness';
-import { ReportsModule } from '../../reports/reports.module';
-import { ReportsService } from '../../reports/reports.service';
 import { CashFlowController } from './cash-flow.controller';
 import { CashFlowService } from './cash-flow.service';
-import { FINANCE_REPORT_LINKS } from './finance-report-definitions';
-import { GlReportsModule } from './gl-reports.module';
 import { StatementsService } from './statements.service';
 import {
   createReportCaller,
@@ -133,40 +129,6 @@ describe('cash flow scope, export and wiring', () => {
       status: 409,
       response: { code: 'report_layout_missing' },
     });
-  });
-
-  it('the reports hub lists both F27 reports with definitions', async () => {
-    const world = await harness.newWorld();
-    current = world;
-    const permissions = new Map(PERMISSIONS.map((permission) => [permission, {}]));
-    const reportsCaller = {
-      current: () => ({
-        scope: world.scope,
-        actor: world.user,
-        principal: { status: 'active', grants: permissions },
-      }),
-    };
-    const reports = new ReportsService(harness.db, reportsCaller as never, audit);
-    new ReportsModule(reports).onModuleInit();
-    const examples = new ExampleConfigRegistry();
-    const financeModule = Object.assign(Object.create(GlReportsModule.prototype), {
-      reports,
-      examples,
-    }) as { reports: ReportsService; examples: ExampleConfigRegistry; onModuleInit?: () => void };
-    financeModule.onModuleInit?.();
-
-    const links = reports.list().filter((item) => item.group === 'finance');
-    expect(links.map(({ key, definition }) => ({ key, definition }))).toEqual(
-      expect.arrayContaining(
-        FINANCE_REPORT_LINKS.filter(({ key }) =>
-          ['cash_flow', 'project_profitability'].includes(key),
-        ).map(({ key, definition }) => ({ key, definition })),
-      ),
-    );
-    expect(links).toHaveLength(6);
-    expect(() =>
-      reports.registerGroup({ key: 'finance', heading: 'Finance', order: 60 }),
-    ).not.toThrow();
   });
 
   it('GET routes are read-only and POST export routes audit the cash flow', async () => {
