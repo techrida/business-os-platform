@@ -3,7 +3,7 @@
 import { DEFAULT_DATE_FORMAT, SETTINGS } from '@bos/contracts';
 import { deliveryOrders, documents, organizations, scoped } from '@bos/db';
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, eq, exists, inArray, isNull, lt, not, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, isNull, not, notExists, sql } from 'drizzle-orm';
 
 import type { Db, DbTransaction } from '../../../../platform/db/db.module';
 import { READ_ONLY, systemActor, type Actor, type TxScope } from '../../../../platform/db/tx';
@@ -11,14 +11,11 @@ import { freezeEntityLogo } from '../../../invoices/render/frozen-logo';
 import {
   clearRenderFailure,
   discardUnfilledDocument,
-  filledVersion,
   recordRenderFailure,
   renderHeldBack,
   unrefusedUpload,
   type RecordedFailure,
 } from '../../../invoices/render/render-failures';
-import { DocumentLogoUnavailableError } from '../../../quotations/render/issuer';
-import { GotenbergError } from '../../../quotations/render/gotenberg.client';
 import type {
   Clock,
   PdfRenderer,
@@ -27,7 +24,6 @@ import type {
   RenderLogos,
   RenderSettings,
 } from '../../../quotations/render/quotation-render.sweeper';
-import { ABANDONED_KIND } from '../../../quotations/render/quotation-render.sweeper';
 import {
   DELIVERY_NOTE_RENDER_JOB_PREFIX,
   DELIVERY_ORDER_OWNER_TYPE,
@@ -44,9 +40,19 @@ import { TenantRunner } from '../../../../platform/db/tenant-run';
 import { runWithTenantScope } from '../../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../../platform/db/tenant-sweep';
 import type { DocumentRenderHandler } from '../../../../platform/render/document-render.registry';
+import {
+  GENERATED_RENDER_ORPHAN_AFTER_MS,
+  drizzleGeneratedOrphans,
+  drizzleLockAndHasGeneratedDocument,
+  drizzleRemoveGeneratedOrphan,
+  noteGeneratedRenderFailure,
+  removeGeneratedRenderOrphans,
+  renderFailureKind,
+  type GeneratedFailureHooks,
+} from '../../../../platform/render/generated-pdf-render.engine';
 
 export const DELIVERY_NOTE_RENDER_SWEEP_JOB = 'delivery-order.render.sweep';
-export const ORPHAN_AFTER_MS = 10 * 60_000;
+export const ORPHAN_AFTER_MS = GENERATED_RENDER_ORPHAN_AFTER_MS;
 const BATCH = 10;
 const ORPHAN_BATCH = 50;
 
@@ -126,12 +132,7 @@ export interface SweepResult {
 }
 
 export function failureKind(error: unknown): string {
-  if (error instanceof GotenbergError) return `gotenberg_${error.kind}`;
-  if (error instanceof RenderSourceMissingError || error instanceof DocumentLogoUnavailableError) {
-    return error.kind;
-  }
-  if (error instanceof HttpException) return `http_${error.getStatus()}`;
-  return 'error';
+  return renderFailureKind(error);
 }
 
 @Injectable()
@@ -275,52 +276,36 @@ export class DeliveryNoteRenderSweeper {
     }
   }
 
+  private failureHooks(): GeneratedFailureHooks<RenderCandidate> {
+    return {
+      label: 'delivery note',
+      idField: 'delivery_order',
+      idOf: (c) => c.deliveryOrderId,
+      jobPrefix: DELIVERY_NOTE_RENDER_JOB_PREFIX,
+      logger: this.logger,
+      clock: this.clock,
+      runTx: (scope, actor, fn, options) => this.tenants.runInTenant(scope, actor, fn, options),
+      audit: this.audit,
+      failureKind,
+      discardUnfilled: (tx, c, documentId, now) =>
+        this.store.discardUnfilled(tx, c, documentId, now),
+      recordFailure: (tx, c, kind, now) => this.store.recordFailure(tx, c, kind, now),
+      givenUpAudit: (c, recorded, kind) => ({
+        action: 'delivery_order.pdf_render_failed',
+        entityType: 'delivery_orders',
+        entityId: c.deliveryOrderId,
+        after: { attempts: recorded.attempts, failureKind: kind },
+      }),
+    };
+  }
+
   private async noteFailure(
     c: RenderCandidate,
     scope: TxScope,
     kind: string,
     created: { documentId: string } | undefined,
   ): Promise<void> {
-    const actor = systemActor(DELIVERY_NOTE_RENDER_JOB_PREFIX);
-    if (created !== undefined) {
-      try {
-        await this.tenants.runInTenant(scope, actor, (tx) =>
-          this.store.discardUnfilled(tx, c, created.documentId, this.clock()),
-        );
-      } catch (error) {
-        this.logger.error(
-          `delivery note render: could not remove the failed try's document: delivery_order=${c.deliveryOrderId} kind=${failureKind(error)}`,
-        );
-      }
-    }
-    try {
-      await this.tenants.runInTenant(scope, actor, (tx) =>
-        this.countFailure(tx, c, kind, this.clock()),
-      );
-    } catch (error) {
-      this.logger.error(
-        `delivery note render: could not record the failure: delivery_order=${c.deliveryOrderId} kind=${failureKind(error)}`,
-      );
-    }
-  }
-
-  private async countFailure(
-    tx: DbTransaction,
-    c: RenderCandidate,
-    kind: string,
-    now: Date,
-  ): Promise<void> {
-    const recorded = await this.store.recordFailure(tx, c, kind, now);
-    if (!recorded.givenUp) return;
-    await this.audit.record(tx, {
-      action: 'delivery_order.pdf_render_failed',
-      entityType: 'delivery_orders',
-      entityId: c.deliveryOrderId,
-      after: { attempts: recorded.attempts, failureKind: kind },
-    });
-    this.logger.error(
-      `delivery note render given up: delivery_order=${c.deliveryOrderId} attempts=${recorded.attempts} kind=${kind}`,
-    );
+    await noteGeneratedRenderFailure(this.failureHooks(), c, scope, kind, created);
   }
 
   private async removeOrphans(scope: TxScope, actor: Actor, now: Date): Promise<number> {
@@ -330,30 +315,13 @@ export class DeliveryNoteRenderSweeper {
       (tx) => this.store.orphans(tx, new Date(now.getTime() - ORPHAN_AFTER_MS), ORPHAN_BATCH),
       READ_ONLY,
     );
-    let removed = 0;
-    for (const orphan of rows) {
-      try {
-        const orphanScope: TxScope = {
-          tenantId: orphan.tenantId,
-          organizationId: orphan.organizationId,
-        };
-        const owner = await this.tenants.runInTenant(orphanScope, actor, async (tx) => {
-          const found = await this.store.removeOrphan(tx, orphan, now);
-          if (found !== undefined) await this.countFailure(tx, found, ABANDONED_KIND, now);
-          return found;
-        });
-        if (owner === undefined) continue;
-        this.logger.warn(
-          `delivery note render failed: delivery_order=${owner.deliveryOrderId} kind=${ABANDONED_KIND}`,
-        );
-        removed += 1;
-      } catch (error) {
-        this.logger.error(
-          `delivery note render: could not remove an orphan document: document=${orphan.documentId} kind=${failureKind(error)}`,
-        );
-      }
-    }
-    return removed;
+    return removeGeneratedRenderOrphans(
+      this.failureHooks(),
+      rows,
+      now,
+      (tx, orphan, at) => this.store.removeOrphan(tx, orphan, at),
+      actor,
+    );
   }
 }
 
@@ -463,72 +431,36 @@ export function drizzleDeliveryNoteRenderStore(db: Db): RenderStore {
       return seller === undefined ? undefined : { view, sellerLegalName: seller.legalName };
     },
 
-    async lockAndHasDocument(tx, c) {
-      await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtext(${`delivery-note-render:${c.deliveryOrderId}`}))`,
-      );
-      const [found] = await tx
-        .select({ id: documents.id })
-        .from(documents)
-        .where(
-          scoped({ tenantId: c.tenantId, organizationId: c.organizationId }).where(
-            documents,
-            and(
-              eq(documents.ownerType, DELIVERY_ORDER_OWNER_TYPE),
-              eq(documents.ownerId, c.deliveryOrderId),
-              isNull(documents.createdBy),
-              isNull(documents.removedAt),
-              exists(unrefusedUpload(tx, documents.tenantId, documents.id)),
-            ),
-          ),
-        )
-        .limit(1);
-      return found !== undefined;
+    lockAndHasDocument(tx, c) {
+      return drizzleLockAndHasGeneratedDocument(tx, c, {
+        lockKey: `delivery-note-render:${c.deliveryOrderId}`,
+        ownerType: DELIVERY_ORDER_OWNER_TYPE,
+        ownerId: c.deliveryOrderId,
+        generatedOnly: true,
+      });
     },
 
-    async orphans(tx, cutoff, limit) {
-      return tx
-        .select({
-          tenantId: documents.tenantId,
-          organizationId: documents.organizationId,
-          documentId: documents.id,
-        })
-        .from(documents)
-        .where(
-          and(
-            eq(documents.ownerType, DELIVERY_ORDER_OWNER_TYPE),
-            isNull(documents.createdBy),
-            isNull(documents.removedAt),
-            lt(documents.createdAt, cutoff),
-            notExists(filledVersion(tx, documents.tenantId, documents.id)),
-          ),
-        )
-        .orderBy(asc(documents.createdAt))
-        .limit(limit);
+    orphans(tx, cutoff, limit) {
+      return drizzleGeneratedOrphans(tx, {
+        ownerType: DELIVERY_ORDER_OWNER_TYPE,
+        cutoff,
+        limit,
+        generatedOnly: true,
+      });
     },
 
     async removeOrphan(tx, o, now) {
-      const [removed] = await tx
-        .update(documents)
-        .set({ removedAt: now, updatedAt: now })
-        .where(
-          and(
-            eq(documents.tenantId, o.tenantId),
-            eq(documents.organizationId, o.organizationId),
-            eq(documents.id, o.documentId),
-            eq(documents.ownerType, DELIVERY_ORDER_OWNER_TYPE),
-            isNull(documents.createdBy),
-            isNull(documents.removedAt),
-            notExists(filledVersion(tx, documents.tenantId, documents.id)),
-          ),
-        )
-        .returning({ deliveryOrderId: documents.ownerId });
-      if (removed === undefined) return undefined;
+      const deliveryOrderId = await drizzleRemoveGeneratedOrphan(tx, o, {
+        ownerType: DELIVERY_ORDER_OWNER_TYPE,
+        now,
+        generatedOnly: true,
+      });
+      if (deliveryOrderId === undefined) return undefined;
       const scope = { tenantId: o.tenantId, organizationId: o.organizationId };
       const [order] = await tx
         .select({ id: deliveryOrders.id })
         .from(deliveryOrders)
-        .where(scoped(scope).where(deliveryOrders, eq(deliveryOrders.id, removed.deliveryOrderId)))
+        .where(scoped(scope).where(deliveryOrders, eq(deliveryOrders.id, deliveryOrderId)))
         .limit(1);
       return order === undefined ? undefined : { ...scope, deliveryOrderId: order.id };
     },

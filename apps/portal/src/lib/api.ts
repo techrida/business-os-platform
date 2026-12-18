@@ -8,6 +8,7 @@ import {
   type CustomerQuotationView,
   CustomerQuotationViewSchema,
   dropUnknownGrants,
+  type MeResponse,
   MeResponseSchema,
   type PortalDisplay,
   PortalDisplaySchema,
@@ -195,17 +196,7 @@ export function apiFetch(
   return authedFetch(session.accessToken, path, init);
 }
 
-/**
- * `/v1/me` as the portal reads it: the shared contract plus `partyId`, which ADR 0027 adds for
- * portal users (null for staff). Local until the shared MeResponseSchema carries it; a body
- * without it parses with `partyId` undefined, and the callback then refuses the sign-in.
- */
-export const PortalMeSchema = MeResponseSchema.extend({
-  partyId: z.guid().nullable().optional(),
-});
-export type PortalMe = z.infer<typeof PortalMeSchema>;
-
-const readMe = cache(async (accessToken: string): Promise<PortalMe> => {
+const readMe = cache(async (accessToken: string): Promise<MeResponse> => {
   const res = await authedFetch(accessToken, '/v1/me', { method: 'GET' });
   const body = await readBody(res);
   if (!res.ok) throw new ApiError(res.status, `GET /v1/me failed with ${res.status}`, body);
@@ -214,7 +205,7 @@ const readMe = cache(async (accessToken: string): Promise<PortalMe> => {
   if (dropped.length > 0) {
     console.warn(JSON.stringify({ event: 'me.unknown_grants_dropped', dropped }));
   }
-  const parsed = PortalMeSchema.safeParse(known);
+  const parsed = MeResponseSchema.safeParse(known);
   if (!parsed.success) {
     // 502: the upstream answered, but not with the shape we agreed on.
     throw new ApiError(502, 'GET /v1/me returned an invalid body', parsed.error.issues);
@@ -227,7 +218,7 @@ const readMe = cache(async (accessToken: string): Promise<PortalMe> => {
  * the layout and the page share one call. React's `cache` lives for one request only and is keyed on the token, so it
  * never answers one person or session with another's body.
  */
-export function getMe(session: Pick<Session, 'accessToken'>): Promise<PortalMe> {
+export function getMe(session: Pick<Session, 'accessToken'>): Promise<MeResponse> {
   return readMe(session.accessToken);
 }
 

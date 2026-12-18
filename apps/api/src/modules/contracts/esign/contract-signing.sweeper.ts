@@ -1,15 +1,11 @@
 import { createHash } from 'node:crypto';
 
-import { TemplateSnapshotSchema, type ContractClause } from '@bos/contracts';
 import {
   contractSignatureRequests,
   contractSigners,
   contractVersions,
-  contracts,
-  customers,
   documents,
   documentVersions,
-  organizations,
 } from '@bos/db';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, Optional } from '@nestjs/common';
@@ -38,6 +34,7 @@ import {
 } from './sign-step';
 import { CONTRACT_VERSION_OWNER_TYPE } from '../contract-document.policy';
 import { contractPdfFilename } from '../render/contract-html';
+import { loadContractRenderView } from '../render/contract-render.sweeper';
 import { runContractDates } from '../links/contract-dates';
 import {
   executedCopyGate,
@@ -288,56 +285,8 @@ export class ContractSigningSweeper {
               )
               .limit(1);
             if (request === undefined) return undefined;
-            const [row] = await tx
-              .select({
-                versionId: contractVersions.id,
-                versionNo: contractVersions.versionNo,
-                clauses: contractVersions.clauses,
-                templateSnapshot: contractVersions.templateSnapshot,
-                submittedTitle: contractVersions.submittedTitle,
-                submittedCustomerName: contractVersions.submittedCustomerName,
-                submittedIssuerName: contractVersions.submittedIssuerName,
-                mergedValues: contractVersions.mergedValues,
-                contractId: contracts.id,
-                number: contracts.number,
-                title: contracts.title,
-                customerPartyId: contracts.customerPartyId,
-                ownerUserId: contracts.ownerUserId,
-                customerName: customers.legalName,
-                issuerName: organizations.legalName,
-              })
-              .from(contractVersions)
-              .innerJoin(
-                contracts,
-                and(
-                  eq(contracts.tenantId, contractVersions.tenantId),
-                  eq(contracts.organizationId, contractVersions.organizationId),
-                  eq(contracts.id, contractVersions.contractId),
-                ),
-              )
-              .innerJoin(
-                organizations,
-                and(
-                  eq(organizations.tenantId, contracts.tenantId),
-                  eq(organizations.id, contracts.organizationId),
-                ),
-              )
-              .leftJoin(
-                customers,
-                and(
-                  eq(customers.tenantId, contracts.tenantId),
-                  eq(customers.id, contracts.customerPartyId),
-                ),
-              )
-              .where(
-                and(
-                  eq(contractVersions.tenantId, scope.tenantId),
-                  eq(contractVersions.organizationId, scope.organizationId),
-                  eq(contractVersions.id, request.contractVersionId),
-                ),
-              )
-              .limit(1);
-            if (row === undefined) return undefined;
+            const loaded = await loadContractRenderView(tx, scope, request.contractVersionId);
+            if (loaded === undefined) return undefined;
             const signers = await tx
               .select()
               .from(contractSigners)
@@ -382,19 +331,17 @@ export class ContractSigningSweeper {
                         isNull(documents.removedAt),
                       ),
                     );
-            const imageBySigner = new Map<string, string | null>();
-            for (const signer of drawnSigners) {
-              const image = imageRows.find(
-                (rowImage) =>
-                  rowImage.id === signer.signatureDocumentId && rowImage.ownerId === signer.id,
-              );
-              imageBySigner.set(signer.id, image?.status ?? null);
-            }
+            const imageByKey = new Map(
+              imageRows.map((rowImage) => [`${rowImage.ownerId}:${rowImage.id}`, rowImage.status]),
+            );
             const drawn: DrawnSignatureState[] = drawnSigners.map((signer) => ({
               signerId: signer.id,
-              status: (imageBySigner.get(signer.id) as DrawnSignatureState['status']) ?? null,
+              status:
+                (signer.signatureDocumentId
+                  ? imageByKey.get(`${signer.id}:${signer.signatureDocumentId}`)
+                  : undefined) ?? null,
             }));
-            return { request, row, signers, drawn };
+            return { request, contractId: loaded.contractId, view: loaded.view, signers, drawn };
           },
           READ_ONLY,
         );
@@ -454,40 +401,9 @@ export class ContractSigningSweeper {
           continue;
         }
 
-        const row = source.row;
-        const snapshot = TemplateSnapshotSchema.parse(row.templateSnapshot);
-        const title =
-          row.submittedTitle ??
-          (row.mergedValues as Record<string, unknown> | null)?.['contract.title'] ??
-          row.title;
-        const customerName =
-          row.submittedCustomerName ??
-          (row.mergedValues as Record<string, unknown> | null)?.['customer.legal_name'] ??
-          row.customerName;
-        const issuerName =
-          row.submittedIssuerName ??
-          (row.mergedValues as Record<string, unknown> | null)?.['issuer.legal_name'] ??
-          row.issuerName;
-        if (
-          typeof title !== 'string' ||
-          typeof customerName !== 'string' ||
-          typeof issuerName !== 'string'
-        ) {
-          throw new Error('contract version has no submitted title or party labels');
-        }
         const completedAt = source.request.completedAt;
         if (completedAt === null)
           throw new Error('completed signing request has no completion timestamp');
-        const contract = {
-          number: row.number,
-          title,
-          versionNo: row.versionNo,
-          issuerLegalName: issuerName,
-          customerLegalName: customerName,
-          clauses: row.clauses as ContractClause[],
-          signature: snapshot.signatureBlock,
-          sample: false,
-        };
         const signers: ExecutedCopySigner[] = source.signers.map((signer) => {
           if (signer.signedAt === null)
             throw new Error('completed signing request has an unsigned signer');
@@ -504,7 +420,7 @@ export class ContractSigningSweeper {
           };
         });
         const html = renderExecutedCopyHtml({
-          contract,
+          contract: source.view,
           signedDocumentSha256Hex: source.request.documentSha256.toString('hex'),
           requestId: candidate.id,
           completedAt: completedAt.toISOString(),
@@ -512,14 +428,17 @@ export class ContractSigningSweeper {
         });
         const bytes = await this.pdf.htmlToPdf(html);
         const file = {
-          filename: contractPdfFilename(row.number, row.versionNo).replace('.pdf', '-signed.pdf'),
+          filename: contractPdfFilename(source.view.number, source.view.versionNo).replace(
+            '.pdf',
+            '-signed.pdf',
+          ),
           declaredMime: 'application/pdf',
           bytes,
         };
         const created = await this.tenants.runInTenant(scope, actor, (tx) =>
           this.documents.createGenerated(
             tx,
-            { ownerType: CONTRACT_VERSION_OWNER_TYPE, ownerId: row.versionId },
+            { ownerType: CONTRACT_VERSION_OWNER_TYPE, ownerId: source.request.contractVersionId },
             file,
           ),
         );
@@ -556,7 +475,7 @@ export class ContractSigningSweeper {
               and(
                 eq(contractVersions.tenantId, scope.tenantId),
                 eq(contractVersions.organizationId, scope.organizationId),
-                eq(contractVersions.id, row.versionId),
+                eq(contractVersions.id, source.request.contractVersionId),
                 isNull(contractVersions.signedCopyDocumentId),
               ),
             );
@@ -569,8 +488,8 @@ export class ContractSigningSweeper {
             payload: { step: 'executed_copy', sha256: sha256.toString('hex') },
           });
           await this.signedHook?.onVersionSigned(tx, scope, actor, {
-            contractId: row.contractId,
-            versionId: row.versionId,
+            contractId: source.contractId,
+            versionId: source.request.contractVersionId,
             documentId: created.documentId,
             signedVia: 'in_app',
             requestId: candidate.id,
