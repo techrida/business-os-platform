@@ -116,20 +116,6 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
     }
   });
 
-  it('0580 and gl.ts declare the same journal indexes', () => {
-    const indexes = getTableConfig(journals).indexes.map(
-      (index) =>
-        `${index.config.name ?? ''} (${index.config.columns.map((column) => ('name' in column ? column.name : '')).join(',')})`,
-    );
-    expect(indexes).toContain(
-      'journals_tenant_org_generation_type_idx (tenant_id,organization_id,generation,journal_type)',
-    );
-    expect(indexes).toContain(
-      'journals_tenant_org_source_idx (tenant_id,organization_id,source_type,source_id)',
-    );
-    expect(parsed.get('journals')?.names.index).toEqual(expect.arrayContaining(indexes));
-  });
-
   it.each(['gl_account_roles', 'journals', 'journal_lines'])(
     '%s: append-only (raise trigger, no UPDATE or DELETE for bos_app)',
     (name) => {

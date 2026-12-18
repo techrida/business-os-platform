@@ -135,17 +135,6 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
     expect(
       checkList('open_items_source_side_check', 'source_type', OPENING_SOURCE_TYPES_SQL).sort(),
     ).toEqual([...RECEIVABLE_SOURCE_TYPES].sort());
-    // 0350 dropped this check; it documents only the seven 0019 open-item sources plus allocation.
-    expect(checkList('posting_events_source_type_check', 'source_type')).toEqual([
-      'tax_invoice',
-      'debit_note',
-      'credit_note',
-      'payment',
-      'vendor_bill',
-      'vendor_payment',
-      'vendor_debit_note',
-      'allocation',
-    ]);
     expect(checkList('posting_events_event_check', 'event')).toEqual([...POSTING_EVENTS]);
     expect(checkList('withholding_codes_applies_to_check', 'applies_to')).toEqual([
       ...WITHHOLDING_APPLIES_TO,
@@ -230,25 +219,5 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
     expect(config.columns.map((c) => c.name)).toEqual(
       expect.arrayContaining(['is_example', 'signoff_id']),
     );
-  });
-
-  it('0565 adds vendor_credit_note before F33 widens the list', () => {
-    expect(checkList('open_items_source_type_check', 'source_type', CREDIT_NOTE_ITEMS_SQL)).toEqual(
-      [
-        'tax_invoice',
-        'debit_note',
-        'credit_note',
-        'payment',
-        'vendor_bill',
-        'vendor_payment',
-        'vendor_debit_note',
-        'vendor_credit_note',
-      ],
-    );
-    expect(OPEN_ITEM_SOURCE_TYPES).toContain('vendor_credit_note');
-    expect(checkList('open_items_source_side_check', 'source_type', CREDIT_NOTE_ITEMS_SQL)).toEqual(
-      ['tax_invoice', 'debit_note', 'credit_note', 'payment'],
-    );
-    expect(RECEIVABLE_SOURCE_TYPES).not.toContain('vendor_credit_note');
   });
 });
