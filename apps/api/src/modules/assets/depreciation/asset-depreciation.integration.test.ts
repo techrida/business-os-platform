@@ -3,187 +3,48 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  assetClasses,
-  assetDepreciationRuns,
-  assetDisposals,
-  fixedAssets,
-  fiscalPeriods,
-  fiscalYears,
-  postingEvents,
-} from '@bos/db';
+import { assetDepreciationRuns, assetDisposals, fiscalPeriods, postingEvents } from '@bos/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { READ_ONLY, withTx } from '../../../platform/db/tx';
 import { CAN_KEY } from '../../../platform/authz/decorators';
-import type { Principal } from '../../../platform/authz/principal';
-import type { AuditService } from '../../../platform/audit/audit.service';
-import type { ApprovalsService } from '../../approvals/requests.service';
 import { AssetDepreciationController } from './asset-depreciation.controller';
 import { AssetDepreciationModule } from './asset-depreciation.module';
 import { AssetDepreciationService } from './asset-depreciation.service';
 import { AssetDepreciationRunSubject } from './asset-depreciation-run.subject';
-import { createAssetsHarness, type AssetsHarness } from '../test/harness';
+import {
+  createAssetsHarness,
+  createAssetsServiceStubs,
+  hasPostingComponent,
+  type AssetsHarness,
+  type AssetsPeriodWorld,
+} from '../test/harness';
 
 let h: AssetsHarness;
-let seq = 0;
 
 beforeAll(async () => {
   h = await createAssetsHarness();
 });
 afterAll(async () => h?.stop());
 
-async function newWorld(state: 'trial' | 'live' = 'trial') {
-  const w = await h.newWorld();
-  await h.seedBooks(w, { state });
-  const scope = w.scope;
-  const year = await withTx(h.db, scope, w.user, (tx) =>
-    tx
-      .insert(fiscalYears)
-      .values({
-        ...scope,
-        label: `2083/${String(++seq).padStart(2, '0')}`,
-        startDate: '2026-07-17',
-        endDate: '2027-07-16',
-        createdBy: w.user.id,
-      })
-      .returning({ id: fiscalYears.id }),
-  );
-  const fiscalYearId = year[0]!.id;
-  const items = [
-    {
-      periodNo: 1,
-      bsMonth: 4,
-      name: 'Shrawan 2083',
-      startDate: '2026-07-17',
-      endDate: '2026-08-16',
-    },
-    {
-      periodNo: 2,
-      bsMonth: 5,
-      name: 'Bhadau 2083',
-      startDate: '2026-08-17',
-      endDate: '2026-09-16',
-    },
-    {
-      periodNo: 3,
-      bsMonth: 6,
-      name: 'Ashwin 2083',
-      startDate: '2026-09-17',
-      endDate: '2026-10-17',
-    },
-    {
-      periodNo: 4,
-      bsMonth: 7,
-      name: 'Kartik 2083',
-      startDate: '2026-10-18',
-      endDate: '2026-11-16',
-    },
-    {
-      periodNo: 5,
-      bsMonth: 8,
-      name: 'Mangsir 2083',
-      startDate: '2026-11-17',
-      endDate: '2026-12-15',
-    },
-    { periodNo: 6, bsMonth: 9, name: 'Poush 2083', startDate: '2026-12-16', endDate: '2027-01-14' },
-  ];
-  const inserted = await withTx(h.db, scope, w.user, (tx) =>
-    tx
-      .insert(fiscalPeriods)
-      .values(items.map((item) => ({ ...scope, fiscalYearId, bsYear: 2083, ...item })))
-      .returning(),
-  );
-  return { ...w, periods: inserted };
-}
-
-async function assetClass(
-  w: Awaited<ReturnType<typeof newWorld>>,
-  options: {
-    name?: string;
-    method?: 'straight_line' | 'diminishing_balance' | 'none';
-    usefulLifeMonths?: number | null;
-    rateBp?: number | null;
-    residualPct?: string;
-    isExample?: boolean;
-  } = {},
-) {
-  const values = await withTx(h.db, w.scope, w.user, (tx) =>
-    tx
-      .insert(assetClasses)
-      .values({
-        ...w.scope,
-        name: options.name ?? `Class ${randomUUID()}`,
-        method: options.method ?? 'straight_line',
-        usefulLifeMonths: options.usefulLifeMonths ?? 36,
-        rateBp: options.rateBp ?? null,
-        residualPct: options.residualPct ?? '0',
-        isExample: options.isExample ?? false,
-      })
-      .returning(),
-  );
-  return values[0]!;
-}
-
-async function asset(
-  w: Awaited<ReturnType<typeof newWorld>>,
+const newWorld = (state: 'trial' | 'live' = 'trial') => h.newWorldWithPeriods(state);
+const assetClass = (
+  w: AssetsPeriodWorld,
+  options?: Parameters<AssetsHarness['createAssetClass']>[1],
+) => h.createAssetClass(w, options);
+const asset = (
+  w: AssetsPeriodWorld,
   classId: string,
-  options: {
-    cost?: string;
-    inServiceOn?: string;
-    openingAccumulated?: string;
-    status?: 'active' | 'draft';
-  } = {},
-) {
-  const n = ++seq;
-  const values = await withTx(h.db, w.scope, w.user, (tx) =>
-    tx
-      .insert(fixedAssets)
-      .values({
-        ...w.scope,
-        number: `FA-2083/84-${String(n).padStart(6, '0')}`,
-        seq: n,
-        fiscalYear: '2083/84',
-        name: `Laptop ${n}`,
-        assetClassId: classId,
-        acquiredOn: '2026-07-17',
-        inServiceOn: options.inServiceOn ?? '2026-07-17',
-        cost: options.cost ?? '120000.00',
-        openingAccumulated: options.openingAccumulated ?? '0.00',
-        status: options.status ?? 'active',
-      })
-      .returning(),
-  );
-  return values[0]!;
-}
+  options?: Parameters<AssetsHarness['createFixedAsset']>[2],
+) => h.createFixedAsset(w, classId, options);
 
-function services(w: Awaited<ReturnType<typeof newWorld>>) {
-  const caller = {
-    current: () => ({ scope: w.scope, actor: w.user, principal: {} as Principal }),
-  };
-  const audit = { record: vi.fn(() => Promise.resolve()) } as unknown as AuditService;
-  const submit = vi.fn(() => Promise.resolve({ status: 'pending' as const, requestId: null }));
-  const approvals = { submit } as unknown as ApprovalsService;
+function services(w: AssetsPeriodWorld) {
+  const { caller, audit, submit, approvals } = createAssetsServiceStubs(w);
   return {
     submit,
     audit,
     runs: new AssetDepreciationService(h.db, caller, audit, approvals, h.ledger),
   };
-}
-
-function hasPostingComponent(
-  payload: unknown,
-  expected: { key: string; amount?: string },
-): boolean {
-  if (typeof payload !== 'object' || payload === null) return false;
-  const rawComponents: unknown = Reflect.get(payload, 'components');
-  const components: unknown[] = Array.isArray(rawComponents) ? rawComponents : [];
-  return components.some((component) => {
-    if (typeof component !== 'object' || component === null) return false;
-    const key: unknown = Reflect.get(component, 'key');
-    const amount: unknown = Reflect.get(component, 'amount');
-    return key === expected.key && (expected.amount === undefined || amount === expected.amount);
-  });
 }
 
 async function setPending(w: Awaited<ReturnType<typeof newWorld>>, runId: string) {

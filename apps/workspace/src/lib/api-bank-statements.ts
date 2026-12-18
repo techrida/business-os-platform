@@ -12,7 +12,7 @@ import {
   type SaveBankImportProfileBody,
 } from '@bos/contracts';
 import { ApiError } from './api';
-import { call, callList, jsonInit, listQuery, seg } from './api-procurement';
+import { call, callList, jsonInit, listQuery, seg } from './api-call';
 import type { Session } from './session';
 
 const PATH = '/v1/bank/statements';
@@ -62,9 +62,9 @@ export async function getBankImportProfile(
       `${PATH}/profiles/${seg(bankAccountId)}`,
       BankImportProfileDtoSchema,
     );
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
-    throw error;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
   }
 }
 

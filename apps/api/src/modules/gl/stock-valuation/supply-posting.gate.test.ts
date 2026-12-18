@@ -1,57 +1,21 @@
-import { BullModule, getQueueToken } from '@nestjs/bullmq';
-import { Global, Module, type ModuleMetadata } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import type { ModuleMetadata } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { CoreConfig } from '../../../platform/config/config';
-import { DB } from '../../../platform/db/db.module';
-import { TenantRunner } from '../../../platform/db/tenant-run';
-import { UserDirectory } from '../../../platform/authz/user-directory';
-import { OUTBOX_QUEUE } from '../../../platform/notify/notify.constants';
-import { GL_POST_QUEUE } from '../engine/gl-post.constants';
 import { PostingGateRegistry } from '../engine/posting-gate.registry';
 import { GlStockValuationCoreModule } from './gl-stock-valuation-core.module';
 import { GlStockValuationService } from './gl-stock-valuation.service';
 import type { StockValuationSource } from './stock-valuation.source';
 import { SupplyPostingGate } from './supply-posting.gate';
+import { compileStockValuationModule } from './test/harness';
 
 const scope = {
   tenantId: '00000000-0000-4000-8000-000000000001',
   organizationId: '00000000-0000-4000-8000-000000000002',
 };
 const tx = {} as never;
-const noopQueue = {
-  add: vi.fn().mockResolvedValue(undefined),
-  close: vi.fn().mockResolvedValue(undefined),
-  upsertJobScheduler: vi.fn().mockResolvedValue(undefined),
-};
-
-@Global()
-@Module({
-  imports: [
-    BullModule.forRoot({
-      connection: { host: '127.0.0.1', port: 1, lazyConnect: true, enableOfflineQueue: false },
-    }),
-  ],
-  providers: [
-    { provide: DB, useValue: {} },
-    { provide: CoreConfig, useValue: {} },
-    { provide: UserDirectory, useValue: {} },
-    TenantRunner,
-  ],
-  exports: [DB, CoreConfig, UserDirectory, TenantRunner, BullModule],
-})
-class TestPlatformModule {}
 
 async function buildModule(moduleToTest: NonNullable<ModuleMetadata['imports']>[number]) {
-  const moduleRef = await Test.createTestingModule({
-    imports: [TestPlatformModule, moduleToTest],
-  })
-    .overrideProvider(getQueueToken(GL_POST_QUEUE))
-    .useValue(noopQueue)
-    .overrideProvider(getQueueToken(OUTBOX_QUEUE))
-    .useValue(noopQueue)
-    .compile();
+  const moduleRef = await compileStockValuationModule(moduleToTest);
   await moduleRef.init();
   return moduleRef;
 }

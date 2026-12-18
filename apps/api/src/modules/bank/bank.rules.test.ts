@@ -5,7 +5,6 @@ import type { BankEntryRow } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
 
 import {
-  BANK_ENTRY_KIND_LABELS,
   bookLines,
   entryAccountsViolation,
   entryComponents,
@@ -208,15 +207,5 @@ describe('bank entry rules', () => {
     ],
   ] as const)('R5 names the paying and receiving accounts for %s', (_name, entry, expected) => {
     expect(entrySides(entry as EntrySides)).toEqual(expected);
-  });
-
-  it('R6 labels the five entry kinds', () => {
-    expect(BANK_ENTRY_KIND_LABELS).toEqual({
-      transfer: 'Transfer',
-      bank_charge: 'Bank charge',
-      interest: 'Interest',
-      cash_deposit: 'Cash deposit',
-      cash_withdrawal: 'Cash withdrawal',
-    });
   });
 });

@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   BuyingDeskViewSchema,
-  SupplyReportTableSchema,
   type BuyingDeskView,
   type ProcurementReportExportQuery,
   type ProcurementReportName,
@@ -10,9 +9,8 @@ import {
   type SupplyReportTable,
 } from '@bos/contracts';
 
-import { ApiError, apiFetch, readBody } from './api';
 import { call, seg } from './api-call';
-import { listQuery } from './api-procurement';
+import { fetchSupplyReport, fetchSupplyReportCsv } from './api-supply-reports';
 import type { Session } from './session';
 
 /**
@@ -33,13 +31,12 @@ const reportPath = (name: ProcurementReportName): string => `${REPORTS_PATH}/${s
  * of every matching row from `X-Total-Count`, so the pager never counts only this page. A missing or unreadable
  * header falls back to the rows shown.
  */
-export async function getProcurementReport(
+export function getProcurementReport(
   session: Session,
   name: ProcurementReportName,
   query: ProcurementReportQuery,
 ): Promise<{ table: SupplyReportTable; total: number }> {
-  const base = reportPath(name);
-  const path = listQuery(base, {
+  return fetchSupplyReport(session, reportPath(name), {
     from: query.from,
     to: query.to,
     vendorId: query.vendorId,
@@ -48,44 +45,24 @@ export async function getProcurementReport(
     limit: query.limit,
     offset: query.offset,
   });
-  const res = await apiFetch(session, path);
-  const body = await readBody(res);
-  if (!res.ok) throw new ApiError(res.status, `GET ${base} failed with ${res.status}`, body);
-  const parsed = SupplyReportTableSchema.safeParse(body);
-  if (!parsed.success) {
-    // 502: the upstream answered, but not with the shape the contract promises.
-    throw new ApiError(502, `GET ${base} returned an invalid body`, parsed.error.issues);
-  }
-  const header = Number(res.headers.get('x-total-count'));
-  const total =
-    Number.isInteger(header) && header >= parsed.data.rows.length
-      ? header
-      : parsed.data.rows.length;
-  return { table: parsed.data, total };
 }
 
 /**
  * The CSV of `GET /v1/procurement/reports/:name/export.csv` (needs `procurement.report.read`), with the same filters
  * and no paging: every matching row the API may export. Text from the API, never reparsed here.
  */
-export async function exportProcurementReportCsv(
+export function exportProcurementReportCsv(
   session: Session,
   name: ProcurementReportName,
   query: ProcurementReportExportQuery,
 ): Promise<string> {
-  const base = `${reportPath(name)}/export.csv`;
-  const path = listQuery(base, {
+  return fetchSupplyReportCsv(session, reportPath(name), {
     from: query.from,
     to: query.to,
     vendorId: query.vendorId,
     projectId: query.projectId,
     status: query.status,
   });
-  const res = await apiFetch(session, path);
-  if (!res.ok) {
-    throw new ApiError(res.status, `GET ${base} failed with ${res.status}`, await readBody(res));
-  }
-  return res.text();
 }
 
 /** `GET /v1/procurement/buying-desk` (needs `procurement.pr.read`): the four counts within the caller's request scope. */

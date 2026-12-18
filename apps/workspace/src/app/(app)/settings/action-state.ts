@@ -23,3 +23,26 @@ export const IDLE: ActionState = { status: 'idle', message: '' };
 export const ok = (message: string): ActionState => ({ status: 'ok', message });
 export const fail = (message: string, fields?: Record<string, string>): ActionState =>
   fields ? { status: 'error', message, fields } : { status: 'error', message };
+
+/** Shared shape for settings forms that rotate an idempotency key in React action state. */
+export interface KeyedFormState {
+  key: string;
+  done?: boolean;
+  error?: string;
+  errors?: Record<string, string>;
+  reload?: boolean;
+}
+
+/** A trimmed text field from FormData; a file or missing value counts as empty. */
+export function trimmedField(formData: FormData, name: string): string {
+  const value = formData.get(name);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** HTTP status carried by an API error object, or null when absent. */
+export function errorStatus(error: unknown): number | null {
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    return typeof error.status === 'number' ? error.status : null;
+  }
+  return null;
+}

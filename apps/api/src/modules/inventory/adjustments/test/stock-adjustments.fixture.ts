@@ -10,7 +10,6 @@ import {
   type ApprovalActionBody,
   type CreateStockAdjustmentBody,
   DEFAULT_ROLE_PERMISSIONS,
-  type PostingEventV2,
   type Permission,
   type RoleKey,
   type Scope,
@@ -19,6 +18,7 @@ import {
   createCostCenter,
   createDb,
   createDepartment,
+  createExpenseAccount,
   createParty,
   createStaffUser,
   createTenantWithEntity,
@@ -48,7 +48,7 @@ import { NumberingService } from '../../../../platform/settings/numbering.servic
 import { SettingsService } from '../../../../platform/settings/settings.service';
 import { ApprovalsAdminService } from '../../../approvals/admin.service';
 import { ApprovalsService } from '../../../approvals/requests.service';
-import type { StockPostingPort } from '../../ports/stock-posting.port';
+import { createRecordingPostingPort, type RecordingPostingPort } from '../../test/harness';
 import { SerialRegisterService } from '../../stock/serials/serial-register.service';
 import { StockLedgerService } from '../../stock/stock-ledger.service';
 import type { StockDocumentRef, StockInLine, StockPlace } from '../../stock/stock-ledger.types';
@@ -89,9 +89,17 @@ const grantsOf = (role: RoleKey): Map<Permission, Scope> =>
     ...EXTRA_GRANTS,
   ]);
 
-export interface RecordingPostingPort extends StockPostingPort {
-  events: PostingEventV2[];
-  failNext: Error | null;
+export interface SharedStockAdjustmentsDb {
+  testDb: TestDatabase;
+  appPool: DbHandle['pool'];
+  ownerPool: DbHandle['pool'];
+  db: Db;
+}
+
+export interface StockAdjustmentsFixtureOptions {
+  existingDb?: SharedStockAdjustmentsDb;
+  grantsForRole?: (role: RoleKey) => Map<Permission, Scope>;
+  seedInitialStock?: boolean;
 }
 
 export interface StockAdjustmentsFixture {
@@ -99,6 +107,7 @@ export interface StockAdjustmentsFixture {
   appPool: DbHandle['pool'];
   ownerPool: DbHandle['pool'];
   db: Db;
+  caller: StockAdjustmentsCaller;
   scopeA: TxScope;
   scopeB: TxScope;
   idpOrgId: string;
@@ -107,6 +116,7 @@ export interface StockAdjustmentsFixture {
   approvals: ApprovalsService;
   audit: AuditService;
   settings: SettingsService;
+  numbering: NumberingService;
   documents: DocumentsService;
   service: StockAdjustmentsService;
   ledger: StockLedgerService;
@@ -119,37 +129,45 @@ export interface StockAdjustmentsFixture {
   expenseAccountId: string;
   items: { cab: string; phn: string; oil: string; sup: string };
   departmentId: string;
-  costCenterId: string;
-  vendorId: string;
   taxCodeId: string;
+  unitId: string;
   /** A confirmed legacy receipt of CAB with one receipt line per inner array of serial numbers. */
   seedLegacyReceipt(serialsPerLine: string[][]): Promise<void>;
   as(person: FixturePerson): void;
+  setCaller(userId: string, role: RoleKey, grants?: Map<Permission, Scope>): void;
   /** Switches the caller's entity (the users stay the same). */
   useScope(scope: TxScope): void;
-  /** Publishes (as Founder, then a second person) a workflow with `spec`. */
-  publishWorkflow(key: string, name: string, spec: unknown): Promise<void>;
   setLimit(value: string | null): Promise<void>;
   createBody(overrides?: Partial<CreateStockAdjustmentBody>): CreateStockAdjustmentBody;
   /** A live document version of the given status (clean, infected, awaiting_content...) with this owner. */
-  file(ownerId: string, status?: 'clean' | 'infected' | 'awaiting_content'): Promise<string>;
-  /** A clean file owned by `ownerId`. */
-  cleanFile(ownerId: string): Promise<string>;
+  file(
+    ownerId: string,
+    status?: 'clean' | 'infected' | 'awaiting_content',
+    options?: { ownerType?: string; filename?: string },
+  ): Promise<string>;
   /** Acts on the adjustment's open request as the current person. */
-  act(adjustmentId: string, action: ApprovalActionBody['action']): Promise<unknown>;
+  act(
+    adjustmentId: string,
+    action: ApprovalActionBody['action'],
+    comment?: string,
+  ): Promise<unknown>;
   run<T>(work: (tx: DbTransaction) => Promise<T>, scope?: TxScope): Promise<T>;
   actor(): Actor;
   date(): string;
 }
 
-export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsFixture> {
-  const testDb = await createTestDatabase();
+export async function createStockAdjustmentsFixture(
+  options: StockAdjustmentsFixtureOptions = {},
+): Promise<StockAdjustmentsFixture> {
+  const resolveGrants = options.grantsForRole ?? grantsOf;
+  const ownedDb = options.existingDb === undefined;
+  const testDb = ownedDb ? await createTestDatabase() : options.existingDb!.testDb;
   // appNoRlsUrl: the service tests call services outside a request context, when RLS has no tenant set.
-  const appHandle = createDb(testDb.appNoRlsUrl, { max: 8 });
-  const ownerHandle = createDb(testDb.ownerUrl, { max: 2 });
-  const appPool = appHandle.pool;
-  const ownerPool = ownerHandle.pool;
-  const db = appHandle.db as unknown as Db;
+  const appHandle = ownedDb ? createDb(testDb.appNoRlsUrl, { max: 8 }) : null;
+  const ownerHandle = ownedDb ? createDb(testDb.ownerUrl, { max: 2 }) : null;
+  const appPool = appHandle ? appHandle.pool : options.existingDb!.appPool;
+  const ownerPool = ownerHandle ? ownerHandle.pool : options.existingDb!.ownerPool;
+  const db = appHandle ? (appHandle.db as unknown as Db) : options.existingDb!.db;
   const tenant = await createTenantWithEntity(appPool);
   const scopeA: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const scopeB: TxScope = { tenantId: tenant.tenantId, organizationId: randomUUID() };
@@ -161,11 +179,18 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
     ).userId;
   }
 
-  const current: { userId: string; role: RoleKey; scope: TxScope } = {
+  const current: {
+    userId: string;
+    role: RoleKey;
+    grants: Map<Permission, Scope> | undefined;
+    scope: TxScope;
+  } = {
     userId: users.accountant,
     role: 'accountant',
+    grants: undefined,
     scope: scopeA,
   };
+  const currentGrants = () => current.grants ?? resolveGrants(current.role);
   const principalNow = (): Principal => ({
     userId: current.userId,
     zitadelUserId: `z-${current.userId}`,
@@ -176,7 +201,7 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
     roles: [],
     departmentId: null,
     status: 'active',
-    grants: grantsOf(current.role),
+    grants: currentGrants(),
   });
   const caller = {
     current: () => ({
@@ -192,6 +217,12 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
   const as = (person: FixturePerson) => {
     current.userId = users[person];
     current.role = ROLE_OF[person];
+    current.grants = undefined;
+  };
+  const setCaller = (userId: string, role: RoleKey, grants?: Map<Permission, Scope>) => {
+    current.userId = userId;
+    current.role = role;
+    current.grants = grants;
   };
   const useScope = (scope: TxScope) => {
     current.scope = scope;
@@ -235,7 +266,7 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
 
   const authz = {
     assert(action: Permission, resource?: ResourceRef) {
-      const scope = grantsOf(current.role).get(action);
+      const scope = currentGrants().get(action);
       if (scope === undefined) {
         throw new ForbiddenException({ code: 'forbidden', reason: 'no_permission' });
       }
@@ -268,15 +299,7 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
     nudge: vi.fn(() => Promise.resolve()),
   } as unknown as NotifyService;
 
-  const posting: RecordingPostingPort = {
-    events: [],
-    failNext: null,
-    post(_tx, _scope, _actor, event) {
-      if (this.failNext) throw this.failNext;
-      this.events.push(event);
-      return Promise.resolve({ created: true, accountingDate: event.accountingDate });
-    },
-  };
+  const posting = createRecordingPostingPort();
   const ledger = new StockLedgerService(new SerialRegisterService());
   const service = new StockAdjustmentsService(
     db,
@@ -414,14 +437,9 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
     `);
     return result.rows[0]!.id;
   });
-  const expenseAccountId = await run(async (tx) => {
-    const result = await tx.execute<{ id: string }>(sql`
-      INSERT INTO app.expense_accounts (tenant_id, organization_id, code, name)
-      VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${'EX-' + randomUUID().slice(0, 8)}, 'Opening expense')
-      RETURNING id
-    `);
-    return result.rows[0]!.id;
-  });
+  const expenseAccountId = (
+    await createExpenseAccount(appPool, { ...scopeA, name: 'Opening expense' })
+  ).id;
 
   const receive = async (input: {
     itemId: string;
@@ -454,16 +472,18 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
       scopeA,
     );
   };
-  await receive({ itemId: items.cab, quantity: '10', valueNpr: '1000.00' });
-  await receive({
-    itemId: items.phn,
-    quantity: '2',
-    valueNpr: '1000.00',
-    serials: [
-      { serialNo: 'P-1', costNpr: '500.00' },
-      { serialNo: 'P-2', costNpr: '500.00' },
-    ],
-  });
+  if (options.seedInitialStock !== false) {
+    await receive({ itemId: items.cab, quantity: '10', valueNpr: '1000.00' });
+    await receive({
+      itemId: items.phn,
+      quantity: '2',
+      valueNpr: '1000.00',
+      serials: [
+        { serialNo: 'P-1', costNpr: '500.00' },
+        { serialNo: 'P-2', costNpr: '500.00' },
+      ],
+    });
+  }
 
   const seedLegacyReceipt = async (serialsPerLine: string[][]) => {
     await run(async (tx) => {
@@ -571,14 +591,17 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
   const file = async (
     ownerId: string,
     status: 'clean' | 'infected' | 'awaiting_content' = 'clean',
+    fileOptions: { ownerType?: string; filename?: string } = {},
   ) => {
+    const ownerType = fileOptions.ownerType ?? 'stock_adjustment';
+    const filename = fileOptions.filename ?? 'evidence.pdf';
     const documentId = randomUUID();
     await run(async (tx) => {
       await tx.execute(sql`INSERT INTO app.documents (id, tenant_id, organization_id, owner_type, owner_id)
-        VALUES (${documentId}, ${current.scope.tenantId}, ${current.scope.organizationId}, 'stock_adjustment', ${ownerId})`);
+        VALUES (${documentId}, ${current.scope.tenantId}, ${current.scope.organizationId}, ${ownerType}, ${ownerId})`);
       await tx.execute(sql`INSERT INTO app.document_versions
         (tenant_id, organization_id, document_id, version, filename, declared_mime, size_bytes, storage_key, status)
-        VALUES (${current.scope.tenantId}, ${current.scope.organizationId}, ${documentId}, 1, 'evidence.pdf',
+        VALUES (${current.scope.tenantId}, ${current.scope.organizationId}, ${documentId}, 1, ${filename},
                 'application/pdf', 128, ${randomUUID()}, ${status})`);
       await tx.execute(sql`UPDATE app.documents SET current_version_id =
         (SELECT id FROM app.document_versions WHERE document_id = ${documentId} ORDER BY version DESC LIMIT 1)
@@ -586,15 +609,18 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
     });
     return documentId;
   };
-  const cleanFile = (ownerId: string) => file(ownerId, 'clean');
 
-  const act = async (adjustmentId: string, action: ApprovalActionBody['action']) => {
+  const act = async (
+    adjustmentId: string,
+    action: ApprovalActionBody['action'],
+    comment = 'Checked',
+  ) => {
     const view = await service.get(adjustmentId);
     if (view.approvalRequestId === null) throw new Error('the adjustment has no approval request');
     const request = await approvals.get(view.approvalRequestId);
     return approvals.act(
       view.approvalRequestId,
-      { action, expectedVersion: request.version, comment: 'Checked' },
+      { action, expectedVersion: request.version, comment },
       randomUUID(),
     );
   };
@@ -604,6 +630,7 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
     appPool,
     ownerPool,
     db,
+    caller,
     scopeA,
     scopeB,
     idpOrgId: tenant.idpOrgId,
@@ -612,6 +639,7 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
     approvals,
     audit,
     settings,
+    numbering,
     documents,
     service,
     ledger,
@@ -624,17 +652,15 @@ export async function createStockAdjustmentsFixture(): Promise<StockAdjustmentsF
     expenseAccountId,
     items,
     departmentId,
-    costCenterId,
-    vendorId,
     taxCodeId,
+    unitId,
     seedLegacyReceipt,
     as,
+    setCaller,
     useScope,
-    publishWorkflow,
     setLimit,
     createBody,
     file,
-    cleanFile,
     act,
     run,
     actor,

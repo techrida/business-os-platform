@@ -8,6 +8,7 @@ import {
   type CustomerQuotationView,
   CustomerQuotationViewSchema,
   dropUnknownGrants,
+  type MeResponse,
   MeResponseSchema,
   type PortalDisplay,
   PortalDisplaySchema,
@@ -23,8 +24,11 @@ import { headers as requestHeaders } from 'next/headers';
 import { cache } from 'react';
 import { z } from 'zod';
 
+import { call, readBody, seg } from './api-call';
 import { getEnv } from './env';
 import type { Session } from './session';
+
+export { call, callWithResponse, parseTotalCount, readBody, seg } from './api-call';
 
 // The request bodies live in @bos/contracts. Re-exported so the portal's actions and tests keep
 // importing them from here.
@@ -192,27 +196,7 @@ export function apiFetch(
   return authedFetch(session.accessToken, path, init);
 }
 
-export async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/**
- * `/v1/me` as the portal reads it: the shared contract plus `partyId`, which ADR 0027 adds for
- * portal users (null for staff). Local until the shared MeResponseSchema carries it; a body
- * without it parses with `partyId` undefined, and the callback then refuses the sign-in.
- */
-export const PortalMeSchema = MeResponseSchema.extend({
-  partyId: z.guid().nullable().optional(),
-});
-export type PortalMe = z.infer<typeof PortalMeSchema>;
-
-const readMe = cache(async (accessToken: string): Promise<PortalMe> => {
+const readMe = cache(async (accessToken: string): Promise<MeResponse> => {
   const res = await authedFetch(accessToken, '/v1/me', { method: 'GET' });
   const body = await readBody(res);
   if (!res.ok) throw new ApiError(res.status, `GET /v1/me failed with ${res.status}`, body);
@@ -221,7 +205,7 @@ const readMe = cache(async (accessToken: string): Promise<PortalMe> => {
   if (dropped.length > 0) {
     console.warn(JSON.stringify({ event: 'me.unknown_grants_dropped', dropped }));
   }
-  const parsed = PortalMeSchema.safeParse(known);
+  const parsed = MeResponseSchema.safeParse(known);
   if (!parsed.success) {
     // 502: the upstream answered, but not with the shape we agreed on.
     throw new ApiError(502, 'GET /v1/me returned an invalid body', parsed.error.issues);
@@ -234,7 +218,7 @@ const readMe = cache(async (accessToken: string): Promise<PortalMe> => {
  * the layout and the page share one call. React's `cache` lives for one request only and is keyed on the token, so it
  * never answers one person or session with another's body.
  */
-export function getMe(session: Pick<Session, 'accessToken'>): Promise<PortalMe> {
+export function getMe(session: Pick<Session, 'accessToken'>): Promise<MeResponse> {
   return readMe(session.accessToken);
 }
 
@@ -270,54 +254,6 @@ export async function checkSignIn(
 // ---------------------------------------------------------------------------------------------
 // Customer quotations (PT2)
 // ---------------------------------------------------------------------------------------------
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-export const seg = (id: string): string => encodeURIComponent(id);
-
-/**
- * Calls the API and parses the answer with `schema`, returning both the parsed data and raw response.
- * A refusal throws `ApiError` with the API's status; a body that does not match the contract throws 502.
- */
-export async function callWithResponse<T>(
-  session: Pick<Session, 'accessToken'>,
-  path: string,
-  schema: z.ZodType<T>,
-  init: RequestInit = { method: 'GET' },
-): Promise<{ data: T; res: Response }> {
-  const res = await authedFetch(session.accessToken, path, init);
-  const body = await readBody(res);
-  const label = `${init.method ?? 'GET'} ${path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return { data: parsed.data, res };
-}
-
-/**
- * Calls the API and parses the answer with `schema`. A refusal throws `ApiError` with the API's
- * status; a body that does not match the contract throws 502. The portal schemas are strict, so an
- * extra (internal) field fails the parse instead of reaching a page.
- */
-export async function call<T>(
-  session: Pick<Session, 'accessToken'>,
-  path: string,
-  schema: z.ZodType<T>,
-  init: RequestInit = { method: 'GET' },
-): Promise<T> {
-  return (await callWithResponse(session, path, schema, init)).data;
-}
-
-/** Reads a non-negative integer `X-Total-Count` header or throws 502 on contract drift. */
-export function parseTotalCount(res: Response, label: string): number {
-  const header = res.headers.get('x-total-count');
-  const total = header !== null && /^\d+$/.test(header) ? Number(header) : Number.NaN;
-  if (!Number.isSafeInteger(total)) {
-    throw new ApiError(502, `${label} returned no valid X-Total-Count`, header);
-  }
-  return total;
-}
 
 const UploadStartSchema = z.object({
   documentId: z.guid(),

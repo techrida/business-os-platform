@@ -3,20 +3,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import type { RecordBankEntryBody } from '@bos/contracts';
-import {
-  bankEntries,
-  bankMatchGroups,
-  bankMatchItems,
-  bankReconciliations,
-  companyBankAccounts,
-  fiscalPeriods,
-  fiscalYears,
-  glAccounts,
-  glAccountLinks,
-  journalLines,
-  journals,
-  postingEvents,
-} from '@bos/db';
+import { bankEntries, companyBankAccounts, fiscalPeriods, fiscalYears } from '@bos/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,7 +14,14 @@ import type { MoneyService } from '../../platform/settings/money.service';
 import type { NotifyService } from '../../platform/notify/notify.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { BankEntriesService } from './bank-entries.service';
-import { as, bankWorld, closeBankWorld, type BankWorld } from './test/harness';
+import {
+  as,
+  auditCount as bankAuditCount,
+  bankWorld,
+  closeBankWorld,
+  seedMatchedReconciliation,
+  type BankWorld,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -81,13 +75,7 @@ const transfer = (w: BankWorld, over: Partial<RecordBankEntryBody> = {}): Record
   ...over,
 });
 
-async function auditCount(entityId: string, action: string): Promise<number> {
-  const result = await world.ownerPool.query<{ count: string }>(
-    'SELECT count(*)::text AS count FROM audit.audit_events WHERE entity_id = $1 AND action = $2',
-    [entityId, action],
-  );
-  return Number(result.rows[0]?.count ?? 0);
-}
+const auditCount = (entityId: string, action: string) => bankAuditCount(world, entityId, action);
 
 async function postEvent(entryId: string, type: string) {
   const result = await world.ownerPool.query<{ event: string; payload: Record<string, unknown> }>(
@@ -98,134 +86,17 @@ async function postEvent(entryId: string, type: string) {
 }
 
 async function matchEntryInSubmittedReconciliation(entryId: string): Promise<void> {
-  await withTx(
-    world.db,
-    world.scope,
-    systemActor('f19-bank-entry-reconciliation-test'),
-    async (tx) => {
-      const tag = randomUUID();
-      const [bankGl] = await tx
-        .insert(glAccounts)
-        .values({
-          ...world.scope,
-          code: `BANK-RECON-${tag.slice(0, 8)}`,
-          name: 'Bank entry reconciliation fixture',
-          type: 'asset',
-          normalSide: 'debit',
-          effectiveFrom: '2000-01-01',
-        })
-        .returning({ id: glAccounts.id });
-      const [contraGl] = await tx
-        .insert(glAccounts)
-        .values({
-          ...world.scope,
-          code: `BANK-RECON-CONTRA-${tag.slice(0, 8)}`,
-          name: 'Bank entry reconciliation contra fixture',
-          type: 'liability',
-          normalSide: 'credit',
-          effectiveFrom: '2000-01-01',
-        })
-        .returning({ id: glAccounts.id });
-      if (bankGl === undefined || contraGl === undefined) {
-        throw new Error('Expected reconciliation GL account fixtures');
-      }
-      await tx.insert(glAccountLinks).values({
-        ...world.scope,
-        ownerType: 'company_bank_account',
-        ownerId: world.bankAccounts.primary,
-        purpose: 'bank',
-        glAccountId: bankGl.id,
-      });
-      const [event] = await tx
-        .insert(postingEvents)
-        .values({
-          ...world.scope,
-          sourceType: 'bank_entry',
-          sourceId: entryId,
-          event: `f19_bank_entry_reconciliation_${tag}`,
-          payload: {},
-        })
-        .returning({ id: postingEvents.id });
-      if (event === undefined) throw new Error('Expected bank entry posting event fixture');
-      const [journal] = await tx
-        .insert(journals)
-        .values({
-          ...world.scope,
-          generation: 1,
-          postingEventId: event.id,
-          accountingDate: '2026-12-03',
-          documentDate: '2026-12-03',
-          journalType: 'manual',
-          sourceType: 'bank_entry',
-          sourceId: entryId,
-          sourceNumber: `BE-F19-${tag.slice(0, 8)}`,
-          memo: 'Bank entry reconciliation fixture',
-          totalNpr: '1000.00',
-        })
-        .returning({ id: journals.id });
-      if (journal === undefined) throw new Error('Expected bank entry journal fixture');
-      const [bankLine] = await tx
-        .insert(journalLines)
-        .values([
-          {
-            ...world.scope,
-            journalId: journal.id,
-            lineNo: 1,
-            glAccountId: bankGl.id,
-            debitNpr: '0.00',
-            creditNpr: '1000.00',
-            currency: 'NPR',
-            amount: '1000.00',
-            fxRate: '1',
-            accountingDate: '2026-12-03',
-            generation: 1,
-            memo: null,
-          },
-          {
-            ...world.scope,
-            journalId: journal.id,
-            lineNo: 2,
-            glAccountId: contraGl.id,
-            debitNpr: '1000.00',
-            creditNpr: '0.00',
-            currency: 'NPR',
-            amount: '1000.00',
-            fxRate: '1',
-            accountingDate: '2026-12-03',
-            generation: 1,
-            memo: null,
-          },
-        ])
-        .returning({ id: journalLines.id });
-      if (bankLine === undefined) throw new Error('Expected bank entry bank journal line fixture');
-      const [reconciliation] = await tx
-        .insert(bankReconciliations)
-        .values({
-          ...world.scope,
-          bankAccountId: world.bankAccounts.primary,
-          asOfDate: '2026-12-31',
-          statementBalance: '1000.00',
-          bookBalance: '1000.00',
-          status: 'pending_approval',
-          preparedBy: world.users.accountant,
-        })
-        .returning({ id: bankReconciliations.id });
-      if (reconciliation === undefined) throw new Error('Expected pending reconciliation fixture');
-      const [group] = await tx
-        .insert(bankMatchGroups)
-        .values({
-          ...world.scope,
-          reconciliationId: reconciliation.id,
-          createdBy: world.users.accountant,
-        })
-        .returning({ id: bankMatchGroups.id });
-      if (group === undefined) throw new Error('Expected matched group fixture');
-      await tx.insert(bankMatchItems).values({
-        ...world.scope,
-        groupId: group.id,
-        journalLineId: bankLine.id,
-      });
-    },
+  await withTx(world.db, world.scope, systemActor('f19-bank-entry-reconciliation-test'), (tx) =>
+    seedMatchedReconciliation(tx, {
+      scope: world.scope,
+      bankAccountId: world.bankAccounts.primary,
+      sourceType: 'bank_entry',
+      sourceId: entryId,
+      date: '2026-12-03',
+      status: 'pending_approval',
+      preparedBy: world.users.accountant,
+      prefix: 'BANK-RECON',
+    }),
   );
 }
 

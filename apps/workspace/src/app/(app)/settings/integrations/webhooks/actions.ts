@@ -12,7 +12,7 @@ import {
   updateWebhook,
 } from '@/lib/api-webhooks';
 
-import { fail, ok, type ActionState } from '../../action-state';
+import { errorStatus, fail, ok, trimmedField, type ActionState } from '../../action-state';
 import { describeError } from '../../admin-errors';
 import { keyOf } from '../../company-accounts/idempotency';
 import { requireSection } from '../../guard';
@@ -28,26 +28,13 @@ const NameSchema = z.string().trim().min(1).max(WEBHOOK_NAME_MAX);
 const Version = z.number().int().min(1);
 const NOT_FOUND = 'That webhook could not be found. Reload the page.';
 
-/** A text field as typed; a file in its place counts as empty. */
-const text = (formData: FormData, name: string): string => {
-  const value = formData.get(name);
-  return typeof value === 'string' ? value.trim() : '';
-};
-
-function statusOf(error: unknown): number | null {
-  if (typeof error === 'object' && error !== null && 'status' in error) {
-    return typeof error.status === 'number' ? error.status : null;
-  }
-  return null;
-}
-
 export async function addWebhookAction(
   _previous: AddWebhookState,
   formData: FormData,
 ): Promise<AddWebhookState> {
   const session = await requireSection('webhooks');
-  const name = text(formData, 'name');
-  const url = text(formData, 'url');
+  const name = trimmedField(formData, 'name');
+  const url = trimmedField(formData, 'url');
   const eventTypes = [...new Set(formData.getAll('eventTypes').map(String))].filter(
     isSubscribableEventType,
   );
@@ -78,7 +65,7 @@ export async function addWebhookAction(
     );
   } catch (error) {
     const message = describeError(error, 'add webhooks');
-    const status = statusOf(error);
+    const status = errorStatus(error);
     if (status === 422) {
       return { status: 'error', message, fields, fieldErrors: { url: message } };
     }

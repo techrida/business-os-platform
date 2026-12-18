@@ -31,19 +31,17 @@ function addDays(day: string, n: number): string {
 
 async function ensureRequestableLeaveType(page: Page): Promise<string> {
   await page.goto('/settings/people/leave-types');
-  if (
-    await page
-      .getByText('No leave year yet')
-      .isVisible()
-      .catch(() => false)
-  ) {
+  await expect(page.getByRole('heading', { level: 1, name: 'Leave types' })).toBeVisible();
+  if (await page.getByText('No leave year yet').isVisible()) {
     await page.getByRole('button', { name: 'Open leave year' }).click();
     const openYear = page.getByRole('dialog', { name: 'Open leave year' });
     await openYear.getByRole('button', { name: 'Save' }).click();
     await expect(openYear).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Leave years' })).toBeVisible();
   }
 
   const types = page.getByRole('table', { name: 'Leave types' });
+  await expect(types).toBeVisible();
   const rows = await types.getByRole('row').all();
   for (const row of rows) {
     if ((await row.getByRole('cell', { name: 'Active', exact: true }).count()) > 0) {

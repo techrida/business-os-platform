@@ -39,7 +39,8 @@ import { RoleCache } from '../../../platform/authz/role-cache';
 import { otherEligibleUsers } from '../../../platform/authz/sole-eligible';
 import { soleFounderOf, withoutSoleFounder } from '../../../platform/sod/sole-founder';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
-import { withIdempotency } from '../../../platform/db/idempotency';
+import { runGlIdempotentCommand } from '../engine/gl-command';
+import { ensureAndLockGlBooks } from '../engine/gl-engine.queries';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { readTxContext } from '../../../platform/documents/tx-context';
 import { EventsService } from '../../../platform/events/events.service';
@@ -552,13 +553,7 @@ export class GlPeriodsService {
 
   setPolicy(body: SetPeriodPolicyBody, key: string): Promise<PeriodPolicyDto> {
     return this.command('gl_period_policy.set', key, null, body, 200, async (tx, scope) => {
-      await tx.insert(glBooks).values(scope).onConflictDoNothing();
-      const [books] = await tx
-        .select()
-        .from(glBooks)
-        .where(scoped(scope).where(glBooks))
-        .for('update');
-      if (books === undefined) throw new Error('gl_books row was not created');
+      const books = await ensureAndLockGlBooks(tx, scope);
       this.assertVersion(books, body.expectedVersion);
       const [updated] = await tx
         .update(glBooks)
@@ -662,18 +657,20 @@ export class GlPeriodsService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.assertEditor();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope, actor) }),
-      );
-      return done.response;
-    });
+    return runGlIdempotentCommand(
+      {
+        db: this.db,
+        context: this.assertEditor(),
+        command,
+        key,
+        requestBody: { id, body },
+        status,
+      },
+      work,
+    );
   }
 
-  private async lockPeriod(tx: DbTransaction, scope: TxScope, id: string): Promise<PeriodRow> {
+  async lockPeriod(tx: DbTransaction, scope: TxScope, id: string): Promise<PeriodRow> {
     const [period] = await tx
       .select()
       .from(fiscalPeriods)

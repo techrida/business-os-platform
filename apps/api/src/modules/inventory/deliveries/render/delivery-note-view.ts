@@ -1,7 +1,10 @@
 import { formatAddressLines, type DeliveryOrderView } from '@bos/contracts';
 import { z } from 'zod';
 
+import { RenderSourceMissingError } from '../../../../platform/render/generated-pdf-render.engine';
 import { warrantyEnd } from '../dispatch/hold-state';
+
+export { RenderSourceMissingError };
 
 export const DeliveryNoteRenderViewSchema = z.strictObject({
   number: z.string(),
@@ -27,15 +30,6 @@ export const DeliveryNoteRenderViewSchema = z.strictObject({
   ),
 });
 export type DeliveryNoteRenderView = z.infer<typeof DeliveryNoteRenderViewSchema>;
-
-/** The source is incomplete, so there is no delivery note to render. */
-export class RenderSourceMissingError extends Error {
-  readonly kind = 'source_missing';
-  constructor() {
-    super('The delivery order has no renderable rows');
-    this.name = 'RenderSourceMissingError';
-  }
-}
 
 export function deliveryNotePdfFilename(number: string): string {
   return `${number.replaceAll('/', '-')}.pdf`;

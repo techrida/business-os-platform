@@ -784,13 +784,7 @@ describe('GET /auth/callback', () => {
     ],
     ['a staff principal even with a party', { orgKind: 'staff' }, '/use-workspace'],
     ['a vendor with no party', { orgKind: 'vendor', partyId: null }, '/no-access'],
-    [
-      'a vendor when /v1/me has no partyId',
-      { orgKind: 'vendor', partyId: undefined },
-      '/no-access',
-    ],
     ['a customer with no party', { partyId: null }, '/no-access'],
-    ['a customer when /v1/me has no partyId', { partyId: undefined }, '/no-access'],
   ])('turns away %s: 303 to its page, no session, login cookie cleared', async (_l, me, page) => {
     m.completeLogin.mockResolvedValue({ tokens, sub: 'u', returnTo: '/quotations' });
     m.getMe.mockResolvedValue({ ...CUSTOMER_ME, ...me });

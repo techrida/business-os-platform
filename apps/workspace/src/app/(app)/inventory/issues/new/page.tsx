@@ -52,7 +52,7 @@ export default async function NewIssuePage({
       listIssueProjects(session, {}),
     ]);
   } catch (error) {
-    const failure = issueFailure(error, 'load');
+    const failure = issueFailure(error);
     return (
       <Page width="narrow">
         <Breadcrumb items={[{ label: 'Issues', href: ISSUES_PATH }, { label: 'New issue' }]} />

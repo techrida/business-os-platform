@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 
-import { HttpException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { expectHttpError as expectCode } from '../../../testing/http-assertions.test-helpers';
 import {
   buildServices,
   closeReviewWorld,
@@ -25,21 +25,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeReviewWorld(w);
 });
-
-async function expectCode(run: () => Promise<unknown>, status: number, code: string) {
-  let caught: { status: number; body: unknown } | undefined;
-  try {
-    await run();
-  } catch (error) {
-    if (error instanceof HttpException) {
-      caught = { status: error.getStatus(), body: error.getResponse() };
-    } else {
-      throw error;
-    }
-  }
-  expect(caught?.status).toBe(status);
-  expect(caught?.body).toMatchObject({ code });
-}
 
 describe('review invite integration', () => {
   it('W8 the invitation goes to the project manager of a project the employee worked on', async () => {

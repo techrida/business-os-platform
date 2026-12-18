@@ -15,39 +15,38 @@ import {
   attendanceCheckins,
   attendanceConsents,
   attendanceRecalcQueue,
-  createDb,
   createStaffUser,
   createTenantWithEntity,
   documentVersions,
   documents,
-  employees,
   idempotencyKeys,
   scoped,
   settings,
   type DbHandle,
 } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
 import type { Db } from '../../../../platform/db/db.module';
 import { systemActor, withTx, type Actor, type TxScope } from '../../../../platform/db/tx';
-import {
-  bindIdentity,
-  bindPrincipal,
-  runWithRequestStore,
-} from '../../../../platform/tenancy/request-context';
+import { runAsTestCaller } from '../../../../testing/request-context.test-helpers';
 import { RetentionService } from '../../../people-retention/retention.service';
 import { EmployeesService } from '../../../employees/employees.service';
 import { ReportingLineService } from '../../../employees/structure/reporting-line.service';
 import { StructureReadService } from '../../../employees/structure/structure-read.service';
+import {
+  addEmployee,
+  addEntity,
+  closeStructureWorld,
+  createStructureWorld,
+} from '../../../employees/structure/test/harness';
 import { AttendanceCaller } from '../../attendance.caller';
 import { AttendanceConsentService } from '../consent.service';
 import { CheckinPhotoOwnerPolicy } from '../checkin-photo.policy';
 import { AttendanceCheckinsService } from '../checkins.service';
 
-export type CheckinsUserKey =
+type CheckinsUserKey =
   | 'self'
   | 'other'
   | 'hr'
@@ -70,7 +69,6 @@ export interface CheckinsWorld {
   employees: { e1: string; e2: string; e4: string; e5: string };
   consent: AttendanceConsentService;
   checkins: AttendanceCheckinsService;
-  retention: RetentionService;
   policy: CheckinPhotoOwnerPolicy;
   clock: { now: Date };
   setSetting<K extends SettingKey>(scope: TxScope, key: K, value: SettingValue<K>): Promise<void>;
@@ -95,28 +93,12 @@ export interface CheckinsWorld {
   close(): Promise<void>;
 }
 
-async function createEntity(owner: DbHandle, tenantId: string): Promise<TxScope> {
-  const organizationId = randomUUID();
-  const scope = { tenantId, organizationId };
-  await withTx(owner.db as unknown as Db, scope, systemActor('test'), async (tx) => {
-    await tx.execute(sql`
-      INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
-      VALUES (${organizationId}::uuid, ${tenantId}::uuid, ${organizationId}::uuid, 'H18 A2', 'H18-A2', 'H18 A2', false)
-    `);
-  });
-  return scope;
-}
-
 export async function checkinsWorld(): Promise<CheckinsWorld> {
-  const testDb: TestDatabase = await createTestDatabase();
-  const app = createDb(testDb.appUrl, { max: 4 });
-  const owner = createDb(testDb.ownerUrl, { max: 2 });
-  const db = app.db as unknown as Db;
-  const ownerTxDb = owner.db as unknown as Db;
-  const tenant = await createTenantWithEntity(app.pool);
-  const scopeA1 = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  const scopeA2 = await createEntity(owner, tenant.tenantId);
-  const tenantB = await createTenantWithEntity(app.pool);
+  const a1 = await createStructureWorld();
+  const a2 = await addEntity(a1);
+  const { db, ownerDb: ownerTxDb, ownerPool, appPool, scope: scopeA1 } = a1;
+  const scopeA2 = a2.scope;
+  const tenantB = await createTenantWithEntity(appPool);
   const scopeB1 = { tenantId: tenantB.tenantId, organizationId: tenantB.organizationId };
   const keys: CheckinsUserKey[] = [
     'self',
@@ -149,8 +131,8 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
   const userIdpOrgIds = new Map<string, string>();
   for (const key of keys) {
     const scope = key === 'a2' ? scopeA2 : key === 'b1' ? scopeB1 : scopeA1;
-    const idpOrgId = key === 'b1' ? tenantB.idpOrgId : tenant.idpOrgId;
-    const { userId } = await createStaffUser(app.pool, {
+    const idpOrgId = key === 'b1' ? tenantB.idpOrgId : a1.idpOrgId;
+    const { userId } = await createStaffUser(appPool, {
       ...scope,
       idpOrgId,
       roleKeys: [roles[key]],
@@ -180,33 +162,16 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     new StructureReadService(db, caller, new ReportingLineService()),
   );
 
-  async function insertEmployee(
-    scope: TxScope,
-    userId: string,
-    employeeNo: string,
-  ): Promise<string> {
-    return await withTx(ownerTxDb, scope, systemActor('test'), async (tx) => {
-      const [row] = await tx
-        .insert(employees)
-        .values({
-          tenantId: scope.tenantId,
-          organizationId: scope.organizationId,
-          employeeNo,
-          legalName: employeeNo,
-          employmentType: 'permanent',
-          status: 'active',
-          userId,
-        })
-        .returning({ id: employees.id });
-      if (row === undefined) throw new Error('checkinsWorld: employee was not inserted');
-      return row.id;
-    });
-  }
+  const b1 = { ...a1, scope: scopeB1, idpOrgId: tenantB.idpOrgId, hrUserId: users.b1 };
   const employeeIds = {
-    e1: await insertEmployee(scopeA1, users.self, 'H18-E1'),
-    e2: await insertEmployee(scopeA1, users.other, 'H18-E2'),
-    e4: await insertEmployee(scopeA2, users.a2, 'H18-E4'),
-    e5: await insertEmployee(scopeB1, users.b1, 'H18-E5'),
+    e1: (await addEmployee(a1, { userId: users.self, employeeNo: 'H18-E1', legalName: 'H18-E1' }))
+      .employeeId,
+    e2: (await addEmployee(a1, { userId: users.other, employeeNo: 'H18-E2', legalName: 'H18-E2' }))
+      .employeeId,
+    e4: (await addEmployee(a2, { userId: users.a2, employeeNo: 'H18-E4', legalName: 'H18-E4' }))
+      .employeeId,
+    e5: (await addEmployee(b1, { userId: users.b1, employeeNo: 'H18-E5', legalName: 'H18-E5' }))
+      .employeeId,
   };
 
   function principalOf(role: RoleKey, userId: string): Principal {
@@ -235,21 +200,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     const old = activePrincipal;
     activePrincipal = principal;
     try {
-      return await runWithRequestStore('it-checkins', async () => {
-        bindIdentity({
-          tenantId: principal.tenantId,
-          organizationId: principal.organizationId,
-          orgKind: principal.orgKind,
-          partyId: principal.partyId,
-          idpOrgId: principal.idpOrgId,
-          userId: principal.zitadelUserId,
-          roles: principal.roles,
-          departmentId: principal.departmentId,
-          tokenExp: Math.floor(Date.now() / 1000) + 300,
-        });
-        bindPrincipal(principal);
-        return await fn();
-      });
+      return await runAsTestCaller('it-checkins', principal, fn);
     } finally {
       activePrincipal = old;
     }
@@ -434,7 +385,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
 
   return {
     db,
-    ownerPool: owner.pool,
+    ownerPool,
     scopeA1,
     scopeA2,
     scopeB1,
@@ -442,7 +393,6 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     employees: employeeIds,
     consent,
     checkins,
-    retention,
     policy,
     clock,
     setSetting,
@@ -462,10 +412,6 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     },
     insertCheckin,
     insertDocument,
-    close: async () => {
-      await app.close();
-      await owner.close();
-      await testDb.drop();
-    },
+    close: () => closeStructureWorld(a1),
   };
 }

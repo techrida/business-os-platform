@@ -40,6 +40,7 @@ test('finance reads the cash flow and the project profitability', async ({ brows
 
     await page.getByRole('link', { name: 'Cash flow', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Show', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Export CSV' })).toBeVisible();
     const cashFlow = page.getByRole('table', { name: 'Cash flow' });
     await expect(cashFlow.getByText('Net change in cash', { exact: true })).toBeVisible();
     const netChange = cashFlow

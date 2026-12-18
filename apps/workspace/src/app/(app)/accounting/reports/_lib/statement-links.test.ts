@@ -1,7 +1,8 @@
-import type { FiscalYearDto, StatementDto } from '@bos/contracts';
+import type { FiscalYearDto } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { resolvePeriod, statementCsv, STATEMENT_LINKS } from './statement-links';
+import { makeStatementDto } from './statement-test-fixtures';
 
 const YEARS: FiscalYearDto[] = [
   {
@@ -43,19 +44,12 @@ const YEARS: FiscalYearDto[] = [
   },
 ];
 
-const STATEMENT: StatementDto = {
-  kind: 'profit_and_loss',
-  layoutId: '22222222-2222-4222-8222-222222222222',
-  isExample: true,
-  reviewed: false,
+const STATEMENT = makeStatementDto({
   from: '2025-07-17',
   to: '2025-08-16',
   compareFrom: '2025-06-17',
   compareTo: '2025-07-16',
   drillFrom: '2025-07-17',
-  booksState: 'trial',
-  unpostedEvents: 0,
-  unmappedCodes: [],
   lines: [
     {
       lineNo: 1,
@@ -78,7 +72,7 @@ const STATEMENT: StatementDto = {
       accounts: [],
     },
   ],
-};
+});
 
 describe('statement links and CSV', () => {
   it('includes the cash-flow and project-profitability hub links with definitions', () => {

@@ -43,12 +43,17 @@ export const OPENING_STOCK_IMPORT_COLUMNS = [
 ] as const;
 
 /** Columns the header must hold; the others may be left out of the file. */
-export const ITEM_IMPORT_REQUIRED = ['code', 'name', 'item_type', 'unit'] as const;
+export const ITEM_IMPORT_REQUIRED = [
+  'code',
+  'name',
+  'item_type',
+  'unit',
+] as const satisfies readonly (typeof ITEM_IMPORT_COLUMNS)[number][];
 export const OPENING_STOCK_IMPORT_REQUIRED = [
   'item_code',
   'location_code',
   'unit_value_npr',
-] as const;
+] as const satisfies readonly (typeof OPENING_STOCK_IMPORT_COLUMNS)[number][];
 
 export const STOCK_IMPORT_ROW_STATUSES = ['valid', 'duplicate', 'error', 'created'] as const;
 export const StockImportRowStatusSchema = z.enum(STOCK_IMPORT_ROW_STATUSES);

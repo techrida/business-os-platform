@@ -10,7 +10,6 @@ import {
   catalogItems,
   purchaseOrderLines,
   receiptLines,
-  receipts,
   scoped,
   stockMovements,
   stockSerials,
@@ -21,7 +20,7 @@ import {
 } from '@bos/db';
 import { allocateLargestRemainder, Dec } from '@bos/money-rules';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Actor, DbTransaction, TxScope } from '../../../../platform/db/tx';
@@ -36,6 +35,7 @@ import {
 import { StockLedgerService } from '../../../inventory/stock/stock-ledger.service';
 import { BILL_AUDIT_ENTITY } from '../vendor-bill.rules';
 import { stockLineIdsOf } from './stock-match-valuation.source';
+import { loadReceiptLots, sumPostedBillLines } from './stock-match.queries';
 import {
   activationLotSplit,
   allocateOnHand,
@@ -892,136 +892,30 @@ export class StockMatchService implements StockValuationSource {
     return row?.poLineId ?? null;
   }
 
-  private async lotsOf(
+  private lotsOf(
     tx: DbTransaction,
     scope: TxScope,
     poLineIds: string[],
     before?: string,
-  ): Promise<Map<string, import('./stock-match.rules').ReceiptLot[]>> {
-    const out = new Map<string, import('./stock-match.rules').ReceiptLot[]>();
-    if (poLineIds.length === 0) return out;
-    const beforeCond = before === undefined ? [] : [lt(receipts.receivedAt, before)];
-    const forward = await tx
-      .select({
-        receiptLineId: receiptLines.id,
-        poLineId: receiptLines.poLineId,
-        receiptId: receipts.id,
-        receivedOn: receipts.receivedAt,
-        quantity: receiptLines.quantity,
-        stockValueNpr: receiptLines.stockValueNpr,
-      })
-      .from(receiptLines)
-      .innerJoin(
-        receipts,
-        and(
-          eq(receipts.tenantId, receiptLines.tenantId),
-          eq(receipts.organizationId, receiptLines.organizationId),
-          eq(receipts.id, receiptLines.receiptId),
-        ),
-      )
-      .where(
-        and(
-          scoped(scope).where(receiptLines),
-          inArray(receiptLines.poLineId, poLineIds),
-          sql`${receiptLines.quantity} > 0`,
-          eq(receiptLines.stockPosted, true),
-          inArray(receipts.status, ['confirmed', 'reversed']),
-          ...beforeCond,
-        ),
-      )
-      .orderBy(asc(receipts.receivedAt), asc(receipts.createdAt), asc(receiptLines.lineNo));
-    if (forward.length === 0) return out;
-    const forwardIds = forward.map((row) => row.receiptLineId);
-    const reversals = await tx
-      .select({
-        reversesReceiptLineId: receiptLines.reversesReceiptLineId,
-        quantity: receiptLines.quantity,
-        stockValueNpr: receiptLines.stockValueNpr,
-      })
-      .from(receiptLines)
-      .innerJoin(
-        receipts,
-        and(
-          eq(receipts.tenantId, receiptLines.tenantId),
-          eq(receipts.organizationId, receiptLines.organizationId),
-          eq(receipts.id, receiptLines.receiptId),
-        ),
-      )
-      .where(
-        and(
-          scoped(scope).where(receiptLines),
-          inArray(receiptLines.reversesReceiptLineId, forwardIds),
-          eq(receipts.status, 'confirmed'),
-          ...beforeCond,
-        ),
-      );
-    const reversalByLine = new Map<string, { quantity: Dec; value: Dec }>();
-    for (const row of reversals) {
-      if (row.reversesReceiptLineId === null) continue;
-      const prev = reversalByLine.get(row.reversesReceiptLineId) ?? {
-        quantity: new Dec(0),
-        value: new Dec(0),
-      };
-      prev.quantity = prev.quantity.plus(row.quantity);
-      prev.value = prev.value.plus(row.stockValueNpr ?? '0');
-      reversalByLine.set(row.reversesReceiptLineId, prev);
-    }
-    for (const row of forward) {
-      const reversal = reversalByLine.get(row.receiptLineId);
-      const netQuantity = new Dec(row.quantity).plus(reversal?.quantity ?? 0);
-      if (!netQuantity.greaterThan(0)) continue;
-      const netValueNpr = new Dec(row.stockValueNpr ?? '0').plus(reversal?.value ?? 0);
-      const lot = {
-        receiptLineId: row.receiptLineId,
-        receiptId: row.receiptId,
-        receivedOn: row.receivedOn,
-        netQuantity: netQuantity.toFixed(4),
-        netValueNpr: netValueNpr.toFixed(2),
-      };
-      const list = out.get(row.poLineId) ?? [];
-      list.push(lot);
-      out.set(row.poLineId, list);
-    }
-    return out;
+  ): Promise<Map<string, ReceiptLot[]>> {
+    return loadReceiptLots(tx, scope, {
+      poLineIds,
+      ...(before === undefined ? {} : { cutoff: { date: before, op: 'lt' as const } }),
+    });
   }
 
-  private async billedQuantity(
+  private billedQuantity(
     tx: DbTransaction,
     scope: TxScope,
     poLineId: string,
     lotIds: string[],
     filter: { excludeBillId?: string; dateBefore?: string },
   ): Promise<Dec> {
-    const lineCond =
-      lotIds.length === 0
-        ? eq(vendorBillLines.poLineId, poLineId)
-        : sql`(${vendorBillLines.poLineId} = ${poLineId} OR (${vendorBillLines.poLineId} IS NULL AND ${vendorBillLines.receiptLineId} IN (${sql.join(
-            lotIds.map((id) => sql`${id}::uuid`),
-            sql`, `,
-          )})))`;
-    const rows = await tx
-      .select({ quantity: vendorBillLines.quantity })
-      .from(vendorBillLines)
-      .innerJoin(
-        vendorBills,
-        and(
-          eq(vendorBills.tenantId, vendorBillLines.tenantId),
-          eq(vendorBills.organizationId, vendorBillLines.organizationId),
-          eq(vendorBills.id, vendorBillLines.vendorBillId),
-        ),
-      )
-      .where(
-        and(
-          scoped(scope).where(vendorBillLines),
-          inArray(vendorBills.status, [...POSTED_BILL_STATUSES]),
-          eq(vendorBills.kind, 'bill'),
-          lineCond,
-          ...(filter.excludeBillId === undefined ? [] : [ne(vendorBills.id, filter.excludeBillId)]),
-          ...(filter.dateBefore === undefined
-            ? []
-            : [lt(vendorBills.invoiceDate, filter.dateBefore)]),
-        ),
-      );
-    return rows.reduce((sum, row) => sum.plus(row.quantity), new Dec(0));
+    return sumPostedBillLines(tx, scope, {
+      poLineId,
+      lotIds,
+      field: 'quantity',
+      ...filter,
+    });
   }
 }

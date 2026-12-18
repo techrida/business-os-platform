@@ -4,7 +4,6 @@ import {
   type FileTaxReturnBody,
   type OpenTaxReturnBody,
   type TaxReturnDto,
-  type TaxReturnExportQuery,
   type TaxReturnListQuery,
   type VersionBody,
 } from '@bos/contracts';
@@ -153,34 +152,24 @@ export class TaxReturnsService {
     );
   }
 
-  async get(id: string, _query: TaxReturnExportQuery): Promise<TaxReturnDto> {
-    const { scope, actor, principal } = this.caller.current();
-    if (actor.kind !== 'user' || principal.orgKind !== 'staff') throw forbidden();
+  get(id: string): Promise<TaxReturnDto> {
+    const { scope, actor } = this.requireStaffUser();
     return withTx(
       this.db,
       scope,
       actor,
       async (tx) => {
-        const [row] = await tx
-          .select()
-          .from(taxReturns)
-          .where(scoped(scope).where(taxReturns, eq(taxReturns.id, id)));
-        if (row === undefined) throw notFound();
+        const row = await this.requireReturnRow(tx, scope, id);
         return (await this.reader.toDtos(tx, scope, [row], true))[0]!;
       },
       READ_ONLY,
     );
   }
 
-  async exportReturn(id: string): Promise<TaxReturnDto> {
-    const { scope, actor, principal } = this.caller.current();
-    if (actor.kind !== 'user' || principal.orgKind !== 'staff') throw forbidden();
+  exportReturn(id: string): Promise<TaxReturnDto> {
+    const { scope, actor } = this.requireStaffUser();
     return withTx(this.db, scope, actor, async (tx) => {
-      const [row] = await tx
-        .select()
-        .from(taxReturns)
-        .where(scoped(scope).where(taxReturns, eq(taxReturns.id, id)));
-      if (row === undefined) throw notFound();
+      const row = await this.requireReturnRow(tx, scope, id);
       await this.audit.record(tx, {
         action: 'tax.return.exported',
         entityType: TAX_RETURN_AUDIT_ENTITY,
@@ -189,6 +178,21 @@ export class TaxReturnsService {
       });
       return (await this.reader.toDtos(tx, scope, [row], true))[0]!;
     });
+  }
+
+  private requireStaffUser() {
+    const current = this.caller.current();
+    if (current.actor.kind !== 'user' || current.principal.orgKind !== 'staff') throw forbidden();
+    return current;
+  }
+
+  private async requireReturnRow(tx: DbTransaction, scope: TxScope, id: string) {
+    const [row] = await tx
+      .select()
+      .from(taxReturns)
+      .where(scoped(scope).where(taxReturns, eq(taxReturns.id, id)));
+    if (row === undefined) throw notFound();
+    return row;
   }
 
   open(body: OpenTaxReturnBody, idempotencyKey: string): Promise<TaxReturnDto> {

@@ -8,6 +8,7 @@ import { AttendanceDeviceDtoSchema } from '@bos/contracts';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { refusalOf as refusal } from '../../testing/http-assertions.test-helpers';
 import { AttendanceDevicesService } from './devices.service';
 import { AttendanceImportsService } from './imports.service';
 import { attendanceWorld, type AttendanceWorld } from './test/harness';
@@ -18,17 +19,6 @@ let world: AttendanceWorld;
 let devicesA1: AttendanceDevicesService;
 let devicesA2: AttendanceDevicesService;
 let frontDoorId = '';
-
-/** `status:code` of a refused call, or 'ok'. */
-async function refusal(run: () => Promise<unknown>): Promise<string> {
-  try {
-    await run();
-    return 'ok';
-  } catch (error) {
-    const e = error as { getStatus?: () => number; getResponse?: () => { code?: string } };
-    return `${e.getStatus?.()}:${e.getResponse?.().code}`;
-  }
-}
 
 beforeAll(async () => {
   world = await attendanceWorld(drizzle);

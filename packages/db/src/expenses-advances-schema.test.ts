@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { checkAudit } from './check-audit.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { advanceLedgerEntries, travelAdvances } from './schema/expenses-advances.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
+import { drizzleShape as tableDrizzleShape } from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 interface Scope {
@@ -34,15 +35,11 @@ const sorted = (shape: Shape): Shape => ({
 });
 
 function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
+  const shape = tableDrizzleShape(table, { detailed: false });
   return {
-    columns: config.columns.map((column) => column.name),
-    constraints: [
-      ...config.foreignKeys.map((foreignKey) => foreignKey.getName()),
-      ...config.uniqueConstraints.map((unique) => unique.name ?? '(unnamed)'),
-      ...config.checks.map((check) => check.name),
-    ],
-    indexes: config.indexes.map((index) => index.config.name ?? '(unnamed)'),
+    columns: shape.columns,
+    constraints: [...shape.names.foreignKey, ...shape.names.unique, ...shape.names.check],
+    indexes: shape.names.index,
   };
 }
 
@@ -74,33 +71,7 @@ let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
 
-async function inTx<T>(
-  pool: Pool,
-  scope: Scope,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:advance-schema-test'],
-      ['bos.correlation_id', `advance-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+const inTx = inFixtureTx;
 
 async function seed(): Promise<{ scope: Scope; advanceId: string }> {
   const scope = await createTenantWithEntity(app);

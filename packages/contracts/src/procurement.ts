@@ -41,8 +41,6 @@ export const P4_DOCUMENT_TYPES = [
   // F1-Q41: Management's review of an emergency purchase after it was received.
   'emergency_review',
 ] as const;
-export const P4DocumentTypeSchema = z.enum(P4_DOCUMENT_TYPES);
-export type P4DocumentType = z.infer<typeof P4DocumentTypeSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // Purchase request (A4 section 2.4)
@@ -100,29 +98,6 @@ export const RFQ_TRANSITIONS: Readonly<Record<RfqStatus, readonly RfqStatus[]>> 
 export const canTransitionRfq = (from: RfqStatus, to: RfqStatus) =>
   allowed(RFQ_TRANSITIONS, from, to);
 
-/** A vendor's uploaded quotation or bill waiting in the inbox. Staff convert it; it never posts anything. */
-export const INBOX_SUBMISSION_STATUSES = [
-  'received',
-  'converted',
-  'rejected',
-  'withdrawn',
-] as const;
-export const InboxSubmissionStatusSchema = z.enum(INBOX_SUBMISSION_STATUSES);
-export type InboxSubmissionStatus = z.infer<typeof InboxSubmissionStatusSchema>;
-
-export const INBOX_SUBMISSION_TRANSITIONS: Readonly<
-  Record<InboxSubmissionStatus, readonly InboxSubmissionStatus[]>
-> = {
-  received: ['converted', 'rejected', 'withdrawn'],
-  converted: [],
-  rejected: [],
-  withdrawn: [],
-};
-export const canTransitionInboxSubmission = (
-  from: InboxSubmissionStatus,
-  to: InboxSubmissionStatus,
-) => allowed(INBOX_SUBMISSION_TRANSITIONS, from, to);
-
 // ---------------------------------------------------------------------------------------------
 // Purchase order (A4 section 2.4)
 // ---------------------------------------------------------------------------------------------
@@ -166,15 +141,6 @@ export type PoApprovedBand = z.infer<typeof PoApprovedBandSchema>;
 export const RECEIPT_STATUSES = ['draft', 'confirmed', 'reversed', 'discarded'] as const;
 export const ReceiptStatusSchema = z.enum(RECEIPT_STATUSES);
 export type ReceiptStatus = z.infer<typeof ReceiptStatusSchema>;
-
-export const RECEIPT_TRANSITIONS: Readonly<Record<ReceiptStatus, readonly ReceiptStatus[]>> = {
-  draft: ['confirmed', 'discarded'],
-  confirmed: ['reversed'],
-  reversed: [],
-  discarded: [],
-};
-export const canTransitionReceipt = (from: ReceiptStatus, to: ReceiptStatus) =>
-  allowed(RECEIPT_TRANSITIONS, from, to);
 
 export const RECEIPT_KINDS = ['goods', 'service'] as const;
 export const ReceiptKindSchema = z.enum(RECEIPT_KINDS);

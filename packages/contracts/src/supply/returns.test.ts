@@ -6,7 +6,6 @@ import {
   STOCK_RETURN_KINDS,
   STOCK_RETURN_STATUSES,
   VENDOR_RETURN_STATUSES,
-  canTransitionCustomerReturn,
   CreateCustomerReturnBodySchema,
   DisposeStockReturnLineBodySchema,
 } from './returns.js';
@@ -14,16 +13,12 @@ import {
 const guid = '00000000-0000-4000-8000-000000000001';
 
 describe('stock return contracts', () => {
-  it('lists kinds, statuses and dispositions and walks the customer state machine', () => {
+  it('lists kinds, statuses and dispositions and validates return bodies', () => {
     expect(STOCK_RETURN_KINDS).toHaveLength(2);
     expect(CUSTOMER_RETURN_STATUSES).toHaveLength(5);
     expect(VENDOR_RETURN_STATUSES).toHaveLength(4);
     expect(STOCK_RETURN_STATUSES).toHaveLength(7);
     expect(STOCK_RETURN_DISPOSITIONS).toHaveLength(3);
-
-    expect(canTransitionCustomerReturn('draft', 'authorised')).toBe(true);
-    expect(canTransitionCustomerReturn('received', 'draft')).toBe(false);
-    expect(canTransitionCustomerReturn('authorised', 'cancelled')).toBe(true);
 
     expect(
       CreateCustomerReturnBodySchema.safeParse({

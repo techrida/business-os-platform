@@ -2,13 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import * as root from '../index.js';
 import { PaymentDtoSchema } from '../receivables.js';
-import { PayoutDtoSchema } from './payouts.js';
 import {
   BANK_ENTRY_KINDS,
   BANK_ENTRY_STATUSES,
-  BankEntryDtoSchema,
   BankEntryKindSchema,
   BankEntryStatusSchema,
   CancelChequeBodySchema,
@@ -115,59 +112,7 @@ describe('bank contracts', () => {
     ).toBe(true);
   });
 
-  it('C5 exports the bank contracts from the package root', () => {
-    expect(root.BankEntryDtoSchema).toBe(BankEntryDtoSchema);
-  });
-
-  it('C6 keeps old receipt and payout fixtures valid', () => {
+  it('C6 keeps old receipt fixtures valid', () => {
     expect(PaymentDtoSchema.safeParse(payment()).success).toBe(true);
-
-    const payoutId = uuid();
-    expect(
-      PayoutDtoSchema.safeParse({
-        id: payoutId,
-        number: null,
-        seq: null,
-        fiscalYear: null,
-        payeeKind: 'vendor',
-        vendorId: uuid(),
-        employeeId: null,
-        payrollRunId: null,
-        direction: 'pay',
-        paymentRequestId: null,
-        method: 'bank_transfer',
-        fromBankAccountId: null,
-        fromCashAccountId: uuid(),
-        payeeBankLast4: null,
-        currency: 'NPR',
-        amount: '100.00',
-        paidOn: '2026-12-01',
-        bankReference: null,
-        chequeId: uuid(),
-        status: 'recorded',
-        recordedBy: uuid(),
-        confirmedBy: null,
-        confirmedAt: null,
-        soleEligibleReason: null,
-        rejectionReason: null,
-        reversalReason: null,
-        reversedBy: null,
-        reversedAt: null,
-        fxRate: null,
-        fxSource: null,
-        fxDate: null,
-        amountNpr: null,
-        version: 1,
-        createdAt: '2026-12-01T00:00:00.000Z',
-        updatedAt: '2026-12-01T00:00:00.000Z',
-        payeeName: 'Supplier',
-        fromAccountName: 'Petty cash',
-        recordedByName: 'Accountant',
-        confirmedByName: null,
-        paymentRequestNumber: null,
-        batchId: null,
-        batchNumber: null,
-      }).success,
-    ).toBe(true);
   });
 });

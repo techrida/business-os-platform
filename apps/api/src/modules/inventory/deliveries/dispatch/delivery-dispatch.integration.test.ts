@@ -2,50 +2,35 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import type { DeliveryGateStatus, Permission, PostingEventV2, Scope } from '@bos/contracts';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { kathmanduDay } from '../../../quotations/reference/reference.types';
+import type { DeliveryGateStatus } from '@bos/contracts';
 import { ConflictException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
-import type { Principal } from '../../../../platform/authz/principal';
-import {
-  type Actor,
-  type DbTransaction,
-  systemActor,
-  type TxScope,
-  withTx,
-} from '../../../../platform/db/tx';
+import type { TxScope } from '../../../../platform/db/tx';
 import { EventsService } from '../../../../platform/events/events.service';
 import { LedgerService } from '../../../ledger/ledger.service';
-import {
-  seedQuotationFixture,
-  type QuotationFixture,
-  type QuotationFixtureDb,
-} from '../../../quotations/drafting/quotation.fixture';
-import { SerialRegisterService } from '../../stock/serials/serial-register.service';
-import { StockLedgerService } from '../../stock/stock-ledger.service';
-import type { StockPlace } from '../../stock/stock-ledger.types';
+import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { DeliveryGate } from '../../../sales-orders/delivery-gate';
-import { NumberingService } from '../../../../platform/settings/numbering.service';
-import { DeliveryOrdersService } from '../delivery-orders.service';
-import { insertConfirmedSalesOrder } from '../testing/delivery-order-fixture';
-import type { DeliveryOrdersCaller } from '../delivery-orders.caller';
+import type { StockPlace } from '../../stock/stock-ledger.types';
+import { createRecordingPostingPort } from '../../test/harness';
+import { createDeliveryHarness, type DeliveryHarness } from '../test/harness';
 import { DeliveryDispatchService } from './delivery-dispatch.service';
 import { warrantyEnd } from './hold-state';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-let testDb: TestDatabase;
-let appPool: Pool;
-let ownerPool: Pool;
-let db: QuotationFixtureDb;
-let f: QuotationFixture;
+let h: DeliveryHarness;
+let ownerPool: DeliveryHarness['ownerPool'];
+let db: DeliveryHarness['db'];
+let f: DeliveryHarness['f'];
 let scopeA: TxScope;
+let caller: DeliveryHarness['caller'];
+let grants: DeliveryHarness['current']['grants'];
+let ledger: DeliveryHarness['ledger'];
+let deliveryOrdersService: DeliveryHarness['orders'];
+let realGate: DeliveryGate;
 let unitId = '';
 let categoryId = '';
 let laptopCategoryId = '';
@@ -54,75 +39,17 @@ let mainId = '';
 let cab = '';
 let lap = '';
 
-const grants = new Map<Permission, Scope>([
-  ['inventory.stock.read', 'all'],
-  ['inventory.delivery.prepare', 'all'],
-  ['inventory.delivery.dispatch', 'all'],
-  ['inventory.delivery.acknowledge', 'all'],
-  ['inventory.cost.read', 'all'],
-]);
-const current: { scope: TxScope } = { scope: { tenantId: '', organizationId: '' } };
-const caller = {
-  current: () => ({
-    scope: current.scope,
-    actor: { kind: 'user' as const, id: f.ownerUserId, correlationId: `test-${randomUUID()}` },
-    principal: {
-      userId: f.ownerUserId,
-      zitadelUserId: 'z-user-1',
-      ...current.scope,
-      orgKind: 'staff' as const,
-      partyId: null,
-      idpOrgId: 'unused',
-      roles: [],
-      departmentId: null,
-      status: 'active' as const,
-      grants,
-    } satisfies Principal,
-  }),
-} as unknown as DeliveryOrdersCaller;
-const ledger = new StockLedgerService(new SerialRegisterService());
-const userActor = (): Actor => ({
-  kind: 'user',
-  id: f.ownerUserId,
-  correlationId: `test-${randomUUID()}`,
-});
-const run = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
-  withTx(db, scopeA, userActor(), fn);
-const today = () => kathmanduDay(new Date());
-
-async function insertId(query: ReturnType<typeof sql>): Promise<string> {
-  return withTx(db, scopeA, systemActor('test'), async (tx) => {
-    const result = await tx.execute<{ id: string }>(query);
-    return result.rows[0]?.id ?? '';
-  });
-}
+const insertId = (query: ReturnType<typeof sql>): Promise<string> => h.insertId(query);
+const today = () => h.today();
 
 async function receive(
   itemId: string,
   quantity: string,
   valueNpr: string,
-  place: StockPlace = { warehouseId, locationId: mainId, batchId: null },
+  place?: StockPlace,
   serials?: { serialNo: string; costNpr: string }[],
 ) {
-  return run((tx) =>
-    ledger.postIn(
-      tx,
-      scopeA,
-      userActor(),
-      { sourceType: 'receipt', sourceId: randomUUID(), occurredOn: today() },
-      [
-        {
-          sourceLineId: randomUUID(),
-          movementType: 'receipt',
-          itemId,
-          place,
-          quantity,
-          valueNpr,
-          ...(serials ? { newSerials: serials } : {}),
-        },
-      ],
-    ),
-  );
+  return h.receive({ itemId, quantity, valueNpr, place, newSerials: serials });
 }
 
 async function schedule(salesOrderId: string, advance: boolean): Promise<void> {
@@ -132,67 +59,41 @@ async function schedule(salesOrderId: string, advance: boolean): Promise<void> {
   );
   const total = Number(order.rows[0]?.amount_npr ?? '0');
   const half = (total / 2).toFixed(2);
-  await run(async (tx) => {
-    if (advance) {
-      await tx.execute(sql`INSERT INTO app.billing_schedule_lines
-        (tenant_id, organization_id, sales_order_id, seq, label, trigger, percent, amount, amount_npr, status)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${salesOrderId}, 1, 'Advance', 'advance',
-          '50.0000', ${half}, ${half}, 'billable')`);
-      await tx.execute(sql`INSERT INTO app.billing_schedule_lines
-        (tenant_id, organization_id, sales_order_id, seq, label, trigger, percent, amount, amount_npr, status)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${salesOrderId}, 2, 'On delivery', 'delivery',
-          '50.0000', ${half}, ${half}, 'planned')`);
-    } else {
-      await tx.execute(sql`INSERT INTO app.billing_schedule_lines
-        (tenant_id, organization_id, sales_order_id, seq, label, trigger, percent, amount, amount_npr, status)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${salesOrderId}, 1, 'On delivery', 'delivery',
-          '100.0000', ${total.toFixed(2)}, ${total.toFixed(2)}, 'planned')`);
-    }
-  });
-}
-
-async function release(salesOrderId: string): Promise<void> {
-  await run((tx) =>
-    tx.execute(sql`INSERT INTO app.sales_order_delivery_releases
-    (tenant_id, organization_id, sales_order_id, released_by_user_id, reason, order_amount_npr, threshold_npr)
-    SELECT tenant_id, organization_id, id, ${f.ownerUserId}, 'Test release', amount_npr, 1000000
-      FROM app.sales_orders WHERE id = ${salesOrderId}`),
+  await h.addDeliverySchedule(
+    salesOrderId,
+    advance
+      ? [
+          { seq: 1, trigger: 'advance', percent: '50.0000', amount: half, status: 'billable' },
+          { seq: 2, trigger: 'delivery', percent: '50.0000', amount: half, status: 'planned' },
+        ]
+      : [
+          {
+            seq: 1,
+            trigger: 'delivery',
+            percent: '100.0000',
+            amount: total.toFixed(2),
+            status: 'planned',
+          },
+        ],
   );
 }
+
+const release = (salesOrderId: string) => h.addManualRelease(salesOrderId);
 
 const seedOrder = async (
   lines: { quantity: string; itemId: string; supplyKind?: 'goods' | 'service' }[],
   options: { project?: boolean; serialIdsByItem?: Record<string, string[]> } = {},
 ) => {
-  const order = await run((tx) =>
-    insertConfirmedSalesOrder(
-      tx,
-      scopeA,
-      {
-        customerPartyId: f.customerPartyId,
-        opportunityId: f.opportunityId,
-        taxCodeId: f.taxCodeVat13Id,
-      },
-      lines.map((line) => ({
-        quantity: line.quantity,
-        supplyKind: line.supplyKind ?? 'goods',
-        catalogItemId: line.itemId,
-      })),
-    ),
+  const order = await h.seedConfirmedOrder(
+    lines.map((line) => ({
+      quantity: line.quantity,
+      supplyKind: line.supplyKind ?? 'goods',
+      catalogItemId: line.itemId,
+    })),
   );
-  let projectId: string | null = null;
-  if (options.project) {
-    const [project] = await run(async (tx) => {
-      const result = await tx.execute<{ id: string }>(sql`INSERT INTO app.projects
-        (tenant_id, organization_id, code, name, origin, type, customer_party_id, sales_order_id,
-         project_manager_user_id, manual_reason)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${`P-${randomUUID().slice(0, 8)}`},
-          'Dispatch warranty project', 'manual', 'hardware', ${f.customerPartyId}, ${order.salesOrderId},
-          ${f.ownerUserId}, 'Dispatch integration project') RETURNING id`);
-      return [result.rows[0]!.id];
-    });
-    projectId = project;
-  }
+  const projectId = options.project
+    ? await h.createProjectForOrder(order.salesOrderId, 'Dispatch warranty project')
+    : null;
   const created = await deliveryOrdersService.create(
     {
       salesOrderId: order.salesOrderId,
@@ -220,68 +121,39 @@ const seedOrder = async (
   return { order, created, reserved, projectId };
 };
 
-const recording = () => {
-  const port = {
-    events: [] as PostingEventV2[],
-    failNext: undefined as Error | undefined,
-    post: vi.fn((_tx: DbTransaction, _scope: TxScope, _actor: Actor, event: PostingEventV2) => {
-      if (port.failNext) {
-        const error = port.failNext;
-        port.failNext = undefined;
-        throw error;
-      }
-      port.events.push(event);
-      return Promise.resolve({ created: true, accountingDate: event.accountingDate });
-    }),
-  };
-  return port;
-};
-
-let deliveryOrdersService: DeliveryOrdersService;
-let realGate: DeliveryGate;
+const recording = createRecordingPostingPort;
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  db = drizzle({ client: appPool });
-  f = await seedQuotationFixture(db);
-  scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
-  current.scope = scopeA;
-  unitId = await insertId(
-    sql`SELECT id FROM app.sales_units WHERE tenant_id = ${scopeA.tenantId} AND code = 'pcs'`,
-  );
-  categoryId = await insertId(sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
-    VALUES (${scopeA.tenantId}, 'HW', 'Hardware') RETURNING id`);
-  laptopCategoryId = await insertId(sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
-    VALUES (${scopeA.tenantId}, 'SERIAL', 'Serial hardware') RETURNING id`);
-  warehouseId =
-    await insertId(sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
-    VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'W1', 'W1', true) RETURNING id`);
-  mainId = await insertId(sql`INSERT INTO app.warehouse_locations
-    (tenant_id, organization_id, warehouse_id, code, name, kind)
-    VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${warehouseId}, 'MAIN', 'MAIN', 'storage') RETURNING id`);
-  cab =
-    await insertId(sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id, warranty_months)
-    VALUES (${scopeA.tenantId}, ${`CAB-${randomUUID().slice(0, 8)}`}, 'Cable', 'stock', 'none', ${unitId}, ${categoryId}, 12) RETURNING id`);
-  lap =
-    await insertId(sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id, warranty_months)
-    VALUES (${scopeA.tenantId}, ${`LAP-${randomUUID().slice(0, 8)}`}, 'Laptop', 'stock', 'serial', ${unitId}, ${laptopCategoryId}, 12) RETURNING id`);
-  const sharedAudit = new AuditService(db);
-  deliveryOrdersService = new DeliveryOrdersService(
+  h = await createDeliveryHarness();
+  ({
+    ownerPool,
     db,
+    f,
+    scopeA,
     caller,
     ledger,
-    new NumberingService(),
-    sharedAudit,
-  );
+    orders: deliveryOrdersService,
+    unitId,
+    categoryId,
+    warehouseId,
+    mainId,
+  } = h);
+  grants = h.current.grants;
+  laptopCategoryId = await h.insertId(sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
+    VALUES (${scopeA.tenantId}, 'SERIAL', 'Serial hardware') RETURNING id`);
+  cab = await h.newItem({ code: 'CAB', name: 'Cable', warrantyMonths: 12 });
+  lap = await h.newItem({
+    code: 'LAP',
+    name: 'Laptop',
+    tracking: 'serial',
+    categoryId: laptopCategoryId,
+    warrantyMonths: 12,
+  });
   realGate = new DeliveryGate(db, new LedgerService());
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  if (h) await h.close();
 });
 
 describe('delivery dispatch against the real database', () => {
@@ -490,14 +362,14 @@ describe('delivery dispatch against the real database', () => {
         'stock', 'none', ${unitId}, ${categoryId}, 12) RETURNING id`);
     await receive(weightedCostItem, '10', '1000.00');
     await receive(weightedCostItem, '5', '650.00');
-    const [serialReceipt] = await receive(
+    const serials = await receive(
       lap,
       '1',
       '50000.00',
       { warehouseId, locationId: mainId, batchId: null },
       [{ serialNo: 'SN-1', costNpr: '50000.00' }],
     );
-    const serialId = serialReceipt?.serials[0]?.serialId;
+    const serialId = serials.get('SN-1');
     expect(serialId).toBeTruthy();
     const { created, reserved, order, projectId } = await seedOrder(
       [

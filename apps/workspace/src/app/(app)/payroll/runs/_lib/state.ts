@@ -1,9 +1,4 @@
-export interface PayrollRunFormState {
-  key: string;
-  done?: boolean;
-  error?: string;
-  errors?: Record<string, string>;
-  reload?: boolean;
-}
-
-export const initialPayrollRunFormState = (key: string): PayrollRunFormState => ({ key });
+export {
+  initialPayrollActionFormState as initialPayrollRunFormState,
+  type PayrollActionFormState as PayrollRunFormState,
+} from '../../_lib/action-state';

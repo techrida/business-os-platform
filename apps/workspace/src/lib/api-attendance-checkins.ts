@@ -11,58 +11,9 @@ import {
   type CreateCheckinBody,
   type AcceptConsentBody,
 } from '@bos/contracts';
-import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
+import { call, jsonInit, seg } from './api-call';
 import type { Session } from './session';
-
-async function send(
-  session: Session,
-  path: string,
-  init?: RequestInit,
-): Promise<{ res: Response; body: unknown }> {
-  const res = await apiFetch(session, path, init);
-  const text = await res.text();
-  let body: unknown = text || undefined;
-  try {
-    body = JSON.parse(text) as unknown;
-  } catch {
-    /* Keep a non-JSON response as text for the API error. */
-  }
-  if (!res.ok) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  }
-  return { res, body };
-}
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const { body } = await send(session, path, init);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
-function seg(id: string): string {
-  if (id === '.' || id === '..') throw new ApiError(404, 'Invalid path segment');
-  return encodeURIComponent(id);
-}
-
-function json(method: string, body?: unknown, headers: Record<string, string> = {}): RequestInit {
-  return {
-    method,
-    headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  };
-}
 
 export function getAttendanceConsent(session: Session): Promise<AttendanceConsentStateDto> {
   return call(session, '/v1/attendance/consent', AttendanceConsentStateDtoSchema);
@@ -76,7 +27,7 @@ export function acceptAttendanceConsent(
     session,
     '/v1/attendance/consent/accept',
     AttendanceConsentStateDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -95,7 +46,7 @@ export function createCheckin(
     session,
     '/v1/attendance/checkins',
     AttendanceCheckinDtoSchema,
-    json('POST', body, { 'idempotency-key': idempotencyKey }),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -108,7 +59,7 @@ export function attachCheckinPhoto(
     session,
     `/v1/attendance/checkins/${seg(id)}/photo`,
     AttendanceCheckinDtoSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 

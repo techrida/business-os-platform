@@ -5,9 +5,9 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { createTestDatabase, inFixtureTx, type TestDatabase } from '@bos/db/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { Db } from '../../../platform/db/db.module';
@@ -16,35 +16,12 @@ import { CloseCheckRegistry } from '../../gl/periods/close-check.registry';
 import { PayrollRunLockedCheck } from './payroll-run-locked.check';
 
 let testDb: TestDatabase;
-let ownerPool: Pool;
 let appPool: Pool;
 let db: Db;
 let check: PayrollRunLockedCheck;
 let registry: CloseCheckRegistry;
 
-async function inTx<T>(pool: Pool, scope: TxScope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:payroll-locked-check-test'],
-      ['bos.correlation_id', `payroll-locked-check-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ] as const) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = inFixtureTx;
 
 interface Seeded {
   scope: TxScope;
@@ -134,7 +111,6 @@ async function seedEntity(options: {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
   db = drizzle({ client: appPool });
   registry = new CloseCheckRegistry();
@@ -144,7 +120,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await appPool?.end();
-  await ownerPool?.end();
   await testDb?.drop();
 });
 

@@ -10,13 +10,7 @@ import type {
   VersionBody,
 } from '@bos/contracts';
 import { GL_ACCOUNT_ROLES } from '@bos/contracts';
-import {
-  ConflictException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, count, desc, eq } from 'drizzle-orm';
 import { kathmanduDay } from '../../invoices/invoice-support';
 import {
@@ -32,7 +26,12 @@ import {
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
-import { withIdempotency } from '../../../platform/db/idempotency';
+import { runGlIdempotentCommand } from '../engine/gl-command';
+import {
+  ensureAndLockGlBooks,
+  findRunningPostingRunId,
+  hasRunningPostingRun,
+} from '../engine/gl-engine.queries';
 import { GlPosterService } from '../engine/gl-poster.service';
 import { readBooks } from '../engine/journal-builder';
 import { ExampleConfigRegistry } from '../engine/example-config.registry';
@@ -334,29 +333,25 @@ export class GlBooksService {
     };
   }
 
-  private async command<T>(
+  private command<T>(
     name: string,
     key: string,
     body: unknown,
     status: number,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    if (actor.kind !== 'user') {
-      throw new ForbiddenException({
-        code: 'forbidden',
-        message: 'Forbidden',
-        reason: 'no_permission',
-      });
-    }
-    return withTx(this.db, scope, actor, async (tx) => {
-      const result = await withIdempotency(
-        tx,
-        { command: name, key, body: { body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope, actor) }),
-      );
-      return result.response;
-    });
+    return runGlIdempotentCommand(
+      {
+        db: this.db,
+        context: this.caller.current(),
+        command: name,
+        key,
+        requestBody: { body },
+        status,
+        requireUser: true,
+      },
+      work,
+    );
   }
 
   private assertVersion(actual: number, expected: number): void {
@@ -368,23 +363,12 @@ export class GlBooksService {
     }
   }
 
-  private async lockBooksRow(tx: DbTransaction, scope: TxScope) {
-    await tx
-      .insert(glBooks)
-      .values({ ...scope })
-      .onConflictDoNothing();
-    const [row] = await tx.select().from(glBooks).where(scoped(scope).where(glBooks)).for('update');
-    if (!row) throw new Error('books row disappeared while it was locked');
-    return row;
+  private lockBooksRow(tx: DbTransaction, scope: TxScope) {
+    return ensureAndLockGlBooks(tx, scope);
   }
 
-  private async hasRunningRun(tx: DbTransaction, scope: TxScope): Promise<boolean> {
-    const [row] = await tx
-      .select({ id: postingRuns.id })
-      .from(postingRuns)
-      .where(and(scoped(scope).where(postingRuns), eq(postingRuns.status, 'running')))
-      .limit(1);
-    return row !== undefined;
+  private hasRunningRun(tx: DbTransaction, scope: TxScope): Promise<boolean> {
+    return hasRunningPostingRun(tx, scope);
   }
 
   private async dto(
@@ -408,11 +392,7 @@ export class GlBooksService {
           eq(postingExceptions.status, 'open'),
         ),
       );
-    const [running] = await tx
-      .select({ id: postingRuns.id })
-      .from(postingRuns)
-      .where(and(scoped(scope).where(postingRuns), eq(postingRuns.status, 'running')))
-      .limit(1);
+    const runningRunId = await findRunningPostingRunId(tx, scope);
     const roleRows = await tx
       .select({ roleKey: glAccountRoles.roleKey })
       .from(glAccountRoles)
@@ -433,7 +413,7 @@ export class GlBooksService {
     return glBooksDto(booksRow, {
       unpostedEvents,
       openExceptions: exceptionRow?.total ?? 0,
-      runningRunId: running?.id ?? null,
+      runningRunId,
       missingRoles,
       exampleRows,
       activeRuleSetId: activeRuleSet?.id ?? null,

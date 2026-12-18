@@ -1,19 +1,16 @@
-import { randomUUID } from 'node:crypto';
-
 import type { PostingEventV2 } from '@bos/contracts';
-import { postingEvents, scoped, vendorBillLines } from '@bos/db';
+import { scoped, vendorBillLines } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { systemActor, withTx } from '../../../platform/db/tx';
 import { GlStockValuationService } from '../stock-valuation/gl-stock-valuation.service';
-import type { StockValuationSource } from '../stock-valuation/stock-valuation.source';
 import {
   CATEGORY_ID,
   PEOPLE_EMPLOYEE_ID,
   configureOtherLanesFixture,
+  createStockSourceStub,
   grniNet,
   linkAccount,
   peopleEvent,
@@ -26,13 +23,7 @@ vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
 let h: LoaderHarness;
 let w: World;
 let inventoryAccountId: string;
-const stockLinesByBill = new Map<string, string[]>();
-const stockSource: StockValuationSource = {
-  activate: vi.fn().mockResolvedValue({ adjustmentId: randomUUID() }),
-  stockBillLineIds: vi.fn<StockValuationSource['stockBillLineIds']>((_tx, _scope, billId) =>
-    Promise.resolve(stockLinesByBill.get(billId) ?? []),
-  ),
-};
+const { stockLinesByBill, stockSource } = createStockSourceStub();
 
 beforeAll(async () => {
   h = await createLoaderHarness(drizzle);
@@ -67,18 +58,9 @@ async function preview(event: PostingEventV2) {
 }
 
 async function billEvent(billId: string, eventId: string): Promise<PostingEventV2> {
-  return withTx(h.db, w.scope, systemActor('other-lanes-preview'), async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(postingEvents)
-      .where(scoped(w.scope).where(postingEvents, eq(postingEvents.id, eventId)));
-    if (!row) throw new Error(`posting event ${eventId} not found`);
-    const loader = h.loaders.loaderFor('vendor_bill_posted');
-    if (!loader) throw new Error('vendor bill loader is not registered');
-    const event = await loader.load(tx, w.scope, row);
-    if (!event || event.sourceId !== billId) throw new Error(`bill ${billId} did not load`);
-    return event;
-  });
+  const event = await h.loadEvent(w.scope, eventId);
+  if (!event || event.sourceId !== billId) throw new Error(`bill ${billId} did not load`);
+  return event;
 }
 
 describe('other-lane posting previews', () => {

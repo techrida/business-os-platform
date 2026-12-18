@@ -6,11 +6,11 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { createTestDatabase, inFixtureTx, type TestDatabase } from '@bos/db/testing';
 import { Global, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DB, type Db } from '../../../platform/db/db.module';
@@ -28,29 +28,7 @@ let appPool: Pool;
 let db: Db;
 let port: PayrollRunStatusPort;
 
-async function inTx<T>(pool: Pool, scope: TxScope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:payroll-run-status-test'],
-      ['bos.correlation_id', `payroll-run-status-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ] as const) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = inFixtureTx;
 
 async function seedEntity(): Promise<{
   scope: TxScope;

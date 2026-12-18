@@ -43,7 +43,7 @@ import {
   quotationTaxSummary,
   quotationVersions,
 } from '@bos/db';
-import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 
 import type { AuditRecordInput } from '../../../platform/audit/audit.service';
@@ -64,11 +64,9 @@ import {
   toCustomerQuotationView,
   type CustomerViewInput,
 } from './customer-view';
-import { GotenbergError } from './gotenberg.client';
 import {
   buildDocumentStyleSnapshot,
   buildIssuer,
-  DocumentLogoUnavailableError,
   DocumentStyleInvalidError,
   type DocumentLogoResolver,
   type DocumentSignatureResolver,
@@ -83,6 +81,10 @@ import type { TenantRunner } from '../../../platform/db/tenant-run';
 import { runWithTenantScope } from '../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 import type { DocumentRenderHandler } from '../../../platform/render/document-render.registry';
+import {
+  RenderSourceMissingError,
+  renderFailureKind,
+} from '../../../platform/render/generated-pdf-render.engine';
 
 export const QUOTATION_RENDER_SWEEP_JOB = 'quotation.render.sweep';
 export const SWEEP_EVERY_MS = 60_000;
@@ -228,29 +230,11 @@ export interface SweepResult {
   failures: RenderFailure[];
 }
 
-/** The version's rows are gone or incomplete (for example no customer), so there is nothing to render. */
-export class RenderSourceMissingError extends Error {
-  readonly kind = 'source_missing';
-  constructor() {
-    super('The quotation version has no renderable rows');
-    this.name = 'RenderSourceMissingError';
-  }
-}
+export { RenderSourceMissingError };
 
 /** A fixed word for the log: a kind, never a message (messages can carry URLs or customer data). */
 export function failureKind(error: unknown): string {
-  if (error instanceof GotenbergError) return `gotenberg_${error.kind}`;
-  if (
-    error instanceof IssuerIncompleteError ||
-    error instanceof RenderSourceMissingError ||
-    error instanceof DocumentStyleInvalidError ||
-    error instanceof DocumentLogoUnavailableError
-  ) {
-    return error.kind;
-  }
-  // A Nest service on the way refused (the documents module answers 400, 403 or 404): its status, not its text.
-  if (error instanceof HttpException) return `http_${error.getStatus()}`;
-  return 'error';
+  return renderFailureKind(error, IssuerIncompleteError, DocumentStyleInvalidError);
 }
 
 @Injectable()

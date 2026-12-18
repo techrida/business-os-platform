@@ -27,7 +27,8 @@ import {
   attendanceImportErrors,
   rawAttendanceLogs,
 } from './schema/attendance.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { catalogShape, drizzleCatalogShape, sortedCatalogShape } from './testing/catalog-shape.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const TABLES: Record<string, PgTable> = {
@@ -60,30 +61,8 @@ interface World {
   e2: string;
 }
 
-/** Runs fn in one transaction on `pool`, with the actor and the acting entity set (like withTx). */
-async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:attendance-schema-test'],
-      ['bos.correlation_id', `attendance-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = <T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, scope, fn);
 
 async function newWorld(): Promise<World> {
   const org = await createTenantWithEntity(noRls);
@@ -251,19 +230,6 @@ async function insertEntity(tenantId: string): Promise<string> {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  // The audit trigger refuses a write with no actor; plain pool queries (fixtures) get one from the role.
-  for (const [key, value] of [
-    ['bos.actor_kind', 'system'],
-    ['bos.actor_id', 'system:attendance-schema-test'],
-    ['bos.correlation_id', 'attendance-schema-test-0001'],
-  ]) {
-    await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
-    await bosAdmin.query(
-      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
-    );
-  }
-  await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   app = new Pool({ connectionString: testDb.appUrl, max: 2 });
   noRls = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
@@ -279,36 +245,9 @@ afterAll(async () => {
 describe('attendance devices, mappings, imports and the raw log (0420)', () => {
   it('D1 the Drizzle tables describe the SQL of 0420', async () => {
     for (const [name, table] of Object.entries(TABLES)) {
-      const config = getTableConfig(table);
-      expect(config.schema).toBe('app');
-      const columns = await owner.query<{ column_name: string }>(
-        `SELECT column_name FROM information_schema.columns
-          WHERE table_schema = 'app' AND table_name = $1`,
-        [name],
-      );
-      expect(columns.rows.map((r) => r.column_name).sort(), name).toEqual(
-        config.columns.map((c) => c.name).sort(),
-      );
-      const constraints = await owner.query<{ conname: string }>(
-        `SELECT conname FROM pg_constraint
-          WHERE conrelid = $1::regclass AND contype IN ('f', 'u', 'c')`,
-        [`app.${name}`],
-      );
-      expect(constraints.rows.map((r) => r.conname).sort(), name).toEqual(
-        [
-          ...config.foreignKeys.map((fk) => fk.getName()),
-          ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
-          ...config.checks.map((c) => c.name),
-        ].sort(),
-      );
-      const indexes = await owner.query<{ indexname: string }>(
-        `SELECT indexname FROM pg_indexes
-          WHERE schemaname = 'app' AND tablename = $1 AND indexname <> $2
-            AND indexname NOT IN (SELECT conname FROM pg_constraint WHERE conrelid = $3::regclass)`,
-        [name, `${name}_pkey`, `app.${name}`],
-      );
-      expect(indexes.rows.map((r) => r.indexname).sort(), name).toEqual(
-        config.indexes.map((i) => i.config.name ?? '(unnamed)').sort(),
+      expect(getTableConfig(table).schema).toBe('app');
+      expect(sortedCatalogShape(await catalogShape(owner, name)), name).toEqual(
+        sortedCatalogShape(drizzleCatalogShape(table)),
       );
     }
     // The exclusion has no Drizzle form (C13): it is checked by name, as are the guard and its trigger.

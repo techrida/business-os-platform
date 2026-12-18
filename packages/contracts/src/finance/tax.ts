@@ -153,9 +153,6 @@ export const TaxReturnListQuerySchema = z.strictObject({
 });
 export type TaxReturnListQuery = z.infer<typeof TaxReturnListQuerySchema>;
 
-export const TaxReturnExportQuerySchema = z.strictObject({ export: z.literal('1').optional() });
-export type TaxReturnExportQuery = z.infer<typeof TaxReturnExportQuerySchema>;
-
 export const OpenTaxReturnBodySchema = z.strictObject({
   kind: TaxReturnKindSchema,
   fiscalPeriodId: taxId,

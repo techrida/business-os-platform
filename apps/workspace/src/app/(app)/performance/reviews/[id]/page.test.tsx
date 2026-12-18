@@ -1,8 +1,4 @@
-import type {
-  PerformanceReviewDto,
-  PerformanceReviewPartDto,
-  PerformanceTemplateSpec,
-} from '@bos/contracts';
+import type { PerformanceReviewDto, PerformanceReviewPartDto } from '@bos/contracts';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,15 +39,13 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock('@/app/(app)/performance/reviews/[id]/actions', () => actions);
 
-const { default: PerformanceReviewPage } = await import('./page');
+import {
+  makePerformanceReview,
+  REVIEW_TEST_SPEC as SPEC,
+} from '@/components/people/performance/review-fixtures';
+import { visibleText as visible } from '@/test/visible-text';
 
-const visible = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&#x27;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ');
+const { default: PerformanceReviewPage } = await import('./page');
 
 const REVIEW = '00000000-0000-4000-8000-0000000000d1';
 const CYCLE = '00000000-0000-4000-8000-0000000000c1';
@@ -62,58 +56,6 @@ const AT = '2026-12-07T06:00:00.000Z';
 
 const EMP_REF = { id: EMP, employeeNo: 'E-001', displayName: 'Anita Break', userId: null };
 const MGR_REF = { id: MGR, employeeNo: 'E-002', displayName: 'Bikash Manager', userId: null };
-
-const SPEC: PerformanceTemplateSpec = {
-  ratingScale: {
-    min: 1,
-    max: 5,
-    labels: [
-      { value: 1, label: 'Well below expectations' },
-      { value: 2, label: 'Below expectations' },
-      { value: 3, label: 'Meets expectations' },
-      { value: 4, label: 'Above expectations' },
-      { value: 5, label: 'Well above expectations' },
-    ],
-  },
-  sections: [
-    {
-      id: 'overall',
-      title: 'Overall',
-      answeredBy: ['self', 'manager'],
-      questions: [
-        {
-          id: 'overall_rating',
-          label: 'Overall rating',
-          kind: 'rating',
-          required: true,
-          weight: null,
-        },
-        {
-          id: 'highlights',
-          label: 'Highlights of the period',
-          kind: 'text',
-          required: true,
-          weight: null,
-        },
-      ],
-    },
-    {
-      id: 'project_work',
-      title: 'Project work',
-      answeredBy: ['pm_feedback'],
-      questions: [
-        {
-          id: 'collaboration',
-          label: 'How was working together?',
-          kind: 'text',
-          required: true,
-          weight: null,
-        },
-      ],
-    },
-  ],
-  goalsEnabled: true,
-};
 
 const selfPart: PerformanceReviewPartDto = {
   id: '00000000-0000-4000-8000-0000000000f1',
@@ -130,26 +72,16 @@ const selfPart: PerformanceReviewPartDto = {
   version: 2,
 };
 
-const review: PerformanceReviewDto = {
+const review: PerformanceReviewDto = makePerformanceReview({
   id: REVIEW,
   cycleId: CYCLE,
-  cycleName: 'Annual review 2026',
-  cycleStatus: 'self_review',
   employee: EMP_REF,
   manager: MGR_REF,
   status: 'self_submitted',
   spec: SPEC,
   parts: [selfPart],
-  goals: [],
-  attachmentDocumentIds: [],
-  releasedAt: null,
-  acknowledgedAt: null,
-  acknowledgementComment: null,
-  employeeDisagrees: false,
-  finalisedAt: null,
-  contentSha256: null,
   version: 3,
-};
+});
 
 const viewer = (employeeId: string | null, canManage = false) => {
   const grants = new Map<string, string>([

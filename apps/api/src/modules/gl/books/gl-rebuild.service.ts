@@ -112,12 +112,8 @@ export class GlRebuildService {
         async (tx) => {
           await lockBooks(tx, scope, 'share');
           const books = await readBooks(tx, scope);
-          const [run] = await tx
-            .select()
-            .from(postingRuns)
-            .where(scoped(scope).where(postingRuns, eq(postingRuns.id, postingRunId)))
-            .for('update');
-          if (!run || run.status !== 'running') return true;
+          const run = await this.lockRunningRun(tx, scope, postingRunId);
+          if (!run) return true;
           if (books.state !== 'trial') throw new Error('books are not in trial');
 
           await this.carryIgnored(tx, scope, books.generation, run.generation);
@@ -145,19 +141,13 @@ export class GlRebuildService {
             cursorAfter,
             GL_REBUILD_CHUNK,
           );
-          let posted = 0;
-          let exceptions = 0;
-          for (const row of rows) {
-            const result = await this.poster.postIntoGeneration(
-              tx,
-              scope,
-              { ...books, generation: run.generation },
-              row,
-              { numbered: false, notify: false },
-            );
-            if (result === 'posted') posted += 1;
-            if (result === 'exception') exceptions += 1;
-          }
+          const { posted, exceptions } = await this.postBatch(
+            tx,
+            scope,
+            { ...books, generation: run.generation },
+            rows,
+            false,
+          );
           await tx
             .update(postingRuns)
             .set({
@@ -178,12 +168,8 @@ export class GlRebuildService {
     return this.tenants.runInTenant(scope, systemActor(GL_REBUILD_ACTOR_JOB), async (tx) => {
       await lockBooks(tx, scope, 'exclusive');
       const books = await readBooks(tx, scope);
-      const [run] = await tx
-        .select()
-        .from(postingRuns)
-        .where(scoped(scope).where(postingRuns, eq(postingRuns.id, postingRunId)))
-        .for('update');
-      if (!run || run.status !== 'running') return;
+      const run = await this.lockRunningRun(tx, scope, postingRunId);
+      if (!run) return;
       if (books.state !== 'trial') throw new Error('books are not in trial');
 
       await this.carryIgnored(tx, scope, books.generation, run.generation);
@@ -192,19 +178,13 @@ export class GlRebuildService {
       ).rows;
       if (!cutoffRow) throw new Error('rebuild cutoff was not recorded');
       const rows = await this.unbuiltEvents(tx, scope, run.generation);
-      let posted = 0;
-      let exceptions = 0;
-      for (const row of rows) {
-        const result = await this.poster.postIntoGeneration(
-          tx,
-          scope,
-          { ...books, generation: run.generation },
-          row,
-          { numbered: false, notify: false },
-        );
-        if (result === 'posted') posted += 1;
-        if (result === 'exception') exceptions += 1;
-      }
+      const { posted, exceptions } = await this.postBatch(
+        tx,
+        scope,
+        { ...books, generation: run.generation },
+        rows,
+        false,
+      );
       if (run.generation > books.generation) {
         await tx
           .update(glBooks)
@@ -230,13 +210,7 @@ export class GlRebuildService {
           updatedAt: new Date(),
         })
         .where(scoped(scope).where(postingRuns, eq(postingRuns.id, postingRunId)));
-      await this.notify.notifyUser(tx, {
-        userId: run.startedBy,
-        title: 'Books rebuild finished',
-        body: `Generation ${run.generation}: ${status === 'clean' ? 'Clean' : 'Not clean'}`,
-        link: '/accounting/books',
-        dedupeKey: `gl.run:${postingRunId}:finished`,
-      });
+      await this.notifyRebuildFinished(tx, run, postingRunId, status);
     });
   }
 
@@ -245,12 +219,8 @@ export class GlRebuildService {
       .runInTenant(scope, systemActor(GL_REBUILD_ACTOR_JOB), async (tx) => {
         await lockBooks(tx, scope, 'exclusive');
         const books = await readBooks(tx, scope);
-        const [run] = await tx
-          .select()
-          .from(postingRuns)
-          .where(scoped(scope).where(postingRuns, eq(postingRuns.id, postingRunId)))
-          .for('update');
-        if (!run || run.status !== 'running') return;
+        const run = await this.lockRunningRun(tx, scope, postingRunId);
+        if (!run) return;
         const refusal = await openRefusal(tx, scope, books, postingRunId);
         if (refusal) throw new GoLiveRefused(refusal.message);
 
@@ -258,16 +228,7 @@ export class GlRebuildService {
         await this.carryIgnored(tx, scope, books.generation, generation);
         const view = { ...books, state: 'live' as const, generation };
         const rows = await this.unbuiltEvents(tx, scope, generation);
-        let posted = 0;
-        let exceptions = 0;
-        for (const row of rows) {
-          const result = await this.poster.postIntoGeneration(tx, scope, view, row, {
-            numbered: true,
-            notify: false,
-          });
-          if (result === 'posted') posted += 1;
-          if (result === 'exception') exceptions += 1;
-        }
+        const { posted, exceptions } = await this.postBatch(tx, scope, view, rows, true);
         await tx
           .update(glBooks)
           .set({
@@ -315,13 +276,7 @@ export class GlRebuildService {
           after: { state: 'live', currentGeneration: generation },
           meta: { postingRunId, openedBy: run.startedBy },
         });
-        await this.notify.notifyUser(tx, {
-          userId: run.startedBy,
-          title: 'Books rebuild finished',
-          body: `Generation ${generation}: Clean`,
-          link: '/accounting/books',
-          dedupeKey: `gl.run:${postingRunId}:finished`,
-        });
+        await this.notifyRebuildFinished(tx, run, postingRunId, 'clean');
       })
       .catch(async (error: unknown) => {
         if (error instanceof GoLiveRefused) {
@@ -330,12 +285,8 @@ export class GlRebuildService {
         }
         if (error instanceof GoLiveNotClean) {
           await this.tenants.runInTenant(scope, systemActor(GL_REBUILD_ACTOR_JOB), async (tx) => {
-            const [run] = await tx
-              .select()
-              .from(postingRuns)
-              .where(scoped(scope).where(postingRuns, eq(postingRuns.id, postingRunId)))
-              .for('update');
-            if (!run || run.status !== 'running') return;
+            const run = await this.lockRunningRun(tx, scope, postingRunId);
+            if (!run) return;
             const now = new Date();
             await tx
               .update(postingRuns)
@@ -349,13 +300,7 @@ export class GlRebuildService {
                 updatedAt: now,
               })
               .where(scoped(scope).where(postingRuns, eq(postingRuns.id, postingRunId)));
-            await this.notify.notifyUser(tx, {
-              userId: run.startedBy,
-              title: 'Books rebuild finished',
-              body: `Generation ${run.generation}: Not clean`,
-              link: '/accounting/books',
-              dedupeKey: `gl.run:${postingRunId}:finished`,
-            });
+            await this.notifyRebuildFinished(tx, run, postingRunId, 'not_clean');
           });
           return;
         }
@@ -365,12 +310,8 @@ export class GlRebuildService {
 
   markFailed(scope: TxScope, postingRunId: string, error: string): Promise<void> {
     return this.tenants.runInTenant(scope, systemActor(GL_REBUILD_ACTOR_JOB), async (tx) => {
-      const [run] = await tx
-        .select()
-        .from(postingRuns)
-        .where(scoped(scope).where(postingRuns, eq(postingRuns.id, postingRunId)))
-        .for('update');
-      if (!run || run.status !== 'running') return;
+      const run = await this.lockRunningRun(tx, scope, postingRunId);
+      if (!run) return;
       await tx
         .update(postingRuns)
         .set({
@@ -387,6 +328,54 @@ export class GlRebuildService {
         link: '/accounting/books',
         dedupeKey: `gl.run:${postingRunId}:failed`,
       });
+    });
+  }
+
+  private async lockRunningRun(
+    tx: DbTransaction,
+    scope: TxScope,
+    postingRunId: string,
+  ): Promise<PostingRunRow | undefined> {
+    const [run] = await tx
+      .select()
+      .from(postingRuns)
+      .where(scoped(scope).where(postingRuns, eq(postingRuns.id, postingRunId)))
+      .for('update');
+    return run?.status === 'running' ? run : undefined;
+  }
+
+  private async postBatch(
+    tx: DbTransaction,
+    scope: TxScope,
+    books: Awaited<ReturnType<typeof readBooks>>,
+    rows: readonly PostingEventRow[],
+    numbered: boolean,
+  ): Promise<{ posted: number; exceptions: number }> {
+    let posted = 0;
+    let exceptions = 0;
+    for (const row of rows) {
+      const result = await this.poster.postIntoGeneration(tx, scope, books, row, {
+        numbered,
+        notify: false,
+      });
+      if (result === 'posted') posted += 1;
+      if (result === 'exception') exceptions += 1;
+    }
+    return { posted, exceptions };
+  }
+
+  private notifyRebuildFinished(
+    tx: DbTransaction,
+    run: Pick<PostingRunRow, 'startedBy' | 'generation'>,
+    postingRunId: string,
+    status: ReturnType<typeof runStatusOf>,
+  ) {
+    return this.notify.notifyUser(tx, {
+      userId: run.startedBy,
+      title: 'Books rebuild finished',
+      body: `Generation ${run.generation}: ${status === 'clean' ? 'Clean' : 'Not clean'}`,
+      link: '/accounting/books',
+      dedupeKey: `gl.run:${postingRunId}:finished`,
     });
   }
 

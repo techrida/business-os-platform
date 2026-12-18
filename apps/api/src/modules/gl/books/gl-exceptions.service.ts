@@ -4,20 +4,14 @@ import type {
   PostingExceptionDto,
   VersionBody,
 } from '@bos/contracts';
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { aliasedTable, and, asc, count, eq, type SQL } from 'drizzle-orm';
 import { postingEvents, postingExceptions, scoped } from '@bos/db';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
-import { withIdempotency } from '../../../platform/db/idempotency';
+import { runGlIdempotentCommand } from '../engine/gl-command';
 import { GlPosterService } from '../engine/gl-poster.service';
 import { readBooks } from '../engine/journal-builder';
 import { GlBooksCaller } from './gl-books.caller';
@@ -265,26 +259,23 @@ export class GlExceptionsService {
     };
   }
 
-  private async command<T>(
+  private command<T>(
     name: string,
     key: string,
     body: unknown,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    if (actor.kind !== 'user')
-      throw new ForbiddenException({
-        code: 'forbidden',
-        message: 'Forbidden',
-        reason: 'no_permission',
-      });
-    return withTx(this.db, scope, actor, async (tx) => {
-      const result = await withIdempotency(
-        tx,
-        { command: name, key, body: { body, organizationId: scope.organizationId } },
-        async () => ({ status: 200, response: await work(tx, scope, actor) }),
-      );
-      return result.response;
-    });
+    return runGlIdempotentCommand(
+      {
+        db: this.db,
+        context: this.caller.current(),
+        command: name,
+        key,
+        requestBody: { body },
+        status: 200,
+        requireUser: true,
+      },
+      work,
+    );
   }
 }

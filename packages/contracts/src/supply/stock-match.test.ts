@@ -1,41 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { VendorBillLineBodySchema } from '../payables.js';
-import { BillLineStockMatchSchema, POSTED_BILL_STATUSES } from './stock-match.js';
+import { POSTED_BILL_STATUSES } from './stock-match.js';
 
 describe('stock match contracts', () => {
-  it('K1 parses the stock split and lets a bill line leave its account out', () => {
-    expect(
-      BillLineStockMatchSchema.parse({
-        stockMatched: true,
-        stockMatch: {
-          grniClearedNpr: '100.00',
-          varianceToStockNpr: '-5.00',
-          varianceToPpvNpr: '0.00',
-        },
-      }),
-    ).toEqual({
-      stockMatched: true,
-      stockMatch: {
-        grniClearedNpr: '100.00',
-        varianceToStockNpr: '-5.00',
-        varianceToPpvNpr: '0.00',
-      },
-    });
-    expect(BillLineStockMatchSchema.parse({ stockMatched: false, stockMatch: null })).toEqual({
-      stockMatched: false,
-      stockMatch: null,
-    });
-    expect(
-      BillLineStockMatchSchema.safeParse({
-        stockMatched: true,
-        stockMatch: {
-          grniClearedNpr: '-1.00',
-          varianceToStockNpr: '0.00',
-          varianceToPpvNpr: '0.00',
-        },
-      }).success,
-    ).toBe(false);
+  it('K1 lets a bill line leave its account out and lists posted bill statuses', () => {
     expect(
       VendorBillLineBodySchema.safeParse({
         quantity: '1',

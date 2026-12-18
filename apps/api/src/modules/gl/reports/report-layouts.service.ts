@@ -19,7 +19,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db } from '../../../platform/db/db.module';
-import { withIdempotency } from '../../../platform/db/idempotency';
+import { runGlIdempotentCommand } from '../engine/gl-command';
 import {
   READ_ONLY,
   withTx,
@@ -239,15 +239,17 @@ export class ReportLayoutsService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope, actor) }),
-      );
-      return done.response;
-    });
+    return runGlIdempotentCommand(
+      {
+        db: this.db,
+        context: this.caller.current(),
+        command,
+        key,
+        requestBody: { id, body },
+        status,
+      },
+      work,
+    );
   }
 
   private async findLayout(

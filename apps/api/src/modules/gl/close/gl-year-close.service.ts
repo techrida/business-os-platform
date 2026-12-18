@@ -8,19 +8,13 @@ import {
   postingEvents,
   scoped,
 } from '@bos/db';
-import {
-  ConflictException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
-import { withIdempotency } from '../../../platform/db/idempotency';
-import { type Actor, withTx, type TxScope } from '../../../platform/db/tx';
+import { runGlIdempotentCommand } from '../engine/gl-command';
+import { type Actor, type TxScope } from '../../../platform/db/tx';
 import { readTxContext } from '../../../platform/documents/tx-context';
 import { kathmanduDay } from '../../invoices/invoice-support';
 import { LedgerService } from '../../ledger/ledger.service';
@@ -30,9 +24,6 @@ import { GlCloseError } from './gl-close.errors';
 import { yearCloseComponents } from './gl-close.rules';
 
 type FiscalPeriodRow = typeof fiscalPeriods.$inferSelect;
-
-const forbidden = () =>
-  new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
 
 @Injectable()
 export class GlYearCloseService {
@@ -286,15 +277,17 @@ export class GlYearCloseService {
     status: number,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    if (actor.kind !== 'user') throw forbidden();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope, actor) }),
-      );
-      return done.response;
-    });
+    return runGlIdempotentCommand(
+      {
+        db: this.db,
+        context: this.caller.current(),
+        command,
+        key,
+        requestBody: { id, body },
+        status,
+        requireUser: true,
+      },
+      work,
+    );
   }
 }

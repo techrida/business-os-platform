@@ -4,7 +4,6 @@
 import { Dec } from '@bos/money-rules';
 import {
   glAccountRoles,
-  glBooks,
   invoiceLines,
   invoices,
   journalLines,
@@ -14,21 +13,21 @@ import {
   payments,
   postingEvents,
   scoped,
-  taxCodes,
   taxPayments,
-  vendorBillLines,
   vendorBills,
 } from '@bos/db';
 import { SALES_VAT_REGISTER_KINDS } from '@bos/contracts';
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, gte, inArray, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
+import { readBooks } from '../engine/journal-builder';
 import type { TieOutCheck } from '../engine/tie-out.registry';
-import { billComponentAmounts } from './bill-npr';
+import type { BillLineAmounts } from './bill-npr';
 import { invoiceComponentAmounts } from './invoice-npr';
 import { kathmanduDay } from '../../invoices/invoice-support';
 import { money2 } from './loader-support';
+import { loadBillComponentAmounts } from './vendor-bill-lines';
 
 /** The "Tie-out" column of parts/design-finance.md:507-516. */
 export const AS_BUILT_TIE_OUT_LABELS = {
@@ -66,28 +65,18 @@ export function foldGroupTieOut(groups: readonly TieOutGroup[]): {
   return { left: money2(ledger), right: money2(records), explainedBy: null };
 }
 
+function mergeGroups(ledger: Map<string, Dec>, records: Map<string, Dec>) {
+  return foldGroupTieOut(
+    [...new Set([...ledger.keys(), ...records.keys()])].map((key) => ({
+      key,
+      ledger: ledger.get(key) ?? new Dec(0),
+      records: records.get(key) ?? new Dec(0),
+    })),
+  );
+}
+
 @Injectable()
 export class AsBuiltTieOuts {
-  private async generation(tx: DbTransaction, scope: TxScope): Promise<number> {
-    const [book] = await tx
-      .select({ generation: glBooks.currentGeneration })
-      .from(glBooks)
-      .where(
-        and(eq(glBooks.tenantId, scope.tenantId), eq(glBooks.organizationId, scope.organizationId)),
-      );
-    return book?.generation ?? 0;
-  }
-
-  private async booksStartDate(tx: DbTransaction, scope: TxScope): Promise<string | null> {
-    const [book] = await tx
-      .select({ start: glBooks.booksStartDate })
-      .from(glBooks)
-      .where(
-        and(eq(glBooks.tenantId, scope.tenantId), eq(glBooks.organizationId, scope.organizationId)),
-      );
-    return book?.start ?? null;
-  }
-
   private async roleAccounts(
     tx: DbTransaction,
     scope: TxScope,
@@ -138,7 +127,7 @@ export class AsBuiltTieOuts {
         and(
           eq(journalLines.tenantId, scope.tenantId),
           eq(journalLines.organizationId, scope.organizationId),
-          eq(journalLines.generation, await this.generation(tx, scope)),
+          eq(journalLines.generation, (await readBooks(tx, scope)).generation),
           inArray(journalLines.glAccountId, accountIds),
           ...(asOf === undefined ? [] : [lte(journalLines.accountingDate, asOf)]),
           ...(from == null ? [] : [gte(journalLines.accountingDate, from)]),
@@ -155,20 +144,20 @@ export class AsBuiltTieOuts {
     scope: TxScope,
     roles: string[],
     asOf?: string,
-  ): Promise<Map<string, { ledger: Dec; records: Dec }>> {
+  ): Promise<Map<string, Dec>> {
     const accountIds = (
       await Promise.all(roles.map((role) => this.roleAccounts(tx, scope, role)))
     ).flat();
     const lines = await this.lines(tx, scope, [...new Set(accountIds)], asOf);
-    const groups = new Map<string, { ledger: Dec; records: Dec }>();
+    const groups = new Map<string, Dec>();
     for (const line of lines) {
       const partyId = line.customerPartyId ?? line.vendorPartyId ?? 'none';
       const key = `${line.currency}:${partyId}`;
-      const group = groups.get(key) ?? { ledger: new Dec(0), records: new Dec(0) };
-      group.ledger = group.ledger.plus(
-        new Dec(line.debitNpr).gt(0) ? line.amount : new Dec(line.amount).negated(),
+      const prev = groups.get(key) ?? new Dec(0);
+      groups.set(
+        key,
+        prev.plus(new Dec(line.debitNpr).gt(0) ? line.amount : new Dec(line.amount).negated()),
       );
-      groups.set(key, group);
     }
     return groups;
   }
@@ -177,7 +166,7 @@ export class AsBuiltTieOuts {
     tx: DbTransaction,
     scope: TxScope,
     side: 'receivable' | 'payable',
-    direction?: 'debit' | 'credit',
+    direction: 'debit' | 'credit',
   ) {
     const rows = await tx
       .select({
@@ -185,7 +174,6 @@ export class AsBuiltTieOuts {
         currency: openItemBalances.currency,
         customerPartyId: openItemBalances.customerPartyId,
         vendorPartyId: openItemBalances.vendorPartyId,
-        direction: openItemBalances.direction,
       })
       .from(openItemBalances)
       .where(
@@ -193,20 +181,66 @@ export class AsBuiltTieOuts {
           eq(openItemBalances.tenantId, scope.tenantId),
           eq(openItemBalances.organizationId, scope.organizationId),
           eq(openItemBalances.side, side),
-          ...(direction === undefined ? [] : [eq(openItemBalances.direction, direction)]),
+          eq(openItemBalances.direction, direction),
         ),
       );
     const groups = new Map<string, Dec>();
     for (const row of rows) {
       const partyId = row.customerPartyId ?? row.vendorPartyId ?? 'none';
       const key = `${row.currency}:${partyId}`;
-      const signed =
-        direction === undefined && row.direction === 'debit'
-          ? new Dec(row.openAmount).negated()
-          : new Dec(row.openAmount);
-      groups.set(key, (groups.get(key) ?? new Dec(0)).plus(signed));
+      groups.set(key, (groups.get(key) ?? new Dec(0)).plus(new Dec(row.openAmount)));
     }
     return groups;
+  }
+
+  private async purchaseTaxBillsTotal(
+    tx: DbTransaction,
+    scope: TxScope,
+    asOf: string,
+    start: string | null,
+    pick: (row: BillLineAmounts) => Dec,
+  ): Promise<Dec> {
+    const bills = await tx
+      .select()
+      .from(vendorBills)
+      .where(
+        and(
+          eq(vendorBills.tenantId, scope.tenantId),
+          eq(vendorBills.organizationId, scope.organizationId),
+          sql`coalesce(${vendorBills.taxPeriodDate}, ${vendorBills.invoiceDate}) <= ${asOf}`,
+          ...(start === null ? [] : [gte(vendorBills.invoiceDate, start)]),
+          or(
+            inArray(vendorBills.status, ['approved', 'partially_paid', 'paid']),
+            and(eq(vendorBills.kind, 'bill'), eq(vendorBills.status, 'voided')),
+          ),
+        ),
+      );
+    let total = new Dec(0);
+    for (const bill of bills) {
+      if (bill.fxRate === null || bill.payableTotalNpr === null) continue;
+      if (bill.kind === 'bill' && bill.status === 'voided') {
+        const [voidItem] = await tx
+          .select({ documentDate: openItems.documentDate })
+          .from(openItems)
+          .where(
+            scoped(scope).where(
+              openItems,
+              and(eq(openItems.sourceType, 'vendor_debit_note'), eq(openItems.sourceId, bill.id)),
+            ),
+          );
+        if (!voidItem || voidItem.documentDate <= asOf) continue;
+      }
+      const amounts = await loadBillComponentAmounts(tx, scope, {
+        id: bill.id,
+        currency: bill.currency,
+        fxRate: bill.fxRate,
+        payableTotalNpr: bill.payableTotalNpr,
+        tdsTotal: bill.tdsTotal,
+      });
+      const sign = bill.kind === 'vendor_credit_note' ? -1 : 1;
+      total = total.plus(amounts.reduce((sum, row) => sum.plus(pick(row)), new Dec(0)).times(sign));
+    }
+    return total;
   }
 
   /** T2 to T8 compare the ledger with the source registers and subledgers. */
@@ -216,7 +250,7 @@ export class AsBuiltTieOuts {
         key: 'T2',
         label: AS_BUILT_TIE_OUT_LABELS.T2,
         run: async (tx, scope, asOf) => {
-          const generation = await this.generation(tx, scope);
+          const { generation } = await readBooks(tx, scope);
           const rows = await tx
             .select({ debitNpr: journalLines.debitNpr, creditNpr: journalLines.creditNpr })
             .from(journalLines)
@@ -239,13 +273,7 @@ export class AsBuiltTieOuts {
         run: async (tx, scope) => {
           const ledger = await this.balanceGroups(tx, scope, ['ar_control']);
           const records = await this.openGroups(tx, scope, 'receivable', 'debit');
-          return foldGroupTieOut(
-            [...new Set([...ledger.keys(), ...records.keys()])].map((key) => ({
-              key,
-              ledger: ledger.get(key)?.ledger ?? new Dec(0),
-              records: records.get(key) ?? new Dec(0),
-            })),
-          );
+          return mergeGroups(ledger, records);
         },
       },
       {
@@ -253,15 +281,9 @@ export class AsBuiltTieOuts {
         label: AS_BUILT_TIE_OUT_LABELS.T4,
         run: async (tx, scope) => {
           const ledger = await this.balanceGroups(tx, scope, ['customer_advances']);
-          for (const group of ledger.values()) group.ledger = group.ledger.negated();
+          for (const [key, value] of ledger) ledger.set(key, value.negated());
           const records = await this.openGroups(tx, scope, 'receivable', 'credit');
-          return foldGroupTieOut(
-            [...new Set([...ledger.keys(), ...records.keys()])].map((key) => ({
-              key,
-              ledger: ledger.get(key)?.ledger ?? new Dec(0),
-              records: records.get(key) ?? new Dec(0),
-            })),
-          );
+          return mergeGroups(ledger, records);
         },
       },
       {
@@ -282,12 +304,12 @@ export class AsBuiltTieOuts {
             [...keys].flatMap((key) => [
               {
                 key: `ap_control:${key}`,
-                ledger: (ap.get(key)?.ledger ?? new Dec(0)).negated(),
+                ledger: (ap.get(key) ?? new Dec(0)).negated(),
                 records: owed.get(key) ?? new Dec(0),
               },
               {
                 key: `vendor_advances:${key}`,
-                ledger: (advances.get(key)?.ledger ?? new Dec(0)).negated(),
+                ledger: (advances.get(key) ?? new Dec(0)).negated(),
                 records: (prepaid.get(key) ?? new Dec(0)).negated(),
               },
             ]),
@@ -298,7 +320,7 @@ export class AsBuiltTieOuts {
         key: 'T6',
         label: AS_BUILT_TIE_OUT_LABELS.T6,
         run: async (tx, scope, asOf) => {
-          const start = await this.booksStartDate(tx, scope);
+          const { booksStartDate: start } = await readBooks(tx, scope);
           const role = await this.roleAccounts(tx, scope, 'vat_output');
           const lines = await this.lines(tx, scope, role, asOf, start, true, ['tax_return']);
           const ledger = lines.reduce(
@@ -348,83 +370,20 @@ export class AsBuiltTieOuts {
         key: 'T7',
         label: AS_BUILT_TIE_OUT_LABELS.T7,
         run: async (tx, scope, asOf) => {
-          const start = await this.booksStartDate(tx, scope);
+          const { booksStartDate: start } = await readBooks(tx, scope);
           const role = await this.roleAccounts(tx, scope, 'vat_input');
           const lines = await this.lines(tx, scope, role, asOf, start, true, ['tax_return']);
           const ledger = lines.reduce(
             (sum, row) => sum.plus(row.debitNpr).minus(row.creditNpr),
             new Dec(0),
           );
-          const bills = await tx
-            .select()
-            .from(vendorBills)
-            .where(
-              and(
-                eq(vendorBills.tenantId, scope.tenantId),
-                eq(vendorBills.organizationId, scope.organizationId),
-                sql`coalesce(${vendorBills.taxPeriodDate}, ${vendorBills.invoiceDate}) <= ${asOf}`,
-                ...(start === null ? [] : [gte(vendorBills.invoiceDate, start)]),
-                or(
-                  inArray(vendorBills.status, ['approved', 'partially_paid', 'paid']),
-                  and(eq(vendorBills.kind, 'bill'), eq(vendorBills.status, 'voided')),
-                ),
-              ),
-            );
-          let records = new Dec(0);
-          for (const bill of bills) {
-            if (bill.fxRate === null || bill.payableTotalNpr === null) continue;
-            if (bill.kind === 'bill' && bill.status === 'voided') {
-              const [voidItem] = await tx
-                .select({ documentDate: openItems.documentDate })
-                .from(openItems)
-                .where(
-                  scoped(scope).where(
-                    openItems,
-                    and(
-                      eq(openItems.sourceType, 'vendor_debit_note'),
-                      eq(openItems.sourceId, bill.id),
-                    ),
-                  ),
-                );
-              if (!voidItem || voidItem.documentDate <= asOf) continue;
-            }
-            const lineRows = await tx
-              .select({
-                lineId: vendorBillLines.id,
-                accountId: vendorBillLines.accountId,
-                projectId: vendorBillLines.projectId,
-                costCenterId: vendorBillLines.costCenterId,
-                taxCodeId: vendorBillLines.taxCodeId,
-                withholdingCodeId: vendorBillLines.withholdingCodeId,
-                net: vendorBillLines.netAmount,
-                vat: vendorBillLines.vatAmount,
-                tds: vendorBillLines.tdsAmount,
-                creditable: taxCodes.creditable,
-              })
-              .from(vendorBillLines)
-              .innerJoin(
-                taxCodes,
-                and(
-                  eq(taxCodes.tenantId, vendorBillLines.tenantId),
-                  eq(taxCodes.id, vendorBillLines.taxCodeId),
-                ),
-              )
-              .where(
-                scoped(scope).where(vendorBillLines, eq(vendorBillLines.vendorBillId, bill.id)),
-              )
-              .orderBy(asc(vendorBillLines.lineNo));
-            const amounts = billComponentAmounts({
-              currency: bill.currency,
-              fxRate: bill.fxRate,
-              payableTotalNpr: bill.payableTotalNpr,
-              tdsTotal: bill.tdsTotal,
-              lines: lineRows,
-            });
-            const sign = bill.kind === 'vendor_credit_note' ? -1 : 1;
-            records = records.plus(
-              amounts.reduce((sum, row) => sum.plus(row.vatInputNpr), new Dec(0)).times(sign),
-            );
-          }
+          const records = await this.purchaseTaxBillsTotal(
+            tx,
+            scope,
+            asOf,
+            start,
+            (row) => row.vatInputNpr,
+          );
           return { left: money2(ledger), right: money2(records), explainedBy: null };
         },
       },
@@ -433,7 +392,7 @@ export class AsBuiltTieOuts {
         key: 'T8',
         label: AS_BUILT_TIE_OUT_LABELS.T8,
         run: async (tx, scope, asOf) => {
-          const start = await this.booksStartDate(tx, scope);
+          const { booksStartDate: start } = await readBooks(tx, scope);
           const payable = await this.roleAccounts(tx, scope, 'tds_payable');
           const receivable = await this.roleAccounts(tx, scope, 'tds_receivable');
           const [p, r] = await Promise.all([
@@ -448,76 +407,13 @@ export class AsBuiltTieOuts {
             (sum, row) => sum.plus(row.debitNpr).minus(row.creditNpr),
             new Dec(0),
           );
-          const bills = await tx
-            .select()
-            .from(vendorBills)
-            .where(
-              and(
-                eq(vendorBills.tenantId, scope.tenantId),
-                eq(vendorBills.organizationId, scope.organizationId),
-                sql`coalesce(${vendorBills.taxPeriodDate}, ${vendorBills.invoiceDate}) <= ${asOf}`,
-                ...(start === null ? [] : [gte(vendorBills.invoiceDate, start)]),
-                or(
-                  inArray(vendorBills.status, ['approved', 'partially_paid', 'paid']),
-                  and(eq(vendorBills.kind, 'bill'), eq(vendorBills.status, 'voided')),
-                ),
-              ),
-            );
-          let billTds = new Dec(0);
-          for (const bill of bills) {
-            if (bill.kind === 'bill' && bill.status === 'voided') {
-              const [voidItem] = await tx
-                .select({ documentDate: openItems.documentDate })
-                .from(openItems)
-                .where(
-                  scoped(scope).where(
-                    openItems,
-                    and(
-                      eq(openItems.sourceType, 'vendor_debit_note'),
-                      eq(openItems.sourceId, bill.id),
-                    ),
-                  ),
-                );
-              if (!voidItem || voidItem.documentDate <= asOf) continue;
-            }
-            if (bill.fxRate === null || bill.payableTotalNpr === null) continue;
-            const lineRows = await tx
-              .select({
-                lineId: vendorBillLines.id,
-                accountId: vendorBillLines.accountId,
-                projectId: vendorBillLines.projectId,
-                costCenterId: vendorBillLines.costCenterId,
-                taxCodeId: vendorBillLines.taxCodeId,
-                withholdingCodeId: vendorBillLines.withholdingCodeId,
-                net: vendorBillLines.netAmount,
-                vat: vendorBillLines.vatAmount,
-                tds: vendorBillLines.tdsAmount,
-                creditable: taxCodes.creditable,
-              })
-              .from(vendorBillLines)
-              .innerJoin(
-                taxCodes,
-                and(
-                  eq(taxCodes.tenantId, vendorBillLines.tenantId),
-                  eq(taxCodes.id, vendorBillLines.taxCodeId),
-                ),
-              )
-              .where(
-                scoped(scope).where(vendorBillLines, eq(vendorBillLines.vendorBillId, bill.id)),
-              )
-              .orderBy(asc(vendorBillLines.lineNo));
-            const amounts = billComponentAmounts({
-              currency: bill.currency,
-              fxRate: bill.fxRate,
-              payableTotalNpr: bill.payableTotalNpr,
-              tdsTotal: bill.tdsTotal,
-              lines: lineRows,
-            });
-            const sign = bill.kind === 'vendor_credit_note' ? -1 : 1;
-            billTds = billTds.plus(
-              amounts.reduce((sum, row) => sum.plus(row.tdsNpr), new Dec(0)).times(sign),
-            );
-          }
+          const billTds = await this.purchaseTaxBillsTotal(
+            tx,
+            scope,
+            asOf,
+            start,
+            (row) => row.tdsNpr,
+          );
           let receiptTds = new Dec(0);
           const receiptRows = await tx
             .select()

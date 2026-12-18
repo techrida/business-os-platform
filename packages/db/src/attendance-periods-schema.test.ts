@@ -5,7 +5,12 @@ import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { attendanceCorrections, attendancePeriods } from './schema/attendance-periods.js';
-import { createStaffUser, createTenantWithEntity, createTwoTenants } from './testing/fixtures.js';
+import {
+  createStaffUser,
+  createTenantWithEntity,
+  createTwoTenants,
+  inFixtureTx,
+} from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 interface Scope {
@@ -18,29 +23,8 @@ let owner: Pool;
 let app: Pool;
 let rlsApp: Pool;
 
-async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:attendance-periods-schema-test'],
-      ['bos.correlation_id', `attendance-periods-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const value = await fn(c);
-    await c.query('COMMIT');
-    return value;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = <T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, scope, fn);
 
 async function insertEmployee(
   scope: Scope,

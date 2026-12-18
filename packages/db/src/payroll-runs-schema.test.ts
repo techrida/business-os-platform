@@ -54,48 +54,6 @@ const SHAPE_OPTIONS: SchemaShapeOptions = {
   sqlOnlyConstraints: SQL_ONLY_CONSTRAINTS,
 };
 
-const CONSTRAINT_NAMES = [
-  'payroll_runs_tenant_id_tenants_id_fk',
-  'payroll_runs_tenant_org_fk',
-  'payroll_runs_tenant_org_id_unique',
-  'payroll_runs_fiscal_period_fk',
-  'payroll_runs_kind_check',
-  'payroll_runs_input_register_fk',
-  'payroll_runs_status_check',
-  'payroll_runs_approval_request_fk',
-  'payroll_runs_prepared_by_user_fk',
-  'payroll_runs_version_check',
-  'payroll_runs_tenant_org_period_kind_version_unique',
-  'payroll_runs_run_version_check',
-  'payroll_runs_locked_check',
-  'payroll_runs_tenant_org_period_kind_live_unique',
-  'payslips_tenant_id_tenants_id_fk',
-  'payslips_tenant_org_fk',
-  'payslips_tenant_org_id_unique',
-  'payslips_run_fk',
-  'payslips_employee_fk',
-  'payslips_status_check',
-  'payslips_tenant_run_employee_unique',
-  'payslips_amounts_check',
-  'payslips_tenant_org_employee_idx',
-  'payslip_lines_tenant_id_tenants_id_fk',
-  'payslip_lines_tenant_org_fk',
-  'payslip_lines_tenant_org_id_unique',
-  'payslip_lines_payslip_fk',
-  'payslip_lines_component_fk',
-  'payslip_lines_component_version_fk',
-  'payslip_lines_tenant_org_payslip_component_unique',
-  'payroll_exceptions_tenant_id_tenants_id_fk',
-  'payroll_exceptions_tenant_org_fk',
-  'payroll_exceptions_tenant_org_id_unique',
-  'payroll_exceptions_run_fk',
-  'payroll_exceptions_employee_fk',
-  'payroll_exceptions_resolved_by_user_fk',
-  'payroll_exceptions_code_check',
-  'payroll_exceptions_severity_check',
-  'payroll_exceptions_tenant_org_run_idx',
-];
-
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
@@ -130,13 +88,6 @@ describe('0650_payroll_runs and src/schema/payroll-runs.ts', () => {
         sortedTableShape(parsed.get(name) ?? emptyTableShape(true)),
       );
     }
-    const allNames = [...parsed.values()].flatMap((shape) => [
-      ...shape.names.foreignKey.map((n) => n.split(' ')[0] ?? ''),
-      ...shape.names.unique.map((n) => n.split(' ')[0] ?? ''),
-      ...shape.names.check,
-      ...shape.names.index.map((n) => n.split(' ')[0] ?? ''),
-    ]);
-    for (const name of CONSTRAINT_NAMES) expect(allNames, name).toContain(name);
     expect(SQL_TEXT).toContain(`SELECT audit.attach('app.payroll_runs', ARRAY['totals']);`);
     expect(SQL_TEXT).toContain(
       `SELECT audit.attach('app.payslips', ARRAY['gross', 'deductions', 'net']);`,

@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  BANK_ENTRY_KIND_LABELS,
-  BANK_ENTRY_STATUS,
-  CHEQUE_STATUS,
-  parseAccountChoice,
-  readBankEntryForm,
-} from './model';
+import { parseAccountChoice, readBankEntryForm } from './model';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -24,22 +18,6 @@ const form = (overrides: Record<string, string> = {}) => {
     result.set(name, value);
   return result;
 };
-
-describe('bank labels', () => {
-  it('names every bank-entry kind and status', () => {
-    expect(BANK_ENTRY_KIND_LABELS).toEqual({
-      transfer: 'Transfer',
-      bank_charge: 'Bank charge',
-      interest: 'Interest',
-      cash_deposit: 'Cash deposit',
-      cash_withdrawal: 'Cash withdrawal',
-    });
-    expect(BANK_ENTRY_STATUS.recorded.text).toBe('Recorded');
-    expect(BANK_ENTRY_STATUS.confirmed.tone).toBe('success');
-    expect(CHEQUE_STATUS.open.text).toBe('Open');
-    expect(CHEQUE_STATUS.bounced.tone).toBe('error');
-  });
-});
 
 describe('parseAccountChoice', () => {
   it('accepts a bank or cash GUID and refuses malformed choices', () => {

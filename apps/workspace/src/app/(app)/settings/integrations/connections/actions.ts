@@ -11,7 +11,7 @@ import {
   updateConnection,
 } from '@/lib/api-integrations';
 
-import { fail, ok, type ActionState } from '../../action-state';
+import { errorStatus, fail, ok, trimmedField, type ActionState } from '../../action-state';
 import { describeError } from '../../admin-errors';
 import { keyOf } from '../../company-accounts/idempotency';
 import { requireSection } from '../../guard';
@@ -26,12 +26,6 @@ const NameSchema = z.string().trim().min(1).max(CONNECTION_NAME_MAX);
 const AdapterKey = z.string().regex(/^[a-z][a-z0-9_]*$/);
 const Version = z.number().int().min(1);
 const NOT_FOUND = 'That connection could not be found. Reload the page.';
-
-/** A text field as typed; a file in its place counts as empty. */
-const text = (formData: FormData, name: string): string => {
-  const value = formData.get(name);
-  return typeof value === 'string' ? value.trim() : '';
-};
 
 /** Parses text as a JSON object. Undefined for anything else (array, null, number, bad JSON, too long). */
 function jsonObject(text: string): Record<string, unknown> | undefined {
@@ -59,22 +53,15 @@ function apiField(error: unknown): 'adapterKey' | 'name' | 'config' | 'credentia
   );
 }
 
-function statusOf(error: unknown): number | null {
-  if (typeof error === 'object' && error !== null && 'status' in error) {
-    return typeof error.status === 'number' ? error.status : null;
-  }
-  return null;
-}
-
 export async function addConnectionAction(
   _previous: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
   const session = await requireSection('connections');
-  const adapterKey = text(formData, 'adapterKey');
-  const name = text(formData, 'name');
-  const configText = text(formData, 'config');
-  const credentialsText = text(formData, 'credentials');
+  const adapterKey = trimmedField(formData, 'adapterKey');
+  const name = trimmedField(formData, 'name');
+  const configText = trimmedField(formData, 'config');
+  const credentialsText = trimmedField(formData, 'credentials');
   const fields = { adapterKey, name, config: configText };
 
   const config = jsonObject(configText === '' ? '{}' : configText);
@@ -113,7 +100,7 @@ export async function addConnectionAction(
     );
   } catch (error) {
     const message = describeError(error, 'add connections');
-    if (statusOf(error) === 422) {
+    if (errorStatus(error) === 422) {
       return {
         status: 'error',
         message,
@@ -121,7 +108,7 @@ export async function addConnectionAction(
         fieldErrors: { [apiField(error) ?? 'config']: message },
       };
     }
-    if (statusOf(error) === 409) {
+    if (errorStatus(error) === 409) {
       return { status: 'error', message, fields, fieldErrors: { name: message } };
     }
     return fail(message, fields);

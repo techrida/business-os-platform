@@ -50,7 +50,7 @@ export default async function StockIssuePage({ params }: { params: Promise<{ id:
   try {
     view = await getStockIssue(session, id);
   } catch (error) {
-    const failure = issueFailure(error, 'load');
+    const failure = issueFailure(error);
     if (failure.status === 404) notFound();
     return (
       <Page width="narrow">

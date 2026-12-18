@@ -4,15 +4,8 @@
 // Run: imported by src/modules/attendance/*.integration.test.ts
 import { randomUUID } from 'node:crypto';
 
-import {
-  createDb,
-  createStaffUser,
-  createTenantWithEntity,
-  employees,
-  type DbHandle,
-} from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { sql } from 'drizzle-orm';
+import type { Scope } from '@bos/contracts';
+import { employees, type DbHandle } from '@bos/db';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
@@ -21,9 +14,20 @@ import { systemActor, withTx, type Actor, type TxScope } from '../../../platform
 import { EmployeesService, type EmployeeRow } from '../../employees/employees.service';
 import { ReportingLineService } from '../../employees/structure/reporting-line.service';
 import { StructureReadService } from '../../employees/structure/structure-read.service';
+import {
+  addEntity,
+  addLogin,
+  closeStructureWorld,
+  createStructureWorld,
+  fakeCaller,
+  type Drizzle,
+  type StructureWorld,
+} from '../../employees/structure/test/harness';
+
+export type { Drizzle };
 
 /** What a service receives in place of AttendanceCaller (the caller is faked: there is no HTTP request). */
-export interface WorldCaller {
+interface WorldCaller {
   current(): { scope: TxScope; actor: Actor; principal: Principal };
 }
 
@@ -51,55 +55,32 @@ export interface AttendanceWorld {
     scope: TxScope,
   ) => Promise<{ employeeId: string; workDate: string; reason: string }[]>;
   // Handles the tests and the later import worker need. Additive to the section 11 list.
-  testDb: TestDatabase;
   userA1: string;
   userA2: string;
   employeeIds: { e1: string; e2: string; e4: string };
   close: () => Promise<void>;
 }
 
-/** The drizzle factory: a *.test.ts may import the driver, this helper may not (eslint.config.mjs D32). */
-export type Drizzle = (options: { client: never }) => Db;
+const ATTENDANCE_GRANTS = new Map<string, Scope>([
+  ['attendance.raw.read', 'all'],
+  ['attendance.import', 'all'],
+  ['attendance.config.manage', 'all'],
+]);
 
 /** The fixed clock of every attendance test: 11:45 in Kathmandu on 2026-12-07. */
-export const attendanceClock = (): Date => new Date('2026-12-07T06:00:00Z');
+const attendanceClock = (): Date => new Date('2026-12-07T06:00:00Z');
 
 /** A file body for a parser: one line per entry, LF. */
 export function fileOf(lines: string[]): Buffer {
   return Buffer.from(lines.join('\n'));
 }
 
-/** A new legal entity of the tenant, created after the migrations. */
-async function createEntity(ownerDb: Db, tenantId: string): Promise<TxScope> {
-  const id = randomUUID();
-  await withTx(ownerDb, { tenantId, organizationId: id }, systemActor('test'), async (tx) => {
-    await tx.execute(
-      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
-          VALUES (${id}, ${tenantId}, ${id}, ${`E-${id}`}, ${`E-${id}`}, ${`E-${id}`}, false)`,
-    );
-  });
-  return { tenantId, organizationId: id };
-}
-
 export async function attendanceWorld(drizzle: Drizzle): Promise<AttendanceWorld> {
-  const testDb = await createTestDatabase();
-  // The app role with RLS for the services; the owner role for seeding and reading the queue. The driver stays in
-  // the *.test.ts that hands in `drizzle` (the import boundary of eslint.config.mjs).
-  const app = createDb(testDb.appUrl, { max: 4 });
-  const owner = createDb(testDb.ownerUrl, { max: 2 });
-  const db = drizzle({ client: app.pool as never });
-  const ownerDb = drizzle({ client: owner.pool as never });
-
-  const tenant = await createTenantWithEntity(app.pool);
-  const scopeA1: TxScope = {
-    tenantId: tenant.tenantId,
-    organizationId: tenant.organizationId,
-  };
-  const scopeA2 = await createEntity(ownerDb, tenant.tenantId);
-  const userA1 = (await createStaffUser(app.pool, { ...scopeA1, idpOrgId: tenant.idpOrgId }))
-    .userId;
-  const userA2 = (await createStaffUser(app.pool, { ...scopeA2, idpOrgId: tenant.idpOrgId }))
-    .userId;
+  const a1 = await createStructureWorld(drizzle);
+  const a2 = await addEntity(a1);
+  const { db, ownerDb, ownerPool, scope: scopeA1, hrUserId: userA1 } = a1;
+  const scopeA2 = a2.scope;
+  const userA2 = await addLogin(a2);
 
   const audit = new AuditService(db);
   const clock = attendanceClock;
@@ -126,36 +107,15 @@ export async function attendanceWorld(drizzle: Drizzle): Promise<AttendanceWorld
     });
   }
 
-  const scopes = new Map<string, TxScope>([
-    [userA1, scopeA1],
-    [userA2, scopeA2],
+  const worlds = new Map<string, StructureWorld>([
+    [userA1, a1],
+    [userA2, a2],
   ]);
 
   function caller(userId: string): WorldCaller {
-    const scope = scopes.get(userId);
-    if (scope === undefined) throw new Error(`attendanceWorld: unknown caller ${userId}`);
-    return {
-      current: () => ({
-        scope,
-        actor: { kind: 'user' as const, id: userId, correlationId: 'test-corr' },
-        principal: {
-          userId,
-          zitadelUserId: `z-${userId}`,
-          ...scope,
-          orgKind: 'staff',
-          partyId: null,
-          idpOrgId: tenant.idpOrgId,
-          roles: [],
-          departmentId: null,
-          status: 'active',
-          grants: new Map([
-            ['attendance.raw.read', 'all'],
-            ['attendance.import', 'all'],
-            ['attendance.config.manage', 'all'],
-          ]),
-        } satisfies Principal,
-      }),
-    };
+    const world = worlds.get(userId);
+    if (world === undefined) throw new Error(`attendanceWorld: unknown caller ${userId}`);
+    return fakeCaller(world, ATTENDANCE_GRANTS, userId);
   }
 
   const e1 = (await insertEmployee(scopeA1, { employeeNo: 'E1', legalName: 'Employee E1' })).id;
@@ -168,7 +128,7 @@ export async function attendanceWorld(drizzle: Drizzle): Promise<AttendanceWorld
   async function queueRows(
     scope: TxScope,
   ): Promise<{ employeeId: string; workDate: string; reason: string }[]> {
-    const { rows } = await owner.pool.query<{
+    const { rows } = await ownerPool.query<{
       employee_id: string;
       work_date: string;
       reason: string;
@@ -188,7 +148,7 @@ export async function attendanceWorld(drizzle: Drizzle): Promise<AttendanceWorld
 
   return {
     db,
-    ownerPool: owner.pool,
+    ownerPool,
     ownerDb,
     scopeA1,
     scopeA2,
@@ -198,14 +158,9 @@ export async function attendanceWorld(drizzle: Drizzle): Promise<AttendanceWorld
     clock,
     insertEmployee,
     queueRows,
-    testDb,
     userA1,
     userA2,
     employeeIds: { e1, e2, e4 },
-    close: async () => {
-      await app.close();
-      await owner.close();
-      await testDb.drop();
-    },
+    close: () => closeStructureWorld(a1),
   };
 }

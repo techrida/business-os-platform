@@ -21,6 +21,12 @@ import {
   deliveryOrderSerials,
   deliveryOrders,
 } from './schema/supply-deliveries.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = readFileSync(
@@ -34,64 +40,6 @@ const DRIZZLE: Record<string, PgTable> = {
   delivery_order_serials: deliveryOrderSerials,
 };
 const TABLES = Object.keys(DRIZZLE).map((t) => `app.${t}`);
-
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
-
-/** An index column list as one comparable string; an expression such as lower("code") becomes (sql). */
-const indexColumns = (list: string[]) =>
-  list.map((c) => (c.includes('(') ? '(sql)' : c.replaceAll('"', '').trim())).join(',');
-
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape: Shape = { columns: [], constraints: [], indexes: [] };
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
-      if (constraint) shape.constraints.push(constraint[1] ?? '');
-      else {
-        const column = /^\s*"(\w+)" /.exec(line);
-        if (column) shape.columns.push(column[1] ?? '');
-      }
-    }
-    tables.set(block[1] ?? '', shape);
-  }
-  for (const m of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
-  )) {
-    // Split on top-level commas only, so a future expression stays one column.
-    const parts = (m[3] ?? '').split(/,(?![^(]*\))/);
-    tables.get(m[2] ?? '')?.indexes.push(`${m[1] ?? ''} (${indexColumns(parts)})`);
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    constraints: [
-      ...config.foreignKeys.map((fk) => fk.getName()),
-      ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
-      ...config.checks.map((c) => c.name),
-    ],
-    indexes: config.indexes.map(
-      (i) =>
-        `${i.config.name ?? '(unnamed)'} (${i.config.columns
-          .map((c) => ('name' in c ? c.name : '(sql)'))
-          .join(',')})`,
-    ),
-  };
-}
-
-const sorted = (s: Shape): Shape => ({
-  columns: [...s.columns].sort(),
-  constraints: [...s.constraints].sort(),
-  indexes: [...s.indexes].sort(),
-});
 
 let testDb: TestDatabase;
 let owner: Pool;
@@ -108,12 +56,12 @@ afterAll(async () => {
 
 describe('the Drizzle tables describe the SQL', () => {
   it('the Drizzle tables describe the SQL', async () => {
-    const parsed = parseSql(SQL_TEXT);
+    const parsed = parseSql(SQL_TEXT, { includeColumnTypes: false, alterMode: 'existing' });
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
     for (const [name, table] of Object.entries(DRIZZLE)) {
       expect(getTableConfig(table).schema, name).toBe('app');
-      expect(sorted(drizzleShape(table)), name).toEqual(
-        sorted(parsed.get(name) ?? { columns: [], constraints: [], indexes: [] }),
+      expect(sortedTableShape(drizzleShape(table, { includeColumnTypes: false })), name).toEqual(
+        sortedTableShape(parsed.get(name) ?? emptyTableShape()),
       );
     }
 

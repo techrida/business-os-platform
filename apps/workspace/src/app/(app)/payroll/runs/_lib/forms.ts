@@ -5,12 +5,12 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-function text(form: FormData, name: string): string {
+export function text(form: FormData, name: string): string {
   const value = form.get(name);
   return typeof value === 'string' ? value : '';
 }
 
-function version(form: FormData): number | null {
+export function version(form: FormData): number | null {
   const raw = text(form, 'expectedVersion').trim();
   const parsed = Number(raw);
   return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;

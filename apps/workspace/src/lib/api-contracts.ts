@@ -5,7 +5,6 @@ import {
   ContractListItemSchema,
   SignatureRequestDtoSchema,
   SignerCandidatesDtoSchema,
-  SignedLinkDtoSchema,
   type ContractDto,
   type ContractListItem,
   type ContractStatus,
@@ -17,7 +16,6 @@ import {
   type ReviseContractBody,
   type SignatureRequestDto,
   type SignerCandidatesDto,
-  type SignedLinkDto,
   type SubmitContractVersionBody,
   type TerminateContractBody,
   type UpdateContractVersionBody,
@@ -222,18 +220,6 @@ export function recordSignedCopy(
     CONTRACTS + '/' + seg(id) + '/versions/' + seg(versionId) + '/signed-copy',
     ContractDtoSchema,
     jsonInit('POST', body, idempotencyKey),
-  );
-}
-
-export function getSignedCopyLink(
-  session: Session,
-  id: string,
-  versionId: string,
-): Promise<SignedLinkDto> {
-  return call(
-    session,
-    CONTRACTS + '/' + seg(id) + '/versions/' + seg(versionId) + '/signed-copy',
-    SignedLinkDtoSchema,
   );
 }
 

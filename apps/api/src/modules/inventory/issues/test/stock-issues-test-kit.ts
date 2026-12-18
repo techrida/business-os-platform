@@ -12,7 +12,7 @@ import {
   type DbHandle,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import type { CreateStockIssueBody, PostingEventV2 } from '@bos/contracts';
+import type { CreateStockIssueBody } from '@bos/contracts';
 import { sql } from 'drizzle-orm';
 
 import type { Principal } from '../../../../platform/authz/principal';
@@ -30,35 +30,25 @@ import { StockIssuesService } from '../stock-issues.service';
 import { SerialRegisterService } from '../../stock/serials/serial-register.service';
 import { StockLedgerService } from '../../stock/stock-ledger.service';
 import type { StockDocumentRef, StockInLine, StockPlace } from '../../stock/stock-ledger.types';
-import type { StockPostingPort } from '../../ports/stock-posting.port';
+import { createRecordingPostingPort, type RecordingPostingPort } from '../../test/harness';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { createProjectsFixture } from '../../../projects/test/projects.fixture';
-
-interface PostingRecorder extends StockPostingPort {
-  events: PostingEventV2[];
-  failWith: Error | null;
-}
 
 export interface StockIssuesTestKit {
   testDb: TestDatabase;
   appPool: DbHandle['pool'];
   ownerPool: DbHandle['pool'];
-  db: Db;
   service: StockIssuesService;
-  ledger: StockLedgerService;
-  posting: PostingRecorder;
+  posting: RecordingPostingPort;
   current: { scope: TxScope; grants: Principal['grants'] };
   scopeA: TxScope;
   scopeB: TxScope;
-  userId: string;
   departmentId: string;
   retiredDepartmentId: string;
   costCenterId: string;
   inactiveCostCenterId: string;
-  warehouseId: string;
   main: StockPlace;
   quarantine: StockPlace;
-  otherEntity: StockPlace;
   activeProjectId: string;
   completedProjectId: string;
   draftProjectId: string;
@@ -77,7 +67,6 @@ export interface StockIssuesTestKit {
     serials?: { serialNo: string; costNpr: string }[];
   }): Promise<void>;
   run<T>(work: (tx: DbTransaction) => Promise<T>, scope?: TxScope): Promise<T>;
-  actor(): Actor;
   date(): string;
 }
 
@@ -153,20 +142,6 @@ export async function createStockIssuesTestKit(): Promise<StockIssuesTestKit> {
   };
   const main = await place(scopeA, warehouseId, 'MAIN', 'storage');
   const quarantine = await place(scopeA, warehouseId, 'QUARANTINE', 'quarantine');
-  const otherWarehouseId = await withTx(
-    db,
-    scopeB,
-    systemActor('stock-issue-fixture'),
-    async (tx) => {
-      const result = await tx.execute<{ id: string }>(sql`
-      INSERT INTO app.warehouses (tenant_id, organization_id, code, name)
-      VALUES (${scopeB.tenantId}, ${scopeB.organizationId}, ${'WB-' + randomUUID().slice(0, 8)}, 'Other warehouse')
-      RETURNING id
-    `);
-      return result.rows[0]!.id;
-    },
-  );
-  const otherEntity = await place(scopeB, otherWarehouseId, 'MAIN', 'storage');
   const createProject = async (scope: TxScope, status: 'draft' | 'planned' = 'planned') => {
     const projectId = randomUUID();
     await withTx(db, scope, systemActor('stock-issue-fixture'), (tx) =>
@@ -225,15 +200,7 @@ export async function createStockIssuesTestKit(): Promise<StockIssuesTestKit> {
     }),
   } as unknown as ConstructorParameters<typeof StockIssuesService>[1];
   const ledger = new StockLedgerService(new SerialRegisterService());
-  const posting: PostingRecorder = {
-    events: [],
-    failWith: null,
-    post(_tx, _scope, _actor, event) {
-      this.events.push(event);
-      if (this.failWith) throw this.failWith;
-      return Promise.resolve({ created: true, accountingDate: event.accountingDate });
-    },
-  };
+  const posting = createRecordingPostingPort();
   const service = new StockIssuesService(
     db,
     caller,
@@ -318,22 +285,17 @@ export async function createStockIssuesTestKit(): Promise<StockIssuesTestKit> {
     testDb,
     appPool,
     ownerPool,
-    db,
     service,
-    ledger,
     posting,
     current,
     scopeA,
     scopeB,
-    userId,
     departmentId,
     retiredDepartmentId,
     costCenterId,
     inactiveCostCenterId,
-    warehouseId,
     main,
     quarantine,
-    otherEntity,
     activeProjectId,
     completedProjectId,
     draftProjectId,
@@ -343,7 +305,6 @@ export async function createStockIssuesTestKit(): Promise<StockIssuesTestKit> {
     issueBody,
     receive,
     run,
-    actor,
     date,
   };
 }

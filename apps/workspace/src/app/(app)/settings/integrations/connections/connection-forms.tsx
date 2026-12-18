@@ -1,16 +1,17 @@
 'use client';
 
-import { useActionState, useId, useRef, useState, useTransition } from 'react';
+import { useActionState, useId, useState } from 'react';
 
 import type { IntegrationAdapterInfoDto } from '@bos/contracts';
 
 import { Button } from '@/components/ui/button';
-import { ConfirmDialog, Dialog, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
 
 import { IDLE, type ActionState } from '../../action-state';
 import { FormStatus } from '../../ui';
+import { AsyncActionButton, ConfirmedActionButton } from '../_components/action-buttons';
 import area from '../integrations.module.css';
 import {
   addConnectionAction,
@@ -191,30 +192,13 @@ function AddConnectionDialog({
 
 /** Test for one connection: the answer arrives in a toast; nothing on the page waits for it. */
 export function TestConnectionButton({ id, name }: { id: string; name: string }) {
-  const [pending, start] = useTransition();
   return (
-    <Button
-      variant="secondary"
-      size="small"
-      aria-label={`Test connection ${name}`}
-      disabled={pending}
-      aria-busy={pending || undefined}
-      onClick={() =>
-        start(async () => {
-          try {
-            const result = await testConnectionAction(id);
-            if (result.status === 'ok') toast.success(result.message);
-            else toast.error('Connection test', { description: result.message });
-          } catch {
-            toast.error('Connection test', {
-              description: 'Check your connection and try again.',
-            });
-          }
-        })
-      }
-    >
-      Test connection
-    </Button>
+    <AsyncActionButton
+      label="Test connection"
+      ariaLabel={`Test connection ${name}`}
+      errorTitle="Connection test"
+      action={() => testConnectionAction(id)}
+    />
   );
 }
 
@@ -228,37 +212,16 @@ export function DisableConnectionButton({
   name: string;
   version: number;
 }) {
-  // One key from the first confirm until a disable succeeds, so a retry after a lost answer writes once.
-  const key = useRef<string | null>(null);
   return (
-    <ConfirmDialog
-      trigger={
-        <Button variant="secondary" size="small" aria-label={`Disable ${name}`}>
-          Disable
-        </Button>
-      }
+    <ConfirmedActionButton
+      label="Disable"
+      ariaLabel={`Disable ${name}`}
       title={`Disable ${name}?`}
       description={DISABLE_EXPLAINED}
       confirmLabel="Disable connection"
+      errorTitle="Could not disable the connection"
       destructive
-      onConfirm={async () => {
-        key.current ??= crypto.randomUUID();
-        try {
-          const result = await disableConnectionAction(id, version, key.current);
-          if (result.status === 'ok') {
-            toast.success(result.message);
-            key.current = null;
-            return true;
-          }
-          toast.error('Could not disable the connection', { description: result.message });
-        } catch {
-          // The action never answered (a dropped connection, a server restart): say so, and keep the dialog open.
-          toast.error('Could not disable the connection', {
-            description: 'Check your connection and try again.',
-          });
-        }
-        return false;
-      }}
+      action={(key) => disableConnectionAction(id, version, key)}
     />
   );
 }
@@ -273,34 +236,15 @@ export function RetryCallButton({
   callId: string;
   label: string;
 }) {
-  const key = useRef<string | null>(null);
   return (
-    <ConfirmDialog
-      trigger={
-        <Button variant="secondary" size="small" aria-label={`Retry ${label}`}>
-          Retry
-        </Button>
-      }
+    <ConfirmedActionButton
+      label="Retry"
+      ariaLabel={`Retry ${label}`}
       title="Retry this call?"
       description={RETRY_EXPLAINED}
       confirmLabel="Retry call"
-      onConfirm={async () => {
-        key.current ??= crypto.randomUUID();
-        try {
-          const result = await retryCallAction(connectionId, callId, key.current);
-          if (result.status === 'ok') {
-            toast.success(result.message);
-            key.current = null;
-            return true;
-          }
-          toast.error('Could not retry the call', { description: result.message });
-        } catch {
-          toast.error('Could not retry the call', {
-            description: 'Check your connection and try again.',
-          });
-        }
-        return false;
-      }}
+      errorTitle="Could not retry the call"
+      action={(key) => retryCallAction(connectionId, callId, key)}
     />
   );
 }

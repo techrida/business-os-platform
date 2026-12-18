@@ -130,7 +130,6 @@ export const AttendancePeriodDtoSchema = z.strictObject({
   updatedAt: peopleDateTime,
   label: z.string(),
   queuedDays: z.number().int(),
-  registerStatus: z.string().nullable(),
   /** H22 addition (section 15 choice 7): the name of `lockedBy`, for the column "Locked by". */
   lockedByName: z.string().nullable(),
 });

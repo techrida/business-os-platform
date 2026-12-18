@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
@@ -8,7 +7,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkAudit } from './check-audit.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { createStaffUser, createTenantWithEntity, inFixtureTx } from './testing/fixtures.js';
+import {
+  drizzleShape,
+  parseSql,
+  sortedTableShape,
+  type TableShape,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 // Use the package-root source entry because @bos/db has no runtime dependency on @bos/contracts.
@@ -77,66 +82,20 @@ const SQL_ONLY_CONSTRAINTS = [
   'manual_journal_lines_vendor_party_fk',
 ];
 
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
+const SHAPE_OPTIONS = { includeColumnTypes: false } as const;
+const DRIZZLE_MATCH_OPTIONS = {
+  includeColumnTypes: false,
+  sqlOnlyForeignKeys: SQL_ONLY_CONSTRAINTS,
+} as const;
 
-const indexColumns = (list: string[]) =>
-  list
-    .map((column) => (column.includes('(') ? '(sql)' : column.replaceAll('"', '').trim()))
-    .join(',');
-
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape: Shape = { columns: [], constraints: [], indexes: [] };
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
-      if (constraint) shape.constraints.push(constraint[1] ?? '');
-      else {
-        const column = /^\s*"(\w+)" /.exec(line);
-        if (column) shape.columns.push(column[1] ?? '');
-      }
-    }
-    tables.set(block[1] ?? '', shape);
-  }
-  for (const match of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
-  )) {
-    const parts = (match[3] ?? '').split(/,(?![^()]*\))/);
-    tables.get(match[2] ?? '')?.indexes.push(`${match[1] ?? ''} (${indexColumns(parts)})`);
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((column) => column.name),
-    constraints: [
-      ...config.foreignKeys.map((foreignKey) => foreignKey.getName()),
-      ...config.uniqueConstraints.map((unique) => unique.getName() ?? '(unnamed)'),
-      ...config.checks.map((check) => check.name),
-    ],
-    indexes: config.indexes.map(
-      (index) =>
-        `${index.config.name ?? '(unnamed)'} (${index.config.columns
-          .map((column) => ('name' in column ? column.name : '(sql)'))
-          .join(',')})`,
-    ),
-  };
-}
-
-const sorted = (shape: Shape): Shape => ({
-  columns: [...shape.columns].sort(),
-  constraints: [...shape.constraints].sort(),
-  indexes: [...shape.indexes].sort(),
-});
+const constraintNamesOf = (shape: TableShape): string[] =>
+  [...shape.names.foreignKey, ...shape.names.unique, ...shape.names.check].map(
+    (entry) => entry.split(' ')[0] ?? '',
+  );
 
 describe('manual journal contracts and schema', () => {
-  const parsed = parseSql(SQL_TEXT);
+  const parsed = parseSql(SQL_TEXT, SHAPE_OPTIONS);
+  const parsedForDrizzle = parseSql(SQL_TEXT, DRIZZLE_MATCH_OPTIONS);
 
   it('keeps the database enum copies equal to the contracts package exports', () => {
     expect(MANUAL_JOURNAL_KINDS).toEqual(CONTRACT_MANUAL_JOURNAL_KINDS);
@@ -145,7 +104,7 @@ describe('manual journal contracts and schema', () => {
 
   it('creates the two tables with every named constraint from 0600', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
-    const constraints = [...parsed.values()].flatMap((shape) => shape.constraints).sort();
+    const constraints = [...parsed.values()].flatMap(constraintNamesOf).sort();
     expect(constraints).toEqual([...EXPECTED_CONSTRAINTS].sort());
   });
 
@@ -155,21 +114,17 @@ describe('manual journal contracts and schema', () => {
       const table = DRIZZLE[name];
       if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
       expect(getTableConfig(table).schema).toBe('app');
-      const sqlShape = parsed.get(name);
+      const sqlShape = parsedForDrizzle.get(name);
       if (sqlShape === undefined) throw new Error(`no SQL table for ${name}`);
-      expect(sorted(drizzleShape(table))).toEqual(
-        sorted({
-          ...sqlShape,
-          constraints: sqlShape.constraints.filter(
-            (constraint) => !SQL_ONLY_CONSTRAINTS.includes(constraint),
-          ),
-        }),
+      expect(sortedTableShape(drizzleShape(table, SHAPE_OPTIONS))).toEqual(
+        sortedTableShape(sqlShape),
       );
     },
   );
 
   it('leaves only the five dimension and party foreign keys SQL-only', () => {
-    const lineConstraints = parsed.get('manual_journal_lines')?.constraints ?? [];
+    const lineShape = parsed.get('manual_journal_lines');
+    const lineConstraints = lineShape ? constraintNamesOf(lineShape) : [];
     expect(
       lineConstraints.filter((constraint) => SQL_ONLY_CONSTRAINTS.includes(constraint)).sort(),
     ).toEqual([...SQL_ONLY_CONSTRAINTS].sort());
@@ -197,33 +152,8 @@ interface Scope {
   organizationId: string;
 }
 
-async function inTx<T>(
-  pool: Pool,
-  scope: Scope,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:gl-manual-schema-test'],
-      ['bos.correlation_id', `gl-manual-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+const inTx = <T>(pool: Pool, scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, { ...scope, actor: { id: 'system:gl-manual-schema-test' } }, fn);
 
 beforeAll(async () => {
   testDb = await createTestDatabase();

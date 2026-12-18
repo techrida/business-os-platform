@@ -29,7 +29,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
-import { withIdempotency } from '../../../platform/db/idempotency';
+import { runGlIdempotentCommand } from '../engine/gl-command';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { CloseCheckRegistry } from '../periods/close-check.registry';
 import {
@@ -114,17 +114,13 @@ export class GlCloseService implements PeriodCloseHook, OnModuleInit {
       body,
       200,
       async (tx, scope, actor) => {
-        const period = await this.lockPeriod(tx, scope, periodId);
-        if (period.status !== 'soft_closed') {
-          throw new ConflictException({
-            code: 'invalid_transition',
-            message: `A ${period.status} period cannot be signed off`,
-          });
-        }
-        const { checklist, items } = await this.ensureChecklist(tx, scope, period);
-        const item = items.find((row) => row.key === key);
-        if (item === undefined) throw notFound();
-        if (item.version !== body.expectedVersion) throw conflict();
+        const { period, checklist, item } = await this.lockSignable(
+          tx,
+          scope,
+          periodId,
+          key,
+          body.expectedVersion,
+        );
 
         const results = await this.checks.runAll(tx, scope, {
           id: period.id,
@@ -133,15 +129,6 @@ export class GlCloseService implements PeriodCloseHook, OnModuleInit {
         });
         const entry = results.find((r) => r.key === key);
         if (entry === undefined) throw new Error(`close check entry for ${key} is missing`);
-        await tx
-          .update(periodCloseItems)
-          .set({
-            checkResult: entry.result,
-            blockerCount: entry.result.blockers,
-            updatedAt: new Date(),
-          })
-          .where(scoped(scope).where(periodCloseItems, eq(periodCloseItems.id, item.id)));
-
         if (!entry.registered) {
           throw new GlPeriodError('close_check_missing', `No close check is installed for ${key}`, {
             keys: key,
@@ -159,6 +146,8 @@ export class GlCloseService implements PeriodCloseHook, OnModuleInit {
         await tx
           .update(periodCloseItems)
           .set({
+            checkResult: entry.result,
+            blockerCount: entry.result.blockers,
             state: 'done',
             signedBy: actor.id,
             signedAt: now,
@@ -168,33 +157,12 @@ export class GlCloseService implements PeriodCloseHook, OnModuleInit {
           })
           .where(scoped(scope).where(periodCloseItems, eq(periodCloseItems.id, item.id)));
 
-        const after = await this.reload(tx, scope, period);
-        if (after.items.every((row) => row.state === 'done' || row.state === 'waived')) {
-          await tx
-            .update(periodCloseChecklists)
-            .set({
-              status: 'complete',
-              version: sql`${periodCloseChecklists.version} + 1`,
-              updatedAt: now,
-            })
-            .where(
-              scoped(scope).where(
-                periodCloseChecklists,
-                eq(periodCloseChecklists.id, checklist.id),
-              ),
-            );
-        }
-        await this.audit.record(tx, {
+        return this.finishItem(tx, scope, period, checklist, item, {
+          now,
+          state: 'done',
           action: 'gl.close_item.signed',
-          entityType: 'period_close_items',
-          entityId: item.id,
-          before: { state: item.state },
-          after: { state: 'done' },
           meta: { periodId, key },
         });
-        const final = await this.reload(tx, scope, period);
-        const refreshed = await this.refresh(tx, scope, period, final.items);
-        return this.toDto(tx, scope, period, final.checklist, refreshed);
       },
     );
   }
@@ -212,17 +180,13 @@ export class GlCloseService implements PeriodCloseHook, OnModuleInit {
       body,
       200,
       async (tx, scope, actor) => {
-        const period = await this.lockPeriod(tx, scope, periodId);
-        if (period.status !== 'soft_closed') {
-          throw new ConflictException({
-            code: 'invalid_transition',
-            message: `A ${period.status} period cannot be signed off`,
-          });
-        }
-        const { checklist, items } = await this.ensureChecklist(tx, scope, period);
-        const item = items.find((row) => row.key === key);
-        if (item === undefined) throw notFound();
-        if (item.version !== body.expectedVersion) throw conflict();
+        const { period, checklist, item } = await this.lockSignable(
+          tx,
+          scope,
+          periodId,
+          key,
+          body.expectedVersion,
+        );
         if (!isWaivable(key)) {
           throw new GlCloseError(
             'close_item_not_waivable',
@@ -246,33 +210,12 @@ export class GlCloseService implements PeriodCloseHook, OnModuleInit {
           })
           .where(scoped(scope).where(periodCloseItems, eq(periodCloseItems.id, item.id)));
 
-        const after = await this.reload(tx, scope, period);
-        if (after.items.every((row) => row.state === 'done' || row.state === 'waived')) {
-          await tx
-            .update(periodCloseChecklists)
-            .set({
-              status: 'complete',
-              version: sql`${periodCloseChecklists.version} + 1`,
-              updatedAt: now,
-            })
-            .where(
-              scoped(scope).where(
-                periodCloseChecklists,
-                eq(periodCloseChecklists.id, checklist.id),
-              ),
-            );
-        }
-        await this.audit.record(tx, {
+        return this.finishItem(tx, scope, period, checklist, item, {
+          now,
+          state: 'waived',
           action: 'gl.close_item.waived',
-          entityType: 'period_close_items',
-          entityId: item.id,
-          before: { state: item.state },
-          after: { state: 'waived' },
           meta: { periodId, key, note },
         });
-        const final = await this.reload(tx, scope, period);
-        const refreshed = await this.refresh(tx, scope, period, final.items);
-        return this.toDto(tx, scope, period, final.checklist, refreshed);
       },
     );
   }
@@ -527,29 +470,68 @@ export class GlCloseService implements PeriodCloseHook, OnModuleInit {
       updatedAt: checklist.updatedAt.toISOString(),
       period: fiscalPeriodDto(period, null),
       items: dtos,
-      canHardClose: canHardClose(
-        period.status,
-        items.map((item) => ({
-          state: item.state,
-          checkResult: item.checkResult as CloseCheckResult,
-          checkInstalled: item.checkInstalled,
-        })),
-      ),
+      canHardClose: canHardClose(period.status, items.map(toState)),
     };
   }
 
-  private async lockPeriod(
+  private async lockSignable(
     tx: DbTransaction,
     scope: TxScope,
-    id: string,
-  ): Promise<FiscalPeriodRow> {
-    const [period] = await tx
-      .select()
-      .from(fiscalPeriods)
-      .where(scoped(scope).where(fiscalPeriods, eq(fiscalPeriods.id, id)))
-      .for('update');
-    if (period === undefined) throw notFound();
-    return period;
+    periodId: string,
+    key: PeriodCloseItemKey,
+    expectedVersion: number,
+  ): Promise<{ period: FiscalPeriodRow; checklist: ChecklistRow; item: ItemRow }> {
+    const period = await this.periods.lockPeriod(tx, scope, periodId);
+    if (period.status !== 'soft_closed') {
+      throw new ConflictException({
+        code: 'invalid_transition',
+        message: `A ${period.status} period cannot be signed off`,
+      });
+    }
+    const { checklist, items } = await this.ensureChecklist(tx, scope, period);
+    const item = items.find((row) => row.key === key);
+    if (item === undefined) throw notFound();
+    if (item.version !== expectedVersion) throw conflict();
+    return { period, checklist, item };
+  }
+
+  private async finishItem(
+    tx: DbTransaction,
+    scope: TxScope,
+    period: FiscalPeriodRow,
+    checklist: ChecklistRow,
+    item: ItemRow,
+    opts: {
+      now: Date;
+      state: 'done' | 'waived';
+      action: string;
+      meta: Record<string, unknown>;
+    },
+  ): Promise<CloseChecklistDto> {
+    const after = await this.reload(tx, scope, period);
+    if (after.items.every((row) => row.state === 'done' || row.state === 'waived')) {
+      await tx
+        .update(periodCloseChecklists)
+        .set({
+          status: 'complete',
+          version: sql`${periodCloseChecklists.version} + 1`,
+          updatedAt: opts.now,
+        })
+        .where(
+          scoped(scope).where(periodCloseChecklists, eq(periodCloseChecklists.id, checklist.id)),
+        );
+    }
+    await this.audit.record(tx, {
+      action: opts.action,
+      entityType: 'period_close_items',
+      entityId: item.id,
+      before: { state: item.state },
+      after: { state: opts.state },
+      meta: opts.meta,
+    });
+    const final = await this.reload(tx, scope, period);
+    const refreshed = await this.refresh(tx, scope, period, final.items);
+    return this.toDto(tx, scope, period, final.checklist, refreshed);
   }
 
   private command<T>(
@@ -560,16 +542,18 @@ export class GlCloseService implements PeriodCloseHook, OnModuleInit {
     status: number,
     work: (tx: DbTransaction, scope: TxScope, actor: Actor) => Promise<T>,
   ): Promise<T> {
-    const { scope, actor } = this.caller.current();
-    if (actor.kind !== 'user') throw forbidden();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const done = await withIdempotency(
-        tx,
-        { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope, actor) }),
-      );
-      return done.response;
-    });
+    return runGlIdempotentCommand(
+      {
+        db: this.db,
+        context: this.caller.current(),
+        command,
+        key,
+        requestBody: { id, body },
+        status,
+        requireUser: true,
+      },
+      work,
+    );
   }
 }
 

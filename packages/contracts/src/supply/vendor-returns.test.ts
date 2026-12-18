@@ -4,17 +4,12 @@ import {
   CreateVendorReturnBodySchema,
   SettleVendorReturnBodySchema,
   VendorReturnSourceQuerySchema,
-  canTransitionVendorReturn,
 } from './vendor-returns.js';
 
 const guid = '00000000-0000-4000-8000-000000000001';
 
 describe('vendor return contracts', () => {
-  it('walks the vendor state machine and needs exactly one settlement', () => {
-    expect(canTransitionVendorReturn('draft', 'dispatched')).toBe(true);
-    expect(canTransitionVendorReturn('dispatched', 'draft')).toBe(false);
-    expect(canTransitionVendorReturn('settled', 'cancelled')).toBe(false);
-
+  it('needs exactly one settlement and validates vendor return bodies', () => {
     expect(
       SettleVendorReturnBodySchema.safeParse({
         creditDocumentId: guid,

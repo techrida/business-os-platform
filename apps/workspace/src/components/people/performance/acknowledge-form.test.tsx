@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { mountForm } from '@/test/form-interactions';
 
@@ -9,15 +9,6 @@ vi.mock('@/app/(app)/performance/reviews/[id]/actions', () => actions);
 const { AcknowledgeForm } = await import('./acknowledge-form');
 
 let mounted: Awaited<ReturnType<typeof mountForm>> | undefined;
-
-beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-});
 
 afterEach(async () => {
   await mounted?.unmount();

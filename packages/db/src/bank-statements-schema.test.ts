@@ -25,7 +25,9 @@ import {
   createCompanyBankAccount,
   createStaffUser,
   createTenantWithEntity,
+  inFixtureTx,
 } from './testing/fixtures.js';
+import { drizzleShape as tableShapeOf } from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -92,15 +94,11 @@ const sorted = (shape: Shape): Shape => ({
 });
 
 function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
+  const shape = tableShapeOf(table, { detailed: false });
   return {
-    columns: config.columns.map((column) => column.name),
-    constraints: [
-      ...config.foreignKeys.map((foreignKey) => foreignKey.getName()),
-      ...config.uniqueConstraints.map((unique) => unique.name ?? '(unnamed)'),
-      ...config.checks.map((check) => check.name),
-    ],
-    indexes: config.indexes.map((index) => index.config.name ?? '(unnamed)'),
+    columns: shape.columns,
+    constraints: [...shape.names.foreignKey, ...shape.names.unique, ...shape.names.check],
+    indexes: shape.names.index,
   };
 }
 
@@ -134,33 +132,8 @@ let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
 
-async function inTx<T>(
-  pool: Pool,
-  scope: Scope,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:bank-statements-schema-test'],
-      ['bos.correlation_id', `bank-statements-schema-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await client.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+const inTx = <T>(pool: Pool, scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, { ...scope, actor: { id: 'system:bank-statements-schema-test' } }, fn);
 
 async function seed(): Promise<{
   scope: Scope;

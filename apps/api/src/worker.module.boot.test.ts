@@ -57,6 +57,12 @@ import {
   PeopleRetentionScheduler,
 } from './modules/people-retention/retention.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { BankStatementWorkerModule } from './modules/bank/statements/bank-statement.worker.module';
+import { GlRebuildWorkerModule } from './modules/gl/books/gl-rebuild.worker.module';
+import { FinanceRemindersWorkerModule } from './modules/gl/close/finance-reminders.worker.module';
+import { GlPostWorkerModule } from './modules/gl/engine/gl-post.worker.module';
+import { PayslipRenderWorkerModule } from './modules/payroll/payslips/payslip-render.worker.module';
+import { PayrollWorkerModule } from './modules/payroll/runs/payroll.worker.module';
 import { SERIAL_REGISTER_PORT } from './modules/inventory/ports/serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './modules/inventory/ports/stock-availability.port';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
@@ -622,4 +628,19 @@ describe('WorkerModule boot (DI graph)', () => {
       FinanceRemindersScheduler,
     );
   });
+
+  // P7 F00: the six Finance worker modules are loaded in WorkerModule.
+  it.each([
+    ['GlPostWorkerModule', GlPostWorkerModule],
+    ['GlRebuildWorkerModule', GlRebuildWorkerModule],
+    ['FinanceRemindersWorkerModule', FinanceRemindersWorkerModule],
+    ['BankStatementWorkerModule', BankStatementWorkerModule],
+    ['PayrollWorkerModule', PayrollWorkerModule],
+    ['PayslipRenderWorkerModule', PayslipRenderWorkerModule],
+  ] as readonly (readonly [string, new (...args: never[]) => object])[])(
+    'loads %s in the worker',
+    (_name, Class) => {
+      expect(moduleRef.get(Class, { strict: false })).toBeInstanceOf(Class);
+    },
+  );
 });

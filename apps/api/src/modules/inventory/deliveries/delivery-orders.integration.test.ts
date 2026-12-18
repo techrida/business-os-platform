@@ -8,32 +8,14 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { ListDeliveryOrdersQuerySchema } from '@bos/contracts';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from '../../../platform/audit/audit.service';
-import type { Principal } from '../../../platform/authz/principal';
-import {
-  type Actor,
-  type DbTransaction,
-  systemActor,
-  type TxScope,
-  withTx,
-} from '../../../platform/db/tx';
-import { NumberingService } from '../../../platform/settings/numbering.service';
-import {
-  seedQuotationFixture,
-  type QuotationFixture,
-  type QuotationFixtureDb,
-} from '../../quotations/drafting/quotation.fixture';
-import { SerialRegisterService } from '../stock/serials/serial-register.service';
-import { StockLedgerService } from '../stock/stock-ledger.service';
+import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { sourceNumbers } from '../stock/source-numbers';
-import { DeliveryOrdersService } from './delivery-orders.service';
+import { failure } from '../test/harness';
+import { createDeliveryHarness, type DeliveryHarness, type MutableGrants } from './test/harness';
 import {
   insertConfirmedSalesOrder,
   insertDeliveryOrderLine,
@@ -41,112 +23,44 @@ import {
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-let testDb: TestDatabase;
-let appPool: Pool;
-let ownerPool: Pool;
-let db: QuotationFixtureDb;
-let f: QuotationFixture;
+const READ_PREPARE: MutableGrants = new Map([
+  ['inventory.stock.read', 'all'],
+  ['inventory.delivery.prepare', 'all'],
+]);
+const PREPARE_ONLY: MutableGrants = new Map([['inventory.delivery.prepare', 'all']]);
+const WITH_COST: MutableGrants = new Map([
+  ['inventory.stock.read', 'all'],
+  ['inventory.delivery.prepare', 'all'],
+  ['inventory.cost.read', 'all'],
+]);
+
+let h: DeliveryHarness;
+let f: DeliveryHarness['f'];
 let scopeA: TxScope;
 let scopeB: TxScope;
-let unitId = '';
-let categoryId = '';
+let current: DeliveryHarness['current'];
+let service: DeliveryHarness['orders'];
 let warehouseId = '';
 let mainId = '';
 let otherWarehouseId = '';
 let cab = '';
 let lap = '';
 let svc = '';
-let lotUnitId = '';
 let lotItem = '';
 
-const READ_PREPARE: Principal['grants'] = new Map([
-  ['inventory.stock.read', 'all'],
-  ['inventory.delivery.prepare', 'all'],
-]);
-const PREPARE_ONLY: Principal['grants'] = new Map([['inventory.delivery.prepare', 'all']]);
-const WITH_COST: Principal['grants'] = new Map([
-  ['inventory.stock.read', 'all'],
-  ['inventory.delivery.prepare', 'all'],
-  ['inventory.cost.read', 'all'],
-]);
-const current: { scope: TxScope; grants: Principal['grants'] } = {
-  scope: { tenantId: '', organizationId: '' },
-  grants: READ_PREPARE,
+const run = <T>(fn: (tx: DbTransaction) => Promise<T>, scope?: TxScope): Promise<T> =>
+  h.run(fn, scope);
+const insertId = (scope: TxScope, query: ReturnType<typeof sql>): Promise<string> =>
+  h.insertId(query, scope);
+const seed = () => h.seed();
+const seedOrderWithCabStock = async (orderedQty: string, receiveQty: string, valueNpr: string) => {
+  const order = await h.seedConfirmedOrder([{ quantity: orderedQty, supplyKind: 'goods' }]);
+  await h.receive({ itemId: cab, quantity: receiveQty, valueNpr, occurredOn: '2026-12-12' });
+  return order;
 };
-const caller = {
-  current: () => ({
-    scope: current.scope,
-    actor: { kind: 'user' as const, id: f.ownerUserId, correlationId: 'test-corr' },
-    principal: {
-      userId: f.ownerUserId,
-      zitadelUserId: 'z-user-1',
-      ...current.scope,
-      orgKind: 'staff' as const,
-      partyId: null,
-      idpOrgId: 'unused',
-      roles: [],
-      departmentId: null,
-      status: 'active' as const,
-      grants: current.grants,
-    } satisfies Principal,
-  }),
-} as unknown as ConstructorParameters<typeof DeliveryOrdersService>[1];
-const ledger = new StockLedgerService(new SerialRegisterService());
-let service: DeliveryOrdersService;
-
-const userActor = (): Actor => ({
-  kind: 'user',
-  id: f.ownerUserId,
-  correlationId: `test-${randomUUID()}`,
-});
-const run = <T>(fn: (tx: DbTransaction) => Promise<T>, scope: TxScope = scopeA): Promise<T> =>
-  withTx(db, scope, userActor(), fn);
-
-async function failure(
-  promise: Promise<unknown>,
-): Promise<{ status?: number; code?: string | undefined; message: string }> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      const body = error.getResponse() as { code?: string; message?: string };
-      return { status: error.getStatus(), code: body.code, message: body.message ?? '' };
-    }
-    return { message: error instanceof Error ? error.message : String(error) };
-  }
-  throw new Error('expected a failure');
-}
-
-async function insertId(scope: TxScope, query: ReturnType<typeof sql>): Promise<string> {
-  return withTx(db, scope, systemActor('test'), async (tx) => {
-    const result = await tx.execute<{ id: string }>(query);
-    return result.rows[0]?.id ?? '';
-  });
-}
-
-function newItem(input: {
-  code: string;
-  tracking?: 'none' | 'serial' | 'batch';
-  itemType?: 'stock' | 'service';
-  warrantyMonths?: number | null;
-}): Promise<string> {
-  const code = `${input.code}-${randomUUID().slice(0, 8)}`;
-  return insertId(
-    scopeA,
-    sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id, warranty_months)
-        VALUES (${scopeA.tenantId}, ${code}, ${code}, ${input.itemType ?? 'stock'},
-                ${input.tracking ?? 'none'}, ${unitId}, ${categoryId}, ${input.warrantyMonths ?? null}) RETURNING id`,
-  );
-}
-
-const seed = (): { customerPartyId: string; opportunityId: string; taxCodeId: string } => ({
-  customerPartyId: f.customerPartyId,
-  opportunityId: f.opportunityId,
-  taxCodeId: f.taxCodeVat13Id,
-});
 
 async function auditActions(entityId: string): Promise<string[]> {
-  const { rows } = await ownerPool.query<{ action: string }>(
+  const { rows } = await h.ownerPool.query<{ action: string }>(
     "SELECT action FROM audit.audit_events WHERE entity_id = $1 AND action LIKE 'inventory.delivery.%' ORDER BY occurred_at, action",
     [entityId],
   );
@@ -154,71 +68,27 @@ async function auditActions(entityId: string): Promise<string[]> {
 }
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool.on('error', () => undefined);
-  ownerPool.on('error', () => undefined);
-  db = drizzle({ client: appPool });
-  f = await seedQuotationFixture(db);
-  scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
-  scopeB = { tenantId: f.tenantId, organizationId: f.otherEntityId };
-  current.scope = scopeA;
-  unitId = await insertId(
-    scopeA,
-    sql`SELECT id FROM app.sales_units WHERE tenant_id = ${scopeA.tenantId} AND code = 'pcs'`,
-  );
-  categoryId = await insertId(
-    scopeA,
-    sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
-        VALUES (${scopeA.tenantId}, 'HW', 'Hardware') RETURNING id`,
-  );
-  warehouseId = await insertId(
-    scopeA,
-    sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'W1', 'W1', true) RETURNING id`,
-  );
-  mainId = await insertId(
-    scopeA,
-    sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${warehouseId}, 'MAIN', 'MAIN', 'storage') RETURNING id`,
-  );
-  otherWarehouseId = await insertId(
-    scopeA,
+  h = await createDeliveryHarness({ grants: READ_PREPARE });
+  ({ f, scopeA, scopeB, current, orders: service, warehouseId, mainId } = h);
+  otherWarehouseId = await h.insertId(
     sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
         VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'W2', 'W2', false) RETURNING id`,
   );
-  await insertId(
-    scopeA,
+  await h.insertId(
     sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
         VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${otherWarehouseId}, 'SECOND', 'SECOND', 'storage') RETURNING id`,
   );
-  cab = await newItem({ code: 'CAB', warrantyMonths: 12 });
-  lap = await newItem({ code: 'LAP', tracking: 'serial' });
-  svc = await newItem({ code: 'SVC', itemType: 'service' });
-  lotUnitId = await insertId(
-    scopeA,
+  cab = await h.newItem({ code: 'CAB', warrantyMonths: 12 });
+  lap = await h.newItem({ code: 'LAP', tracking: 'serial' });
+  svc = await h.newItem({ code: 'SVC', itemType: 'service' });
+  const lotUnitId = await h.insertId(
     sql`SELECT id FROM app.sales_units WHERE tenant_id = ${scopeA.tenantId} AND code = 'lot'`,
   );
-  lotItem = await insertId(
-    scopeA,
-    sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
-        VALUES (${scopeA.tenantId}, ${`LOT-${randomUUID().slice(0, 8)}`}, 'Lot item', 'stock', 'none',
-                ${lotUnitId}, ${categoryId}) RETURNING id`,
-  );
-  service = new DeliveryOrdersService(
-    db,
-    caller,
-    ledger,
-    new NumberingService(),
-    new AuditService(db),
-  );
+  lotItem = await h.newItem({ code: 'LOT', name: 'Lot item', unitId: lotUnitId });
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  if (h) await h.close();
 });
 
 describe('creates a draft from a confirmed order with the order address, project and warranty', () => {
@@ -522,27 +392,7 @@ describe('a delivery order or sales order of another entity is not found', () =>
 
 describe('lists, filters and plans', () => {
   it('lists, filters and plans', async () => {
-    const order = await run((tx) =>
-      insertConfirmedSalesOrder(tx, scopeA, seed(), [{ quantity: '10', supplyKind: 'goods' }]),
-    );
-    await run((tx) =>
-      ledger.postIn(
-        tx,
-        scopeA,
-        userActor(),
-        { sourceType: 'receipt', sourceId: randomUUID(), occurredOn: '2026-12-12' },
-        [
-          {
-            sourceLineId: randomUUID(),
-            movementType: 'receipt',
-            itemId: cab,
-            place: { warehouseId, locationId: mainId, batchId: null },
-            quantity: '5',
-            valueNpr: '500.00',
-          },
-        ],
-      ),
-    );
+    const order = await seedOrderWithCabStock('10', '5', '500.00');
     const lineId = order.lineIds[0]!;
     const make = (quantity: string) =>
       service.create(
@@ -596,27 +446,7 @@ describe('lists, filters and plans', () => {
     expect(plan.lines[0]?.remainingQuantity).toBe('8.0000');
 
     // 10 ordered with 6 reserved leaves 4 available on the plan and for a subsequent delivery order.
-    const tenOrder = await run((tx) =>
-      insertConfirmedSalesOrder(tx, scopeA, seed(), [{ quantity: '10', supplyKind: 'goods' }]),
-    );
-    await run((tx) =>
-      ledger.postIn(
-        tx,
-        scopeA,
-        userActor(),
-        { sourceType: 'receipt', sourceId: randomUUID(), occurredOn: '2026-12-12' },
-        [
-          {
-            sourceLineId: randomUUID(),
-            movementType: 'receipt',
-            itemId: cab,
-            place: { warehouseId, locationId: mainId, batchId: null },
-            quantity: '6',
-            valueNpr: '600.00',
-          },
-        ],
-      ),
-    );
+    const tenOrder = await seedOrderWithCabStock('10', '6', '600.00');
     const threeReserved = await service.create(
       {
         salesOrderId: tenOrder.salesOrderId,
@@ -680,27 +510,7 @@ describe('lists, filters and plans', () => {
 
 describe('edits a draft only, with the current version', () => {
   it('edits a draft only, with the current version', async () => {
-    const order = await run((tx) =>
-      insertConfirmedSalesOrder(tx, scopeA, seed(), [{ quantity: '10', supplyKind: 'goods' }]),
-    );
-    await run((tx) =>
-      ledger.postIn(
-        tx,
-        scopeA,
-        userActor(),
-        { sourceType: 'receipt', sourceId: randomUUID(), occurredOn: '2026-12-12' },
-        [
-          {
-            sourceLineId: randomUUID(),
-            movementType: 'receipt',
-            itemId: cab,
-            place: { warehouseId, locationId: mainId, batchId: null },
-            quantity: '10',
-            valueNpr: '1000.00',
-          },
-        ],
-      ),
-    );
+    const order = await seedOrderWithCabStock('10', '10', '1000.00');
     const lineId = order.lineIds[0]!;
     const make = (quantity: string) =>
       service.create(

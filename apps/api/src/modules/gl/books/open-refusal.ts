@@ -11,6 +11,7 @@ import { and, asc, count, desc, eq, ne, sql } from 'drizzle-orm';
 import type { DbTransaction } from '../../../platform/db/db.module';
 import type { TxScope } from '../../../platform/db/tx';
 import type { BooksView } from '../engine/journal-builder';
+import { hasRunningPostingRun } from '../engine/gl-engine.queries';
 import type { GlBooksErrorCode } from './gl-books.errors';
 
 export interface OpenRefusal {
@@ -28,18 +29,7 @@ export async function openRefusal(
   if (books.state !== 'trial') {
     return { code: 'books_not_trial', message: 'The books are not in trial' };
   }
-  const running = await tx
-    .select({ id: postingRuns.id })
-    .from(postingRuns)
-    .where(
-      and(
-        scoped(scope).where(postingRuns),
-        eq(postingRuns.status, 'running'),
-        ...(goLiveRunId ? [ne(postingRuns.id, goLiveRunId)] : []),
-      ),
-    )
-    .limit(1);
-  if (running.length > 0) {
+  if (await hasRunningPostingRun(tx, scope, goLiveRunId)) {
     return { code: 'rebuild_running', message: 'A rebuild of the books is already running' };
   }
   if (books.booksStartDate === null) {

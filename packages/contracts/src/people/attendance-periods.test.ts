@@ -51,7 +51,6 @@ const period = {
   updatedAt: '2026-12-01T06:00:00.000Z',
   label: 'Mangsir 2082',
   queuedDays: 0,
-  registerStatus: null,
   lockedByName: null,
 };
 

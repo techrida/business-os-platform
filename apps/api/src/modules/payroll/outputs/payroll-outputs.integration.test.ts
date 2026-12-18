@@ -5,7 +5,6 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import { Readable } from 'node:stream';
 
 import {
   advanceLedgerEntries,
@@ -94,28 +93,7 @@ const runRow = async (runId: string) => {
   return row;
 };
 
-const proofBytes = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(1015, 0x20)]);
-
-async function uploadProof(runId: string, name = 'bank-confirmation.pdf') {
-  const created = await f.asUser('prep1', () =>
-    f.outputs.createProofFile(runId, {
-      filename: name,
-      declaredMime: 'application/pdf',
-      sizeBytes: proofBytes.length,
-    }),
-  );
-  const version = await f.asUser('prep1', () =>
-    f.outputs.receiveProofFile(
-      runId,
-      created.documentId,
-      created.versionId,
-      Readable.from(proofBytes),
-      proofBytes.length,
-    ),
-  );
-  await f.markVersionClean(created.documentId, version.id);
-  return created;
-}
+const uploadProof = (runId: string, name?: string) => f.uploadProof(runId, name);
 
 let mainRun: RunFixture;
 let mainBatch: {

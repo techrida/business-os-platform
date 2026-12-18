@@ -12,7 +12,6 @@ import {
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 let testDb: TestDatabase;
-let owner: Pool;
 let app: Pool;
 
 interface Scope {
@@ -86,13 +85,11 @@ async function insertReturn(
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   app = new Pool({ connectionString: testDb.appUrl, max: 4 });
 });
 
 afterAll(async () => {
   await app?.end();
-  await owner?.end();
   await testDb?.drop();
 });
 

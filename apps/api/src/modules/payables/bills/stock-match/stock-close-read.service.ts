@@ -1,21 +1,18 @@
-import { POSTED_BILL_STATUSES, type StockAdjustmentReasonCode } from '@bos/contracts';
-import {
-  receiptLines,
-  receipts,
-  scoped,
-  stockAdjustments,
-  stockMovements,
-  vendorBillLines,
-  vendorBills,
-} from '@bos/db';
+import type { StockAdjustmentReasonCode } from '@bos/contracts';
+import { scoped, stockAdjustments, stockMovements } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, inArray, lte, sql } from 'drizzle-orm';
 
-import { DB, type Db, type DbTransaction } from '../../../../platform/db/db.module';
+import { DB, type Db } from '../../../../platform/db/db.module';
 import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
 import { GlStockValuationService } from '../../../gl/stock-valuation/gl-stock-valuation.service';
-import { fillLots, lotValueOf, type ReceiptLot } from './stock-match.rules';
+import {
+  loadReceiptLots,
+  sumPostedBillLines,
+  type ReceiptLotWithMeta,
+} from './stock-match.queries';
+import { fillLots, lotValueOf } from './stock-match.rules';
 
 export interface StockCloseCheck {
   cutoffDate: string;
@@ -100,96 +97,9 @@ export class StockCloseReadService {
           };
         }
 
-        const forward = await tx
-          .select({
-            receiptLineId: receiptLines.id,
-            poLineId: receiptLines.poLineId,
-            receiptId: receipts.id,
-            receiptNumber: receipts.number,
-            receivedOn: receipts.receivedAt,
-            quantity: receiptLines.quantity,
-            stockValueNpr: receiptLines.stockValueNpr,
-          })
-          .from(receiptLines)
-          .innerJoin(
-            receipts,
-            and(
-              eq(receipts.tenantId, receiptLines.tenantId),
-              eq(receipts.organizationId, receiptLines.organizationId),
-              eq(receipts.id, receiptLines.receiptId),
-            ),
-          )
-          .where(
-            and(
-              scoped(scope).where(receiptLines),
-              sql`${receiptLines.quantity} > 0`,
-              eq(receiptLines.stockPosted, true),
-              inArray(receipts.status, ['confirmed', 'reversed']),
-              lte(receipts.receivedAt, cutoffDate),
-            ),
-          )
-          .orderBy(asc(receipts.receivedAt), asc(receipts.createdAt), asc(receiptLines.lineNo));
-
-        const forwardIds = forward.map((row) => row.receiptLineId);
-        const reversals =
-          forwardIds.length === 0
-            ? []
-            : await tx
-                .select({
-                  reversesReceiptLineId: receiptLines.reversesReceiptLineId,
-                  quantity: receiptLines.quantity,
-                  stockValueNpr: receiptLines.stockValueNpr,
-                })
-                .from(receiptLines)
-                .innerJoin(
-                  receipts,
-                  and(
-                    eq(receipts.tenantId, receiptLines.tenantId),
-                    eq(receipts.organizationId, receiptLines.organizationId),
-                    eq(receipts.id, receiptLines.receiptId),
-                  ),
-                )
-                .where(
-                  and(
-                    scoped(scope).where(receiptLines),
-                    inArray(receiptLines.reversesReceiptLineId, forwardIds),
-                    eq(receipts.status, 'confirmed'),
-                    lte(receipts.receivedAt, cutoffDate),
-                  ),
-                );
-        const reversalByLine = new Map<string, { quantity: Dec; value: Dec }>();
-        for (const row of reversals) {
-          if (row.reversesReceiptLineId === null) continue;
-          const prev = reversalByLine.get(row.reversesReceiptLineId) ?? {
-            quantity: new Dec(0),
-            value: new Dec(0),
-          };
-          prev.quantity = prev.quantity.plus(row.quantity);
-          prev.value = prev.value.plus(row.stockValueNpr ?? '0');
-          reversalByLine.set(row.reversesReceiptLineId, prev);
-        }
-        interface CloseLot extends ReceiptLot {
-          poLineId: string;
-          receiptNumber: string;
-        }
-        const lotsByPoLine = new Map<string, CloseLot[]>();
-        for (const row of forward) {
-          const reversal = reversalByLine.get(row.receiptLineId);
-          const netQuantity = new Dec(row.quantity).plus(reversal?.quantity ?? 0);
-          if (!netQuantity.greaterThan(0)) continue;
-          const netValueNpr = new Dec(row.stockValueNpr ?? '0').plus(reversal?.value ?? 0);
-          const list = lotsByPoLine.get(row.poLineId) ?? [];
-          list.push({
-            receiptLineId: row.receiptLineId,
-            receiptId: row.receiptId,
-            receiptNumber: row.receiptNumber,
-            receivedOn: row.receivedOn,
-            netQuantity: netQuantity.toFixed(4),
-            netValueNpr: netValueNpr.toFixed(2),
-            poLineId: row.poLineId,
-          });
-          lotsByPoLine.set(row.poLineId, list);
-        }
+        const lotsByPoLine = await loadReceiptLots(tx, scope, {
+          cutoff: { date: cutoffDate, op: 'lte' },
+        });
 
         interface ReceiptAgg {
           receiptId: string;
@@ -199,7 +109,7 @@ export class StockCloseReadService {
           clearedValueNpr: Dec;
         }
         const receiptMap = new Map<string, ReceiptAgg>();
-        const addReceipt = (lot: CloseLot, received: Dec, cleared: Dec): void => {
+        const addReceipt = (lot: ReceiptLotWithMeta, received: Dec, cleared: Dec): void => {
           const prev = receiptMap.get(lot.receiptId) ?? {
             receiptId: lot.receiptId,
             receiptNumber: lot.receiptNumber,
@@ -214,13 +124,12 @@ export class StockCloseReadService {
 
         for (const [poLineId, lots] of lotsByPoLine) {
           const lotIds = lots.map((lot) => lot.receiptLineId);
-          const billedBefore = await this.billedQuantityBefore(
-            tx,
-            scope,
+          const billedBefore = await sumPostedBillLines(tx, scope, {
             poLineId,
             lotIds,
-            startDate,
-          );
+            field: 'quantity',
+            dateBefore: startDate,
+          });
           const billedParts = fillLots(lots, new Dec(0), billedBefore).parts;
           const billedQtyByLot = new Map<string, Dec>();
           for (const part of billedParts) {
@@ -231,14 +140,14 @@ export class StockCloseReadService {
             const billedQty = billedQtyByLot.get(lot.receiptLineId) ?? new Dec(0);
             return new Dec(lot.netValueNpr).minus(lotValueOf(lot, billedQty));
           });
-          const clearedTotal = await this.clearedTotalFor(
-            tx,
-            scope,
+          const clearedTotal = await sumPostedBillLines(tx, scope, {
             poLineId,
             lotIds,
-            startDate,
-            cutoffDate,
-          );
+            field: 'grniClearedNpr',
+            stockMatchedOnly: true,
+            dateFrom: startDate,
+            dateTo: cutoffDate,
+          });
           const clearedByLot = lots.map(() => new Dec(0));
           let rest = clearedTotal;
           for (let i = 0; i < lots.length; i += 1) {
@@ -281,86 +190,6 @@ export class StockCloseReadService {
         };
       },
       READ_ONLY,
-    );
-  }
-
-  private async billedQuantityBefore(
-    tx: DbTransaction,
-    scope: TxScope,
-    poLineId: string,
-    lotIds: string[],
-    dateBefore: string,
-  ): Promise<Dec> {
-    const lineCond =
-      lotIds.length === 0
-        ? eq(vendorBillLines.poLineId, poLineId)
-        : sql`(${vendorBillLines.poLineId} = ${poLineId} OR (${vendorBillLines.poLineId} IS NULL AND ${vendorBillLines.receiptLineId} IN (${sql.join(
-            lotIds.map((id) => sql`${id}::uuid`),
-            sql`, `,
-          )})))`;
-    const rows = await tx
-      .select({ quantity: vendorBillLines.quantity })
-      .from(vendorBillLines)
-      .innerJoin(
-        vendorBills,
-        and(
-          eq(vendorBills.tenantId, vendorBillLines.tenantId),
-          eq(vendorBills.organizationId, vendorBillLines.organizationId),
-          eq(vendorBills.id, vendorBillLines.vendorBillId),
-        ),
-      )
-      .where(
-        and(
-          scoped(scope).where(vendorBillLines),
-          inArray(vendorBills.status, [...POSTED_BILL_STATUSES]),
-          eq(vendorBills.kind, 'bill'),
-          lineCond,
-          lt(vendorBills.invoiceDate, dateBefore),
-        ),
-      );
-    return rows.reduce((sum, row) => sum.plus(row.quantity), new Dec(0));
-  }
-
-  private async clearedTotalFor(
-    tx: DbTransaction,
-    scope: TxScope,
-    poLineId: string,
-    lotIds: string[],
-    startDate: string,
-    cutoffDate: string,
-  ): Promise<Dec> {
-    const lineCond =
-      lotIds.length === 0
-        ? eq(vendorBillLines.poLineId, poLineId)
-        : sql`(${vendorBillLines.poLineId} = ${poLineId} OR (${vendorBillLines.poLineId} IS NULL AND ${vendorBillLines.receiptLineId} IN (${sql.join(
-            lotIds.map((id) => sql`${id}::uuid`),
-            sql`, `,
-          )})))`;
-    const rows = await tx
-      .select({ grniClearedNpr: vendorBillLines.grniClearedNpr })
-      .from(vendorBillLines)
-      .innerJoin(
-        vendorBills,
-        and(
-          eq(vendorBills.tenantId, vendorBillLines.tenantId),
-          eq(vendorBills.organizationId, vendorBillLines.organizationId),
-          eq(vendorBills.id, vendorBillLines.vendorBillId),
-        ),
-      )
-      .where(
-        and(
-          scoped(scope).where(vendorBillLines),
-          inArray(vendorBills.status, [...POSTED_BILL_STATUSES]),
-          eq(vendorBills.kind, 'bill'),
-          eq(vendorBillLines.stockMatched, true),
-          lineCond,
-          sql`${vendorBills.invoiceDate} >= ${startDate}`,
-          lte(vendorBills.invoiceDate, cutoffDate),
-        ),
-      );
-    return rows.reduce(
-      (sum, row) => (row.grniClearedNpr === null ? sum : sum.plus(row.grniClearedNpr)),
-      new Dec(0),
     );
   }
 }

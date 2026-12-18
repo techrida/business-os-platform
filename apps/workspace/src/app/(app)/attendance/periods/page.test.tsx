@@ -37,28 +37,16 @@ vi.mock('@/lib/people-viewer.server', () => viewer);
 const api = vi.hoisted(() => ({ ensureAttendancePeriods: vi.fn() }));
 vi.mock('@/lib/api-attendance-periods', () => api);
 
+import { makePeriod } from '@/components/people/attendance/attendance-fixtures';
+
 const { default: AttendancePeriodsPage } = await import('./page');
 
 const session = { accessToken: 't', orgKind: 'staff', roles: ['hr'] } as Session;
-const period: AttendancePeriodDto = {
+const period: AttendancePeriodDto = makePeriod({
   id: '00000000-0000-4000-8000-0000000000d1',
-  periodStart: '2026-10-18',
-  periodEnd: '2026-11-16',
-  bsYear: 2083,
-  bsMonth: 7,
-  status: 'open',
-  lockCount: 0,
-  lockedBy: null,
-  lockedAt: null,
-  reopenRequestId: null,
-  version: 1,
   createdAt: '2026-11-01T00:00:00.000Z',
   updatedAt: '2026-11-01T00:00:00.000Z',
-  label: 'Kartik 2083',
-  queuedDays: 0,
-  registerStatus: null,
-  lockedByName: null,
-};
+});
 
 const setViewer = (entries: [string, string][]) => {
   const map = new Map(entries);

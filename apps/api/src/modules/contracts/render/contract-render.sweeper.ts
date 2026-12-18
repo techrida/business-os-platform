@@ -13,7 +13,12 @@ import { type Job, Queue } from 'bullmq';
 import { and, asc, eq, lt, lte, notInArray, or, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
-import { DB, type Db, type TenantSweepResult } from '../../../platform/db/db.module';
+import {
+  DB,
+  type Db,
+  type DbTransaction,
+  type TenantSweepResult,
+} from '../../../platform/db/db.module';
 import { TenantRunner } from '../../../platform/db/tenant-run';
 import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 import { type Actor, READ_ONLY, type TxScope } from '../../../platform/db/tx';
@@ -24,7 +29,7 @@ import {
   CONTRACT_RENDER_JOB_PREFIX,
   CONTRACT_VERSION_OWNER_TYPE,
 } from '../contract-document.policy';
-import { contractPdfFilename, renderContractHtml } from './contract-html';
+import { contractPdfFilename, renderContractHtml, type ContractRenderView } from './contract-html';
 
 export { CONTRACT_RENDER_JOB_PREFIX } from '../contract-document.policy';
 export const CONTRACT_RENDER_QUEUE = 'contract-render';
@@ -34,6 +39,66 @@ export const CONTRACT_RENDER_BATCH = 20;
 export const CONTRACT_RENDER_STALE_MS = 10 * 60000;
 export const CONTRACT_RENDER_PDF = Symbol('CONTRACT_RENDER_PDF');
 export const CONTRACT_RENDER_CLOCK = Symbol('CONTRACT_RENDER_CLOCK');
+
+/** Loads a contract version and its frozen render view for PDF generation (render + executed-copy sweepers). */
+export async function loadContractRenderView(
+  tx: DbTransaction,
+  scope: TxScope,
+  versionId: string,
+): Promise<{ contractId: string; view: ContractRenderView } | undefined> {
+  const [row] = await tx
+    .select({
+      contractId: contractVersions.contractId,
+      versionNo: contractVersions.versionNo,
+      clauses: contractVersions.clauses,
+      templateSnapshot: contractVersions.templateSnapshot,
+      number: contracts.number,
+      title: sql<
+        string | null
+      >`coalesce(${contractVersions.submittedTitle}, ${contractVersions.mergedValues}->>'contract.title')`,
+      customerLegalName: sql<
+        string | null
+      >`coalesce(${contractVersions.submittedCustomerName}, ${contractVersions.mergedValues}->>'customer.legal_name')`,
+      issuerLegalName: sql<
+        string | null
+      >`coalesce(${contractVersions.submittedIssuerName}, ${contractVersions.mergedValues}->>'issuer.legal_name')`,
+    })
+    .from(contractVersions)
+    .innerJoin(
+      contracts,
+      and(
+        eq(contracts.tenantId, contractVersions.tenantId),
+        eq(contracts.organizationId, contractVersions.organizationId),
+        eq(contracts.id, contractVersions.contractId),
+      ),
+    )
+    .where(
+      and(
+        eq(contractVersions.tenantId, scope.tenantId),
+        eq(contractVersions.organizationId, scope.organizationId),
+        eq(contractVersions.id, versionId),
+      ),
+    )
+    .limit(1);
+  if (row === undefined) return undefined;
+  if (row.title === null || row.customerLegalName === null || row.issuerLegalName === null) {
+    throw new Error('contract version has no submitted title or party labels');
+  }
+  const snapshot = TemplateSnapshotSchema.parse(row.templateSnapshot);
+  return {
+    contractId: row.contractId,
+    view: {
+      number: row.number,
+      title: row.title,
+      versionNo: row.versionNo,
+      issuerLegalName: row.issuerLegalName,
+      customerLegalName: row.customerLegalName,
+      clauses: row.clauses as ContractClause[],
+      signature: snapshot.signatureBlock,
+      sample: false,
+    },
+  };
+}
 
 export interface ContractRenderSweepResult {
   rendered: number;
@@ -206,63 +271,19 @@ export class ContractRenderSweeper {
     // From here on, writes match this attempt's token: still pending, with the claim's own renderClaimedAt.
 
     try {
-      const source = await this.tenants.runInTenant(
+      const loaded = await this.tenants.runInTenant(
         scope,
         actor,
-        async (tx) => {
-          const [row] = await tx
-            .select({
-              versionNo: contractVersions.versionNo,
-              clauses: contractVersions.clauses,
-              templateSnapshot: contractVersions.templateSnapshot,
-              number: contracts.number,
-              title: sql<
-                string | null
-              >`coalesce(${contractVersions.submittedTitle}, ${contractVersions.mergedValues}->>'contract.title')`,
-              customerLegalName: sql<
-                string | null
-              >`coalesce(${contractVersions.submittedCustomerName}, ${contractVersions.mergedValues}->>'customer.legal_name')`,
-              issuerLegalName: sql<
-                string | null
-              >`coalesce(${contractVersions.submittedIssuerName}, ${contractVersions.mergedValues}->>'issuer.legal_name')`,
-            })
-            .from(contractVersions)
-            .innerJoin(
-              contracts,
-              and(
-                eq(contracts.tenantId, contractVersions.tenantId),
-                eq(contracts.organizationId, contractVersions.organizationId),
-                eq(contracts.id, contractVersions.contractId),
-              ),
-            )
-            .where(own)
-            .limit(1);
-          return row;
-        },
+        (tx) => loadContractRenderView(tx, scope, c.versionId),
         READ_ONLY,
       );
-      if (
-        source === undefined ||
-        source.title === null ||
-        source.customerLegalName === null ||
-        source.issuerLegalName === null
-      ) {
+      if (loaded === undefined) {
         throw new Error('contract version has no submitted title or party labels');
       }
-      const snapshot = TemplateSnapshotSchema.parse(source.templateSnapshot);
-      const html = renderContractHtml({
-        number: source.number,
-        title: source.title,
-        versionNo: source.versionNo,
-        issuerLegalName: source.issuerLegalName,
-        customerLegalName: source.customerLegalName,
-        clauses: source.clauses as ContractClause[],
-        signature: snapshot.signatureBlock,
-        sample: false,
-      });
+      const html = renderContractHtml(loaded.view);
       const bytes = await this.pdf.htmlToPdf(html);
       const file = {
-        filename: contractPdfFilename(source.number, source.versionNo),
+        filename: contractPdfFilename(loaded.view.number, loaded.view.versionNo),
         declaredMime: 'application/pdf',
         bytes,
       };
