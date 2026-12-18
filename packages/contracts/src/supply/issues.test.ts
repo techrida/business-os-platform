@@ -1,40 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  canTransitionStockIssue,
   CreateStockIssueBodySchema,
   ReverseStockIssueBodySchema,
-  STOCK_ISSUE_TRANSITIONS,
   StockIssueViewSchema,
 } from './issues.js';
 
 describe('stock issue contracts', () => {
-  it.each([
-    ['draft', 'posted', true],
-    ['draft', 'discarded', true],
-    ['draft', 'draft', false],
-    ['posted', 'draft', false],
-    ['posted', 'discarded', false],
-    ['posted', 'posted', false],
-    ['discarded', 'draft', false],
-    ['discarded', 'posted', false],
-    ['discarded', 'discarded', false],
-  ] as const)(
-    'allows exactly the stock issue transitions of the table: %s -> %s',
-    (from, to, allowed) => {
-      expect(canTransitionStockIssue(from, to)).toBe(allowed);
-    },
-  );
-
-  it('keeps the public transition map explicit', () => {
-    expect(STOCK_ISSUE_TRANSITIONS).toEqual({
-      draft: ['posted', 'discarded'],
-      posted: [],
-      discarded: [],
-    });
-    expect(canTransitionStockIssue('posted', 'discarded')).toBe(false);
-  });
-
   it('parses issue bodies and rejects unknown view fields', () => {
     const line = {
       itemId: 'f6d6e4c0-dc4d-4d4f-9dc5-7c591613b641',

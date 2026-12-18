@@ -1,12 +1,4 @@
-import { ErrorBodySchema } from '@bos/contracts';
-
-import { ApiError } from '@/lib/api';
-
-/**
- * Words for a refusal from the stock adjustment routes. The messages of the API's own error table
- * (unit S32 section 8) are shown as the API sent them; a 403 and anything unrecognised are worded
- * here, so a status the screen does not know never reaches the person as a bare code.
- */
+import { inventoryFailure } from '@/components/supply/inventory-failure';
 
 /** Every code the adjustment routes word themselves in section 8 Errors. */
 const API_WORDED: ReadonlySet<string> = new Set([
@@ -26,15 +18,11 @@ const API_WORDED: ReadonlySet<string> = new Set([
 ]);
 
 export const NO_ADJUSTMENT_WRITE = 'Your roles do not include stock adjustments.';
-const FALLBACK = 'The adjustment could not be saved. Try again.';
 
 export function adjustmentFailure(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.status === 403) return NO_ADJUSTMENT_WRITE;
-    const parsed = ErrorBodySchema.safeParse(err.body);
-    if (parsed.success && API_WORDED.has(parsed.data.error.code)) {
-      return parsed.data.error.message;
-    }
-  }
-  return FALLBACK;
+  return inventoryFailure(err, {
+    apiWorded: API_WORDED,
+    noPermission: NO_ADJUSTMENT_WRITE,
+    fallback: 'The adjustment could not be saved. Try again.',
+  }).message;
 }

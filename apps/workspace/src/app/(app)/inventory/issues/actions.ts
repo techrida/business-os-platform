@@ -31,13 +31,13 @@ import { serialIdsFor } from '@/lib/inventory-serials.server';
 import type { Session } from '@/lib/session';
 
 import type { ActionState } from '../../procurement/orders/_lib/state';
-import { issueFailure, type IssueOp } from './_lib/failure';
+import { issueFailure } from './_lib/failure';
 import { ISSUES_PATH, wholeUndoLines, serialCount } from './_lib/model';
 
 const ISO_DATE = z.iso.date();
 
-function refused(key: string, error: unknown, op: IssueOp): ActionState {
-  return actionRefused(key, issueFailure(error, op), randomUUID);
+function refused(key: string, error: unknown): ActionState {
+  return actionRefused(key, issueFailure(error), randomUUID);
 }
 
 const dateValue = (value: string): boolean => ISO_DATE.safeParse(value).success;
@@ -105,7 +105,7 @@ export async function createStockIssueAction(
         if (match === undefined) errors[row + '.batch'] = 'No batch ' + batchNo + ' for this item.';
         else batchId = match;
       } catch (error) {
-        return refused(key, error, 'load');
+        return refused(key, error);
       }
     }
     let serialIds: string[] | undefined;
@@ -121,7 +121,7 @@ export async function createStockIssueAction(
               'Serial ' + resolved.missing[0] + ' is not in stock at this location.';
           } else serialIds = resolved.ids;
         } catch (error) {
-          return refused(key, error, 'load');
+          return refused(key, error);
         }
       }
     }
@@ -162,7 +162,7 @@ export async function createStockIssueAction(
   try {
     view = await createStockIssue(session, parsed.data, key);
   } catch (error) {
-    return refused(key, error, 'create');
+    return refused(key, error);
   }
 
   if (intent === 'post') {
@@ -178,7 +178,7 @@ export async function createStockIssueAction(
       revalidatePath(ISSUES_PATH + '/' + view.id);
       return {
         key: randomUUID(),
-        error: issueFailure(error, 'post').message + ' The issue was saved as a draft.',
+        error: issueFailure(error).message + ' The issue was saved as a draft.',
       };
     }
   }
@@ -207,7 +207,7 @@ export async function postStockIssueAction(
     revalidatePath(ISSUES_PATH + '/' + id);
     return { key: randomUUID(), done: 'Posted. Issue ' + view.number + '.' };
   } catch (error) {
-    return refused(key, error, 'post');
+    return refused(key, error);
   }
 }
 
@@ -225,7 +225,7 @@ export async function discardStockIssueAction(
     revalidatePath(ISSUES_PATH + '/' + id);
     return { key: randomUUID(), done: 'Draft discarded.' };
   } catch (error) {
-    return refused(key, error, 'discard');
+    return refused(key, error);
   }
 }
 
@@ -247,7 +247,7 @@ export async function reverseStockIssueAction(
   try {
     view = await getStockIssue(session, id);
   } catch (error) {
-    return refused(key, error, 'load');
+    return refused(key, error);
   }
   const body = {
     reason: reason.trim(),
@@ -267,6 +267,6 @@ export async function reverseStockIssueAction(
       redirectTo: ISSUES_PATH + '/' + reversal.id,
     };
   } catch (error) {
-    return refused(key, error, 'reverse');
+    return refused(key, error);
   }
 }

@@ -4,26 +4,16 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  type ApprovalActionBody,
-  DEFAULT_ROLE_PERMISSIONS,
-  type Permission,
-  type RoleKey,
-  type Scope,
-} from '@bos/contracts';
-import { createDb, createParty, createStaffUser, type DbHandle } from '@bos/db';
-import { createTestDatabase } from '@bos/db/testing';
+import { type ApprovalActionBody, type Permission, type RoleKey, type Scope } from '@bos/contracts';
+import { createParty, createStaffUser, type DbHandle } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
 import { Dec } from '@bos/money-rules';
 import { sql } from 'drizzle-orm';
 
-import type { Db, DbTransaction } from '../../../../platform/db/db.module';
+import type { DbTransaction } from '../../../../platform/db/db.module';
 import { withTx, type Actor, type TxScope } from '../../../../platform/db/tx';
 import type { StockAdjustmentsService } from '../../adjustments/stock-adjustments.service';
-import {
-  createStockAdjustmentsFixture,
-  type SharedStockAdjustmentsDb,
-} from '../../adjustments/test/stock-adjustments.fixture';
+import { createStockAdjustmentsFixture } from '../../adjustments/test/stock-adjustments.fixture';
 import {
   insertConfirmedSalesOrder,
   insertDeliveryOrderLine,
@@ -33,6 +23,7 @@ import type { RecordingPostingPort } from '../../test/harness';
 import { CustomerReturnsService } from '../customer-returns.service';
 import type { StockReturnsCaller } from '../stock-returns.caller';
 import { StockReturnsReadService } from '../stock-returns-read.service';
+import { createSharedReturnsDb, insertReturnsLocation, roleGrantsWith } from '../test/harness';
 
 export type FixturePerson = 'sales' | 'warehouse' | 'accountant' | 'finance' | 'management';
 
@@ -89,13 +80,8 @@ const EXTRA_GRANTS: Record<FixturePerson | 'founder', [Permission, Scope][]> = {
   ],
 };
 
-const grantsOf = (person: FixturePerson | 'founder'): Map<Permission, Scope> => {
-  const role = ROLE_OF[person];
-  return new Map<Permission, Scope>([
-    ...(Object.entries(DEFAULT_ROLE_PERMISSIONS[role] ?? {}) as [Permission, Scope][]),
-    ...EXTRA_GRANTS[person],
-  ]);
-};
+const grantsOf = (person: FixturePerson | 'founder'): Map<Permission, Scope> =>
+  roleGrantsWith(ROLE_OF[person], EXTRA_GRANTS[person]);
 
 export interface DispatchedDeliveryInput {
   cabQuantity: string;
@@ -144,34 +130,12 @@ export interface ReturnsFixture {
   }): Promise<string>;
 }
 
-let shared: SharedStockAdjustmentsDb | null = null;
+const sharedDb = createSharedReturnsDb();
 
-async function sharedDb(): Promise<SharedStockAdjustmentsDb> {
-  if (shared) return shared;
-  const testDb = await createTestDatabase();
-  // appNoRlsUrl: the service tests call services outside a request context, when RLS has no tenant set.
-  const appHandle = createDb(testDb.appNoRlsUrl, { max: 8 });
-  const ownerHandle = createDb(testDb.ownerUrl, { max: 2 });
-  shared = {
-    testDb,
-    appPool: appHandle.pool,
-    ownerPool: ownerHandle.pool,
-    db: appHandle.db as unknown as Db,
-  };
-  return shared;
-}
-
-export async function closeDispatchedDeliveryFixture(): Promise<void> {
-  if (!shared) return;
-  const current = shared;
-  shared = null;
-  await current.appPool.end();
-  await current.ownerPool.end();
-  await current.testDb.drop();
-}
+export const closeDispatchedDeliveryFixture = (): Promise<void> => sharedDb.close();
 
 export async function createDispatchedDeliveryFixture(): Promise<ReturnsFixture> {
-  const existingDb = await sharedDb();
+  const existingDb = await sharedDb.get();
   const base = await createStockAdjustmentsFixture({
     existingDb,
     grantsForRole: (role) => {
@@ -245,18 +209,14 @@ export async function createDispatchedDeliveryFixture(): Promise<ReturnsFixture>
   });
   const orderSeed = { customerPartyId, opportunityId, taxCodeId: base.taxCodeId };
 
-  const locationId = (code: string, kind: 'storage' | 'quarantine') =>
-    run(async (tx) => {
-      const result = await tx.execute<{ id: string }>(sql`
-        INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
-        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${warehouseId},
-                ${`${code}-${randomUUID().slice(0, 8)}`}, ${code}, ${kind})
-        RETURNING id
-      `);
-      return result.rows[0]!.id;
-    });
-  const shelfId = await locationId('SHELF', 'storage');
-  const quarantineId = await locationId('QUARANTINE', 'quarantine');
+  const shelfId = await insertReturnsLocation(run, scopeA, warehouseId, 'SHELF', 'storage');
+  const quarantineId = await insertReturnsLocation(
+    run,
+    scopeA,
+    warehouseId,
+    'QUARANTINE',
+    'quarantine',
+  );
 
   const warehouseActor = (): Actor => ({
     kind: 'user',
