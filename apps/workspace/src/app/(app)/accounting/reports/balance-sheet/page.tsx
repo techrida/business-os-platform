@@ -4,7 +4,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { z } from 'zod';
 
-import { Alert } from '@/components/ui/alert';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { HubLayout } from '@/components/ui/hub-layout';
@@ -14,18 +13,16 @@ import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
+import { StatementForbidden } from '../_components/period-statement-page';
 import { StatementNotices } from '../_components/statement-notices';
 import { StatementTable } from '../_components/statement-table';
+import { firstParam } from '../_lib/statement-links';
 
 export const metadata: Metadata = { title: 'Balance sheet · Business OS' };
 export const dynamic = 'force-dynamic';
 
 const PATH = '/accounting/reports/balance-sheet';
 const ISO_DATE = z.iso.date();
-
-function first(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 export default async function BalanceSheetPage({
   searchParams,
@@ -35,25 +32,14 @@ export default async function BalanceSheetPage({
   const session = await requireStaffSession(PATH);
   const can = await getPermissionCheck(session);
   if (!can('gl.report.read')) {
-    return (
-      <HubLayout
-        entryId="finance.ledger"
-        title="Balance sheet"
-        activeHref="/accounting/reports"
-        can={can}
-      >
-        <Alert tone="info" role="alert">
-          Your roles do not include the statements.
-        </Alert>
-      </HubLayout>
-    );
+    return <StatementForbidden title="Balance sheet" can={can} />;
   }
 
   const params = await searchParams;
   const today = kathmanduDateString(new Date());
-  const requestedAsOf = first(params.asOf);
+  const requestedAsOf = firstParam(params.asOf);
   const asOf = requestedAsOf && ISO_DATE.safeParse(requestedAsOf).success ? requestedAsOf : today;
-  const requestedCompare = first(params.compareAsOf);
+  const requestedCompare = firstParam(params.compareAsOf);
   const compareAsOf =
     requestedCompare && ISO_DATE.safeParse(requestedCompare).success ? requestedCompare : undefined;
   let dto: StatementDto | null = null;

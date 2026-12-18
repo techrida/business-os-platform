@@ -1381,13 +1381,14 @@ export class PayoutsService {
   }
 
   /** Money rule 7: a live payout from the same account with the same reference key clashes. */
-  private async assertReferenceFree(
+  async assertReferenceFree(
     tx: DbTransaction,
     scope: TxScope,
     bankAccountId: string | null,
     cashAccountId: string | null,
     reference: string,
     excludePayoutId: string | null,
+    excludeBatchId: string | null = null,
   ): Promise<void> {
     const key = bankReferenceKey(reference);
     if (key === '') return;
@@ -1415,6 +1416,9 @@ export class PayoutsService {
           sql`${payouts.bankReference} IS NOT NULL`,
           sql`${referenceKeySql(sql`${payouts.bankReference}`)} = ${referenceKeySql(sql`${reference}::text`)}`,
           excludePayoutId === null ? undefined : ne(payouts.id, excludePayoutId),
+          excludeBatchId === null
+            ? undefined
+            : or(isNull(payouts.batchId), ne(payouts.batchId, excludeBatchId)),
         ),
       )
       .limit(1);
@@ -1574,7 +1578,7 @@ export class PayoutsService {
   }
 }
 
-function assertMayRead(principal: Principal): void {
+export function assertMayRead(principal: Principal): void {
   if (
     !can(principal, 'payables.payout.record').allowed &&
     !can(principal, 'payables.payout.confirm').allowed
@@ -1597,7 +1601,7 @@ function notPayable(status: string): PayoutError {
   );
 }
 
-function userOf(actor: Actor): string {
+export function userOf(actor: Actor): string {
   if (actor.kind !== 'user') {
     throw new ForbiddenException({ code: 'forbidden', reason: 'no_permission' });
   }

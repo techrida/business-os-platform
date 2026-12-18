@@ -3,16 +3,16 @@
 // against the bill it references. The body that builds the v2 event is not written yet; the date provider below
 // is what the poster's sweep filters, orders and counts by.
 import type { PostingEventV2 } from '@bos/contracts';
-import { openItems, scoped, taxCodes, vendorBillLines, vendorBills } from '@bos/db';
+import { openItems, scoped, vendorBills } from '@bos/db';
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import type { PostingEventRow } from '../../ledger/ledger.service';
 import type { PostingLoader } from '../engine/posting-loader.registry';
 import { GlStockValuationService } from '../stock-valuation/gl-stock-valuation.service';
-import { billComponentAmounts, type BillLineInput } from './bill-npr';
 import { dateOf, money2, positive } from './loader-support';
+import { loadBillComponentAmounts } from './vendor-bill-lines';
 
 @Injectable()
 export class VendorBillPostingLoader implements PostingLoader {
@@ -63,36 +63,12 @@ export class VendorBillPostingLoader implements PostingLoader {
         ),
       );
     if (!item || bill.fxRate === null || bill.payableTotalNpr === null) return null;
-    const rows = await tx
-      .select({
-        lineId: vendorBillLines.id,
-        accountId: vendorBillLines.accountId,
-        projectId: vendorBillLines.projectId,
-        costCenterId: vendorBillLines.costCenterId,
-        taxCodeId: vendorBillLines.taxCodeId,
-        withholdingCodeId: vendorBillLines.withholdingCodeId,
-        net: vendorBillLines.netAmount,
-        vat: vendorBillLines.vatAmount,
-        tds: vendorBillLines.tdsAmount,
-        creditable: taxCodes.creditable,
-      })
-      .from(vendorBillLines)
-      .innerJoin(
-        taxCodes,
-        and(
-          eq(taxCodes.tenantId, vendorBillLines.tenantId),
-          eq(taxCodes.id, vendorBillLines.taxCodeId),
-        ),
-      )
-      .where(scoped(scope).where(vendorBillLines, eq(vendorBillLines.vendorBillId, bill.id)))
-      .orderBy(asc(vendorBillLines.lineNo));
-    const lines: BillLineInput[] = rows.map((line) => ({ ...line }));
-    const amounts = billComponentAmounts({
+    const amounts = await loadBillComponentAmounts(tx, scope, {
+      id: bill.id,
       currency: bill.currency,
       fxRate: bill.fxRate,
       payableTotalNpr: bill.payableTotalNpr,
       tdsTotal: bill.tdsTotal,
-      lines,
     });
     const stockLineIds = new Set(await this.stockValuation.stockBillLineIds(tx, scope, bill.id));
     const components: PostingEventV2['components'] = [];

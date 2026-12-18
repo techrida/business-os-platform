@@ -316,7 +316,7 @@ describe('confirm and reverse a tax payment', () => {
       ).rows[0]!.id;
       return returnId;
     });
-    const dto = await returnsAs(tw.w, tw.finance1, FINANCE).get(id2, {});
+    const dto = await returnsAs(tw.w, tw.finance1, FINANCE).get(id2);
     expect(dto.paidNpr).toBe('1000.00');
     const remaining = await withTx(h.db, tw.w.scope, systemActor('test'), (tx) =>
       paymentsAs(tw.w, tw.finance1).remaining(tx, tw.w.scope, 'vat', {
@@ -358,7 +358,7 @@ describe('confirm and reverse a tax payment', () => {
          LIMIT 1`);
       return row.rows[0]!.id;
     });
-    expect((await returnsAs(tw.w, tw.finance1, FINANCE).get(returnId, {})).paidNpr).toBe('0.00');
+    expect((await returnsAs(tw.w, tw.finance1, FINANCE).get(returnId)).paidNpr).toBe('0.00');
     const again = await paymentsAs(tw.w, tw.finance1).record(
       {
         lines: [{ kind: 'vat', fiscalPeriodId: tw.period.id, amount: '1170.00' }],
@@ -403,7 +403,7 @@ describe('tax proof files', () => {
     );
     await setFiling(tw.w, true);
     const svc = returnsAs(tw.w, tw.finance1, FINANCE);
-    const current = await svc.get(id, {});
+    const current = await svc.get(id);
     await svc.file(
       id,
       {

@@ -75,7 +75,19 @@ export class StatementsService {
     private readonly examples: ExampleConfigRegistry,
   ) {}
 
-  async profitAndLoss(query: GlStatementQuery): Promise<StatementDto> {
+  profitAndLoss(query: GlStatementQuery): Promise<StatementDto> {
+    return this.rangeStatement('profit_and_loss', query, {
+      ...(query.projectId ? { projectId: query.projectId } : {}),
+      ...(query.costCenterId ? { costCenterId: query.costCenterId } : {}),
+      ...(query.departmentId ? { departmentId: query.departmentId } : {}),
+    });
+  }
+
+  async rangeStatement(
+    kind: 'profit_and_loss' | 'cash_flow',
+    query: GlStatementQuery,
+    dims: Dimensions,
+  ): Promise<StatementDto> {
     validateRange(query.from, query.to);
     const hasCompareFrom = query.compareFrom !== undefined;
     const hasCompareTo = query.compareTo !== undefined;
@@ -85,27 +97,22 @@ export class StatementsService {
     }
 
     const { scope, actor } = this.caller.current();
-    const dto = await withTx(
+    return withTx(
       this.db,
       scope,
       actor,
       (tx) =>
         this.compute(tx, scope, {
-          kind: 'profit_and_loss',
+          kind,
           range: { from: query.from, to: query.to },
           compare:
             query.compareFrom && query.compareTo
               ? { from: query.compareFrom, to: query.compareTo }
               : null,
-          dims: {
-            ...(query.projectId ? { projectId: query.projectId } : {}),
-            ...(query.costCenterId ? { costCenterId: query.costCenterId } : {}),
-            ...(query.departmentId ? { departmentId: query.departmentId } : {}),
-          },
+          dims,
         }),
       READ_ONLY,
     );
-    return dto;
   }
 
   async exportProfitAndLoss(query: GlStatementExportBody): Promise<StatementDto> {

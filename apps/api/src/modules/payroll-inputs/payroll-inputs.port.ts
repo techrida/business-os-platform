@@ -1,6 +1,5 @@
 import {
   attendancePeriods,
-  expensePaymentHandoffs,
   payrollInputExceptions,
   payrollInputLines,
   payrollInputRegisters,
@@ -259,20 +258,10 @@ export class PayrollInputsPort {
       throw badRequest('The recovered amount must be above zero and at most the line amount.');
     }
     const snapshot = line.sourceSnapshot as { advanceId?: unknown };
-    let advanceId: string;
-    if (typeof snapshot.advanceId === 'string') {
-      advanceId = snapshot.advanceId;
-    } else {
-      const [handoff] = await tx
-        .select({ sourceId: expensePaymentHandoffs.sourceId })
-        .from(expensePaymentHandoffs)
-        .where(
-          scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, line.sourceId)),
-        )
-        .limit(1);
-      if (handoff === undefined) throw notFound('Payment handoff');
-      advanceId = handoff.sourceId;
+    if (typeof snapshot.advanceId !== 'string') {
+      throw new Error(`recovery line ${line.id} has no advanceId`);
     }
+    const advanceId = snapshot.advanceId;
     const [period] = await tx
       .select({ periodEnd: attendancePeriods.periodEnd })
       .from(attendancePeriods)

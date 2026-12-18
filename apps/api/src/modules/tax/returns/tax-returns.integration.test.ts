@@ -86,9 +86,9 @@ async function prepareReturn(
   id: string,
 ): Promise<ReturnType<TaxReturnsService['get']>> {
   const svc = returnsAs(tw.w, tw.accountant1, ACCOUNTANT);
-  const current = await svc.get(id, {});
+  const current = await svc.get(id);
   const prepared = await svc.prepare(id, { expectedVersion: current.version }, randomUUID());
-  return svc.get(prepared.id, {});
+  return svc.get(prepared.id);
 }
 
 async function fileReturn(
@@ -99,7 +99,7 @@ async function fileReturn(
   reference = 'IRD-2083-08-001',
 ) {
   const svc = returnsAs(tw.w, tw.finance1, FINANCE);
-  const current = await svc.get(id, {});
+  const current = await svc.get(id);
   return svc.file(
     id,
     {
@@ -247,7 +247,7 @@ describe('figures equal the registers', () => {
     await h.postAll(tw.w);
     const id = await openReturn(tw, M_BS);
     await prepareReturn(tw, id);
-    const fetched = await returnsAs(tw.w, tw.accountant1, ACCOUNTANT).get(id, {});
+    const fetched = await returnsAs(tw.w, tw.accountant1, ACCOUNTANT).get(id);
     expect(fetched.tieOut?.ledgerOutputVatNpr).toBe(fetched.figures.outputVatNpr);
     expect(fetched.tieOut?.ledgerInputVatNpr).toBe(fetched.figures.inputVatNpr);
 
@@ -273,7 +273,7 @@ describe('file and amend', () => {
     await prepareReturn(tw, id);
     const clean = await proofDoc(tw.w, 'tax_return', id);
     const svc = returnsAs(tw.w, tw.finance1, FINANCE);
-    const current = await svc.get(id, {});
+    const current = await svc.get(id);
     const off = await asError(
       svc.file(
         id,
@@ -290,7 +290,7 @@ describe('file and amend', () => {
     await setFiling(tw.w, true);
     const prevId = await openReturn(tw, PREV_BS);
     const prevProof = await proofDoc(tw.w, 'tax_return', prevId);
-    const prevCurrent = await svc.get(prevId, {});
+    const prevCurrent = await svc.get(prevId);
     const draft = await asError(
       svc.file(
         prevId,
@@ -420,7 +420,7 @@ describe('file and amend', () => {
     expect(amended.revision).toBe(2);
     expect(amended.status).toBe('draft');
     const svc = returnsAs(tw.w, tw.finance1, FINANCE);
-    expect((await svc.get(id, {})).status).toBe('filed');
+    expect((await svc.get(id)).status).toBe('filed');
     expect(await auditActions(amended.id)).toContain('tax.return.amended');
     expect((await auditMeta(amended.id, 'tax.return.amended')).reason).toBe('Missed a bill');
     await h.approveBill(tw.w, {
@@ -445,7 +445,7 @@ describe('file and amend', () => {
       randomUUID(),
     );
     expect(filed2.status).toBe('filed');
-    expect((await svc.get(id, {})).status).toBe('amended');
+    expect((await svc.get(id)).status).toBe('amended');
     const reversed = await withTx(h.db, tw.w.scope, systemActor('test'), (tx) =>
       tx.execute<{ event: string }>(sql`
         SELECT event FROM app.posting_events
@@ -455,7 +455,7 @@ describe('file and amend', () => {
            AND event = 'finance.tax_return.reversed'`),
     );
     expect(reversed.rows).toHaveLength(1);
-    const old = await svc.get(id, {});
+    const old = await svc.get(id);
     const late = await asError(
       svc.amend(id, { expectedVersion: old.version, reason: 'Again' }, randomUUID()),
     );
@@ -466,7 +466,7 @@ describe('file and amend', () => {
     const tw = await openWorld();
     const id = await openReturn(tw, M_BS);
     const reader = returnsAs(tw.w, tw.accountant1, ACCOUNTANT);
-    await reader.get(id, {});
+    await reader.get(id);
     expect(await auditActions(id)).not.toContain('tax.return.exported');
     const exported = await reader.exportReturn(id);
     expect(exported.revision).toBe(1);

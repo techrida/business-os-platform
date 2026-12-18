@@ -9,7 +9,6 @@ const CONFLICTS: Record<string, string> = {
   EMPLOYEE_BANK_ACCOUNT_MISSING:
     'Some employees have no bank account. Add one on their record first.',
   PAYOUT_ACCOUNT_CURRENCY: 'Salaries are paid in NPR. Choose an NPR account.',
-  PAYOUT_PROOF_INVALID: 'The file was not accepted. Upload it again.',
 };
 
 const UNPROCESSABLE: Record<string, string> = {
