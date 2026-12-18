@@ -165,17 +165,60 @@ it('radios select one at a time, by click and by arrow keys, and submit the chos
   expect(radios[2]!.getAttribute('aria-checked')).toBe('false');
 });
 
-it('a radio with a disabled reason stays focusable and is not selected by a click', async () => {
+it('selects the next radio on a quick arrow tap, even when keyup lands before Radix’s focus timer', async () => {
+  const onValue = vi.fn();
+  const { container } = await mountForm(<Choices onValue={onValue} />);
+  const radios = [...container.querySelectorAll<HTMLElement>('[role="radio"]')];
+  await click(radios[0]!);
+  await act(() => Promise.resolve(radios[0]!.focus()));
+  async function tap(el: Element, key: string) {
+    await act(async () => {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      document.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+  await tap(radios[0]!, 'ArrowRight');
+  expect(radios[1]!.getAttribute('aria-checked')).toBe('true');
+  expect(onValue).toHaveBeenLastCalledWith('b');
+  // The disabled Gamma is skipped, so the next ArrowRight wraps back to Alpha.
+  await tap(radios[1]!, 'ArrowRight');
+  expect(radios[0]!.getAttribute('aria-checked')).toBe('true');
+  expect(onValue).toHaveBeenLastCalledWith('a');
+});
+
+it('a radio with a disabled reason stays focusable and is not selected by a click or arrow key', async () => {
   const { container } = await mountForm(
     <RadioGroup defaultValue="a" aria-label="Mode">
       <Radio value="a" aria-label="A" />
       <Radio value="b" aria-label="B" disabledReason="Not available yet" />
+      <Radio value="c" aria-label="C" />
     </RadioGroup>,
   );
-  const b = container.querySelectorAll<HTMLElement>('[role="radio"]')[1]!;
-  expect(b.getAttribute('aria-disabled')).toBe('true');
-  await click(b);
-  expect(b.getAttribute('aria-checked')).toBe('false');
+  const [a, b, c] = [...container.querySelectorAll<HTMLElement>('[role="radio"]')];
+  expect(b!.getAttribute('aria-disabled')).toBe('true');
+  await click(b!);
+  expect(b!.getAttribute('aria-checked')).toBe('false');
+  await act(() => Promise.resolve(a!.focus()));
+  await act(async () => {
+    a!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+    );
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(document.activeElement).toBe(b);
+  expect(a!.getAttribute('aria-checked')).toBe('true');
+  expect(b!.getAttribute('aria-checked')).toBe('false');
+  await act(async () => {
+    b!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+    );
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(document.activeElement).toBe(c);
+  expect(c!.getAttribute('aria-checked')).toBe('true');
 });
 
 it('a controlled checkbox keeps its state when the form resets (React resets a form after each action)', async () => {

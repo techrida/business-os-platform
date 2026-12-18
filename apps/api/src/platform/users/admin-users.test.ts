@@ -801,6 +801,29 @@ describe('POST /v1/admin/users/:id/reset-two-step (PROD-U36)', () => {
     expect(signOuts.signedOut).toEqual([zitadelUserId]);
   });
 
+  it('ends the active session after ZITADEL removes the factors, before the result audit and with no transaction open', async () => {
+    const zitadelUserId = addTarget();
+    const openDuringSignOut: number[] = [];
+    const real = signOuts.signOutEverywhere.bind(signOuts);
+    vi.spyOn(signOuts, 'signOutEverywhere').mockImplementation(async (id: string) => {
+      openDuringSignOut.push(db.open);
+      await real(id);
+    });
+    const record = vi.spyOn(audit, 'record');
+    const resetFactors = vi.spyOn(zitadel, 'resetSecondFactors');
+
+    expect(await reset()).toBeNull();
+
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+    expect(openDuringSignOut).toEqual([0]);
+    expect(resetFactors.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(signOuts.signOutEverywhere).mock.invocationCallOrder[0]!,
+    );
+    expect(vi.mocked(signOuts.signOutEverywhere).mock.invocationCallOrder[0]).toBeLessThan(
+      record.mock.invocationCallOrder[1]!,
+    );
+  });
+
   it('signs nobody out when the reset is refused before ZITADEL is changed', async () => {
     addTarget({ methods: ['AUTHENTICATION_METHOD_TYPE_PASSKEY'] });
     expect(await reset()).toBeInstanceOf(ConflictException);

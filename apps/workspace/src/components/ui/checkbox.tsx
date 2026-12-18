@@ -138,15 +138,56 @@ export type RadioGroupProps = ComponentPropsWithoutRef<typeof RadioGroupPrimitiv
   neutral?: boolean;
 };
 
+const ARROW_KEYS = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'] as const;
+
 /**
  * A group of radios. Give it `name` to submit the choice in a form, and `aria-label` or
  * `aria-labelledby` for the group name. Use `asChild` on a `<fieldset>` to keep its `<legend>`.
  */
-export function RadioGroup({ onValueChange, neutral, className, ...rest }: RadioGroupProps) {
+export function RadioGroup({
+  onValueChange,
+  neutral,
+  className,
+  loop = true,
+  orientation,
+  onKeyDown,
+  ...rest
+}: RadioGroupProps) {
   return (
     <RadioGroupPrimitive.Root
       {...rest}
+      loop={loop}
+      orientation={orientation}
       className={join(neutral && styles.neutral, className) || undefined}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        const key = event.key;
+        if (!(ARROW_KEYS as readonly string[]).includes(key)) return;
+        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        if (orientation === 'vertical' && (key === 'ArrowLeft' || key === 'ArrowRight')) return;
+        if (orientation === 'horizontal' && (key === 'ArrowUp' || key === 'ArrowDown')) return;
+        const current = (event.target as Element | null)?.closest?.<HTMLElement>('[role="radio"]');
+        if (!current || !event.currentTarget.contains(current)) return;
+        // Radix moves focus on a 0 ms timer and only selects when the arrow is still held down on focus, so a quick
+        // tap leaves the checked option behind. Move focus and select in the same keydown instead.
+        const radios = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'),
+        ).filter((radio) => !(radio as HTMLButtonElement).disabled);
+        const index = radios.indexOf(current);
+        if (index < 0 || radios.length === 0) return;
+        const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+        const forward = rtl
+          ? key === 'ArrowLeft' || key === 'ArrowDown'
+          : key === 'ArrowRight' || key === 'ArrowDown';
+        let next = index + (forward ? 1 : -1);
+        if (next < 0 || next >= radios.length) {
+          if (!loop) return;
+          next = (next + radios.length) % radios.length;
+        }
+        const radio = radios[next]!;
+        radio.focus();
+        if (radio.getAttribute('aria-disabled') !== 'true') radio.click();
+      }}
       {...(onValueChange
         ? {
             onValueChange: (next: string) => {
