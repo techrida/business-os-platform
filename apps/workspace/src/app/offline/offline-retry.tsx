@@ -21,7 +21,7 @@ function nextRetryDelay(pathname: string): number | null {
     );
     return delay;
   } catch {
-    return RETRY_DELAYS_MS[0];
+    return null;
   }
 }
 
