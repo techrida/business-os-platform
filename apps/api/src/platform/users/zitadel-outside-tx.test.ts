@@ -3665,20 +3665,20 @@ describe('R6C1: identity follow-ups against Postgres', () => {
 });
 
 describe('Admin two-step reset outside any tx against Postgres (PROD-U36)', () => {
-  const usersWith = (zitadel: RecordingZitadel) =>
+  const usersWith = (zitadel: RecordingZitadel, signOuts = new FakeSignOutMarks()) =>
     new UsersService(
       new UserMirror(
         db,
         store,
         zitadel.asClient(),
         fakeQueue() as unknown as Queue<UsersSyncData>,
-        new FakeSignOutMarks(),
+        signOuts,
       ),
       store,
       zitadel.asClient(),
       db,
       audit,
-      new FakeSignOutMarks(),
+      signOuts,
     );
 
   const recording = (f: Fixture) => {
@@ -3722,6 +3722,28 @@ describe('Admin two-step reset outside any tx against Postgres (PROD-U36)', () =
           sessionsEnded: 2,
         },
       },
+    ]);
+  }, 60_000);
+
+  it('writes the person’s sign-out mark after the ZITADEL reset, with no transaction open', async () => {
+    const f = await fixture('active');
+    const zitadel = recording(f);
+    const signOuts = new FakeSignOutMarks();
+    const idle: number[] = [];
+    const real = signOuts.signOutEverywhere.bind(signOuts);
+    signOuts.signOutEverywhere = async (id) => {
+      idle.push(await idleInTransaction());
+      await real(id);
+    };
+
+    await usersWith(zitadel, signOuts).resetTwoStep(f.scope, adminActor(f.adminId), f.userId);
+
+    expect(signOuts.signedOut).toEqual([f.zitadelUserId]);
+    expect(idle).toEqual([0]);
+    expect(zitadel.calls).toEqual([
+      `getUser:${f.zitadelUserId}`,
+      `authenticationMethodTypes:${f.zitadelUserId}`,
+      `resetSecondFactors:${f.zitadelUserId}`,
     ]);
   }, 60_000);
 

@@ -39,11 +39,11 @@ import {
   type RawParams,
 } from '@/lib/list-params';
 
-import { OwnerCell } from '../leads/lead-cells';
+import { OwnerCell } from '../../leads/lead-cells';
 
-import { companyLogo } from './_lib/company-logo';
-import { CustomerFilters, RELATIONSHIP_LABEL } from './customer-filters';
-import styles from './customers.module.css';
+import { companyLogo } from '../_lib/company-logo';
+import { CustomerFilters, RELATIONSHIP_LABEL } from '../customer-filters';
+import styles from '../customers.module.css';
 
 export const metadata: Metadata = { title: 'Organizations · Business OS' };
 export const dynamic = 'force-dynamic';
