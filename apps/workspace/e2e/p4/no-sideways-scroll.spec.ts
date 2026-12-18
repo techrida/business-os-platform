@@ -35,7 +35,8 @@ const STAFF_PAGES = [
   '/procurement/receipts',
   '/inventory/returns',
   '/activities',
-  '/inventory/returns/new-vendor',
+  // `/inventory/returns/new-vendor` requires `?receiptId=` or `?returnLineId=` (bare route returns 404);
+  // its sideways-scroll check runs with a real receipt in `e2e/p7/supply/vendor-return.spec.ts`.
   '/verification',
   '/customers/verification',
   '/vendors/verification',
