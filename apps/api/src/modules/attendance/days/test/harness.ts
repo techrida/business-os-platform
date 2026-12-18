@@ -10,6 +10,7 @@ import {
 } from '../../../../platform/db/tx';
 import { LeaveRequestsReadService } from '../../../leave/requests/leave-requests-read.service';
 import { WorkCalendarService } from '../../../work-calendar/work-calendar.service';
+import { AttendancePeriodsService } from '../../periods/periods.service';
 import { ShiftsService } from '../../shifts/shifts.service';
 import type { AttendanceWorld } from '../../test/harness';
 import {
@@ -24,6 +25,7 @@ export interface BuildDaysServiceOptions {
   shifts?: ShiftsService;
   calendar?: WorkCalendarService;
   inputs?: AttendanceDayInputsService;
+  periods?: Pick<AttendancePeriodsService, 'lockedDays'>;
   withDefaultSources?: boolean;
 }
 
@@ -55,6 +57,7 @@ export function buildDaysService(
     calendar,
     new LeaveRequestsReadService(world.db),
     inputs,
+    (opts.periods ?? new AttendancePeriodsService()) as AttendancePeriodsService,
     clock,
   );
   return { service, calendar, shifts, inputs };

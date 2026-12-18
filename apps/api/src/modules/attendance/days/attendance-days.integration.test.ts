@@ -498,8 +498,8 @@ describe('attendance days worker and read port', () => {
     const actor = world.caller(world.userA1).current().actor;
     const { service: lockedService } = buildDaysService(world, fixedClock, {
       withDefaultSources: false,
+      periods: { lockedDays: () => Promise.resolve(new Set([day])) },
     });
-    lockedService.registerLockCheck({ lockedDays: () => Promise.resolve(new Set([day])) });
     await withTx(world.ownerDb, scope, systemActor('test'), async (tx) => {
       await deleteDaysAndQueueInTx(tx, scope, {
         employeeIds: [world.employeeIds.e1],
@@ -528,9 +528,6 @@ describe('attendance days worker and read port', () => {
     ).resolves.toBe(2);
     const rows = await readDays(world, reads, scope, day, '2026-12-08', [world.employeeIds.e1]);
     expect(rows.map((row) => row.workDate)).toEqual(['2026-12-08']);
-    expect(() =>
-      lockedService.registerLockCheck({ lockedDays: () => Promise.resolve(new Set()) }),
-    ).toThrow('already registered');
   });
 
   it('W10 does not compute before joining and removes rows after exit', async () => {

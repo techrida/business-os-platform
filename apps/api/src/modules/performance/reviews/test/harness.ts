@@ -3,13 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Permission, PerformanceTemplateSpec, Scope } from '@bos/contracts';
 import {
-  createDb,
-  createStaffUser,
-  createTenantWithEntity,
-  employeeManagerAssignments,
-  employees,
   notifications,
-  organizations,
   performanceCycles,
   performanceReviews,
   performanceTemplates,
@@ -19,7 +13,7 @@ import {
   scoped,
   type DbHandle,
 } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import type { TestDatabase } from '@bos/db/testing';
 import { asc } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
@@ -38,6 +32,13 @@ import { EmployeesCaller } from '../../../employees/employees.caller';
 import { EmployeesService } from '../../../employees/employees.service';
 import { ReportingLineService } from '../../../employees/structure/reporting-line.service';
 import { StructureReadService } from '../../../employees/structure/structure-read.service';
+import {
+  addEmployee,
+  addEntity,
+  addLogin,
+  addManagerRow,
+  createStructureWorld,
+} from '../../../employees/structure/test/harness';
 import { PerformanceCaller } from '../../performance.caller';
 import { PerformanceTileProvider } from '../../performance.my-work';
 import { PerformanceReviewOwnerPolicy } from '../performance-review-document.policy';
@@ -80,79 +81,45 @@ export interface ReviewWorld {
 }
 
 export async function createReviewWorld(): Promise<ReviewWorld> {
-  const testDb = await createTestDatabase();
-  const { db: rawDb, pool: appPool } = createDb(testDb.appUrl, { max: 6 });
-  const db = rawDb as unknown as Db;
-  const { pool: ownerPool } = createDb(testDb.ownerUrl, { max: 2 });
-  const tenant = await createTenantWithEntity(appPool);
-  const scopeA: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  const orgBId = randomUUID();
-  const scopeB: TxScope = { tenantId: tenant.tenantId, organizationId: orgBId };
-
-  await withTx(db, scopeA, systemActor('test'), async (tx) => {
-    await tx.insert(organizations).values({
-      id: orgBId,
-      tenantId: tenant.tenantId,
-      organizationId: orgBId,
-      code: `B-${orgBId.slice(0, 6)}`,
-      name: 'Entity B',
-      legalName: 'Entity B Ltd',
-      isDefault: false,
-    });
-  });
-
-  const makeUser = async () =>
-    (await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId })).userId;
+  const a1 = await createStructureWorld(undefined, { maxApp: 6 });
+  const a2 = await addEntity(a1);
+  const { testDb, appPool, ownerPool, db, idpOrgId, scope: scopeA } = a1;
+  const scopeB = a2.scope;
 
   const users = {
-    emp: await makeUser(),
-    mgr: await makeUser(),
-    cur: await makeUser(),
-    pm: await makeUser(),
-    hr: await makeUser(),
-    other: await makeUser(),
+    emp: await addLogin(a1),
+    mgr: await addLogin(a1),
+    cur: await addLogin(a1),
+    pm: await addLogin(a1),
+    hr: a1.hrUserId,
+    other: await addLogin(a1),
   };
-
-  const makeEmployee = async (no: string, legalName: string, userId: string) =>
-    withTx(db, scopeA, systemActor('test'), async (tx) => {
-      const [row] = await tx
-        .insert(employees)
-        .values({
-          ...scopeA,
-          employeeNo: no,
-          legalName,
-          employmentType: 'permanent',
-          status: 'active',
-          userId,
-          createdBy: users.hr,
-        })
-        .returning({ id: employees.id });
-      return row!.id;
-    });
 
   const emps = {
-    emp: await makeEmployee('E-001', 'Anita Break', users.emp),
-    mgr: await makeEmployee('E-002', 'Manny Jer', users.mgr),
-    cur: await makeEmployee('E-003', 'Cora Current', users.cur),
-    pm: await makeEmployee('E-004', 'Pat Manager', users.pm),
-    hr: await makeEmployee('E-005', 'Harry HR', users.hr),
-    other: await makeEmployee('E-006', 'Oscar Other', users.other),
+    emp: (
+      await addEmployee(a1, { employeeNo: 'E-001', legalName: 'Anita Break', userId: users.emp })
+    ).employeeId,
+    mgr: (await addEmployee(a1, { employeeNo: 'E-002', legalName: 'Manny Jer', userId: users.mgr }))
+      .employeeId,
+    cur: (
+      await addEmployee(a1, { employeeNo: 'E-003', legalName: 'Cora Current', userId: users.cur })
+    ).employeeId,
+    pm: (await addEmployee(a1, { employeeNo: 'E-004', legalName: 'Pat Manager', userId: users.pm }))
+      .employeeId,
+    hr: (await addEmployee(a1, { employeeNo: 'E-005', legalName: 'Harry HR', userId: users.hr }))
+      .employeeId,
+    other: (
+      await addEmployee(a1, { employeeNo: 'E-006', legalName: 'Oscar Other', userId: users.other })
+    ).employeeId,
   };
+
+  await addManagerRow(a1, emps.emp, emps.cur, '2026-12-01');
 
   const { projectP1, projectP2, projectP3, cycleId, reviewId } = await withTx(
     db,
     scopeA,
     systemActor('test'),
     async (tx) => {
-      await tx.insert(employeeManagerAssignments).values({
-        ...scopeA,
-        employeeId: emps.emp,
-        managerEmployeeId: emps.cur,
-        kind: 'functional',
-        effectiveFrom: '2026-12-01',
-        createdBy: users.hr,
-      });
-
       const [p1] = await tx
         .insert(projects)
         .values({
@@ -259,7 +226,7 @@ export async function createReviewWorld(): Promise<ReviewWorld> {
     appPool,
     ownerPool,
     db,
-    idpOrgId: tenant.idpOrgId,
+    idpOrgId,
     scopeA,
     scopeB,
     users,

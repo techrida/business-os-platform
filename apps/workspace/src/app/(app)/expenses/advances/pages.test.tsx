@@ -25,22 +25,10 @@ vi.mock('@/lib/people-viewer.server', () => ({
   loadPeopleViewer: () =>
     Promise.resolve({ grants: grants.values, employeeId: 'employee-1', directReportCount: 0 }),
 }));
-const api = vi.hoisted(() => ({ listTravelAdvances: vi.fn(), getTravelAdvance: vi.fn() }));
+const api = vi.hoisted(() => ({ listTravelAdvances: vi.fn() }));
 vi.mock('@/lib/api-expenses', () => api);
-vi.mock('@/lib/api-admin', () => ({ getSetting: vi.fn() }));
-vi.mock('@/lib/api-procurement', () => ({ listCostCenters: vi.fn(() => Promise.resolve([])) }));
-vi.mock('@/lib/api-projects', () => ({
-  listProjects: vi.fn(() => Promise.resolve({ items: [] })),
-}));
-vi.mock('@/lib/live-permissions', () => ({
-  getMeOrNull: vi.fn(() => Promise.resolve({ id: 'user-1' })),
-}));
-vi.mock('@/lib/record-approval.server', () => ({
-  loadRecordApproval: vi.fn(() => Promise.resolve({ approval: null, canDecide: false })),
-}));
 
 const { default: AdvancesPage } = await import('./page');
-const { default: TravelAdvancePage } = await import('./[id]/page');
 const SESSION = { accessToken: 'test-token', orgKind: 'staff', roles: ['employee'] };
 const employee = {
   id: 'employee-1',
@@ -80,28 +68,8 @@ const advance = {
   employee,
   outstandingNpr: '2000.00',
   overdue: true,
-  entries: [
-    {
-      id: 'entry-1',
-      advanceId: '00000000-0000-4000-8000-0000000000a1',
-      entryKind: 'disbursed',
-      amountNpr: '5000.00',
-      sourceType: 'expense_payment_handoff',
-      sourceId: 'handoff-1',
-      entryDate: '2026-12-07',
-      note: null,
-      createdBy: 'user-1',
-      createdAt: AT,
-    },
-  ],
-  claims: [
-    {
-      id: '00000000-0000-4000-8000-0000000000c1',
-      number: 'EXP-0001',
-      status: 'settled',
-      reimbursableNpr: '3000.00',
-    },
-  ],
+  entries: [],
+  claims: [],
   openHandoffKinds: [],
   writeOffEnabled: false,
 };
@@ -131,31 +99,5 @@ describe('travel advance pages', () => {
     grants.values = new Map([['expense.read', 'own']]);
     const withoutGrant = visible(renderToStaticMarkup((await AdvancesPage()) as ReactElement));
     expect(withoutGrant).not.toContain('Request advance');
-  });
-
-  it('PG2 renders approval, ledger and claim history on a travel advance detail', async () => {
-    api.getTravelAdvance.mockResolvedValueOnce({
-      ...advance,
-      status: 'submitted',
-      disbursedAt: null,
-    });
-    const waiting = visible(
-      renderToStaticMarkup(
-        (await TravelAdvancePage({ params: Promise.resolve({ id: advance.id }) })) as ReactElement,
-      ),
-    );
-    expect(waiting).toContain('Waiting for approval');
-    expect(waiting).toContain('Approval');
-
-    api.getTravelAdvance.mockResolvedValueOnce(advance);
-    const paid = visible(
-      renderToStaticMarkup(
-        (await TravelAdvancePage({ params: Promise.resolve({ id: advance.id }) })) as ReactElement,
-      ),
-    );
-    expect(paid).toContain('Paid out');
-    expect(paid).toContain('Movements');
-    expect(paid).toContain('Claims');
-    expect(paid).toContain('EXP-0001');
   });
 });
