@@ -32,24 +32,13 @@ import {
   periodLocked,
   badRequest,
 } from './attendance-days.rules';
+import { AttendancePeriodsService } from '../periods/periods.service';
 import { AttendanceDayInputsService } from './attendance-day-inputs';
-
-/** Which days are in a locked period. H22 registers the real one; until then nothing is locked. */
-export interface AttendanceDayLockCheck {
-  lockedDays(
-    tx: DbTransaction,
-    scope: TxScope,
-    from: string,
-    to: string,
-  ): Promise<ReadonlySet<string>>;
-}
 
 export const ATTENDANCE_CLOCK = Symbol('ATTENDANCE_CLOCK');
 
 @Injectable()
 export class AttendanceDaysService {
-  private lockCheck: AttendanceDayLockCheck | null = null;
-
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly caller: AttendanceCaller,
@@ -57,13 +46,9 @@ export class AttendanceDaysService {
     private readonly calendar: WorkCalendarService,
     private readonly leave: LeaveRequestsReadService,
     private readonly inputs: AttendanceDayInputsService,
+    private readonly periods: AttendancePeriodsService,
     @Optional() @Inject(ATTENDANCE_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {}
-
-  registerLockCheck(check: AttendanceDayLockCheck): void {
-    if (this.lockCheck !== null) throw new Error('attendance lock check already registered');
-    this.lockCheck = check;
-  }
 
   async lockedDays(
     tx: DbTransaction,
@@ -71,7 +56,7 @@ export class AttendanceDaysService {
     from: string,
     to: string,
   ): Promise<ReadonlySet<string>> {
-    return this.lockCheck === null ? new Set() : this.lockCheck.lockedDays(tx, scope, from, to);
+    return this.periods.lockedDays(tx, scope, from, to);
   }
 
   async ensureRecentDays(tx: DbTransaction, scope: TxScope, now: Date): Promise<number> {

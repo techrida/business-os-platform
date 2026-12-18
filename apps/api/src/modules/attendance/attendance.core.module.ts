@@ -78,8 +78,6 @@ export class AttendanceCoreModule implements OnModuleInit {
     private readonly checkinLocations: CheckinLocationRetentionHandler,
     private readonly inputs: AttendanceDayInputsService,
     private readonly calendar: WorkCalendarService,
-    private readonly days: AttendanceDaysService,
-    private readonly periods: AttendancePeriodsService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
@@ -92,8 +90,5 @@ export class AttendanceCoreModule implements OnModuleInit {
     this.inputs.registerPunchSource(webCheckinSource());
     this.calendar.registerChangeListener(attendanceCalendarListener());
     this.inputs.registerPunchSource(correctionPunchSource());
-    this.days.registerLockCheck({
-      lockedDays: (tx, scope, from, to) => this.periods.lockedDays(tx, scope, from, to),
-    });
   }
 }

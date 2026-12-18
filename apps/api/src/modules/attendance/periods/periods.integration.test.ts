@@ -179,7 +179,6 @@ describe('attendance periods', () => {
       expect(row).toMatchObject({
         label: periodLabel(CM.bsYear, row.bsMonth),
         queuedDays: 0,
-        registerStatus: null,
       });
     }
     await expect(world.periodsAdmin.list({ bsYear: 1999 })).rejects.toMatchObject({

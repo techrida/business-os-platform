@@ -77,8 +77,10 @@ describe('attendance day recalculation API', () => {
       response: { message: 'Choose a range of 62 days or fewer' },
     });
 
-    const locked = buildDaysService(world, fixedClock, { withDefaultSources: false }).service;
-    locked.registerLockCheck({ lockedDays: () => Promise.resolve(new Set(['2026-12-07'])) });
+    const locked = buildDaysService(world, fixedClock, {
+      withDefaultSources: false,
+      periods: { lockedDays: () => Promise.resolve(new Set(['2026-12-07'])) },
+    }).service;
     await expect(locked.queueRange({ from: '2026-12-07', to: '2026-12-07' })).rejects.toMatchObject(
       {
         status: 409,

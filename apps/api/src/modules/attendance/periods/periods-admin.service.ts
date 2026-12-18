@@ -237,7 +237,6 @@ export class AttendancePeriodsAdminService {
       updatedAt: row.updatedAt.toISOString(),
       label: periodLabel(row.bsYear, row.bsMonth),
       queuedDays: await this.daysRead.queuedCountBetween(tx, scope, row.periodStart, row.periodEnd),
-      registerStatus: null,
       lockedByName: nameIn(lockedByNameMap, row.lockedBy),
     };
   }

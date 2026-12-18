@@ -12,15 +12,7 @@ import {
   type Permission,
   type RoleKey,
 } from '@bos/contracts';
-import {
-  createDb,
-  createStaffUser,
-  createTenantWithEntity,
-  employeeManagerAssignments,
-  employees,
-  type DbHandle,
-} from '@bos/db';
-import { createTestDatabase } from '@bos/db/testing';
+import { createStaffUser, type DbHandle } from '@bos/db';
 import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { ForbiddenException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
@@ -51,6 +43,13 @@ import { ApprovalsService } from '../../../approvals/requests.service';
 import { EmployeesService } from '../../../employees/employees.service';
 import { ReportingLineService } from '../../../employees/structure/reporting-line.service';
 import { StructureReadService } from '../../../employees/structure/structure-read.service';
+import {
+  addEmployee,
+  addManagerRow,
+  closeStructureWorld,
+  createStructureWorld,
+  type Drizzle,
+} from '../../../employees/structure/test/harness';
 import { LeaveRequestsReadService } from '../../../leave/requests/leave-requests-read.service';
 import { WorkCalendarService } from '../../../work-calendar/work-calendar.service';
 import {
@@ -75,7 +74,6 @@ import {
   SKIP_LIVE_PUBLISHER_CHECK,
 } from '../../../../../test/support/second-person';
 
-type Drizzle = (options: { client: never }) => Db;
 type Grants = Principal['grants'];
 
 /** 11:45 in Kathmandu on Monday 2026-12-07. */
@@ -194,20 +192,10 @@ function grantsFor(role: RoleKey, extra: Partial<Record<Permission, AccessScope>
 }
 
 export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> {
-  const testDb = await createTestDatabase();
   // The approvals engine reads approval_requests outside a request transaction (it filters by scope itself), so the
   // hand-built services use the no-RLS test role, as the timesheets harness does.
-  const app = createDb(testDb.appNoRlsUrl, { max: 4 });
-  const owner = createDb(testDb.ownerUrl, { max: 2 });
-  const db = drizzle({ client: app.pool as never });
-  const ownerDb = drizzle({ client: owner.pool as never });
-
-  const tenant = await createTenantWithEntity(app.pool);
-  const scopeA1: TxScope = {
-    tenantId: tenant.tenantId,
-    organizationId: tenant.organizationId,
-  };
-  const idpOrgId = tenant.idpOrgId;
+  const base = await createStructureWorld(drizzle, { appRole: 'noRls' });
+  const { db, ownerDb, ownerPool, appPool, scope: scopeA1, idpOrgId } = base;
 
   async function staff(
     key: UserKey,
@@ -215,7 +203,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     name: string,
     extra: Partial<Record<Permission, AccessScope>> = {},
   ): Promise<string> {
-    const userId = (await createStaffUser(app.pool, { ...scopeA1, idpOrgId, roleKeys: [role] }))
+    const userId = (await createStaffUser(appPool, { ...scopeA1, idpOrgId, roleKeys: [role] }))
       .userId;
     await withTx(ownerDb, scopeA1, systemActor('test'), async (tx) => {
       await tx.execute(sql`UPDATE app.users SET display_name = ${name} WHERE id = ${userId}`);
@@ -253,7 +241,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
   await staff('U9', 'finance', 'Second Finance', financeExtra);
 
   const adminUserId = (
-    await createStaffUser(app.pool, { ...scopeA1, idpOrgId, roleKeys: ['founder'] })
+    await createStaffUser(appPool, { ...scopeA1, idpOrgId, roleKeys: ['founder'] })
   ).userId;
   const adminRecord: UserRecord = {
     userId: adminUserId,
@@ -267,44 +255,28 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     );
   });
 
-  async function insertEmployee(
-    userId: string | null,
-    employeeNo: string,
-    legalName: string,
-  ): Promise<string> {
-    return await withTx(ownerDb, scopeA1, systemActor('test'), async (tx) => {
-      const [row] = await tx
-        .insert(employees)
-        .values({
-          tenantId: scopeA1.tenantId,
-          organizationId: scopeA1.organizationId,
-          employeeNo,
-          legalName,
-          userId,
-          employmentType: 'permanent',
-          status: 'active',
-          createdBy: records.U3.userId,
-        })
-        .returning({ id: employees.id });
-      if (row === undefined) throw new Error('no employee was written');
-      return row.id;
-    });
-  }
-
-  const E1 = await insertEmployee(records.U1.userId, 'E-001', 'Anita Break');
-  const M1 = await insertEmployee(records.U2.userId, 'E-002', 'Manoj Manager');
-  const E5 = await insertEmployee(records.U5.userId, 'E-005', 'Sita Other');
-  await withTx(ownerDb, scopeA1, systemActor('test'), async (tx) => {
-    await tx.insert(employeeManagerAssignments).values({
-      tenantId: scopeA1.tenantId,
-      organizationId: scopeA1.organizationId,
-      employeeId: E1,
-      managerEmployeeId: M1,
-      kind: 'functional',
-      effectiveFrom: '2026-01-01',
-      createdBy: records.U3.userId,
-    });
-  });
+  const E1 = (
+    await addEmployee(base, {
+      userId: records.U1.userId,
+      employeeNo: 'E-001',
+      legalName: 'Anita Break',
+    })
+  ).employeeId;
+  const M1 = (
+    await addEmployee(base, {
+      userId: records.U2.userId,
+      employeeNo: 'E-002',
+      legalName: 'Manoj Manager',
+    })
+  ).employeeId;
+  const E5 = (
+    await addEmployee(base, {
+      userId: records.U5.userId,
+      employeeNo: 'E-005',
+      legalName: 'Sita Other',
+    })
+  ).employeeId;
+  await addManagerRow(base, E1, M1, '2026-01-01');
 
   const registries = new Map<string, UserRecord>();
   for (const key of USER_KEYS) registries.set(records[key].userId, records[key]);
@@ -414,6 +386,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
   const inputs = new AttendanceDayInputsService();
   inputs.registerPunchSource(devicePunchSource());
   inputs.registerPunchSource(webCheckinSource());
+  const periods = new AttendancePeriodsService();
   const shifts = new ShiftsService(db, caller, clockFn);
   const days = new AttendanceDaysService(
     db,
@@ -422,6 +395,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     calendar,
     new LeaveRequestsReadService(db),
     inputs,
+    periods,
     clockFn,
   );
   const daysRead = new AttendanceDaysReadService(
@@ -433,7 +407,6 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     clockFn,
   );
 
-  const periods = new AttendancePeriodsService();
   const periodsAdmin = new AttendancePeriodsAdminService(
     db,
     caller,
@@ -478,9 +451,6 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
   documents.registerOwner(policy);
 
   inputs.registerPunchSource(correctionPunchSource());
-  days.registerLockCheck({
-    lockedDays: (tx, scope, from, to) => periods.lockedDays(tx, scope, from, to),
-  });
 
   const users = {} as Record<UserKey, string>;
   const names = {} as Record<UserKey, string>;
@@ -492,7 +462,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
   return {
     db,
     ownerDb,
-    ownerPool: owner.pool,
+    ownerPool,
     scopeA1,
     users,
     employees: { E1, M1, E5 },
@@ -512,9 +482,7 @@ export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> 
     reopenSubject,
     policy,
     close: async () => {
-      await app.close();
-      await owner.close();
-      await testDb.drop();
+      await closeStructureWorld(base);
       await rm(storageRoot, { recursive: true, force: true });
     },
   };

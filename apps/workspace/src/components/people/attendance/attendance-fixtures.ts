@@ -55,7 +55,6 @@ export function makePeriod(over: Partial<AttendancePeriodDto> = {}): AttendanceP
     updatedAt: DEFAULT_AT,
     label: 'Kartik 2083',
     queuedDays: 0,
-    registerStatus: null,
     lockedByName: null,
     ...over,
   };
