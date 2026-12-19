@@ -16,11 +16,11 @@
 #              files in SHA256SUMS (actions/attest). Only this job can write to the repository or create attestations.
 #
 # Triggers:
-#   - push of a tag v0.5.<n> or v0.7.<n> (the globs also match v0.7.1-rc and similar; job `verify` refuses anything
-#     that is not exactly ^v0\.(5|7)\.[0-9]+$, and any tag whose commit is not on main).
+#   - push of a tag v0.5.<n>, v0.7.<n> or v0.8.<n> (the globs also match v0.7.1-rc and similar; job `verify` refuses anything
+#     that is not exactly ^v0\.(5|7|8)\.[0-9]+$, and any tag whose commit is not on main).
 #   - workflow_dispatch: a dry run. Images are built but not pushed, nothing is published, and the bundle is
 #     uploaded as the workflow artifact `bos-release-<tag>-dry-run`. The optional input `version` is used as the
-#     bundle tag only when it is a valid v0.5.<n> or v0.7.<n>; anything else (including the default) becomes
+#     bundle tag only when it is a valid v0.5.<n>, v0.7.<n> or v0.8.<n>; anything else (including the default) becomes
 #     v0.0.0, so a dry run can never be mistaken for a real version. Running it needs write access to the repository.
 #
 # Outputs of a tag run:
@@ -45,11 +45,11 @@ name: release
 
 on:
   push:
-    tags: ['v0.5.*', 'v0.7.*']
+    tags: ['v0.5.*', 'v0.7.*', 'v0.8.*']
   workflow_dispatch:
     inputs:
       version:
-        description: 'Bundle tag for the dry run. Only a valid v0.5.<n> or v0.7.<n> is used; anything else becomes v0.0.0.'
+        description: 'Bundle tag for the dry run. Only a valid v0.5.<n>, v0.7.<n> or v0.8.<n> is used; anything else becomes v0.0.0.'
         required: false
         default: 'v0.0.0'
         type: string
@@ -107,7 +107,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          release_re='^v0\.(5|7)\.[0-9]+$'
+          release_re='^v0\.(5|7|8)\.[0-9]+$'
           plain_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
 
           # Sets `state` to none, draft or published. "release not found" is the only gh error that means none;
@@ -154,7 +154,7 @@ jobs:
             if [[ "$INPUT_VERSION" =~ $release_re ]]; then
               tag="$INPUT_VERSION"
             else
-              echo "dry run: the version input is not v0.5.<n> or v0.7.<n>; using v0.0.0"
+              echo "dry run: the version input is not v0.5.<n>, v0.7.<n> or v0.8.<n>; using v0.0.0"
               tag="v0.0.0"
             fi
             dry_run=true
