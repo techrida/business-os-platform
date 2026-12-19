@@ -15,4 +15,4 @@ ALTER TABLE "app"."vendor_bill_lines" ADD COLUMN "variance_to_ppv_npr" numeric(1
 --> statement-breakpoint
 ALTER TABLE "app"."vendor_bill_lines" ADD CONSTRAINT "vendor_bill_lines_stock_match_check" CHECK ("stock_matched" = true OR ("grni_cleared_npr" IS NULL AND "variance_to_stock_npr" IS NULL AND "variance_to_ppv_npr" IS NULL));
 --> statement-breakpoint
-ALTER TABLE "app"."vendor_bill_lines" ADD CONSTRAINT "vendor_bill_lines_stock_account_check" CHECK ("stock_matched" = true OR "account_id" IS NOT NULL);
+ALTER TABLE "app"."vendor_bill_lines" ADD CONSTRAINT "vendor_bill_lines_stock_account_check" CHECK ("stock_matched" = true OR "account_id" IS NOT NULL) NOT VALID;
