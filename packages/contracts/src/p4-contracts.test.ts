@@ -340,7 +340,7 @@ describe('vendor DTOs', () => {
   it('parses a valid vendor and rejects invalid ones', () => {
     expect(CreateVendorBodySchema.safeParse(company).success).toBe(true);
     expect(CreateVendorBodySchema.safeParse({ ...company, pan: '12345' }).success).toBe(false);
-    expect(CreateVendorBodySchema.safeParse({ ...company, pan: undefined }).success).toBe(false);
+    expect(CreateVendorBodySchema.safeParse({ ...company, pan: undefined }).success).toBe(true);
     expect(CreateVendorBodySchema.safeParse({ ...company, kind: 'ngo' }).success).toBe(false);
     expect(CreateVendorBodySchema.safeParse({ ...company, legalName: '  ' }).success).toBe(false);
     expect(CreateVendorBodySchema.safeParse({ ...company, status: 'approved' }).success).toBe(

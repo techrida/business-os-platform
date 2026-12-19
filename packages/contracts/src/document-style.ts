@@ -4,7 +4,8 @@
 import { z } from 'zod';
 
 import { CountryCodeSchema } from './countries.js';
-import { emailInput, NepalPanSchema, PanVatNoSchema } from './crm.js';
+import { NepalPanSchema, PanVatNoSchema } from './crm.js';
+import { emailInput } from './emails.js';
 import { formatPartyPhoneForPrint, PhoneLabelSchema, phoneProblem } from './phones.js';
 import { CURRENCIES, type Currency } from './money.js';
 import { richTextSchema } from './rich-text.js';

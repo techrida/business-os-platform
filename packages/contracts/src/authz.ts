@@ -88,6 +88,10 @@ export const PERMISSIONS = [
   'customer.read',
   'customer.write',
   'customer.merge',
+  // Unified multi-role parties (v0.8.0): read and write the partner role. Granted to Founder/Admin and the
+  // commercial/procurement roles alongside customers/vendors.
+  'partners.read',
+  'partners.write',
   // A customer's terms with the acting entity (app.party_accounts): set its credit limit, and change its owner.
   // On/off (`all`). Migration 0150 writes the rows for tenants that already hold role_permissions rows.
   'customers.credit_limit.write',
@@ -354,6 +358,7 @@ const approverGrants: RoleGrants = {
  */
 const salesRecordsReadAllGrants: RoleGrants = {
   'customer.read': 'all',
+  'partners.read': 'all',
   'quotation.read': 'all',
   'verification.read': 'all',
 };
@@ -508,6 +513,8 @@ const p4ProcurementGrants: RoleGrants = {
   'procurement.po.issue': 'all',
   'vendor.read': 'all',
   'vendor.write': 'all',
+  'partners.read': 'all',
+  'partners.write': 'all',
   // Maker side of the bank-account maker-checker (AD9): procurement proposes, finance verifies.
   'vendor.bank.propose': 'all',
   // K3b: procurement opens and submits a vendor's KYB case (vendor.write), so it must also see it. Reading only:
@@ -977,6 +984,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     // Customers are shared master data, so a salesperson must see all of them to avoid creating a duplicate.
     'customer.read': 'all',
     'customer.write': 'all',
+    'partners.read': 'all',
+    'partners.write': 'all',
     'quotation.read': 'own',
     'quotation.draft': 'own',
     'quotation.submit': 'own',

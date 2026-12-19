@@ -68,7 +68,7 @@ describe('CreateCustomerBodySchema', () => {
     expect(parsed.success).toBe(false);
   });
 
-  it('needs a first contact with an email (a quotation is sent by email)', () => {
+  it('needs a first contact, whose email and phones are optional', () => {
     const { contact: _none, ...noContact } = ok;
     expect(CreateCustomerBodySchema.safeParse(noContact).success).toBe(false);
     expect(
@@ -76,7 +76,7 @@ describe('CreateCustomerBodySchema', () => {
         ...ok,
         contact: { fullName: 'Sita Rai', country: 'NP' },
       }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       CreateCustomerBodySchema.safeParse({ ...ok, contact: { ...contact, email: 'nope' } }).success,
     ).toBe(false);
@@ -96,12 +96,12 @@ describe('CreateCustomerBodySchema', () => {
 });
 
 describe('CreateContactBodySchema and ContactWithEmailBodySchema', () => {
-  it('lets a later contact omit the email, but not a contact that must carry one', () => {
+  it('lets a contact omit the email, with a valid email when one is given', () => {
     expect(CreateContactBodySchema.safeParse({ fullName: 'Ravi', country: 'NP' }).success).toBe(
       true,
     );
     expect(ContactWithEmailBodySchema.safeParse({ fullName: 'Ravi', country: 'NP' }).success).toBe(
-      false,
+      true,
     );
     expect(
       ContactWithEmailBodySchema.safeParse({
@@ -110,6 +110,10 @@ describe('CreateContactBodySchema and ContactWithEmailBodySchema', () => {
         country: 'NP',
       }).success,
     ).toBe(true);
+    expect(
+      ContactWithEmailBodySchema.safeParse({ fullName: 'Ravi', email: 'nope', country: 'NP' })
+        .success,
+    ).toBe(false);
   });
 });
 

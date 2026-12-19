@@ -3,27 +3,29 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROLE_PERMISSIONS } from './authz.js';
 import { SalesVatRegisterQuerySchema, SalesVatRegisterSchema } from './invoicing.js';
 import {
+  PARTY_IMPORT_BATCH_KINDS,
+  PARTY_IMPORT_COLUMN_ALIASES,
   PARTY_IMPORT_COLUMNS,
   PARTY_IMPORT_EXAMPLE,
   PARTY_IMPORT_KINDS,
   PARTY_IMPORT_MAX_BYTES,
   PARTY_IMPORT_MAX_ROWS,
   PARTY_IMPORT_REQUIRED,
+  PARTY_TYPES,
   PartyImportRowSchema,
+  ResolvePartyImportRowBodySchema,
   checkPartyImportPlace,
+  formatEmailLabelsCell,
   formatPhonesCell,
+  parseEmailLabelsCell,
   parsePhonesCell,
-  type PartyImportKind,
 } from './party-imports.js';
 
-/** The example row of `kind` as the cells of one line, with `changes` laid over it. */
-const exampleCells = (
-  kind: PartyImportKind,
-  changes: Record<string, string> = {},
-): Record<string, string> => {
+/** The example row as the cells of one line, with `changes` laid over it. */
+const exampleCells = (changes: Record<string, string> = {}): Record<string, string> => {
   const cells: Record<string, string> = {};
-  PARTY_IMPORT_COLUMNS[kind].forEach((column, index) => {
-    cells[column] = PARTY_IMPORT_EXAMPLE[kind][index]!;
+  PARTY_IMPORT_COLUMNS.forEach((column, index) => {
+    cells[column] = PARTY_IMPORT_EXAMPLE[index]!;
   });
   return { ...cells, ...changes };
 };
@@ -67,7 +69,7 @@ describe('phones cell (FX9)', () => {
   });
 
   it("reads the template's own cell back, which carries the spreadsheet formula guard's apostrophe", () => {
-    const parsed = parsePhonesCell(`'${PARTY_IMPORT_EXAMPLE.customer[8]}`);
+    const parsed = parsePhonesCell(`'${PARTY_IMPORT_EXAMPLE[14]}`);
     expect(parsed.ok && parsed.phones.map((p) => p.e164)).toEqual([
       '+9779812345678',
       '+97714123456',
@@ -102,150 +104,265 @@ describe('phones cell (FX9)', () => {
   });
 });
 
-describe('import line address, country, phones and PAN (FX9)', () => {
-  it('accepts each template example row as it stands', () => {
-    for (const kind of PARTY_IMPORT_KINDS) {
-      expect(checkPartyImportPlace(kind, exampleCells(kind)).issues).toEqual([]);
-    }
-    expect(checkPartyImportPlace('customer', exampleCells('customer')).values).toMatchObject({
-      address_line: 'Thapathali Marg 12',
-      address_city: 'Kathmandu',
-      address_country: 'NP',
-      contact_country: 'NP',
-      contact_phones: '+9779812345678;+97714123456',
+describe('email labels cell (I-1)', () => {
+  it('reads one label per email, trims, lower-cases and round-trips', () => {
+    expect(parseEmailLabelsCell(' Work ; BILLING ')).toEqual({
+      ok: true,
+      labels: ['work', 'billing'],
     });
-  });
-
-  it('accepts a foreign customer with no PAN, and a foreign tax id that is not 9 digits', () => {
-    const foreign = exampleCells('customer', {
-      pan_vat_no: '',
-      address_country: 'us',
-      contact_country: 'US',
-      contact_phones: '+1 4155552671',
+    expect(parseEmailLabelsCell(`'work;personal`)).toEqual({
+      ok: true,
+      labels: ['work', 'personal'],
     });
-    const checked = checkPartyImportPlace('customer', foreign);
-    expect(checked.issues).toEqual([]);
-    expect(checked.values.address_country).toBe('US');
-    expect(
-      checkPartyImportPlace('customer', { ...foreign, pan_vat_no: 'EIN-12345' }).issues,
-    ).toEqual([]);
+    expect(parseEmailLabelsCell('')).toEqual({ ok: true, labels: [] });
+    expect(formatEmailLabelsCell(['billing', 'other'])).toBe('billing;other');
   });
 
-  it('refuses a 5-digit PAN for a customer in Nepal', () => {
-    const issues = checkPartyImportPlace(
-      'customer',
-      exampleCells('customer', { pan_vat_no: '12345' }),
-    ).issues;
-    expect(issues.map((i) => i.column)).toEqual(['pan_vat_no']);
-  });
-
-  it('refuses an address line without a city, for a customer and a vendor', () => {
-    for (const kind of PARTY_IMPORT_KINDS) {
-      const issues = checkPartyImportPlace(kind, exampleCells(kind, { address_city: '' })).issues;
-      expect(issues.map((i) => i.column)).toEqual(['address_city']);
-    }
-  });
-
-  it('lets a vendor leave out the whole address, but not a customer', () => {
-    const blank = { address_line: '', address_city: '' };
-    expect(checkPartyImportPlace('vendor', exampleCells('vendor', blank)).issues).toEqual([]);
-    expect(
-      checkPartyImportPlace('customer', exampleCells('customer', blank)).issues.map(
-        (i) => i.column,
-      ),
-    ).toEqual(['address_line', 'address_city']);
-  });
-
-  it('refuses a customer with no address country instead of assuming Nepal, and an unknown code', () => {
-    for (const address_country of ['', 'ZZ', 'Nepal']) {
-      const issues = checkPartyImportPlace(
-        'customer',
-        exampleCells('customer', { address_country }),
-      ).issues;
-      expect(issues.map((i) => i.column)).toEqual(['address_country']);
-    }
-  });
-
-  it("needs the contact's country when a contact is given, and reports a bad phones cell on its column", () => {
-    expect(
-      checkPartyImportPlace(
-        'customer',
-        exampleCells('customer', { contact_country: '' }),
-      ).issues.map((i) => i.column),
-    ).toEqual(['contact_country']);
-    expect(
-      checkPartyImportPlace(
-        'customer',
-        exampleCells('customer', { contact_phones: '+977 123' }),
-      ).issues.map((i) => i.column),
-    ).toEqual(['contact_phones']);
-    expect(
-      checkPartyImportPlace('vendor', exampleCells('vendor', { contact_phone: '+1 4155552671' }))
-        .values.contact_phone,
-    ).toBe('+14155552671');
-  });
-
-  it("takes a vendor contact's own optional country, independent of its phones, and refuses an unknown code", () => {
-    const checked = checkPartyImportPlace(
-      'vendor',
-      exampleCells('vendor', {
-        country: 'IN',
-        contact_country: 'us',
-        contact_phone: '+1 4155552671; +91 9812345678',
-      }),
-    );
-    expect(checked.issues).toEqual([]);
-    expect(checked.values).toMatchObject({
-      contact_country: 'US',
-      contact_phone: '+14155552671;+919812345678',
-    });
-    // Empty means the vendor's country, which the caller fills in.
-    const empty = checkPartyImportPlace('vendor', exampleCells('vendor', { contact_country: '' }));
-    expect(empty.issues).toEqual([]);
-    expect(empty.values.contact_country).toBe('');
-    for (const contact_country of ['ZZ', 'India']) {
-      expect(
-        checkPartyImportPlace('vendor', exampleCells('vendor', { contact_country })).issues.map(
-          (i) => i.column,
-        ),
-      ).toEqual(['contact_country']);
+  it('refuses unknown labels, empty items and invalid text', () => {
+    for (const bad of ['work; pager', 'work;', ';;', 'work ;; billing']) {
+      expect(parseEmailLabelsCell(bad).ok, bad).toBe(false);
     }
   });
 });
 
-describe('party import templates', () => {
-  it('gives each kind an example row of the same width as its header, and required columns that exist', () => {
-    for (const kind of PARTY_IMPORT_KINDS) {
-      expect(PARTY_IMPORT_EXAMPLE[kind]).toHaveLength(PARTY_IMPORT_COLUMNS[kind].length);
-      for (const column of PARTY_IMPORT_REQUIRED[kind]) {
-        expect(PARTY_IMPORT_COLUMNS[kind] as readonly string[]).toContain(column);
-      }
-      expect(new Set(PARTY_IMPORT_COLUMNS[kind]).size).toBe(PARTY_IMPORT_COLUMNS[kind].length);
-    }
+describe('unified master-schema row place checks', () => {
+  it('accepts the master example row and normalises place, website, PAN, kind, VAT, currency, emails, labels and phones', () => {
+    const checked = checkPartyImportPlace(exampleCells());
+    expect(checked.issues).toEqual([]);
+    expect(checked.values).toMatchObject({
+      website: 'https://example.com/',
+      pan_vat_no: '123456789',
+      kind: 'company',
+      vat_registered: 'no',
+      address_line: 'Thapathali Marg 12',
+      address_city: 'Kathmandu',
+      country: 'NP',
+      default_currency: 'NPR',
+      contact_emails: 'accounts@example.com;sita@example.com',
+      contact_phones: '+9779812345678;+97714123456',
+      contact_phone_labels: 'mobile;landline',
+      contact_country: 'NP',
+      contact_is_primary: 'yes',
+      contact_email_labels: 'billing;work',
+    });
   });
 
-  it('uses the FX9 address, country and phones columns', () => {
-    expect(PARTY_IMPORT_COLUMNS.customer).toEqual(
-      expect.arrayContaining([
-        'address_line',
-        'address_city',
-        'address_country',
-        'contact_phones',
-        'contact_country',
-      ]),
-    );
-    expect(PARTY_IMPORT_COLUMNS.customer).not.toContain('address_line1');
-    expect(PARTY_IMPORT_COLUMNS.customer).not.toContain('contact_phone');
-    expect(PARTY_IMPORT_REQUIRED.customer).toEqual(
-      expect.arrayContaining(['address_country', 'contact_country']),
-    );
-    expect(PARTY_IMPORT_COLUMNS.vendor).toEqual(
-      expect.arrayContaining(['address_line', 'address_city', 'country', 'contact_country']),
-    );
-    expect(PARTY_IMPORT_REQUIRED.vendor).not.toContain('contact_country');
+  it('lets the whole address be left out, but not half of one', () => {
+    expect(
+      checkPartyImportPlace(exampleCells({ address_line: '', address_city: '' })).issues,
+    ).toEqual([]);
+    expect(
+      checkPartyImportPlace(exampleCells({ address_city: '' })).issues.map((i) => i.column),
+    ).toEqual(['address_city']);
+    expect(
+      checkPartyImportPlace(exampleCells({ address_line: '' })).issues.map((i) => i.column),
+    ).toEqual(['address_line']);
   });
 
-  it('keeps the limits the brief set: 2 MB and 2,000 rows', () => {
+  it('defaults country to NP, kind/currency/VAT from it, and contact_country to country (Q-3/Q-4)', () => {
+    const np = checkPartyImportPlace(
+      exampleCells({
+        country: '',
+        kind: '',
+        default_currency: '',
+        vat_registered: '',
+        contact_country: '',
+      }),
+    );
+    expect(np.issues).toEqual([]);
+    expect(np.values).toMatchObject({
+      country: 'NP',
+      kind: 'company',
+      default_currency: 'NPR',
+      vat_registered: 'no',
+      contact_country: 'NP',
+    });
+
+    const india = checkPartyImportPlace(
+      exampleCells({ country: 'in', kind: '', default_currency: '', contact_country: '' }),
+    );
+    expect(india.issues).toEqual([]);
+    expect(india.values).toMatchObject({
+      country: 'IN',
+      kind: 'foreign',
+      default_currency: 'INR',
+      contact_country: 'IN',
+    });
+
+    const us = checkPartyImportPlace(
+      exampleCells({ country: 'US', kind: '', default_currency: '', pan_vat_no: '' }),
+    );
+    expect(us.issues).toEqual([]);
+    expect(us.values).toMatchObject({ kind: 'foreign', default_currency: 'USD' });
+
+    const own = checkPartyImportPlace(exampleCells({ contact_country: 'us' }));
+    expect(own.values.contact_country).toBe('US');
+  });
+
+  it('refuses unknown country, kind/currency mismatches and malformed flags', () => {
+    for (const country of ['ZZ', 'Nepal'])
+      expect(checkPartyImportPlace(exampleCells({ country })).issues.map((i) => i.column)).toEqual([
+        'country',
+      ]);
+    for (const contact_country of ['ZZ', 'India'])
+      expect(
+        checkPartyImportPlace(exampleCells({ contact_country })).issues.map((i) => i.column),
+      ).toEqual(['contact_country']);
+    expect(
+      checkPartyImportPlace(exampleCells({ kind: 'individual' })).issues.map((i) => i.column),
+    ).toEqual(['kind']);
+    expect(
+      checkPartyImportPlace(exampleCells({ kind: 'foreign', country: 'NP' })).issues.map(
+        (i) => i.column,
+      ),
+    ).toEqual(['kind']);
+    expect(
+      checkPartyImportPlace(
+        exampleCells({ kind: 'company', country: 'US', pan_vat_no: '' }),
+      ).issues.map((i) => i.column),
+    ).toEqual(['kind']);
+    expect(
+      checkPartyImportPlace(exampleCells({ default_currency: 'EUR' })).issues.map((i) => i.column),
+    ).toEqual(['default_currency']);
+    expect(
+      checkPartyImportPlace(exampleCells({ vat_registered: 'maybe' })).issues.map((i) => i.column),
+    ).toEqual(['vat_registered']);
+    expect(
+      checkPartyImportPlace(exampleCells({ contact_is_primary: 'sometimes' })).issues.map(
+        (i) => i.column,
+      ),
+    ).toEqual(['contact_is_primary']);
+  });
+
+  it('validates website, PAN shape, Nepal PAN rule and accepts foreign tax ids', () => {
+    expect(
+      checkPartyImportPlace(exampleCells({ website: 'example.com/about' })).values.website,
+    ).toBe('https://example.com/about');
+    expect(
+      checkPartyImportPlace(exampleCells({ website: 'javascript:alert(1)' })).issues.map(
+        (i) => i.column,
+      ),
+    ).toEqual(['website']);
+    expect(
+      checkPartyImportPlace(exampleCells({ pan_vat_no: '12345' })).issues.map((i) => i.column),
+    ).toEqual(['pan_vat_no']);
+    expect(
+      checkPartyImportPlace(exampleCells({ pan_vat_no: '12 34' })).issues.map((i) => i.column),
+    ).toEqual(['pan_vat_no']);
+    expect(
+      checkPartyImportPlace(
+        exampleCells({ country: 'US', kind: 'foreign', pan_vat_no: 'ein-12345' }),
+      ).values.pan_vat_no,
+    ).toBe('EIN-12345');
+  });
+
+  it('accepts legacy header aliases pan, contact_email, contact_phone and address_country', () => {
+    const legacy = exampleCells({
+      contact_email: 'Alias@Example.com',
+      pan: '987654321',
+      contact_phone: '+1 4155552671',
+      address_country: 'US',
+      kind: 'foreign',
+      contact_email_labels: 'billing',
+      contact_phone_labels: 'mobile',
+    });
+    delete legacy.contact_emails;
+    delete legacy.contact_phones;
+    delete legacy.country;
+    delete legacy.pan_vat_no;
+    const checked = checkPartyImportPlace(legacy);
+    expect(checked.issues).toEqual([]);
+    expect(checked.values).toMatchObject({
+      contact_emails: 'alias@example.com',
+      contact_phones: '+14155552671',
+      country: 'US',
+      pan_vat_no: '987654321',
+    });
+    expect(PARTY_IMPORT_COLUMN_ALIASES).toEqual({
+      pan: 'pan_vat_no',
+      address_country: 'country',
+      contact_email: 'contact_emails',
+      contact_phone: 'contact_phones',
+    });
+  });
+
+  it('reports bad emails and phones on their columns', () => {
+    expect(
+      checkPartyImportPlace(exampleCells({ contact_emails: 'bad' })).issues.map((i) => i.column),
+    ).toEqual(['contact_emails']);
+    expect(
+      checkPartyImportPlace(exampleCells({ contact_phones: '+977 123' })).issues.map(
+        (i) => i.column,
+      ),
+    ).toEqual(['contact_phones']);
+  });
+
+  it('checks contact_phone_labels: one valid label per phone, required by phones', () => {
+    const columns = (over: Record<string, string>) =>
+      checkPartyImportPlace(exampleCells(over)).issues.map((i) => i.column);
+    expect(columns({ contact_phone_labels: 'mobile' })).toEqual(['contact_phone_labels']);
+    expect(columns({ contact_phone_labels: 'mobile; pager' })).toEqual(['contact_phone_labels']);
+    expect(columns({ contact_phone_labels: 'mobile;' })).toEqual(['contact_phone_labels']);
+    expect(columns({ contact_phones: '', contact_phone_labels: 'mobile' })).toEqual([
+      'contact_phone_labels',
+    ]);
+    expect(
+      checkPartyImportPlace(exampleCells({ contact_phone_labels: '' })).values.contact_phone_labels,
+    ).toBe('');
+  });
+
+  it('checks contact_email_labels: count must match contact_emails and values must be known labels', () => {
+    const columns = (over: Record<string, string>) =>
+      checkPartyImportPlace(exampleCells(over)).issues.map((i) => i.column);
+    expect(columns({ contact_email_labels: 'billing' })).toEqual(['contact_email_labels']);
+    expect(columns({ contact_email_labels: 'billing; pager' })).toEqual(['contact_email_labels']);
+    expect(columns({ contact_emails: '', contact_email_labels: 'billing' })).toEqual([
+      'contact_email_labels',
+    ]);
+    expect(
+      checkPartyImportPlace(exampleCells({ contact_email_labels: '' })).values.contact_email_labels,
+    ).toBe('');
+  });
+});
+
+describe('unified party import template and Q-7 row shapes', () => {
+  it('is one 19-column master schema A:S in exact order; only legal_name and contact_name required', () => {
+    expect(PARTY_IMPORT_COLUMNS).toEqual([
+      'party_type',
+      'legal_name',
+      'website',
+      'pan_vat_no',
+      'industry',
+      'kind',
+      'vat_registered',
+      'address_line',
+      'address_city',
+      'country',
+      'default_currency',
+      'contact_name',
+      'contact_title',
+      'contact_emails',
+      'contact_phones',
+      'contact_phone_labels',
+      'contact_country',
+      'contact_is_primary',
+      'contact_email_labels',
+    ]);
+    expect(PARTY_IMPORT_COLUMNS).toHaveLength(19);
+    expect(new Set(PARTY_IMPORT_COLUMNS).size).toBe(19);
+    expect(PARTY_IMPORT_REQUIRED).toEqual(['legal_name', 'contact_name']);
+    expect(PARTY_IMPORT_EXAMPLE).toHaveLength(19);
+    expect(PARTY_IMPORT_EXAMPLE[0]).toBe('customer');
+    expect(PARTY_IMPORT_EXAMPLE[18]).toBe('billing; work');
+  });
+
+  it('lists party types customer/vendor/partner and batch kinds customer/vendor/partner/party', () => {
+    expect(PARTY_TYPES).toEqual(['customer', 'vendor', 'partner']);
+    expect(PARTY_IMPORT_BATCH_KINDS).toEqual(['customer', 'vendor', 'partner', 'party']);
+    expect(PARTY_IMPORT_KINDS).toEqual(PARTY_IMPORT_BATCH_KINDS);
+  });
+
+  it('keeps the limits: 2 MB and 2,000 rows', () => {
     expect(PARTY_IMPORT_MAX_BYTES).toBe(2 * 1024 * 1024);
     expect(PARTY_IMPORT_MAX_ROWS).toBe(2000);
   });
@@ -255,6 +372,63 @@ describe('party import templates', () => {
     expect(PartyImportRowSchema.safeParse(row).success).toBe(true);
     expect(PartyImportRowSchema.safeParse({ ...row, extra: 1 }).success).toBe(false);
     expect(PartyImportRowSchema.safeParse({ ...row, line: 1 }).success).toBe(false);
+  });
+
+  it('carries Q-7 nearMatches, resolution and targetPartyId on a row, and validates the choice body', () => {
+    const partyId = '11111111-1111-4111-8111-111111111111';
+    const row = {
+      line: 2,
+      name: 'Acme',
+      pan: null,
+      status: 'valid',
+      issues: [],
+      nearMatches: [
+        {
+          partyId,
+          code: 'PTY-2026-00001',
+          legalName: 'Acme Pvt. Ltd.',
+          panVatNo: null,
+          roles: ['customer', 'vendor'],
+          reason: 'similar_name',
+        },
+      ],
+      resolution: 'attach',
+      targetPartyId: partyId,
+    };
+    expect(PartyImportRowSchema.safeParse(row).success).toBe(true);
+    expect(
+      PartyImportRowSchema.safeParse({
+        ...row,
+        nearMatches: [{ ...row.nearMatches[0], reason: 'x' }],
+      }).success,
+    ).toBe(false);
+    expect(ResolvePartyImportRowBodySchema.safeParse({ line: 2, resolution: 'new' }).success).toBe(
+      true,
+    );
+    expect(
+      ResolvePartyImportRowBodySchema.safeParse({ line: 2, resolution: 'attach' }).success,
+    ).toBe(false);
+    expect(
+      ResolvePartyImportRowBodySchema.safeParse({
+        line: 2,
+        resolution: 'attach',
+        targetPartyId: partyId,
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe('partner role permissions', () => {
+  it('adds partners.read and partners.write to the catalogue and grants them by role', () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.founder['partners.read']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.founder['partners.write']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.sales['partners.read']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.sales['partners.write']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.procurement['partners.read']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.procurement['partners.write']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.management['partners.read']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.finance['partners.read']).toBe('all');
+    expect(DEFAULT_ROLE_PERMISSIONS.customer_user['partners.read']).toBeUndefined();
   });
 });
 
