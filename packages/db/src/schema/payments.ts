@@ -26,7 +26,7 @@ import { companyBankAccounts } from './company-accounts.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
 import { withholdingCodes } from './ledger.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 
 export const PAYMENT_STATUSES = [
   'submitted',
@@ -115,7 +115,7 @@ export const payments = appSchema.table(
     foreignKey({
       name: 'payments_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'payments_withholding_code_fk',

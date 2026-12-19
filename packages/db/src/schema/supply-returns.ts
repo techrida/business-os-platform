@@ -15,7 +15,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { purchaseOrders, receiptLines, receipts } from './procurement-orders.js';
 import { catalogItems } from './supply-catalogue.js';
 import { deliveryOrderLines, deliveryOrders } from './supply-deliveries.js';
@@ -106,7 +106,7 @@ export const stockReturns = appSchema.table(
     foreignKey({
       name: 'stock_returns_party_fk',
       columns: [t.tenantId, t.partyId, t.partyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'stock_returns_delivery_order_fk',

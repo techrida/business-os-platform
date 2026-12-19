@@ -28,7 +28,8 @@ import {
 
 import { documents } from './documents.js';
 import { departments, users } from './identity.js';
-import { appSchema, organizations, PARTY_KINDS, parties, tenants } from './platform.js';
+import { partyContacts, PHONE_LABELS } from './party-contacts.js';
+import { appSchema, COUNTERPARTY_ROLES, organizations, partyRoles, tenants } from './platform.js';
 
 // These mirror the catalogues in @bos/contracts crm.ts (the db package does not depend on contracts).
 export const CUSTOMER_RELATIONSHIPS = ['prospect', 'active', 'inactive'] as const;
@@ -91,8 +92,9 @@ const timestamps = {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * A customer: the CRM record of a customer party. `id` is the party id (no default: the party row comes first).
- * Tenant-level, so one customer for every legal entity of the tenant.
+ * The customer role profile of a party (0981): the CRM record of a customer. `id` is the party id (no default:
+ * the party row comes first). Tenant-level, so one customer profile for every legal entity of the tenant.
+ * Identity fields (legal name, PAN/VAT, industry, address, country, currency) live on `parties`.
  */
 export const customers = appSchema.table(
   'customers',
@@ -102,29 +104,14 @@ export const customers = appSchema.table(
       .notNull()
       .references(() => tenants.id),
     /**
-     * Always 'customer' (a stored generated column), so customers_party_fk makes the database refuse a vendor
-     * party. Left out of inserts; the FK allows only NO ACTION.
+     * Always 'customer' (a stored generated column), so customers_party_fk makes the database refuse a party
+     * that does not hold the customer role. Left out of inserts; the FK allows only NO ACTION.
      */
     partyKind: text('party_kind').generatedAlwaysAs(sql`'customer'`),
-    /** Display number, for example CUS-0001. */
-    number: text('number').notNull(),
-    legalName: text('legal_name').notNull(),
-    /** The normalised legal name the API writes, for the duplicate search. */
-    nameNorm: text('name_norm').notNull(),
-    /** Upper-case (CHECK), so the per-tenant partial unique index holds whatever case was typed. */
-    panVatNo: text('pan_vat_no'),
-    industry: text('industry'),
     relationship: text('relationship', { enum: CUSTOMER_RELATIONSHIPS })
       .notNull()
       .default('prospect'),
     ownerUserId: uuid('owner_user_id'),
-    defaultCurrency: char('default_currency', { length: 3 }),
-    /** ISO 3166-1 alpha-2 (0191, CHECK); also the address's country. */
-    country: char('country', { length: 2 }).notNull().default('NP'),
-    /** The street lines of the address, one free-text field (0191; not blank, CHECK). */
-    addressLine: text('address_line').notNull(),
-    /** The address's city (0191; not blank, CHECK). */
-    addressCity: text('address_city').notNull(),
     /** Set when this record was merged into another; the target is the live one. */
     mergedIntoId: uuid('merged_into_id'),
     /**
@@ -140,11 +127,10 @@ export const customers = appSchema.table(
   },
   (t): PgTableExtraConfigValue[] => [
     unique('customers_tenant_id_unique').on(t.tenantId, t.id),
-    unique('customers_tenant_number_unique').on(t.tenantId, t.number),
     foreignKey({
       name: 'customers_party_fk',
       columns: [t.tenantId, t.id, t.partyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'customers_owner_user_fk',
@@ -156,20 +142,11 @@ export const customers = appSchema.table(
       columns: [t.tenantId, t.mergedIntoId],
       foreignColumns: [t.tenantId, t.id],
     }),
-    // PostgreSQL has no partial unique constraint, so this is a unique index.
-    uniqueIndex('customers_tenant_pan_vat_no_unique')
-      .on(t.tenantId, t.panVatNo)
-      .where(sql`${t.panVatNo} IS NOT NULL`),
-    index('customers_tenant_name_norm_idx').on(t.tenantId, t.nameNorm),
+    index('customers_tenant_relationship_idx').on(t.tenantId, t.relationship),
     check(
       'customers_relationship_check',
       sql`${t.relationship} in ('prospect', 'active', 'inactive')`,
     ),
-    check('customers_default_currency_check', sql`${t.defaultCurrency} in ('NPR', 'INR', 'USD')`),
-    check('customers_pan_vat_no_check', sql`${t.panVatNo} ~ '^[A-Z0-9-]{5,20}$'`),
-    check('customers_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
-    check('customers_address_line_check', sql`btrim(${t.addressLine}) <> ''`),
-    check('customers_address_city_check', sql`btrim(${t.addressCity}) <> ''`),
     check('customers_merged_into_check', sql`${t.mergedIntoId} <> ${t.id}`),
     check('customers_version_check', sql`${t.version} >= 1`),
     check(
@@ -179,109 +156,9 @@ export const customers = appSchema.table(
   ],
 );
 
-/** A person at a customer. Tenant-level, like the customer. */
-export const customerContacts = appSchema.table(
-  'customer_contacts',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id')
-      .notNull()
-      .references(() => tenants.id),
-    customerId: uuid('customer_id').notNull(),
-    fullName: text('full_name').notNull(),
-    /** Lower-cased and trimmed (CHECK). */
-    emailNorm: text('email_norm'),
-    /** ISO 3166-1 alpha-2 (0191, CHECK); may differ from the customer's. Phones: customerContactPhones. */
-    country: char('country', { length: 2 }).notNull().default('NP'),
-    title: text('title'),
-    isPrimary: boolean('is_primary').notNull().default(false),
-    /** C31: receives invoices and payment reminders (C25 reads it). */
-    receivesBilling: boolean('receives_billing').notNull().default(false),
-    /** C31: removed from the customer; the row stays so records that name the contact keep reading it. */
-    removedAt: timestamp('removed_at', { withTimezone: true }),
-    removedBy: uuid('removed_by'),
-    version: integer('version').notNull().default(1),
-    ...timestamps,
-  },
-  (t) => [
-    unique('customer_contacts_tenant_id_unique').on(t.tenantId, t.id),
-    // Target of the leads and opportunities contact FKs: the contact must belong to the record's customer.
-    unique('customer_contacts_tenant_customer_id_unique').on(t.tenantId, t.customerId, t.id),
-    foreignKey({
-      name: 'customer_contacts_customer_fk',
-      columns: [t.tenantId, t.customerId],
-      foreignColumns: [customers.tenantId, customers.id],
-    }),
-    uniqueIndex('customer_contacts_tenant_customer_primary_unique')
-      .on(t.tenantId, t.customerId)
-      .where(sql`${t.isPrimary}`),
-    index('customer_contacts_tenant_email_norm_idx').on(t.tenantId, t.emailNorm),
-    check('customer_contacts_email_norm_check', sql`${t.emailNorm} = lower(btrim(${t.emailNorm}))`),
-    check('customer_contacts_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
-    check('customer_contacts_version_check', sql`${t.version} >= 1`),
-    foreignKey({
-      name: 'customer_contacts_removed_by_fk',
-      columns: [t.tenantId, t.removedBy],
-      foreignColumns: [users.tenantId, users.id],
-    }),
-    check(
-      'customer_contacts_removed_check',
-      sql`(${t.removedAt} IS NULL) = (${t.removedBy} IS NULL)`,
-    ),
-    check(
-      'customer_contacts_removed_primary_check',
-      sql`${t.removedAt} IS NULL OR NOT ${t.isPrimary}`,
-    ),
-  ],
-);
-
-/** Mirrors PhoneLabel of @bos/contracts (0192). */
-export const PHONE_LABELS = ['mobile', 'work', 'home', 'landline'] as const;
-
 /**
- * A phone number of a customer contact (0192). Tenant-level, like the contact; deleted with it. `country` is the
- * number's country (ISO-2), `e164` the number (CHECK). One number per contact once, at most one primary.
- * A row is replaced, never edited, so there is no version.
- */
-export const customerContactPhones = appSchema.table(
-  'customer_contact_phones',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id')
-      .notNull()
-      .references(() => tenants.id),
-    contactId: uuid('contact_id').notNull(),
-    country: char('country', { length: 2 }).notNull(),
-    e164: text('e164').notNull(),
-    label: text('label', { enum: PHONE_LABELS }),
-    sortOrder: smallint('sort_order').notNull().default(0),
-    isPrimary: boolean('is_primary').notNull().default(false),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    unique('customer_contact_phones_owner_e164_unique').on(t.tenantId, t.contactId, t.e164),
-    foreignKey({
-      name: 'customer_contact_phones_contact_fk',
-      columns: [t.tenantId, t.contactId],
-      foreignColumns: [customerContacts.tenantId, customerContacts.id],
-    }).onDelete('cascade'),
-    uniqueIndex('customer_contact_phones_owner_primary_unique')
-      .on(t.tenantId, t.contactId)
-      .where(sql`${t.isPrimary}`),
-    index('customer_contact_phones_tenant_e164_idx').on(t.tenantId, t.e164),
-    check('customer_contact_phones_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
-    check('customer_contact_phones_e164_check', sql`${t.e164} ~ '^\\+[1-9][0-9]{6,14}$'`),
-    check(
-      'customer_contact_phones_label_check',
-      sql`${t.label} in ('mobile', 'work', 'home', 'landline')`,
-    ),
-    check('customer_contact_phones_sort_order_check', sql`${t.sortOrder} >= 0`),
-  ],
-);
-
-/**
- * The KYB case of a customer or a vendor: one per party. `partyKind` says which (0031); the FK to parties includes
- * it. `checklist` is the ChecklistItem array of @bos/contracts, chosen by the kind.
+ * The KYB case of a customer or a vendor: one per party. `partyKind` says which role (0031); the FK to
+ * `party_roles` includes it. `checklist` is the ChecklistItem array of @bos/contracts, chosen by the kind.
  */
 export const verificationCases = appSchema.table(
   'verification_cases',
@@ -292,7 +169,7 @@ export const verificationCases = appSchema.table(
       .references(() => tenants.id),
     /** The party id (a customer's id is its party id). */
     partyId: uuid('party_id').notNull(),
-    partyKind: text('party_kind', { enum: PARTY_KINDS }).notNull().default('customer'),
+    partyKind: text('party_kind', { enum: COUNTERPARTY_ROLES }).notNull().default('customer'),
     status: text('status', { enum: VERIFICATION_STATUSES }).notNull().default('draft'),
     checklist: jsonb('checklist')
       .notNull()
@@ -321,7 +198,7 @@ export const verificationCases = appSchema.table(
     foreignKey({
       name: 'verification_cases_party_fk',
       columns: [t.tenantId, t.partyId, t.partyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'verification_cases_submitter_user_fk',
@@ -481,6 +358,8 @@ export const leads = appSchema.table(
      */
     phonesSearch: text('phones_search'),
     customerId: uuid('customer_id'),
+    /** Always 'customer' (stored generated), so the role FK below checks the customer role. Not inserted. */
+    customerPartyKind: text('customer_party_kind').generatedAlwaysAs(sql`'customer'`),
     /** Must belong to customerId (leads_contact_fk, leads_contact_customer_check). */
     contactId: uuid('contact_id'),
     requirement: text('requirement'),
@@ -533,9 +412,9 @@ export const leads = appSchema.table(
     index('leads_tenant_org_department_idx').on(t.tenantId, t.organizationId, t.departmentId),
     index('leads_tenant_created_by_idx').on(t.tenantId, t.organizationId, t.createdByUserId),
     foreignKey({
-      name: 'leads_customer_fk',
-      columns: [t.tenantId, t.customerId],
-      foreignColumns: [customers.tenantId, customers.id],
+      name: 'leads_customer_role_fk',
+      columns: [t.tenantId, t.customerId, t.customerPartyKind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'leads_lost_reason_fk',
@@ -545,7 +424,7 @@ export const leads = appSchema.table(
     foreignKey({
       name: 'leads_contact_fk',
       columns: [t.tenantId, t.customerId, t.contactId],
-      foreignColumns: [customerContacts.tenantId, customerContacts.customerId, customerContacts.id],
+      foreignColumns: [partyContacts.tenantId, partyContacts.partyId, partyContacts.id],
     }),
     // Added after opportunities in the SQL (the two tables reference each other).
     foreignKey({
@@ -607,7 +486,7 @@ export const leads = appSchema.table(
 
 /**
  * A phone number of a lead's person (0192). Entity-owned, like the lead; deleted with it. Same columns and rules
- * as customerContactPhones. Writing a lead's phones also rewrites leads.phones_search.
+ * as partyContactPhones. Writing a lead's phones also rewrites leads.phones_search.
  */
 export const leadPhones = appSchema.table(
   'lead_phones',
@@ -664,6 +543,8 @@ export const opportunities = appSchema.table(
     number: text('number').notNull(),
     name: text('name').notNull(),
     customerId: uuid('customer_id').notNull(),
+    /** Always 'customer' (stored generated), so the role FK below checks the customer role. Not inserted. */
+    customerPartyKind: text('customer_party_kind').generatedAlwaysAs(sql`'customer'`),
     /** Must belong to customerId (opportunities_contact_fk). */
     contactId: uuid('contact_id'),
     leadId: uuid('lead_id'),
@@ -718,14 +599,14 @@ export const opportunities = appSchema.table(
     }),
     // Tenant-level parent: not composite on the entity (C-9).
     foreignKey({
-      name: 'opportunities_customer_fk',
-      columns: [t.tenantId, t.customerId],
-      foreignColumns: [customers.tenantId, customers.id],
+      name: 'opportunities_customer_role_fk',
+      columns: [t.tenantId, t.customerId, t.customerPartyKind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'opportunities_contact_fk',
       columns: [t.tenantId, t.customerId, t.contactId],
-      foreignColumns: [customerContacts.tenantId, customerContacts.customerId, customerContacts.id],
+      foreignColumns: [partyContacts.tenantId, partyContacts.partyId, partyContacts.id],
     }),
     foreignKey({
       name: 'opportunities_lead_fk',
@@ -902,6 +783,8 @@ export const activities = appSchema.table(
     leadId: uuid('lead_id'),
     opportunityId: uuid('opportunity_id'),
     customerId: uuid('customer_id'),
+    /** Always 'customer' (stored generated), so the role FK below checks the customer role. Not inserted. */
+    customerPartyKind: text('customer_party_kind').generatedAlwaysAs(sql`'customer'`),
     contactId: uuid('contact_id'),
     quotationId: uuid('quotation_id'),
     dueAt: timestamp('due_at', { withTimezone: true }),
@@ -932,14 +815,14 @@ export const activities = appSchema.table(
       foreignColumns: [opportunities.tenantId, opportunities.organizationId, opportunities.id],
     }),
     foreignKey({
-      name: 'activities_customer_fk',
-      columns: [t.tenantId, t.customerId],
-      foreignColumns: [customers.tenantId, customers.id],
+      name: 'activities_customer_role_fk',
+      columns: [t.tenantId, t.customerId, t.customerPartyKind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'activities_contact_fk',
       columns: [t.tenantId, t.contactId],
-      foreignColumns: [customerContacts.tenantId, customerContacts.id],
+      foreignColumns: [partyContacts.tenantId, partyContacts.id],
     }),
     foreignKey({
       name: 'activities_assignee_user_fk',

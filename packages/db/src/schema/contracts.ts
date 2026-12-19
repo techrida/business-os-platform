@@ -22,11 +22,11 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { approvalRequests } from './approvals.js';
-import { customerContacts, customers } from './crm.js';
 import { documentTemplates } from './document-templates.js';
 import { documents } from './documents.js';
 import { departments, users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { partyContacts } from './party-contacts.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { projects } from './projects.js';
 import { quotations, quotationVersions } from './quotations.js';
 import { salesOrders } from './sales.js';
@@ -114,17 +114,12 @@ export const contracts = appSchema.table(
     foreignKey({
       name: 'contracts_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
-    }),
-    foreignKey({
-      name: 'contracts_customer_fk',
-      columns: [t.tenantId, t.customerPartyId],
-      foreignColumns: [customers.tenantId, customers.id],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'contracts_contact_fk',
       columns: [t.tenantId, t.contactId],
-      foreignColumns: [customerContacts.tenantId, customerContacts.id],
+      foreignColumns: [partyContacts.tenantId, partyContacts.id],
     }),
     foreignKey({
       name: 'contracts_quotation_fk',

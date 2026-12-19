@@ -27,10 +27,9 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { approvalRequests } from './approvals.js';
-import { customers } from './crm.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { taxCodes } from './quotations.js';
 import { billingScheduleLines, salesOrderLines, salesOrders } from './sales.js';
 import { catalogItems } from './supply-catalogue.js';
@@ -150,12 +149,7 @@ export const invoices = appSchema.table(
     foreignKey({
       name: 'invoices_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
-    }),
-    foreignKey({
-      name: 'invoices_customer_fk',
-      columns: [t.tenantId, t.customerPartyId],
-      foreignColumns: [customers.tenantId, customers.id],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'invoices_sales_order_fk',

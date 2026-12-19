@@ -125,8 +125,9 @@ export interface Party {
 }
 
 /**
- * A customer or vendor party and the IdP org of the same kind behind it. The writes are audited under the
- * tenant's default entity, or `organizationId` when given.
+ * A party that holds a customer or vendor role, and the IdP org of the same role behind it. The writes are audited
+ * under the tenant's default entity, or `organizationId` when given. Identity fields live on `parties`; the role
+ * lives in `app.party_roles` (0981).
  */
 export async function createParty(
   pool: FixturePool,
@@ -146,8 +147,13 @@ export async function createParty(
     const organizationId = options.organizationId ?? (await defaultEntityOf(client, tenantId));
     await client.query('SELECT set_config($1, $2, true)', ['bos.organization_id', organizationId]);
     await client.query(
-      'INSERT INTO app.parties (id, tenant_id, kind, code, name) VALUES ($1, $2, $3, $4, $5)',
-      [partyId, tenantId, kind, code, `${kind} ${code}`],
+      `INSERT INTO app.parties (id, tenant_id, kind, code, legal_name)
+       VALUES ($1, $2, 'company', $3, $4)`,
+      [partyId, tenantId, code, `${kind} ${code}`],
+    );
+    await client.query(
+      'INSERT INTO app.party_roles (tenant_id, party_id, role) VALUES ($1, $2, $3)',
+      [tenantId, partyId, kind],
     );
     await client.query(
       `INSERT INTO app.idp_orgs (id, tenant_id, zitadel_org_id, kind, party_id, name)

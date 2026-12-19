@@ -64,6 +64,8 @@ export {
 export * from './schema/platform.js';
 // All tables as one object, e.g. drizzle({ client, schema }) or schema.organizations.
 export * as schema from './schema/platform.js';
+// Unified party contacts, phones, emails and legacy aliases (0981).
+export * from './schema/party-contacts.js';
 // Per-unit table files (P1). Placeholders until each unit fills its own file in.
 export * from './schema/audit.js';
 export * from './schema/identity.js';
