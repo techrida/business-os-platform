@@ -7,6 +7,7 @@ import {
   type CreateVendorBody,
   type DocumentVersionDto,
   DocumentVersionDtoSchema,
+  PartyEmailsSchema,
   PartyPhonesSchema,
   type ProposeBankAccountBody,
   type RejectBankAccountBody,
@@ -58,6 +59,7 @@ export const VendorContactSchema = z.object({
   vendorPartyId: z.guid(),
   name: z.string(),
   email: z.string().nullable(),
+  emails: PartyEmailsSchema.default([]),
   country: CountryCodeSchema,
   phones: PartyPhonesSchema,
   role: z.string().nullable(),
@@ -92,6 +94,8 @@ export interface UpdateVendorFields {
   country?: CountryCode | undefined;
   /** `null` clears the tax id of a foreign vendor. */
   pan?: string | null | undefined;
+  /** The company website; `null` clears it. */
+  website?: string | null | undefined;
   /** Replaces the street lines and city; `null` clears them. */
   address?: AddressLines | null | undefined;
   vatRegistered?: boolean | undefined;

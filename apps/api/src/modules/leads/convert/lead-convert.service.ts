@@ -23,11 +23,12 @@ import {
 } from '@bos/contracts';
 import {
   activities,
-  customerContactPhones,
-  customerContacts,
   customers,
   leads,
   opportunities,
+  parties,
+  partyContactPhones,
+  partyContacts,
   scoped,
 } from '@bos/db';
 import {
@@ -56,7 +57,8 @@ import {
 } from '../../customers/customers.service';
 import { carryOpenFollowUps } from '../../activities/follow-ups';
 import { customerVisibleWhere } from '../../customers/customer-read-scope';
-import { normalizeEmail, normalizeName, normalizePan } from '../../customers/customers.normalize';
+import { normalizeEmail, normalizePan } from '../../customers/customers.normalize';
+import { normalizePartyName } from '../../parties/parties.normalize';
 import { loadAssignmentParties, partyHolds } from '../lead-assignee';
 import { loadPhonesOfLead } from '../lead-phones';
 import { LeadsCaller } from '../leads.caller';
@@ -378,13 +380,13 @@ export class LeadConvertService {
     contactId: string,
   ): Promise<void> {
     const [row] = await tx
-      .select({ id: customerContacts.id, emailNorm: customerContacts.emailNorm })
-      .from(customerContacts)
+      .select({ id: partyContacts.id, emailNorm: partyContacts.emailNorm })
+      .from(partyContacts)
       .where(
         and(
-          eq(customerContacts.tenantId, scope.tenantId),
-          eq(customerContacts.customerId, customerId),
-          eq(customerContacts.id, contactId),
+          eq(partyContacts.tenantId, scope.tenantId),
+          eq(partyContacts.partyId, customerId),
+          eq(partyContacts.id, contactId),
         ),
       );
     if (row === undefined) {
@@ -429,11 +431,11 @@ export class LeadConvertService {
     if (body.panVatNo === undefined) return;
     const pan = normalizePan(body.panVatNo);
     const [match] = await tx
-      .select({ id: customers.id, number: customers.number })
-      .from(customers)
-      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.panVatNo, pan)))
+      .select({ id: parties.id, code: parties.code })
+      .from(parties)
+      .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.panVatNo, pan)))
       .limit(1);
-    if (match !== undefined) throw duplicatePan(pan, match);
+    if (match !== undefined) throw duplicatePan(pan, { id: match.id, number: match.code });
   }
 
   /**
@@ -457,25 +459,25 @@ export class LeadConvertService {
     const readable = (r: Pick<CustomerRow, 'tenantId' | 'id' | 'ownerUserId'>) =>
       can(principal, 'customer.read', customerRef(r, principal)).allowed;
     if (choice.mode === 'create') {
-      const rows = await tx
+      const targetName = normalizePartyName(choice.customer.legalName);
+      const candidates = await tx
         .select({
           id: customers.id,
           tenantId: customers.tenantId,
           ownerUserId: customers.ownerUserId,
-          number: customers.number,
-          legalName: customers.legalName,
+          number: parties.code,
+          legalName: parties.legalName,
         })
         .from(customers)
-        .where(
-          and(
-            eq(customers.tenantId, scope.tenantId),
-            eq(customers.nameNorm, normalizeName(choice.customer.legalName)),
-            isNull(customers.mergedIntoId),
-            visible,
-          ),
+        .innerJoin(
+          parties,
+          and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
         )
-        .orderBy(asc(customers.number), asc(customers.id))
-        .limit(DUPLICATE_LIMIT);
+        .where(and(eq(customers.tenantId, scope.tenantId), isNull(customers.mergedIntoId), visible))
+        .orderBy(asc(parties.code), asc(customers.id));
+      const rows = candidates
+        .filter((r) => normalizePartyName(r.legalName) === targetName)
+        .slice(0, DUPLICATE_LIMIT);
       for (const r of rows.filter(readable)) {
         found.push({
           kind: 'customer',
@@ -491,40 +493,47 @@ export class LeadConvertService {
       const samePhone =
         numbers.length === 0
           ? undefined
-          : sql`EXISTS (SELECT 1 FROM ${customerContactPhones} WHERE ${customerContactPhones.tenantId} = ${
-              customerContacts.tenantId
-            } AND ${customerContactPhones.contactId} = ${customerContacts.id} AND ${inArray(
-              customerContactPhones.e164,
+          : sql`EXISTS (SELECT 1 FROM ${partyContactPhones} WHERE ${partyContactPhones.tenantId} = ${
+              partyContacts.tenantId
+            } AND ${partyContactPhones.contactId} = ${partyContacts.id} AND ${inArray(
+              partyContactPhones.e164,
               numbers,
             )})`;
       const matches: SQL[] = [];
-      if (email !== undefined) matches.push(eq(customerContacts.emailNorm, email));
+      if (email !== undefined) matches.push(eq(partyContacts.emailNorm, email));
       if (samePhone !== undefined) matches.push(samePhone);
       if (matches.length > 0) {
         const rows = await tx
           .select({
-            id: customerContacts.id,
-            customerId: customerContacts.customerId,
-            fullName: customerContacts.fullName,
-            emailNorm: customerContacts.emailNorm,
+            id: partyContacts.id,
+            customerId: partyContacts.partyId,
+            fullName: partyContacts.fullName,
+            emailNorm: partyContacts.emailNorm,
             phoneMatch:
               samePhone === undefined
                 ? sql<boolean>`false`
                 : sql<boolean>`coalesce(${samePhone}, false)`,
-            legalName: customers.legalName,
+            legalName: parties.legalName,
             tenantId: customers.tenantId,
             ownerUserId: customers.ownerUserId,
           })
-          .from(customerContacts)
+          .from(partyContacts)
           .innerJoin(
             customers,
             and(
-              eq(customers.tenantId, customerContacts.tenantId),
-              eq(customers.id, customerContacts.customerId),
+              eq(customers.tenantId, partyContacts.tenantId),
+              eq(customers.id, partyContacts.partyId),
             ),
           )
-          .where(and(eq(customerContacts.tenantId, scope.tenantId), visible, or(...matches)))
-          .orderBy(asc(customerContacts.fullName), asc(customerContacts.id))
+          .innerJoin(
+            parties,
+            and(
+              eq(parties.tenantId, partyContacts.tenantId),
+              eq(parties.id, partyContacts.partyId),
+            ),
+          )
+          .where(and(eq(partyContacts.tenantId, scope.tenantId), visible, or(...matches)))
+          .orderBy(asc(partyContacts.fullName), asc(partyContacts.id))
           .limit(DUPLICATE_LIMIT);
         for (const r of rows) {
           if (!readable({ tenantId: r.tenantId, id: r.customerId, ownerUserId: r.ownerUserId })) {

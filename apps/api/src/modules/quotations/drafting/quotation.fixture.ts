@@ -79,14 +79,17 @@ export async function seedQuotationFixture(db: QuotationFixtureDb): Promise<Quot
   });
 
   const { partyId: customerPartyId } = await createParty(pool, { tenantId, kind: 'customer' });
-  await withTx(db, scopeA, actor, (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country,
-                                     address_line, address_city)
-          VALUES (${customerPartyId}, ${tenantId}, ${`CUS-${customerPartyId.slice(0, 8)}`},
-                  'Acme Pvt. Ltd.', 'acme', 'NP', '1 Durbar Marg', 'Kathmandu')`,
-    ),
-  );
+  await withTx(db, scopeA, actor, async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.parties
+          SET legal_name = 'Acme Pvt. Ltd.', country = 'NP', kind = 'company',
+              address_line = '1 Durbar Marg', address_city = 'Kathmandu', pan_vat_no = '301234567'
+          WHERE tenant_id = ${tenantId} AND id = ${customerPartyId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${customerPartyId}, ${tenantId})`,
+    );
+  });
 
   const [vat13, exempt] = await withTx(db, scopeA, actor, (tx) =>
     tx

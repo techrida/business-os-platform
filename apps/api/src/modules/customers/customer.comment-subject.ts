@@ -1,7 +1,7 @@
 // The `customer` comment subject (US-113, unit C01): comments on a customer follow the customers read rule
 // (customerVisibleWhere). Customers are tenant-level, so label and owner read the row by tenant; the comments
 // themselves stay entity-owned.
-import { customers } from '@bos/db';
+import { customers, parties } from '@bos/db';
 import { and, eq } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/principal';
@@ -34,8 +34,12 @@ export class CustomerCommentSubject implements CommentSubject {
 
   async label(tx: DbTransaction, scope: TxScope, id: string): Promise<string> {
     const [row] = await tx
-      .select({ legalName: customers.legalName })
+      .select({ legalName: parties.legalName })
       .from(customers)
+      .innerJoin(
+        parties,
+        and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
+      )
       .where(inTenant(scope, id));
     return row?.legalName ?? '';
   }

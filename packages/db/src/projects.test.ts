@@ -71,6 +71,14 @@ const SQL_BILLABLE = readFileSync(
   .join('\n');
 const TAG_C29 = '0895_project_business_category';
 const SQL_C29 = readFileSync(new URL(`../migrations/${TAG_C29}.sql`, import.meta.url), 'utf8');
+const TAG_PARTY_UNIFIED = '0981_party_unified_schema';
+const SQL_PARTY_UNIFIED = readFileSync(
+  new URL(`../migrations/${TAG_PARTY_UNIFIED}.sql`, import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => /^ALTER TABLE "app"\."(projects|project_handovers)" /.test(line))
+  .join('\n');
 const TAG_CONTRACT_LINK = '0970_project_contract_link';
 /** 0970's column and foreign key on projects (C17); the key is SQL only (see SQL_ONLY_FOREIGN_KEYS). */
 const SQL_CONTRACT_LINK = readFileSync(
@@ -143,7 +151,7 @@ function checkList(constraint: string, column: string): string[] {
 
 describe('0224, 0225, 0226, 0227 and their Drizzle schemas', () => {
   const parsed = parseSql(
-    `${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}\n${SQL_BILLABLE}\n${SQL_C29}\n${SQL_CONTRACT_LINK}`,
+    `${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}\n${SQL_BILLABLE}\n${SQL_C29}\n${SQL_CONTRACT_LINK}\n${SQL_PARTY_UNIFIED}`,
     { sqlOnlyForeignKeys: SQL_ONLY_FOREIGN_KEYS },
   );
 
@@ -359,10 +367,15 @@ async function insertCustomer(scope: Scope): Promise<string> {
   const { partyId } = await createParty(app, { tenantId: scope.tenantId, kind: 'customer' });
   await exec(
     scope,
-    `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-     VALUES ($1, $2, $3, 'Acme Pvt. Ltd.', 'acme', 'Durbar Marg 1', 'Kathmandu')`,
-    [partyId, scope.tenantId, `CUS-${partyId.slice(0, 8)}`],
+    `UPDATE app.parties
+        SET legal_name = 'Acme Pvt. Ltd.', address_line = 'Durbar Marg 1', address_city = 'Kathmandu'
+      WHERE tenant_id = $1 AND id = $2`,
+    [scope.tenantId, partyId],
   );
+  await exec(scope, `INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+    partyId,
+    scope.tenantId,
+  ]);
   return partyId;
 }
 

@@ -16,7 +16,7 @@ import { startsLikeFormula } from '../../party-imports/party-import.rules';
 
 export interface OpeningParty {
   id: string;
-  kind: 'customer' | 'vendor';
+  roles: readonly ('customer' | 'vendor')[];
 }
 
 export type OpeningItemImportRow = typeof openingItemImports.$inferSelect;
@@ -67,10 +67,11 @@ export function checkOpeningRows(
       errors.push('party_code is empty');
     } else {
       const party = ctx.parties.get(partyCode);
+      const expectedRole = side === 'receivable' ? 'customer' : 'vendor';
       if (!party) {
         errors.push(`No customer or vendor has the code ${partyCode}`);
-      } else if (validSide && party.kind !== (side === 'receivable' ? 'customer' : 'vendor')) {
-        errors.push(`${partyCode} is not a ${side === 'receivable' ? 'customer' : 'vendor'}`);
+      } else if (validSide && !party.roles.includes(expectedRole)) {
+        errors.push(`${partyCode} is not a ${expectedRole}`);
       } else if (validSide) {
         partyId = party.id;
       }

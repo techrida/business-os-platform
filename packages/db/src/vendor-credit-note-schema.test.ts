@@ -48,9 +48,14 @@ async function setupScope(): Promise<{ scope: Scope; vendorA: string; vendorB: s
     panSeq += 1;
     await inTx(organizationId, async (c) => {
       await c.query(
-        `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-         VALUES ($1, $2, $3, 'company', $4, 'NP', $5)`,
-        [partyId, tenantId, `Vendor ${panSeq}`, String(500_000_000 + panSeq), userId],
+        `UPDATE app.parties SET legal_name = $3, pan_vat_no = $4
+          WHERE tenant_id = $1 AND id = $2`,
+        [tenantId, partyId, `Vendor ${panSeq}`, String(500_000_000 + panSeq)],
+      );
+      await c.query(
+        `INSERT INTO app.vendors (id, tenant_id, created_by)
+         VALUES ($1, $2, $3)`,
+        [partyId, tenantId, userId],
       );
       await c.query(
         `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency)

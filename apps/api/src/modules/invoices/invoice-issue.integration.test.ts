@@ -51,6 +51,7 @@ import {
   type QuotationFixtureDb,
 } from '../quotations/drafting/quotation.fixture';
 import { createInvoiceCaller, seedConfirmedOrder } from './test/harness';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { InvoiceApprovalService, InvoiceApprovalSubject } from './invoice-approval.service';
 import { InvoiceDraftingService } from './invoice-drafting.service';
 import { InvoiceIssueService } from './invoice-issue.service';
@@ -284,6 +285,7 @@ function buildIssuing(ledger: LedgerService): InvoiceIssueService {
     new NumberingService(),
     money,
     settings,
+    new PartyReadinessService(db, undefined as never, undefined as never),
     () => NOW,
   );
 }
@@ -579,6 +581,54 @@ describe('separation of duties (done check 10)', () => {
 });
 
 describe('issue guards', () => {
+  it('refuses a tax invoice whose domestic buyer lacks a 9-digit PAN or an address with 409 party_not_ready', async () => {
+    as(U.acc, 'accountant');
+    const id = (await drafting.draftManual({ ...manualBody() }, key())).invoice.id;
+    const version = await forceApproved(id);
+    const before = await lastInvSeq(scopeA);
+    // Domestic buyer with no PAN: the Q-5 issue_tax_invoice gate refuses before the snapshot and the number.
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.parties SET pan_vat_no = NULL
+            WHERE tenant_id = ${f.tenantId} AND id = ${f.customerPartyId}`,
+      ),
+    );
+    const noPan = await issueAs(id, version).catch((e: unknown) => e);
+    expect(statusOf(noPan)).toBe(409);
+    expect(responseOf(noPan)).toMatchObject({
+      code: 'party_not_ready',
+      details: { action: 'issue_tax_invoice' },
+    });
+    expect((await invoiceRow(id)).status).toBe('approved');
+    expect(await lastInvSeq(scopeA)).toBe(before);
+
+    // Restore the PAN and clear the address pair: the same gate names the missing address.
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.parties SET pan_vat_no = '301234567', address_line = NULL, address_city = NULL
+            WHERE tenant_id = ${f.tenantId} AND id = ${f.customerPartyId}`,
+      ),
+    );
+    const noAddress = await issueAs(id, version).catch((e: unknown) => e);
+    expect(statusOf(noAddress)).toBe(409);
+    expect(responseOf(noAddress)).toMatchObject({
+      code: 'party_not_ready',
+      details: { action: 'issue_tax_invoice' },
+    });
+    expect((await invoiceRow(id)).status).toBe('approved');
+    expect(await lastInvSeq(scopeA)).toBe(before);
+
+    // Complete the profile and the invoice issues normally.
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.parties SET address_line = '1 Durbar Marg', address_city = 'Kathmandu'
+            WHERE tenant_id = ${f.tenantId} AND id = ${f.customerPartyId}`,
+      ),
+    );
+    const issued = await issueAs(id, version);
+    expect(issued.kind).toBe('issued');
+  });
+
   it('a due date that passed before issue answers 422 DUE_DATE_BEFORE_ISSUE with both dates, not a stale version (U15b-Q5)', async () => {
     as(U.acc, 'accountant');
     const id = (await drafting.draftManual({ ...manualBody(), dueDate: '2026-11-09' }, key()))
@@ -595,6 +645,7 @@ describe('issue guards', () => {
       new NumberingService(),
       money,
       settings,
+      new PartyReadinessService(db, undefined as never, undefined as never),
       () => new Date('2026-11-12T06:00:00Z'),
     );
     as(U.fin, 'finance');
@@ -630,6 +681,7 @@ describe('issue guards', () => {
       new NumberingService(),
       money,
       settings,
+      new PartyReadinessService(db, undefined as never, undefined as never),
       () => new Date('2026-11-12T06:00:00Z'),
     );
     as(U.fin, 'finance');

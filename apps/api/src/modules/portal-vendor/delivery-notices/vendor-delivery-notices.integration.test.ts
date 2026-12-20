@@ -203,10 +203,15 @@ async function vendor(s: TxScope = scope): Promise<TestVendor> {
     organizationId: s.organizationId,
   });
   const legalName = `Vendor ${party.partyId.slice(0, 6)}`;
+  const pan = String(500_000_000 + (panSeq += 1));
   await exec(
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${party.partyId}, ${s.tenantId}, ${legalName},
-                ${String(500_000_000 + (panSeq += 1))}, 'approved', ${staff.created}, ${staff.approved})`,
+    sql`UPDATE app.parties SET legal_name = ${legalName}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${s.tenantId} AND id = ${party.partyId}`,
+    s,
+  );
+  await exec(
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${party.partyId}, ${s.tenantId}, 'approved', ${staff.created}, ${staff.approved})`,
     s,
   );
   await exec(

@@ -5,9 +5,9 @@ import {
   contractSigners,
   contractVersions,
   contracts,
-  customers,
   documents,
   documentVersions,
+  parties,
   users,
 } from '@bos/db';
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
@@ -302,9 +302,9 @@ export async function signingContext(
 ): Promise<SigningContext> {
   const row = await requestContractHead(tx, scope, requestId);
   const [customer] = await tx
-    .select({ name: customers.legalName })
-    .from(customers)
-    .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, row.customerPartyId ?? '')))
+    .select({ name: parties.legalName })
+    .from(parties)
+    .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, row.customerPartyId ?? '')))
     .limit(1);
   const [branding, switchSetting] = await Promise.all([
     readBranding(tx, scope),

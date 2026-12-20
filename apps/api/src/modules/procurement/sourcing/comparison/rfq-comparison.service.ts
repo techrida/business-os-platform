@@ -2,6 +2,7 @@
 // and entity filter on every select (R-07), and computed by comparison.rules. Internal only, never a portal view.
 import { CurrencySchema, type RfqComparisonView } from '@bos/contracts';
 import {
+  parties,
   purchaseRequestLines,
   purchaseRequests,
   rfqs,
@@ -9,7 +10,6 @@ import {
   vendorComparisonScores,
   vendorQuotationLines,
   vendorQuotations,
-  vendors,
 } from '@bos/db';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
@@ -77,7 +77,7 @@ export class RfqComparisonService {
           .select({
             id: vendorQuotations.id,
             vendorId: vendorQuotations.vendorId,
-            vendorName: vendors.legalName,
+            vendorName: parties.legalName,
             currency: vendorQuotations.currency,
             fxRate: vendorQuotations.fxRate,
             subtotal: vendorQuotations.subtotal,
@@ -89,10 +89,10 @@ export class RfqComparisonService {
           })
           .from(vendorQuotations)
           .innerJoin(
-            vendors,
+            parties,
             and(
-              eq(vendors.tenantId, vendorQuotations.tenantId),
-              eq(vendors.id, vendorQuotations.vendorId),
+              eq(parties.tenantId, vendorQuotations.tenantId),
+              eq(parties.id, vendorQuotations.vendorId),
             ),
           )
           .where(

@@ -32,7 +32,6 @@ import { StockLedgerService } from '../../stock/stock-ledger.service';
 import type { StockDocumentRef, StockInLine, StockPlace } from '../../stock/stock-ledger.types';
 import { createRecordingPostingPort, type RecordingPostingPort } from '../../test/harness';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
-import { createProjectsFixture } from '../../../projects/test/projects.fixture';
 
 export interface StockIssuesTestKit {
   testDb: TestDatabase;
@@ -162,10 +161,9 @@ export async function createStockIssuesTestKit(): Promise<StockIssuesTestKit> {
     }
     return projectId;
   };
-  const projects = await createProjectsFixture({ db, ownerPool }, tenant);
-  const activeProjectId = (await projects.seedProject('active')).projectId;
-  const completedProjectId = (await projects.seedProject('completed')).projectId;
-  const draftProjectId = (await projects.seedProject('draft')).projectId;
+  const activeProjectId = await createProject(scopeA, 'planned');
+  const completedProjectId = await createProject(scopeA, 'draft');
+  const draftProjectId = await createProject(scopeA, 'draft');
   const otherEntityProjectId = await createProject(scopeB, 'planned');
 
   const current: { scope: TxScope; grants: Principal['grants'] } = {

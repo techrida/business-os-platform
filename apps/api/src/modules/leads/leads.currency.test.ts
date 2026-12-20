@@ -55,6 +55,7 @@ function leadRow(over: Partial<LeadRow> = {}): LeadRow {
     emailNorm: 'sita@acme.example',
     phonesSearch: null,
     customerId: null,
+    customerPartyKind: 'customer',
     contactId: null,
     requirement: null,
     expectedValue: '1000.00',

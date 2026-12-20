@@ -54,6 +54,23 @@ it('checks the live customer.write grant and forwards the validated body and key
     'test-key',
   );
 });
+it('accepts a customer with only the organization and contact names, leaving address, email and website out', async () => {
+  const minimal = {
+    legalName: 'New customer',
+    contact: { fullName: 'Customer contact', country: 'NP' },
+  };
+  expect((await POST(req(minimal))).status).toBe(201);
+  expect(mocks.create).toHaveBeenCalledWith(
+    { roles: ['pmo'] },
+    {
+      legalName: 'New customer',
+      country: 'NP',
+      relationship: 'prospect',
+      contact: { fullName: 'Customer contact', country: 'NP', phones: [] },
+    },
+    'test-key',
+  );
+});
 it('does not create without the live grant', async () => {
   mocks.grant.mockReturnValue(false);
   expect((await POST(req())).status).toBe(403);

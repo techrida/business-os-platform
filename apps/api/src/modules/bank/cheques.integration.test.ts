@@ -153,8 +153,11 @@ async function makePayout(status: 'recorded' | 'confirmed'): Promise<string> {
   const token = randomUUID().replaceAll('-', '').slice(0, 9);
   const pan = String(600_000_000 + Math.floor(Math.random() * 100_000_000));
   await withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
-    await tx.execute(sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-      VALUES (${party}, ${world.scope.tenantId}, ${`F17 Vendor ${token}`}, ${pan}, 'approved',
+    await tx.execute(sql`UPDATE app.parties
+      SET legal_name = ${`F17 Vendor ${token}`}, pan_vat_no = ${pan}
+      WHERE id = ${party} AND tenant_id = ${world.scope.tenantId}`);
+    await tx.execute(sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+      VALUES (${party}, ${world.scope.tenantId}, 'approved',
               ${world.users.accountant}, ${world.users.finance})`);
     await tx.execute(sql`INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active)
       VALUES (${world.scope.tenantId}, ${world.scope.organizationId}, ${party}, true)`);

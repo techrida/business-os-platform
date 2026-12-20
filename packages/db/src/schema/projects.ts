@@ -29,10 +29,10 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { approvalRequests } from './approvals.js';
-import { customerContacts, customers } from './crm.js';
 import { documents } from './documents.js';
 import { departments, users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { partyContacts } from './party-contacts.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { quotations } from './quotations.js';
 import { billingScheduleLines, salesOrders } from './sales.js';
 
@@ -252,17 +252,12 @@ export const projects = appSchema.table(
     foreignKey({
       name: 'projects_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
-    }),
-    foreignKey({
-      name: 'projects_customer_fk',
-      columns: [t.tenantId, t.customerPartyId],
-      foreignColumns: [customers.tenantId, customers.id],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'projects_customer_contact_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerContactId],
-      foreignColumns: [customerContacts.tenantId, customerContacts.customerId, customerContacts.id],
+      foreignColumns: [partyContacts.tenantId, partyContacts.partyId, partyContacts.id],
     }),
     foreignKey({
       name: 'projects_sales_order_customer_fk',
@@ -425,12 +420,7 @@ export const projectHandovers = appSchema.table(
     foreignKey({
       name: 'project_handovers_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
-    }),
-    foreignKey({
-      name: 'project_handovers_customer_fk',
-      columns: [t.tenantId, t.customerPartyId],
-      foreignColumns: [customers.tenantId, customers.id],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'project_handovers_sales_order_customer_fk',

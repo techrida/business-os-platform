@@ -154,11 +154,10 @@ async function insertProject(w: World): Promise<string> {
     organizationId: w.scope.organizationId,
   });
   await inTx(w.scope, (c) =>
-    c.query(
-      `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-       VALUES ($1, $2, $3, 'Acme Pvt. Ltd.', 'acme', 'Durbar Marg 1', 'Kathmandu')`,
-      [partyId, w.scope.tenantId, `CUS-${partyId.slice(0, 8)}`],
-    ),
+    c.query(`INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+      partyId,
+      w.scope.tenantId,
+    ]),
   );
   return insertRow(w.scope, 'app.projects', {
     code: `PRJ-${randomUUID().slice(0, 8)}`,

@@ -125,8 +125,10 @@ export interface Party {
 }
 
 /**
- * A customer or vendor party and the IdP org of the same kind behind it. The writes are audited under the
- * tenant's default entity, or `organizationId` when given.
+ * A party that holds a customer or vendor role, and the IdP org of the same role behind it. The writes are audited
+ * under the tenant's default entity, or `organizationId` when given. Identity fields live on `parties`; the role
+ * lives in `app.party_roles` (0981). Historical migration tests run before 0981, where the role is still
+ * `parties.kind` and the identity field is `parties.name`.
  */
 export async function createParty(
   pool: FixturePool,
@@ -145,10 +147,27 @@ export async function createParty(
   return inFixtureTx(pool, { tenantId }, async (client) => {
     const organizationId = options.organizationId ?? (await defaultEntityOf(client, tenantId));
     await client.query('SELECT set_config($1, $2, true)', ['bos.organization_id', organizationId]);
-    await client.query(
-      'INSERT INTO app.parties (id, tenant_id, kind, code, name) VALUES ($1, $2, $3, $4, $5)',
-      [partyId, tenantId, kind, code, `${kind} ${code}`],
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'app' AND table_name = 'parties' AND column_name = 'legal_name'`,
     );
+    if (rowCount === 0) {
+      await client.query(
+        `INSERT INTO app.parties (id, tenant_id, kind, code, name)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [partyId, tenantId, kind, code, `${kind} ${code}`],
+      );
+    } else {
+      await client.query(
+        `INSERT INTO app.parties (id, tenant_id, kind, code, legal_name)
+         VALUES ($1, $2, 'company', $3, $4)`,
+        [partyId, tenantId, code, `${kind} ${code}`],
+      );
+      await client.query(
+        'INSERT INTO app.party_roles (tenant_id, party_id, role) VALUES ($1, $2, $3)',
+        [tenantId, partyId, kind],
+      );
+    }
     await client.query(
       `INSERT INTO app.idp_orgs (id, tenant_id, zitadel_org_id, kind, party_id, name)
        VALUES ($1, $2, $3, $4, $5, $6)`,

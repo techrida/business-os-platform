@@ -89,16 +89,18 @@ beforeAll(async () => {
     );
     const customerId = randomUUID();
     await client.query(
-      `INSERT INTO app.parties (id, tenant_id, kind, code, name)
-       VALUES ($1, $2, 'customer', 'CUST-DEV', 'Dev Customer Co')`,
+      `INSERT INTO app.parties
+         (id, tenant_id, kind, code, legal_name, pan_vat_no, country, address_line, address_city, default_currency)
+       VALUES ($1, $2, 'company', 'CUST-DEV', 'Dev Customer Co', '601234567', 'NP', 'Durbar Marg 1', 'Kathmandu', 'NPR')`,
       [customerId, tenantId],
     );
     await client.query(
-      `INSERT INTO app.customers
-         (id, tenant_id, number, legal_name, name_norm, relationship, owner_user_id,
-          default_currency, country, address_line, address_city)
-       VALUES ($1, $2, 'CUST-DEV', 'Dev Customer Co', 'dev customer', 'active', $3,
-          'NPR', 'NP', 'Durbar Marg 1', 'Kathmandu')`,
+      `INSERT INTO app.party_roles (tenant_id, party_id, role) VALUES ($1, $2, 'customer')`,
+      [tenantId, customerId],
+    );
+    await client.query(
+      `INSERT INTO app.customers (id, tenant_id, relationship, owner_user_id)
+       VALUES ($1, $2, 'active', $3)`,
       [customerId, tenantId, users['sales']],
     );
     await client.query(

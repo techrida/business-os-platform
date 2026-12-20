@@ -55,7 +55,7 @@ import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import type { ApprovalEmailTemplate } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
-import { seedPmProject, type PmSeedScope } from '../../pm/testing/pm.fixture';
+import { seedPmProject, type PmSeedScope } from './testing/pm-project-fixture';
 import {
   EMERGENCY_REVIEW_DOCUMENT_TYPE,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,

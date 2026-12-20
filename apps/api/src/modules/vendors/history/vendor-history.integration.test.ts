@@ -24,6 +24,9 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db } from '../../../platform/db/db.module';
+import { NumberingService } from '../../../platform/settings/numbering.service';
+import { PartyContactsService } from '../../parties/party-contacts.service';
+import { PartyReadinessService } from '../../parties/party-readiness.service';
 import { VendorHistoryService } from './vendor-history.service';
 import { VendorsService } from '../vendors.service';
 import { VerificationService } from '../../verification/verification.service';
@@ -167,7 +170,16 @@ beforeAll(async () => {
   const verification = {
     resetForIdentityChangeInTx: vi.fn().mockResolvedValue({ reset: false }),
   } as unknown as VerificationService;
-  vendorService = new VendorsService(db, authz as never, caller, verification, audit);
+  vendorService = new VendorsService(
+    db,
+    authz as never,
+    caller,
+    verification,
+    audit,
+    new PartyContactsService(db, authz as never, caller),
+    new PartyReadinessService(db, authz as never, caller),
+    new NumberingService(),
+  );
   history = new VendorHistoryService(db, caller, vendorService, audit);
 });
 
@@ -423,7 +435,7 @@ describe('VendorHistoryService.activity', () => {
     const vendor = await newVendor();
     const pan = '123456789';
     await ownerTx({ tenantId, organizationId: orgA }, (client) =>
-      client.query('UPDATE app.vendors SET pan = $1 WHERE id = $2', [pan, vendor.id]),
+      client.query('UPDATE app.parties SET pan_vat_no = $1 WHERE id = $2', [pan, vendor.id]),
     );
     as('founder');
     await vendorService.update(vendor.id, vendor.version, {
@@ -443,7 +455,7 @@ describe('VendorHistoryService.activity', () => {
 
   it('returns only the five public activity fields', async () => {
     const vendor = await newVendor();
-    await vendorService.update(vendor.id, vendor.version, { kind: 'sole_proprietor' });
+    await vendorService.update(vendor.id, vendor.version, { kind: 'proprietor' });
     const rows = await history.activity(vendor.id);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {

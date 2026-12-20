@@ -66,6 +66,16 @@ export const CORE_NAV: readonly NavEntry[] = [
     permission: 'customer.read',
   },
   {
+    id: 'core.parties',
+    group: 'crm',
+    order: 20,
+    label: 'Parties',
+    href: '/parties',
+    icon: 'building',
+    phase: 'P7',
+    permission: ['customer.read', 'vendor.read', 'partners.read'],
+  },
+  {
     id: 'core.leads',
     group: 'crm',
     order: 30,

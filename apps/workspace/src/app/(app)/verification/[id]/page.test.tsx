@@ -14,14 +14,19 @@ const mocks = vi.hoisted(() => ({
   getVerificationCase: vi.fn(),
   getReviewHistory: vi.fn(),
   getDocument: vi.fn(),
+  getParty: vi.fn(),
+  getPartyReadiness: vi.fn(),
 }));
 
 vi.mock('@/lib/bff', () => ({
   requireStaffSession: () => Promise.resolve({ roles: ['founder'] }),
 }));
 vi.mock('@/components/p2/customers/api', () => ({
-  getCustomer: () => Promise.resolve(undefined),
   getVerificationCase: mocks.getVerificationCase,
+}));
+vi.mock('@/lib/api-parties', () => ({
+  getParty: mocks.getParty,
+  getPartyReadiness: mocks.getPartyReadiness,
 }));
 vi.mock('@/components/p2/crm/verification-api', () => ({
   getVerificationReviewHistory: mocks.getReviewHistory,
@@ -52,6 +57,8 @@ async function render(partyKind: 'vendor' | 'customer') {
 
 beforeEach(() => {
   mocks.getReviewHistory.mockReset().mockResolvedValue({ items: [] });
+  mocks.getParty.mockReset().mockRejectedValue(new Error('party unavailable'));
+  mocks.getPartyReadiness.mockReset().mockResolvedValue([]);
 });
 
 it('shows the vendor decision without the customer review history', async () => {
@@ -59,6 +66,48 @@ it('shows the vendor decision without the customer review history', async () => 
   expect(html).toContain('This vendor is verified.');
   expect(html).not.toContain('Review history');
   expect(mocks.getReviewHistory).not.toHaveBeenCalled();
+});
+
+it('shows the unified party code and the readiness warning that blocks verification', async () => {
+  mocks.getParty.mockResolvedValue({
+    id,
+    code: 'PTY-2082/83-00001',
+    legalName: 'Himalayan Traders Pvt. Ltd.',
+    website: null,
+    panVatNo: '301234567',
+    industry: null,
+    kind: 'company',
+    vatRegistered: false,
+    addressLine: null,
+    addressCity: null,
+    country: 'NP',
+    defaultCurrency: 'NPR',
+    roles: ['customer'],
+    aliases: [],
+    version: 1,
+    createdAt: '2026-11-08T05:45:00.000Z',
+    updatedAt: '2026-11-08T05:45:00.000Z',
+  });
+  mocks.getPartyReadiness.mockResolvedValue([
+    {
+      partyId: id,
+      action: 'submit_verification',
+      ready: false,
+      issues: [
+        {
+          field: 'address',
+          message: 'Add the party address (street and city) before verification',
+        },
+      ],
+    },
+    { partyId: id, action: 'send_quotation', ready: false, issues: [] },
+  ]);
+  const html = await render('customer');
+  expect(html).toContain('PTY-2082/83-00001');
+  expect(html).toContain('PAN/VAT 301234567');
+  expect(html).toContain('Some actions are blocked until this profile is complete');
+  expect(html).toContain('Add the party address (street and city) before verification');
+  expect(html).toContain(`href="/parties/${id}"`);
 });
 
 it('shows the history for a customer case and reports a customer history failure', async () => {

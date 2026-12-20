@@ -6,7 +6,8 @@ SELECT set_config('bos.tenant_id', :'tenant_id', true),
  set_config('bos.actor_id', 'system:customer-document-review-activation', true),
  set_config('bos.correlation_id', 'customer-document-review-activation', true);
 CREATE TEMP TABLE activation_cases ON COMMIT DROP AS
- SELECT c.* FROM app.verification_cases c JOIN app.customers p ON p.tenant_id=c.tenant_id AND p.id=c.party_id
+ SELECT c.* FROM app.verification_cases c
+ JOIN app.party_roles r ON r.tenant_id=c.tenant_id AND r.party_id=c.party_id AND r.role='customer'
  WHERE c.tenant_id=:'tenant_id'::uuid AND c.review_policy='case_review_v0' AND c.status IN ('draft','submitted','rejected','expired');
 SELECT c.id FROM app.verification_cases c JOIN activation_cases a ON a.id=c.id FOR UPDATE OF c;
 INSERT INTO app.verification_review_events(tenant_id,case_id,case_version,round,kind,decision,comment,actor_user_id,occurred_at)

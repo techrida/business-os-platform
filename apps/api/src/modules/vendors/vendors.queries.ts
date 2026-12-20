@@ -1,14 +1,55 @@
 // Reads shared by VendorsService, the daily KYC expiry check, comments and global search. Free functions let the
 // expiry check run in the worker without VendorsService, which needs VerificationService and DocumentsModule.
-import type { Permission } from '@bos/contracts';
-import { vendors, verificationCases } from '@bos/db';
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import type { PartyKind, Permission } from '@bos/contracts';
+import { parties, vendors, verificationCases } from '@bos/db';
+import { and, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/principal';
 import { type Db, type DbTransaction } from '../../platform/db/db.module';
 import { type KycItem } from './vendors.rules';
 
+/** The slim vendor role profile (`app.vendors`, 0981). */
 export type VendorRow = typeof vendors.$inferSelect;
+
+/** One vendor profile joined with its organization's identity fields (`app.parties`). */
+export interface VendorJoinedRow extends VendorRow {
+  legalName: string;
+  website: string | null;
+  panVatNo: string | null;
+  industry: string | null;
+  kind: PartyKind;
+  vatRegistered: boolean;
+  addressLine: string | null;
+  addressCity: string | null;
+  country: string;
+  defaultCurrency: string | null;
+  partyCode: string;
+}
+
+/** The organization columns a vendor read needs, beside the slim profile. */
+export const vendorPartyColumns = {
+  legalName: parties.legalName,
+  website: parties.website,
+  panVatNo: parties.panVatNo,
+  industry: parties.industry,
+  kind: parties.kind,
+  vatRegistered: parties.vatRegistered,
+  addressLine: parties.addressLine,
+  addressCity: parties.addressCity,
+  country: parties.country,
+  defaultCurrency: parties.defaultCurrency,
+  partyCode: parties.code,
+} as const;
+
+/** Every vendor profile column plus the party columns, for a select joined to `app.parties`. */
+export function vendorPartySelect() {
+  return { ...getTableColumns(vendors), ...vendorPartyColumns };
+}
+
+/** The vendor-party join condition. */
+export function vendorPartyJoin() {
+  return and(eq(parties.tenantId, vendors.tenantId), eq(parties.id, vendors.id));
+}
 
 /** The SQL twin of the vendor read check; tenant reach and grant scope stay the same for every caller. */
 export function vendorVisibleWhere(tenantId: string, p: Principal, action: Permission): SQL {
@@ -36,6 +77,20 @@ export async function lockVendor(
     .from(vendors)
     .where(and(eq(vendors.tenantId, tenantId), eq(vendors.id, id)))
     .for('update');
+  return row;
+}
+
+/** The vendor profile joined with its organization, or undefined when it is missing or another tenant's. */
+export async function findVendor(
+  q: Db | DbTransaction,
+  tenantId: string,
+  id: string,
+): Promise<VendorJoinedRow | undefined> {
+  const [row] = await q
+    .select(vendorPartySelect())
+    .from(vendors)
+    .innerJoin(parties, vendorPartyJoin())
+    .where(and(eq(vendors.tenantId, tenantId), eq(vendors.id, id)));
   return row;
 }
 

@@ -1,25 +1,38 @@
-// Routes of the customer and vendor CSV import (round 5, K1), under /v1/imports. Thin on purpose: the upload is read
-// here (csv-body.ts), every rule is in PartyImportsService. Starting an import is `customer.write` or `vendor.write`
-// (the grant to create one such record by hand), named per route so the deny-by-default sweep sees it; reading and
-// committing a batch ask for the grant of the batch's own kind inside the service, because the kind is a property of the
-// stored batch. Commit needs no Idempotency-Key: it is idempotent by the batch's status.
-//   POST /v1/imports/customers?filename=   body text/csv   201 the previewed batch with its rows
-//   POST /v1/imports/vendors?filename=
-//   POST /v1/imports/:id/commit                            200 the committed batch (the same body when repeated)
-//   GET  /v1/imports/:id                                   200 the batch with its rows
-//   GET  /v1/imports?kind=                                 200 the newest batches, without rows
+// Routes of the unified 19-column party import (v0.8.0, 0981), under /v1/imports. Thin on purpose: the upload is read
+// here (csv-body.ts), every rule is in PartyImportsService. One master file (rows selected by party_type) is uploaded
+// once; preview/commit checks staff and the role write grants for the party types the file/rows carry inside the
+// service (customer.write / vendor.write / partners.write). Commit needs no Idempotency-Key: it is idempotent by the
+// batch's status.
+//   POST /v1/imports?filename=          body .csv/.xlsx/.ods   201 the previewed batch with its rows
+//   POST /v1/imports/:id/resolution                            200 the batch after the Q-7 merge/new row choice
+//   POST /v1/imports/:id/commit                                200 the committed batch (the same body when repeated)
+//   GET  /v1/imports/:id                                       200 the batch with its rows
+//   GET  /v1/imports?kind=                                     200 the newest batches, without rows
 import {
   ListPartyImportsQuerySchema,
   PreviewPartyImportQuerySchema,
+  ResolvePartyImportRowBodySchema,
   type PartyImportBatch,
   type PartyImportDetail,
 } from '@bos/contracts';
-import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import type { Request } from 'express';
 
-import { AnyAuthenticated, Can } from '../../platform/authz/decorators';
+import { AnyAuthenticated } from '../../platform/authz/decorators';
 import { parseOr400 } from '../approvals/approvals.controller';
-import { readCsvBody } from './csv-body';
+import { readImportBody } from './csv-body';
+import { importFormatOf } from './party-import.files';
 import { PartyImportsService } from './party-imports.service';
 
 @Controller('v1/imports')
@@ -32,18 +45,29 @@ export class PartyImportsController {
     return this.imports.list(parseOr400(ListPartyImportsQuerySchema, query).kind);
   }
 
-  @Post('customers')
-  @Can('customer.write')
-  async previewCustomers(@Query() query: unknown, @Req() req: Request): Promise<PartyImportDetail> {
+  @Post()
+  @AnyAuthenticated()
+  async preview(@Query() query: unknown, @Req() req: Request): Promise<PartyImportDetail> {
     const { filename } = parseOr400(PreviewPartyImportQuerySchema, query);
-    return this.imports.preview('customer', filename, await readCsvBody(req));
+    const body = await readImportBody(req);
+    const format = importFormatOf(filename, body.contentType);
+    if (format === null)
+      throw new BadRequestException({
+        code: 'bad_request',
+        reason: 'import_file_invalid',
+        message: 'Upload a .csv, .xlsx or .ods file.',
+      });
+    return this.imports.preview(filename, body.bytes, format);
   }
 
-  @Post('vendors')
-  @Can('vendor.write')
-  async previewVendors(@Query() query: unknown, @Req() req: Request): Promise<PartyImportDetail> {
-    const { filename } = parseOr400(PreviewPartyImportQuerySchema, query);
-    return this.imports.preview('vendor', filename, await readCsvBody(req));
+  @Post(':id/resolution')
+  @HttpCode(200)
+  @AnyAuthenticated()
+  resolve(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ): Promise<PartyImportDetail> {
+    return this.imports.resolve(id, parseOr400(ResolvePartyImportRowBodySchema, body));
   }
 
   @Post(':id/commit')

@@ -4,7 +4,7 @@
 // bill's own document is listed (bill files are owned by the vendor, so listing the owner's files would show every
 // other bill of that vendor), and only when the reader could open it through the documents routes.
 import type { ApprovalContext, ApprovalContextField } from '@bos/contracts';
-import { purchaseOrders, scoped, vendorBills, vendors } from '@bos/db';
+import { parties, purchaseOrders, scoped, vendorBills } from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import type { Principal } from '../../../platform/authz/principal';
@@ -49,7 +49,7 @@ export async function billHeads(
       id: vendorBills.id,
       number: vendorBills.number,
       vendorInvoiceNo: vendorBills.vendorInvoiceNo,
-      vendorName: vendors.legalName,
+      vendorName: parties.legalName,
       purchaseOrderNumber: purchaseOrders.number,
       invoiceDate: vendorBills.invoiceDate,
       dueDate: vendorBills.dueDate,
@@ -62,8 +62,8 @@ export async function billHeads(
     })
     .from(vendorBills)
     .leftJoin(
-      vendors,
-      and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+      parties,
+      and(eq(parties.tenantId, vendorBills.tenantId), eq(parties.id, vendorBills.vendorId)),
     )
     .leftJoin(
       purchaseOrders,

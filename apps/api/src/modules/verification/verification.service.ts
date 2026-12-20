@@ -32,7 +32,7 @@ import {
   type VerificationCaseDto,
   type VerificationPartyKind,
 } from '@bos/contracts';
-import { parties, users, verificationCases, verificationReviewEvents } from '@bos/db';
+import { parties, partyRoles, users, verificationCases, verificationReviewEvents } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
 import {
   BadRequestException,
@@ -41,6 +41,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
   type OnModuleInit,
 } from '@nestjs/common';
@@ -59,6 +60,7 @@ import {
 import { assertNotInfected, DocumentsService } from '../../platform/documents/documents.service';
 import { searchPage } from '../../platform/list';
 import { SELECTABLE_U } from '../../platform/users/selectable';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { CustomerPartyOwner } from './customer-party-owner';
 import {
   PartyOwnerRegistry,
@@ -197,7 +199,12 @@ export class VerificationService implements OnModuleInit {
     private readonly authz: AuthzService,
     private readonly audit: AuditService,
     private readonly caller: VerificationCaller,
-  ) {}
+    @Optional() readiness?: PartyReadinessService,
+  ) {
+    this.readiness = readiness ?? new PartyReadinessService(db, authz, caller);
+  }
+
+  private readonly readiness: PartyReadinessService;
 
   /** Overridable in tests. */
   protected now(): Date {
@@ -305,7 +312,7 @@ export class VerificationService implements OnModuleInit {
     };
     const { rows, total } = await searchPage(this.db, {
       q: query.q,
-      columns: [parties.name, parties.code],
+      columns: [parties.legalName, parties.code],
       where: and(
         eq(verificationCases.tenantId, scope.tenantId),
         query.status === undefined ? undefined : inArray(verificationCases.status, query.status),
@@ -533,13 +540,20 @@ export class VerificationService implements OnModuleInit {
     this.assertKybWriter();
     const now = this.now();
     return withTx(this.db, scope, actor, async (tx) => {
-      // The party's kind picks the adapter. A party of another tenant, a kind without an adapter (a vendor, until
-      // V1 registers one) and a merged-away customer are all "not a customer here".
-      const [party] = await tx
-        .select({ kind: parties.kind })
-        .from(parties)
-        .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, body.partyId)));
-      const port = party === undefined ? undefined : this.partyOwners.find(party.kind);
+      // The party's role picks the adapter: a party holding the customer role gets the customer adapter, otherwise a
+      // vendor role gets the vendor adapter. A party of another tenant, a partner-only party and a merged-away
+      // customer are all "not a customer here".
+      const roleRows = await tx
+        .select({ role: partyRoles.role })
+        .from(partyRoles)
+        .where(and(eq(partyRoles.tenantId, scope.tenantId), eq(partyRoles.partyId, body.partyId)));
+      const roleSet = new Set(roleRows.map((r) => r.role));
+      const roleKind: VerificationPartyKind | undefined = roleSet.has('customer')
+        ? 'customer'
+        : roleSet.has('vendor')
+          ? 'vendor'
+          : undefined;
+      const port = roleKind === undefined ? undefined : this.partyOwners.find(roleKind);
       const found =
         port === undefined ? undefined : await port.findLive(tx, scope.tenantId, body.partyId);
       if (port === undefined || found === undefined) {
@@ -889,6 +903,7 @@ export class VerificationService implements OnModuleInit {
         if (l.row.status !== 'draft') {
           throw conflict(`A case in status ${l.row.status} cannot be submitted`);
         }
+        await this.readiness.assertActionReady(tx, scope, l.row.partyId, 'submit_verification');
         const missing = missingRequired(checklistOf(l.row));
         if (missing.length > 0) {
           throw conflict(`Required documents are missing: ${missing.join(', ')}`);
@@ -921,6 +936,7 @@ export class VerificationService implements OnModuleInit {
           throw new BadRequestException('expectedVersion is required for customer submission');
         if (l.row.version !== body.expectedVersion) throw this.stale();
         if (l.row.status !== 'draft') throw conflict('Only a draft can be submitted');
+        await this.readiness.assertActionReady(tx, scope, l.row.partyId, 'submit_verification');
         const items = checklistOf(l.row);
         const missing = missingRequired(items);
         if (missing.length) throw conflict(`Required documents are missing: ${missing.join(', ')}`);
@@ -1024,6 +1040,7 @@ export class VerificationService implements OnModuleInit {
         throw conflict('Customer case requires document review activation');
       const approve = body.decision === 'approve';
       if (approve) {
+        await this.readiness.assertActionReady(tx, scope, l.row.partyId, 'approve_verification');
         if (documentReview) {
           if (
             !items.some((i) => i.required) ||

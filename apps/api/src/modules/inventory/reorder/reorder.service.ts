@@ -11,6 +11,7 @@ import type {
 } from '@bos/contracts';
 import {
   catalogItems,
+  parties,
   purchaseRequests,
   salesUnits,
   stockReorderAlerts,
@@ -383,7 +384,7 @@ export class ReorderService {
             minQuantity: stockReorderRules.minQuantity,
             reorderQuantity: stockReorderRules.reorderQuantity,
             preferredVendorId: stockReorderRules.preferredVendorId,
-            preferredVendorName: vendors.legalName,
+            preferredVendorName: parties.legalName,
             purchaseRequestId: stockReorderAlerts.purchaseRequestId,
             purchaseRequestNumber: purchaseRequests.number,
             resolvedAt: stockReorderAlerts.resolvedAt,
@@ -398,10 +399,10 @@ export class ReorderService {
           )
           .innerJoin(warehouses, warehouseJoin)
           .leftJoin(
-            vendors,
+            parties,
             and(
-              eq(vendors.tenantId, scope.tenantId),
-              eq(vendors.id, stockReorderRules.preferredVendorId),
+              eq(parties.tenantId, scope.tenantId),
+              eq(parties.id, stockReorderRules.preferredVendorId),
             ),
           )
           .leftJoin(
@@ -483,7 +484,7 @@ export class ReorderService {
           warehouseName: warehouses.name,
           minQuantity: stockReorderRules.minQuantity,
           reorderQuantity: stockReorderRules.reorderQuantity,
-          preferredVendorName: vendors.legalName,
+          preferredVendorName: parties.legalName,
         })
         .from(stockReorderAlerts)
         .innerJoin(
@@ -514,10 +515,10 @@ export class ReorderService {
           ),
         )
         .leftJoin(
-          vendors,
+          parties,
           and(
-            eq(vendors.tenantId, scope.tenantId),
-            eq(vendors.id, stockReorderRules.preferredVendorId),
+            eq(parties.tenantId, scope.tenantId),
+            eq(parties.id, stockReorderRules.preferredVendorId),
           ),
         )
         .where(
@@ -640,7 +641,7 @@ export class ReorderService {
         minQuantity: stockReorderRules.minQuantity,
         reorderQuantity: stockReorderRules.reorderQuantity,
         preferredVendorId: stockReorderRules.preferredVendorId,
-        preferredVendorName: vendors.legalName,
+        preferredVendorName: parties.legalName,
         active: stockReorderRules.active,
         version: stockReorderRules.version,
       })
@@ -665,10 +666,10 @@ export class ReorderService {
         ),
       )
       .leftJoin(
-        vendors,
+        parties,
         and(
-          eq(vendors.tenantId, scope.tenantId),
-          eq(vendors.id, stockReorderRules.preferredVendorId),
+          eq(parties.tenantId, scope.tenantId),
+          eq(parties.id, stockReorderRules.preferredVendorId),
         ),
       )
       .where(

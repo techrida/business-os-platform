@@ -13,13 +13,12 @@ import {
   type TdsRegisterRow,
 } from '@bos/contracts';
 import {
-  customers,
   fiscalPeriods,
+  parties,
   payments,
   scoped,
   vendorBillLines,
   vendorBills,
-  vendors,
   withholdingCodes,
 } from '@bos/db';
 import { parseDecimal, toNpr, type Dec } from '@bos/money-rules';
@@ -196,9 +195,9 @@ export async function deductedRows(
       invoiceDate: vendorBills.invoiceDate,
       currency: vendorBills.currency,
       fxRate: vendorBills.fxRate,
-      vendorId: vendors.id,
-      legalName: vendors.legalName,
-      pan: vendors.pan,
+      vendorId: vendorBills.vendorId,
+      legalName: parties.legalName,
+      pan: parties.panVatNo,
       netAmount: vendorBillLines.netAmount,
       tdsAmount: vendorBillLines.tdsAmount,
       code: withholdingCodes.code,
@@ -215,8 +214,8 @@ export async function deductedRows(
       ),
     )
     .innerJoin(
-      vendors,
-      and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+      parties,
+      and(eq(parties.tenantId, vendorBills.tenantId), eq(parties.id, vendorBills.vendorId)),
     )
     .innerJoin(
       withholdingCodes,
@@ -290,15 +289,15 @@ async function withheld(
       customerPartyId: payments.customerPartyId,
       settlesNpr: payments.settlesNpr,
       tdsNpr: payments.tdsNpr,
-      legalName: customers.legalName,
-      panVatNo: customers.panVatNo,
+      legalName: parties.legalName,
+      panVatNo: parties.panVatNo,
       code: withholdingCodes.code,
       rateBp: withholdingCodes.rateBp,
     })
     .from(payments)
     .leftJoin(
-      customers,
-      and(eq(customers.tenantId, payments.tenantId), eq(customers.id, payments.customerPartyId)),
+      parties,
+      and(eq(parties.tenantId, payments.tenantId), eq(parties.id, payments.customerPartyId)),
     )
     .leftJoin(
       withholdingCodes,

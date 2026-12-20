@@ -274,11 +274,17 @@ async function vendor(
     kind: 'vendor',
     organizationId: scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(100_000_000 + (panSeq += 1));
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(100_000_000 + (panSeq += 1))}, ${status}, ${U.proc},
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, ${status}, ${U.proc},
                 ${status === 'approved' ? U.mgmt : null})`,
   );
   for (const s of accountIn) {
@@ -1055,7 +1061,7 @@ describe('approval creates the draft PO', () => {
     const { rows } = await exec(
       scopeA,
       sql`SELECT v.id, v.legal_name FROM app.vendor_quotations q
-            JOIN app.vendors v ON v.tenant_id = q.tenant_id AND v.id = q.vendor_id
+            JOIN app.parties v ON v.tenant_id = q.tenant_id AND v.id = q.vendor_id
            WHERE q.id = ${c.quoteIds[0]!}`,
     );
     const v = rows[0] as { id: string; legal_name: string };
@@ -1116,7 +1122,7 @@ async function portalUserOf(vendorId: string, status = 'active'): Promise<string
 async function contactOf(vendorId: string, email: string, isPrimary: boolean): Promise<void> {
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendor_contacts (tenant_id, vendor_id, full_name, email_norm, is_primary)
+    sql`INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm, is_primary)
         VALUES (${scopeA.tenantId}, ${vendorId}, 'Contact', ${email}, ${isPrimary})`,
   );
 }

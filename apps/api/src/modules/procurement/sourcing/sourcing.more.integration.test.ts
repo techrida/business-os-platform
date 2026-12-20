@@ -254,11 +254,17 @@ async function vendor(): Promise<string> {
     kind: 'vendor',
     organizationId: scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(200_000_000 + (panSeq += 1));
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(200_000_000 + (panSeq += 1))}, 'approved', ${U.proc}, ${U.mgmt})`,
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
   );
   await exec(
     scopeA,

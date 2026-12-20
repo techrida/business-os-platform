@@ -9,10 +9,12 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
+import type { Db } from '../../platform/db/db.module';
 import type { Actor, TxScope } from '../../platform/db/tx';
+import type { PartyReadinessService } from '../parties/party-readiness.service';
 import {
   portalLoginPolicy,
   type CreateHumanInput,
@@ -124,10 +126,10 @@ class FakeVendorStore extends VendorPortalAccessStore {
       vendor: {
         id: VENDOR,
         tenantId: TENANT,
-        legalName: 'Himal Supplies',
         ownerUserId: null,
+        legalName: 'Himal Supplies',
         status: this.status,
-      } as VendorRow,
+      } satisfies VendorRow,
       contact: this.contact,
       idpOrg: org ? { idpOrgId: org.idpOrgId, zitadelOrgId: org.zitadelOrgId } : null,
     });
@@ -211,11 +213,13 @@ let zitadel: FakeZitadel;
 let store: FakeVendorStore;
 let principal: Principal;
 let service: VendorPortalAccessService;
+let readiness: { assertActionReady: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
   zitadel = new FakeZitadel();
   store = new FakeVendorStore();
   principal = principalOf();
+  readiness = { assertActionReady: vi.fn().mockResolvedValue({ ready: true }) };
   const caller: PortalAccessCaller = {
     current: () => ({
       scope: { tenantId: TENANT, organizationId: ENTITY },
@@ -223,7 +227,13 @@ beforeEach(() => {
       principal,
     }),
   };
-  service = new VendorPortalAccessService(store, zitadel as unknown as ZitadelAdminClient, caller);
+  service = new VendorPortalAccessService(
+    store,
+    zitadel as unknown as ZitadelAdminClient,
+    caller,
+    {} as Db,
+    readiness as unknown as PartyReadinessService,
+  );
 });
 
 const grant = (key = KEY) => service.grant(VENDOR, { contactId: CONTACT }, key);
@@ -273,6 +283,23 @@ describe('vendor grant refusals (nothing reaches ZITADEL)', () => {
     });
     expect(zitadel.calls).toEqual([]);
   });
+
+  it('enforces the Q-5 invite_to_portal readiness gate before any ZITADEL call', async () => {
+    readiness.assertActionReady.mockRejectedValue(
+      new ConflictException({ code: 'party_not_ready', message: 'Complete the party profile' }),
+    );
+    const error = await grant().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({ code: 'party_not_ready' });
+    expect(readiness.assertActionReady).toHaveBeenCalledWith(
+      expect.anything(),
+      { tenantId: TENANT, organizationId: ENTITY },
+      VENDOR,
+      'invite_to_portal',
+    );
+    expect(zitadel.calls).toEqual([]);
+    expect(store.audit).toEqual([]);
+  });
 });
 
 describe('vendor first grant', () => {
@@ -289,7 +316,7 @@ describe('vendor first grant', () => {
       'setGrants',
       'sendInviteCode',
     ]);
-    expect(zitadel.orgs.get(portalOrgName('Himal Supplies', VENDOR))).toBe('z-org-1');
+    expect(zitadel.orgs.get(portalOrgName('Himal Supplies', VENDOR, 'vendor'))).toBe('z-org-1');
     // Registration closed (D11) and MFA forced, before any user exists in the org.
     expect(zitadel.policies).toEqual([{ orgId: 'z-org-1', patch: portalLoginPolicy(PORTAL_URL) }]);
     expect(zitadel.projectGrants).toEqual([{ orgId: 'z-org-1', roles: ['vendor_user'] }]);
@@ -338,7 +365,7 @@ describe('vendor first grant', () => {
   });
 
   it('refuses a ZITADEL org that idp_orgs already maps to another party (409 idp_org_taken)', async () => {
-    zitadel.orgs.set(portalOrgName('Himal Supplies', VENDOR), 'z-org-other');
+    zitadel.orgs.set(portalOrgName('Himal Supplies', VENDOR, 'vendor'), 'z-org-other');
     store.idpOrgs.push({
       idpOrgId: 'idp-other',
       tenantId: TENANT,

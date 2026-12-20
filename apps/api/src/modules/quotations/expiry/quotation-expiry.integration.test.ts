@@ -121,12 +121,15 @@ async function newScope(): Promise<TestScope> {
   const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const { partyId } = await createParty(pool, { tenantId: tenant.tenantId, kind: 'customer' });
   const { userId } = await createStaffUser(pool, { ...tenant });
-  await withTx(db, scope, seedActor(), (tx) =>
-    tx.execute(sql`
-      INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-      VALUES (${partyId}::uuid, ${tenant.tenantId}::uuid, ${`CUS-${partyId.slice(0, 8)}`},
-              'Himal Traders Pvt. Ltd.', 'himal traders', ${ADDRESS.line}, ${ADDRESS.city})`),
-  );
+  await withTx(db, scope, seedActor(), async (tx) => {
+    await tx.execute(sql`
+      UPDATE app.parties SET legal_name = 'Himal Traders Pvt. Ltd.',
+        address_line = ${ADDRESS.line}, address_city = ${ADDRESS.city}
+      WHERE tenant_id = ${tenant.tenantId}::uuid AND id = ${partyId}::uuid`);
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}::uuid, ${tenant.tenantId}::uuid)`,
+    );
+  });
   return { ...scope, customerId: partyId, ownerUserId: userId };
 }
 
@@ -156,7 +159,7 @@ async function seedVersion(
     let contactId: string | null = null;
     if (options.contact === true) {
       const contact = await tx.execute<{ id: string }>(sql`
-        INSERT INTO app.customer_contacts (tenant_id, customer_id, full_name, email_norm)
+        INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm)
         VALUES (${tenantId}::uuid, ${scope.customerId}::uuid, 'Sita Sharma', ${CONTACT_EMAIL}) RETURNING id`);
       contactId = first(contact.rows).id;
     }

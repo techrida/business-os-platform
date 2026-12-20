@@ -59,12 +59,11 @@ async function seedBill(pool: Pool, scope: Scope & { idpOrgId: string }) {
   const { userId } = await createStaffUser(pool, scope);
   const { partyId } = await createParty(pool, { tenantId: scope.tenantId, kind: 'vendor' });
   const ids = await inTx(pool, scope, async (c) => {
-    const pan = randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
-    await c.query(
-      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-       VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', 'company', $3, 'NP', $4)`,
-      [partyId, scope.tenantId, pan, userId],
-    );
+    await c.query(`INSERT INTO app.vendors (id, tenant_id, created_by) VALUES ($1, $2, $3)`, [
+      partyId,
+      scope.tenantId,
+      userId,
+    ]);
     await c.query(
       `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency)
        VALUES ($1, $2, $3, 'NPR')`,

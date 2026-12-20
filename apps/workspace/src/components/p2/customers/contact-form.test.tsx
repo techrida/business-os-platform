@@ -3,7 +3,7 @@ import type { CountryCode } from '@bos/contracts';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { click, fill, mountForm, submit, typeKeys } from '@/test/form-interactions';
+import { choose, click, fill, mountForm, submit, typeKeys } from '@/test/form-interactions';
 import { countryFlag, phoneFlag } from '@/test/phone-field';
 
 import { ContactForm, PRIMARY_TAKEN_REASON } from './contact-form';
@@ -58,6 +58,12 @@ const box = (root: HTMLElement) =>
 
 const phoneBox = (root: ParentNode, n: number) =>
   root.querySelector<HTMLInputElement>(`input[aria-label="Phone ${n} number"]`);
+
+/** The phone list's own Add button (the email list has an Add email address button too). */
+const addPhoneButton = (root: ParentNode) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button[data-action="add"]')].find((b) =>
+    b.textContent?.includes('phone number'),
+  ) ?? null;
 
 /** Types an international number the way a person does: `+` first, then the rest. */
 async function typeInternational(root: ParentNode, n: number, rest: string) {
@@ -124,21 +130,24 @@ describe('the main-contact box (demo feedback: a second primary answered 409)', 
 });
 
 describe('the email of a new contact', () => {
-  it('is a typed, required field while the customer has no contact with an email', async () => {
-    const root = await mount({ requireEmail: true });
-    const email = root.querySelector<HTMLInputElement>('input[name="email"]')!;
-    expect(email.type).toBe('email');
-    expect(email.required).toBe(true);
-    expect(root.textContent).toContain('Required: quotations are sent to it.');
-    expect(root.querySelector<HTMLInputElement>('input[name="requireEmail"]')?.value).toBe('yes');
-  });
-
-  it('is optional once the customer has one', async () => {
+  it('is an optional multi-email list with labels work, personal, billing and other', async () => {
     const root = await mount({ requireEmail: false });
-    const email = root.querySelector<HTMLInputElement>('input[name="email"]')!;
+    const email = root.querySelector<HTMLInputElement>('input[aria-label="Email 1 address"]')!;
     expect(email.type).toBe('email');
     expect(email.required).toBe(false);
     expect(root.querySelector('input[name="requireEmail"]')).toBeNull();
+    expect(root.textContent).toContain('Quotations are sent to the primary email.');
+    await fill(email, 'sita@example.com');
+    await choose(root, 'emails.0.label', 'Billing');
+    expect(root.querySelector<HTMLInputElement>('input[name="emails.0.label"]')?.value).toBe(
+      'billing',
+    );
+  });
+
+  it('is required while the form is the portal contact dialog', async () => {
+    const root = await mount({ requireEmail: true });
+    expect(root.textContent).toContain('Required so the invitation can be sent.');
+    expect(root.querySelector<HTMLInputElement>('input[name="requireEmail"]')?.value).toBe('yes');
   });
 
   it('shows "Optional" beside the label of each field that may stay empty, never as a hint (UIP-FORM-008)', async () => {
@@ -147,7 +156,7 @@ describe('the email of a new contact', () => {
       [...root.querySelectorAll('label')].find((l) => l.textContent === text)?.parentElement
         ?.textContent;
     expect(row('Job title')).toBe('Job titleOptional');
-    expect(row('Email')).toBe('EmailOptional');
+    expect(row('Email')).toMatch(/^EmailOptional/);
     expect(row('Phone')).toBe('PhoneOptional');
     expect(row('Full name')).toBe('Full name');
     expect(root.textContent).not.toContain('Optional.');
@@ -158,6 +167,7 @@ describe('the email of a new contact', () => {
     const root = await mount({ requireEmail: true });
     const label = [...root.querySelectorAll('label')].find((l) => l.textContent === 'Email');
     expect(label?.parentElement?.textContent).toBe('Email');
+    expect(root.textContent).toContain('Required so the invitation can be sent.');
   });
 });
 
@@ -167,7 +177,7 @@ describe('the phones and country of a new contact (FX9)', () => {
     const root = await mount({}, action);
     await fill(root.querySelector('[name="fullName"]'), 'Sita Rai');
     await typeKeys(phoneBox(root, 1), '9812345678');
-    await click(root.querySelector('button[data-action="add"]'));
+    await click(addPhoneButton(root));
     await typeInternational(root, 2, '1 4155552671');
     await submit(root);
     expect(postedPhones(action.mock.calls[0]?.[1])).toEqual([
@@ -221,13 +231,15 @@ describe('the phones and country of a new contact (FX9)', () => {
     await fill(root.querySelector('[name="fullName"]'), 'Sita Rai');
     await pickCountry(countryBox(root), 'United States');
     await typeInternational(root, 1, '977 9812345678');
-    await click(root.querySelector('button[data-action="add"]'));
+    await click(addPhoneButton(root));
     await typeInternational(root, 2, '1 4155552671');
     await submit(root);
     expect(postedPhones(action.mock.calls[0]?.[1])).toHaveLength(2);
     expect(action.mock.calls[0]?.[1].get('country')).toBe('US');
 
-    expect(root.querySelectorAll('li[data-row]')).toHaveLength(1);
+    expect(
+      root.querySelectorAll('input[aria-label^="Phone "][aria-label$=" number"]'),
+    ).toHaveLength(1);
     expect(phoneBox(root, 1)?.value).toBe('');
     expect(root.querySelector<HTMLInputElement>('[name="country"]')?.value).toBe('IN');
     await submit(root);
@@ -278,7 +290,7 @@ it('submits from the dialog footer, keeping a refused draft and closing after a 
   );
   const action = vi.fn<(prev: ContactFormState, form: FormData) => Promise<ContactFormState>>();
   action.mockImplementationOnce((prev) =>
-    Promise.resolve({ ...prev, errors: { email: 'Enter an email address.' } }),
+    Promise.resolve({ ...prev, errors: { emails: 'Enter an email address.' } }),
   );
   action.mockImplementationOnce((prev) =>
     Promise.resolve({
@@ -293,9 +305,10 @@ it('submits from the dialog footer, keeping a refused draft and closing after a 
   await click(root.querySelector('[aria-haspopup="dialog"]'));
   const dialog = document.querySelector('[role="dialog"]');
   const fullName = dialog?.querySelector<HTMLInputElement>('[name="fullName"]') ?? null;
-  const email = dialog?.querySelector<HTMLInputElement>('[name="email"]') ?? null;
+  const email =
+    dialog?.querySelector<HTMLInputElement>('input[aria-label="Email 1 address"]') ?? null;
   const footerSubmit = dialog?.querySelector('footer button[type="submit"]') ?? null;
-  expect(email?.required).toBe(true);
+  expect(dialog?.querySelector<HTMLInputElement>('input[name="emails.0.email"]')).toBe(email);
   expect(dialog?.querySelector<HTMLButtonElement>('button[role="checkbox"]')?.disabled).toBe(true);
 
   await fill(fullName, 'Sita Rai');
@@ -309,11 +322,15 @@ it('submits from the dialog footer, keeping a refused draft and closing after a 
   expect(phoneBox(dialog!, 1)?.value).toBe('+1 415 555 2671');
   expect(action.mock.calls[0]?.[1].get('requireEmail')).toBe('yes');
   expect(fullName?.value).toBe('Sita Rai');
-  expect(email?.getAttribute('aria-invalid')).toBe('true');
+  expect(dialog?.textContent).toContain('Enter an email address.');
 
-  await fill(email, 'sita@example.test');
+  const currentEmail =
+    document
+      .querySelector('[role="dialog"]')
+      ?.querySelector<HTMLInputElement>('input[aria-label="Email 1 address"]') ?? null;
+  await fill(currentEmail, 'sita@example.test');
   await click(footerSubmit);
-  expect(action.mock.calls[1]?.[1].get('email')).toBe('sita@example.test');
+  expect(action.mock.calls[1]?.[1].get('emails.0.email')).toBe('sita@example.test');
   expect(postedPhones(action.mock.calls[1]?.[1])).toEqual([
     { country: 'US', e164: '+14155552671', isPrimary: true },
   ]);
@@ -340,14 +357,20 @@ describe('editing a contact (C31)', () => {
         onOpenChange={() => {}}
         contact={{
           id: '22222222-2222-4222-8222-222222222222',
-          customerId: CUSTOMER,
+          partyId: CUSTOMER,
           fullName: 'Sita Rai',
+          title: 'Accounts',
           email: 'sita@x.example',
+          emails: [
+            { email: 'sita@x.example', label: 'work', isPrimary: true },
+            { email: 'billing@x.example', label: 'billing', isPrimary: false },
+          ],
           country: 'NP',
           phones: [],
-          title: 'Accounts',
           isPrimary: false,
           receivesBilling: true,
+          receivesProcurement: false,
+          portalContact: false,
           removedAt: null,
           version: 3,
         }}
@@ -356,6 +379,12 @@ describe('editing a contact (C31)', () => {
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog.textContent).toContain('Edit contact');
     expect(dialog.querySelector<HTMLInputElement>('[name="title"]')?.value).toBe('Accounts');
+    expect(
+      dialog.querySelector<HTMLInputElement>('input[aria-label="Email 1 address"]')?.value,
+    ).toBe('sita@x.example');
+    expect(
+      dialog.querySelector<HTMLInputElement>('input[aria-label="Email 2 address"]')?.value,
+    ).toBe('billing@x.example');
     expect(tick(dialog, 'Billing contact')?.getAttribute('aria-checked')).toBe('true');
     expect(dialog.querySelector<HTMLInputElement>('input[name="expectedVersion"]')?.value).toBe(
       '3',

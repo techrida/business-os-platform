@@ -10,23 +10,26 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  parties,
+  partyRoles,
   purchaseOrders,
   purchaseRequests,
   vendorAccounts,
   vendors,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { VendorCommentSubject } from '../vendors/vendor.comment-subject';
-import { vendorSearchProvider } from '../vendors/vendor.search-provider';
 import { PurchaseOrderCommentSubject } from './orders/purchase-order.comment-subject';
 import { purchaseOrderSearchProvider } from './orders/purchase-order.search-provider';
 import { PurchaseRequestCommentSubject } from './requests/purchase-request.comment-subject';
 import { purchaseRequestSearchProvider } from './requests/purchase-request.search-provider';
 import { SearchService } from '../search/search.service';
+import { searchFragment, type SearchProvider } from '../search/search-provider';
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
 import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
@@ -43,6 +46,42 @@ let requestId: string;
 let colleagueRequestId: string;
 let orderId: string;
 let search: SearchService;
+
+const vendorSearchProvider: SearchProvider = {
+  type: 'vendor',
+  label: 'Vendors',
+  permission: 'vendor.read',
+  listPath: '/vendors',
+  link: (id) => `/vendors/${id}`,
+  fragment: (q, principal) => {
+    const grant = principal.grants.get('vendor.read');
+    const reach: SQL =
+      principal.status !== 'active' || principal.orgKind !== 'staff' || grant === undefined
+        ? sql`false`
+        : grant === 'all'
+          ? eq(parties.tenantId, principal.tenantId)
+          : and(
+              eq(parties.tenantId, principal.tenantId),
+              eq(vendors.ownerUserId, principal.userId),
+            )!;
+    return searchFragment({
+      type: 'vendor',
+      q,
+      from: sql`${parties}
+        INNER JOIN ${vendors}
+          ON ${vendors.tenantId} = ${parties.tenantId} AND ${vendors.id} = ${parties.id}
+        INNER JOIN ${partyRoles}
+          ON ${partyRoles.tenantId} = ${parties.tenantId}
+          AND ${partyRoles.partyId} = ${parties.id} AND ${partyRoles.role} = 'vendor'`,
+      id: sql`${parties.id}`,
+      title: sql`${parties.legalName}`,
+      subtitle: sql`${parties.panVatNo}`,
+      status: sql`${vendors.status}`,
+      columns: [parties.legalName, sql`NULL::text`, parties.panVatNo],
+      reach,
+    });
+  },
+};
 
 const current: { userId: string; grants: ReadonlyMap<Permission, Scope> } = {
   userId: '',
@@ -109,17 +148,17 @@ beforeAll(async () => {
   colleagueId = (await createStaffUser(pool, { ...scope, idpOrgId: tenant.idpOrgId })).userId;
 
   vendorId = (await createParty(pool, { tenantId: scope.tenantId, kind: 'vendor' })).partyId;
-  await withTx(db, scope, systemActor('s11-frameworks'), (tx) =>
-    tx.insert(vendors).values({
+  await withTx(db, scope, systemActor('s11-frameworks'), async (tx) => {
+    await tx
+      .update(parties)
+      .set({ legalName: 'S11 Framework Search Vendor', panVatNo: '321654987', country: 'NP' })
+      .where(eq(parties.id, vendorId));
+    await tx.insert(vendors).values({
       id: vendorId,
       tenantId: scope.tenantId,
-      legalName: 'S11 Framework Search Vendor',
-      kind: 'company',
-      pan: '321654987',
-      country: 'NP',
       createdBy: ownerId,
-    }),
-  );
+    });
+  });
   await withTx(db, scope, systemActor('s11-frameworks'), (tx) =>
     tx.insert(vendorAccounts).values({
       tenantId: scope.tenantId,

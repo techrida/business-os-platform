@@ -9,6 +9,7 @@ function customer(over: Partial<CustomerDto> & { id: string }): CustomerDto {
   return {
     number: 'CUS-0001',
     legalName: 'Himalayan Construction Pvt. Ltd.',
+    website: null,
     panVatNo: '301234567',
     industry: null,
     relationship: 'prospect',

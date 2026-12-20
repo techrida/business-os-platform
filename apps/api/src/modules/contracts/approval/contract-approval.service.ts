@@ -1,7 +1,7 @@
 // The ContractApprovalPort (P7 unit C15): C14's submit calls open() inside its own transaction for a contract that
 // needs approval, and this opens the contract_version approval request with the contract's facts.
 import type { ContractClause } from '@bos/contracts';
-import { contracts, contractVersions, customers, scoped } from '@bos/db';
+import { contracts, contractVersions, parties, scoped } from '@bos/db';
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 
@@ -50,7 +50,7 @@ export class ContractApprovalService implements ContractApprovalPort {
         title: contracts.title,
         versionNo: contractVersions.versionNo,
         ownerUserId: contracts.ownerUserId,
-        customerName: customers.legalName,
+        customerName: parties.legalName,
         currency: contractVersions.currency,
         amount: contractVersions.amount,
         clauses: contractVersions.clauses,
@@ -66,11 +66,8 @@ export class ContractApprovalService implements ContractApprovalPort {
         ),
       )
       .leftJoin(
-        customers,
-        and(
-          eq(customers.tenantId, contracts.tenantId),
-          eq(customers.id, contracts.customerPartyId),
-        ),
+        parties,
+        and(eq(parties.tenantId, contracts.tenantId), eq(parties.id, contracts.customerPartyId)),
       )
       .where(
         scoped(scope).where(

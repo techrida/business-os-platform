@@ -20,9 +20,9 @@ import {
   type SendQuotationBody,
 } from '@bos/contracts';
 import {
-  customerContacts,
-  customers,
   documentVersions,
+  parties,
+  partyContacts,
   quotationLines,
   quotations,
   quotationStatusHistory,
@@ -49,6 +49,7 @@ import { updateVersioned, withIdempotency } from '../../../platform/db/idempoten
 import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { OpportunitiesService } from '../../opportunities/opportunities.service';
+import { PartyReadinessService } from '../../parties/party-readiness.service';
 import { versionVisibleTo } from '../drafting/cost-visibility';
 import {
   toQuotationVersionDto,
@@ -166,18 +167,18 @@ export class QuotationSendStore {
   ): Promise<SendRecipient | undefined> {
     const [row] = await tx
       .select({
-        id: customerContacts.id,
-        fullName: customerContacts.fullName,
-        emailNorm: customerContacts.emailNorm,
+        id: partyContacts.id,
+        fullName: partyContacts.fullName,
+        emailNorm: partyContacts.emailNorm,
       })
-      .from(customerContacts)
+      .from(partyContacts)
       .where(
         and(
-          eq(customerContacts.tenantId, tenantId),
-          eq(customerContacts.customerId, customerId),
-          eq(customerContacts.id, contactId),
+          eq(partyContacts.tenantId, tenantId),
+          eq(partyContacts.partyId, customerId),
+          eq(partyContacts.id, contactId),
           // C31: a removed contact keeps its row for history but takes nothing new.
-          isNull(customerContacts.removedAt),
+          isNull(partyContacts.removedAt),
         ),
       )
       .limit(1);
@@ -191,9 +192,9 @@ export class QuotationSendStore {
     customerId: string,
   ): Promise<string | undefined> {
     const [row] = await tx
-      .select({ legalName: customers.legalName })
-      .from(customers)
-      .where(and(eq(customers.tenantId, tenantId), eq(customers.id, customerId)))
+      .select({ legalName: parties.legalName })
+      .from(parties)
+      .where(and(eq(parties.tenantId, tenantId), eq(parties.id, customerId)))
       .limit(1);
     return row?.legalName;
   }
@@ -236,6 +237,7 @@ export class QuotationSendService {
     private readonly authz: AuthzService,
     private readonly audit: AuditService,
     private readonly opportunities: OpportunitiesService,
+    private readonly readiness: PartyReadinessService,
     private readonly notify: NotifyService,
     private readonly store: QuotationSendStore,
     private readonly caller: QuotationSendCaller,
@@ -325,6 +327,8 @@ export class QuotationSendService {
     if (quotation.customerPartyId === null) {
       throw refused('quotation_no_customer', 'A quotation without a customer cannot be sent');
     }
+    // Q-5 action gate: the customer needs a contact with an email address before a quotation is sent.
+    await this.readiness.assertActionReady(tx, scope, quotation.customerPartyId, 'send_quotation');
 
     const recipient = await this.store.contact(
       tx,

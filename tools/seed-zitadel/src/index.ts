@@ -162,7 +162,10 @@ export interface EntitySeed {
   legalName: string;
 }
 
-/** A customer or vendor company (`app.parties`); its kind is the kind of the IdP org behind it. */
+/**
+ * A customer or vendor organization (`app.parties`). Its role (customer/vendor) is the kind of the IdP org behind it
+ * and lives in `app.party_roles`; `kind` on the party itself is the legal form, set to `company` here.
+ */
 export interface PartySeed {
   code: string;
   name: string;
@@ -1457,6 +1460,9 @@ export class PgTenancyStore implements TenancyStore {
    * The party behind a customer or vendor IdP org. A party already linked to the org (0013 migrated
    * it with a code derived from its name) is re-coded in place, so it is never duplicated. Ids are
    * re-selected, never read from RETURNING: a guarded DO UPDATE that changes nothing returns no row.
+   *
+   * 0981: `parties` is the organization (legal name, legal-form kind, country) and the role a portal org stands for
+   * lives in `app.party_roles`. The role row must be written before the `idp_orgs` row, whose FK targets it.
    */
   private async upsertParty(
     client: pg.ClientBase,
@@ -1468,30 +1474,42 @@ export class PgTenancyStore implements TenancyStore {
       [org.zitadelOrgId],
     );
     const linkedId = linked.rows[0]?.party_id;
+    let partyId: string;
+    let changed = 0;
     if (linkedId) {
       // kind stays: the idp_orgs FK includes it, and the org's kind never changes here.
+      partyId = linkedId;
       const recoded = await client.query(
-        `UPDATE app.parties SET code = $2, name = $3, updated_at = now()
-         WHERE id = $1 AND (code, name) IS DISTINCT FROM ($2::text, $3::text)`,
+        `UPDATE app.parties SET code = $2, legal_name = $3, updated_at = now()
+         WHERE id = $1 AND (code, legal_name) IS DISTINCT FROM ($2::text, $3::text)`,
         [linkedId, org.party.code, org.party.name],
       );
-      return { partyId: linkedId, changed: recoded.rowCount ?? 0 };
+      changed += recoded.rowCount ?? 0;
+    } else {
+      const inserted = await client.query(
+        `INSERT INTO app.parties (tenant_id, code, legal_name)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (tenant_id, code) DO UPDATE
+           SET legal_name = EXCLUDED.legal_name, updated_at = now()
+           WHERE app.parties.legal_name IS DISTINCT FROM EXCLUDED.legal_name`,
+        [tenantId, org.party.code, org.party.name],
+      );
+      changed += inserted.rowCount ?? 0;
+      const found = await client.query<{ id: string }>(
+        'SELECT id FROM app.parties WHERE tenant_id = $1 AND code = $2',
+        [tenantId, org.party.code],
+      );
+      const foundId = found.rows[0]?.id;
+      if (!foundId) throw new Error(`party ${org.party.code} not found after upsert`);
+      partyId = foundId;
     }
-    const inserted = await client.query(
-      `INSERT INTO app.parties (tenant_id, kind, code, name)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (tenant_id, code) DO UPDATE
-         SET name = EXCLUDED.name, updated_at = now()
-         WHERE app.parties.name IS DISTINCT FROM EXCLUDED.name`,
-      [tenantId, org.kind, org.party.code, org.party.name],
+    // idp_orgs(tenant_id, party_id, kind) -> party_roles(tenant_id, party_id, role): the role must exist first.
+    const role = await client.query(
+      'INSERT INTO app.party_roles (tenant_id, party_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [tenantId, partyId, org.kind],
     );
-    const found = await client.query<{ id: string }>(
-      'SELECT id FROM app.parties WHERE tenant_id = $1 AND code = $2',
-      [tenantId, org.party.code],
-    );
-    const partyId = found.rows[0]?.id;
-    if (!partyId) throw new Error(`party ${org.party.code} not found after upsert`);
-    return { partyId, changed: inserted.rowCount ?? 0 };
+    changed += role.rowCount ?? 0;
+    return { partyId, changed };
   }
 
   async seedKernel(

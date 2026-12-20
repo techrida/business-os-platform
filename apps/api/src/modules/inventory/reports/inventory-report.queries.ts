@@ -260,7 +260,7 @@ async function serials(
     INNER JOIN app.catalog_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
     LEFT JOIN app.warehouses w ON w.tenant_id = s.tenant_id AND w.organization_id = s.organization_id AND w.id = s.warehouse_id
     LEFT JOIN app.warehouse_locations l ON l.tenant_id = s.tenant_id AND l.organization_id = s.organization_id AND l.id = s.location_id
-    LEFT JOIN app.customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_party_id
+    LEFT JOIN app.parties c ON c.tenant_id = s.tenant_id AND c.id = s.customer_party_id
     WHERE ${scopeWhere('s', scope)} ${idFilter(sql`s.warehouse_id`, filter.warehouseId)}
       ${filter.itemId ? sql`AND s.item_id = ${filter.itemId}` : sql``} ${idFilter(sql`i.category_id`, filter.categoryId)}
     ORDER BY i.code, lower(s.serial_no), s.id ${pageSql(page)}`);
@@ -343,7 +343,7 @@ async function deliveries(
       (d.acknowledged_at AT TIME ZONE 'Asia/Kathmandu')::date::text AS delivered_on,
       count(*) OVER()::text AS total_count
     FROM app.delivery_orders d
-    INNER JOIN app.customers c ON c.tenant_id = d.tenant_id AND c.id = d.customer_party_id
+    INNER JOIN app.parties c ON c.tenant_id = d.tenant_id AND c.id = d.customer_party_id
     INNER JOIN app.warehouses w ON w.tenant_id = d.tenant_id AND w.organization_id = d.organization_id AND w.id = d.warehouse_id
     WHERE ${scopeWhere('d', scope)} AND d.status IN ('dispatched', 'delivered')
       ${dateFrom(sql`d.dispatched_on`, filter.from)} ${dateTo(sql`d.dispatched_on`, filter.to)}
@@ -409,14 +409,13 @@ async function returns(
     status: string;
     date: string;
     total_count: string;
-  }>(sql`SELECT r.id, r.number, r.kind, c.legal_name AS customer_name, v.legal_name AS vendor_name,
+  }>(sql`SELECT r.id, r.number, r.kind, p.legal_name AS customer_name, NULL::text AS vendor_name,
       d.number AS delivery_number, po.number AS purchase_number, r.status,
       (r.created_at AT TIME ZONE 'Asia/Kathmandu')::date::text AS date, count(*) OVER()::text AS total_count
     FROM app.stock_returns r
     LEFT JOIN app.delivery_orders d ON d.tenant_id = r.tenant_id AND d.organization_id = r.organization_id AND d.id = r.delivery_order_id
     LEFT JOIN app.purchase_orders po ON po.tenant_id = r.tenant_id AND po.organization_id = r.organization_id AND po.id = r.purchase_order_id
-    LEFT JOIN app.customers c ON c.tenant_id = r.tenant_id AND c.id = r.party_id
-    LEFT JOIN app.vendors v ON v.tenant_id = r.tenant_id AND v.id = r.party_id
+    LEFT JOIN app.parties p ON p.tenant_id = r.tenant_id AND p.id = r.party_id
     WHERE ${scopeWhere('r', scope)}
       ${dateFrom(sql`(r.created_at AT TIME ZONE 'Asia/Kathmandu')::date`, filter.from)}
       ${dateTo(sql`(r.created_at AT TIME ZONE 'Asia/Kathmandu')::date`, filter.to)}
@@ -485,7 +484,7 @@ async function warranty(
       SELECT s.id, s.serial_no, s.item_id, i.code AS item_code, i.name AS item_name, c.legal_name AS customer_name,
         'Customer'::text AS warranty, s.customer_warranty_until AS ends_on
       FROM app.stock_serials s INNER JOIN app.catalog_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
-      LEFT JOIN app.customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_party_id
+      LEFT JOIN app.parties c ON c.tenant_id = s.tenant_id AND c.id = s.customer_party_id
       WHERE ${scopeWhere('s', scope)} AND s.status = 'delivered' AND s.customer_warranty_until BETWEEN ${today}::date AND (${today}::date + ${days}::int)
         ${filter.itemId ? sql`AND s.item_id = ${filter.itemId}` : sql``} ${idFilter(sql`i.category_id`, filter.categoryId)}
       UNION ALL
@@ -604,7 +603,7 @@ async function reorder(
       (a.opened_at AT TIME ZONE 'Asia/Kathmandu')::date::text AS alert_since, count(*) OVER()::text AS total_count
     FROM app.stock_reorder_rules r INNER JOIN app.catalog_items i ON i.tenant_id = r.tenant_id AND i.id = r.item_id
     INNER JOIN app.warehouses w ON w.tenant_id = r.tenant_id AND w.organization_id = r.organization_id AND w.id = r.warehouse_id
-    LEFT JOIN app.vendors v ON v.tenant_id = r.tenant_id AND v.id = r.preferred_vendor_id
+    LEFT JOIN app.parties v ON v.tenant_id = r.tenant_id AND v.id = r.preferred_vendor_id
     LEFT JOIN app.stock_reorder_alerts a ON a.tenant_id = r.tenant_id AND a.organization_id = r.organization_id
       AND a.rule_id = r.id AND a.resolved_at IS NULL
     WHERE ${scopeWhere('r', scope)} AND r.active = true

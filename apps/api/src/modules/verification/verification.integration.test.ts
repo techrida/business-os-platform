@@ -210,20 +210,30 @@ beforeEach(() => {
 
 // ---------------------------------------------------------------------------------------------- helpers
 
-/** A customer party and its customer row in `s`'s tenant, owned by `ownerUserId` when given. */
+/** A ready customer party in `s`'s tenant, owned by `ownerUserId` when given: address, 9-digit PAN and contact. */
 async function newCustomer(
   s: { tenantId: string; organizationId: string } = scope,
   ownerUserId: string | null = null,
 ): Promise<string> {
   const { partyId } = await createParty(appPool, { tenantId: s.tenantId, kind: 'customer' });
-  await withTx(db, s, systemActor('test'), (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.customers
-              (id, tenant_id, number, legal_name, name_norm, owner_user_id, country, address_line, address_city)
-          VALUES (${partyId}, ${s.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme',
-                  ${ownerUserId}, 'NP', 'Durbar Marg 1', 'Kathmandu')`,
-    ),
-  );
+  const pan = String(100_000_000 + Math.floor(Math.random() * 800_000_000));
+  await withTx(db, s, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.parties
+             SET legal_name = 'Acme Pvt. Ltd.', pan_vat_no = ${pan}, country = 'NP', kind = 'company',
+                 address_line = 'Durbar Marg 1', address_city = 'Kathmandu', default_currency = 'NPR'
+           WHERE id = ${partyId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id, owner_user_id, relationship)
+          VALUES (${partyId}, ${s.tenantId}, ${ownerUserId}, 'prospect')`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.party_contacts
+              (tenant_id, party_id, full_name, email_norm, country, is_primary, receives_billing)
+          VALUES (${s.tenantId}, ${partyId}, 'Acme Contact', 'contact@example.test', 'NP', true, true)`,
+    );
+  });
   return partyId;
 }
 
@@ -597,7 +607,7 @@ describe('POST /v1/verification-cases/:id/checklist/remove', () => {
       {
         ...dto,
         partyName: 'Acme Pvt. Ltd.',
-        partyNumber: expect.stringMatching(/^CUS-/) as unknown,
+        partyNumber: expect.any(String) as unknown,
       },
     ]);
     expect(await documents.get(scope, next.documentId)).toEqual(documentBefore);
@@ -1679,16 +1689,17 @@ describe('the own-scope case list is scoped in SQL, before its limit (audit #9)'
     await withTx(db, scope, systemActor('test'), (tx) =>
       tx.execute(sql`
         WITH p AS (
-          INSERT INTO app.parties (id, tenant_id, kind, code, name)
-          SELECT gen_random_uuid(), ${scope.tenantId}, 'customer', 'B' || ${tag} || '-' || g, 'Bulk ' || g
+          INSERT INTO app.parties (id, tenant_id, code, legal_name)
+          SELECT gen_random_uuid(), ${scope.tenantId}, 'B' || ${tag} || '-' || g, 'Bulk ' || g
           FROM generate_series(1, 501) g
           RETURNING id
+        ), r AS (
+          INSERT INTO app.party_roles (tenant_id, party_id, role)
+          SELECT ${scope.tenantId}, id, 'customer' FROM p
+          RETURNING party_id
         ), c AS (
-          INSERT INTO app.customers
-              (id, tenant_id, number, legal_name, name_norm, owner_user_id, country, address_line, address_city)
-          SELECT id, ${scope.tenantId}, 'CUS-' || id::text, 'Bulk Pvt. Ltd.', 'bulk', ${U.salesB}::uuid,
-                 'NP', 'Durbar Marg 1', 'Kathmandu'
-          FROM p
+          INSERT INTO app.customers (id, tenant_id, owner_user_id, relationship)
+          SELECT party_id, ${scope.tenantId}, ${U.salesB}::uuid, 'prospect' FROM r
           RETURNING id
         )
         INSERT INTO app.verification_cases
@@ -1958,5 +1969,46 @@ describe('R6AE: a customer identity edit locks after approval and resets the rev
     );
     const res = await api().get(`/v1/verification-cases/${foreignId}`);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('Q-5 readiness gates on verification (submit and approve)', () => {
+  it('refuses submitting an incomplete party: address, domestic 9-digit PAN and primary contact', async () => {
+    const partyId = await newCustomer();
+    await withTx(db, scope, systemActor('test'), async (tx) => {
+      await tx.execute(
+        sql`UPDATE app.parties
+               SET address_line = NULL, address_city = NULL, pan_vat_no = NULL
+             WHERE id = ${partyId}`,
+      );
+      await tx.execute(sql`DELETE FROM app.party_contacts WHERE party_id = ${partyId}`);
+    });
+    const filled = await fillRequired(await openCase(partyId));
+    const res = await submitCase(filled.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    const message = ErrorBodySchema.parse(res.body).error.message;
+    expect(message).toMatch(/address/);
+    expect(message).toMatch(/PAN/);
+    expect(message).toMatch(/contact/);
+  });
+
+  it('refuses approving a case whose party has become incomplete since submission', async () => {
+    const partyId = await newCustomer();
+    const filled = await fillRequired(await openCase(partyId));
+    const submitted = await submitCase(filled.id);
+    expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
+    as(U.pmo, 'pmo');
+    const reviewed = await reviewAll(VerificationCaseDtoSchema.parse(submitted.body));
+    await withTx(db, scope, systemActor('test'), async (tx) => {
+      await tx.execute(sql`UPDATE app.parties SET pan_vat_no = NULL WHERE id = ${partyId}`);
+    });
+    const res = await decide(reviewed.id, {
+      decision: 'approve',
+      comment: 'Checked every document',
+      expectedVersion: reviewed.version,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(ErrorBodySchema.parse(res.body).error.message).toMatch(/PAN/);
+    as(U.founder, 'founder');
   });
 });

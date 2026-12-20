@@ -2087,6 +2087,20 @@
       "when": 1783000001980,
       "tag": "0980_approval_same_person_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 981,
+      "version": "7",
+      "when": 1783000001981,
+      "tag": "0981_party_unified_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 982,
+      "version": "7",
+      "when": 1783000001982,
+      "tag": "0982_party_unified_cleanup",
+      "breakpoints": true
     }
   ]
 }

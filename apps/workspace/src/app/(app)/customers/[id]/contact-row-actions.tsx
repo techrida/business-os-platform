@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContactDto, CountryCode } from '@bos/contracts';
+import type { CountryCode, PartyContactDto } from '@bos/contracts';
 import { useState } from 'react';
 
 import { updateContactAction } from '@/components/p2/customers/actions';
@@ -16,7 +16,7 @@ export function ContactRowActions({
   customerCountry,
   otherIsPrimary,
 }: {
-  contact: ContactDto;
+  contact: PartyContactDto;
   customerId: string;
   customerCountry: CountryCode;
   /** Another contact of this customer is the main one. */
@@ -42,7 +42,6 @@ export function ContactRowActions({
           idempotencyKey={contact.id}
           contact={contact}
           hasPrimary={otherIsPrimary}
-          requireEmail={false}
           customerCountry={customerCountry}
           inDialog
           open

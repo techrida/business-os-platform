@@ -19,6 +19,8 @@ import {
   openItems,
   openingItemImports,
   parties,
+  partyAliases,
+  partyRoles,
   scoped,
 } from '@bos/db';
 import {
@@ -58,6 +60,7 @@ import {
   isExpired,
   openAtStart,
   openAtStartNpr,
+  type OpeningParty,
   openingCarryKey,
   openingImportDto,
   openingRowKey,
@@ -278,14 +281,44 @@ export class GlOpeningService {
         codes.length === 0
           ? []
           : await tx
-              .select({ id: parties.id, code: parties.code, kind: parties.kind })
+              .select({ id: parties.id, code: parties.code })
               .from(parties)
               .where(and(eq(parties.tenantId, scope.tenantId), inArray(parties.code, codes)));
-      const partyByCode = new Map(
-        partyRows
-          .filter((party): party is typeof party & { code: string } => party.code !== null)
-          .map((party) => [party.code, { id: party.id, kind: party.kind }]),
-      );
+      const aliasRows =
+        codes.length === 0
+          ? []
+          : await tx
+              .select({ partyId: partyAliases.partyId, code: partyAliases.code })
+              .from(partyAliases)
+              .where(
+                and(eq(partyAliases.tenantId, scope.tenantId), inArray(partyAliases.code, codes)),
+              );
+      const partyIdByCode = new Map<string, string>();
+      for (const party of partyRows) partyIdByCode.set(party.code, party.id);
+      for (const alias of aliasRows) {
+        if (!partyIdByCode.has(alias.code)) partyIdByCode.set(alias.code, alias.partyId);
+      }
+      const partyIds = [...new Set(partyIdByCode.values())];
+      const roleRows =
+        partyIds.length === 0
+          ? []
+          : await tx
+              .select({ partyId: partyRoles.partyId, role: partyRoles.role })
+              .from(partyRoles)
+              .where(
+                and(eq(partyRoles.tenantId, scope.tenantId), inArray(partyRoles.partyId, partyIds)),
+              );
+      const rolesByParty = new Map<string, ('customer' | 'vendor')[]>();
+      for (const row of roleRows) {
+        if (row.role !== 'customer' && row.role !== 'vendor') continue;
+        const list = rolesByParty.get(row.partyId) ?? [];
+        list.push(row.role);
+        rolesByParty.set(row.partyId, list);
+      }
+      const partyByCode = new Map<string, OpeningParty>();
+      for (const [code, id] of partyIdByCode) {
+        partyByCode.set(code, { id, roles: rolesByParty.get(id) ?? [] });
+      }
       const rows = checkOpeningRows(records.slice(1), {
         booksStartDate,
         parties: partyByCode,

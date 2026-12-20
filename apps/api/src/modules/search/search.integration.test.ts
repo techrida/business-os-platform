@@ -94,14 +94,15 @@ const caller = {
 
 async function seedCustomer(inScope: TenantScope, name: string): Promise<string> {
   const { partyId } = await createParty(appPool, { tenantId: inScope.tenantId, kind: 'customer' });
-  await withTx(seedDb, inScope, systemActor('test'), (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.customers
-              (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city)
-          VALUES (${partyId}, ${inScope.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, ${name},
-                  ${name.toLowerCase()}, 'NP', '1 Durbar Marg', 'Kathmandu')`,
-    ),
-  );
+  await withTx(seedDb, inScope, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.parties SET legal_name = ${name}, address_line = '1 Durbar Marg', address_city = 'Kathmandu'
+          WHERE id = ${partyId} AND tenant_id = ${inScope.tenantId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}, ${inScope.tenantId})`,
+    );
+  });
   return partyId;
 }
 

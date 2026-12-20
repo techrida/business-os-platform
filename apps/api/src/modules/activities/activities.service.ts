@@ -26,10 +26,10 @@ import {
 } from '@bos/contracts';
 import {
   activities,
-  customerContacts,
   customers,
   leads,
   opportunities,
+  partyContacts,
   quotations,
   scoped,
 } from '@bos/db';
@@ -568,11 +568,11 @@ export class ActivitiesService {
         let customerId = id;
         if (key === 'contactId') {
           const [contact] = await q
-            .select({ customerId: customerContacts.customerId })
-            .from(customerContacts)
-            .where(and(eq(customerContacts.tenantId, scope.tenantId), eq(customerContacts.id, id)));
+            .select({ partyId: partyContacts.partyId })
+            .from(partyContacts)
+            .where(and(eq(partyContacts.tenantId, scope.tenantId), eq(partyContacts.id, id)));
           if (contact === undefined) return undefined;
-          customerId = contact.customerId;
+          customerId = contact.partyId;
         }
         const [row] = await q
           .select()
@@ -623,12 +623,12 @@ export class ActivitiesService {
       .from(customers)
       .where(customerIds());
     const contactsOfVisible = this.db
-      .select({ id: customerContacts.id })
-      .from(customerContacts)
+      .select({ id: partyContacts.id })
+      .from(partyContacts)
       .where(
         and(
-          eq(customerContacts.tenantId, p.tenantId),
-          inArray(customerContacts.customerId, visibleCustomers),
+          eq(partyContacts.tenantId, p.tenantId),
+          inArray(partyContacts.partyId, visibleCustomers),
         ),
       );
     return or(

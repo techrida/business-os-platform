@@ -5,7 +5,7 @@ import { invoices, openItemBalances, paymentPromises } from '@bos/db';
 import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
-import { escapeLike } from '../../customers/customers.normalize';
+import { escapeLike } from '../../parties/parties.normalize';
 import type { AgingItem, AgingPromise } from '../receivables.rules';
 
 export interface AgingRead {
@@ -51,11 +51,11 @@ export async function readAgingItems(
     ...(read.currency === undefined ? [] : [sql`AND oi.currency = ${read.currency}`]),
     ...(pattern === undefined
       ? []
-      : [sql`AND (pa.name ILIKE ${pattern} OR pr.name ILIKE ${pattern})`]),
+      : [sql`AND (pa.legal_name ILIKE ${pattern} OR pr.name ILIKE ${pattern})`]),
   ];
   const { rows } = await tx.execute<ItemRow>(sql`
     SELECT oi.customer_party_id AS "customerId",
-           pa.name AS "customerName",
+           pa.legal_name AS "customerName",
            oi.currency AS "currency",
            (oi.amount - COALESCE(al.allocated, 0))::numeric(18, 2)::text AS "openAmount",
            COALESCE(oi.due_date, oi.document_date)::text AS "dueDate",

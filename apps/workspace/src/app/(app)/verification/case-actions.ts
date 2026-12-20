@@ -57,6 +57,7 @@ export async function openCaseAction(_prev: OpenCaseState, form: FormData): Prom
   }
   revalidatePath('/verification');
   revalidatePath(`/customers/${partyId}`);
+  revalidatePath(`/parties/${partyId}`);
   // `redirect` throws, so it stays outside the try block.
   redirect(`/verification/${caseId}`);
 }

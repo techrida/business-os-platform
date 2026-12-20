@@ -8,7 +8,7 @@
 // calls onDecided.
 import type { ApprovalContext } from '@bos/contracts';
 import {
-  customers,
+  parties,
   quotationLines,
   quotations,
   quotationStatusHistory,
@@ -94,7 +94,7 @@ export class QuotationVersionSubject implements ApprovalSubject {
         quotationId: quotations.id,
         number: quotations.number,
         revisionNo: quotationVersions.revisionNo,
-        customerName: customers.legalName,
+        customerName: parties.legalName,
         validUntil: quotationVersions.validUntil,
         currency: quotationVersions.currency,
         total: quotationVersions.total,
@@ -110,11 +110,8 @@ export class QuotationVersionSubject implements ApprovalSubject {
         ),
       )
       .leftJoin(
-        customers,
-        and(
-          eq(customers.tenantId, quotations.tenantId),
-          eq(customers.id, quotations.customerPartyId),
-        ),
+        parties,
+        and(eq(parties.tenantId, quotations.tenantId), eq(parties.id, quotations.customerPartyId)),
       )
       .where(scoped(scope).where(quotationVersions, eq(quotationVersions.id, request.documentId)));
     if (row === undefined) return null;

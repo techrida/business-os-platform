@@ -4,7 +4,7 @@
 // columns. tsc cannot see a drift between the two, and the API queries through Drizzle while the database enforces
 // the SQL. No database needed: this reads the migration file.
 // Run with: pnpm --filter @bos/db exec vitest run src/payables-schema.test.ts
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { getTableConfig, getViewConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +29,17 @@ import {
 } from './schema/payables.js';
 
 const BASE_SQL = readFileSync(new URL('../migrations/0035_payables.sql', import.meta.url), 'utf8');
+/** 0981/0982 unify the party tables. They land with W1-DB-MIGRATION; apply them when present. */
+const readWhenPresent = (file: string): string => {
+  const url = new URL(`../migrations/${file}`, import.meta.url);
+  return existsSync(url) ? readFileSync(url, 'utf8') : '';
+};
+const UNIFY_SQL = readWhenPresent('0981_party_unified_schema.sql');
+const CLEANUP_SQL = readWhenPresent('0982_party_unified_cleanup.sql');
+const HAS_UNIFY = UNIFY_SQL !== '' && CLEANUP_SQL !== '';
+/** Drops the tables 0981/0982 create so only their ALTER lines reach the parser. */
+const stripCreateTables = (text: string) =>
+  text.replace(/CREATE TABLE "app"\."\w+" \(\n[\s\S]*?\n\);/g, '');
 const migration = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 /** 0525 creates the payout tables (payouts-schema.test.ts compares them); only its ALTERs touch these tables. */
 const PAYOUTS_ALTERS = migration('../migrations/0525_payouts.sql')
@@ -213,7 +224,11 @@ function viewColumns(): string[] {
 }
 
 describe('0035_payables and src/schema/payables.ts', () => {
-  const created = parseCreated(SQL_TEXT);
+  const created = parseCreated(
+    HAS_UNIFY
+      ? `${SQL_TEXT}\n${stripCreateTables(UNIFY_SQL)}\n${stripCreateTables(CLEANUP_SQL)}`
+      : SQL_TEXT,
+  );
   const altered = parseAltered(BASE_SQL);
 
   it('create the same seven tables', () => {

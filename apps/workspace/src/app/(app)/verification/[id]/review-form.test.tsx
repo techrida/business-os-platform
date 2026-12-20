@@ -1,23 +1,26 @@
+import { CHECKLIST_ITEM_KEYS, type ChecklistItem } from '@bos/contracts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import {
-  DEFAULT_CHECKLIST,
-  attachDocument,
-} from '../../../../../../api/src/modules/verification/verification.rules';
 import { approvalProblems, type ApprovalFile } from '@/components/p2/customers/format';
 
 vi.mock('../actions', () => ({ reviewAction: vi.fn() }));
 import { ReviewForm } from './review-form';
 
+const REQUIRED_KEYS = [
+  'registration_certificate',
+  'pan_vat_certificate',
+  'authorised_signatory_id',
+] as const;
+
 it('renders an enabled approve control from real provided uploads, and visible scan feedback otherwise', () => {
-  const checklist = DEFAULT_CHECKLIST.reduce(
-    (items, item) =>
-      item.required || item.key === 'other'
-        ? attachDocument(items, item.key, item.key, null)
-        : items,
-    [...DEFAULT_CHECKLIST],
-  );
+  const checklist: ChecklistItem[] = CHECKLIST_ITEM_KEYS.map((key) => {
+    const required = (REQUIRED_KEYS as readonly string[]).includes(key);
+    const provided = required || key === 'other';
+    return provided
+      ? { key, required, status: 'provided', documentId: key, expiresOn: null }
+      : { key, required, status: 'missing', documentId: null, expiresOn: null };
+  });
   const c = { status: 'submitted' as const, checklist };
   const files = new Map(
     checklist.flatMap((item) =>

@@ -37,11 +37,12 @@ import {
 import {
   billingScheduleLines,
   catalogItems,
-  customers,
   invoiceLines,
   invoicePrintLog,
   invoices,
   invoiceTaxSummary,
+  parties,
+  partyRoles,
   salesOrders,
   salesOrderLines,
   salesOrderTaxSummary,
@@ -123,7 +124,7 @@ export interface InvoicesSummary {
   customers: { id: string; name: string }[];
 }
 
-const SEARCH_COLUMNS = [invoices.number, customers.legalName] as const;
+const SEARCH_COLUMNS = [invoices.number, parties.legalName] as const;
 const SETTLEMENT_KINDS = ['tax_invoice', 'debit_note'] as const;
 const CUSTOMER_OPTIONS_MAX = 500;
 
@@ -140,7 +141,7 @@ interface TypedDraft {
 }
 
 const customerJoin = () =>
-  and(eq(customers.tenantId, invoices.tenantId), eq(customers.id, invoices.customerPartyId));
+  and(eq(parties.tenantId, invoices.tenantId), eq(parties.id, invoices.customerPartyId));
 
 /**
  * The derived settlement of an issued tax invoice or debit note as SQL, the same rules as `settlementOf` in
@@ -251,9 +252,9 @@ export class InvoiceDraftingService {
           offset: filter.offset ?? 0,
           rows: (r, p) =>
             r
-              .select({ invoice: invoices, customerName: customers.legalName })
+              .select({ invoice: invoices, customerName: parties.legalName })
               .from(invoices)
-              .innerJoin(customers, customerJoin())
+              .innerJoin(parties, customerJoin())
               .where(p.where)
               .orderBy(...p.orderBy)
               .limit(p.limit)
@@ -273,7 +274,7 @@ export class InvoiceDraftingService {
                 ELSE 0 END)::text`,
               })
               .from(invoices)
-              .innerJoin(customers, customerJoin())
+              .innerJoin(parties, customerJoin())
               .where(where)
               .groupBy(invoices.currency);
             const summed = sumByCurrency(groups);
@@ -338,7 +339,7 @@ export class InvoiceDraftingService {
             groups = await r
               .select({ status: invoices.status, n: count() })
               .from(invoices)
-              .innerJoin(customers, customerJoin())
+              .innerJoin(parties, customerJoin())
               .where(where)
               .groupBy(invoices.status);
             return groups.reduce((sum, g) => sum + g.n, 0);
@@ -350,11 +351,11 @@ export class InvoiceDraftingService {
         >;
         for (const g of groups) byStatus[g.status] = g.n;
         const options = await tx
-          .selectDistinct({ id: customers.id, name: customers.legalName })
+          .selectDistinct({ id: parties.id, name: parties.legalName })
           .from(invoices)
-          .innerJoin(customers, customerJoin())
+          .innerJoin(parties, customerJoin())
           .where(visible)
-          .orderBy(asc(customers.legalName), asc(customers.id))
+          .orderBy(asc(parties.legalName), asc(parties.id))
           .limit(CUSTOMER_OPTIONS_MAX);
         return { total, byStatus, customers: options };
       },
@@ -627,9 +628,15 @@ export class InvoiceDraftingService {
     now: Date,
   ): Promise<InvoiceDetail> {
     const [customer] = await tx
-      .select({ id: customers.id })
-      .from(customers)
-      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, draft.customerId)))
+      .select({ role: partyRoles.role })
+      .from(partyRoles)
+      .where(
+        and(
+          eq(partyRoles.tenantId, scope.tenantId),
+          eq(partyRoles.partyId, draft.customerId),
+          eq(partyRoles.role, 'customer'),
+        ),
+      )
       .limit(1);
     if (customer === undefined) throw badRequest('customerId is not a customer');
     let supplyType: NonNullable<CreateManualInvoiceBody['supplyType']> | null =
@@ -1071,13 +1078,10 @@ export class InvoiceDraftingService {
       invoice.customerPartyId === null
         ? []
         : await tx
-            .select({ legalName: customers.legalName })
-            .from(customers)
+            .select({ legalName: parties.legalName })
+            .from(parties)
             .where(
-              and(
-                eq(customers.tenantId, scope.tenantId),
-                eq(customers.id, invoice.customerPartyId),
-              ),
+              and(eq(parties.tenantId, scope.tenantId), eq(parties.id, invoice.customerPartyId)),
             )
             .limit(1);
     return toInvoiceDetail({

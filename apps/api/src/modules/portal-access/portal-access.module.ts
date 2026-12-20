@@ -5,6 +5,7 @@ import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
 import { UsersCoreModule } from '../../platform/users/users.core.module';
+import { PartiesModule } from '../parties/parties.module';
 import { PortalAccessCaller } from './portal-access.caller';
 import { PortalAccessController } from './portal-access.controller';
 import { PortalAccessService, VendorPortalAccessService } from './portal-access.service';
@@ -16,7 +17,7 @@ import { PortalCompanyUsersStore } from './portal-company-users.store';
 import { VendorPortalAccessController } from './vendor-portal-access.controller';
 
 @Module({
-  imports: [UsersCoreModule, AuditModule],
+  imports: [UsersCoreModule, AuditModule, PartiesModule],
   controllers: [PortalAccessController, VendorPortalAccessController, PortalCompanyUsersController],
   providers: [
     PortalAccessService,

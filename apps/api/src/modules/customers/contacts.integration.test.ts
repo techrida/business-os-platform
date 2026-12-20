@@ -269,12 +269,8 @@ describe('edit a contact (C31)', () => {
     ]);
   });
 
-  it('keeps the main contact: no removal, no un-marking (409 last_primary_contact)', async () => {
+  it('does not let the main contact stop being primary (409 last_primary_contact)', async () => {
     const { customer, main } = await customerWithTwo();
-    const removed = await removeContact(customer.id, main.id, { expectedVersion: 1 });
-    expect(removed.status, JSON.stringify(removed.body)).toBe(409);
-    expect(errorOf(removed.body).code).toBe('last_primary_contact');
-
     const unmarked = await patchContact(customer.id, main.id, {
       expectedVersion: 1,
       isPrimary: false,
@@ -284,6 +280,14 @@ describe('edit a contact (C31)', () => {
 
     const after = (await listContacts(customer.id)).find((c) => c.id === main.id);
     expect(after).toEqual(main);
+  });
+
+  it('removing the main contact promotes the next live contact (Q-2)', async () => {
+    const { customer, main, second } = await customerWithTwo();
+    const removed = await removeContact(customer.id, main.id, { expectedVersion: 1 });
+    expect(removed.status, JSON.stringify(removed.body)).toBe(204);
+    const list = await listContacts(customer.id);
+    expect(list.map((c) => [c.id, c.isPrimary])).toEqual([[second.id, true]]);
   });
 });
 
@@ -314,7 +318,7 @@ describe('remove a contact (C31)', () => {
       removed_by: string | null;
       receives_billing: boolean;
     }>(
-      'SELECT full_name, removed_at, removed_by, receives_billing FROM app.customer_contacts WHERE id = $1',
+      'SELECT full_name, removed_at, removed_by, receives_billing FROM app.party_contacts WHERE id = $1',
       [second.id],
     );
     expect(rows[0]?.full_name).toBe('Second Contact');
@@ -334,6 +338,15 @@ describe('remove a contact (C31)', () => {
     const edit = await patchContact(customer.id, second.id, { expectedVersion: 2, title: 'X' });
     expect(edit.status, JSON.stringify(edit.body)).toBe(409);
     expect(errorOf(edit.body).code).toBe('contact_removed');
+  });
+
+  it('refuses removing the last live contact (409, Q-2)', async () => {
+    const customer = await createCustomer();
+    const [main] = await listContacts(customer.id);
+    const res = await removeContact(customer.id, main!.id, { expectedVersion: 1 });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(errorOf(res.body).message).toMatch(/at least one contact/);
+    expect(await listContacts(customer.id)).toHaveLength(1);
   });
 });
 

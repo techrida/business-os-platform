@@ -131,24 +131,27 @@ type PrintableAddress = { line: string; city: string; country: CountryCode };
  * The printed parts of an address, unescaped: street, city, then the country's name, left out when it is
  * `ownCountry` (see formatAddressLines). The footer joins them inline, the memo letterhead stacks them.
  */
-export const addressParts = (a: PrintableAddress, ownCountry?: CountryCode): string[] =>
-  formatAddressLines(a, a.country, ownCountry);
+export const addressParts = (a: PrintableAddress | null, ownCountry?: CountryCode): string[] =>
+  a === null ? [] : formatAddressLines(a, a.country, ownCountry);
 
-export const addressLines = (a: PrintableAddress, ownCountry?: CountryCode): string =>
+export const addressLines = (a: PrintableAddress | null, ownCountry?: CountryCode): string =>
   addressParts(a, ownCountry)
     .map((l) => `<div>${escapeHtml(l)}</div>`)
     .join('');
 
-export const addressInline = (a: PrintableAddress, ownCountry?: CountryCode): string =>
+export const addressInline = (a: PrintableAddress | null, ownCountry?: CountryCode): string =>
   escapeHtml(addressParts(a, ownCountry).join(', '));
 
 type Party = CustomerQuotationView['issuer'];
 
-export const printable = (party: Party): PrintableAddress => ({
-  line: party.address.line,
-  city: party.address.city,
-  country: party.country,
-});
+export const printable = (party: Party): PrintableAddress | null =>
+  party.address === null
+    ? null
+    : {
+        line: party.address.line,
+        city: party.address.city,
+        country: party.country,
+      };
 
 /** The issuing entity's own address, its country always printed: the entity is where "own country" is measured from. */
 export const issuerAddressLines = (ctx: RenderContext): string =>
@@ -385,13 +388,14 @@ export function footer(ctx: RenderContext): string {
       ? `<div class="foot-col foot-col--${kind}">${glyph}<div>${lines.map((l) => `<div>${l}</div>`).join('')}</div></div>`
       : '';
   const contact = [p.email, p.website].filter((v): v is string => Boolean(v)).map(breakableAddress);
+  const addr = addressInline(printable(ctx.view.issuer));
   return `<footer class="foot">
     ${col(
       'tel',
       ICON_PHONE,
       p.phones.map((phone) => esc(formatPhoneForPrint(phone))),
     )}
-    ${col('addr', ICON_PIN, [addressInline(printable(ctx.view.issuer))])}
+    ${col('addr', ICON_PIN, addr ? [addr] : [])}
     ${col('mail', ICON_MAIL, contact)}
     ${col('pan', ICON_ID, pan ? [`PAN/VAT No. ${esc(pan)}`] : [])}
     <div class="foot-bar"></div>

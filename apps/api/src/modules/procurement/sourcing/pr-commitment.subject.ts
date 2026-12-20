@@ -7,6 +7,7 @@
 // A request that is not waiting for this decision is refused (409), never silently skipped.
 import type { ApprovalContext } from '@bos/contracts';
 import {
+  parties,
   paymentTerms,
   purchaseOrders,
   purchaseRequests,
@@ -14,7 +15,6 @@ import {
   scoped,
   vendorAccounts,
   vendorQuotations,
-  vendors,
 } from '@bos/db';
 import { ConflictException, Logger } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
@@ -145,17 +145,17 @@ export class PrCommitmentSubject implements ApprovalSubject {
         ? []
         : await q
             .select({
-              vendorName: vendors.legalName,
+              vendorName: parties.legalName,
               total: vendorQuotations.total,
               currency: vendorQuotations.currency,
               documentId: vendorQuotations.documentId,
             })
             .from(vendorQuotations)
             .leftJoin(
-              vendors,
+              parties,
               and(
-                eq(vendors.tenantId, vendorQuotations.tenantId),
-                eq(vendors.id, vendorQuotations.vendorId),
+                eq(parties.tenantId, vendorQuotations.tenantId),
+                eq(parties.id, vendorQuotations.vendorId),
               ),
             )
             .where(scoped(scope).where(vendorQuotations, eq(vendorQuotations.id, rfq.quotationId)));

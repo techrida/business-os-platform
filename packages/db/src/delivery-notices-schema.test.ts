@@ -178,19 +178,15 @@ async function refusal(
   throw new Error('expected the write to be refused');
 }
 
-function newPan(): string {
-  return randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
-}
-
 /** A vendor party, its vendor row and its account in the scope's entity. */
 async function insertVendor(scope: Scope): Promise<string> {
   const { partyId } = await createParty(app, { tenantId: scope.tenantId, kind: 'vendor' });
   await inTx(scope, async (c) => {
-    await c.query(
-      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-       VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', 'company', $3, 'NP', $4)`,
-      [partyId, scope.tenantId, newPan(), scope.userId],
-    );
+    await c.query(`INSERT INTO app.vendors (id, tenant_id, created_by) VALUES ($1, $2, $3)`, [
+      partyId,
+      scope.tenantId,
+      scope.userId,
+    ]);
     await c.query(
       `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency)
        VALUES ($1, $2, $3, 'NPR')`,

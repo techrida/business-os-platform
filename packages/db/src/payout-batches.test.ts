@@ -69,9 +69,15 @@ async function newScope(): Promise<Scope> {
   const { partyId: vendorId } = await createParty(app, { tenantId, kind: 'vendor' });
   await run(
     base,
-    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-     VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', 'company', $3, 'NP', $4) RETURNING id`,
-    [vendorId, tenantId, newPan(), recorder],
+    `UPDATE app.parties SET legal_name = 'Himal Supplies Pvt. Ltd.', pan_vat_no = $3
+      WHERE tenant_id = $1 AND id = $2 RETURNING id`,
+    [tenantId, vendorId, newPan()],
+  );
+  await run(
+    base,
+    `INSERT INTO app.vendors (id, tenant_id, created_by)
+     VALUES ($1, $2, $3) RETURNING id`,
+    [vendorId, tenantId, recorder],
   );
   await run(
     base,

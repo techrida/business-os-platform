@@ -47,6 +47,17 @@ class ClassMarkedController {
   create(): void {}
 }
 
+@Controller('partner')
+class PartnerController {
+  @Get()
+  @Can('partners.read')
+  list(): void {}
+
+  @Post()
+  @Can('partners.write')
+  create(): void {}
+}
+
 @Controller('half')
 class HalfMarkedController {
   @Get('ok')
@@ -77,6 +88,13 @@ describe('route policy sweep (D33)', () => {
 
   it('accepts a class-level marker for every handler of the class', async () => {
     const moduleRef = await moduleWith(ClassMarkedController);
+    expect(() => assertRoutePolicy(moduleRef)).not.toThrow();
+    await moduleRef.close();
+  });
+
+  it('accepts the partner permissions on marked routes', async () => {
+    const moduleRef = await moduleWith(PartnerController);
+    expect(findUnmarkedRoutes(moduleRef)).toEqual([]);
     expect(() => assertRoutePolicy(moduleRef)).not.toThrow();
     await moduleRef.close();
   });

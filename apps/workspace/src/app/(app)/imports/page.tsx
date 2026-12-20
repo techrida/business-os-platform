@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 
 import { Alert } from '@/components/ui/alert';
 import { Button, LinkButton } from '@/components/ui/button';
@@ -11,37 +10,31 @@ import { Table, Td, Th } from '@/components/ui/table';
 import { failureOf } from '@/lib/api-kernel';
 import { listImports } from '@/lib/api-imports';
 import { requireStaffSession } from '@/lib/bff';
-import { getGrants, hasGrant } from '@/lib/grants';
+import { getGrants } from '@/lib/grants';
 
 import {
+  exampleRow,
   IMPORT_KINDS,
-  importSlugOf,
   LIMITS_TEXT,
+  mayImport,
   requiredColumns,
   templateColumns,
-} from '../_lib/import-view';
-import styles from '../imports.module.css';
+} from './_lib/import-view';
+import styles from './imports.module.css';
 
-export const metadata: Metadata = { title: 'Import from CSV · Business OS' };
+export const metadata: Metadata = { title: 'Import from spreadsheet · Business OS' };
 export const dynamic = 'force-dynamic';
 
-export default async function ImportPage({
-  params,
+export default async function ImportsPage({
   searchParams,
 }: {
-  params: Promise<{ kind: string }>;
   searchParams: Promise<{ error?: string | string[] }>;
 }) {
-  const slug = importSlugOf((await params).kind);
-  if (slug === null) notFound();
-  const meta = IMPORT_KINDS[slug];
-  const session = await requireStaffSession(`/imports/${slug}`);
+  const meta = IMPORT_KINDS.parties;
+  const session = await requireStaffSession('/imports');
   const query = await searchParams;
   const uploadError = typeof query.error === 'string' ? query.error.slice(0, 300) : undefined;
-  const crumbs = [
-    { label: meta.plural[0]!.toUpperCase() + meta.plural.slice(1), href: meta.listHref },
-    { label: 'Import from CSV' },
-  ];
+  const crumbs = [{ label: 'Import' }];
   const header = (
     <>
       <Breadcrumb items={crumbs} />
@@ -49,55 +42,66 @@ export default async function ImportPage({
     </>
   );
   // Live grants (GET /v1/me), not the role defaults: the API still decides every call.
-  if (!hasGrant(await getGrants(session), meta.grant))
+  if (!mayImport(await getGrants(session)))
     return (
       <Page>
         {header}
         <Alert tone="info" role="alert">
-          Your roles do not include importing {meta.plural}. Ask an administrator if you need to.
+          Importing needs customer, vendor or partner write access. Ask an administrator if you need
+          to.
         </Alert>
       </Page>
     );
   let history: Awaited<ReturnType<typeof listImports>> = [];
   let historyError: string | undefined;
   try {
-    history = await listImports(session, meta.kind);
+    history = await listImports(session);
   } catch (err) {
     historyError = failureOf(err).message;
   }
-  const required = requiredColumns(meta.kind);
+  const required = requiredColumns();
+  const columns = templateColumns();
+  const example = exampleRow();
   return (
     <Page>
       {header}
       <div className={styles.stack}>
+        {uploadError ? (
+          <Alert tone="error" role="alert" title="The file was not accepted">
+            {uploadError}
+          </Alert>
+        ) : null}
         <Panel title="Upload a file">
           <ol className={styles.steps}>
             <li>
-              <a href={`/imports/${slug}/template`}>Download the template</a> and fill one row per{' '}
-              {meta.singular}. Required columns: {required.join(', ')}. All columns:{' '}
-              {templateColumns(meta.kind).join(', ')}. {meta.format}
+              <a href="/imports/template">Download the CSV template</a> or{' '}
+              <a href="/imports/template?format=xlsx">the Excel (.xlsx) template</a> and fill one
+              row per organization and contact. Required columns: {required.join(', ')}. All
+              columns: {columns.join(', ')}. {meta.format}
             </li>
             <li>
-              Upload the file. You see every row checked, with its errors, before anything is
-              created.
+              Example row: <code>{example.join(' | ')}</code>
             </li>
             <li>
-              Import the rows that are ready. Rows that need fixing or already exist are skipped.
+              Upload the file (.csv, .xlsx or .ods). You see every row checked, with its errors and
+              near-match warnings, before anything is created. Rows with the same legal_name add
+              roles to the same organization instead of a second organization; rows that need fixing
+              or already exist are skipped.
             </li>
           </ol>
           <form
             noValidate
             method="post"
-            action={`/imports/${slug}/upload`}
+            action="/imports/upload"
             encType="multipart/form-data"
             className={styles.upload}
           >
-            <Field label="CSV file" hint={LIMITS_TEXT} help={LIMITS_TEXT} error={uploadError}>
+            <Field label="Spreadsheet file" hint={LIMITS_TEXT} help={LIMITS_TEXT}>
               {(control) => (
                 <input
                   type="file"
                   name="file"
-                  accept=".csv,text/csv"
+                  accept=".csv,.xlsx,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet"
                   required
                   className={styles.file}
                   {...control}
@@ -106,7 +110,7 @@ export default async function ImportPage({
             </Field>
             <div className={styles.actions}>
               <Button type="submit">Check the file</Button>
-              <LinkButton href={meta.listHref} variant="secondary">
+              <LinkButton href="/customers" variant="secondary">
                 Cancel
               </LinkButton>
             </div>

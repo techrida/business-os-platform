@@ -31,6 +31,7 @@ import {
   approvalActions,
   approvalRequests,
   openItems,
+  parties,
   paymentRequestLines,
   paymentRequests,
   payouts,
@@ -279,7 +280,7 @@ export class PaymentRequestsService {
           .select({
             openItemId: openItems.id,
             vendorPartyId: vendorBills.vendorId,
-            vendorName: vendors.legalName,
+            vendorName: parties.legalName,
             vendorBillId: vendorBills.id,
             billNumber: vendorBills.number,
             vendorInvoiceNo: vendorBills.vendorInvoiceNo,
@@ -297,8 +298,8 @@ export class PaymentRequestsService {
             ),
           )
           .innerJoin(
-            vendors,
-            and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+            parties,
+            and(eq(parties.tenantId, vendorBills.tenantId), eq(parties.id, vendorBills.vendorId)),
           )
           .innerJoin(
             vendorAccounts,
@@ -333,7 +334,7 @@ export class PaymentRequestsService {
               ),
             ),
           )
-          .orderBy(asc(vendors.legalName), asc(vendorBills.invoiceDate), asc(openItems.id));
+          .orderBy(asc(parties.legalName), asc(vendorBills.invoiceDate), asc(openItems.id));
         if (rows.length === 0) return [];
         const ids = rows.map((row) => row.openItemId);
         const open = await this.ledger.openAmounts(tx, scope, ids);
@@ -376,9 +377,13 @@ export class PaymentRequestsService {
           eq(vendors.tenantId, paymentRequests.tenantId),
           eq(vendors.id, paymentRequests.vendorId),
         );
+        const partyJoin = and(
+          eq(parties.tenantId, paymentRequests.tenantId),
+          eq(parties.id, paymentRequests.vendorId),
+        );
         const page = await searchPage(tx, {
           q: query.q,
-          columns: [paymentRequests.number, vendors.legalName],
+          columns: [paymentRequests.number, parties.legalName],
           where: scoped(scope).where(
             paymentRequests,
             and(
@@ -393,9 +398,10 @@ export class PaymentRequestsService {
           offset: query.offset,
           rows: (reader, p) =>
             reader
-              .select({ request: paymentRequests, vendor: vendors })
+              .select({ request: paymentRequests, vendor: vendors, vendorName: parties.legalName })
               .from(paymentRequests)
               .innerJoin(vendors, vendorJoin)
+              .innerJoin(parties, partyJoin)
               .where(p.where)
               .orderBy(...p.orderBy)
               .limit(p.limit)
@@ -411,6 +417,7 @@ export class PaymentRequestsService {
               })
               .from(paymentRequests)
               .innerJoin(vendors, vendorJoin)
+              .innerJoin(parties, partyJoin)
               .where(where)
               .groupBy(paymentRequests.currency);
             const summed = sumByCurrency(groups);
@@ -419,11 +426,11 @@ export class PaymentRequestsService {
           },
         });
         return {
-          rows: page.rows.map(({ request, vendor }) => {
+          rows: page.rows.map(({ request, vendor, vendorName }) => {
             const { lines: _lines, ...rest } = toDto(request, []);
             return {
               ...rest,
-              vendorName: vendor.legalName,
+              vendorName,
               can: {
                 readVendor:
                   principal.orgKind === 'staff' &&
@@ -477,8 +484,9 @@ export class PaymentRequestsService {
   ): Promise<PaymentRequestDetailDto> {
     const dto = await this.dto(tx, scope, id, visible);
     const [vendor] = await tx
-      .select()
+      .select({ vendor: vendors, legalName: parties.legalName })
       .from(vendors)
+      .innerJoin(parties, and(eq(parties.tenantId, vendors.tenantId), eq(parties.id, vendors.id)))
       .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, dto.vendorPartyId)));
     return {
       ...dto,
@@ -487,7 +495,7 @@ export class PaymentRequestsService {
         readVendor:
           vendor !== undefined &&
           principal.orgKind === 'staff' &&
-          can(principal, 'vendor.read', vendorRef(vendor, principal)).allowed,
+          can(principal, 'vendor.read', vendorRef(vendor.vendor, principal)).allowed,
         manageRequest: can(principal, 'payables.payment.request', {
           ...scope,
           ownerUserId: dto.requestedBy,
@@ -1183,12 +1191,16 @@ export class PaymentRequestsService {
    */
   private async lockVendor(tx: DbTransaction, scope: TxScope, vendorId: string): Promise<string> {
     const [row] = await tx
-      .select({ id: vendors.id, legalName: vendors.legalName })
+      .select({ id: vendors.id })
       .from(vendors)
       .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, vendorId)))
       .for('update');
     if (row === undefined) throw notFound('Vendor');
-    return row.legalName;
+    const [party] = await tx
+      .select({ legalName: parties.legalName })
+      .from(parties)
+      .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, vendorId)));
+    return party?.legalName ?? '';
   }
 
   /** Locks a request the caller may act on (`visible`); any other is a 404. */

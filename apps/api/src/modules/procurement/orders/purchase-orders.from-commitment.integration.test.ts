@@ -258,8 +258,13 @@ it('issues the lineless draft of an approved commitment with lines copied from t
   });
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${vendorId}, ${scopeA.tenantId}, 'Himal Laptops', '300000001', 'approved', ${U.proc}, ${U.mgmt})`,
+    sql`UPDATE app.parties SET legal_name = 'Himal Laptops', pan_vat_no = '300000001'
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${vendorId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${vendorId}, ${scopeA.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
   );
   await exec(
     scopeA,
@@ -360,8 +365,13 @@ it('issue copies the item of the request line onto the order lines and the versi
   });
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${vendorId}, ${scopeA.tenantId}, 'Himal Cables', '300000002', 'approved', ${U.proc}, ${U.mgmt})`,
+    sql`UPDATE app.parties SET legal_name = 'Himal Cables', pan_vat_no = '300000002'
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${vendorId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${vendorId}, ${scopeA.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
   );
   await exec(
     scopeA,

@@ -419,10 +419,14 @@ export async function createStockAdjustmentsFixture(
   const party = await createParty(appPool, { tenantId: scopeA.tenantId, kind: 'vendor' });
   const vendorId = party.partyId;
   await run(async (tx) => {
+    const pan = randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
     await tx.execute(sql`
-      INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-      VALUES (${vendorId}, ${scopeA.tenantId}, 'Legacy Supplies', 'company',
-              ${randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9)}, 'NP', ${users.accountant})
+      UPDATE app.parties SET legal_name = 'Legacy Supplies', pan_vat_no = ${pan}
+      WHERE tenant_id = ${scopeA.tenantId} AND id = ${vendorId}
+    `);
+    await tx.execute(sql`
+      INSERT INTO app.vendors (id, tenant_id, created_by)
+      VALUES (${vendorId}, ${scopeA.tenantId}, ${users.accountant})
     `);
     await tx.execute(sql`
       INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency)

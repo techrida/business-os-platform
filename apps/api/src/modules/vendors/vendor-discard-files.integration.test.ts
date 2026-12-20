@@ -42,6 +42,9 @@ import {
   bindPrincipal,
   runWithRequestStore,
 } from '../../platform/tenancy/request-context';
+import { NumberingService } from '../../platform/settings/numbering.service';
+import { PartyContactsService } from '../parties/party-contacts.service';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { VerificationController } from '../verification/verification.controller';
 import { VerificationService } from '../verification/verification.service';
 import { VendorsController } from './vendors.controller';
@@ -192,6 +195,9 @@ beforeAll(async () => {
     caller,
     verification,
     audit,
+    new PartyContactsService(db, authz as unknown as AuthzService, caller),
+    new PartyReadinessService(db, authz as unknown as AuthzService, caller),
+    new NumberingService(),
   );
   const moduleRef = await Test.createTestingModule({
     controllers: [VendorsController, VerificationController, DocumentsController],

@@ -20,6 +20,7 @@ import {
 import {
   documentVersions,
   documents,
+  parties,
   purchaseRequestLines,
   purchaseRequests,
   rfqs,
@@ -398,13 +399,13 @@ export class SourcingService {
     const { scope } = this.caller.current();
     await this.findRfq(this.db, scope, rfqId);
     const rows = await this.db
-      .select({ sub: vendorQuotationSubmissions, vendorName: vendors.legalName })
+      .select({ sub: vendorQuotationSubmissions, vendorName: parties.legalName })
       .from(vendorQuotationSubmissions)
       .innerJoin(
-        vendors,
+        parties,
         and(
-          eq(vendors.tenantId, vendorQuotationSubmissions.tenantId),
-          eq(vendors.id, vendorQuotationSubmissions.vendorId),
+          eq(parties.tenantId, vendorQuotationSubmissions.tenantId),
+          eq(parties.id, vendorQuotationSubmissions.vendorId),
         ),
       )
       .where(
@@ -799,13 +800,13 @@ export class SourcingService {
     const { scope } = this.caller.current();
     await this.findRfq(this.db, scope, rfqId);
     const rows = await this.db
-      .select({ quote: vendorQuotations, vendorName: vendors.legalName })
+      .select({ quote: vendorQuotations, vendorName: parties.legalName })
       .from(vendorQuotations)
       .innerJoin(
-        vendors,
+        parties,
         and(
-          eq(vendors.tenantId, vendorQuotations.tenantId),
-          eq(vendors.id, vendorQuotations.vendorId),
+          eq(parties.tenantId, vendorQuotations.tenantId),
+          eq(parties.id, vendorQuotations.vendorId),
         ),
       )
       .where(scoped(scope).where(vendorQuotations, eq(vendorQuotations.rfqId, rfqId)));
@@ -1442,14 +1443,14 @@ export class SourcingService {
     rfqId: string,
   ): Promise<InvitedVendor[]> {
     const rows = await q
-      .select({ id: rfqVendors.vendorId, name: vendors.legalName })
+      .select({ id: rfqVendors.vendorId, name: parties.legalName })
       .from(rfqVendors)
       .innerJoin(
-        vendors,
-        and(eq(vendors.tenantId, rfqVendors.tenantId), eq(vendors.id, rfqVendors.vendorId)),
+        parties,
+        and(eq(parties.tenantId, rfqVendors.tenantId), eq(parties.id, rfqVendors.vendorId)),
       )
       .where(scoped(scope).where(rfqVendors, eq(rfqVendors.rfqId, rfqId)))
-      .orderBy(asc(vendors.legalName), asc(rfqVendors.vendorId));
+      .orderBy(asc(parties.legalName), asc(rfqVendors.vendorId));
     const notices =
       this.vendorNotices === undefined
         ? undefined

@@ -27,8 +27,8 @@ import {
   type QuotationStatus,
 } from '@bos/contracts';
 import {
-  customers,
   documents,
+  parties,
   quotationAcceptances,
   quotationEvidenceConfirmations,
   quotations,
@@ -584,9 +584,9 @@ export class QuotationOutcomeService {
   ): Promise<string> {
     if (customerPartyId === null) return 'The customer';
     const [row] = await tx
-      .select({ legalName: customers.legalName })
-      .from(customers)
-      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)));
+      .select({ legalName: parties.legalName })
+      .from(parties)
+      .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, customerPartyId)));
     return row?.legalName ?? 'The customer';
   }
 }

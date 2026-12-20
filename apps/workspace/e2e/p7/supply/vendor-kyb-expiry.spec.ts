@@ -27,11 +27,30 @@ test('a tax clearance attachment can be updated with a new expiry date', async (
 
     await page.goto('/vendors/new');
     await page.getByLabel('Legal name').fill(`Taxing Matters ${suffix}`);
+    await page.getByLabel('Contact name', { exact: true }).fill('Tax Contact');
     await page
       .getByRole('textbox', { name: 'PAN', exact: true })
       .fill(String(suffix).slice(-9).padStart(9, '0'));
+    // Q-5: a domestic vendor needs an address before its KYB review can start.
+    await page.getByLabel('Address', { exact: true }).fill('Teku Road 4');
+    await page.getByLabel('City', { exact: true }).fill('Kathmandu');
     await page.getByRole('button', { name: 'Add vendor', exact: true }).click();
     await expect(page).toHaveURL(/\/vendors\/[0-9a-f-]{36}\?created=1/);
+
+    // Q-5: the primary contact needs a phone or email; the first contact starts with its name only.
+    await page.getByLabel('Name', { exact: true }).fill('Tax Email Contact');
+    await page.getByLabel('Email 1 address', { exact: true }).fill(`tax.${suffix}@example.test`);
+    await page.getByRole('button', { name: 'Add contact', exact: true }).click();
+    await expect(page.getByText('Tax Email Contact was added.')).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Make Tax Email Contact the primary contact', exact: true })
+      .click();
+    await expect(
+      page
+        .getByRole('row')
+        .filter({ hasText: 'Tax Email Contact' })
+        .getByText('Primary contact', { exact: true }),
+    ).toBeVisible();
 
     await startKyb(page);
     const taxRow = page.getByRole('row').filter({

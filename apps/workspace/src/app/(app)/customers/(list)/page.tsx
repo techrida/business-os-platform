@@ -88,6 +88,7 @@ function Row({
 }) {
   const relationship = RELATIONSHIP[c.relationship];
   const details = `/customers/${encodeURIComponent(c.id)}`;
+  const partyHref = `/parties/${encodeURIComponent(c.id)}`;
 
   return (
     <tr>
@@ -98,7 +99,13 @@ function Row({
             <Link href={details} className={styles.name}>
               {c.legalName}
             </Link>
-            <span className={styles.number}>{c.number}</span>
+            <Link
+              href={partyHref}
+              className={styles.number}
+              aria-label={`Open the shared party page for ${c.legalName}, ${c.number}`}
+            >
+              {c.number}
+            </Link>
             {/* Narrow screens hide the Phone column; the number sits under the name instead (R6A, D8). */}
             {c.primaryPhone != null ? (
               <span className={styles.phoneUnderName}>
@@ -122,7 +129,13 @@ function Row({
         </div>
       </Td>
       {/* FX9: city and country only; the full address and every phone are on the detail page. */}
-      <Td>{`${c.address.city}, ${countryName(c.country)}`}</Td>
+      <Td>
+        {c.address === null ? (
+          <span className={styles.quiet}>Not set</span>
+        ) : (
+          `${c.address.city}, ${countryName(c.country)}`
+        )}
+      </Td>
       {/* R6A (D8): the primary contact's primary number, as the list sends it. */}
       <Td nowrap className={styles.phoneColumn ?? ''}>
         {c.primaryPhone != null ? (
@@ -148,7 +161,10 @@ function Row({
           {c.mergedIntoId === null ? (
             <RowMenu
               label={`Actions for ${c.legalName}`}
-              items={[{ label: 'Edit', href: `${details}/edit` }]}
+              items={[
+                { label: 'Edit', href: `${details}/edit` },
+                { label: 'Shared party page', href: partyHref },
+              ]}
             />
           ) : null}
         </Td>
@@ -294,7 +310,7 @@ export default async function CustomersPage({
             }
           >
             Hidden by {filtersOn.join('; ')}. Check the spelling, or search by the PAN/VAT number or
-            the customer number instead.
+            the party code instead.
           </EmptyState>
         ) : page > 1 ? (
           <EmptyState title="There are no more organizations.">

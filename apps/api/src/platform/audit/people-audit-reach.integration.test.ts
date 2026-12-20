@@ -117,9 +117,8 @@ async function addProject(): Promise<string> {
   });
   await exec(
     w,
-    sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-        VALUES (${partyId}, ${w.scope.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme',
-                'Durbar Marg 1', 'Kathmandu')`,
+    sql`INSERT INTO app.customers (id, tenant_id, relationship)
+        VALUES (${partyId}, ${w.scope.tenantId}, 'active')`,
   );
   const id = randomUUID();
   await exec(

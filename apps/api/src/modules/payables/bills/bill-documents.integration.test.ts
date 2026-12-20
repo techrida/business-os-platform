@@ -101,7 +101,11 @@ beforeAll(async () => {
       sql`INSERT INTO app.organizations (id,tenant_id,organization_id,code,name,legal_name,is_default) VALUES (${scopeB.organizationId},${scopeB.tenantId},${scopeB.organizationId},'B','B','B',false)`,
     );
     await tx.execute(
-      sql`INSERT INTO app.vendors (id,tenant_id,legal_name,pan,created_by) VALUES (${vendorId},${tenant.tenantId},'Bill vendor','123456789',${userId})`,
+      sql`UPDATE app.parties SET legal_name = 'Bill vendor', pan_vat_no = '123456789'
+          WHERE tenant_id = ${tenant.tenantId} AND id = ${vendorId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.vendors (id,tenant_id,created_by) VALUES (${vendorId},${tenant.tenantId},${userId})`,
     );
     for (const scope of [scopeA, scopeB])
       await tx.execute(

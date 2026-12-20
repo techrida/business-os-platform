@@ -8,6 +8,7 @@ import { AuditModule } from '../../platform/audit/audit.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
+import { PartiesModule } from '../parties/parties.module';
 import { SearchModule } from '../search/search.module';
 import { SearchService } from '../search/search.service';
 import { VerificationModule } from '../verification/verification.module';
@@ -20,7 +21,14 @@ import { CustomersController } from './customers.controller';
 import { CustomersService } from './customers.service';
 
 @Module({
-  imports: [SearchModule, SettingsModule, AuditModule, VerificationModule, CommentsModule],
+  imports: [
+    SearchModule,
+    SettingsModule,
+    AuditModule,
+    VerificationModule,
+    CommentsModule,
+    PartiesModule,
+  ],
   controllers: [CustomersController, CustomerContactsController],
   providers: [CustomersService, CustomersCaller, CustomerContactsService],
   // Exported for lead conversion (C2a), which creates a customer and its contact inside its own transaction.

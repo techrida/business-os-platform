@@ -4,7 +4,7 @@
 // their own company's portal users; `customer_user` reads, comments, uploads and submits change requests.
 import { z } from 'zod';
 
-import { EmailSchema } from '../crm.js';
+import { EmailSchema } from '../emails.js';
 import { CurrencySchema, DecimalString } from '../money.js';
 import { P5ExpectedVersionSchema, p5Date, p5DateTime, p5Id } from './common.js';
 import { MilestoneStatusSchema } from './milestones.js';

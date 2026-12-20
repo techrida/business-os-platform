@@ -103,6 +103,7 @@ describe('NAV_GROUPS', () => {
       ['Memos', '/memos'],
       ['Timesheets', '/timesheets'],
       ['Customers', '/customers'],
+      ['Parties', '/parties'],
       ['Leads', '/leads'],
       ['Opportunities', '/opportunities'],
       ['Quotations', '/quotations'],
@@ -181,7 +182,8 @@ describe('NAV_GROUPS', () => {
   it('keeps the CRM group in its order', () => {
     const crm = NAV_GROUPS.find((g) => g.label === 'CRM');
     const labels = crm?.items.map((i) => i.label) ?? [];
-    expect(labels.indexOf('Customers')).toBeLessThan(labels.indexOf('Leads'));
+    expect(labels.indexOf('Customers')).toBeLessThan(labels.indexOf('Parties'));
+    expect(labels.indexOf('Parties')).toBeLessThan(labels.indexOf('Leads'));
     expect(labels.indexOf('Leads')).toBeLessThan(labels.indexOf('Opportunities'));
     expect(labels.indexOf('Opportunities')).toBeLessThan(labels.indexOf('Quotations'));
     expect(labels.indexOf('Quotations')).toBeLessThan(labels.indexOf('Activities'));
@@ -341,6 +343,7 @@ describe('visibleGroups with permissions', () => {
     const labels = labelsWith();
     for (const hidden of [
       'Customers',
+      'Parties',
       'Leads',
       'Opportunities',
       'Quotations',
@@ -367,6 +370,19 @@ describe('visibleGroups with permissions', () => {
     expect(labels).toContain('Customers');
     expect(labels).not.toContain('Leads');
     expect(labels).not.toContain('Verification');
+  });
+
+  it('shows Parties for any of its read grants and denies missing grants', () => {
+    for (const grant of ['customer.read', 'vendor.read', 'partners.read']) {
+      const crm = visibleGroups(false, (permission) => permission === grant).find(
+        (group) => group.label === 'CRM',
+      );
+      expect(
+        crm?.items.map((item) => item.label),
+        grant,
+      ).toContain('Parties');
+    }
+    expect(labelsWith(() => false)).not.toContain('Parties');
   });
 
   it('passes the item permission string to the predicate', () => {

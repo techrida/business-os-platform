@@ -12,11 +12,10 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       const { partyId } = await createParty(ctx.ownerPool, { ...scope, kind: 'customer' });
       return inBuilderTx(ctx, scope, async (client) => {
         // A customer's id is its party's.
-        await client.query(
-          `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-           VALUES ($1, $2, $3, 'Cross tenant probe', 'cross tenant probe', 'Durbar Marg 1', 'Kathmandu')`,
-          [partyId, scope.tenantId, `CUS-${partyId.slice(0, 8)}`],
-        );
+        await client.query(`INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+          partyId,
+          scope.tenantId,
+        ]);
         const comment = await client.query<{ id: string }>(
           `INSERT INTO app.record_comments
              (tenant_id, organization_id, subject_type, subject_id, author_user_id, body)

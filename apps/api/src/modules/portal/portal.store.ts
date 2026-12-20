@@ -7,9 +7,9 @@
 // list query is only a narrowing, never the authority.
 import { CUSTOMER_VISIBLE_STATUSES, type EvidenceKind } from '@bos/contracts';
 import {
-  customerContacts,
-  customers,
   organizations,
+  parties,
+  partyContacts,
   paymentTerms,
   quotationAcceptances,
   quotationEvidenceConfirmations,
@@ -361,26 +361,24 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
 
     const [customer] = await this.db
       .select({
-        legalName: customers.legalName,
-        panVatNo: customers.panVatNo,
+        legalName: parties.legalName,
+        panVatNo: parties.panVatNo,
         // FX9: the party's country and the address's street lines and city; the view maps them to its party block.
-        country: customers.country,
-        addressLine: customers.addressLine,
-        addressCity: customers.addressCity,
+        country: parties.country,
+        addressLine: parties.addressLine,
+        addressCity: parties.addressCity,
       })
-      .from(customers)
-      .where(and(eq(customers.tenantId, tenantId), eq(customers.id, customerPartyId)))
+      .from(parties)
+      .where(and(eq(parties.tenantId, tenantId), eq(parties.id, customerPartyId)))
       .limit(1);
     if (customer === undefined) return undefined;
 
     let contact: PortalViewSource['contact'] = null;
     if (head.contactId !== null) {
       [contact = null] = await this.db
-        .select({ fullName: customerContacts.fullName, emailNorm: customerContacts.emailNorm })
-        .from(customerContacts)
-        .where(
-          and(eq(customerContacts.tenantId, tenantId), eq(customerContacts.id, head.contactId)),
-        )
+        .select({ fullName: partyContacts.fullName, emailNorm: partyContacts.emailNorm })
+        .from(partyContacts)
+        .where(and(eq(partyContacts.tenantId, tenantId), eq(partyContacts.id, head.contactId)))
         .limit(1);
     }
     let paymentTerm: PortalViewSource['paymentTerm'] = null;

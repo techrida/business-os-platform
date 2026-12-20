@@ -143,7 +143,12 @@ export async function seedDemoPlatform(ctx: DemoSeedContext): Promise<void> {
         organizationId: ctx.organizationId,
         correlationId: ctx.correlationId,
       },
-      { partyCode: 'VEND-NUTS', pan: DEMO_VENDOR_PAN, status: 'approved' },
+      {
+        partyCode: 'VEND-NUTS',
+        orgName: 'Nuts and Bolts Suppliers',
+        pan: DEMO_VENDOR_PAN,
+        status: 'approved',
+      },
       creatorId,
       approverId,
     );

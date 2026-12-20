@@ -17,6 +17,11 @@ class MeController {
   me(): void {}
 }
 
+@Can('partners.write')
+class PartnerController {
+  create(): void {}
+}
+
 class MixedController {
   @AnyAuthenticated()
   open(): void {}
@@ -47,6 +52,11 @@ describe('@Can', () => {
   it('on a method applies to that method only', () => {
     expect(read<Permission>(CAN_KEY, MixedController, 'audit')).toBe('audit.read');
     expect(read<Permission>(CAN_KEY, MixedController, 'open')).toBeUndefined();
+  });
+
+  it('accepts the partner permissions of v0.8.0', () => {
+    expect(read<Permission>(CAN_KEY, PartnerController, 'create')).toBe('partners.write');
+    expect(() => Can('partners.read')).not.toThrow();
   });
 
   it('throws on a permission that is not in PERMISSIONS', () => {

@@ -358,22 +358,26 @@ async function vendor(accountIn: TxScope[]): Promise<{ id: string; name: string;
   const pan = String(200_000_000 + (panSeq += 1));
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by,
-                                 address_line, address_city)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${name}, ${pan}, 'approved', ${U.proc}, ${U.mgmt},
-                'Baneshwor-10', 'Kathmandu')`,
+    sql`UPDATE app.parties
+        SET legal_name = ${name}, pan_vat_no = ${pan}, address_line = 'Baneshwor-10', address_city = 'Kathmandu'
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
   );
   // The PO prints the primary contact's primary phone; a second, non-primary contact's number must not print.
   const [primary, other] = [randomUUID(), randomUUID()];
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendor_contacts (id, tenant_id, vendor_id, full_name, is_primary)
+    sql`INSERT INTO app.party_contacts (id, tenant_id, party_id, full_name, is_primary)
         VALUES (${primary}, ${scopeA.tenantId}, ${partyId}, 'Sita Sharma', true),
                (${other}, ${scopeA.tenantId}, ${partyId}, 'Ram Thapa', false)`,
   );
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendor_contact_phones (tenant_id, contact_id, country, e164, sort_order, is_primary)
+    sql`INSERT INTO app.party_contact_phones (tenant_id, contact_id, country, e164, sort_order, is_primary)
         VALUES (${scopeA.tenantId}, ${primary}, 'NP', '+9779812345678', 1, false),
                (${scopeA.tenantId}, ${primary}, 'NP', '+97714123456', 0, true),
                (${scopeA.tenantId}, ${other}, 'NP', '+9779801234567', 0, true)`,

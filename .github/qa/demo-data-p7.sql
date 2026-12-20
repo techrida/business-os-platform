@@ -270,12 +270,20 @@ BEGIN
      WHERE id = v_pr;
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM app.vendor_contacts c WHERE c.tenant_id = v_tenant AND c.vendor_id = v_vendor AND c.is_primary) THEN
-    INSERT INTO app.vendor_contacts (tenant_id, vendor_id, full_name, email_norm, country, title, is_primary)
-    VALUES (v_tenant, v_vendor, 'Penny Quote', 'penny.quote@devvendor.test', 'NP', 'Sales', true);
-  ELSIF NOT EXISTS (SELECT 1 FROM app.vendor_contacts c WHERE c.tenant_id = v_tenant AND c.vendor_id = v_vendor AND c.is_primary AND c.email_norm IS NOT NULL) THEN
+  IF NOT EXISTS (SELECT 1 FROM app.party_contacts c WHERE c.tenant_id = v_tenant AND c.party_id = v_vendor AND c.is_primary) THEN
+    INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm, country, title, is_primary, receives_procurement)
+    VALUES (v_tenant, v_vendor, 'Penny Quote', 'penny.quote@devvendor.test', 'NP', 'Sales', true, true);
+  ELSIF NOT EXISTS (SELECT 1 FROM app.party_contacts c WHERE c.tenant_id = v_tenant AND c.party_id = v_vendor AND c.is_primary AND c.email_norm IS NOT NULL) THEN
     RAISE NOTICE 'S02 fixture: Dev Vendor Co already has a primary contact without an email; left as it is';
   END IF;
+  -- 0981: the primary email is also a child row of party_contact_emails (email_norm mirrors it).
+  INSERT INTO app.party_contact_emails (tenant_id, contact_id, email_norm, label, sort_order, is_primary, created_at)
+    SELECT c.tenant_id, c.id, c.email_norm, NULL, 0, true, c.created_at
+      FROM app.party_contacts c
+     WHERE c.tenant_id = v_tenant AND c.party_id = v_vendor AND c.is_primary AND c.email_norm IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM app.party_contact_emails e WHERE e.tenant_id = c.tenant_id AND e.contact_id = c.id
+       );
 END
 $s02$;
 -- S04: po-terms-amend-twice's own draft order PO-QA-P7-S04, a copy of PO-QA-1 (same request, vendor, currency, terms,
@@ -484,7 +492,7 @@ BEGIN
     WHERE tenant_id = v_tenant AND lower(email) = 'procurement@dev.bos.test';
   SELECT c.id INTO v_customer
     FROM app.customers c JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id
-   WHERE c.tenant_id = v_tenant ORDER BY p.name, p.code, c.id LIMIT 1;
+   WHERE c.tenant_id = v_tenant ORDER BY p.legal_name, p.code, c.id LIMIT 1;
   SELECT id INTO v_tax FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13';
   SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant AND code = 'pcs';
   SELECT id INTO v_cable FROM app.catalog_items WHERE tenant_id = v_tenant AND code = 'QA-S26-CABLE';
@@ -667,7 +675,7 @@ INSERT INTO app.document_templates (tenant_id, organization_id, document_type, c
 INSERT INTO app.contracts (tenant_id, organization_id, number, seq, fiscal_year, contract_type, customer_party_id, title, owner_user_id, created_by)
   SELECT o.tenant_id, o.id, 'CON-QA-SIGN-1', 1, '2000/01', 'nda', p.id, 'QA signing NDA', u.id, u.id
     FROM app.organizations o
-    JOIN app.parties p ON p.tenant_id = o.tenant_id AND p.code = 'CUST-DEV' AND p.kind = 'customer'
+    JOIN app.parties p ON p.tenant_id = o.tenant_id AND p.code = 'CUST-DEV'
     JOIN app.users u ON u.tenant_id = o.tenant_id AND lower(u.email) = 'sales@dev.bos.test'
    WHERE o.legal_name = 'Techrida Pvt. Ltd.'
      AND NOT EXISTS (SELECT 1 FROM app.contracts c WHERE c.organization_id = o.id AND c.number = 'CON-QA-SIGN-1');

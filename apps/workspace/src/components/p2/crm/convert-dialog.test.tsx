@@ -135,8 +135,8 @@ async function showDuplicate(duplicate: DuplicateInfo) {
     .mockRejectedValue(new ApiError(503, 'offline'));
   api.listContacts.mockResolvedValue({
     items: [
-      { id: CONTACT, fullName: 'Mina', email: 'mina@himal.example' },
-      { id: NO_MAIL, fullName: 'Ravi', email: null },
+      { id: CONTACT, fullName: 'Mina', email: 'mina@himal.example', emails: [] },
+      { id: NO_MAIL, fullName: 'Ravi', email: null, emails: [] },
     ],
   });
   mounted = await mountForm(
@@ -1009,7 +1009,7 @@ it('a customer the converter cannot open is explained on the Organisation step, 
 
 it('a linked contact without an email is explained, Next stops, and "create a contact from the lead" is offered', async () => {
   api.listContacts.mockResolvedValue({
-    items: [{ id: NO_MAIL, fullName: 'Ravi', email: null }],
+    items: [{ id: NO_MAIL, fullName: 'Ravi', email: null, emails: [] }],
   });
   await mountLinked({ contactId: NO_MAIL, contactName: 'Ravi' });
   await submit(dialog());

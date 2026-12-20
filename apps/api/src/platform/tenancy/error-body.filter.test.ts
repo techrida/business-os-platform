@@ -201,6 +201,41 @@ describe('ErrorBodyFilter', () => {
     },
   );
 
+  it.each(['party_not_ready', 'last_contact'])(
+    'keeps the parties conflict code %s on a 409, and only on a 409',
+    (code) => {
+      const out = filter(new ConflictException({ code, message: 'm' }));
+      expect(out.status).toBe(409);
+      const parsed = ErrorBodySchema.parse(out.body);
+      expect(parsed.error.code).toBe(code);
+      expect(parsed.error.message).toBe('m');
+      expect(
+        ErrorBodySchema.parse(filter(new UnprocessableEntityException({ code, message: 'm' })).body)
+          .error.code,
+      ).toBe('bad_request');
+      expect(
+        ErrorBodySchema.parse(filter(new BadRequestException({ code, message: 'm' })).body).error
+          .code,
+      ).toBe('bad_request');
+    },
+  );
+
+  it('keeps party_not_ready and its details on a 409', () => {
+    const out = filter(
+      new ConflictException({
+        code: 'party_not_ready',
+        message: 'Complete the party profile before raising a purchase order',
+        details: { action: 'raise_po' },
+      }),
+    );
+    expect(out.status).toBe(409);
+    expect(ErrorBodySchema.parse(out.body).error).toMatchObject({
+      code: 'party_not_ready',
+      message: 'Complete the party profile before raising a purchase order',
+      details: { action: 'raise_po' },
+    });
+  });
+
   describe('duplicate_found', () => {
     const CUSTOMER = '4f6c7a5e-0d52-4d1e-9d8a-3f1d2c3b4a5f';
     const CONTACT = '9b2c1d3e-5f60-4a7b-8c9d-0e1f2a3b4c5d';

@@ -13,9 +13,15 @@ import { failureOf } from '@/lib/api-kernel';
 import { getImport } from '@/lib/api-imports';
 import { requireStaffSession } from '@/lib/bff';
 
-import { IMPORT_KINDS, slugOfKind, STATUS_LABEL } from '../../_lib/import-view';
+import {
+  choiceValue,
+  NEAR_MATCH_REASON_LABELS,
+  PARTY_TYPE_LABELS,
+  RESOLUTION_LABELS,
+  STATUS_LABEL,
+} from '../../_lib/import-view';
 import styles from '../../imports.module.css';
-import { commitImportAction } from './actions';
+import { commitImportAction, resolveImportRowAction } from './actions';
 
 export const metadata: Metadata = { title: 'Import result · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -49,21 +55,13 @@ export default async function ImportResultPage({
       </Page>
     );
   }
-  const slug = slugOfKind(batch.kind);
-  const meta = IMPORT_KINDS[slug];
   const committed = batch.status === 'committed';
   // A preview left for 7 days was cleared by the worker: its rows are gone, so there is nothing to review or import.
   const expired = batch.status === 'expired';
   const refused = batch.rowCount - batch.validCount - batch.createdCount;
   return (
     <Page>
-      <Breadcrumb
-        items={[
-          { label: meta.plural[0]!.toUpperCase() + meta.plural.slice(1), href: meta.listHref },
-          { label: 'Import from CSV', href: `/imports/${slug}` },
-          { label: batch.fileName },
-        ]}
-      />
+      <Breadcrumb items={[{ label: 'Import', href: '/imports' }, { label: batch.fileName }]} />
       <PageHeader
         title={
           committed
@@ -77,7 +75,7 @@ export default async function ImportResultPage({
             ? `Imported ${batch.committedAt?.slice(0, 16).replace('T', ' ') ?? ''}. This record stays as it is.`
             : expired
               ? 'Nothing was created. The preview was not imported within 7 days, so its rows were deleted.'
-              : `Nothing has been created yet. Review the rows, then import the ${batch.validCount} that are ready.`
+              : `Nothing has been created yet. Only legal_name and contact_name are required; rows for the same organization add roles instead of creating another organization. Review the near-match choices, then import the ${batch.validCount} rows that are ready.`
         }
       />
       <div className={styles.stack}>
@@ -89,11 +87,7 @@ export default async function ImportResultPage({
         <section className={styles.stats} aria-label="Rows by result">
           <StatCard label="Rows in the file" value={batch.rowCount} icon="list-checks" />
           <StatCard
-            label={
-              committed
-                ? `${meta.plural[0]!.toUpperCase()}${meta.plural.slice(1)} created`
-                : 'Ready to import'
-            }
+            label={committed ? 'Rows created' : 'Ready to import'}
             value={committed ? batch.createdCount : batch.validCount}
             icon="check-circle"
           />
@@ -105,7 +99,7 @@ export default async function ImportResultPage({
             <form noValidate action={commitImportAction}>
               <input type="hidden" name="id" value={batch.id} />
               <Button type="submit">
-                Import {batch.validCount} {batch.validCount === 1 ? meta.singular : meta.plural}
+                Import {batch.validCount} {batch.validCount === 1 ? 'row' : 'rows'}
               </Button>
             </form>
           ) : null}
@@ -114,8 +108,8 @@ export default async function ImportResultPage({
               Download the error report
             </LinkButton>
           ) : null}
-          <LinkButton variant="secondary" href={committed ? meta.listHref : `/imports/${slug}`}>
-            {committed ? `Back to ${meta.plural}` : 'Upload a different file'}
+          <LinkButton variant="secondary" href="/imports">
+            {committed ? 'Back to imports' : 'Upload a different file'}
           </LinkButton>
         </div>
         {expired ? (
@@ -129,47 +123,142 @@ export default async function ImportResultPage({
           </Alert>
         ) : null}
         {expired ? null : (
+          <Panel title="How each row is imported">
+            <ul className={styles.issues}>
+              <li>
+                Each row names <strong>party_type</strong>: customer, vendor or partner (blank
+                defaults to customer).
+              </li>
+              <li>
+                Only <strong>legal_name</strong> and <strong>contact_name</strong> are required; the
+                other columns are optional or derived.
+              </li>
+              <li>
+                <strong>kind</strong> is company, proprietor or foreign (blank derives from the
+                country).
+              </li>
+              <li>
+                A later row for the same legal_name with another party_type adds a role to that
+                organization instead of creating a second one; repeated rows add contacts.
+              </li>
+              <li>
+                A near-match warning lets you create a new organization or attach this row&apos;s
+                role and contacts to the existing one.
+              </li>
+            </ul>
+          </Panel>
+        )}
+        {expired ? null : (
           <Panel title="Rows">
-            <Table caption="Rows of the import" minWidth={760}>
+            <Table caption="Rows of the import" minWidth={960}>
               <thead>
                 <tr>
                   <Th>Line</Th>
                   <Th>Name / PAN</Th>
                   <Th>Result</Th>
                   <Th>Problems</Th>
+                  <Th>Near matches / choice</Th>
                 </tr>
               </thead>
               <tbody>
-                {batch.rows.map((row) => (
-                  <tr key={row.line}>
-                    <Td nowrap>{row.line}</Td>
-                    <Td>
-                      <span className={styles.long}>
-                        {row.name === '' ? '(no name)' : row.name}
-                      </span>
-                      <div className={styles.quiet}>{row.pan ?? 'No PAN'}</div>
-                    </Td>
-                    <Td>
-                      <Badge tone={TONE[row.status]}>{STATUS_LABEL[row.status]}</Badge>
-                    </Td>
-                    <Td>
-                      {row.issues.length === 0 ? (
-                        <span className={styles.quiet}>None</span>
-                      ) : (
-                        <ul className={styles.issues}>
-                          {row.issues.map((issue, index) => (
-                            <li key={index} className={styles.long}>
-                              {issue.column === null
-                                ? ''
-                                : `${issue.column.replaceAll('_', ' ')}: `}
-                              {issue.message}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </Td>
-                  </tr>
-                ))}
+                {batch.rows.map((row) => {
+                  const matches = row.nearMatches ?? [];
+                  const savedTarget =
+                    row.resolution === 'attach' && row.targetPartyId !== undefined
+                      ? matches.find((match) => match.partyId === row.targetPartyId)
+                      : undefined;
+                  const canResolve = !committed && !expired && row.status === 'valid';
+                  return (
+                    <tr key={row.line}>
+                      <Td nowrap>{row.line}</Td>
+                      <Td>
+                        <span className={styles.long}>
+                          {row.name === '' ? '(no name)' : row.name}
+                        </span>
+                        <div className={styles.quiet}>{row.pan ?? 'No PAN'}</div>
+                      </Td>
+                      <Td>
+                        <Badge tone={TONE[row.status]}>{STATUS_LABEL[row.status]}</Badge>
+                      </Td>
+                      <Td>
+                        {row.issues.length === 0 ? (
+                          <span className={styles.quiet}>None</span>
+                        ) : (
+                          <ul className={styles.issues}>
+                            {row.issues.map((issue, index) => (
+                              <li key={index} className={styles.long}>
+                                {issue.column === null
+                                  ? ''
+                                  : `${issue.column.replaceAll('_', ' ')}: `}
+                                {issue.message}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </Td>
+                      <Td>
+                        {matches.length === 0 ? (
+                          <span className={styles.quiet}>None</span>
+                        ) : (
+                          <div className={styles.nearMatches}>
+                            <p className={styles.nearWarning}>
+                              Possible existing organization (near match):
+                            </p>
+                            <ul className={styles.issues}>
+                              {matches.map((match) => (
+                                <li key={match.partyId} className={styles.long}>
+                                  <strong>{match.legalName}</strong> ({match.code}) —{' '}
+                                  {NEAR_MATCH_REASON_LABELS[match.reason]}. Roles:{' '}
+                                  {match.roles.map((role) => PARTY_TYPE_LABELS[role]).join(', ')}
+                                  {match.panVatNo === null ? '' : ` — PAN/VAT ${match.panVatNo}`}
+                                </li>
+                              ))}
+                            </ul>
+                            {row.resolution !== undefined ? (
+                              <p className={styles.quiet}>
+                                Choice saved: {RESOLUTION_LABELS[row.resolution]}
+                                {row.resolution === 'attach' && row.targetPartyId !== undefined
+                                  ? savedTarget === undefined
+                                    ? ` — ${row.targetPartyId}`
+                                    : ` — ${savedTarget.legalName} (${savedTarget.code})`
+                                  : ''}
+                              </p>
+                            ) : null}
+                            {canResolve ? (
+                              <form
+                                noValidate
+                                action={resolveImportRowAction}
+                                className={styles.choiceForm}
+                              >
+                                <input type="hidden" name="id" value={batch.id} />
+                                <input type="hidden" name="line" value={row.line} />
+                                <label htmlFor={`choice-${row.line}`} className={styles.quiet}>
+                                  Choice for line {row.line}
+                                </label>
+                                <select
+                                  id={`choice-${row.line}`}
+                                  name="choice"
+                                  defaultValue={choiceValue(row)}
+                                  className={styles.select}
+                                >
+                                  <option value="new">Create a new organization (new)</option>
+                                  {matches.map((match) => (
+                                    <option key={match.partyId} value={`attach:${match.partyId}`}>
+                                      Attach to {match.legalName} ({match.code}) (attach)
+                                    </option>
+                                  ))}
+                                </select>
+                                <Button type="submit" variant="secondary">
+                                  Save choice
+                                </Button>
+                              </form>
+                            ) : null}
+                          </div>
+                        )}
+                      </Td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </Table>
           </Panel>

@@ -559,6 +559,11 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
     ],
   },
   {
+    key: 'partners',
+    label: 'Partners',
+    permissions: ['partners.read', 'partners.write'],
+  },
+  {
     key: 'verification',
     label: 'Verification',
     permissions: ['verification.read', 'verification.review'],
@@ -1079,6 +1084,9 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     'Sets how much a customer may owe before new deals go on credit hold.',
   ),
   perm('customers.owner.write', "Change a customer's owner", 'onOff', ON_OFF_STAFF, []),
+  // Partners
+  perm('partners.read', 'See partners', 'record', RECORD_NO_DEPT, []),
+  perm('partners.write', 'Create and edit partners', 'onOff', ON_OFF_STAFF, []),
   // Verification
   perm('verification.read', 'See verification checks', 'record', RECORD_NO_DEPT, []),
   perm(

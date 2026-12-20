@@ -327,6 +327,7 @@ describe('0062-0063 follow-ups on seeded old-shape rows', () => {
           ...row,
           cancelled_at: null,
           created_by_user_id: null,
+          customer_party_kind: 'customer',
         })),
       );
 

@@ -1,4 +1,4 @@
-import { vendors } from '@bos/db';
+import { parties, vendors } from '@bos/db';
 import { sql } from 'drizzle-orm';
 
 import { searchFragment, type SearchProvider } from '../search/search-provider';
@@ -14,12 +14,12 @@ export const vendorSearchProvider: SearchProvider = {
     searchFragment({
       type: 'vendor',
       q,
-      from: sql`${vendors}`,
+      from: sql`${vendors} INNER JOIN ${parties} ON ${parties.tenantId} = ${vendors.tenantId} AND ${parties.id} = ${vendors.id}`,
       id: sql`${vendors.id}`,
-      title: sql`${vendors.legalName}`,
-      subtitle: sql`${vendors.pan}`,
+      title: sql`${parties.legalName}`,
+      subtitle: sql`${parties.panVatNo}`,
       status: sql`${vendors.status}`,
-      columns: [vendors.legalName, sql`NULL::text`, vendors.pan],
+      columns: [parties.legalName, sql`NULL::text`, parties.panVatNo],
       reach: vendorVisibleWhere(principal.tenantId, principal, 'vendor.read'),
     }),
 };

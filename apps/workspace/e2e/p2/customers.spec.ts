@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { pickCountry, pickPhoneCountry } from '../helpers/country';
 import { signInAs, type Signed } from '../helpers/memo-flow';
 import { searchBox } from '../helpers/multi-select';
+import { uniquePan } from '../helpers/parties';
 
 /**
  * The P2 customer and KYB screens, against the real stack. Not run by the unit that wrote it: it
@@ -100,7 +101,9 @@ test('a US customer without a PAN keeps its country and a contact number typed w
 
     const contact = page.getByRole('region', { name: 'Primary Contact' });
     await contact.getByLabel('Full name').fill('Jordan Lee');
-    await contact.getByLabel('Email', { exact: true }).fill(`jordan.${stamp}@example.test`);
+    await contact
+      .getByLabel('Email 1 address', { exact: true })
+      .fill(`jordan.${stamp}@example.test`);
     await expect(
       contact.getByRole('combobox', { name: 'Contact country', exact: true }),
     ).toHaveValue('United States');
@@ -201,9 +204,13 @@ test('verification uploads immediately and only saves changes confirmed in the p
     await page.getByLabel('Organization legal name').fill(name);
     await page.getByLabel('Address', { exact: true }).fill('Fixture road');
     await page.getByLabel('City', { exact: true }).fill('Kathmandu');
+    // Q-5: a domestic party needs a 9-digit PAN/VAT before its verification can be submitted.
+    await page.getByLabel('PAN or VAT number').fill(uniquePan());
     // Every customer starts with a main contact who has an email (quotations are sent by email).
     await page.getByLabel('Full name').fill('Fixture Contact');
-    await page.getByLabel('Email', { exact: true }).fill(`fixture.${Date.now()}@example.test`);
+    await page
+      .getByLabel('Email 1 address', { exact: true })
+      .fill(`fixture.${Date.now()}@example.test`);
     await page.getByRole('button', { name: 'Create Organization', exact: true }).click();
     await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}(?:\?created=1)?$/);
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();

@@ -39,6 +39,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -46,6 +47,7 @@ import {
 
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
+import { DB, type Db } from '../../platform/db/db.module';
 import { isOpenInvite } from '../../platform/users/open-invite';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import {
@@ -56,6 +58,7 @@ import {
   type MirroredStatus,
 } from '../../platform/users/zitadel-admin.client';
 import { customerRef } from '../customers/customers.service';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { vendorRef } from '../vendors/vendors.service';
 import { firstAdminRule, type FirstAdminRule } from './first-admin';
 import { PortalAccessCaller } from './portal-access.caller';
@@ -67,6 +70,7 @@ import {
   type IdpOrgOwner,
   type PortalAccessDto,
   type PortalAccessStep,
+  type PortalPartyKind,
   type VendorPortalAccessDto,
 } from './portal-access.types';
 
@@ -84,10 +88,15 @@ export const VENDOR_PORTAL_GRANTABLE: readonly VendorStatus[] = ['approved', 'pe
 
 /**
  * The ZITADEL org name of a customer or vendor. ZITADEL org names are unique in the whole instance and legal names
- * are not, so the party id makes it unique, and a retry finds the same org by the same name.
+ * are not, so the party id makes it unique, and a retry finds the same org by the same name. A dual-role party has
+ * separate customer and vendor portal contexts (R-5), so the vendor org name carries its role.
  */
-export function portalOrgName(legalName: string, partyId: string): string {
-  return `${legalName} [${partyId}]`;
+export function portalOrgName(
+  legalName: string,
+  partyId: string,
+  kind: PortalPartyKind = 'customer',
+): string {
+  return kind === 'customer' ? `${legalName} [${partyId}]` : `${legalName} [${partyId}] (${kind})`;
 }
 
 /** ZITADEL wants a given and a family name; a one-word contact name gets "-" as the family name. */
@@ -152,6 +161,7 @@ interface ProvisionPorts {
 interface ProvisionInput {
   scope: TxScope;
   actor: Actor;
+  kind: PortalPartyKind;
   partyId: string;
   legalName: string;
   /** The party's portal org, or null before the first grant. */
@@ -184,7 +194,7 @@ export async function provisionPortalAdmin(
   if (i.idpOrg) {
     ({ idpOrgId, zitadelOrgId } = i.idpOrg);
   } else {
-    const name = portalOrgName(i.legalName, i.partyId);
+    const name = portalOrgName(i.legalName, i.partyId, i.kind);
     const found = await zitadel.findOrganizationByName(name);
     zitadelOrgId = found ?? (await createOrg(zitadel, name));
     steps.push({
@@ -192,7 +202,10 @@ export async function provisionPortalAdmin(
       meta: { zitadelOrgId, name },
     });
     const owner = await ports.idpOrgByZitadelId(zitadelOrgId);
-    if (owner && (owner.tenantId !== i.scope.tenantId || owner.partyId !== i.partyId)) {
+    if (
+      owner &&
+      (owner.tenantId !== i.scope.tenantId || owner.partyId !== i.partyId || owner.kind !== i.kind)
+    ) {
       // Never remap an org that already belongs to someone else.
       throw new ConflictException({
         code: 'idp_org_taken',
@@ -317,6 +330,8 @@ export class PortalAccessService {
     private readonly store: PortalAccessStore,
     private readonly zitadel: ZitadelAdminClient,
     private readonly caller: PortalAccessCaller,
+    @Inject(DB) private readonly db: Db,
+    private readonly readiness: PartyReadinessService,
   ) {}
 
   async grant(
@@ -359,6 +374,8 @@ export class PortalAccessService {
       const email = target.contact.emailNorm;
       if (email === null || email === '') throw emailMissing();
       const { fullName } = target.contact;
+      // Q-5 action gate: a portal invitation needs a contact with an email in the portal context.
+      await this.readiness.assertActionReady(this.db, scope, customerId, 'invite_to_portal');
 
       await this.store.recordRequested(scope, actor, customerId, body.contactId);
       return mapIdpErrors(async () => {
@@ -372,6 +389,7 @@ export class PortalAccessService {
           {
             scope,
             actor,
+            kind: 'customer',
             partyId: customerId,
             legalName: target.customer.legalName,
             idpOrg: target.idpOrg,
@@ -408,6 +426,8 @@ export class VendorPortalAccessService {
     private readonly store: VendorPortalAccessStore,
     private readonly zitadel: ZitadelAdminClient,
     private readonly caller: PortalAccessCaller,
+    @Inject(DB) private readonly db: Db,
+    private readonly readiness: PartyReadinessService,
   ) {}
 
   /**
@@ -437,6 +457,8 @@ export class VendorPortalAccessService {
     const email = target.contact.emailNorm;
     if (email === null || email === '') throw emailMissing();
     const { fullName } = target.contact;
+    // Q-5 action gate: a portal invitation needs a contact with an email in the portal context.
+    await this.readiness.assertActionReady(this.db, scope, vendorId, 'invite_to_portal');
 
     await this.store.recordVendorRequested(scope, actor, vendorId, body.contactId);
     return mapIdpErrors(async () => {
@@ -450,6 +472,7 @@ export class VendorPortalAccessService {
         {
           scope,
           actor,
+          kind: 'vendor',
           partyId: vendorId,
           legalName: target.vendor.legalName,
           idpOrg: target.idpOrg,

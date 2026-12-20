@@ -1,7 +1,7 @@
 // Who a vendor email goes to (unit S02), and whether vendor emails are on. Shared by the RFQ and PO emails here and by
 // the acknowledgement reminder (S07).
-import { idpOrgs, users, vendorContacts } from '@bos/db';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { idpOrgs, partyContacts, users } from '@bos/db';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
 import type { Db, DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
@@ -43,14 +43,15 @@ export async function resolveVendorRecipients(
   if (emails.length > 0) return { emails, usedPrimaryContact: false };
 
   const [primary] = await tx
-    .select({ emailNorm: vendorContacts.emailNorm })
-    .from(vendorContacts)
+    .select({ emailNorm: partyContacts.emailNorm })
+    .from(partyContacts)
     .where(
       and(
-        eq(vendorContacts.tenantId, scope.tenantId),
-        eq(vendorContacts.vendorId, vendorId),
-        eq(vendorContacts.isPrimary, true),
-        isNotNull(vendorContacts.emailNorm),
+        eq(partyContacts.tenantId, scope.tenantId),
+        eq(partyContacts.partyId, vendorId),
+        eq(partyContacts.isPrimary, true),
+        isNull(partyContacts.removedAt),
+        isNotNull(partyContacts.emailNorm),
       ),
     )
     .limit(1);

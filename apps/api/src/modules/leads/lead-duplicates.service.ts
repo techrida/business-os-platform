@@ -21,11 +21,13 @@ import {
   type LeadDuplicatesQuery,
 } from '@bos/contracts';
 import {
-  customerContactPhones,
-  customerContacts,
   customers,
   leadPhones,
   leads,
+  parties,
+  partyAliases,
+  partyContactPhones,
+  partyContacts,
   scoped,
 } from '@bos/db';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
@@ -89,11 +91,11 @@ const leadPhoneEndsWith = (tail: string): SQL =>
 
 /** One of the contact's numbers (any row, not only the primary) ends in the typed digits. */
 const contactPhoneEndsWith = (tail: string): SQL =>
-  sql`EXISTS (SELECT 1 FROM ${customerContactPhones} WHERE ${customerContactPhones.tenantId} = ${
-    customerContacts.tenantId
-  } AND ${customerContactPhones.contactId} = ${customerContacts.id} AND ${phoneEndsWith(
+  sql`EXISTS (SELECT 1 FROM ${partyContactPhones} WHERE ${partyContactPhones.tenantId} = ${
+    partyContacts.tenantId
+  } AND ${partyContactPhones.contactId} = ${partyContacts.id} AND ${phoneEndsWith(
     tail,
-    customerContactPhones.e164,
+    partyContactPhones.e164,
   )})`;
 
 /** The column equals the typed text, ignoring case. */
@@ -225,40 +227,44 @@ export class LeadDuplicatesService {
     const company = flag(
       p.company,
       (v) =>
-        sql`(${similar(v, customers.legalName)} OR ${customers.panVatNo} ILIKE ${`${escapeLike(v)}%`} OR ${
-          customers.number
-        } ILIKE ${`${escapeLike(v)}%`})`,
+        sql`(${similar(v, parties.legalName)} OR ${parties.panVatNo} ILIKE ${`${escapeLike(v)}%`} OR ${
+          parties.code
+        } ILIKE ${`${escapeLike(v)}%`} OR EXISTS (SELECT 1 FROM ${partyAliases} pa WHERE pa.tenant_id = ${parties.tenantId} AND pa.party_id = ${parties.id} AND pa.code ILIKE ${`${escapeLike(v)}%`}))`,
     );
-    const name = flag(p.name, (v) => similar(v, customerContacts.fullName));
-    const email = flag(p.email, (v) => sql`${customerContacts.emailNorm} = ${v}`);
+    const name = flag(p.name, (v) => similar(v, partyContacts.fullName));
+    const email = flag(p.email, (v) => sql`${partyContacts.emailNorm} = ${v}`);
     const phone = flag(p.phoneTail, contactPhoneEndsWith);
     // Grouped by customer: the legal name is per row, the contact terms aggregate over its contacts.
-    const exact = sql<boolean>`(${flag(p.company, (v) => sameText(v, customers.legalName))} OR bool_or(${flag(
+    const exact = sql<boolean>`(${flag(p.company, (v) => sameText(v, parties.legalName))} OR bool_or(${flag(
       p.name,
-      (v) => sameText(v, customerContacts.fullName),
+      (v) => sameText(v, partyContacts.fullName),
     )}))`;
-    const companyScore = score(p.company, (v) => closeness(v, customers.legalName));
-    const nameScore = score(p.name, (v) => sql`max(${closeness(v, customerContacts.fullName)})`);
+    const companyScore = score(p.company, (v) => closeness(v, parties.legalName));
+    const nameScore = score(p.name, (v) => sql`max(${closeness(v, partyContacts.fullName)})`);
     const rows = await tx
       .select({
         id: customers.id,
         tenantId: customers.tenantId,
         ownerUserId: customers.ownerUserId,
-        legalName: customers.legalName,
-        country: customers.country,
-        number: customers.number,
-        pan: customers.panVatNo,
+        legalName: parties.legalName,
+        country: parties.country,
+        number: parties.code,
+        pan: parties.panVatNo,
         company: sql<boolean>`bool_or(${company})`,
         name: sql<boolean>`bool_or(${name})`,
         email: sql<boolean>`bool_or(${email})`,
         phone: sql<boolean>`bool_or(${phone})`,
       })
       .from(customers)
+      .innerJoin(
+        parties,
+        and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
+      )
       .leftJoin(
-        customerContacts,
+        partyContacts,
         and(
-          eq(customerContacts.tenantId, customers.tenantId),
-          eq(customerContacts.customerId, customers.id),
+          eq(partyContacts.tenantId, customers.tenantId),
+          eq(partyContacts.partyId, customers.id),
         ),
       )
       .where(
@@ -269,14 +275,14 @@ export class LeadDuplicatesService {
           or(company, name, email, phone),
         ),
       )
-      .groupBy(customers.id)
+      .groupBy(customers.id, parties.id)
       // Exact contact matches first, then an exact name, then name similarity; can() below re-checks these rows.
       .orderBy(
         desc(sql`bool_or(${email}) OR bool_or(${phone})`),
         desc(exact),
         desc(sql`bool_or(${company})`),
         desc(sql`greatest(${companyScore}, ${nameScore})`),
-        customers.legalName,
+        parties.legalName,
         customers.id,
       )
       .limit(CUSTOMER_CANDIDATES);

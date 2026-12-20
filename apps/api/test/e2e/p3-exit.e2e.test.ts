@@ -64,6 +64,8 @@ const e2e = inject('e2e');
 // field (FX9).
 const ENTITY_ADDRESS: PrintAddress = { line: '1 Durbar Marg', city: 'Kathmandu', country: 'NP' };
 const CUSTOMER_ADDRESS: AddressLines = { line: '1 Durbar Marg', city: 'Kathmandu' };
+/** Q-5: a domestic buyer needs a 9-digit PAN/VAT before a tax invoice or verification is submitted. */
+const CUSTOMER_PAN = '900000003';
 const BUYER_EMAIL = 'buyer@annapurna-retail.test';
 // Done check 1's golden order: 4,465,000.00 + VAT 13% = 5,045,450.00, split 60/20/20 by the default schedule.
 const LINE_PRICE = '4465000.00';
@@ -351,6 +353,7 @@ describe('P3 exit: quote to cash over HTTP', () => {
           customer: {
             legalName: 'Annapurna Retail Pvt. Ltd.',
             country: 'NP',
+            panVatNo: CUSTOMER_PAN,
             address: CUSTOMER_ADDRESS,
           },
         },

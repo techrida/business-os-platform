@@ -5,20 +5,24 @@ import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
+import {
+  createPartyContact,
+  getParty,
+  removePartyContact,
+  updateParty,
+  updatePartyContact,
+} from '@/lib/api-parties';
 import { apiCodeOf, apiReasonOf } from '@/lib/api-code';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
 
 import {
-  createContact,
   createCustomer,
-  getCustomer,
+  getCustomerDetail,
   grantCustomerPortalAccess,
   listCustomers,
-  removeContact,
   setRemindersOptOut,
-  updateContact,
   updateCustomer,
 } from './api';
 import { duplicateQueries, matchDuplicates, type DuplicateMatch } from './duplicate-check';
@@ -30,11 +34,12 @@ import type {
   RemoveContactState,
 } from './form-state';
 import {
-  CONTACT_EMAIL_REQUIRED,
   CUSTOMER_FIELDS,
+  derivedKind,
   parseContact,
   parseCreateCustomer,
   parseUpdateCustomer,
+  readEmailRows,
   readPhoneRows,
   tidyCustomerValues,
   type ContactValues,
@@ -52,6 +57,8 @@ import { isGuid } from './format';
 const NO_WRITE =
   'Your roles do not include changing customers. Ask an administrator if you need to.';
 const INCOMPLETE = 'This form is incomplete. Reload the page and try again.';
+const IDENTITY_LOCKED =
+  'This customer is verified, so its legal name, PAN, country and kind cannot be edited.';
 
 /** The page's key is a UUID; anything else in the hidden field was tampered with or lost. */
 const KEY = /^[A-Za-z0-9-]{8,64}$/;
@@ -109,8 +116,13 @@ export async function createCustomerAction(
     return { key, errors: {}, error: NO_WRITE };
   }
 
-  // The first contact's numbers: `PhoneListInput name="contactPhones"`.
-  const parsed = parseCreateCustomer(customerValues(form), readPhoneRows(form, 'contactPhones'));
+  // The first contact's numbers and emails: `PhoneListInput name="contactPhones"` and
+  // `EmailListInput name="contactEmails"`.
+  const parsed = parseCreateCustomer(
+    customerValues(form),
+    readPhoneRows(form, 'contactPhones'),
+    readEmailRows(form, 'contactEmails'),
+  );
   if (!parsed.ok) return { key, errors: parsed.errors };
 
   if (text(form, 'ackDuplicates') !== 'yes') {
@@ -155,6 +167,20 @@ export async function createCustomerAction(
     };
   }
 
+  // The customer route derives company or foreign from the country; a sole proprietor is set on the
+  // unified party while its version is still 1 (it was just created).
+  if (parsed.kind !== derivedKind(parsed.data.country)) {
+    try {
+      await updateParty(session, id, { kind: parsed.kind, expectedVersion: 1 });
+    } catch (err) {
+      return {
+        key: randomUUID(),
+        errors: {},
+        error: `The organization was created, but its kind could not be saved: ${failureOf(err).message}`,
+      };
+    }
+  }
+
   revalidatePath('/customers');
   // `redirect` throws, so it stays outside the try block.
   redirect(`/customers/${encodeURIComponent(id)}?created=1`);
@@ -179,25 +205,57 @@ export async function updateCustomerAction(
   }
 
   let original;
+  let party;
   try {
-    original = await getCustomer(session, id);
+    [original, party] = await Promise.all([getCustomerDetail(session, id), getParty(session, id)]);
   } catch (err) {
     const failure = failureOf(err);
     return { key, errors: {}, error: failure.message };
   }
 
+  // The unified party's version, for a kind change or a website clear on the party route.
+  const partyVersion = versionOf(form, 'partyVersion');
+
   const values = customerValues(form);
   // A verified customer's country is a disabled control, which a browser leaves out of the post: it is the stored one.
   if (!form.has('address.country')) values.country = original.country;
-  const parsed = parseUpdateCustomer(values, { ...original, version: seen });
+  const parsed = parseUpdateCustomer(values, { ...original, version: seen }, party.kind);
   if (!parsed.ok) {
     return 'nothingChanged' in parsed
       ? { key, errors: {}, notice: 'Nothing changed, so there is nothing to save.' }
       : { key, errors: parsed.errors };
   }
 
+  const countryChanged =
+    parsed.data.country !== undefined && parsed.data.country !== original.country;
+  if (
+    original.verification?.approved === true &&
+    (parsed.party?.kind !== undefined ||
+      parsed.data.legalName !== undefined ||
+      parsed.data.panVatNo !== undefined ||
+      countryChanged)
+  ) {
+    return { key, errors: {}, error: IDENTITY_LOCKED };
+  }
+
+  const { expectedVersion: _expectedVersion, ...customerFields } = parsed.data;
+  const hasCustomerChanges = Object.keys(customerFields).length > 0;
   try {
-    await updateCustomer(session, id, parsed.data);
+    if (!countryChanged && parsed.party !== undefined) {
+      if (partyVersion === null) {
+        return { key, errors: {}, error: INCOMPLETE, reload: true };
+      }
+      await updateParty(session, id, { ...parsed.party, expectedVersion: partyVersion });
+    }
+    if (hasCustomerChanges) {
+      await updateCustomer(session, id, parsed.data);
+    }
+    if (countryChanged && parsed.party !== undefined) {
+      // The country change moved the party version (and set the derived kind): read it fresh, then
+      // apply the chosen kind or a website clear.
+      const fresh = await getParty(session, id);
+      await updateParty(session, id, { ...parsed.party, expectedVersion: fresh.version });
+    }
   } catch (err) {
     const failure = failureOf(err);
     return {
@@ -234,28 +292,27 @@ export async function addContactAction(
   const values: ContactValues = {
     fullName: text(form, 'fullName'),
     title: text(form, 'title'),
-    email: text(form, 'email'),
     country: text(form, 'country'),
     isPrimary: text(form, 'isPrimary') === 'on',
     receivesBilling: text(form, 'receivesBilling') === 'on',
   };
-  // The page says whether the customer still lacks a contact with an email; the API decides anyway.
-  const parsed = parseContact(values, readPhoneRows(form, 'phones'), {
-    requireEmail: text(form, 'requireEmail') === 'yes',
-  });
+  const parsed = parseContact(
+    values,
+    readPhoneRows(form, 'phones'),
+    readEmailRows(form, 'emails'),
+    {
+      requireEmail: text(form, 'requireEmail') === 'yes',
+    },
+  );
   if (!parsed.ok) return { key, errors: parsed.errors, ...same };
 
-  let created: Awaited<ReturnType<typeof createContact>>;
+  let created: Awaited<ReturnType<typeof createPartyContact>>;
   try {
-    created = await createContact(session, customerId, parsed.data, key);
+    created = await createPartyContact(session, customerId, parsed.data);
   } catch (err) {
     const failure = failureOf(err);
     const code = apiCodeOf(err);
     const next = failure.definite ? randomUUID() : key;
-    if (code === 'contact_email_required') {
-      revalidatePath(`/customers/${customerId}`);
-      return { key: next, errors: { email: CONTACT_EMAIL_REQUIRED }, ...same };
-    }
     if (code === 'primary_contact_exists') {
       // Someone made a main contact after this page loaded: reload the page data so the checkbox
       // shows as taken, and say so in a toast. What was typed stays.
@@ -282,19 +339,21 @@ export async function addContactAction(
 
 const CONTACT_REMOVED = 'This contact was removed. Reload the page.';
 const KEEP_PRIMARY = 'Choose another primary contact first.';
+const LAST_CONTACT =
+  'A customer needs at least one contact; add another contact before removing this one.';
 const CONTACT_CHANGED = 'Someone changed this contact. Reload the page and try again.';
 const OPT_OUT_REASON = 'Say why reminders should stop.';
 
-/** The row version a form carries in its hidden `expectedVersion`; null when it is missing or not a positive integer. */
-function versionOf(form: FormData): number | null {
-  const raw = text(form, 'expectedVersion');
+/** The row version a form carries in its hidden field; null when it is missing or not a positive integer. */
+function versionOf(form: FormData, name = 'expectedVersion'): number | null {
+  const raw = text(form, name);
   return /^[1-9][0-9]{0,8}$/.test(raw) ? Number(raw) : null;
 }
 
 /**
- * Edit one contact (C31, `PATCH /v1/customers/:id/contacts/:contactId`). The same fields and checks as adding one.
+ * Edit one contact (C31, `PATCH /v1/parties/:id/contacts/:contactId`). The same fields and checks as adding one.
  * Only a tick on "Make this the main contact" is sent: the main contact's own box is locked, and leaving another
- * contact's box empty changes nothing. A blank email or job title keeps the stored value (they cannot be cleared).
+ * contact's box empty changes nothing. A blank job title keeps the stored value; an emptied email list clears it.
  */
 export async function updateContactAction(
   prev: ContactFormState,
@@ -316,20 +375,29 @@ export async function updateContactAction(
   const values: ContactValues = {
     fullName: text(form, 'fullName'),
     title: text(form, 'title'),
-    email: text(form, 'email'),
     country: text(form, 'country'),
     isPrimary: text(form, 'isPrimary') === 'on',
     receivesBilling: text(form, 'receivesBilling') === 'on',
   };
-  const parsed = parseContact(values, readPhoneRows(form, 'phones'), {
-    requireEmail: text(form, 'requireEmail') === 'yes',
-  });
+  const parsed = parseContact(
+    values,
+    readPhoneRows(form, 'phones'),
+    readEmailRows(form, 'emails'),
+    {
+      requireEmail: text(form, 'requireEmail') === 'yes',
+    },
+  );
   if (!parsed.ok) return { key, errors: parsed.errors, ...same };
-  const { isPrimary, ...fields } = parsed.data;
+  const { fullName, title, country, phones, emails, isPrimary, receivesBilling } = parsed.data;
 
   try {
-    await updateContact(session, customerId, contactId, {
-      ...fields,
+    await updatePartyContact(session, customerId, contactId, {
+      fullName,
+      ...(title !== undefined ? { title } : {}),
+      country,
+      phones,
+      ...(emails !== undefined ? { emails } : {}),
+      receivesBilling,
       ...(isPrimary ? { isPrimary: true } : {}),
       expectedVersion,
     });
@@ -360,7 +428,7 @@ export async function updateContactAction(
   };
 }
 
-/** Remove one contact (C31, `POST /v1/customers/:id/contacts/:contactId/remove`). Its row stays for old records. */
+/** Remove one contact (C31, `DELETE /v1/parties/:id/contacts/:contactId`). Its row stays for old records. */
 export async function removeContactAction(
   _prev: RemoveContactState,
   form: FormData,
@@ -375,10 +443,11 @@ export async function removeContactAction(
   if (!hasGrant(await getGrants(session), 'customer.write')) return { error: NO_WRITE };
 
   try {
-    await removeContact(session, customerId, contactId, { expectedVersion });
+    await removePartyContact(session, customerId, contactId, expectedVersion);
   } catch (err) {
     const code = apiCodeOf(err);
     if (code === 'last_primary_contact') return { error: KEEP_PRIMARY };
+    if (code === 'last_contact') return { error: LAST_CONTACT };
     // Already gone: someone removed it first, which is what this person wanted.
     if (code !== 'contact_removed') {
       return { error: code === 'conflict' ? CONTACT_CHANGED : failureOf(err).message };

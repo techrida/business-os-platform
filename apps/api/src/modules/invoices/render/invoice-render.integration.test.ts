@@ -83,6 +83,7 @@ import {
   InvoiceOwnerPolicy,
 } from '../invoice-owner.policy';
 import { InvoiceIssueService } from '../invoice-issue.service';
+import { PartyReadinessService } from '../../parties/party-readiness.service';
 import { LedgerService } from '../../ledger/ledger.service';
 import type { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
@@ -301,9 +302,13 @@ async function newScope(): Promise<TestScope> {
   const { partyId } = await createParty(pool, { tenantId, kind: 'customer' });
   const taxCodeId = await withTx(db, scope, seedActor(), async (tx) => {
     await tx.execute(sql`
-      INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city)
-      VALUES (${partyId}::uuid, ${tenantId}::uuid, ${`CUS-${partyId.slice(0, 8)}`},
-              'Himal Traders Pvt. Ltd.', 'himal traders', 'NP', 'Thamel 4', 'Kathmandu')`);
+      UPDATE app.parties SET legal_name = 'Himal Traders Pvt. Ltd.', country = 'NP',
+        kind = 'company', address_line = 'Thamel 4', address_city = 'Kathmandu',
+        pan_vat_no = '301234567'
+      WHERE tenant_id = ${tenantId}::uuid AND id = ${partyId}::uuid`);
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}::uuid, ${tenantId}::uuid)`,
+    );
     const taxCode = await tx.execute<{ id: string }>(sql`
       INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
       VALUES (${tenantId}::uuid, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2026-01-01') RETURNING id`);
@@ -1247,6 +1252,7 @@ describe('render on commit (S3): the issue enqueues the render, the worker rende
       new NumberingService(),
       money,
       issueSettings,
+      new PartyReadinessService(db, undefined as never, undefined as never),
       () => new Date('2026-12-09T06:00:00Z'),
       undefined,
       new InvoiceRenderNudge(renderQueue as unknown as Queue),

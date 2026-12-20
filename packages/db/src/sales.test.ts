@@ -101,9 +101,16 @@ type CustomerShape = 'current' | 'before-0191';
 
 /** A customer party and its customer row (tenant-level). */
 async function insertCustomer(scope: Scope, shape: CustomerShape = 'current'): Promise<string> {
-  const { partyId } = await createParty(app, { tenantId: scope.tenantId, kind: 'customer' });
-  const number = `CUS-${partyId.slice(0, 8)}`;
   if (shape === 'before-0191') {
+    // The legacy-billing seed runs before 0042, when parties still carried `name` and `kind` as the role.
+    const partyId = randomUUID();
+    const number = `CUS-${partyId.slice(0, 8)}`;
+    await exec(
+      scope,
+      `INSERT INTO app.parties (id, tenant_id, kind, code, name)
+       VALUES ($1, $2, 'customer', $3, 'Acme Pvt. Ltd.')`,
+      [partyId, scope.tenantId, number],
+    );
     await exec(
       scope,
       `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address)
@@ -112,12 +119,18 @@ async function insertCustomer(scope: Scope, shape: CustomerShape = 'current'): P
     );
     return partyId;
   }
+  const { partyId } = await createParty(app, { tenantId: scope.tenantId, kind: 'customer' });
   await exec(
     scope,
-    `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-     VALUES ($1, $2, $3, 'Acme Pvt. Ltd.', 'acme', 'Durbar Marg 1', 'Kathmandu')`,
-    [partyId, scope.tenantId, number],
+    `UPDATE app.parties
+        SET legal_name = 'Acme Pvt. Ltd.', address_line = 'Durbar Marg 1', address_city = 'Kathmandu'
+      WHERE tenant_id = $1 AND id = $2`,
+    [scope.tenantId, partyId],
   );
+  await exec(scope, `INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+    partyId,
+    scope.tenantId,
+  ]);
   return partyId;
 }
 

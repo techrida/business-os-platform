@@ -1,5 +1,6 @@
-// The customer adapter of PartyOwnerPort: customers are the `customers` table (the CRM record of a customer party).
-import { customers } from '@bos/db';
+// The customer adapter of PartyOwnerPort: customers are the slim `customers` role profile of a party; the display
+// name and neutral party number live on `parties` (0981).
+import { customers, parties } from '@bos/db';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import {
@@ -53,8 +54,12 @@ export class CustomerPartyOwner implements PartyOwnerPort {
   ): Promise<ReadonlyMap<string, PartyLabel>> {
     if (partyIds.length === 0) return new Map();
     const rows = await q
-      .select({ id: customers.id, name: customers.legalName, number: customers.number })
+      .select({ id: customers.id, name: parties.legalName, number: parties.code })
       .from(customers)
+      .innerJoin(
+        parties,
+        and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
+      )
       .where(and(eq(customers.tenantId, tenantId), inArray(customers.id, [...partyIds])));
     return new Map(rows.map((r) => [r.id, { name: r.name, number: r.number }]));
   }

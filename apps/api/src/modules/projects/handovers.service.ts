@@ -732,7 +732,7 @@ export class HandoversService {
     customerPartyId: string,
   ): Promise<string | null> {
     const r = await tx.execute<{ legal_name: string }>(
-      sql`SELECT legal_name FROM app.customers WHERE tenant_id = ${scope.tenantId} AND id = ${customerPartyId}`,
+      sql`SELECT legal_name FROM app.parties WHERE tenant_id = ${scope.tenantId} AND id = ${customerPartyId}`,
     );
     const name = r.rows[0]?.legal_name?.trim();
     return name === undefined || name.length === 0 ? null : name;

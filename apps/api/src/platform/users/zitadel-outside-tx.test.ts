@@ -8,7 +8,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import type { RoleKey } from '@bos/contracts';
-import { departments, idpOrgs, organizations, parties, tenants } from '@bos/db';
+import { departments, idpOrgs, organizations, parties, partyRoles, tenants } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import {
   ConflictException,
@@ -364,9 +364,12 @@ describe('An invited person who set up a way to sign in, against Postgres (PROD-
         id: portalOrg,
         tenantId: f.scope.tenantId,
         code: 'CUST-U29',
-        kind: 'customer',
-        name: 'Hal Co',
+        kind: 'company',
+        legalName: 'Hal Co',
       });
+      await tx
+        .insert(partyRoles)
+        .values({ tenantId: f.scope.tenantId, partyId: portalOrg, role: 'customer' });
       await tx.insert(idpOrgs).values({
         id: portalOrg,
         tenantId: f.scope.tenantId,
