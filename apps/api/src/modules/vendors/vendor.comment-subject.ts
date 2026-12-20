@@ -1,4 +1,4 @@
-import { vendors } from '@bos/db';
+import { parties, vendors } from '@bos/db';
 import { and, eq } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/principal';
@@ -24,9 +24,9 @@ export class VendorCommentSubject implements CommentSubject {
 
   async label(tx: DbTransaction, scope: TxScope, id: string): Promise<string> {
     const [row] = await tx
-      .select({ legalName: vendors.legalName })
-      .from(vendors)
-      .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, id)));
+      .select({ legalName: parties.legalName })
+      .from(parties)
+      .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, id)));
     return row?.legalName ?? '';
   }
 

@@ -1,7 +1,7 @@
 // The vendor adapter of PartyOwnerPort: a vendor is the `vendors` row of a vendor party. VendorsModule registers it
 // with VerificationService when the module starts, so the KYB case of a vendor opens through the same routes as a
 // customer's. It writes with `vendor.write` and names the vendor in the authz `vendorPartyId` field.
-import { vendors } from '@bos/db';
+import { parties, vendors } from '@bos/db';
 import { and, eq, inArray, notInArray } from 'drizzle-orm';
 
 import {
@@ -60,8 +60,9 @@ export class VendorPartyOwner implements PartyOwnerPort {
   ): Promise<ReadonlyMap<string, PartyLabel>> {
     if (partyIds.length === 0) return new Map();
     const rows = await q
-      .select({ id: vendors.id, name: vendors.legalName })
+      .select({ id: vendors.id, name: parties.legalName })
       .from(vendors)
+      .innerJoin(parties, and(eq(parties.tenantId, vendors.tenantId), eq(parties.id, vendors.id)))
       .where(and(eq(vendors.tenantId, tenantId), inArray(vendors.id, [...partyIds])));
     return new Map(rows.map((r) => [r.id, { name: r.name, number: null }]));
   }

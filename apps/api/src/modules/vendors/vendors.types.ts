@@ -9,10 +9,12 @@ import {
   limitOffset,
   multi,
   PanVatNoSchema,
+  PartyEmailsSchema,
   PartyPhonesSchema,
   searchParam,
   VendorKindSchema,
   VendorStatusSchema,
+  WebsiteSchema,
   type VendorDto,
 } from '@bos/contracts';
 import { z } from 'zod';
@@ -48,8 +50,10 @@ export const UpdateVendorBodySchema = z.strictObject({
   legalName: text(200).optional(),
   kind: VendorKindSchema.optional(),
   country: CountryCodeSchema.optional(),
-  /** `null` clears the PAN of a foreign vendor (a Nepal vendor always has one). */
+  /** `null` clears the PAN; the Q-5 readiness gates require a 9-digit domestic PAN before verification. */
   pan: PanVatNoSchema.nullable().optional(),
+  /** `null` clears the website. */
+  website: WebsiteSchema.nullable().optional(),
   address: AddressLinesSchema.nullable().optional(),
   vatRegistered: z.boolean().optional(),
   ownerUserId: z.guid().optional(),
@@ -129,6 +133,7 @@ export const UpdateVendorContactBodySchema = z.strictObject({
   expectedVersion: z.number().int().min(1),
   name: text(120).optional(),
   email: EmailSchema.nullable().optional(),
+  emails: PartyEmailsSchema.optional(),
   country: CountryCodeSchema.optional(),
   phones: PartyPhonesSchema.optional(),
   role: text(80).nullable().optional(),

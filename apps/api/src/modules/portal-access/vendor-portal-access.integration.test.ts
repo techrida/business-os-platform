@@ -27,6 +27,7 @@ import type {
   ZitadelAdminClient,
   ZitadelUser,
 } from '../../platform/users/zitadel-admin.client';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { VendorPortalAccessService } from './portal-access.service';
 import { SqlPortalAccessStore } from './portal-access.store';
 import { drizzleLoginPolicyStore } from './portal-login-policy.reconciler';
@@ -143,7 +144,14 @@ beforeAll(async () => {
   procurement = (await createStaffUser(appPool, { ...scope, idpOrgId: staffIdpOrgId })).userId;
 
   const store = new SqlPortalAccessStore(db, new SqlUsersStore(db), new AuditService(db));
-  service = new VendorPortalAccessService(store, zitadel as unknown as ZitadelAdminClient, caller);
+  const readiness = new PartyReadinessService(db, {} as never, {} as never);
+  service = new VendorPortalAccessService(
+    store,
+    zitadel as unknown as ZitadelAdminClient,
+    caller,
+    db,
+    readiness,
+  );
 });
 
 afterAll(async () => {
@@ -172,18 +180,26 @@ async function newVendor(
       : (await createStaffUser(appPool, { ...s, idpOrgId: await staffOrgOf(s.tenantId) })).userId;
   await withTx(db, s, systemActor('test'), async (tx) => {
     await tx.execute(
-      sql`INSERT INTO app.parties (id, tenant_id, kind, code, name)
-          VALUES (${vendorId}, ${s.tenantId}, 'vendor', ${`V-${vendorId.slice(0, 8)}`}, 'Himal Supplies')`,
+      sql`INSERT INTO app.parties (id, tenant_id, kind, code, legal_name, country)
+          VALUES (${vendorId}, ${s.tenantId}, 'foreign', ${`PTY-${vendorId.slice(0, 8)}`}, 'Himal Supplies', 'US')`,
     );
     await tx.execute(
-      sql`INSERT INTO app.vendors (id, tenant_id, legal_name, kind, country, status, created_by, approved_by)
-          VALUES (${vendorId}, ${s.tenantId}, 'Himal Supplies', 'foreign', 'US', ${status}, ${creator},
+      sql`INSERT INTO app.party_roles (tenant_id, party_id, role)
+          VALUES (${s.tenantId}, ${vendorId}, 'vendor')`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+          VALUES (${vendorId}, ${s.tenantId}, ${status}, ${creator},
                   ${status === 'approved' ? founder : null})`,
     );
     await tx.execute(
-      sql`INSERT INTO app.vendor_contacts (id, tenant_id, vendor_id, full_name, email_norm)
+      sql`INSERT INTO app.party_contacts (id, tenant_id, party_id, full_name, email_norm, country)
           VALUES (${contactId}, ${s.tenantId}, ${vendorId}, 'Bikash Thapa',
-                  ${`bikash-${vendorId.slice(0, 8)}@supply.test`})`,
+                  ${`bikash-${vendorId.slice(0, 8)}@supply.test`}, 'NP')`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.party_contact_emails (tenant_id, contact_id, email_norm, is_primary)
+          VALUES (${s.tenantId}, ${contactId}, ${`bikash-${vendorId.slice(0, 8)}@supply.test`}, true)`,
     );
   });
   return { vendorId, contactId };

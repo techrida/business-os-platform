@@ -44,6 +44,7 @@ import { FakePortalZitadel } from './test/portal-company-users.fake';
 import { PortalCompanyUsersController } from './portal-company-users.controller';
 import { PortalCompanyUsersService } from './portal-company-users.service';
 import { PortalCompanyUsersStore } from './portal-company-users.store';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { PortalAccessController } from './portal-access.controller';
 import { PortalAccessService } from './portal-access.service';
 import { SqlPortalAccessStore } from './portal-access.store';
@@ -113,7 +114,14 @@ beforeAll(async () => {
 
   const audit = new AuditService(db);
   const store = new SqlPortalAccessStore(db, new SqlUsersStore(db), audit);
-  const service = new PortalAccessService(store, zitadel as unknown as ZitadelAdminClient, caller);
+  const readiness = new PartyReadinessService(db, {} as never, {} as never);
+  const service = new PortalAccessService(
+    store,
+    zitadel as unknown as ZitadelAdminClient,
+    caller,
+    db,
+    readiness,
+  );
   const moduleRef = await Test.createTestingModule({
     controllers: [PortalAccessController, PortalCompanyUsersController],
     providers: [
@@ -161,18 +169,28 @@ async function newCustomer(
   const contactId = randomUUID();
   await withTx(db, s, systemActor('test'), async (tx) => {
     await tx.execute(
-      sql`INSERT INTO app.parties (id, tenant_id, kind, code, name)
-          VALUES (${partyId}, ${s.tenantId}, 'customer', ${`P-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.')`,
+      sql`INSERT INTO app.parties (id, tenant_id, kind, code, legal_name, address_line, address_city, country)
+          VALUES (${partyId}, ${s.tenantId}, 'company', ${`PTY-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.',
+                  ${ADDRESS.line}, ${ADDRESS.city}, 'NP')`,
     );
     await tx.execute(
-      sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city, owner_user_id)
-          VALUES (${partyId}, ${s.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme',
-                  ${ADDRESS.line}, ${ADDRESS.city}, ${owner})`,
+      sql`INSERT INTO app.party_roles (tenant_id, party_id, role)
+          VALUES (${s.tenantId}, ${partyId}, 'customer')`,
     );
     await tx.execute(
-      sql`INSERT INTO app.customer_contacts (id, tenant_id, customer_id, full_name, email_norm)
-          VALUES (${contactId}, ${s.tenantId}, ${partyId}, 'Ana Bista', ${email})`,
+      sql`INSERT INTO app.customers (id, tenant_id, owner_user_id)
+          VALUES (${partyId}, ${s.tenantId}, ${owner})`,
     );
+    await tx.execute(
+      sql`INSERT INTO app.party_contacts (id, tenant_id, party_id, full_name, email_norm, country)
+          VALUES (${contactId}, ${s.tenantId}, ${partyId}, 'Ana Bista', ${email}, 'NP')`,
+    );
+    if (email !== null) {
+      await tx.execute(
+        sql`INSERT INTO app.party_contact_emails (tenant_id, contact_id, email_norm, is_primary)
+            VALUES (${s.tenantId}, ${contactId}, ${email}, true)`,
+      );
+    }
     if (kyb !== null) {
       const decided = kyb === 'approved';
       await tx.execute(
@@ -351,7 +369,7 @@ describe('POST /v1/customers/:id/portal-access', () => {
     // A removed contact keeps its row (C31) but cannot become a portal admin.
     await withTx(db, scope, systemActor('test'), (tx) =>
       tx.execute(
-        sql`UPDATE app.customer_contacts SET removed_at = now(), removed_by = ${founder}
+        sql`UPDATE app.party_contacts SET removed_at = now(), removed_by = ${founder}
             WHERE id = ${contactId}`,
       ),
     );

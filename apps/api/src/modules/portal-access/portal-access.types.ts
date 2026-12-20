@@ -1,7 +1,6 @@
 // Shapes of the portal-access route (K8). @bos/contracts has no portal-access body or response yet, so they
 // live here; move them to contracts/src/portal.ts when the workspace UI needs them.
-import type { VendorPortalCapability } from '@bos/contracts';
-import type { customers, vendors } from '@bos/db';
+import type { VendorPortalCapability, VendorStatus } from '@bos/contracts';
 import { z } from 'zod';
 
 import type { Actor, TxScope } from '../../platform/db/tx';
@@ -28,13 +27,36 @@ export interface PortalAccessDto {
   inviteSent: boolean;
 }
 
-export type CustomerRow = typeof customers.$inferSelect;
+/** The customer profile joined with its party's legal name (0981). */
+export interface CustomerRow {
+  id: string;
+  tenantId: string;
+  legalName: string;
+  ownerUserId: string | null;
+  mergedIntoId: string | null;
+}
+
+/** The vendor profile joined with its party's legal name (0981). */
+export interface VendorRow {
+  id: string;
+  tenantId: string;
+  ownerUserId: string | null;
+  legalName: string;
+  status: VendorStatus;
+}
+
+/** A party contact as portal access reads it: its primary email comes from `party_contact_emails`. */
+export interface PortalContact {
+  id: string;
+  fullName: string;
+  emailNorm: string | null;
+}
 
 /** What the route needs to know before it touches ZITADEL. */
 export interface PortalTarget {
   customer: CustomerRow;
-  /** Null when the contact does not exist or belongs to another customer. */
-  contact: { id: string; fullName: string; emailNorm: string | null } | null;
+  /** Null when the contact does not exist, belongs to another customer or was removed. */
+  contact: PortalContact | null;
   /** The status of the customer's KYB verification case, or null when there is none. */
   kybStatus: string | null;
   /** The customer's portal org (`idp_orgs` row of kind customer), or null before the first grant. */
@@ -144,13 +166,11 @@ export interface VendorPortalAccessDto {
   capability: VendorPortalCapability;
 }
 
-export type VendorRow = typeof vendors.$inferSelect;
-
 /** What the vendor grant needs to know before it touches ZITADEL. */
 export interface VendorPortalTarget {
   vendor: VendorRow;
-  /** Null when the contact does not exist or belongs to another vendor. */
-  contact: { id: string; fullName: string; emailNorm: string | null } | null;
+  /** Null when the contact does not exist, belongs to another vendor or was removed. */
+  contact: PortalContact | null;
   /** The vendor's portal org (`idp_orgs` row of kind vendor), or null before the first grant. */
   idpOrg: { idpOrgId: string; zitadelOrgId: string } | null;
 }

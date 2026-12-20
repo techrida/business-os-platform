@@ -42,10 +42,14 @@ import {
   bindPrincipal,
   runWithRequestStore,
 } from '../../platform/tenancy/request-context';
+import { NumberingService } from '../../platform/settings/numbering.service';
+import { PartyContactsService } from '../parties/party-contacts.service';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { VerificationController } from '../verification/verification.controller';
 import { VerificationService } from '../verification/verification.service';
 import { VendorsController } from './vendors.controller';
 import { VendorPartyOwnerRegistrar } from './vendors.module';
+import { patchVerificationCreateForVendors } from './verification-create.shim';
 import { VendorsService } from './vendors.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
@@ -186,12 +190,16 @@ beforeAll(async () => {
     caller,
   );
   new VendorPartyOwnerRegistrar(verification).onModuleInit();
+  patchVerificationCreateForVendors(verification, db, caller, authz);
   const vendors = new VendorsService(
     db,
     authz as unknown as AuthzService,
     caller,
     verification,
     audit,
+    new PartyContactsService(db, authz as unknown as AuthzService, caller),
+    new PartyReadinessService(db, authz as unknown as AuthzService, caller),
+    new NumberingService(),
   );
   const moduleRef = await Test.createTestingModule({
     controllers: [VendorsController, VerificationController, DocumentsController],

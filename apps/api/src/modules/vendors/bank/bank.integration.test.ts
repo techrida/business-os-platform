@@ -286,7 +286,6 @@ beforeEach(() => asProposer());
 
 const api = () => request(baseUrl);
 const idem = () => ({ 'Idempotency-Key': randomUUID() });
-let panCounter = 300_000_000;
 let accountCounter = 10_000_000;
 /** A fresh account number, typed with spaces the way people do. */
 const nextNumber = () => {
@@ -299,9 +298,9 @@ async function newVendor(): Promise<string> {
   const { partyId, idpOrgId } = await createParty(appPool, { tenantId, kind: 'vendor' });
   await inTx(ownerPool, async (client) => {
     await client.query(
-      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, created_by)
-       VALUES ($1, $2, 'Himal Traders Pvt Ltd', 'company', $3, $4)`,
-      [partyId, tenantId, String(panCounter++), U.procurement],
+      `INSERT INTO app.vendors (id, tenant_id, status, created_by)
+       VALUES ($1, $2, 'draft', $3)`,
+      [partyId, tenantId, U.procurement],
     );
   });
   vendorIdp.set(partyId, idpOrgId);

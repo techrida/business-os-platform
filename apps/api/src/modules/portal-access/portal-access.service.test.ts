@@ -8,10 +8,12 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
+import type { Db } from '../../platform/db/db.module';
 import type { Actor, TxScope } from '../../platform/db/tx';
+import type { PartyReadinessService } from '../parties/party-readiness.service';
 import {
   ZitadelHttpError,
   type CreateHumanInput,
@@ -159,7 +161,7 @@ class FakeStore extends PortalAccessStore {
         legalName: 'Acme Traders',
         ownerUserId: this.ownerUserId,
         mergedIntoId: null,
-      } as CustomerRow,
+      } satisfies CustomerRow,
       contact: this.contact,
       kybStatus: this.kybStatus,
       idpOrg: org ? { idpOrgId: org.idpOrgId, zitadelOrgId: org.zitadelOrgId } : null,
@@ -245,11 +247,13 @@ let zitadel: FakeZitadel;
 let store: FakeStore;
 let principal: Principal;
 let service: PortalAccessService;
+let readiness: { assertActionReady: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
   zitadel = new FakeZitadel();
   store = new FakeStore();
   principal = principalOf();
+  readiness = { assertActionReady: vi.fn().mockResolvedValue({ ready: true }) };
   const caller: PortalAccessCaller = {
     current: () => ({
       scope: { tenantId: TENANT, organizationId: ENTITY },
@@ -257,7 +261,13 @@ beforeEach(() => {
       principal,
     }),
   };
-  service = new PortalAccessService(store, zitadel as unknown as ZitadelAdminClient, caller);
+  service = new PortalAccessService(
+    store,
+    zitadel as unknown as ZitadelAdminClient,
+    caller,
+    {} as Db,
+    readiness as unknown as PartyReadinessService,
+  );
 });
 
 const grant = (key = KEY) => service.grant(CUSTOMER, { contactId: CONTACT }, key);
@@ -315,6 +325,23 @@ describe('refusals (nothing reaches ZITADEL)', () => {
       code: 'contact_email_missing',
     });
     expect(zitadel.calls).toEqual([]);
+  });
+
+  it('enforces the Q-5 invite_to_portal readiness gate before any ZITADEL call', async () => {
+    readiness.assertActionReady.mockRejectedValue(
+      new ConflictException({ code: 'party_not_ready', message: 'Complete the party profile' }),
+    );
+    const error = await grant().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({ code: 'party_not_ready' });
+    expect(readiness.assertActionReady).toHaveBeenCalledWith(
+      expect.anything(),
+      { tenantId: TENANT, organizationId: ENTITY },
+      CUSTOMER,
+      'invite_to_portal',
+    );
+    expect(zitadel.calls).toEqual([]);
+    expect(store.audit).toEqual([]);
   });
 });
 
