@@ -17,6 +17,7 @@ import styles from './projects.module.css';
 
 const messages: Record<string, string> = {
   legalName: 'Enter a customer name',
+  website: 'Enter a website address like example.com or https://example.com',
   country: 'Choose a country',
   'address.line': 'Enter a street address',
   'address.city': 'Enter a city',
@@ -74,13 +75,24 @@ export function QuickCreateCustomer({
           event.preventDefault();
           const form = event.currentTarget;
           const fields = new FormData(form);
+          const text = (name: string) => {
+            const value = fields.get(name);
+            return typeof value === 'string' ? value.trim() : '';
+          };
+          const website = text('website');
+          const addressLine = text('address.line');
+          const addressCity = text('address.city');
+          const email = text('contact.email');
           const parsed = CreateCustomerBodySchema.safeParse({
             legalName: fields.get('legalName'),
+            ...(website !== '' ? { website } : {}),
             country,
-            address: { line: fields.get('address.line'), city: fields.get('address.city') },
+            ...(addressLine !== '' || addressCity !== ''
+              ? { address: { line: addressLine, city: addressCity } }
+              : {}),
             contact: {
               fullName: fields.get('contact.fullName'),
-              email: fields.get('contact.email'),
+              ...(email !== '' ? { email } : {}),
               country: contactCountry,
             },
           });
@@ -141,23 +153,33 @@ export function QuickCreateCustomer({
             />
           )}
         </Field>
-        <Field label="Address" error={errors['address.line']}>
+        <Field label="Website" optional error={errors.website}>
+          {(p) => (
+            <Input
+              {...p}
+              name="website"
+              inputMode="url"
+              maxLength={300}
+              placeholder="example.com"
+              onChange={() => clear('website')}
+            />
+          )}
+        </Field>
+        <Field label="Address" optional error={errors['address.line']}>
           {(p) => (
             <Input
               {...p}
               name="address.line"
-              required
               maxLength={500}
               onChange={() => clear('address.line')}
             />
           )}
         </Field>
-        <Field label="City" error={errors['address.city']}>
+        <Field label="City" optional error={errors['address.city']}>
           {(p) => (
             <Input
               {...p}
               name="address.city"
-              required
               maxLength={100}
               onChange={() => clear('address.city')}
             />
@@ -187,13 +209,12 @@ export function QuickCreateCustomer({
             />
           )}
         </Field>
-        <Field label="Contact email" error={errors['contact.email']}>
+        <Field label="Contact email" optional error={errors['contact.email']}>
           {(p) => (
             <Input
               {...p}
               name="contact.email"
               type="email"
-              required
               onChange={() => clear('contact.email')}
             />
           )}

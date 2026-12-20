@@ -47,8 +47,10 @@ const customerPage = {
     {
       id: '11111111-1111-4111-8111-111111111111',
       legalName: 'Invoice customer',
+      website: null,
       number: 'CUS-001',
       defaultCurrency: 'NPR',
+      address: null,
       mergedIntoId: null,
     },
   ],

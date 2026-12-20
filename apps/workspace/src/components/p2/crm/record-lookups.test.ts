@@ -75,11 +75,32 @@ it('keeps contact reads scoped to the chosen customer and caller', async () => {
 });
 it('shows a contact without an email but does not let it be chosen (its quotations could not be sent)', async () => {
   vi.mocked(listContacts).mockResolvedValue({
-    items: [{ id, fullName: 'Ravi', email: null }],
+    items: [{ id, fullName: 'Ravi', email: null, emails: [] }],
     total: 1,
   } as never);
   expect(await loadConversionContacts(id)).toEqual({
     options: [{ id, label: 'Ravi (no email address)', disabled: true }],
+    error: '',
+    unreadable: false,
+  });
+});
+it('chooses a contact by its primary email from the unified emails list', async () => {
+  vi.mocked(listContacts).mockResolvedValue({
+    items: [
+      {
+        id,
+        fullName: 'Asha',
+        email: null,
+        emails: [
+          { email: 'billing@acme.example', label: 'billing', isPrimary: true },
+          { email: 'work@acme.example', label: 'work', isPrimary: false },
+        ],
+      },
+    ],
+    total: 1,
+  } as never);
+  expect(await loadConversionContacts(id)).toEqual({
+    options: [{ id, label: 'Asha', disabled: false }],
     error: '',
     unreadable: false,
   });

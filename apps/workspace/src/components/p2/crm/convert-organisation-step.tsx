@@ -332,7 +332,6 @@ function CreateOrganisation({ ctx, org }: { ctx: StepContext; org: OrganisationS
       {/* The customer's one country: it sits with the address and decides the PAN rules. */}
       <AddressFields
         name="address"
-        required
         value={{
           line: values['line'] ?? '',
           city: values['city'] ?? '',

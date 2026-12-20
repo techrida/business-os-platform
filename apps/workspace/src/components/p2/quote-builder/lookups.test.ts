@@ -64,6 +64,37 @@ describe('loadLookups', () => {
     expect((await loadLookups(session, 'customer')).taxCodes).toEqual([]);
   });
 
+  it('lists a contact by its primary email from the unified emails list when the scalar is empty', async () => {
+    tax.listTaxCodes.mockResolvedValue([]);
+    api.listContacts.mockResolvedValue([
+      {
+        id: 'c1',
+        customerId: 'customer',
+        fullName: 'Asha',
+        email: null,
+        emails: [
+          { email: 'billing@acme.example', label: 'billing', isPrimary: true },
+          { email: 'work@acme.example', label: 'work', isPrimary: false },
+        ],
+        country: 'NP',
+        phones: [],
+        title: 'Accounts',
+        isPrimary: true,
+        receivesBilling: true,
+        removedAt: null,
+        version: 1,
+      },
+    ]);
+    expect((await loadLookups(session, 'customer')).contacts).toEqual([
+      {
+        id: 'c1',
+        label: 'Asha · Accounts · billing@acme.example',
+        name: 'Asha',
+        detail: 'Accounts · billing@acme.example',
+      },
+    ]);
+  });
+
   it('loads saved terms with the staff session', async () => {
     const preset = {
       id: '22222222-2222-4222-8222-222222222222',
