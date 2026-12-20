@@ -1,19 +1,25 @@
+import { CHECKLIST_ITEM_KEYS, type ChecklistItem } from '@bos/contracts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import {
-  DEFAULT_CHECKLIST,
-  attachDocument,
-} from '../../../../../../api/src/modules/verification/verification.rules';
 import { canApprove } from '@/components/p2/customers/format';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('./item-actions', () => ({ itemAction: vi.fn(), removeLooseAction: vi.fn() }));
 import { ItemReview } from './item-review';
+
+const REQUIRED_KEYS = [
+  'registration_certificate',
+  'pan_vat_certificate',
+  'authorised_signatory_id',
+] as const;
+
 it('offers row decisions for provided evidence while final customer approval stays blocked', () => {
-  const checklist = DEFAULT_CHECKLIST.reduce(
-    (items, item) => (item.required ? attachDocument(items, item.key, item.key, null) : items),
-    [...DEFAULT_CHECKLIST],
-  );
+  const checklist: ChecklistItem[] = CHECKLIST_ITEM_KEYS.map((key) => {
+    const required = (REQUIRED_KEYS as readonly string[]).includes(key);
+    return required
+      ? { key, required, status: 'provided', documentId: key, expiresOn: null }
+      : { key, required, status: 'missing', documentId: null, expiresOn: null };
+  });
   const c = {
     status: 'submitted' as const,
     reviewPolicy: 'document_review_v1' as const,

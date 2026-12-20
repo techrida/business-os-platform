@@ -1,0 +1,95 @@
+.stack {
+  display: grid;
+  gap: 20px;
+}
+
+.formStack {
+  display: grid;
+  gap: 20px;
+}
+
+.grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 8px 0;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.contactList {
+  display: grid;
+  gap: 20px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.contact {
+  border-top: 1px solid var(--border-subtle, #e5e7eb);
+  padding-top: 16px;
+}
+
+.contact:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.contactHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.contactMeta {
+  color: var(--text-muted, #64748b);
+  word-break: break-word;
+}
+
+.contactActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.errorText {
+  color: var(--danger-text, #991b1b);
+  margin: 4px 0 0;
+}
+
+.noticeText {
+  color: var(--success-text, #166534);
+  margin: 4px 0 0;
+}
+
+.rolesTable {
+  display: grid;
+  gap: 12px;
+}
