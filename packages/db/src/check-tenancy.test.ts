@@ -2,7 +2,7 @@
 // in db.test.ts.
 //  1. Tenant-scoped tables (ADR 0027 §6): a table on TENANT_SCOPED has tenant_id and must NOT have organization_id.
 //  2. The counterparty-column rule (ADR 0027 §5): customer_party_id and vendor_party_id must be a nullable uuid,
-//     with a foreign key to app.parties that checks the kind, and an index that leads with tenant_id. The old
+//     with a foreign key to app.party_roles that checks the role, and an index that leads with tenant_id. The old
 //     customer_organization_id / vendor_organization_id columns are rejected.
 //  3. The tenant-integrity rules (R17, ADR 0027 §8), read from pg_constraint. Rule 1 (tenant_id references
 //     tenants) is always on. Rule 2 (organization_id references organizations), rule 3 (every other foreign key
@@ -40,7 +40,7 @@ afterAll(async () => {
 // The tables every fixture needs, shaped like ADR 0027 §2. app.tenants is allowlisted by default.
 // app.organizations is the legal entity: organization_id = id is held by a CHECK, not a self foreign key, so it
 // also shows that organizations is exempt from rule 2. app.parties is tenant-scoped (no organization_id) and
-// has UNIQUE (tenant_id, id, kind) as the target for counterparty foreign keys that check the kind.
+// app.party_roles is the role authority and target for counterparty foreign keys that check the role.
 const BASE = `
   CREATE SCHEMA app;
   CREATE TABLE app.tenants (id uuid PRIMARY KEY);
@@ -55,11 +55,17 @@ const BASE = `
   CREATE TABLE app.parties (
     id uuid PRIMARY KEY,
     tenant_id uuid NOT NULL REFERENCES app.tenants (id),
-    kind text NOT NULL CHECK (kind IN ('customer', 'vendor')),
     code text NOT NULL,
+    legal_name text NOT NULL,
     UNIQUE (tenant_id, code),
-    UNIQUE (tenant_id, id),
-    UNIQUE (tenant_id, id, kind)
+    UNIQUE (tenant_id, id)
+  );
+  CREATE TABLE app.party_roles (
+    tenant_id uuid NOT NULL REFERENCES app.tenants (id),
+    party_id uuid NOT NULL,
+    role text NOT NULL,
+    PRIMARY KEY (tenant_id, party_id, role),
+    FOREIGN KEY (tenant_id, party_id) REFERENCES app.parties (tenant_id, id)
   );`;
 
 /** Creates the base tables plus `fixtureSql`, runs checkTenancy, rolls everything back. */
@@ -93,13 +99,13 @@ const docs = (body: string) => `
 
 /**
  * The ADR 0027 §5 counterparty shape: the party column, a stored generated kind column fixed to `kind`, and the
- * foreign key (tenant_id, <kind>_party_id, <kind>_party_kind) -> app.parties (tenant_id, id, kind).
+ * foreign key (tenant_id, <kind>_party_id, <kind>_party_kind) -> app.party_roles (tenant_id, party_id, role).
  */
 const party = (kind: 'customer' | 'vendor') => `
   ${kind}_party_id uuid,
   ${kind}_party_kind text GENERATED ALWAYS AS ('${kind}') STORED,
   CONSTRAINT docs_${kind}_party_fk FOREIGN KEY (tenant_id, ${kind}_party_id, ${kind}_party_kind)
-    REFERENCES app.parties (tenant_id, id, kind)`;
+    REFERENCES app.party_roles (tenant_id, party_id, role)`;
 
 /** The index a portal read on `<kind>_party_id` uses. */
 const partyIndex = (kind: 'customer' | 'vendor') =>
@@ -139,8 +145,6 @@ describe('tenant-scoped tables (ADR 0027 §6)', () => {
     expect([...TENANT_SCOPED].sort()).toEqual(
       [
         'app.customers',
-        'app.customer_contacts',
-        'app.customer_contact_phones',
         'app.verification_cases',
         'app.verification_review_events',
         'app.tax_codes',
@@ -153,14 +157,17 @@ describe('tenant-scoped tables (ADR 0027 §6)', () => {
         'app.lead_lost_reasons',
         'app.withholding_codes',
         'app.vendors',
-        'app.vendor_contacts',
-        'app.vendor_contact_phones',
         'app.vendor_bank_accounts',
         'app.access_revisions',
         'app.authz_versions',
         'app.fx_rates',
         'app.idp_orgs',
         'app.parties',
+        'app.party_roles',
+        'app.party_aliases',
+        'app.party_contacts',
+        'app.party_contact_phones',
+        'app.party_contact_emails',
         'app.role_permissions',
         'app.role_permission_levels',
         'app.tenants',
@@ -205,7 +212,9 @@ describe('tenant-scoped tables (ADR 0027 §6)', () => {
 
   it('takes the list from the tenantScoped option', async () => {
     // Without app.fx_rates on the list, it is an entity table and its missing organization_id is reported.
-    const violations = await check(fxRates(), { tenantScoped: ['app.tenants', 'app.parties'] });
+    const violations = await check(fxRates(), {
+      tenantScoped: ['app.tenants', 'app.parties', 'app.party_roles'],
+    });
     expect(violations).toEqual([
       { table: 'app.fx_rates', column: 'organization_id', problem: 'missing' },
     ]);
@@ -213,7 +222,7 @@ describe('tenant-scoped tables (ADR 0027 §6)', () => {
 });
 
 describe('counterparty columns: a well-formed fixture passes', () => {
-  it('accepts a nullable uuid FK to app.parties with the kind and a (tenant_id, column) index', async () => {
+  it('accepts a nullable uuid FK to app.party_roles with the role and a (tenant_id, column) index', async () => {
     expect(await check(docs(party('customer')) + partyIndex('customer'))).toEqual([]);
   });
 
@@ -226,12 +235,12 @@ describe('counterparty columns: a well-formed fixture passes', () => {
     expect(violations).toEqual([]);
   });
 
-  it('accepts a plain kind column held by a CHECK (the ADR fallback)', async () => {
+  it('accepts a plain role column held by a CHECK (the ADR fallback)', async () => {
     const violations = await check(
       docs(`customer_party_id uuid,
             customer_party_kind text NOT NULL DEFAULT 'customer' CHECK (customer_party_kind = 'customer'),
             FOREIGN KEY (tenant_id, customer_party_id, customer_party_kind)
-              REFERENCES app.parties (tenant_id, id, kind)`) + partyIndex('customer'),
+              REFERENCES app.party_roles (tenant_id, party_id, role)`) + partyIndex('customer'),
     );
     expect(violations).toEqual([]);
   });
@@ -253,7 +262,7 @@ describe('counterparty columns: a malformed fixture fails', () => {
   const GOOD_INDEX = partyIndex('customer');
   const KIND = "customer_party_kind text GENERATED ALWAYS AS ('customer') STORED";
   const KIND_FK = `FOREIGN KEY (tenant_id, customer_party_id, customer_party_kind)
-                     REFERENCES app.parties (tenant_id, id, kind)`;
+                     REFERENCES app.party_roles (tenant_id, party_id, role)`;
 
   it('fails when the column is NOT NULL', async () => {
     const violations = await check(
@@ -269,45 +278,55 @@ describe('counterparty columns: a malformed fixture fails', () => {
     const problems = violations.map((v) => v.problem);
     expect(problems).toContain('not uuid');
     // A text column cannot reference a uuid key, so the missing FK is reported too.
-    expect(problems).toContain('no foreign key to app.parties');
+    expect(problems).toContain('no foreign key to app.party_roles');
   });
 
   it('fails when there is no foreign key', async () => {
     const violations = await check(docs('customer_party_id uuid') + GOOD_INDEX);
     expect(violations).toEqual([
-      { table: 'app.docs', column: 'customer_party_id', problem: 'no foreign key to app.parties' },
+      {
+        table: 'app.docs',
+        column: 'customer_party_id',
+        problem: 'no foreign key to app.party_roles',
+      },
     ]);
   });
 
-  it('fails when the foreign key does not target app.parties', async () => {
-    // Tenant-scoped, so rule 3 is satisfied; it is the target that is wrong.
+  it('fails when the foreign key does not target app.party_roles', async () => {
+    // Tenant-scoped, so rule 3 is satisfied; the old parties(tenant_id, id) shape is not a role check.
     const violations = await check(
       docs(`customer_party_id uuid,
-            FOREIGN KEY (tenant_id, customer_party_id) REFERENCES app.organizations (tenant_id, id)`) +
+            FOREIGN KEY (tenant_id, customer_party_id) REFERENCES app.parties (tenant_id, id)`) +
         GOOD_INDEX,
     );
     expect(violations).toEqual([
-      { table: 'app.docs', column: 'customer_party_id', problem: 'no foreign key to app.parties' },
+      {
+        table: 'app.docs',
+        column: 'customer_party_id',
+        problem: 'no foreign key to app.party_roles',
+      },
     ]);
   });
 
-  it('fails when the foreign key to app.parties does not check the kind', async () => {
+  it('fails when the foreign key to app.party_roles does not check the role', async () => {
     const violations = await check(
       docs(`customer_party_id uuid,
-            CONSTRAINT docs_customer_party_fk FOREIGN KEY (tenant_id, customer_party_id)
-              REFERENCES app.parties (tenant_id, id)`) + GOOD_INDEX,
+            ${KIND},
+            other_role text GENERATED ALWAYS AS ('customer') STORED,
+            CONSTRAINT docs_customer_party_fk FOREIGN KEY (tenant_id, customer_party_id, other_role)
+              REFERENCES app.party_roles (tenant_id, party_id, role)`) + GOOD_INDEX,
     );
     expect(violations).toEqual([
       {
         table: 'app.docs',
         column: 'customer_party_id',
         constraint: 'docs_customer_party_fk',
-        problem: 'foreign key to app.parties does not check the kind',
+        problem: 'foreign key to app.party_roles does not check the role',
       },
     ]);
     const message = describeViolations(violations);
     expect(message).toContain('app.docs constraint docs_customer_party_fk');
-    expect(message).toContain('app.parties (tenant_id, id, kind)');
+    expect(message).toContain('app.party_roles (tenant_id, party_id, role)');
   });
 
   it('rejects the old customer_organization_id column, even when it is well-formed for ADR 0017', async () => {
@@ -359,7 +378,7 @@ describe('counterparty columns: a malformed fixture fails', () => {
   it('reports the vendor column by its own name', async () => {
     const violations = await check(docs(`${party('customer')}, vendor_party_id uuid`) + GOOD_INDEX);
     expect(violations.map((v) => [v.column, v.problem])).toEqual([
-      ['vendor_party_id', 'no foreign key to app.parties'],
+      ['vendor_party_id', 'no foreign key to app.party_roles'],
       ['vendor_party_id', 'no tenant-leading index'],
     ]);
   });
@@ -375,7 +394,7 @@ describe('counterparty columns: a malformed fixture fails', () => {
     const violations = await check(docs('customer_party_id uuid NOT NULL'));
     const message = describeViolations(violations);
     expect(message).toContain('app.docs.customer_party_id: not nullable');
-    expect(message).toContain('nullable uuid with a foreign key to app.parties');
+    expect(message).toContain('nullable uuid with a foreign key to app.party_roles');
   });
 });
 
@@ -391,9 +410,9 @@ describe('tenant integrity: a well-formed fixture passes', () => {
          zitadel_org_id text NOT NULL, kind text NOT NULL, party_id uuid, name text NOT NULL,
          CONSTRAINT idp_orgs_zitadel_org_id_unique UNIQUE (zitadel_org_id),
          UNIQUE (tenant_id, id),
-         UNIQUE (tenant_id, party_id),
+         UNIQUE (tenant_id, party_id, kind),
          CHECK ((kind = 'staff') = (party_id IS NULL)),
-         FOREIGN KEY (tenant_id, party_id, kind) REFERENCES app.parties (tenant_id, id, kind)
+         FOREIGN KEY (tenant_id, party_id, kind) REFERENCES app.party_roles (tenant_id, party_id, role)
        );
        CREATE TABLE app.users (
          id uuid PRIMARY KEY, tenant_id uuid NOT NULL REFERENCES app.tenants (id),
