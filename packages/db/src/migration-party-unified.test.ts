@@ -384,7 +384,7 @@ describe('0981/0982 unified party migration', () => {
     expect(other.rows).toEqual([{ code: 'PTY-LEGACY-000001', kind: 'company' }]);
   });
 
-  it('backfills party_roles from customers and vendors only', async () => {
+  it('backfills party_roles from customers, vendors and existing parties.kind rows', async () => {
     const { rows } = await seededPool.query<{ party_id: string; role: string }>(
       `SELECT party_id, role FROM app.party_roles WHERE tenant_id = $1 ORDER BY party_id, role`,
       [main.tenantId],
@@ -393,15 +393,16 @@ describe('0981/0982 unified party migration', () => {
       [
         [ids.c1Party, 'customer'],
         [ids.c2Party, 'customer'],
+        [ids.orphanParty, 'customer'],
         [ids.v1Party, 'vendor'],
         [ids.v2Party, 'vendor'],
       ].sort(),
     );
-    expect(rows.some((r) => r.party_id === ids.orphanParty)).toBe(false);
-    const other = await seededPool.query('SELECT 1 FROM app.party_roles WHERE tenant_id = $1', [
-      second.tenantId,
-    ]);
-    expect(other.rows).toHaveLength(0);
+    const other = await seededPool.query<{ party_id: string; role: string }>(
+      `SELECT party_id, role FROM app.party_roles WHERE tenant_id = $1 ORDER BY party_id, role`,
+      [second.tenantId],
+    );
+    expect(other.rows).toEqual([{ party_id: ids.bParty, role: 'vendor' }]);
   });
 
   it('copies contacts, phones, emails and role flags preserving ids', async () => {
