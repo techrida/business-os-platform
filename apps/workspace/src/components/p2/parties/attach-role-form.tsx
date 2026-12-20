@@ -25,7 +25,7 @@ export function AttachRoleForm({
   );
   if (roles.length === 0) return null;
   return (
-    <form action={formAction} className={styles.contactActions}>
+    <form action={formAction} noValidate className={styles.contactActions}>
       <input type="hidden" name="partyId" value={partyId} />
       <Select
         name="role"

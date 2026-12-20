@@ -38,9 +38,9 @@ const SITES: { file: string; hint: RegExp; what: string }[] = [
     what: 'procurement decision form: new deadline',
   },
   {
-    file: 'imports/[kind]/page.tsx',
-    hint: /label="CSV file"\s+hint=\{LIMITS_TEXT\}\s+help=\{LIMITS_TEXT\}\s+error=/,
-    what: 'CSV import file limits',
+    file: 'imports/page.tsx',
+    hint: /label="Spreadsheet file"\s+hint=\{LIMITS_TEXT\}\s+help=\{LIMITS_TEXT\}/,
+    what: 'spreadsheet import file limits',
   },
 ];
 

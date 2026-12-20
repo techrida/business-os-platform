@@ -96,7 +96,7 @@ export default async function ImportsPage({
             encType="multipart/form-data"
             className={styles.upload}
           >
-            <Field label="Spreadsheet file" hint={LIMITS_TEXT}>
+            <Field label="Spreadsheet file" hint={LIMITS_TEXT} help={LIMITS_TEXT}>
               {(control) => (
                 <input
                   type="file"
