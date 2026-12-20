@@ -3,7 +3,7 @@
 // checks (name only), and the same allow-lists as the exported value lists. The rules of 0521_gl_core_rules are
 // checked by their declarations here and by behaviour in gl.test.ts. No database needed: this reads the migrations.
 // Run with: pnpm --filter @bos/db exec vitest run src/gl-schema.test.ts
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
@@ -32,7 +32,20 @@ const SQL_TEXT = ['0520_gl_core', '0521_gl_core_rules', '0580_journal_read_index
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
 
-const SHAPE_OPTIONS = { includeColumnTypes: false } as const;
+/** 0981/0982 unify the party tables. They land with W1-DB-MIGRATION; apply them when present. */
+const readWhenPresent = (file: string): string => {
+  const url = new URL(`../migrations/${file}`, import.meta.url);
+  return existsSync(url) ? readFileSync(url, 'utf8') : '';
+};
+const UNIFY_SQL = readWhenPresent('0981_party_unified_schema.sql');
+const CLEANUP_SQL = readWhenPresent('0982_party_unified_cleanup.sql');
+const HAS_UNIFY = UNIFY_SQL !== '' && CLEANUP_SQL !== '';
+/** Drops the tables 0981/0982 create so only their ALTER lines reach the parser. */
+const stripCreateTables = (text: string) =>
+  text.replace(/CREATE TABLE "app"\."\w+" \(\n[\s\S]*?\n\);/g, '');
+
+// alterMode 'existing': 0981/0982 also touch tables this group does not model (parties, customers, vendors).
+const SHAPE_OPTIONS = { includeColumnTypes: false, alterMode: 'existing' } as const;
 
 const DRIZZLE: Record<string, PgTable> = {
   gl_accounts: glAccounts,
@@ -52,7 +65,12 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
-  const parsed = parseSql(SQL_TEXT, SHAPE_OPTIONS);
+  const parsed = parseSql(
+    HAS_UNIFY
+      ? `${SQL_TEXT}\n${stripCreateTables(UNIFY_SQL)}\n${stripCreateTables(CLEANUP_SQL)}`
+      : SQL_TEXT,
+    SHAPE_OPTIONS,
+  );
 
   it('create the same five tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());

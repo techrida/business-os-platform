@@ -4,7 +4,7 @@
 // and checks (name only), the same view columns, and the same allow-lists as the exported catalogues that
 // LedgerService types its writes with. No database needed: this reads the migration file.
 // Run with: pnpm --filter @bos/db exec vitest run src/ledger-schema.test.ts
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { getTableConfig, getViewConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
@@ -48,6 +48,14 @@ const OPENING_SOURCE_TYPES_SQL = readFileSync(
   new URL('../migrations/0641_open_item_opening_source_types.sql', import.meta.url),
   'utf8',
 );
+/** 0981/0982 unify the party tables. They land with W1-DB-MIGRATION; apply them when present. */
+const readWhenPresent = (file: string): string => {
+  const url = new URL(`../migrations/${file}`, import.meta.url);
+  return existsSync(url) ? readFileSync(url, 'utf8') : '';
+};
+const UNIFY_SQL = readWhenPresent('0981_party_unified_schema.sql');
+const CLEANUP_SQL = readWhenPresent('0982_party_unified_cleanup.sql');
+const HAS_UNIFY = UNIFY_SQL !== '' && CLEANUP_SQL !== '';
 
 /** Constraints that live in SQL only (Drizzle 0.45 cannot express EXCLUDE). */
 const SQL_ONLY = ['withholding_codes_no_overlap'];
@@ -101,6 +109,7 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
       stripCreateTables(POSTING_CONTRACT_SQL),
       stripCreateTables(TAX_CODE_FLAGS_SQL),
       stripCreateTables(CREDIT_NOTE_ITEMS_SQL),
+      ...(HAS_UNIFY ? [stripCreateTables(UNIFY_SQL), stripCreateTables(CLEANUP_SQL)] : []),
     ].join('\n'),
     SHAPE_OPTIONS,
   );

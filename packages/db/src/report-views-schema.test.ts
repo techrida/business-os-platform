@@ -54,11 +54,10 @@ async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<
 async function seedCustomer(scope: Scope): Promise<string> {
   const { partyId } = await createParty(app, { tenantId: scope.tenantId, kind: 'customer' });
   await inTx(app, scope, async (c) => {
-    await c.query(
-      `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-       VALUES ($1, $2, $3, 'Acme Pvt. Ltd.', 'acme', 'Durbar Marg 1', 'Kathmandu')`,
-      [partyId, scope.tenantId, `CUS-${partyId.slice(0, 8)}`],
-    );
+    await c.query(`INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+      partyId,
+      scope.tenantId,
+    ]);
   });
   return partyId;
 }
