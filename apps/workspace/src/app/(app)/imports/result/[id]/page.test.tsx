@@ -16,18 +16,23 @@ vi.mock('next/navigation', () => ({
 }));
 const guard = vi.hoisted(() => ({ requireStaffSession: vi.fn() }));
 vi.mock('@/lib/bff', () => guard);
-const api = vi.hoisted(() => ({ getImport: vi.fn(), commitImport: vi.fn() }));
+const api = vi.hoisted(() => ({
+  getImport: vi.fn(),
+  commitImport: vi.fn(),
+  resolveImportRow: vi.fn(),
+}));
 vi.mock('@/lib/api-imports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-imports')>()),
   ...api,
 }));
 
 const { default: ResultPage } = await import('./page');
-const { commitImportAction } = await import('./actions');
+const { commitImportAction, resolveImportRowAction } = await import('./actions');
 const ID = '11111111-1111-4111-8111-111111111111';
+const MATCH = '44444444-4444-4444-8444-444444444444';
 const base: PartyImportDetail = {
   id: ID,
-  kind: 'customer',
+  kind: 'party',
   status: 'previewed',
   fileName: 'people.csv',
   rowCount: 4,
@@ -39,7 +44,23 @@ const base: PartyImportDetail = {
   createdAt: '2026-11-21T04:00:00.000Z',
   committedAt: null,
   rows: [
-    { line: 2, name: 'Good Co', pan: '123456789', status: 'valid', issues: [] },
+    {
+      line: 2,
+      name: 'Good Co',
+      pan: '123456789',
+      status: 'valid',
+      issues: [],
+      nearMatches: [
+        {
+          partyId: MATCH,
+          code: 'PTY-LEGACY-000001',
+          legalName: 'Good Co Existing',
+          panVatNo: '123456789',
+          roles: ['customer'],
+          reason: 'same_pan',
+        },
+      ],
+    },
     {
       line: 3,
       name: '',
@@ -77,20 +98,58 @@ beforeEach(() => {
   api.getImport.mockResolvedValue(base);
 });
 
-it('shows the preview with every row, its problems, the counts and one import button', async () => {
+it('shows the preview rules, counts, rows, problems and the Q-7 choice for a near match', async () => {
   const html = await render();
   expect(guard.requireStaffSession).toHaveBeenCalledWith(`/imports/result/${ID}`);
   expect(html).toContain('Nothing has been created yet');
-  expect(html).toContain('Import 1 customer');
+  expect(html).toContain('Import 1 row');
+  expect(html).toContain('How each row is imported');
+  expect(html).toContain('party_type');
+  expect(html).toContain('customer, vendor or partner');
+  expect(html).toContain('legal_name');
+  expect(html).toContain('contact_name');
+  expect(html).toContain('kind</strong> is company, proprietor or foreign');
+  expect(html).toContain('adds a role to that organization');
   expect(html).toContain('legal name: legal name is required');
   expect(html).toContain('contact email: contact email is not a valid email address');
   expect(html).toContain('Already exists in this company');
   expect(html).toContain('(no name)');
+  expect(html).toContain('Possible existing organization (near match):');
+  expect(html).toContain('Good Co Existing');
+  expect(html).toContain('PTY-LEGACY-000001');
+  expect(html).toContain('Same PAN/VAT');
+  expect(html).toContain('Roles: Customer');
+  expect(html).toContain('PAN/VAT 123456789');
+  expect(html).toContain('Choice for line 2');
+  expect(html).toContain('Create a new organization (new)');
+  expect(html).toContain(`Attach to Good Co Existing (PTY-LEGACY-000001) (attach)`);
+  expect(html).toContain(`value="attach:${MATCH}"`);
+  expect(html).toContain('Save choice');
   expect(html).toContain(`/imports/result/${ID}/errors`);
-  expect(html.match(/<form/g)).toHaveLength(1);
+  expect(html.match(/<form/g)).toHaveLength(2);
 });
 
-it('after the commit shows the created count and no import button, and keeps the error report', async () => {
+it('shows the saved attach or new choice on the row', async () => {
+  api.getImport.mockResolvedValue({
+    ...base,
+    rows: base.rows.map((row) =>
+      row.line === 2 ? { ...row, resolution: 'attach' as const, targetPartyId: MATCH } : row,
+    ),
+  });
+  let html = await render();
+  expect(html).toContain(
+    'Choice saved: Attach this role and its contacts to the existing organization',
+  );
+  expect(html).toContain('Good Co Existing (PTY-LEGACY-000001)');
+  api.getImport.mockResolvedValue({
+    ...base,
+    rows: base.rows.map((row) => (row.line === 2 ? { ...row, resolution: 'new' as const } : row)),
+  });
+  html = await render();
+  expect(html).toContain('Choice saved: Create a new organization');
+});
+
+it('after the commit shows the created count and no import or choice form, and keeps the error report', async () => {
   api.getImport.mockResolvedValue({
     ...base,
     status: 'committed',
@@ -101,14 +160,18 @@ it('after the commit shows the created count and no import button, and keeps the
   });
   const html = await render();
   expect(html).toContain('Imported people.csv');
-  expect(html).toContain('Customers created');
+  expect(html).toContain('Rows created');
   expect(html).not.toContain('<form');
   expect(html).toContain('Download the error report');
-  expect(html).toContain('Back to customers');
+  expect(html).toContain('Back to imports');
 });
 
 it('says so when no row is ready, and offers no import', async () => {
-  api.getImport.mockResolvedValue({ ...base, validCount: 0, rows: base.rows.slice(1) });
+  api.getImport.mockResolvedValue({
+    ...base,
+    validCount: 0,
+    rows: base.rows.map((row) => (row.line === 2 ? { ...row, nearMatches: undefined } : row)),
+  });
   const html = await render();
   expect(html).toContain('No row is ready to import');
   expect(html).not.toContain('<form');
@@ -134,8 +197,61 @@ it('commits through the API for a valid id and lands on the result page, or back
   const bad = new FormData();
   bad.set('id', 'x');
   api.commitImport.mockClear();
-  await expect(commitImportAction(bad)).rejects.toThrow('REDIRECT:/customers');
+  await expect(commitImportAction(bad)).rejects.toThrow('REDIRECT:/imports');
   expect(api.commitImport).not.toHaveBeenCalled();
+});
+
+it('saves a per-row new or attach choice through the API and returns to the result page', async () => {
+  api.resolveImportRow.mockResolvedValue(base);
+  const fresh = new FormData();
+  fresh.set('id', ID.toUpperCase());
+  fresh.set('line', '2');
+  fresh.set('choice', 'new');
+  await expect(resolveImportRowAction(fresh)).rejects.toThrow(`REDIRECT:/imports/result/${ID}`);
+  expect(api.resolveImportRow).toHaveBeenCalledExactlyOnceWith({ accessToken: 't' }, ID, {
+    line: 2,
+    resolution: 'new',
+  });
+
+  api.resolveImportRow.mockClear();
+  const attach = new FormData();
+  attach.set('id', ID);
+  attach.set('line', '2');
+  attach.set('choice', `attach:${MATCH}`);
+  await expect(resolveImportRowAction(attach)).rejects.toThrow(`REDIRECT:/imports/result/${ID}`);
+  expect(api.resolveImportRow).toHaveBeenCalledExactlyOnceWith({ accessToken: 't' }, ID, {
+    line: 2,
+    resolution: 'attach',
+    targetPartyId: MATCH,
+  });
+
+  api.resolveImportRow.mockRejectedValue(
+    new ApiError(409, 'conflict', {
+      error: {
+        code: 'conflict',
+        message: 'This import is already committed.',
+        correlationId: 'c1',
+      },
+    }),
+  );
+  await expect(resolveImportRowAction(attach)).rejects.toThrow(
+    `REDIRECT:/imports/result/${ID}?error=This+import+is+already+committed.`,
+  );
+  api.resolveImportRow.mockClear();
+  for (const [key, value] of [
+    ['id', 'x'],
+    ['line', '1'],
+    ['choice', 'bogus'],
+    ['choice', 'attach:not-a-guid'],
+  ] as const) {
+    const bad = new FormData();
+    bad.set('id', ID);
+    bad.set('line', '2');
+    bad.set('choice', 'new');
+    bad.set(key, value);
+    await expect(resolveImportRowAction(bad)).rejects.toThrow(/REDIRECT:\/imports/);
+  }
+  expect(api.resolveImportRow).not.toHaveBeenCalled();
 });
 
 it('says an expired preview was cleared, offers no import and shows no rows (FU11)', async () => {
@@ -144,7 +260,7 @@ it('says an expired preview was cleared, offers no import and shows no rows (FU1
   expect(html).toContain('Expired people.csv');
   expect(html).toContain('This preview expired.');
   expect(html).toContain('its rows were deleted');
-  expect(html).not.toContain('Import 1 customer');
+  expect(html).not.toContain('Import 1 row');
   expect(html).not.toContain('Rows of the import');
   expect(html).not.toContain('error report');
   expect(html).toContain('Upload a different file');
