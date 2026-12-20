@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContactDto } from '@bos/contracts';
+import type { PartyContactDto } from '@bos/contracts';
 import { useActionState, useEffect, useId, useRef } from 'react';
 
 import { removeContactAction } from '@/components/p2/customers/actions';
@@ -22,7 +22,7 @@ export function RemoveContactDialog({
   open,
   onOpenChange,
 }: {
-  contact: Pick<ContactDto, 'id' | 'fullName' | 'isPrimary' | 'version'>;
+  contact: Pick<PartyContactDto, 'id' | 'fullName' | 'isPrimary' | 'version'>;
   customerId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;

@@ -35,7 +35,7 @@ const form = (lockIdentity: boolean) => (
   />
 );
 
-it('locks the legal name, PAN and country of a verified customer, and says why in the hints', async () => {
+it('locks the legal name, PAN, country and kind of a verified customer, and says why in the hints', async () => {
   mounted = await mountForm(form(true));
   const { container } = mounted;
   expect(container.querySelector<HTMLInputElement>('input[name="legalName"]')!.readOnly).toBe(true);
@@ -50,10 +50,15 @@ it('locks the legal name, PAN and country of a verified customer, and says why i
       .querySelector('input[type="hidden"][name="address.country"]')!
       .parentElement!.querySelector<HTMLInputElement>('input[role="combobox"]')!.disabled,
   ).toBe(true);
+  const kindBox = container
+    .querySelector('input[type="hidden"][name="kind"]')!
+    .parentElement!.querySelector<HTMLButtonElement>('button');
+  expect(kindBox?.disabled).toBe(true);
   const text = container.textContent ?? '';
   expect(text).toContain('legal name of a verified customer cannot be edited');
   expect(text).toContain('PAN of a verified customer cannot be edited');
   expect(text).toContain('country of a verified customer cannot be edited');
+  expect(text).toContain('kind of a verified customer cannot be edited');
 });
 
 it('leaves the identity fields open for a customer that is not verified', async () => {

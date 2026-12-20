@@ -13,8 +13,10 @@ const api = vi.hoisted(() => ({
   listVerificationCases: vi.fn(),
   listCustomerPaymentTerms: vi.fn().mockResolvedValue([]),
 }));
+const parties = vi.hoisted(() => ({ getParty: vi.fn(), getPartyReadiness: vi.fn() }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/api-parties', () => parties);
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));
@@ -58,10 +60,12 @@ vi.mock('@/components/p2/customers/api', async (importOriginal) => ({
 
 const { default: CustomerPage } = await import('./page');
 
+const WHEN = '2026-11-01T00:00:00.000Z';
 const customer = (over: Record<string, unknown>) => ({
   id: ID,
   number: 'CUS-00042',
   legalName: 'Himalayan Traders Pvt. Ltd.',
+  website: null,
   panVatNo: null,
   industry: null,
   relationship: 'active',
@@ -71,10 +75,31 @@ const customer = (over: Record<string, unknown>) => ({
   address: { line: 'Ring Road', city: 'Kathmandu' },
   mergedIntoId: null,
   version: 1,
-  createdAt: '2026-11-01T00:00:00.000Z',
-  updatedAt: '2026-11-01T00:00:00.000Z',
+  createdAt: WHEN,
+  updatedAt: WHEN,
   accounts: [],
   people: [{ userId: OWNER, name: 'Sita Rai' }],
+  ...over,
+});
+const party = (over: Record<string, unknown> = {}) => ({
+  id: ID,
+  code: 'PTY-2082/83-00042',
+  legalName: 'Himalayan Traders Pvt. Ltd.',
+  website: null,
+  panVatNo: null,
+  industry: null,
+  kind: 'company',
+  vatRegistered: false,
+  addressLine: 'Ring Road',
+  addressCity: 'Kathmandu',
+  country: 'NP',
+  defaultCurrency: 'NPR',
+  roles: ['customer'],
+  aliases: [],
+  contacts: [],
+  version: 1,
+  createdAt: WHEN,
+  updatedAt: WHEN,
   ...over,
 });
 
@@ -90,42 +115,52 @@ async function render(): Promise<string> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.listContacts.mockResolvedValue({ items: [], total: 0 });
   api.listVerificationCases.mockResolvedValue({ items: [], total: 0 });
+  parties.getParty.mockResolvedValue(party());
+  parties.getPartyReadiness.mockResolvedValue([]);
 });
 
 const WRITE = { write: true, readVerification: true, openVerification: false };
-const CONTACTS = {
-  items: [
-    {
-      id: '33333333-3333-4333-8333-333333333333',
-      customerId: ID,
-      fullName: 'Ana Bista',
-      email: 'ana@himalayan.test',
-      country: 'NP',
-      phones: [],
-      title: null,
-      isPrimary: true,
-      version: 1,
-    },
-    {
-      id: '44444444-4444-4444-8444-444444444444',
-      customerId: ID,
-      fullName: 'Bikash Thapa',
-      email: null,
-      country: 'NP',
-      phones: [],
-      title: null,
-      isPrimary: false,
-      version: 1,
-    },
-  ],
-  total: 2,
-};
+const CONTACTS = [
+  {
+    id: '33333333-3333-4333-8333-333333333333',
+    partyId: ID,
+    fullName: 'Ana Bista',
+    email: 'ana@himalayan.test',
+    emails: [{ email: 'ana@himalayan.test', label: 'work', isPrimary: true }],
+    country: 'NP',
+    phones: [],
+    title: null,
+    isPrimary: true,
+    receivesBilling: false,
+    receivesProcurement: false,
+    portalContact: false,
+    removedAt: null,
+    version: 1,
+  },
+  {
+    id: '44444444-4444-4444-8444-444444444444',
+    partyId: ID,
+    fullName: 'Bikash Thapa',
+    email: null,
+    emails: [],
+    country: 'NP',
+    phones: [],
+    title: null,
+    isPrimary: false,
+    receivesBilling: false,
+    receivesProcurement: false,
+    portalContact: false,
+    removedAt: null,
+    version: 1,
+  },
+];
+
+const withContacts = () => parties.getParty.mockResolvedValue(party({ contacts: CONTACTS }));
 
 describe('customer page portal access panel (F1-Q31)', () => {
   it("offers the account owner the first-admin invite with the customer's own contacts only", async () => {
-    api.listContacts.mockResolvedValue(CONTACTS);
+    withContacts();
     api.getCustomerDetail.mockResolvedValue(
       customer({ can: WRITE, portalAccess: { hasUser: false, canInvite: true, blocked: null } }),
     );
@@ -137,7 +172,7 @@ describe('customer page portal access panel (F1-Q31)', () => {
   });
 
   it('names the account owner to anyone else who may change the customer, with no invite', async () => {
-    api.listContacts.mockResolvedValue(CONTACTS);
+    withContacts();
     api.getCustomerDetail.mockResolvedValue(
       customer({
         can: WRITE,
@@ -166,7 +201,7 @@ describe('customer page portal access panel (F1-Q31)', () => {
   });
 
   it('says KYB comes first instead of offering an invite the API would refuse', async () => {
-    api.listContacts.mockResolvedValue(CONTACTS);
+    withContacts();
     api.getCustomerDetail.mockResolvedValue(
       customer({
         can: WRITE,
@@ -181,7 +216,7 @@ describe('customer page portal access panel (F1-Q31)', () => {
   });
 
   it('offers later invites once the portal has a user', async () => {
-    api.listContacts.mockResolvedValue(CONTACTS);
+    withContacts();
     api.getCustomerDetail.mockResolvedValue(
       customer({ can: WRITE, portalAccess: { hasUser: true, canInvite: true, blocked: null } }),
     );
@@ -192,7 +227,7 @@ describe('customer page portal access panel (F1-Q31)', () => {
 
   it('shows the state, with no invite, to a reader who may not change the customer and on a merged record', async () => {
     // Portal access is one row of the Commercial terms card: everyone who opens the customer sees its state.
-    api.listContacts.mockResolvedValue(CONTACTS);
+    withContacts();
     api.getCustomerDetail.mockResolvedValue(
       customer({ portalAccess: { hasUser: false, canInvite: false, blocked: null } }),
     );

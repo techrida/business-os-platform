@@ -51,8 +51,9 @@ const WHEN = '2026-11-08T05:45:00.000Z';
 
 const customer = {
   id: ID,
-  number: 'CUS-0001',
+  number: 'PTY-2082/83-00001',
   legalName: 'Himal Traders Pvt. Ltd.',
+  website: null,
   panVatNo: '301234567',
   industry: 'Retail',
   relationship: 'active',
@@ -184,6 +185,21 @@ describe('customers list page', () => {
     const html = await render();
     expect(html).toContain('aria-label="Actions for Himal Traders Pvt. Ltd."');
     expect(html).not.toContain('>Edit<');
+  });
+
+  it('links the neutral party code to the shared party page and shows Not set for a missing address', async () => {
+    mocks.listCustomers.mockResolvedValue({
+      items: [{ ...customer, address: null }],
+      total: 1,
+    });
+    const doc = new DOMParser().parseFromString(await render(), 'text/html');
+    const link = doc.querySelector<HTMLAnchorElement>(`a[href="/parties/${ID}"]`);
+    expect(link?.textContent?.trim()).toBe('PTY-2082/83-00001');
+    const headers = [...doc.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+    const column = headers.indexOf('Location');
+    expect(
+      doc.querySelectorAll('tbody tr')[0]?.querySelectorAll('td')[column]?.textContent?.trim(),
+    ).toBe('Not set');
   });
 
   it('shows no kebab to a role that cannot write, and none for a merged record', async () => {

@@ -1,7 +1,7 @@
-import type { CustomerDto } from '@bos/contracts';
+import type { CustomerDto, PartyDto } from '@bos/contracts';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CustomerDetail } from '@/components/p2/customers/api';
 import type { Session } from '@/lib/session';
@@ -17,7 +17,9 @@ const staff = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve(staff.session) }));
 const api = vi.hoisted(() => ({ call: vi.fn(), getCustomer: vi.fn() }));
+const parties = vi.hoisted(() => ({ getParty: vi.fn() }));
 vi.mock('@/lib/api-procurement', () => ({ call: api.call }));
+vi.mock('@/lib/api-parties', () => parties);
 // The page reads the customer with its per-record `can` flags (getCustomerDetail) and keeps the real customerCan.
 vi.mock('@/components/p2/customers/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/p2/customers/api')>()),
@@ -33,10 +35,12 @@ vi.mock('@/lib/grants', () => ({
 const { default: EditCustomerPage } = await import('./page');
 
 const ID = '11111111-1111-4111-8111-111111111111';
+const WHEN = '2026-11-08T05:45:00.000Z';
 const customer = (defaultCurrency: CustomerDto['defaultCurrency']): CustomerDetail => ({
   id: ID,
-  number: 'CUS-0001',
+  number: 'PTY-2082/83-00001',
   legalName: 'Himalayan Construction Pvt. Ltd.',
+  website: null,
   panVatNo: '301234567',
   industry: 'Construction',
   relationship: 'active',
@@ -46,8 +50,8 @@ const customer = (defaultCurrency: CustomerDto['defaultCurrency']): CustomerDeta
   address: { line: 'Balaju', city: 'Kathmandu' },
   mergedIntoId: null,
   version: 2,
-  createdAt: '2026-11-08T05:45:00.000Z',
-  updatedAt: '2026-11-08T05:45:00.000Z',
+  createdAt: WHEN,
+  updatedAt: WHEN,
   can: {
     write: true,
     readVerification: false,
@@ -57,6 +61,26 @@ const customer = (defaultCurrency: CustomerDto['defaultCurrency']): CustomerDeta
     paymentTerms: true,
   },
 });
+const party = (over: Partial<PartyDto> = {}): PartyDto => ({
+  id: ID,
+  code: 'PTY-2082/83-00001',
+  legalName: 'Himalayan Construction Pvt. Ltd.',
+  website: null,
+  panVatNo: '301234567',
+  industry: 'Construction',
+  kind: 'company',
+  vatRegistered: false,
+  addressLine: 'Balaju',
+  addressCity: 'Kathmandu',
+  country: 'NP',
+  defaultCurrency: 'NPR',
+  roles: ['customer'],
+  aliases: [],
+  version: 5,
+  createdAt: WHEN,
+  updatedAt: WHEN,
+  ...over,
+});
 
 const render = async () =>
   renderToStaticMarkup(
@@ -65,6 +89,12 @@ const render = async () =>
 
 const currencyOptions = (html: string): string[] =>
   [...html.matchAll(/<option[^>]*value="(NPR|INR|USD)"/g)].map((m) => m[1] ?? '');
+
+beforeEach(() => {
+  api.call.mockReset();
+  api.getCustomer.mockReset();
+  parties.getParty.mockReset().mockResolvedValue(party());
+});
 
 describe('the edit organization page', () => {
   // Fails on the old page, which offered every currency whatever Settings said.
@@ -97,10 +127,32 @@ describe('the edit organization page', () => {
       country: 'US',
       address: { line: '500 Howard Street', city: 'San Francisco' },
     });
+    parties.getParty.mockResolvedValue(
+      party({
+        kind: 'foreign',
+        country: 'US',
+        addressLine: '500 Howard Street',
+        addressCity: 'San Francisco',
+        code: 'PTY-2082/83-00042',
+        version: 7,
+      }),
+    );
     const html = await render();
 
     expect(html).toContain('500 Howard Street');
     expect(html).toContain('San Francisco');
     expect(html).toContain('value="US"');
+    // The kind and the neutral party code come from the unified party, with its version for a kind change.
+    expect(html).toMatch(/<option[^>]*value="foreign"[^>]*selected/);
+    expect(html).toContain('PTY-2082/83-00042');
+    expect(html).toMatch(/<input[^>]*name="partyVersion"[^>]*value="7"/);
+  });
+
+  it('starts the kind from the unified party, including a proprietor', async () => {
+    api.call.mockResolvedValue({ enabledCurrencies: ['NPR'] });
+    api.getCustomer.mockResolvedValue(customer('NPR'));
+    parties.getParty.mockResolvedValue(party({ kind: 'proprietor' }));
+    const html = await render();
+    expect(html).toMatch(/<option[^>]*value="proprietor"[^>]*selected/);
   });
 });

@@ -4,8 +4,10 @@ import {
   CUSTOMER_RELATIONSHIPS,
   DEFAULT_COUNTRY,
   isCountryCode,
+  PARTY_KINDS,
   type CountryCode,
   type Currency,
+  type PartyEmailInput,
   type PartyPhoneInput,
 } from '@bos/contracts';
 import { useActionState, useEffect, useRef, useState } from 'react';
@@ -15,6 +17,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button, LinkButton } from '@/components/ui/button';
 import { CountrySelect } from '@/components/ui/country-select';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
+import { EmailListInput } from '@/components/ui/email-list-input';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { PanInput } from '@/components/ui/pan-input';
 import { PhoneListInput } from '@/components/ui/phone-list-input';
@@ -23,7 +26,7 @@ import { Panel } from '@/components/ui/panel';
 import { currencyChoices } from '@/lib/enabled-currencies';
 
 import type { CustomerFormState } from './form-state';
-import type { CustomerField, CustomerValues } from './forms';
+import { KIND_LABEL, type CustomerField, type CustomerValues } from './forms';
 import styles from './customer-form.module.css';
 
 const RELATIONSHIP_LABEL: Record<(typeof CUSTOMER_RELATIONSHIPS)[number], string> = {
@@ -64,6 +67,7 @@ export function CustomerForm({
   idempotencyKey,
   customerId,
   version,
+  partyVersion,
   cancelHref,
   reloadHref,
   description,
@@ -78,6 +82,8 @@ export function CustomerForm({
   /** The customer being edited, and the version the person is looking at. */
   customerId?: string;
   version?: number;
+  /** The unified party's version, for a kind or website change on edit. */
+  partyVersion?: number;
   cancelHref: string;
   reloadHref: string;
   description?: string;
@@ -118,12 +124,15 @@ export function CustomerForm({
       line: address.line,
       city: address.city,
       country: address.country,
+      // Q-4: an organization outside Nepal is foreign; a Nepali one is a company until proprietor is picked.
+      kind: address.country !== 'NP' ? 'foreign' : v.kind === 'foreign' ? 'company' : v.kind,
       contactCountry: contactCountryChosen ? v.contactCountry : address.country,
     }));
 
-  // React 19 resets the form after every action, the duplicate warning included. The phone list
-  // restores its default on a reset, so the default is the valid numbers typed so far.
+  // React 19 resets the form after every action, the duplicate warning included. The phone and email lists
+  // restore their defaults on a reset, so the defaults are the valid values typed so far.
   const [phones, setPhones] = useState<PartyPhoneInput[]>([]);
+  const [emails, setEmails] = useState<PartyEmailInput[]>([]);
 
   // "Create anyway" asks why first (F1-Q55): the reason is audited with the organizations it matched.
   const reasonFieldRef = useRef<HTMLTextAreaElement>(null);
@@ -222,6 +231,7 @@ export function CustomerForm({
         <>
           <input type="hidden" name="customerId" value={customerId} />
           <input type="hidden" name="expectedVersion" value={version} />
+          <input type="hidden" name="partyVersion" value={partyVersion ?? ''} />
         </>
       )}
 
@@ -321,6 +331,56 @@ export function CustomerForm({
               />
             )}
           </Field>
+          <Field label="Website" optional error={err.website}>
+            {(control) => (
+              <Input
+                name="website"
+                type="text"
+                inputMode="url"
+                value={values.website}
+                onChange={set('website')}
+                maxLength={300}
+                placeholder="https://example.com"
+                autoComplete="url"
+                spellCheck={false}
+                {...control}
+              />
+            )}
+          </Field>
+          <Field
+            label="Kind"
+            hint={
+              lockIdentity
+                ? 'Locked: the kind of a verified customer cannot be edited.'
+                : nepalCustomer
+                  ? 'A Nepali organization is a company or a sole proprietor.'
+                  : 'An organization outside Nepal is foreign.'
+            }
+            error={err.kind}
+          >
+            {(control) => (
+              <Select
+                name="kind"
+                value={values.kind}
+                onChange={set('kind')}
+                disabled={lockIdentity}
+                {...control}
+              >
+                {PARTY_KINDS.map((kind: (typeof PARTY_KINDS)[number]) => (
+                  <option
+                    key={kind}
+                    value={kind}
+                    disabled={
+                      (kind === 'foreign' && nepalCustomer) ||
+                      (kind !== 'foreign' && !nepalCustomer)
+                    }
+                  >
+                    {KIND_LABEL[kind]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
           <Field label="Relationship" error={err.relationship}>
             {(control) => (
               <Select
@@ -344,7 +404,7 @@ export function CustomerForm({
         <Panel
           title="Primary Contact"
           className={styles.formSection}
-          description="Quotations are sent to this person by email. You can add more contacts later."
+          description="Quotations are sent to the primary email when one is on file. You can add more contacts later."
         >
           <div className={styles.grid}>
             <Field label="Full name" error={err.contactName}>
@@ -360,18 +420,22 @@ export function CustomerForm({
                 />
               )}
             </Field>
-            <Field label="Email" error={err.contactEmail}>
+            <Field
+              label="Email"
+              optional
+              hint="Up to five addresses, each with a label; quotations go to the primary one."
+              error={err.emails}
+              className={WIDE}
+            >
               {(control) => (
-                <Input
-                  type="email"
-                  name="contactEmail"
-                  value={values.contactEmail}
-                  onChange={set('contactEmail')}
-                  maxLength={254}
-                  autoComplete="off"
-                  spellCheck={false}
-                  required
-                  {...control}
+                <EmailListInput
+                  name="contactEmails"
+                  aria-labelledby={control['aria-labelledby']}
+                  aria-describedby={control['aria-describedby']}
+                  defaultValue={emails}
+                  rowErrors={err.emailRows}
+                  error={err.emails}
+                  onChange={setEmails}
                 />
               )}
             </Field>
@@ -422,10 +486,13 @@ export function CustomerForm({
         </Panel>
       ) : null}
 
-      <Panel title="Business Address" className={styles.formSection}>
+      <Panel
+        title="Business Address"
+        className={styles.formSection}
+        description="Add the street and city when you have them; both or neither."
+      >
         <AddressFields
           name="address"
-          required
           value={{ line: values.line, city: values.city, country: countryOf(values.country) }}
           onChange={setAddress}
           errors={{ line: err.line, city: err.city, country: err.country }}

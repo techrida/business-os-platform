@@ -6,6 +6,11 @@ import {
   countryName,
   formatPartyPhoneForPrint,
   type PartyAccountDto,
+  type PartyAction,
+  type PartyContactDto,
+  type PartyDto,
+  type PartyKind,
+  type PartyReadinessDto,
   type VerificationCaseDto,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
@@ -34,6 +39,7 @@ import {
   isGuid,
   VERIFICATION_STATUS_LABEL,
 } from '@/components/p2/customers/format';
+import { ContactReadinessBadge, PartyReadinessWarning } from '@/components/p2/party-readiness';
 import { Alert } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -46,6 +52,7 @@ import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { RecordComments } from '@/components/ui/record-comments/record-comments';
+import { getParty, getPartyReadiness } from '@/lib/api-parties';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
@@ -69,6 +76,28 @@ const RELATIONSHIP = {
   active: { tone: 'success', text: 'Active' },
   inactive: { tone: 'neutral', text: 'Inactive' },
 } as const;
+
+const KIND_LABEL: Record<PartyKind, string> = {
+  company: 'Company',
+  proprietor: 'Proprietor',
+  foreign: 'Foreign',
+};
+
+/** The Q-5 actions that apply to a customer-role organization; vendor-only gates are left out. */
+const CUSTOMER_READINESS_ACTIONS: readonly PartyAction[] = [
+  'send_quotation',
+  'issue_tax_invoice',
+  'email_invoice',
+  'invite_to_portal',
+  'submit_verification',
+  'approve_verification',
+];
+
+/** The primary email of a unified contact, falling back to the first listed and then the legacy scalar. */
+function contactEmailOf(contact: PartyContactDto): string | null {
+  const primary = contact.emails.find((email) => email.isPrimary) ?? contact.emails[0];
+  return primary?.email ?? contact.email;
+}
 
 /** A panel that could not load: its own words and its own way back, never the whole page. */
 function PanelProblem({
@@ -100,24 +129,18 @@ function PanelProblem({
 }
 
 function Contacts({
-  result,
-  here,
+  contacts,
   mayWrite,
   customerId,
   customerCountry,
 }: {
-  result: PromiseSettledResult<Listing<ContactDto>>;
-  here: string;
+  contacts: readonly PartyContactDto[];
   mayWrite: boolean;
   customerId: string;
   /** A contact based elsewhere names their own country; one in the customer's country does not. */
   customerCountry: CountryCode;
 }) {
-  // What the add-contact form needs from the loaded list. Unknown (the list failed) reads as "no",
-  // and the API still refuses a second main contact (409) or a missing first email (422).
-  const loaded = result.status === 'fulfilled' ? result.value.items : [];
-  const hasPrimary = loaded.some((c) => c.isPrimary);
-  const requireEmail = result.status === 'fulfilled' && !loaded.some((c) => c.email !== null);
+  const hasPrimary = contacts.some((c) => c.isPrimary);
   return (
     <Panel
       title="Contacts"
@@ -129,21 +152,13 @@ function Contacts({
             customerId={customerId}
             idempotencyKey={randomUUID()}
             hasPrimary={hasPrimary}
-            requireEmail={requireEmail}
             customerCountry={customerCountry}
             inDialog
           />
         ) : null
       }
     >
-      {result.status === 'rejected' ? (
-        <PanelProblem
-          what="contacts"
-          err={result.reason as unknown}
-          retry={here}
-          forbiddenText="Contacts are for the sales and finance teams."
-        />
-      ) : result.value.items.length === 0 ? (
+      {contacts.length === 0 ? (
         <EmptyState title="No contacts yet." icon="users" headingLevel={3}>
           {mayWrite
             ? 'Add the person who signs and the person who pays, so quotations reach the right inbox.'
@@ -164,8 +179,14 @@ function Contacts({
             </tr>
           </thead>
           <tbody>
-            {result.value.items.map((c) => {
+            {contacts.map((c) => {
               const phone = primaryPhone(c.phones);
+              const emails: { email: string; isPrimary: boolean }[] =
+                c.emails.length > 0
+                  ? c.emails
+                  : c.email !== null
+                    ? [{ email: c.email, isPrimary: true }]
+                    : [];
               return (
                 <tr key={c.id}>
                   <Td>
@@ -173,11 +194,16 @@ function Contacts({
                       <Avatar name={c.fullName} shape="circle" />
                       <div className={styles.identityText}>
                         <span className={styles.contactName}>{c.fullName}</span>
-                        {c.email !== null ? (
-                          <a href={`mailto:${c.email}`} className={styles.email}>
-                            {c.email}
+                        {emails.map((email) => (
+                          <a
+                            key={email.email}
+                            href={`mailto:${email.email}`}
+                            className={styles.email}
+                          >
+                            {email.email}
                           </a>
-                        ) : null}
+                        ))}
+                        <ContactReadinessBadge contact={c} />
                         {c.country !== customerCountry ? (
                           <span className={styles.note}>{countryName(c.country)}</span>
                         ) : null}
@@ -403,11 +429,14 @@ export default async function CustomerPage({
   const numberSystemsRead = getNumberSystems();
   const flags = await searchParams;
 
-  let customer: CustomerDetail;
-  try {
-    customer = await getCustomerDetail(session, id);
-  } catch (err) {
-    const f = failureOf(err);
+  // The unified party read needs partners.read. A role that only reads its own customers (marketing) still
+  // gets the page from the customer record and the customer contacts route instead of a refusal.
+  const [customerResult, partyResult] = await Promise.allSettled([
+    getCustomerDetail(session, id),
+    getParty(session, id),
+  ]);
+  if (customerResult.status === 'rejected') {
+    const f = failureOf(customerResult.reason);
     if (f.status === 404) notFound();
     return (
       <Page width="narrow">
@@ -431,6 +460,8 @@ export default async function CustomerPage({
       </Page>
     );
   }
+  const customer: CustomerDetail = customerResult.value;
+  const party: PartyDto | null = partyResult.status === 'fulfilled' ? partyResult.value : null;
 
   // What this person may do here, decided by the API on this customer (scope included).
   const can = customerCan(customer);
@@ -439,15 +470,42 @@ export default async function CustomerPage({
   const merged = customer.mergedIntoId !== null;
   // The people list is asked for only when this person may change the owner (it is a 403 otherwise).
   const mayChangeOwner = can.owner === true && !merged;
-  const [contacts, cases, people, paymentTerms, owners] = await Promise.allSettled([
-    listContacts(session, id),
-    can.readVerification
-      ? listVerificationCases(session, { partyId: id })
-      : Promise.resolve<Listing<VerificationCaseDto>>({ items: [], total: 0 }),
-    userNames(session),
-    listCustomerPaymentTerms(session),
-    mayChangeOwner ? listCustomerOwners(session) : Promise.resolve([]),
-  ]);
+  const [readiness, contactsResult, cases, people, paymentTerms, owners] = await Promise.allSettled(
+    [
+      party !== null ? getPartyReadiness(session, id) : Promise.resolve<PartyReadinessDto[]>([]),
+      party === null
+        ? listContacts(session, id)
+        : Promise.resolve<Listing<ContactDto>>({ items: [], total: 0 }),
+      can.readVerification
+        ? listVerificationCases(session, { partyId: id })
+        : Promise.resolve<Listing<VerificationCaseDto>>({ items: [], total: 0 }),
+      userNames(session),
+      listCustomerPaymentTerms(session),
+      mayChangeOwner ? listCustomerOwners(session) : Promise.resolve([]),
+    ],
+  );
+
+  const contacts: PartyContactDto[] =
+    party !== null
+      ? (party.contacts ?? [])
+      : contactsResult.status === 'fulfilled'
+        ? contactsResult.value.items.map((c) => ({
+            id: c.id,
+            partyId: c.customerId,
+            fullName: c.fullName,
+            title: c.title,
+            email: c.email,
+            emails: c.emails,
+            country: c.country,
+            phones: c.phones,
+            isPrimary: c.isPrimary,
+            receivesBilling: c.receivesBilling,
+            receivesProcurement: false,
+            portalContact: false,
+            removedAt: c.removedAt,
+            version: c.version,
+          }))
+        : [];
 
   const standing = kybStanding({
     mayRead: can.readVerification,
@@ -469,51 +527,99 @@ export default async function CustomerPage({
   // Portal access (F1-Q31): the invite offers only the customer's own contacts; one without an email is listed but
   // cannot be chosen. The API decides every invite.
   const portalAccess = customer.portalAccess;
-  const inviteOptions =
-    contacts.status === 'fulfilled'
-      ? contacts.value.items.map((c) => ({
-          id: c.id,
-          label: c.email !== null ? `${c.fullName} (${c.email})` : c.fullName,
-          name: c.fullName,
-          detail: [c.title, c.email].filter(Boolean).join(' · ') || undefined,
-          hasEmail: c.email !== null && c.email !== '',
-        }))
-      : [];
+  const inviteOptions = contacts.map((c) => {
+    const email = contactEmailOf(c);
+    return {
+      id: c.id,
+      label: email !== null ? `${c.fullName} (${email})` : c.fullName,
+      name: c.fullName,
+      detail: [c.title, email].filter(Boolean).join(' · ') || undefined,
+      hasEmail: email !== null && email !== '',
+    };
+  });
   const mayInvite = portalAccess?.canInvite === true && mayWrite && !merged;
+  const partyId = party?.id ?? customer.id;
+  const partyCode = party?.code ?? customer.number;
+  const partyLegalName = party?.legalName ?? customer.legalName;
+  const partyKind = party?.kind ?? null;
+  const partyWebsite = party?.website ?? customer.website;
+  const partyPan = party?.panVatNo ?? customer.panVatNo;
+  const partyIndustry = party?.industry ?? customer.industry;
+  const partyCurrency = party?.defaultCurrency ?? customer.defaultCurrency;
+  const partyUpdatedAt = party?.updatedAt ?? customer.updatedAt;
+  const partyCountry = party?.country ?? customer.country;
+  const partyAliases = party?.aliases ?? [];
+  const partyHref = `/parties/${encodeURIComponent(partyId)}`;
+  const readinessRows = readiness.status === 'fulfilled' ? readiness.value : [];
+  const address =
+    party !== null
+      ? party.addressLine !== null && party.addressCity !== null
+        ? { line: party.addressLine, city: party.addressCity }
+        : null
+      : customer.address;
 
   const facts: Fact[] = [
-    { key: 'number', label: 'Customer number', value: customer.number },
+    {
+      key: 'party',
+      label: 'Party code',
+      value: (
+        <Link
+          href={partyHref}
+          aria-label={`Open the shared party page for ${partyLegalName}, ${partyCode}`}
+        >
+          {partyCode}
+        </Link>
+      ),
+    },
+    ...(partyKind !== null ? [{ key: 'kind', label: 'Kind', value: KIND_LABEL[partyKind] }] : []),
+    {
+      key: 'website',
+      label: 'Website',
+      value: partyWebsite ? (
+        <a href={partyWebsite} target="_blank" rel="noopener noreferrer">
+          {partyWebsite}
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      ) : (
+        <span className={styles.quiet}>Not set</span>
+      ),
+    },
     {
       key: 'pan',
       label: 'PAN or VAT number',
-      value: customer.panVatNo ?? <span className={styles.quiet}>Not set</span>,
+      value: partyPan ?? <span className={styles.quiet}>Not set</span>,
     },
     {
       key: 'industry',
       label: 'Industry',
-      value: customer.industry ?? <span className={styles.quiet}>Not set</span>,
+      value: partyIndustry ?? <span className={styles.quiet}>Not set</span>,
     },
     {
       key: 'currency',
       label: 'Default currency',
-      value: customer.defaultCurrency ?? <span className={styles.quiet}>Not set</span>,
+      value: partyCurrency ?? <span className={styles.quiet}>Not set</span>,
     },
     {
       key: 'updated',
       label: 'Last updated',
-      value: <time dateTime={customer.updatedAt}>{when(customer.updatedAt)}</time>,
+      value: <time dateTime={partyUpdatedAt}>{when(partyUpdatedAt)}</time>,
     },
     {
       key: 'address',
       label: 'Address',
       value: (
-        <CustomerAddress
-          address={customer.address}
-          country={customer.country}
-          className={styles.address}
-        />
+        <CustomerAddress address={address} country={partyCountry} className={styles.address} />
       ),
     },
+    ...(partyAliases.length > 0
+      ? [
+          {
+            key: 'aliases',
+            label: 'Legacy codes',
+            value: partyAliases.map((alias) => alias.code).join(', '),
+          },
+        ]
+      : []),
   ];
 
   const verificationCard = (
@@ -543,6 +649,14 @@ export default async function CustomerPage({
             Open the customer it was merged into
           </Link>
         </Alert>
+      ) : null}
+
+      {!merged ? (
+        <PartyReadinessWarning
+          readiness={readinessRows}
+          actions={CUSTOMER_READINESS_ACTIONS}
+          editHref={mayWrite ? `${here}/edit` : null}
+        />
       ) : null}
 
       {banner !== null ? (
@@ -584,11 +698,16 @@ export default async function CustomerPage({
                 {customer.legalName}
               </h1>
               <Badge tone={relationship.tone}>{relationship.text}</Badge>
-              {mayWrite && !merged ? (
-                <LinkButton href={`${here}/edit`} className={styles.editLink}>
-                  Edit Details
+              <div className={styles.profileLinks}>
+                {mayWrite && !merged ? (
+                  <LinkButton href={`${here}/edit`} className={styles.editLink}>
+                    Edit Details
+                  </LinkButton>
+                ) : null}
+                <LinkButton href={partyHref} variant="secondary" className={styles.editLink}>
+                  Open shared party page
                 </LinkButton>
-              ) : null}
+              </div>
             </div>
             <Panel
               title={
@@ -605,11 +724,10 @@ export default async function CustomerPage({
           <div className={styles.main}>
             <TabPanel id="contacts">
               <Contacts
-                result={contacts}
-                here={here}
+                contacts={contacts}
                 mayWrite={mayWrite && !merged}
                 customerId={customer.id}
-                customerCountry={customer.country}
+                customerCountry={partyCountry}
               />
             </TabPanel>
             <TabPanel id="terms">
@@ -660,15 +778,14 @@ export default async function CustomerPage({
                       createContact={{
                         action: addContactAction,
                         customerId: customer.id,
-                        customerCountry: customer.country,
+                        customerCountry: partyCountry,
                       }}
                       // One key per render, so retrying names the same request.
                       idempotencyKey={randomUUID()}
                       first={portalAccess?.hasUser !== true}
                     />
                   ) : null,
-                noContact:
-                  mayInvite && contacts.status === 'fulfilled' && inviteOptions.length === 0,
+                noContact: mayInvite && inviteOptions.length === 0,
               }}
             />
             {unverified === null ? verificationCard : null}
