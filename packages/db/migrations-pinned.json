@@ -297,6 +297,6 @@
   "0970_project_contract_link.sql": "bd9e460c8feabefc02c17df89720689043b2b368f53fe7a452f0ad246795f9fa",
   "0975_internal_manual_projects.sql": "29988c952d5b791ecbb05f91b8afabb30172acd7ab3002d6ed8fe49a39ed4960",
   "0980_approval_same_person_policy.sql": "ad6985902d87f62615c4ac6519ceaf76ff5527a18a38eb3df3269f885d8e8a7c",
-  "0981_party_unified_schema.sql": "869d629a74b7d0364dc8c7fdfa449392f7ce7be9a3de86e1446ae7759d9cd39f",
+  "0981_party_unified_schema.sql": "eb26ee71c656c776dea8cd4a06a2d54eba40b741c982d09350a3fed40bb294a2",
   "0982_party_unified_cleanup.sql": "43bf2617546e7c489b688c309b3da3addc40a59cdbe639a3ea0e47574e14a24b"
 }

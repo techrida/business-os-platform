@@ -251,6 +251,8 @@ BEGIN
 		SELECT c."tenant_id", c."id", 'customer' FROM "app"."customers" c WHERE c."tenant_id" = v_tenant
 		UNION ALL
 		SELECT v."tenant_id", v."id", 'vendor' FROM "app"."vendors" v WHERE v."tenant_id" = v_tenant
+		UNION ALL
+		SELECT p."tenant_id", p."id", p."kind" FROM "app"."parties" p WHERE p."tenant_id" = v_tenant AND p."kind" IN ('customer', 'vendor')
 		ON CONFLICT DO NOTHING;
 		GET DIAGNOSTICS n = ROW_COUNT;
 		v_roles := v_roles + n;
