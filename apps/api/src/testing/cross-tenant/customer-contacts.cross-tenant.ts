@@ -18,13 +18,11 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       });
       return inBuilderTx(ctx, scope, async (client) => {
         await client.query(
-          `INSERT INTO app.customers
-             (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city)
-           VALUES ($1, $2, $3, 'Cross tenant probe', 'cross tenant probe', 'NP', 'Ring Road', 'Kathmandu')`,
-          [partyId, scope.tenantId, `CUS-CT-${partyId.slice(0, 8)}`],
+          `INSERT INTO app.customers (id, tenant_id, relationship) VALUES ($1, $2, 'active')`,
+          [partyId, scope.tenantId],
         );
         const contact = await client.query<{ id: string }>(
-          `INSERT INTO app.customer_contacts (tenant_id, customer_id, full_name, email_norm, country)
+          `INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm, country)
            VALUES ($1, $2, 'Cross tenant contact', 'cross-tenant@example.com', 'NP') RETURNING id`,
           [scope.tenantId, partyId],
         );

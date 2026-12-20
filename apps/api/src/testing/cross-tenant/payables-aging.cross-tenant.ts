@@ -1,4 +1,3 @@
-import { randomInt, randomUUID } from 'node:crypto';
 import { createParty } from '@bos/db';
 
 import { inBuilderTx, type CrossTenantBuilder } from './builder';
@@ -11,14 +10,8 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       const { partyId: id } = await createParty(ctx.ownerPool, { ...s, kind: 'vendor' });
       await inBuilderTx(ctx, s, async (client) => {
         await client.query(
-          "INSERT INTO app.vendors (id,tenant_id,legal_name,pan,status,created_by) VALUES ($1,$2,$3,$4,'draft',$5)",
-          [
-            id,
-            s.tenantId,
-            `Statement ${randomUUID()}`,
-            String(randomInt(100_000_000, 999_999_999)),
-            ctx.userA,
-          ],
+          "INSERT INTO app.vendors (id,tenant_id,status,created_by) VALUES ($1,$2,'draft',$3)",
+          [id, s.tenantId, ctx.userA],
         );
         await client.query(
           'INSERT INTO app.vendor_accounts (tenant_id,organization_id,vendor_id,active) VALUES ($1,$2,$3,true)',

@@ -1,5 +1,5 @@
 // Record builder for the vendor-advance apply route (P7 unit F13): a confirmed advance and a payable bill in tenant A.
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { createCostCenter, createDepartment, createParty, createStaffUser } from '@bos/db';
 import { bsPeriodsOf, bsYearRange } from '@bos/locale';
@@ -95,16 +95,9 @@ async function buildAdvance(ctx: CrossTenantContext): Promise<Readonly<Record<st
     const department = departmentId;
     const costCenter = costCenterId;
     await client.query(
-      `INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-       VALUES ($1, $2, $3, $4, 'approved', $5, $6)`,
-      [
-        vendorId,
-        scope.tenantId,
-        `Cross Tenant Advance Vendor ${tag}`,
-        String(randomInt(100_000_000, 999_999_999)),
-        recorder,
-        ctx.userA,
-      ],
+      `INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+       VALUES ($1, $2, 'approved', $3, $4)`,
+      [vendorId, scope.tenantId, recorder, ctx.userA],
     );
     await client.query(
       `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active)

@@ -1,7 +1,7 @@
 // Record builder of the cross-tenant suite for the payout routes (unit F11): one recorded vendor payout of tenant A
 // with one line and one clean proof, addressed as { id, docId, verId }. Every value that a unique key covers (PAN,
 // bank fingerprint, bank reference) is drawn per build, so the suite can build it as often as it likes.
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { createParty, createStaffUser } from '@bos/db';
 
@@ -35,16 +35,9 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       return inBuilderTx(ctx, scope, async (client) => {
         const values = [scope.tenantId, scope.organizationId];
         await client.query(
-          `INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-           VALUES ($1, $2, $3, $4, 'approved', $5, $6)`,
-          [
-            vendorId,
-            scope.tenantId,
-            `Cross Tenant Vendor ${tag}`,
-            String(randomInt(100_000_000, 999_999_999)),
-            maker,
-            checker,
-          ],
+          `INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+           VALUES ($1, $2, 'approved', $3, $4)`,
+          [vendorId, scope.tenantId, maker, checker],
         );
         await client.query(
           `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active) VALUES ($1, $2, $3, true)`,

@@ -161,6 +161,19 @@ describe('RoleCache.grantsFor', () => {
     expect([...founder.values()].every((s) => s === 'all')).toBe(true);
   });
 
+  it('carries the partner grants of the default role table', async () => {
+    const org = await newOrg();
+    const cache = new RoleCache(db, clock);
+
+    for (const role of ['founder', 'sales', 'procurement'] as const) {
+      const grants = await cache.grantsFor(org.tenantId, org.organizationId, [role]);
+      expect(grants.get('partners.read'), role).toBe('all');
+      expect(grants.get('partners.write'), role).toBe('all');
+    }
+    const warehouse = await cache.grantsFor(org.tenantId, org.organizationId, ['warehouse']);
+    expect(warehouse.get('partners.write')).toBeUndefined();
+  });
+
   it('uses the rows instead of the defaults once the tenant has any', async () => {
     const org = await newOrg();
     await setRows(org, [['sales', 'memo.read', 'department']]);

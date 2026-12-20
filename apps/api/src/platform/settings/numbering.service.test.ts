@@ -93,6 +93,13 @@ describe('NumberingService.next', () => {
     expect(await take('FY', new Date('2025-07-16T18:14:00Z'))).toBe('FY-2081/82-00002');
   });
 
+  it('numbers the neutral party series (PTY) and keeps the customer series (CUS) working', async () => {
+    expect(await take('PTY')).toBe('PTY-2082/83-00001');
+    expect(await take('PTY')).toBe('PTY-2082/83-00002');
+    expect(await take('CUS')).toBe('CUS-2082/83-00001');
+    expect(await take('CUS')).toBe('CUS-2082/83-00002');
+  });
+
   it('refuses a transaction that was not opened with withTx', async () => {
     await expect(
       db.transaction((tx) => numbering.next(tx, 'BARE', FIRST_DAY_OF_FY)),

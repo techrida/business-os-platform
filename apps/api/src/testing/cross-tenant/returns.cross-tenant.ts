@@ -24,13 +24,10 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       });
       return inBuilderTx(ctx, scope, async (client) => {
         const suffix = randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase();
-        await client.query(
-          `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country, address_line,
-             address_city)
-           VALUES ($1, $2, $3, 'Cross Tenant Return Pvt. Ltd.', 'cross tenant return', 'NP', '1 Return Road',
-                   'Kathmandu')`,
-          [customerId, scope.tenantId, `CUS-${customerId.slice(0, 8)}`],
-        );
+        await client.query(`INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+          customerId,
+          scope.tenantId,
+        ]);
         const warehouse = await client.query<{ id: string }>(
           `INSERT INTO app.warehouses (tenant_id, organization_id, code, name)
            VALUES ($1, $2, $3, $4)

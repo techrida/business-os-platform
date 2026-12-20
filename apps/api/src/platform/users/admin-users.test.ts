@@ -15,6 +15,7 @@ import {
   notifications,
   organizations,
   parties,
+  partyRoles,
   tenants,
   userEntities,
 } from '@bos/db';
@@ -3197,9 +3198,14 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
         legalName: label,
         isDefault: true,
       });
-      await tx
-        .insert(parties)
-        .values({ id: portal, tenantId, code: label, kind: 'customer', name: label });
+      await tx.insert(parties).values({
+        id: portal,
+        tenantId,
+        code: label,
+        kind: 'company',
+        legalName: label,
+      });
+      await tx.insert(partyRoles).values({ tenantId, partyId: portal, role: 'customer' });
       await tx.insert(idpOrgs).values([
         { id: staff, tenantId, kind: 'staff', zitadelOrgId: staff, name: label },
         {
