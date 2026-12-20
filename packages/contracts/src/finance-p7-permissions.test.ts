@@ -124,7 +124,7 @@ describe('P7 Finance permissions (F00)', () => {
     expect(start).toBeGreaterThan(all.indexOf('portal.users.manage'));
     expect(start).toBeGreaterThan(all.indexOf('people.retention.manage'));
     expect(all.slice(start, start + 35)).toEqual(FINANCE_KEYS);
-    expect(all.indexOf('project.handover.read')).toBe(80);
+    expect(all.indexOf('project.handover.read')).toBe(82);
   });
 
   it.each(ROLE_KEYS)('gives each role exactly its default Finance keys: %s', (role) => {
