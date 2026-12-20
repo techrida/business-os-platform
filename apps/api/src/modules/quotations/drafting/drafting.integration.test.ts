@@ -198,12 +198,15 @@ async function seedOtherCustomerContact(): Promise<string> {
   const { partyId } = await createParty(appPool, { tenantId: f.tenantId, kind: 'customer' });
   return withTx(db, scopeA, systemActor('test'), async (tx) => {
     await tx.execute(
-      sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-          VALUES (${partyId}, ${f.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Other Ltd.', 'other',
-                  '2 New Road', 'Kathmandu')`,
+      sql`UPDATE app.parties
+          SET legal_name = 'Other Ltd.', address_line = '2 New Road', address_city = 'Kathmandu'
+          WHERE tenant_id = ${f.tenantId} AND id = ${partyId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}, ${f.tenantId})`,
     );
     const { rows } = await tx.execute<{ id: string }>(
-      sql`INSERT INTO app.customer_contacts (tenant_id, customer_id, full_name, email_norm)
+      sql`INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm)
           VALUES (${f.tenantId}, ${partyId}, 'Other Contact', 'other@example.test')
           RETURNING id`,
     );
@@ -522,7 +525,7 @@ describe('DraftingService.create', () => {
 async function seedCustomerContact(name: string): Promise<string> {
   return withTx(db, scopeA, systemActor('test'), async (tx) => {
     const { rows } = await tx.execute<{ id: string }>(
-      sql`INSERT INTO app.customer_contacts (tenant_id, customer_id, full_name, email_norm)
+      sql`INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm)
           VALUES (${f.tenantId}, ${f.customerPartyId}, ${name}, ${`${randomUUID()}@example.test`})
           RETURNING id`,
     );
@@ -1276,10 +1279,12 @@ async function seedCustomerWithOpportunity(
   const { partyId } = await createParty(appPool, { tenantId: f.tenantId, kind: 'customer' });
   return withTx(db, scope, systemActor('test'), async (tx) => {
     await tx.execute(
-      sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-          VALUES (${partyId}, ${f.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, ${legalName},
-                  ${legalName.toLowerCase()},
-                  '3 Lazimpat', 'Kathmandu')`,
+      sql`UPDATE app.parties
+          SET legal_name = ${legalName}, address_line = '3 Lazimpat', address_city = 'Kathmandu'
+          WHERE tenant_id = ${f.tenantId} AND id = ${partyId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}, ${f.tenantId})`,
     );
     const [row] = await tx
       .insert(opportunities)

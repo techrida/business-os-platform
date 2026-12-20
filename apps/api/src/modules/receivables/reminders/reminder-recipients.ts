@@ -4,26 +4,36 @@
 // Recipients (names/commercial/keys.md:163): the customer's billing contacts (C31: receives_billing, not removed) and
 // its active portal users whose role grants portal.invoice.read, one entry per lower-cased email.
 import {
-  customerContacts,
   customers,
   idpOrgs,
   organizations,
+  parties,
   paymentPromises,
   payments,
   userRoles,
   users,
 } from '@bos/db';
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 
 import { type RoleCache } from '../../../platform/authz/role-cache';
 import { type DbTransaction } from '../../../platform/db/db.module';
 import { type TxScope } from '../../../platform/db/tx';
+import type { BillingRecipient } from '../../parties/party-contacts.service';
 import { readOpenHoldInvoiceIds } from '../holds/open-holds';
 
 export interface ReminderRecipient {
   name: string;
   email: string;
   emailNorm: string;
+}
+
+/** The party-contacts port the reminder email path needs (PartyContactsService in the app). */
+export interface BillingRecipientsPort {
+  resolveBillingRecipients(
+    tx: DbTransaction,
+    scope: TxScope,
+    partyId: string,
+  ): Promise<BillingRecipient[]>;
 }
 
 /** Imported names can be an old email address even after a contact's current email changes. */
@@ -38,19 +48,9 @@ export async function readReminderRecipients(
   scope: TxScope,
   roles: Pick<RoleCache, 'rolesGranting'>,
   customerPartyId: string,
+  billing: BillingRecipientsPort,
 ): Promise<ReminderRecipient[]> {
-  const contacts = await tx
-    .select({ name: customerContacts.fullName, emailNorm: customerContacts.emailNorm })
-    .from(customerContacts)
-    .where(
-      and(
-        eq(customerContacts.tenantId, scope.tenantId),
-        eq(customerContacts.customerId, customerPartyId),
-        eq(customerContacts.receivesBilling, true),
-        isNull(customerContacts.removedAt),
-        isNotNull(customerContacts.emailNorm),
-      ),
-    );
+  const contacts = await billing.resolveBillingRecipients(tx, scope, customerPartyId);
   // The portal invoice filter allows only the tenant's default entity (portal-billing.visibleTo).
   const [defaultEntity] = await tx
     .select({ id: organizations.id })
@@ -96,9 +96,10 @@ export async function readReminderRecipients(
     if (!byEmail.has(r.emailNorm)) byEmail.set(r.emailNorm, r);
   };
   for (const c of contacts) {
-    if (c.emailNorm !== null) {
-      const name = safeRecipientName(c.name, 'Billing contact');
-      add({ name, email: c.emailNorm, emailNorm: c.emailNorm });
+    const emailNorm = c.email.trim().toLowerCase();
+    if (emailNorm !== '') {
+      const name = safeRecipientName(c.fullName, 'Billing contact');
+      add({ name, email: c.email, emailNorm });
     }
   }
   for (const u of portalUsers) {
@@ -129,8 +130,9 @@ export async function readReminderFacts(
   invoiceIds: readonly string[],
 ): Promise<CustomerFacts> {
   const [customer] = await tx
-    .select({ legalName: customers.legalName, optedOut: customers.remindersOptOut })
+    .select({ legalName: parties.legalName, optedOut: customers.remindersOptOut })
     .from(customers)
+    .innerJoin(parties, and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)))
     .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)))
     .limit(1);
   const openHoldIds = await readOpenHoldInvoiceIds(tx, scope, invoiceIds);

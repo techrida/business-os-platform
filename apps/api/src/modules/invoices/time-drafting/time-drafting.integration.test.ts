@@ -68,6 +68,7 @@ import { SalesOrdersService } from '../../sales-orders/sales-orders.service';
 import { InvoiceApprovalService, InvoiceApprovalSubject } from '../invoice-approval.service';
 import { InvoiceDraftingService } from '../invoice-drafting.service';
 import { InvoiceIssueService } from '../invoice-issue.service';
+import { PartyReadinessService } from '../../parties/party-readiness.service';
 import { CreditNoteIssueService } from '../notes/credit-note-issue.service';
 import { NoteDraftingService } from '../notes/note-drafting.service';
 import { TimeDraftingService } from './time-drafting.service';
@@ -260,6 +261,7 @@ beforeAll(async () => {
     numbering,
     money,
     settings,
+    new PartyReadinessService(db, undefined as never, undefined as never),
     () => NOW,
     new CreditNoteIssueService(audit, ledger, numbering, timeDrafting),
   );
@@ -1035,7 +1037,12 @@ it('the separate C23 QA fixture can run twice and leaves exactly two approved bi
   }
   await withTx(db, scope, systemActor('qa-fixture-test'), async (tx) => {
     await tx.execute(
-      sql`INSERT INTO app.customers (id,tenant_id,number,legal_name,name_norm,country,address_line,address_city) VALUES (${partyId},${tenant.tenantId},'CUS-QA-C23','QA Customer','qa customer','NP','Fixture address','Kathmandu')`,
+      sql`UPDATE app.parties SET legal_name = 'QA Customer',
+            address_line = 'Fixture address', address_city = 'Kathmandu', pan_vat_no = '301234567'
+          WHERE tenant_id = ${tenant.tenantId} AND id = ${partyId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}, ${tenant.tenantId})`,
     );
     await tx.execute(
       sql`INSERT INTO app.tax_codes (tenant_id,code,name,kind,rate_bp,creditable,effective_from) VALUES (${tenant.tenantId},'VAT13','VAT 13%','vat',1300,true,'2020-01-01')`,

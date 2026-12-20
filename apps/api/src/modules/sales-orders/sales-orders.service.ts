@@ -45,10 +45,10 @@ import {
 import {
   billingScheduleLines,
   contracts,
-  customers,
   documents,
   invoices,
   opportunities,
+  parties,
   quotations,
   quotationVersions,
   salesOrderDeliveryReleases,
@@ -127,13 +127,13 @@ const AUDIT_ENTITY = 'sales_orders';
 /** What `q` searches: the order number, the customer's name and the source quotation's number. */
 const SEARCH_COLUMNS: readonly SearchColumn[] = [
   salesOrders.number,
-  customers.legalName,
+  parties.legalName,
   quotations.number,
 ];
 
 const customerOn = and(
-  eq(customers.tenantId, salesOrders.tenantId),
-  eq(customers.id, salesOrders.customerPartyId),
+  eq(parties.tenantId, salesOrders.tenantId),
+  eq(parties.id, salesOrders.customerPartyId),
 );
 const quotationOn = and(
   eq(quotations.tenantId, salesOrders.tenantId),
@@ -267,11 +267,11 @@ export class SalesOrdersService {
             r
               .select({
                 order: salesOrders,
-                customerName: customers.legalName,
+                customerName: parties.legalName,
                 quotationNumber: quotations.number,
               })
               .from(salesOrders)
-              .innerJoin(customers, customerOn)
+              .innerJoin(parties, customerOn)
               .innerJoin(quotations, quotationOn)
               .where(p.where)
               .orderBy(...p.orderBy)
@@ -281,7 +281,7 @@ export class SalesOrdersService {
             const [row] = await r
               .select({ n: count() })
               .from(salesOrders)
-              .innerJoin(customers, customerOn)
+              .innerJoin(parties, customerOn)
               .innerJoin(quotations, quotationOn)
               .where(where);
             return row?.n ?? 0;
@@ -336,7 +336,7 @@ export class SalesOrdersService {
             groups = await r
               .select({ status: salesOrders.status, n: count() })
               .from(salesOrders)
-              .innerJoin(customers, customerOn)
+              .innerJoin(parties, customerOn)
               .innerJoin(quotations, quotationOn)
               .where(where)
               .groupBy(salesOrders.status);

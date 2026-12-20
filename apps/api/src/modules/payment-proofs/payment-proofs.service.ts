@@ -17,7 +17,7 @@
 import type { Readable } from 'node:stream';
 
 import { CreateDocumentBodySchema, type DocumentVersionDto } from '@bos/contracts';
-import { documents, documentVersions, parties } from '@bos/db';
+import { documents, documentVersions, partyRoles } from '@bos/db';
 import {
   BadRequestException,
   ForbiddenException,
@@ -180,13 +180,13 @@ export class PaymentProofsService {
   private async assertCustomer(scope: TxScope, customerId: string): Promise<void> {
     if (!Id.safeParse(customerId).success) throw new NotFoundException(PAYMENT_PROOF_NOT_FOUND);
     const [found] = await this.db
-      .select({ id: parties.id })
-      .from(parties)
+      .select({ role: partyRoles.role })
+      .from(partyRoles)
       .where(
         and(
-          eq(parties.tenantId, scope.tenantId),
-          eq(parties.id, customerId),
-          eq(parties.kind, 'customer'),
+          eq(partyRoles.tenantId, scope.tenantId),
+          eq(partyRoles.partyId, customerId),
+          eq(partyRoles.role, 'customer'),
         ),
       )
       .limit(1);

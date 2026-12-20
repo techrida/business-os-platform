@@ -18,6 +18,7 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { LedgerModule } from '../ledger/ledger.module';
+import { PartiesModule } from '../parties/parties.module';
 import { AgingController } from './aging/aging.controller';
 import { AgingService } from './aging/aging.service';
 import { AllocationsService } from './allocations.service';
@@ -35,7 +36,7 @@ import { RemindersController } from './reminders/reminders.controller';
 import { RemindersService } from './reminders/reminders.service';
 
 @Module({
-  imports: [AuditModule, LedgerModule, NotifyModule],
+  imports: [AuditModule, LedgerModule, NotifyModule, PartiesModule],
   controllers: [
     PaymentAllocationsController,
     ReceivablesController,

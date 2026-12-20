@@ -32,8 +32,8 @@ import {
 } from '@bos/contracts';
 import {
   approvalRequests,
-  customerContacts,
-  customers,
+  partyContacts,
+  partyRoles,
   pmStates,
   pmWorkItemAssignees,
   projectClosureChecklists,
@@ -1329,8 +1329,9 @@ export class ProjectsLifecycleService {
 
   /**
    * The customer is a customer of the tenant (422 invalid_customer) and the contact, when named, is one of that
-   * customer's (422 invalid_contact): the projects_customer_fk / projects_customer_contact_fk pre-check, so a bad id
-   * is a clear refusal rather than a foreign-key failure. Customers and their contacts are tenant-level rows.
+   * customer's (422 invalid_contact): the projects_customer_party_fk / projects_customer_contact_fk pre-check,
+   * so a bad id is a clear refusal rather than a foreign-key failure. Customers and their contacts are tenant-level
+   * rows.
    */
   private async assertCustomerAndContact(
     tx: DbTransaction,
@@ -1339,21 +1340,27 @@ export class ProjectsLifecycleService {
     customerContactId: string | null,
   ): Promise<void> {
     const [customer] = await tx
-      .select({ id: customers.id })
-      .from(customers)
-      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)));
+      .select({ role: partyRoles.role })
+      .from(partyRoles)
+      .where(
+        and(
+          eq(partyRoles.tenantId, scope.tenantId),
+          eq(partyRoles.partyId, customerPartyId),
+          eq(partyRoles.role, 'customer'),
+        ),
+      );
     if (customer === undefined) {
       throw unprocessable('invalid_customer', 'The customer does not exist');
     }
     if (customerContactId === null) return;
     const [contact] = await tx
-      .select({ id: customerContacts.id })
-      .from(customerContacts)
+      .select({ id: partyContacts.id })
+      .from(partyContacts)
       .where(
         and(
-          eq(customerContacts.tenantId, scope.tenantId),
-          eq(customerContacts.customerId, customerPartyId),
-          eq(customerContacts.id, customerContactId),
+          eq(partyContacts.tenantId, scope.tenantId),
+          eq(partyContacts.partyId, customerPartyId),
+          eq(partyContacts.id, customerContactId),
         ),
       );
     if (contact === undefined) {

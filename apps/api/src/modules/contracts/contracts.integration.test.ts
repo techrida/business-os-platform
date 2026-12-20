@@ -249,13 +249,15 @@ async function seedCustomerWithContact(): Promise<{ customerId: string; contactI
   });
   return withTx(db, scopeA, systemActor('test'), async (tx) => {
     await tx.execute(
-      sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country,
-                                     address_line, address_city)
-          VALUES (${customerId}, ${scopeA.tenantId}, ${`CUS-${customerId.slice(0, 8)}`}, 'Beta Traders Pvt. Ltd.',
-                  'beta traders', 'NP', '2 New Road', 'Pokhara')`,
+      sql`UPDATE app.parties SET legal_name = 'Beta Traders Pvt. Ltd.', country = 'NP', kind = 'company',
+            address_line = '2 New Road', address_city = 'Pokhara'
+          WHERE tenant_id = ${scopeA.tenantId} AND id = ${customerId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${customerId}, ${scopeA.tenantId})`,
     );
     const { rows } = await tx.execute<{ id: string }>(
-      sql`INSERT INTO app.customer_contacts (tenant_id, customer_id, full_name, email_norm)
+      sql`INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm)
           VALUES (${scopeA.tenantId}, ${customerId}, 'Bina Beta', 'bina@beta.example')
           RETURNING id`,
     );

@@ -5,7 +5,7 @@
 //   customer the caller may not read, one in another tenant and one that does not exist all answer the same 404, so a
 //   lead cannot be used to probe for customers.
 // - The contact must belong to that customer (400), the same wording the convert path uses.
-import { customerContacts, customers } from '@bos/db';
+import { customers, partyContacts } from '@bos/db';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
 
@@ -39,13 +39,13 @@ export async function assertLinkableCustomer(
   }
   if (contactId === undefined) return;
   const [contact] = await tx
-    .select({ id: customerContacts.id })
-    .from(customerContacts)
+    .select({ id: partyContacts.id })
+    .from(partyContacts)
     .where(
       and(
-        eq(customerContacts.tenantId, scope.tenantId),
-        eq(customerContacts.customerId, customerId),
-        eq(customerContacts.id, contactId),
+        eq(partyContacts.tenantId, scope.tenantId),
+        eq(partyContacts.partyId, customerId),
+        eq(partyContacts.id, contactId),
       ),
     );
   if (contact === undefined) {

@@ -56,6 +56,7 @@ import {
 import { InvoiceApprovalService, InvoiceApprovalSubject } from '../invoice-approval.service';
 import { InvoiceDraftingService } from '../invoice-drafting.service';
 import { InvoiceIssueService } from '../invoice-issue.service';
+import { PartyReadinessService } from '../../parties/party-readiness.service';
 import { NoteDraftingService } from './note-drafting.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
@@ -391,6 +392,7 @@ beforeAll(async () => {
     new NumberingService(),
     money,
     settings,
+    new PartyReadinessService(db, undefined as never, undefined as never),
     () => NOW,
   );
   submitting = new InvoiceApprovalService(

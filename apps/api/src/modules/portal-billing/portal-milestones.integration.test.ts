@@ -207,12 +207,15 @@ beforeAll(async () => {
     tenantId: f.tenantId,
     kind: 'customer',
   }));
-  await withTx(db, { tenantId: f.tenantId, organizationId: f.entityId }, seedActor, (tx) =>
-    tx.execute(sql`
-      INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-      VALUES (${otherCustomer}, ${f.tenantId}, ${`CUS-${otherCustomer.slice(0, 8)}`}, 'Other Buyer',
-              ${`other-${otherCustomer}`}, 'Ring Road', 'Kathmandu')`),
-  );
+  await withTx(db, { tenantId: f.tenantId, organizationId: f.entityId }, seedActor, async (tx) => {
+    await tx.execute(sql`
+      UPDATE app.parties SET legal_name = 'Other Buyer',
+        address_line = 'Ring Road', address_city = 'Kathmandu'
+      WHERE tenant_id = ${f.tenantId} AND id = ${otherCustomer}`);
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${otherCustomer}, ${f.tenantId})`,
+    );
+  });
 
   const confirmed = await seedOrder(f, f.entityId, f.opportunityId, 'confirmed', SCHEDULE);
   orders.confirmed = confirmed.orderId;

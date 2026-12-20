@@ -18,8 +18,8 @@ import {
 import {
   contracts,
   contractVersions,
-  customerContacts,
-  customers,
+  parties,
+  partyContacts,
   projects,
   quotations,
   salesOrders,
@@ -152,8 +152,8 @@ export class ContractsService {
             contractType: contracts.contractType,
             status: contracts.status,
             versionStatus: contractVersions.status,
-            customerId: customers.id,
-            customerName: customers.legalName,
+            customerId: parties.id,
+            customerName: parties.legalName,
             currency: contractVersions.currency,
             amount: contractVersions.amount,
             signedAt: contractVersions.signedAt,
@@ -164,10 +164,10 @@ export class ContractsService {
           .from(contracts)
           .innerJoin(contractVersions, currentVersion)
           .innerJoin(
-            customers,
+            parties,
             and(
-              eq(customers.tenantId, contracts.tenantId),
-              eq(customers.id, contracts.customerPartyId),
+              eq(parties.tenantId, contracts.tenantId),
+              eq(parties.id, contracts.customerPartyId),
             ),
           )
           .leftJoin(
@@ -238,9 +238,9 @@ export class ContractsService {
     const tenant = (col: PgColumn) => eq(col, c.tenantId);
 
     const [customer] = await tx
-      .select({ id: customers.id, name: customers.legalName })
-      .from(customers)
-      .where(and(tenant(customers.tenantId), eq(customers.id, c.customerPartyId ?? '')))
+      .select({ id: parties.id, name: parties.legalName })
+      .from(parties)
+      .where(and(tenant(parties.tenantId), eq(parties.id, c.customerPartyId ?? '')))
       .limit(1);
     const contact =
       c.contactId === null
@@ -248,11 +248,11 @@ export class ContractsService {
         : (
             await tx
               .select({
-                id: customerContacts.id,
-                name: customerContacts.fullName,
+                id: partyContacts.id,
+                name: partyContacts.fullName,
               })
-              .from(customerContacts)
-              .where(and(tenant(customerContacts.tenantId), eq(customerContacts.id, c.contactId)))
+              .from(partyContacts)
+              .where(and(tenant(partyContacts.tenantId), eq(partyContacts.id, c.contactId)))
               .limit(1)
           )[0];
     const quotation =

@@ -39,6 +39,7 @@ import {
   openItemBalances,
   openItems,
   parties,
+  partyRoles,
   paymentProofs,
   payments,
   withholdingCodes,
@@ -140,7 +141,7 @@ const referenceKeySql = (value: SQL) =>
 const sameReferenceWhere = (reference: string): SQL =>
   sql`${referenceKeySql(sql`${payments.bankReference}`)} = ${referenceKeySql(sql`${reference}::text`)}`;
 
-const SEARCH_COLUMNS = [payments.number, parties.name, payments.bankReference] as const;
+const SEARCH_COLUMNS = [payments.number, parties.legalName, payments.bankReference] as const;
 
 const customerJoin = () =>
   and(eq(parties.tenantId, payments.tenantId), eq(parties.id, payments.customerPartyId));
@@ -264,7 +265,7 @@ export class PaymentsService {
         r
           .select({
             p: payments,
-            customerName: parties.name,
+            customerName: parties.legalName,
             openAmount: openItemBalances.openAmount,
           })
           .from(payments)
@@ -381,7 +382,7 @@ export class PaymentsService {
         customerPartyId: payments.customerPartyId,
         submittedBy: payments.submittedBy,
         number: payments.number,
-        customerName: parties.name,
+        customerName: parties.legalName,
         receivedOn: payments.receivedOn,
         amount: payments.amount,
         currency: payments.currency,
@@ -541,13 +542,13 @@ export class PaymentsService {
     const userId = this.userOf(actor);
     this.assertMaySubmit(scope, body, channel);
     const [customer] = await tx
-      .select({ id: parties.id })
-      .from(parties)
+      .select({ role: partyRoles.role })
+      .from(partyRoles)
       .where(
         and(
-          eq(parties.tenantId, scope.tenantId),
-          eq(parties.id, body.customerId),
-          eq(parties.kind, 'customer'),
+          eq(partyRoles.tenantId, scope.tenantId),
+          eq(partyRoles.partyId, body.customerId),
+          eq(partyRoles.role, 'customer'),
         ),
       )
       .limit(1);

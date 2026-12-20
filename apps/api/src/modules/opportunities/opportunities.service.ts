@@ -13,7 +13,7 @@ import {
   type OpportunityStageChangeBody,
   type Permission,
 } from '@bos/contracts';
-import { customers, opportunities, quotations, salesOrders, scoped } from '@bos/db';
+import { customers, opportunities, parties, quotations, salesOrders, scoped } from '@bos/db';
 import {
   BadRequestException,
   ConflictException,
@@ -116,11 +116,12 @@ export class OpportunitiesService {
       eq(customers.id, opportunities.customerId),
       customerVisibleWhere(principal, customers, 'customer.read', scope.tenantId),
     );
+    const partyOf = and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id));
     const { rows, total } = await searchPage(this.db, {
       q: q.q,
       // The customer's name is only searchable by a caller who may read customers.
       columns: principal.grants.has('customer.read')
-        ? [opportunities.name, opportunities.number, customers.legalName]
+        ? [opportunities.name, opportunities.number, parties.legalName]
         : [opportunities.name, opportunities.number],
       where: scoped(scope).where(opportunities, and(...filters)),
       orderBy: [desc(opportunities.createdAt), desc(opportunities.id)],
@@ -131,6 +132,7 @@ export class OpportunitiesService {
           .select({ opportunity: opportunities })
           .from(opportunities)
           .leftJoin(customers, customerOf)
+          .leftJoin(parties, partyOf)
           .where(p.where)
           .orderBy(...p.orderBy)
           .limit(p.limit)
@@ -140,6 +142,7 @@ export class OpportunitiesService {
           .select({ n: sql<number>`count(*)::int` })
           .from(opportunities)
           .leftJoin(customers, customerOf)
+          .leftJoin(parties, partyOf)
           .where(where);
         return row?.n ?? 0;
       },

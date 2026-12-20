@@ -21,6 +21,7 @@ import { SearchModule } from '../search/search.module';
 import { SearchService } from '../search/search.service';
 import { OpportunitiesModule } from '../opportunities/opportunities.module';
 import { OpportunitiesService } from '../opportunities/opportunities.service';
+import { PartiesModule } from '../parties/parties.module';
 import { QuotationCommentSubject } from './quotation.comment-subject';
 import { QUOTATION_SEARCH } from './quotation.search-provider';
 import { QuotationVersionSubject } from './approval/quotation-version.subject';
@@ -71,6 +72,7 @@ import { QuotationRenderNudge, QuotationRenderNudgeModule } from './render/quota
     DocumentsModule,
     NotifyModule,
     OpportunitiesModule,
+    PartiesModule,
     QuotationRenderNudgeModule,
     SettingsModule,
   ],

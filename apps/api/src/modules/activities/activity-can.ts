@@ -1,7 +1,7 @@
 // Who may complete, reschedule or cancel a planned activity: one rule for the write routes (they throw from its
 // answer) and for the list (it reports the answer as the row's `can` flags), so the two cannot drift.
 import { ACTIVITY_SUBJECT_KEYS, type ActivityCan, type Permission } from '@bos/contracts';
-import { customerContacts, customers, leads, opportunities, quotations } from '@bos/db';
+import { customers, leads, opportunities, partyContacts, quotations } from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { can, type DenyReason, type Principal, type ResourceRef } from '../../platform/authz/can';
@@ -261,15 +261,12 @@ export async function loadSubjectRefs(
   const contactCustomer = new Map<string, string>();
   if (contactIds.length > 0) {
     const rows = await q
-      .select({ id: customerContacts.id, customerId: customerContacts.customerId })
-      .from(customerContacts)
+      .select({ id: partyContacts.id, partyId: partyContacts.partyId })
+      .from(partyContacts)
       .where(
-        and(
-          eq(customerContacts.tenantId, scope.tenantId),
-          inArray(customerContacts.id, contactIds),
-        ),
+        and(eq(partyContacts.tenantId, scope.tenantId), inArray(partyContacts.id, contactIds)),
       );
-    for (const row of rows) contactCustomer.set(row.id, row.customerId);
+    for (const row of rows) contactCustomer.set(row.id, row.partyId);
   }
   const customerIds = [...new Set([...ids('customerId'), ...contactCustomer.values()])];
   if (customerIds.length > 0) {

@@ -33,10 +33,10 @@ import {
   TemplateSnapshotSchema,
 } from '@bos/contracts';
 import {
-  customerContacts,
-  customers,
   documents,
   organizations,
+  parties,
+  partyContacts,
   paymentTerms,
   quotationLines,
   quotations,
@@ -631,27 +631,24 @@ export function drizzleRenderStore(db: Db): RenderStore {
 
       const [customer] = await tx
         .select({
-          legalName: customers.legalName,
-          panVatNo: customers.panVatNo,
-          country: customers.country,
-          addressLine: customers.addressLine,
-          addressCity: customers.addressCity,
+          legalName: parties.legalName,
+          panVatNo: parties.panVatNo,
+          country: parties.country,
+          addressLine: parties.addressLine,
+          addressCity: parties.addressCity,
         })
-        .from(customers)
-        .where(and(eq(customers.tenantId, c.tenantId), eq(customers.id, quotation.customerPartyId)))
+        .from(parties)
+        .where(and(eq(parties.tenantId, c.tenantId), eq(parties.id, quotation.customerPartyId)))
         .limit(1);
       if (customer === undefined) return undefined;
 
       let contact: RenderSource['contact'] = null;
       if (version.contactId !== null) {
         [contact = null] = await tx
-          .select({ fullName: customerContacts.fullName, emailNorm: customerContacts.emailNorm })
-          .from(customerContacts)
+          .select({ fullName: partyContacts.fullName, emailNorm: partyContacts.emailNorm })
+          .from(partyContacts)
           .where(
-            and(
-              eq(customerContacts.tenantId, c.tenantId),
-              eq(customerContacts.id, version.contactId),
-            ),
+            and(eq(partyContacts.tenantId, c.tenantId), eq(partyContacts.id, version.contactId)),
           )
           .limit(1);
       }

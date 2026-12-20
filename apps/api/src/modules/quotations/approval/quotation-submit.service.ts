@@ -23,7 +23,7 @@ import {
   TermsDeviationSchema,
 } from '@bos/contracts';
 import {
-  customers,
+  parties,
   quotationLines,
   quotations,
   quotationStatusHistory,
@@ -274,9 +274,9 @@ export class QuotationSubmitStore {
     customerPartyId: string,
   ): Promise<string | undefined> {
     const [row] = await tx
-      .select({ legalName: customers.legalName })
-      .from(customers)
-      .where(and(eq(customers.tenantId, tenantId), eq(customers.id, customerPartyId)))
+      .select({ legalName: parties.legalName })
+      .from(parties)
+      .where(and(eq(parties.tenantId, tenantId), eq(parties.id, customerPartyId)))
       .limit(1);
     return row?.legalName;
   }

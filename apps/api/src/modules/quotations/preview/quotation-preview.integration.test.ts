@@ -215,8 +215,12 @@ beforeAll(async () => {
   await withTx(db, scopeA, systemActor('test'), async (tx) => {
     await tx.update(users).set({ displayName: 'Sita Sharma' }).where(eq(users.id, U.acc));
     await tx.execute(
-      sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-          VALUES (${customerA}, ${tenantId}, ${`CUS-${customerA.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme', ${ADDRESS.line}, ${ADDRESS.city})`,
+      sql`UPDATE app.parties SET legal_name = 'Acme Pvt. Ltd.',
+            address_line = ${ADDRESS.line}, address_city = ${ADDRESS.city}
+          WHERE tenant_id = ${tenantId} AND id = ${customerA}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${customerA}, ${tenantId})`,
     );
     const code = await tx.execute<{ id: string }>(
       sql`INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)

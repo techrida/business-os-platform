@@ -223,8 +223,8 @@ describe('manual create checks the customer and contact', () => {
 
   async function seedContact(customerId: string): Promise<string> {
     return f.systemTx(async (tx) => {
-      const { rows } = await tx.execute<{ id: string }>(sql`INSERT INTO app.customer_contacts
-          (tenant_id, customer_id, full_name)
+      const { rows } = await tx.execute<{ id: string }>(sql`INSERT INTO app.party_contacts
+          (tenant_id, party_id, full_name)
         VALUES (${f.scope.tenantId}, ${customerId}, 'Sita Sharma') RETURNING id::text AS id`);
       const id = rows[0]?.id;
       if (id === undefined) throw new Error('no contact inserted');

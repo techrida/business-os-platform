@@ -141,6 +141,7 @@ let store: {
 let authz: { assert: ReturnType<typeof vi.fn> };
 let audit: { record: ReturnType<typeof vi.fn> };
 let opportunities: { markQuotationSent: ReturnType<typeof vi.fn> };
+let readiness: { assertActionReady: ReturnType<typeof vi.fn> };
 let notify: { notifyEmail: ReturnType<typeof vi.fn>; nudge: ReturnType<typeof vi.fn> };
 let service: QuotationSendService;
 
@@ -168,6 +169,7 @@ beforeEach(() => {
   authz = { assert: vi.fn() };
   audit = { record: vi.fn(track('audit', undefined)) };
   opportunities = { markQuotationSent: vi.fn(track('opportunity', {})) };
+  readiness = { assertActionReady: vi.fn(() => Promise.resolve({ ready: true })) };
   notify = {
     notifyEmail: vi.fn(track('email', undefined)),
     nudge: vi.fn(track('nudge', undefined)),
@@ -185,6 +187,7 @@ beforeEach(() => {
     authz as never,
     audit as never,
     opportunities as never,
+    readiness as never,
     notify as never,
     store as never,
     { current: () => ({ scope: SCOPE, actor: ACTOR, principal: callerPrincipal() }) } as never,
@@ -385,6 +388,7 @@ describe('QuotationSendService.send', () => {
       authz as never,
       audit as never,
       opportunities as never,
+      readiness as never,
       notify as never,
       store as never,
       { current: () => ({ scope: SCOPE, actor: ACTOR, principal: callerPrincipal() }) } as never,
@@ -403,6 +407,21 @@ describe('QuotationSendService.send', () => {
   it('refuses a stale expectedVersion with 409 and writes nothing', async () => {
     const error = await errorOf(send({ ...BODY, expectedVersion: 5 }));
     expect(error).toBeInstanceOf(ConflictException);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses to send when the customer is not ready for send_quotation (Q-5)', async () => {
+    readiness.assertActionReady.mockRejectedValueOnce(
+      new ConflictException({
+        code: 'party_not_ready',
+        message: 'Complete the party profile before sending a quotation',
+      }),
+    );
+    const error = await errorOf(send());
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(codeOf(error).code).toBe('party_not_ready');
+    expect(readiness.assertActionReady).toHaveBeenCalledWith(TX, SCOPE, CUSTOMER, 'send_quotation');
+    expect(store.contact).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
   });
 

@@ -35,6 +35,7 @@ import { PAYMENT_INTAKE_OWNER_TYPE } from '../../payments/payment-owner.policy';
 import { PaymentsService } from '../../payments/payments.service';
 import { AllocationsService } from '../allocations.service';
 import { RemindersSweeper, type ReminderCalendar } from './reminders.sweeper';
+import { PartyContactsService } from '../../parties/party-contacts.service';
 import { createRemindersHelpers } from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -74,6 +75,7 @@ const sweeperAt = (iso: string, cal = calendar) =>
     new AuditService(h.db),
     notify,
     h.roleCache,
+    new PartyContactsService(h.db, undefined as never, undefined as never),
     cal,
     () => new Date(iso),
   );

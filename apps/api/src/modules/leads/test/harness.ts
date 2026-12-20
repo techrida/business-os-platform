@@ -337,14 +337,18 @@ async function buildHarness(
     member,
     seedCustomer: async (owner) => {
       const { partyId } = await createParty(pool, { tenantId, kind: 'customer' });
-      await withTx(db, scopeA, systemActor('test'), (tx) =>
-        tx.execute(
-          sql`INSERT INTO app.customers
-                (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city, owner_user_id)
-              VALUES (${partyId}, ${tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme', 'NP',
-                '1 Durbar Marg', 'Kathmandu', ${owner ?? null})`,
-        ),
-      );
+      await withTx(db, scopeA, systemActor('test'), async (tx) => {
+        await tx.execute(
+          sql`UPDATE app.parties
+                SET legal_name = 'Acme Pvt. Ltd.', country = 'NP', kind = 'company',
+                    address_line = '1 Durbar Marg', address_city = 'Kathmandu'
+              WHERE tenant_id = ${tenantId} AND id = ${partyId}`,
+        );
+        await tx.execute(
+          sql`INSERT INTO app.customers (id, tenant_id, owner_user_id)
+              VALUES (${partyId}, ${tenantId}, ${owner ?? null})`,
+        );
+      });
       return partyId;
     },
     auditOf: async (entityId) => {

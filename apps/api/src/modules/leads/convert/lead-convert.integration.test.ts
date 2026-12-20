@@ -14,11 +14,12 @@ import type { AddressInfo } from 'node:net';
 import { ErrorBodySchema, LeadDtoSchema, OpportunityDtoSchema } from '@bos/contracts';
 import {
   activities,
-  customerContactPhones,
-  customerContacts,
   customers,
   leads,
   opportunities,
+  parties,
+  partyContactPhones,
+  partyContacts,
 } from '@bos/db';
 import { ForbiddenException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -191,26 +192,24 @@ const opportunityRow = async (id: string) => {
   return r!;
 };
 const customerRow = async (id: string) => {
-  const [r] = await h.db.select().from(customers).where(eq(customers.id, id));
-  return r!;
+  const [p] = await h.db.select().from(parties).where(eq(parties.id, id));
+  const [c] = await h.db.select().from(customers).where(eq(customers.id, id));
+  return { ...p, ...c };
 };
 /** The only contact of a customer, with its numbers in their saved order. */
 const contactOf = async (customerId: string) => {
-  const rows = await h.db
-    .select()
-    .from(customerContacts)
-    .where(eq(customerContacts.customerId, customerId));
+  const rows = await h.db.select().from(partyContacts).where(eq(partyContacts.partyId, customerId));
   expect(rows).toHaveLength(1);
   const phones = await h.db
     .select({
-      country: customerContactPhones.country,
-      e164: customerContactPhones.e164,
-      isPrimary: customerContactPhones.isPrimary,
-      sortOrder: customerContactPhones.sortOrder,
+      country: partyContactPhones.country,
+      e164: partyContactPhones.e164,
+      isPrimary: partyContactPhones.isPrimary,
+      sortOrder: partyContactPhones.sortOrder,
     })
-    .from(customerContactPhones)
-    .where(eq(customerContactPhones.contactId, rows[0]!.id))
-    .orderBy(asc(customerContactPhones.sortOrder));
+    .from(partyContactPhones)
+    .where(eq(partyContactPhones.contactId, rows[0]!.id))
+    .orderBy(asc(partyContactPhones.sortOrder));
   return { ...rows[0]!, phones };
 };
 
@@ -272,11 +271,11 @@ describe('POST /v1/leads/:id/convert', () => {
     const { opportunityId, customerId } = res.body as { opportunityId: string; customerId: string };
 
     const customer = await customerRow(customerId);
-    expect(customer.number).toMatch(/^CUS-/);
+    expect(customer.code).toMatch(/^(CUS-|PTY-)/);
     const [contact] = await h.db
       .select()
-      .from(customerContacts)
-      .where(eq(customerContacts.customerId, customerId));
+      .from(partyContacts)
+      .where(eq(partyContacts.partyId, customerId));
     expect(contact).toMatchObject({ fullName: 'Sita Rai', emailNorm: email });
 
     const opportunity = await opportunityRow(opportunityId);
@@ -596,9 +595,9 @@ describe('POST /v1/leads/:id/convert', () => {
     const insertContact = async (fullName: string, email: string | null) => {
       const [row] = await withTx(h.db, h.scopeA, systemActor('test'), (tx) =>
         tx
-          .insert(customerContacts)
-          .values({ tenantId: h.tenantId, customerId, fullName, emailNorm: email })
-          .returning({ id: customerContacts.id }),
+          .insert(partyContacts)
+          .values({ tenantId: h.tenantId, partyId: customerId, fullName, emailNorm: email })
+          .returning({ id: partyContacts.id }),
       );
       return row!.id;
     };
@@ -678,8 +677,8 @@ describe('POST /v1/leads/:id/convert', () => {
     expect(await leadRow(lead.id)).toMatchObject({ stage: 'qualified', version: 3 });
     const sameName = await h.db
       .select()
-      .from(customers)
-      .where(eq(customers.legalName, name.replace('Pvt. Ltd.', 'PRIVATE LIMITED')));
+      .from(parties)
+      .where(eq(parties.legalName, name.replace('Pvt. Ltd.', 'PRIVATE LIMITED')));
     expect(sameName).toHaveLength(0);
   });
 
@@ -802,7 +801,7 @@ describe('POST /v1/leads/:id/convert', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect((res.body as { customerId: string }).customerId).toBe(existingId);
     expect(await h.db.select({ id: customers.id }).from(customers)).toHaveLength(before.length);
-    const withPan = await h.db.select().from(customers).where(eq(customers.panVatNo, pan));
+    const withPan = await h.db.select().from(parties).where(eq(parties.panVatNo, pan));
     expect(withPan).toHaveLength(1);
     expect(await leadRow(lead.id)).toMatchObject({ stage: 'converted' });
   });
@@ -935,7 +934,7 @@ describe('POST /v1/leads/:id/convert', () => {
 
 describe("the new customer's owner (customers.owner.write, as on POST /v1/customers)", () => {
   const customersNamed = (legalName: string) =>
-    h.db.select().from(customers).where(eq(customers.legalName, legalName));
+    h.db.select().from(parties).where(eq(parties.legalName, legalName));
 
   it('refuses Sales (customer.write only) naming another owner with 403 and writes nothing; the same body naming the caller goes through', async () => {
     const lead = await qualifiedLead();

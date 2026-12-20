@@ -118,12 +118,15 @@ beforeAll(async () => {
   const tenant = async (code: string): Promise<Tenant> => {
     const t = await createTenantWithEntity(appPool, { code, name: `Entity ${code}` });
     const { partyId } = await createParty(appPool, { tenantId: t.tenantId, kind: 'customer' });
-    await withTx(db, t, systemActor('test'), (tx) =>
-      tx.execute(sql`
-        INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-        VALUES (${partyId}::uuid, ${t.tenantId}::uuid, ${`CUS-${partyId.slice(0, 8)}`}, 'Himal Traders',
-                'himal traders', 'Thamel 4', 'Kathmandu')`),
-    );
+    await withTx(db, t, systemActor('test'), async (tx) => {
+      await tx.execute(sql`
+        UPDATE app.parties SET legal_name = 'Himal Traders',
+          address_line = 'Thamel 4', address_city = 'Kathmandu'
+        WHERE tenant_id = ${t.tenantId}::uuid AND id = ${partyId}::uuid`);
+      await tx.execute(
+        sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}::uuid, ${t.tenantId}::uuid)`,
+      );
+    });
     return { tenantId: t.tenantId, organizationId: t.organizationId, customerId: partyId };
   };
   a = await tenant('VA');
@@ -551,12 +554,15 @@ describe('tax period', () => {
       kind: 'customer',
       organizationId: t.organizationId,
     });
-    await withTx(db, t, systemActor('test'), (tx) =>
-      tx.execute(sql`
-        INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-        VALUES (${partyId}::uuid, ${t.tenantId}::uuid, ${`CUS-${partyId.slice(0, 8)}`}, 'Himal Traders',
-                'himal traders', 'Thamel 4', 'Kathmandu')`),
-    );
+    await withTx(db, t, systemActor('test'), async (tx) => {
+      await tx.execute(sql`
+        UPDATE app.parties SET legal_name = 'Himal Traders',
+          address_line = 'Thamel 4', address_city = 'Kathmandu'
+        WHERE tenant_id = ${t.tenantId}::uuid AND id = ${partyId}::uuid`);
+      await tx.execute(
+        sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}::uuid, ${t.tenantId}::uuid)`,
+      );
+    });
     return { tenantId: t.tenantId, organizationId: t.organizationId, customerId: partyId };
   }
 

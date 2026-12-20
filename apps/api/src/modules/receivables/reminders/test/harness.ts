@@ -1,4 +1,4 @@
-import { customerContacts, invoiceHolds, invoiceReminders, outbox } from '@bos/db';
+import { invoiceHolds, invoiceReminders, outbox, partyContacts } from '@bos/db';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
@@ -70,9 +70,9 @@ export function createRemindersHelpers(getHarness: () => Harness, getFinance: ()
   const billingContact = (customerId: string, name: string, email: string, extra = {}) => {
     const h = getHarness();
     return withTx(h.db, h.scopeA, system, (tx) =>
-      tx.insert(customerContacts).values({
+      tx.insert(partyContacts).values({
         tenantId: h.tenantId,
-        customerId,
+        partyId: customerId,
         fullName: name,
         emailNorm: email,
         receivesBilling: true,
