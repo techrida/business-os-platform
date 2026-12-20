@@ -274,12 +274,14 @@ export async function createProjectsFixture(
 
   const seedCustomer = async (): Promise<string> => {
     const { partyId } = await createParty(ownerPool, { tenantId: t.tenantId, kind: 'customer' });
-    await systemTx((tx) =>
-      tx.execute(sql`INSERT INTO app.customers
-          (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-        VALUES (${partyId}, ${t.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme',
-                'Durbar Marg 1', 'Kathmandu')`),
-    );
+    await systemTx(async (tx) => {
+      await tx.execute(
+        sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}, ${t.tenantId})`,
+      );
+      await tx.execute(sql`UPDATE app.parties
+          SET legal_name = 'Acme Pvt. Ltd.', address_line = 'Durbar Marg 1', address_city = 'Kathmandu'
+          WHERE tenant_id = ${t.tenantId} AND id = ${partyId}`);
+    });
     return partyId;
   };
 

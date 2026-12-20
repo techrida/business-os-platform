@@ -12,7 +12,7 @@
 // The policies decide on loaded heads, so the unit tests need no database; the drizzle loaders are what
 // PaymentsModule registers.
 import type { Permission } from '@bos/contracts';
-import { parties, payments } from '@bos/db';
+import { payments, partyRoles } from '@bos/db';
 import { and, eq } from 'drizzle-orm';
 
 import type { ResourceRef } from '../../platform/authz/can';
@@ -164,10 +164,14 @@ export function drizzlePaymentHeadLoader(db: Db): PaymentHeadLoader {
 export function drizzleCustomerPartyLoader(db: Db): CustomerPartyLoader {
   return async (tenantId, partyId) => {
     const [found] = await db
-      .select({ id: parties.id })
-      .from(parties)
+      .select({ role: partyRoles.role })
+      .from(partyRoles)
       .where(
-        and(eq(parties.tenantId, tenantId), eq(parties.id, partyId), eq(parties.kind, 'customer')),
+        and(
+          eq(partyRoles.tenantId, tenantId),
+          eq(partyRoles.partyId, partyId),
+          eq(partyRoles.role, 'customer'),
+        ),
       )
       .limit(1);
     return found !== undefined;

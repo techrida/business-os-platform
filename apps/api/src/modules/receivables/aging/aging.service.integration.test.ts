@@ -288,7 +288,7 @@ describe('AgingService.report', () => {
     const [p1, p2, p3] = [await customer(), await customer(), await customer()];
     await asSystem((tx) =>
       tx.execute(
-        sql`UPDATE app.parties SET name = ${tag} || ' ' || id::text WHERE id IN (${p1}, ${p2}, ${p3})`,
+        sql`UPDATE app.parties SET legal_name = ${tag} || ' ' || id::text WHERE id IN (${p1}, ${p2}, ${p3})`,
       ),
     );
     const order = await confirmedOrder(p1, '70.00');

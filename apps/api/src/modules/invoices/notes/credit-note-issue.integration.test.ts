@@ -63,6 +63,7 @@ import {
 import { AllocationsService } from '../../receivables/allocations.service';
 import { ReceivablesService } from '../../receivables/receivables.service';
 import { createInvoiceCaller, seedConfirmedOrder } from '../test/harness';
+import { PartyReadinessService } from '../../parties/party-readiness.service';
 import { InvoiceDraftingService } from '../invoice-drafting.service';
 import { InvoiceIssueService } from '../invoice-issue.service';
 import { NoteDraftingService } from './note-drafting.service';
@@ -375,6 +376,7 @@ beforeAll(async () => {
     new NumberingService(),
     money,
     settings,
+    new PartyReadinessService(db, undefined as never, undefined as never),
     () => NOW,
   );
   notes = new NoteDraftingService(db, authz, audit, caller, ledger, drafting, () => NOW);

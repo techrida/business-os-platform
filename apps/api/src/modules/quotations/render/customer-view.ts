@@ -13,8 +13,8 @@ import {
   type PortalDisplay,
 } from '@bos/contracts';
 import type {
-  customerContacts,
-  customers,
+  parties,
+  partyContacts,
   paymentTerms,
   quotationLines,
   quotations,
@@ -77,10 +77,10 @@ export interface CustomerViewInput {
   version: CustomerViewVersion;
   quotation: Pick<Row<typeof quotations>, 'number'> & { supplyType?: SupplyType | null };
   customer: Pick<
-    Row<typeof customers>,
+    Row<typeof parties>,
     'legalName' | 'panVatNo' | 'country' | 'addressLine' | 'addressCity'
   >;
-  contact: Pick<Row<typeof customerContacts>, 'fullName' | 'emailNorm'> | null;
+  contact: Pick<Row<typeof partyContacts>, 'fullName' | 'emailNorm'> | null;
   paymentTerm: Pick<Row<typeof paymentTerms>, 'name'> | null;
   lines: readonly (Pick<
     Row<typeof quotationLines>,
@@ -206,7 +206,10 @@ export function toCustomerQuotationView(
       legalName: customer.legalName,
       panVatNo: customer.panVatNo,
       country: customer.country,
-      address: { line: customer.addressLine, city: customer.addressCity },
+      address:
+        customer.addressLine !== null && customer.addressCity !== null
+          ? { line: customer.addressLine, city: customer.addressCity }
+          : null,
     },
     contact: contact ? { fullName: contact.fullName, email: contact.emailNorm } : null,
     scope: version.scope,

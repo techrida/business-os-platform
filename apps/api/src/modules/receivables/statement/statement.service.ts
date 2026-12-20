@@ -3,7 +3,7 @@ import {
   type PortalStatementStatus,
   type StatementQuery,
 } from '@bos/contracts';
-import { customers, invoices, openItems, organizations, parties, payments } from '@bos/db';
+import { invoices, openItems, organizations, parties, partyRoles, payments } from '@bos/db';
 import {
   Inject,
   Injectable,
@@ -41,22 +41,19 @@ export class StatementService {
     input: { customerPartyId: string; from: string; to: string },
   ): Promise<StatementData> {
     const [party] = await tx
-      .select({ id: parties.id, name: parties.name })
+      .select({ id: parties.id, name: parties.legalName })
       .from(parties)
-      .where(
+      .innerJoin(
+        partyRoles,
         and(
-          eq(parties.tenantId, scope.tenantId),
-          eq(parties.id, input.customerPartyId),
-          eq(parties.kind, 'customer'),
+          eq(partyRoles.tenantId, parties.tenantId),
+          eq(partyRoles.partyId, parties.id),
+          eq(partyRoles.role, 'customer'),
         ),
       )
+      .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, input.customerPartyId)))
       .limit(1);
     if (!party) throw new NotFoundException({ code: 'not_found', message: 'Customer not found' });
-    const [customer] = await tx
-      .select({ name: customers.legalName })
-      .from(customers)
-      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, party.id)))
-      .limit(1);
     const [company] = await tx
       .select({ name: organizations.legalName })
       .from(organizations)
@@ -141,7 +138,7 @@ export class StatementService {
     });
     return {
       companyName: company?.name ?? '',
-      customerName: customer?.name ?? party.name,
+      customerName: party.name,
       from: input.from,
       to: input.to,
       generatedOn: kathmanduDay(this.clock()),

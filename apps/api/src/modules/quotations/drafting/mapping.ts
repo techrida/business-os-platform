@@ -27,7 +27,7 @@ import {
   type QuotationVersionDto,
 } from '@bos/contracts';
 import type {
-  customerContacts,
+  partyContacts,
   quotationLines,
   quotations,
   quotationStatusHistory,
@@ -58,7 +58,7 @@ export type QuotationLineRow = typeof quotationLines.$inferSelect;
 export type QuotationTaxSummaryRow = typeof quotationTaxSummary.$inferSelect;
 export type QuotationStatusHistoryRow = typeof quotationStatusHistory.$inferSelect;
 export type QuotationContactRow = Pick<
-  typeof customerContacts.$inferSelect,
+  typeof partyContacts.$inferSelect,
   'id' | 'fullName' | 'emailNorm'
 >;
 

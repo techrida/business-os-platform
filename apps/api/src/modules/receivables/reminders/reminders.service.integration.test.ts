@@ -10,7 +10,14 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { InvoiceReminderDtoSchema, type SendReminderBody } from '@bos/contracts';
-import { customerContacts, idpOrgs, userEntities, userRoles, users } from '@bos/db';
+import {
+  idpOrgs,
+  partyContactEmails,
+  partyContacts,
+  userEntities,
+  userRoles,
+  users,
+} from '@bos/db';
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { and, eq, sql } from 'drizzle-orm';
@@ -26,6 +33,7 @@ import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { startHarness, WORKSPACE_URL, type Harness } from '../../leads/test/harness';
 import { RemindersService } from './reminders.service';
+import { PartyContactsService } from '../../parties/party-contacts.service';
 import { createRemindersHelpers } from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -122,6 +130,7 @@ beforeAll(async () => {
     new AuditService(h.db),
     new NotifyService(h.db, config, {} as UserDirectory, {} as Queue),
     h.roleCache,
+    new PartyContactsService(h.db, undefined as never, undefined as never),
     config,
     () => NOW,
   );
@@ -176,6 +185,47 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     expect(await send(invoice, {}, key)).toEqual(dto);
     expect(await mailsTo('riya@acme.test')).toHaveLength(1);
     expect(await rowsOf(invoice)).toHaveLength(1);
+  });
+
+  it('mails a billing contact at its billing-labelled email, not its primary address (I-1)', async () => {
+    await setSetting('outbound.payment_reminders', true);
+    const customer = await h.seedCustomer();
+    await withTx(h.db, h.scopeA, system, async (tx) => {
+      const [contact] = await tx
+        .insert(partyContacts)
+        .values({
+          tenantId: h.tenantId,
+          partyId: customer,
+          fullName: 'Bina Labels',
+          emailNorm: 'primary@labels.test',
+          receivesBilling: true,
+        })
+        .returning({ id: partyContacts.id });
+      await tx.insert(partyContactEmails).values([
+        {
+          tenantId: h.tenantId,
+          contactId: contact!.id,
+          emailNorm: 'primary@labels.test',
+          label: 'work',
+          sortOrder: 0,
+          isPrimary: true,
+        },
+        {
+          tenantId: h.tenantId,
+          contactId: contact!.id,
+          emailNorm: 'billing@labels.test',
+          label: 'billing',
+          sortOrder: 1,
+          isPrimary: false,
+        },
+      ]);
+    });
+    const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+    await h.actAs(finance);
+    const result = await send(invoice);
+    expect(result.recipients).toEqual([{ name: 'Bina Labels', emailMasked: 'b***@labels.test' }]);
+    expect(await mailsTo('billing@labels.test')).toHaveLength(1);
+    expect(await mailsTo('primary@labels.test')).toHaveLength(0);
   });
 
   it('must not send while switched off', async () => {
@@ -312,11 +362,9 @@ it('keeps an old email-shaped contact name out of reminder history after the add
   await billingContact(customer, 'Former address: old@billing.test', 'old@billing.test');
   await withTx(h.db, h.scopeA, system, async (tx) => {
     await tx
-      .update(customerContacts)
+      .update(partyContacts)
       .set({ emailNorm: 'new@billing.test' })
-      .where(
-        and(eq(customerContacts.tenantId, h.tenantId), eq(customerContacts.customerId, customer)),
-      );
+      .where(and(eq(partyContacts.tenantId, h.tenantId), eq(partyContacts.partyId, customer)));
   });
   const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
   await h.actAs(finance);

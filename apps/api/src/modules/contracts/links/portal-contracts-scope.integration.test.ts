@@ -134,13 +134,16 @@ beforeAll(async () => {
   scope = { tenantId: fixture.tenantId, organizationId: fixture.entityId };
 
   const partyB = await createParty(pool, { tenantId: fixture.tenantId, kind: 'customer' });
-  await withTx(db, scope, systemActor('c17-portal-contracts-customer'), (tx) =>
-    tx.execute(sql`
-      INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-      VALUES (${partyB.partyId}::uuid, ${fixture.tenantId}::uuid, ${`CUS-${partyB.partyId.slice(0, 8)}`},
-        'C17 Scope Customer', ${`c17-scope-${partyB.partyId}`}, 'Ring Road', 'Kathmandu')
-    `),
-  );
+  await withTx(db, scope, systemActor('c17-portal-contracts-customer'), async (tx) => {
+    await tx.execute(sql`
+      UPDATE app.parties SET legal_name = 'C17 Scope Customer',
+        address_line = 'Ring Road', address_city = 'Kathmandu'
+      WHERE tenant_id = ${fixture.tenantId}::uuid AND id = ${partyB.partyId}::uuid
+    `);
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyB.partyId}::uuid, ${fixture.tenantId}::uuid)`,
+    );
+  });
   const { rows: staffIdentity } = await ownerPool.query<{ id: string }>(
     'SELECT id FROM app.idp_orgs WHERE tenant_id = $1 AND party_id = $2 AND kind = $3',
     [fixture.tenantId, fixture.customerPartyId, 'customer'],

@@ -11,7 +11,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { ErrorBodySchema, LeadDtoSchema } from '@bos/contracts';
-import { createParty, createTenantWithEntity, customerContacts } from '@bos/db';
+import { createParty, createTenantWithEntity, partyContacts } from '@bos/db';
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
@@ -56,14 +56,18 @@ async function customer(
   owner: string | null,
 ) {
   const { partyId } = await createParty(h.appPool as never, { tenantId, kind: 'customer' });
-  await withTx(h.db, { tenantId, organizationId }, systemActor('test'), (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.customers
-            (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city, owner_user_id)
-          VALUES (${partyId}, ${tenantId}, ${`CUS-${partyId.slice(0, 13)}`}, ${legalName},
-                  ${legalName.toLowerCase()}, 'NP', '1 Durbar Marg', 'Kathmandu', ${owner})`,
-    ),
-  );
+  await withTx(h.db, { tenantId, organizationId }, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.parties
+            SET legal_name = ${legalName}, country = 'NP', kind = 'company',
+                address_line = '1 Durbar Marg', address_city = 'Kathmandu'
+          WHERE tenant_id = ${tenantId} AND id = ${partyId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id, owner_user_id)
+          VALUES (${partyId}, ${tenantId}, ${owner})`,
+    );
+  });
   return partyId;
 }
 
@@ -104,22 +108,22 @@ beforeAll(async () => {
   );
   await withTx(h.db, h.scopeA, systemActor('test'), async (tx) => {
     const rows = await tx
-      .insert(customerContacts)
+      .insert(partyContacts)
       .values([
         {
           tenantId: h.tenantId,
-          customerId: seeded.ownCustomer,
+          partyId: seeded.ownCustomer,
           fullName: 'Asha Rai',
           emailNorm: 'asha@own.example',
         },
         {
           tenantId: h.tenantId,
-          customerId: seeded.colleagueCustomer,
+          partyId: seeded.colleagueCustomer,
           fullName: 'Binod Karki',
           emailNorm: 'binod@colleague.example',
         },
       ])
-      .returning({ id: customerContacts.id });
+      .returning({ id: partyContacts.id });
     seeded.ownContact = rows[0]!.id;
     seeded.colleagueContact = rows[1]!.id;
   });

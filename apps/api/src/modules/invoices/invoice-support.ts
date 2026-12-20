@@ -118,8 +118,8 @@ export function pgError(error: unknown): { code: string; constraint?: string } |
  * An address on one line, as the invoice snapshots hold it: `line, city[, Country name]`. The country is left out
  * when it is `ownCountry` (the issuing entity's own), exactly as the PDF prints it.
  */
-export function formatAddress(a: PrintAddress, ownCountry?: CountryCode): string {
-  return formatAddressLines(a, a.country, ownCountry).join(', ');
+export function formatAddress(a: PrintAddress | null, ownCountry?: CountryCode): string | null {
+  return a === null ? null : formatAddressLines(a, a.country, ownCountry).join(', ');
 }
 
 /** Staff only: the workspace invoice routes carry internal figures; a portal caller reads through the portal API. */

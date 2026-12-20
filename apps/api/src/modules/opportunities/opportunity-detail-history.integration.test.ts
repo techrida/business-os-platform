@@ -155,14 +155,17 @@ beforeEach(() => {
 
 async function seedCustomer(inScope: TenantScope) {
   const { partyId } = await createParty(appPool, { tenantId: inScope.tenantId, kind: 'customer' });
-  await withTx(db, inScope, systemActor('test'), (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.customers
-              (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city)
-          VALUES (${partyId}, ${inScope.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.',
-                  'acme pvt. ltd.', 'NP', '1 Durbar Marg', 'Kathmandu')`,
-    ),
-  );
+  await withTx(db, inScope, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.parties
+            SET legal_name = 'Acme Pvt. Ltd.', country = 'NP', kind = 'company',
+                address_line = '1 Durbar Marg', address_city = 'Kathmandu'
+          WHERE tenant_id = ${inScope.tenantId} AND id = ${partyId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}, ${inScope.tenantId})`,
+    );
+  });
   return partyId;
 }
 

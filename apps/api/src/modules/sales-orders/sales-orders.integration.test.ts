@@ -2485,13 +2485,16 @@ describe('credit hold at the hand-over to a sales order (F1-Q20, F1-Q26)', () =>
 
   beforeEach(async () => {
     const { partyId } = await createParty(db.$client, { tenantId: f.tenantId, kind: 'customer' });
-    await withTx(db, scopeA, systemActor('test'), (tx) =>
-      tx.execute(
-        sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-            VALUES (${partyId}, ${f.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Credit Pvt. Ltd.', 'credit',
-                    'Ring Road', 'Kathmandu')`,
-      ),
-    );
+    await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      await tx.execute(
+        sql`UPDATE app.parties SET legal_name = 'Credit Pvt. Ltd.',
+              address_line = 'Ring Road', address_city = 'Kathmandu'
+            WHERE tenant_id = ${f.tenantId} AND id = ${partyId}`,
+      );
+      await tx.execute(
+        sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}, ${f.tenantId})`,
+      );
+    });
     party = partyId;
   });
 

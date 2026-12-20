@@ -14,14 +14,15 @@ import { CreateLeadBodySchema, LeadDuplicatesResponseSchema } from '@bos/contrac
 import {
   createParty,
   createTenantWithEntity,
-  customerContactPhones,
-  customerContacts,
   leadPhones,
   leads,
+  parties,
+  partyContactPhones,
+  partyContacts,
 } from '@bos/db';
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import request from 'supertest';
@@ -72,14 +73,18 @@ async function customer(
   owner: string | null,
 ) {
   const { partyId } = await createParty(h.appPool as never, { tenantId, kind: 'customer' });
-  await withTx(h.db, { tenantId, organizationId }, systemActor('test'), (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.customers
-            (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city, owner_user_id)
-          VALUES (${partyId}, ${tenantId}, ${`CUS-${partyId.slice(0, 13)}`}, ${legalName},
-                  ${legalName.toLowerCase()}, 'NP', '1 Durbar Marg', 'Kathmandu', ${owner})`,
-    ),
-  );
+  await withTx(h.db, { tenantId, organizationId }, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.parties
+            SET legal_name = ${legalName}, country = 'NP', kind = 'company',
+                address_line = '1 Durbar Marg', address_city = 'Kathmandu'
+          WHERE tenant_id = ${tenantId} AND id = ${partyId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id, owner_user_id)
+          VALUES (${partyId}, ${tenantId}, ${owner})`,
+    );
+  });
   return partyId;
 }
 
@@ -175,23 +180,23 @@ beforeAll(async () => {
   );
   await withTx(h.db, h.scopeA, systemActor('test'), async (tx) => {
     const contacts = await tx
-      .insert(customerContacts)
+      .insert(partyContacts)
       .values([
         {
           tenantId: h.tenantId,
-          customerId: seeded.customerOfSalesB,
+          partyId: seeded.customerOfSalesB,
           fullName: 'Contact Of B',
           emailNorm: 'ops@everest.example',
         },
         {
           tenantId: h.tenantId,
-          customerId: seeded.customerSecondPhone,
+          partyId: seeded.customerSecondPhone,
           fullName: 'Two Phones',
           emailNorm: 'desk@annapurna.example',
         },
       ])
-      .returning({ id: customerContacts.id });
-    await tx.insert(customerContactPhones).values([
+      .returning({ id: partyContacts.id });
+    await tx.insert(partyContactPhones).values([
       { tenantId: h.tenantId, contactId: contacts[0]!.id, sortOrder: 0, ...np('+9779801112233') },
       { tenantId: h.tenantId, contactId: contacts[1]!.id, sortOrder: 0, ...np('+9779860000001') },
       {
@@ -330,7 +335,11 @@ describe('GET /v1/leads/duplicates', () => {
   });
 
   it('finds a customer by its number prefix and shows its number, PAN and country (UIP-FORM-009)', async () => {
-    const number = `CUS-${seeded.customerOfSalesA.slice(0, 13)}`;
+    const [party] = await h.db
+      .select({ code: parties.code })
+      .from(parties)
+      .where(eq(parties.id, seeded.customerOfSalesA));
+    const number = party!.code;
     const { matches } = await lookup({ company: number.slice(0, 10) });
     expect(matches).toContainEqual(
       expect.objectContaining({ kind: 'customer', id: seeded.customerOfSalesA, number, pan: null }),

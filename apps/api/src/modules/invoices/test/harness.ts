@@ -14,6 +14,12 @@ import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { PartyReadinessService } from '../../parties/party-readiness.service';
+
+/** A PartyReadinessService for hand-built invoice services; assertActionReady uses only the database. */
+export function testInvoiceReadiness(db: Db): PartyReadinessService {
+  return new PartyReadinessService(db, undefined as never, undefined as never);
+}
 
 export function createInvoiceCaller(getDefaultScope: () => TxScope) {
   const grantsOf = (role: RoleKey) =>

@@ -30,9 +30,10 @@ import {
 import {
   contracts,
   contractVersions,
-  customerContacts,
   customers,
   organizations,
+  parties,
+  partyContacts,
   paymentTerms,
   quotations,
   quotationVersions,
@@ -179,16 +180,20 @@ export class ContractDraftingService {
 
     const [customer] = await tx
       .select({
-        legalName: customers.legalName,
-        panVatNo: customers.panVatNo,
-        addressLine: customers.addressLine,
-        addressCity: customers.addressCity,
+        legalName: parties.legalName,
+        panVatNo: parties.panVatNo,
+        addressLine: parties.addressLine,
+        addressCity: parties.addressCity,
       })
-      .from(customers)
+      .from(parties)
+      .innerJoin(
+        customers,
+        and(eq(customers.tenantId, parties.tenantId), eq(customers.id, parties.id)),
+      )
       .where(
         and(
-          eq(customers.tenantId, scope.tenantId),
-          eq(customers.id, customerPartyId),
+          eq(parties.tenantId, scope.tenantId),
+          eq(parties.id, customerPartyId),
           // A blank contract names its customer directly, so the caller must be able to see that customer. A
           // commercial one takes the customer of a quotation the caller already reached in scope.
           commercial
@@ -203,15 +208,15 @@ export class ContractDraftingService {
     if (contactId !== null) {
       const [row] = await tx
         .select({
-          name: customerContacts.fullName,
-          email: customerContacts.emailNorm,
+          name: partyContacts.fullName,
+          email: partyContacts.emailNorm,
         })
-        .from(customerContacts)
+        .from(partyContacts)
         .where(
           and(
-            eq(customerContacts.tenantId, scope.tenantId),
-            eq(customerContacts.id, contactId),
-            eq(customerContacts.customerId, customerPartyId),
+            eq(partyContacts.tenantId, scope.tenantId),
+            eq(partyContacts.id, contactId),
+            eq(partyContacts.partyId, customerPartyId),
           ),
         )
         .limit(1);

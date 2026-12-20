@@ -89,13 +89,16 @@ export function createReceivablesHarness(now: Date) {
     const verifier = await createStaffUser(appPool, { tenantId, organizationId, idpOrgId });
     const address = { line: 'Durbar Marg 1', city: 'Kathmandu' };
     for (const partyId of [customer.partyId, otherCustomer.partyId]) {
-      await withTx(db, { tenantId, organizationId }, system, (tx) =>
-        tx.execute(
-          sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-              VALUES (${partyId}, ${tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', ${`acme-${partyId}`},
-                      ${address.line}, ${address.city})`,
-        ),
-      );
+      await withTx(db, { tenantId, organizationId }, system, async (tx) => {
+        await tx.execute(
+          sql`UPDATE app.parties SET legal_name = 'Acme Pvt. Ltd.',
+                address_line = ${address.line}, address_city = ${address.city}
+              WHERE tenant_id = ${tenantId} AND id = ${partyId}`,
+        );
+        await tx.execute(
+          sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}, ${tenantId})`,
+        );
+      });
     }
     return {
       scope: { tenantId, organizationId },
