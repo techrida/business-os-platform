@@ -1,13 +1,20 @@
 'use client';
 
-import type { ContactDto, CountryCode, PartyPhoneInput } from '@bos/contracts';
+import type {
+  CountryCode,
+  PartyContactDto,
+  PartyEmailInput,
+  PartyPhoneInput,
+} from '@bos/contracts';
 import { DEFAULT_COUNTRY } from '@bos/contracts/constants';
 import { useActionState, useEffect, useId, useRef, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { CountrySelect } from '@/components/ui/country-select';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
+import { EmailListInput } from '@/components/ui/email-list-input';
 import { Field, Input } from '@/components/ui/field';
 import { PhoneListInput } from '@/components/ui/phone-list-input';
 import { toast } from '@/components/ui/toast';
@@ -15,9 +22,6 @@ import { toast } from '@/components/ui/toast';
 import type { ContactFormState } from './form-state';
 import { EMPTY_CONTACT_VALUES, type ContactField, type ContactValues } from './forms';
 import styles from './customer-form.module.css';
-import { Checkbox } from '@/components/ui/checkbox';
-
-/** Why the main-contact box is off, linked to it with aria-describedby. */
 export const PRIMARY_TAKEN_REASON = 'This customer already has a main contact.';
 /** Why the main contact's own box is locked when it is edited (C31: the main mark moves only to another contact). */
 export const KEEP_PRIMARY_REASON = 'Choose another primary contact first.';
@@ -33,7 +37,7 @@ export function ContactForm({
   customerId,
   idempotencyKey,
   hasPrimary,
-  requireEmail,
+  requireEmail = false,
   customerCountry = DEFAULT_COUNTRY,
   inDialog = false,
   initialName = '',
@@ -49,8 +53,8 @@ export function ContactForm({
   idempotencyKey: string;
   /** The customer already has a main contact, so this one cannot be made the main one. */
   hasPrimary: boolean;
-  /** The customer has no contact with an email yet, so this one needs an email. */
-  requireEmail: boolean;
+  /** The contact needs an email: a new portal contact must have one to receive the invitation. */
+  requireEmail?: boolean;
   /** The customer's country, which a new contact starts in. */
   customerCountry?: CountryCode;
   inDialog?: boolean;
@@ -71,7 +75,7 @@ export function ContactForm({
    * has no trigger button (the caller opens it with `open` / `onOpenChange`). `hasPrimary` then means another
    * contact is the main one, and ticking the box moves the main mark here.
    */
-  contact?: ContactDto;
+  contact?: PartyContactDto;
 }) {
   const [state, formAction, pending] = useActionState<ContactFormState, FormData>(action, {
     key: idempotencyKey,
@@ -86,21 +90,36 @@ export function ContactForm({
       : {
           fullName: contact.fullName,
           title: contact.title ?? '',
-          email: contact.email ?? '',
           country: contact.country,
           isPrimary: contact.isPrimary,
           receivesBilling: contact.receivesBilling,
         };
   const startPhones: PartyPhoneInput[] = contact?.phones ?? [];
+  const listed = contact?.emails ?? [];
+  const startEmails: PartyEmailInput[] =
+    listed.length > 0
+      ? listed.map((email) => ({
+          email: email.email,
+          ...(email.label !== null && email.label !== undefined ? { label: email.label } : {}),
+          isPrimary: email.isPrimary,
+        }))
+      : contact?.email
+        ? [{ email: contact.email, isPrimary: true }]
+        : [];
   const [draft, setDraft] = useState({ savedCount: 0, values: empty });
   const values = draft.savedCount === state.savedCount ? draft.values : empty;
-  // React resets the form after every action and the phone list then restores its default, so the
-  // numbers typed so far are its default: a refusal keeps them, a save starts again with none.
+  // React resets the form after every action and the lists restore their defaults, so a refusal keeps
+  // what was typed and a save starts again with none.
   const [phoneDraft, setPhoneDraft] = useState<{ savedCount: number; phones: PartyPhoneInput[] }>({
     savedCount: 0,
     phones: startPhones,
   });
   const phones = phoneDraft.savedCount === state.savedCount ? phoneDraft.phones : startPhones;
+  const [emailDraft, setEmailDraft] = useState<{ savedCount: number; emails: PartyEmailInput[] }>({
+    savedCount: 0,
+    emails: startEmails,
+  });
+  const emails = emailDraft.savedCount === state.savedCount ? emailDraft.emails : startEmails;
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const onSavedRef = useRef(onSaved);
@@ -146,12 +165,14 @@ export function ContactForm({
         </Alert>
       ) : null}
       <ContactFields
-        // A saved contact empties the form: fresh fields, and a phone list back to one blank row.
+        // A saved contact empties the form: fresh fields, and phone and email lists back to one blank row.
         key={state.savedCount}
         values={values}
         onChange={(next) => setDraft({ savedCount: state.savedCount, values: next })}
         phones={phones}
         onPhonesChange={(next) => setPhoneDraft({ savedCount: state.savedCount, phones: next })}
+        emails={emails}
+        onEmailsChange={(next) => setEmailDraft({ savedCount: state.savedCount, emails: next })}
         errors={state.errors}
         // Editing: only the main contact's own box is locked; another contact's tick moves the main mark.
         primaryLock={
@@ -208,6 +229,8 @@ function ContactFields({
   onChange,
   phones,
   onPhonesChange,
+  emails,
+  onEmailsChange,
   errors,
   primaryLock,
   requireEmail,
@@ -217,6 +240,8 @@ function ContactFields({
   onChange: (values: ContactValues) => void;
   phones: PartyPhoneInput[];
   onPhonesChange: (phones: PartyPhoneInput[]) => void;
+  emails: PartyEmailInput[];
+  onEmailsChange: (emails: PartyEmailInput[]) => void;
   errors: ContactFormState['errors'];
   /** Why the main-contact box is locked: another contact is main (`taken`), or this one is and must stay (`keep`). */
   primaryLock: 'taken' | 'keep' | null;
@@ -268,21 +293,20 @@ function ContactFields({
         <Field
           label="Email"
           {...(requireEmail
-            ? { hint: 'Required: quotations are sent to it.' }
-            : { optional: true })}
-          error={errors.email}
+            ? { hint: 'Required so the invitation can be sent.' }
+            : { optional: true, hint: 'Quotations are sent to the primary email.' })}
+          error={errors.emails}
+          className={styles.wide ?? ''}
         >
           {(control) => (
-            <Input
-              type="email"
-              name="email"
-              value={values.email}
-              onChange={set('email')}
-              maxLength={254}
-              autoComplete="off"
-              spellCheck={false}
-              required={requireEmail}
-              {...control}
+            <EmailListInput
+              name="emails"
+              aria-labelledby={control['aria-labelledby']}
+              aria-describedby={control['aria-describedby']}
+              defaultValue={emails}
+              onChange={onEmailsChange}
+              rowErrors={errors.emailRows}
+              error={errors.emails}
             />
           )}
         </Field>

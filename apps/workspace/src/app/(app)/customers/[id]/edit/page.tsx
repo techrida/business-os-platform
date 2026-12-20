@@ -1,3 +1,4 @@
+import type { PartyDto } from '@bos/contracts';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
@@ -8,6 +9,7 @@ import { valuesOfCustomer } from '@/components/p2/customers/forms';
 import { isGuid } from '@/components/p2/customers/format';
 import { Alert } from '@/components/ui/alert';
 import { Breadcrumb, Page } from '@/components/ui/page';
+import { getParty } from '@/lib/api-parties';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { loadEnabledCurrencies } from '@/lib/enabled-currencies.server';
@@ -42,10 +44,11 @@ export default async function EditCustomerPage({ params }: { params: Promise<{ i
   }
 
   let customer: CustomerDetail;
+  let party: PartyDto;
   // Read alongside the customer; it never throws (a failed read gives the default list).
   const enabledRead = loadEnabledCurrencies(session);
   try {
-    customer = await getCustomerDetail(session, id);
+    [customer, party] = await Promise.all([getCustomerDetail(session, id), getParty(session, id)]);
   } catch (err) {
     const f = failureOf(err);
     if (f.status === 404) notFound();
@@ -113,12 +116,13 @@ export default async function EditCustomerPage({ params }: { params: Promise<{ i
       <CustomerForm
         action={updateCustomerAction}
         mode="edit"
-        initial={valuesOfCustomer(customer)}
+        initial={valuesOfCustomer(customer, party.kind)}
         customerId={customer.id}
         version={customer.version}
+        partyVersion={party.version}
         cancelHref={back}
         reloadHref={here}
-        description={customer.number}
+        description={party.code}
         enabledCurrencies={enabledCurrencies}
         lockIdentity={customer.verification?.approved === true}
       />

@@ -1,4 +1,4 @@
-import type { DocumentVersionDto } from '@bos/contracts';
+import type { ChecklistItem, DocumentVersionDto } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CHECKLIST,
@@ -9,7 +9,7 @@ import {
 import { approvalFile, approveBlockedReason, canApprove, checklistProgress } from './format';
 
 // Use the API's real upload producer: required items become provided, never pre-accepted.
-const checklist = DEFAULT_CHECKLIST.reduce(
+const checklist: ChecklistItem[] = DEFAULT_CHECKLIST.reduce<ChecklistItem[]>(
   (items, item, index) =>
     item.required
       ? attachDocument(

@@ -23,13 +23,22 @@ vi.mock('@/lib/grants', () => ({
   hasGrant: (g: Map<string, string>, p: string) => g.has(p),
 }));
 const api = vi.hoisted(() => ({
-  createContact: vi.fn(),
   createCustomer: vi.fn(),
-  getCustomer: vi.fn(),
+  getCustomerDetail: vi.fn(),
+  grantCustomerPortalAccess: vi.fn(),
   listCustomers: vi.fn(),
+  setRemindersOptOut: vi.fn(),
   updateCustomer: vi.fn(),
 }));
 vi.mock('./api', () => api);
+const parties = vi.hoisted(() => ({
+  createPartyContact: vi.fn(),
+  getParty: vi.fn(),
+  removePartyContact: vi.fn(),
+  updateParty: vi.fn(),
+  updatePartyContact: vi.fn(),
+}));
+vi.mock('@/lib/api-parties', () => parties);
 
 const { createCustomerAction } = await import('./actions');
 const { CustomerForm } = await import('./customer-form');
@@ -41,8 +50,9 @@ const WHEN = '2026-11-08T05:45:00.000Z';
 /** The organization already on file, as `GET /v1/customers` sends it (optional fields omitted). */
 const existing: CustomerDto = CustomerDtoSchema.parse({
   id: '11111111-1111-4111-8111-111111111111',
-  number: 'CUS-0007',
+  number: 'PTY-2082/83-00007',
   legalName: 'Himalayan Construction Pvt. Ltd.',
+  website: null,
   panVatNo: null,
   industry: null,
   relationship: 'active',
@@ -73,7 +83,6 @@ const initial = {
   line: 'Balaju',
   city: 'Kathmandu',
   contactName: 'Sita Rai',
-  contactEmail: 'sita@himalayan.example',
 };
 
 beforeEach(() => {
@@ -257,7 +266,11 @@ describe('the customer form posts the country, address and phone shapes (FX9)', 
     try {
       const { container } = mounted;
       await typeKeys(phoneBox(container, 1), '9812345678');
-      await click(container.querySelector('button[data-action="add"]'));
+      await click(
+        [...container.querySelectorAll<HTMLButtonElement>('button[data-action="add"]')].find((b) =>
+          b.textContent?.includes('phone number'),
+        ) ?? null,
+      );
       await pickPhoneCountry(phoneCountryButton(container, 2)!, '+1');
       await typeKeys(phoneBox(container, 2), '4155552671');
       const body = await submitAndReadBody(container);
