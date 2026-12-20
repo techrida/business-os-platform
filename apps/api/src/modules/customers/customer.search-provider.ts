@@ -1,5 +1,5 @@
-// Customers in the global search (unit C06): the list's search columns, merged customers left out.
-import { customers } from '@bos/db';
+// Customers in the global search (unit C06): the list's search columns on the unified party, merged out.
+import { customers, parties } from '@bos/db';
 import { and, isNull, sql, type SQL } from 'drizzle-orm';
 
 import { searchFragment, type SearchProvider } from '../search/search-provider';
@@ -15,12 +15,12 @@ export const CUSTOMER_SEARCH: SearchProvider = {
     searchFragment({
       type: 'customer',
       q,
-      from: sql`${customers}`,
+      from: sql`${customers} INNER JOIN ${parties} ON ${parties.tenantId} = ${customers.tenantId} AND ${parties.id} = ${customers.id}`,
       id: sql`${customers.id}`,
-      title: sql`${customers.legalName}`,
-      subtitle: sql`${customers.number}`,
+      title: sql`${parties.legalName}`,
+      subtitle: sql`${parties.code}`,
       status: sql`${customers.relationship}`,
-      columns: [customers.legalName, customers.nameNorm, customers.number, customers.panVatNo],
+      columns: [parties.legalName, parties.code, parties.panVatNo],
       reach: and(customerVisibleWhere(principal, customers), isNull(customers.mergedIntoId)) as SQL,
     }),
 };

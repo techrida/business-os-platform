@@ -24,10 +24,11 @@ import {
   checkTenancy,
   createStaffUser,
   createTenantWithEntity,
-  customerContacts,
   customers,
   organizations,
+  parties,
   partyAccounts,
+  partyContacts,
   userEntities,
   users,
   verificationCases,
@@ -55,7 +56,7 @@ import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
 import { NumberingService } from '../../platform/settings/numbering.service';
-import { loadContactPhones, replaceContactPhones } from './contact-phones';
+import { loadContactPhones, replaceContactPhones } from '../parties/party-contact-phones';
 import { CustomersController } from './customers.controller';
 import { CustomersService } from './customers.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
@@ -279,8 +280,8 @@ describe('create a customer and read it back', () => {
       mergedIntoId: null,
       logoDocumentId: null,
     });
-    // The first number of the tenant's CUS series in this fiscal year.
-    expect(created.number).toBe(`CUS-${fiscalYearOf(now)}-00001`);
+    // The first number of the tenant's neutral PTY series in this fiscal year.
+    expect(created.number).toBe(`PTY-${fiscalYearOf(now)}-00001`);
 
     const get = await request(baseUrl).get(`/v1/customers/${created.id}`);
     expect(get.status).toBe(200);
@@ -292,20 +293,27 @@ describe('create a customer and read it back', () => {
     });
     expect((get.body as { accounts: unknown[] }).accounts).toEqual([]);
 
-    // The party row and the normalised name.
-    const party = await ownerPool.query<{ kind: string; name: string; code: string }>(
-      'SELECT kind, name, code FROM app.parties WHERE id = $1',
+    // The party row carries the shared identity and derived legal kind; the customer role is attached.
+    const party = await ownerPool.query<{ kind: string; legal_name: string; code: string }>(
+      'SELECT kind, legal_name, code FROM app.parties WHERE id = $1',
       [created.id],
     );
     expect(party.rows).toEqual([
-      { kind: 'customer', name: 'Himalayan Construction Pvt. Ltd.', code: created.number },
+      {
+        kind: 'foreign',
+        legal_name: 'Himalayan Construction Pvt. Ltd.',
+        code: created.number,
+      },
     ]);
-    const [row] = await db.select().from(customers).where(eq(customers.id, created.id));
-    expect(row?.nameNorm).toBe('himalayan construction');
+    const roles = await ownerPool.query<{ role: string }>(
+      'SELECT role FROM app.party_roles WHERE tenant_id = $1 AND party_id = $2',
+      [a.tenantId, created.id],
+    );
+    expect(roles.rows).toEqual([{ role: 'customer' }]);
 
     // The number came from the DEFAULT entity's series, not the acting entity's.
     const series = await ownerPool.query<{ organization_id: string }>(
-      `SELECT organization_id FROM app.number_series WHERE tenant_id = $1 AND key = 'CUS'`,
+      `SELECT organization_id FROM app.number_series WHERE tenant_id = $1 AND key = 'PTY'`,
       [a.tenantId],
     );
     expect(series.rows).toEqual([{ organization_id: a.organizationId }]);
@@ -330,7 +338,7 @@ describe('create a customer and read it back', () => {
   it('numbers the next customer 00002, whichever entity acts', async () => {
     asStaff(a);
     const second = await createCustomer();
-    expect(second.number).toBe(`CUS-${fiscalYearOf(now)}-00002`);
+    expect(second.number).toBe(`PTY-${fiscalYearOf(now)}-00002`);
   });
 
   it('is visible from every entity of the tenant (tenant-level)', async () => {
@@ -504,9 +512,9 @@ describe('create a customer and read it back', () => {
     // Valid E.164 shape for the database, but no US number has an exchange starting with 1.
     await withTx(db, a, systemActor('test'), (tx) =>
       tx.execute(
-        sql`UPDATE app.customer_contact_phones SET country = 'US', e164 = '+14151234567'
+        sql`UPDATE app.party_contact_phones SET country = 'US', e164 = '+14151234567'
              WHERE tenant_id = ${a.tenantId}
-               AND contact_id IN (SELECT id FROM app.customer_contacts WHERE customer_id = ${bad.id})`,
+               AND contact_id IN (SELECT id FROM app.party_contacts WHERE party_id = ${bad.id})`,
       ),
     );
     const res = await request(baseUrl)
@@ -542,7 +550,7 @@ describe('create a customer and read it back', () => {
     expect(replay.status).toBe(201);
     expect(replay.body).toEqual(first.body);
     const count = await ownerPool.query<{ n: string }>(
-      'SELECT count(*) AS n FROM app.customers WHERE tenant_id = $1 AND legal_name = $2',
+      'SELECT count(*) AS n FROM app.parties WHERE tenant_id = $1 AND legal_name = $2',
       [a.tenantId, body.legalName],
     );
     expect(count.rows[0]?.n).toBe('1');
@@ -578,8 +586,10 @@ describe('"Create anyway" on a customer of the same name (F1-Q55)', () => {
       reason: 'duplicate_reason_required',
     });
     const none = await ownerPool.query(
-      'SELECT count(*)::int AS n FROM app.customers WHERE tenant_id = $1 AND name_norm = $2',
-      [a.tenantId, `annapurna ${tag} traders`],
+      `SELECT count(*)::int AS n FROM app.customers c
+        JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id
+        WHERE c.tenant_id = $1 AND p.legal_name = $2`,
+      [a.tenantId, `Annapurna ${tag} Traders Pvt. Ltd.`],
     );
     expect(none.rows[0]).toEqual({ n: 1 });
 
@@ -740,7 +750,7 @@ describe('a duplicate PAN/VAT number', () => {
 });
 
 describe('PATCH with expectedVersion', () => {
-  it('updates, bumps the version, recomputes name_norm and keeps what was not sent', async () => {
+  it('updates, bumps the version, moves the shared party fields and keeps what was not sent', async () => {
     const created = await createCustomer({ relationship: 'active', panVatNo: panOf() });
     const res = await request(baseUrl)
       .patch(`/v1/customers/${created.id}`)
@@ -754,13 +764,11 @@ describe('PATCH with expectedVersion', () => {
       panVatNo: created.panVatNo,
       version: 2,
     });
-    const [row] = await db.select().from(customers).where(eq(customers.id, created.id));
-    expect(row?.nameNorm).toBe('everest traders');
-    const party = await ownerPool.query<{ name: string }>(
-      'SELECT name FROM app.parties WHERE id = $1',
+    const party = await ownerPool.query<{ legal_name: string }>(
+      'SELECT legal_name FROM app.parties WHERE id = $1',
       [created.id],
     );
-    expect(party.rows[0]?.name).toBe('Everest Traders Private Limited');
+    expect(party.rows[0]?.legal_name).toBe('Everest Traders Private Limited');
   });
 
   it('is 409 for a stale expectedVersion and leaves the row alone', async () => {
@@ -773,8 +781,10 @@ describe('PATCH with expectedVersion', () => {
       .patch(`/v1/customers/${created.id}`)
       .send({ expectedVersion: 1, industry: 'Mining' });
     expect(stale.status).toBe(409);
+    const [party] = await db.select().from(parties).where(eq(parties.id, created.id));
     const [row] = await db.select().from(customers).where(eq(customers.id, created.id));
-    expect(row).toMatchObject({ industry: 'Retail', version: 2 });
+    expect(party).toMatchObject({ industry: 'Retail' });
+    expect(row).toMatchObject({ version: 2 });
   });
 
   it('is 400 for an unknown owner, an empty edit and a missing expectedVersion; 404 for an unknown id', async () => {
@@ -826,8 +836,10 @@ describe('a caller from another tenant', () => {
     expect((list.body as { items: unknown[] }).items).toEqual([]);
 
     // The row was not touched by the foreign PATCH.
+    const [party] = await db.select().from(parties).where(eq(parties.id, created.id));
     const [row] = await db.select().from(customers).where(eq(customers.id, created.id));
-    expect(row).toMatchObject({ industry: null, version: 1 });
+    expect(party).toMatchObject({ industry: null });
+    expect(row).toMatchObject({ version: 1 });
   });
 });
 
@@ -841,9 +853,9 @@ describe('contacts', () => {
     expect(post.status, JSON.stringify(post.body)).toBe(201);
     expect(ContactDtoSchema.parse(post.body).email).toBe('anil@example.com');
     const [row] = await db
-      .select({ emailNorm: customerContacts.emailNorm })
-      .from(customerContacts)
-      .where(eq(customerContacts.id, (post.body as { id: string }).id));
+      .select({ emailNorm: partyContacts.emailNorm })
+      .from(partyContacts)
+      .where(eq(partyContacts.id, (post.body as { id: string }).id));
     expect(row).toEqual({ emailNorm: 'anil@example.com' });
   });
 
@@ -888,7 +900,7 @@ describe('contacts', () => {
     // Contacts are audited too.
     const audited = await ownerPool.query<{ n: string }>(
       `SELECT count(*) AS n FROM audit.audit_events
-        WHERE tenant_id = $1 AND entity_type = 'customer_contacts'`,
+        WHERE tenant_id = $1 AND entity_type = 'party_contacts'`,
       [a.tenantId],
     );
     expect(Number(audited.rows[0]?.n)).toBeGreaterThanOrEqual(2);
@@ -914,8 +926,8 @@ describe('contacts', () => {
     expect(res.status).toBe(400);
     const rows = await db
       .select()
-      .from(customerContacts)
-      .where(eq(customerContacts.customerId, customer.id));
+      .from(partyContacts)
+      .where(eq(partyContacts.partyId, customer.id));
     // Only the first contact made with the customer.
     expect(rows.map((r) => r.fullName)).toEqual(['First Contact']);
   });
@@ -927,29 +939,29 @@ describe('contacts', () => {
     });
     await expect(
       ownerPool.query(
-        `INSERT INTO app.customer_contacts (tenant_id, customer_id, full_name, email_norm)
-         VALUES ($1, $2, 'Raw', 'Upper@Example.com')`,
+        `INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm, is_primary)
+         VALUES ($1, $2, 'Raw', 'Upper@Example.com', false)`,
         [a.tenantId, customer.id],
       ),
-    ).rejects.toMatchObject({ constraint: 'customer_contacts_email_norm_check' });
+    ).rejects.toMatchObject({ constraint: 'party_contacts_email_norm_check' });
     const contact = await ownerPool.query<{ id: string }>(
-      'SELECT id FROM app.customer_contacts WHERE customer_id = $1',
+      'SELECT id FROM app.party_contacts WHERE party_id = $1',
       [customer.id],
     );
     const phone = (e164: string, isPrimary: boolean) =>
       ownerPool.query(
-        `INSERT INTO app.customer_contact_phones (tenant_id, contact_id, country, e164, is_primary)
+        `INSERT INTO app.party_contact_phones (tenant_id, contact_id, country, e164, is_primary)
          VALUES ($1, $2, 'NP', $3, $4)`,
         [a.tenantId, contact.rows[0]!.id, e164, isPrimary],
       );
     await expect(phone('9812345678', false)).rejects.toMatchObject({
-      constraint: 'customer_contact_phones_e164_check',
+      constraint: 'party_contact_phones_e164_check',
     });
     await expect(phone('+9779812345679', true)).rejects.toMatchObject({
-      constraint: 'customer_contact_phones_owner_primary_unique',
+      constraint: 'party_contact_phones_owner_primary_unique',
     });
     await expect(phone(npMobile.e164, false)).rejects.toMatchObject({
-      constraint: 'customer_contact_phones_owner_e164_unique',
+      constraint: 'party_contact_phones_owner_e164_unique',
     });
   });
 
@@ -1016,17 +1028,17 @@ describe('contacts', () => {
     expect(errorOf(res.body).message).toContain('only one number can be primary');
     const rows = await db
       .select()
-      .from(customerContacts)
-      .where(eq(customerContacts.customerId, customer.id));
+      .from(partyContacts)
+      .where(eq(partyContacts.partyId, customer.id));
     expect(rows.map((r) => r.fullName)).toEqual(['First Contact']);
   });
 
   it('holds replaceContactPhones (lead conversion) to one primary, promoting the first row when none is marked', async () => {
     const customer = await createCustomer();
     const [contact] = await db
-      .select({ id: customerContacts.id })
-      .from(customerContacts)
-      .where(eq(customerContacts.customerId, customer.id));
+      .select({ id: partyContacts.id })
+      .from(partyContacts)
+      .where(eq(partyContacts.partyId, customer.id));
     const write = (phones: Parameters<typeof replaceContactPhones>[1]['phones']) =>
       withTx(db, a, systemActor('test'), (tx) =>
         replaceContactPhones(tx, { tenantId: a.tenantId, contactId: contact!.id, phones }),
@@ -1051,7 +1063,7 @@ describe('contacts', () => {
     // The set is replaced as a whole: an empty list removes every number.
     await write([]);
     const left = await ownerPool.query(
-      'SELECT count(*)::int AS n FROM app.customer_contact_phones WHERE contact_id = $1',
+      'SELECT count(*)::int AS n FROM app.party_contact_phones WHERE contact_id = $1',
       [contact!.id],
     );
     expect(left.rows[0]).toEqual({ n: 0 });
@@ -1084,8 +1096,8 @@ describe('contacts', () => {
     expect(replay.body).toEqual(first.body);
     const rows = await db
       .select()
-      .from(customerContacts)
-      .where(eq(customerContacts.customerId, customer.id));
+      .from(partyContacts)
+      .where(eq(partyContacts.partyId, customer.id));
     expect(rows.map((r) => r.fullName).sort()).toEqual(['First Contact', 'Once Only']);
   });
 });
@@ -1097,7 +1109,7 @@ describe('a customer always has a contact with an email (quotations are emailed)
       .set('Idempotency-Key', newKey())
       .send(body);
   const contactsOf = (customerId: string) =>
-    db.select().from(customerContacts).where(eq(customerContacts.customerId, customerId));
+    db.select().from(partyContacts).where(eq(partyContacts.partyId, customerId));
 
   it('creates the customer and its first contact together; the contact is the primary one', async () => {
     const res = await request(baseUrl)
@@ -1125,20 +1137,20 @@ describe('a customer always has a contact with an email (quotations are emailed)
     });
   });
 
-  it('is 400 without a first contact, or with one that has no valid email, and writes nothing', async () => {
+  it('is 400 without a first contact, 422 for one with no email, 400 for an invalid email, and writes nothing', async () => {
     const legalName = `No Contact ${randomUUID().slice(0, 8)} Pvt. Ltd.`;
-    for (const contact of [
-      undefined,
-      { country: 'NP', fullName: 'No Mail' },
-      { country: 'NP', fullName: 'Bad', email: 'x' },
-    ]) {
+    for (const [contact, status] of [
+      [undefined, 400],
+      [{ country: 'NP', fullName: 'No Mail' }, 422],
+      [{ country: 'NP', fullName: 'Bad', email: 'x' }, 400],
+    ] as const) {
       const res = await request(baseUrl)
         .post('/v1/customers')
         .set('Idempotency-Key', newKey())
         .send({ legalName, ...nepal, ...(contact === undefined ? {} : { contact }) });
-      expect(res.status, JSON.stringify(contact)).toBe(400);
+      expect(res.status, JSON.stringify(contact)).toBe(status);
     }
-    expect(await db.select().from(customers).where(eq(customers.legalName, legalName))).toEqual([]);
+    expect(await db.select().from(parties).where(eq(parties.legalName, legalName))).toEqual([]);
   });
 
   it('leaves no customer behind when its first contact cannot be written', async () => {
@@ -1153,7 +1165,7 @@ describe('a customer always has a contact with an email (quotations are emailed)
     } finally {
       spy.mockRestore();
     }
-    expect(await db.select().from(customers).where(eq(customers.legalName, legalName))).toEqual([]);
+    expect(await db.select().from(parties).where(eq(parties.legalName, legalName))).toEqual([]);
   });
 
   it('refuses a contact without an email (422 contact_email_required) while the customer has none', async () => {
@@ -1161,9 +1173,9 @@ describe('a customer always has a contact with an email (quotations are emailed)
     const customer = await createCustomer();
     await withTx(db, a, systemActor('test'), (tx) =>
       tx
-        .update(customerContacts)
+        .update(partyContacts)
         .set({ emailNorm: null })
-        .where(eq(customerContacts.customerId, customer.id)),
+        .where(eq(partyContacts.partyId, customer.id)),
     );
 
     const refused = await post(customer.id, {
@@ -1590,15 +1602,17 @@ describe('the Nepal PAN rule on the server (FX8)', () => {
     expect(errorOf(back.body).message).toContain('9 digits');
   });
 
-  it('refuses an address without its country, on create and on PATCH', async () => {
+  it('defaults the country to NP on create, and refuses an address without its country on PATCH', async () => {
     const legalName = `No Country ${randomUUID().slice(0, 8)} Pvt. Ltd.`;
     const created = await request(baseUrl)
       .post('/v1/customers')
       .set('Idempotency-Key', newKey())
       .send({ legalName, address, contact: firstContact() });
-    expect(created.status, JSON.stringify(created.body)).toBe(400);
-    expect(errorOf(created.body).message).toContain('country');
-    expect(await db.select().from(customers).where(eq(customers.legalName, legalName))).toEqual([]);
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(CustomerDtoSchema.parse(created.body)).toMatchObject({
+      country: 'NP',
+      address,
+    });
 
     const customer = await createCustomer();
     const res = await patch(customer.id, {
@@ -1632,8 +1646,8 @@ describe('the Nepal PAN rule on the server (FX8)', () => {
     });
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
     expect(errorOf(refused.body).message).toContain('country');
-    const [untouched] = await db.select().from(customers).where(eq(customers.id, customer.id));
-    expect(untouched).toMatchObject({ addressCity: 'Kathmandu', version: customer.version });
+    const [untouched] = await db.select().from(parties).where(eq(parties.id, customer.id));
+    expect(untouched).toMatchObject({ addressCity: 'Kathmandu' });
 
     const res = await patch(customer.id, {
       expectedVersion: customer.version,
@@ -1648,7 +1662,7 @@ describe('the Nepal PAN rule on the server (FX8)', () => {
       address: { line, city: 'Lalitpur' },
       version: customer.version + 1,
     });
-    const [row] = await db.select().from(customers).where(eq(customers.id, customer.id));
+    const [row] = await db.select().from(parties).where(eq(parties.id, customer.id));
     expect(row).toMatchObject({ addressLine: line, addressCity: 'Lalitpur', country: 'NP' });
   });
 });

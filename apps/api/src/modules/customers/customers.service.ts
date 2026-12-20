@@ -3,14 +3,17 @@
 //   series of the tenant's DEFAULT entity (a customer belongs to no entity, so the series cannot follow the
 //   acting one), and the acting entity is put back before the rows are written;
 // - "every change is audited": all writes run in withTx(), so the audit triggers of parties, customers and
-//   customer_contacts record the actor and the acting entity;
+//   party_contacts record the actor and the acting entity;
 // - "no double effects" and "no lost updates": creates take an Idempotency-Key, a PATCH carries expectedVersion
 //   and goes through updateVersioned();
 // - "authorization is deny-by-default": a customer has no organization_id, so scoped() and scopeWhere() (which
 //   filter on it) do not apply. Every query filters the tenant by hand, and the caller's grant scope is applied
 //   in customerVisibleWhere() (customer-read-scope.ts), which mirrors can() for a record that names no entity.
+import { randomUUID } from 'node:crypto';
+
 import {
   type ContactDto,
+  type CreatePartyContactBody,
   type CustomerActingEntity,
   type CustomerCan,
   type CustomerOwnerOption,
@@ -21,7 +24,7 @@ import {
   type CountryCode,
   type CustomerFields,
   nepalPanProblem,
-  type PartyPhone,
+  type PartyContactDto,
   type PartyAccountDto,
   type PaymentTerm,
   type Permission,
@@ -31,12 +34,12 @@ import {
   type UpdateCustomerTermsBody,
 } from '@bos/contracts';
 import {
-  customerContacts,
   customers,
   idpOrgs,
   organizations,
   partyAccounts,
   parties,
+  partyContacts,
   paymentTerms,
   userEntities,
   users,
@@ -70,17 +73,15 @@ import { roleLines } from '../../platform/users/person-role';
 import { SELECTABLE_U } from '../../platform/users/selectable';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { customerHasPortalUser, firstAdminRule } from '../portal-access/first-admin';
-import { loadContactPhones, loadPrimaryPhones, replaceContactPhones } from './contact-phones';
+import { PartyContactsService } from '../parties/party-contacts.service';
+import { currencyForCountry, kindForCountry } from '../parties/parties.normalize';
+import { PartyRolesService } from '../parties/party-roles.service';
+import { PARTY_SERIES } from '../parties/parties.types';
+import { loadPrimaryPhones } from './contact-phones';
 import { customerVisibleWhere } from './customer-read-scope';
 import { VerificationService } from '../verification/verification.service';
 import { CustomersCaller } from './customers.caller';
-import {
-  escapeLike,
-  normalizeEmail,
-  normalizeName,
-  normalizePan,
-  panMatchKey,
-} from './customers.normalize';
+import { escapeLike, normalizeName, normalizePan, panMatchKey } from './customers.normalize';
 import {
   type CustomerDetailDto,
   type CustomerList,
@@ -88,18 +89,20 @@ import {
 } from './customers.types';
 
 export type CustomerRow = typeof customers.$inferSelect;
-type ContactRow = typeof customerContacts.$inferSelect;
+export type CustomerPartyRow = typeof parties.$inferSelect;
+export interface CustomerRecord {
+  profile: CustomerRow;
+  party: CustomerPartyRow;
+}
 type PartyAccountRow = typeof partyAccounts.$inferSelect;
 type Q = Db | DbTransaction;
+
+const normalizedLegalNameExpr = sql<string>`lower(btrim(regexp_replace(regexp_replace(regexp_replace(${parties.legalName}, '[^[:alnum:]]+', ' ', 'g'), '\\m(pvt|ltd|private|limited|co|company|inc|llc)\\M', ' ', 'gi'), ' +', ' ', 'g')))`;
 
 /** Injection token for a test clock; production falls back to the system time. */
 export const CUSTOMERS_CLOCK = Symbol('CUSTOMERS_CLOCK');
 
-/** The numbering series key; its prefix is `CUS`, as in CUS-2082/83-00001. */
-export const CUSTOMER_SERIES = 'CUS';
-
-const PAN_INDEX = 'customers_tenant_pan_vat_no_unique';
-const PRIMARY_CONTACT_INDEX = 'customer_contacts_tenant_customer_primary_unique';
+const PAN_INDEX = 'parties_tenant_pan_vat_no_unique';
 const PARTY_ACCOUNT_INDEX = 'party_accounts_tenant_org_party_unique';
 
 const iso = (d: Date): string => d.toISOString();
@@ -144,40 +147,45 @@ export const contactEmailRequired = () =>
       'This customer has no contact with an email yet, so this contact needs one. Quotations are sent by email.',
   });
 
-export function toCustomerDto(row: CustomerRow): CustomerDto {
+export function toCustomerDto(profile: CustomerRow, party: CustomerPartyRow): CustomerDto {
   return {
-    id: row.id,
-    number: row.number,
-    legalName: row.legalName,
-    panVatNo: row.panVatNo,
-    industry: row.industry,
-    relationship: row.relationship,
-    ownerUserId: row.ownerUserId,
-    defaultCurrency: row.defaultCurrency as CustomerDto['defaultCurrency'],
-    country: row.country as CountryCode,
-    address: { line: row.addressLine, city: row.addressCity },
-    logoDocumentId: row.logoDocumentId,
-    mergedIntoId: row.mergedIntoId,
-    version: row.version,
-    createdAt: iso(row.createdAt),
-    updatedAt: iso(row.updatedAt),
+    id: profile.id,
+    number: party.code,
+    legalName: party.legalName,
+    website: party.website,
+    panVatNo: party.panVatNo,
+    industry: party.industry,
+    relationship: profile.relationship,
+    ownerUserId: profile.ownerUserId,
+    defaultCurrency: party.defaultCurrency as CustomerDto['defaultCurrency'],
+    country: party.country as CountryCode,
+    address:
+      party.addressLine === null || party.addressCity === null
+        ? null
+        : { line: party.addressLine, city: party.addressCity },
+    logoDocumentId: profile.logoDocumentId,
+    mergedIntoId: profile.mergedIntoId,
+    version: profile.version,
+    createdAt: iso(profile.createdAt),
+    updatedAt: iso(profile.updatedAt),
   };
 }
 
-/** A contact as the API returns it, with its numbers (loadContactPhones: primary first, then saved order). */
-export function toContactDto(row: ContactRow, phones: PartyPhone[]): ContactDto {
+/** A unified party contact as the customer contact DTO the customer routes return. */
+export function toContactDto(contact: PartyContactDto): ContactDto {
   return {
-    id: row.id,
-    customerId: row.customerId,
-    fullName: row.fullName,
-    email: row.emailNorm,
-    country: row.country as CountryCode,
-    phones,
-    title: row.title,
-    isPrimary: row.isPrimary,
-    receivesBilling: row.receivesBilling,
-    removedAt: row.removedAt === null ? null : iso(row.removedAt),
-    version: row.version,
+    id: contact.id,
+    customerId: contact.partyId,
+    fullName: contact.fullName,
+    email: contact.email,
+    emails: contact.emails,
+    country: contact.country,
+    phones: contact.phones,
+    title: contact.title,
+    isPrimary: contact.isPrimary,
+    receivesBilling: contact.receivesBilling,
+    removedAt: contact.removedAt,
+    version: contact.version,
   };
 }
 
@@ -297,15 +305,21 @@ export class CustomersService {
     @Optional() @Inject(CUSTOMERS_CLOCK) private readonly clock: () => Date = () => new Date(),
     /** Resets a customer's verification case on an identity edit; units that build this service by hand may omit it. */
     @Optional() private readonly verification?: VerificationService,
+    @Optional() partyRoles?: PartyRolesService,
+    @Optional() partyContacts?: PartyContactsService,
   ) {
     // The terms of an entity other than the acting one are read by the caller's live grants in THAT entity.
     this.liveGrants = {
       users: new SqlUsersStore(db),
       grants: { grantsFor: (...args) => new RoleCache(db).grantsFor(...args) },
     };
+    this.roles = partyRoles ?? new PartyRolesService(db, authz, caller, clock);
+    this.contacts = partyContacts ?? new PartyContactsService(db, authz, caller, clock);
   }
 
   private readonly liveGrants: LiveGrantDeps;
+  private readonly roles: PartyRolesService;
+  private readonly contacts: PartyContactsService;
 
   // -------------------------------------------------------------------------------------------------- list
 
@@ -318,57 +332,67 @@ export class CustomersService {
       query.relationship === undefined
         ? undefined
         : inArray(customers.relationship, query.relationship),
-      query.industry === undefined ? undefined : inArray(customers.industry, query.industry),
+      query.industry === undefined ? undefined : inArray(parties.industry, query.industry),
     );
-    const order: SQL[] = [asc(customers.legalName), asc(customers.id)];
+    const order: SQL[] = [asc(parties.legalName), asc(customers.id)];
     if (query.q !== undefined) {
       // Names that start with the text come before names that only contain it.
       const prefix = `${escapeLike(query.q)}%`;
-      order.unshift(
-        sql`CASE WHEN ${customers.legalName} ILIKE ${prefix} OR ${customers.nameNorm} ILIKE ${prefix} THEN 0 ELSE 1 END`,
-      );
+      order.unshift(sql`CASE WHEN ${parties.legalName} ILIKE ${prefix} THEN 0 ELSE 1 END`);
     }
     const { rows, total } = await searchPage(this.db, {
       q: query.q,
-      columns: [customers.legalName, customers.nameNorm, customers.number, customers.panVatNo],
+      columns: [parties.legalName, parties.code, parties.panVatNo],
       where,
       orderBy: order,
       limit: query.limit,
       offset: query.offset,
-      rows: (tx, p) =>
-        tx
-          .select()
-          .from(customers)
-          .where(p.where)
-          .orderBy(...p.orderBy)
-          .limit(p.limit)
-          .offset(p.offset),
+      rows: async (tx, p) =>
+        (
+          await tx
+            .select({ profile: customers, party: parties })
+            .from(customers)
+            .innerJoin(
+              parties,
+              and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
+            )
+            .where(p.where)
+            .orderBy(...p.orderBy)
+            .limit(p.limit)
+            .offset(p.offset)
+        ).map((row) => ({ profile: row.profile, party: row.party })),
       count: async (tx, w) => {
         const [count] = await tx
           .select({ n: sql<number>`count(*)::int` })
           .from(customers)
+          .innerJoin(
+            parties,
+            and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
+          )
           .where(w);
         return count?.n ?? 0;
       },
     });
-    if (principal.orgKind !== 'staff') return { items: rows.map(toCustomerDto), total };
+    if (principal.orgKind !== 'staff') {
+      return { items: rows.map((r) => toCustomerDto(r.profile, r.party)), total };
+    }
     // U15a-Q3: the owner by name only (D46), read in the tenant, so the list needs no directory access.
     const names = await personNameMap(
       this.db,
       scope.tenantId,
-      rows.map((r) => r.ownerUserId),
+      rows.map((r) => r.profile.ownerUserId),
     );
     // R6A (D8): the primary contact's primary number, one query for the page.
     const phones = await loadPrimaryPhones(
       this.db,
       scope.tenantId,
-      rows.map((r) => r.id),
+      rows.map((r) => r.profile.id),
     );
     return {
       items: rows.map((r) => ({
-        ...toCustomerDto(r),
-        ownerName: nameIn(names, r.ownerUserId),
-        primaryPhone: phones.get(r.id) ?? null,
+        ...toCustomerDto(r.profile, r.party),
+        ownerName: nameIn(names, r.profile.ownerUserId),
+        primaryPhone: phones.get(r.profile.id) ?? null,
       })),
       total,
     };
@@ -378,15 +402,19 @@ export class CustomersService {
   async industries(): Promise<string[]> {
     const { scope, principal } = this.caller.current();
     const rows = await this.db
-      .selectDistinct({ industry: customers.industry })
+      .selectDistinct({ industry: parties.industry })
       .from(customers)
+      .innerJoin(
+        parties,
+        and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
+      )
       .where(
         and(
           customerVisibleWhere(principal, customers, 'customer.read', scope.tenantId),
-          isNotNull(customers.industry),
+          isNotNull(parties.industry),
         ),
       )
-      .orderBy(asc(customers.industry))
+      .orderBy(asc(parties.industry))
       .limit(100);
     return rows.flatMap((r) => (r.industry === null || r.industry === '' ? [] : [r.industry]));
   }
@@ -510,10 +538,11 @@ export class CustomersService {
 
   async get(id: string): Promise<CustomerDetailDto> {
     const { scope, actor, principal } = this.caller.current();
-    const row = await this.find(this.db, scope.tenantId, id);
-    if (row === undefined) throw customerNotFound();
+    const record = await this.find(this.db, scope.tenantId, id);
+    if (record === undefined) throw customerNotFound();
+    const row = record.profile;
     this.assertVisible('customer.read', row, principal);
-    const dto = toCustomerDto(row);
+    const dto = toCustomerDto(record.profile, record.party);
     // The terms are entity-owned: show the ones of the entities this user may act for. A portal caller has
     // no entities, so the field is left out (not an empty list, which would claim "no terms set").
     if (principal.orgKind !== 'staff') return dto;
@@ -645,22 +674,26 @@ export class CustomersService {
   ): Promise<{ customerId: string; on: ('name' | 'pan_vat')[] }[]> {
     const name = normalizeName(fields.legalName);
     const pan = fields.panVatNo === undefined ? null : panMatchKey(fields.panVatNo);
-    const panKey = sql`regexp_replace(${customers.panVatNo}, '[[:space:]-]', '', 'g')`;
+    const panKey = sql`regexp_replace(${parties.panVatNo}, '[[:space:]-]', '', 'g')`;
     const rows = await tx
       .select({
         id: customers.id,
-        sameName: sql<boolean>`${customers.nameNorm} = ${name}`,
+        sameName: sql<boolean>`${normalizedLegalNameExpr} = ${name}`,
         samePan:
           pan === null ? sql<boolean>`false` : sql<boolean>`coalesce(${panKey} = ${pan}, false)`,
       })
       .from(customers)
+      .innerJoin(
+        parties,
+        and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
+      )
       .where(
         and(
           customerVisibleWhere(principal, customers, 'customer.read', tenantId),
           isNull(customers.mergedIntoId),
           pan === null
-            ? eq(customers.nameNorm, name)
-            : sql`(${customers.nameNorm} = ${name} OR ${panKey} = ${pan})`,
+            ? sql`${normalizedLegalNameExpr} = ${name}`
+            : sql`(${normalizedLegalNameExpr} = ${name} OR ${panKey} = ${pan})`,
         ),
       )
       .orderBy(asc(customers.id))
@@ -694,41 +727,39 @@ export class CustomersService {
     if (body.ownerUserId !== undefined) {
       await this.assertUser(tx, scope.tenantId, body.ownerUserId);
     }
-    const number = await this.issueNumber(tx, scope, now);
+    const ownerUserId = body.ownerUserId ?? this.caller.current().principal.userId;
+    const code = await this.issueNumber(tx, scope, now);
+    const partyId = randomUUID();
     try {
       const [party] = await tx
         .insert(parties)
         .values({
+          id: partyId,
           tenantId: scope.tenantId,
-          kind: 'customer',
-          code: number,
-          name: body.legalName,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning({ id: parties.id });
-      const [row] = await tx
-        .insert(customers)
-        .values({
-          id: party!.id,
-          tenantId: scope.tenantId,
-          number,
+          code,
           legalName: body.legalName,
-          nameNorm: normalizeName(body.legalName),
+          website: body.website ?? null,
           panVatNo: pan,
           industry: body.industry ?? null,
-          relationship: body.relationship,
-          ownerUserId: body.ownerUserId ?? this.caller.current().principal.userId,
-          defaultCurrency: body.defaultCurrency ?? null,
+          kind: kindForCountry(body.country),
+          vatRegistered: false,
+          addressLine: body.address?.line ?? null,
+          addressCity: body.address?.city ?? null,
           country: body.country,
-          addressLine: body.address.line,
-          addressCity: body.address.city,
-          version: 1,
+          defaultCurrency: body.defaultCurrency ?? currencyForCountry(body.country),
           createdAt: now,
           updatedAt: now,
         })
         .returning();
-      return toCustomerDto(row!);
+      if (party === undefined) throw new Error('parties insert returned no row');
+      await this.roles.attachRoleInTx(tx, scope, { userId: ownerUserId }, partyId, 'customer', now);
+      const [profile] = await tx
+        .update(customers)
+        .set({ relationship: body.relationship, ownerUserId, updatedAt: now })
+        .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, partyId)))
+        .returning();
+      if (profile === undefined) throw new Error('customers profile insert returned no row');
+      return toCustomerDto(profile, party);
     } catch (error) {
       // Two creates with the same PAN can both pass the pre-check; the unique index decides.
       if (pan !== null && isUnique(error, PAN_INDEX)) throw duplicatePan(pan);
@@ -766,8 +797,10 @@ export class CustomersService {
     const now = this.clock();
     return withTx(this.db, scope, actor, async (tx) => {
       // updateVersioned answers 409 for a missing row too, so existence (and tenant) is decided here: 404.
-      const row = await this.find(tx, scope.tenantId, id);
-      if (row === undefined) throw customerNotFound();
+      const record = await this.find(tx, scope.tenantId, id);
+      if (record === undefined) throw customerNotFound();
+      const row = record.profile;
+      const party = record.party;
       const editsOthers = Object.entries(fields).some(
         ([key, value]) => key !== 'ownerUserId' && value !== undefined,
       );
@@ -791,9 +824,10 @@ export class CustomersService {
       // What really changes. The tax identity is the legal name, the PAN and the country: once the customer's
       // verification is approved they are locked, and before approval a change of them voids what was uploaded.
       const nextPan = fields.panVatNo === undefined ? undefined : normalizePan(fields.panVatNo);
-      const legalNameChanged = fields.legalName !== undefined && fields.legalName !== row.legalName;
-      const panChanged = nextPan !== undefined && nextPan !== row.panVatNo;
-      const countryChanged = fields.country !== undefined && fields.country !== row.country;
+      const legalNameChanged =
+        fields.legalName !== undefined && fields.legalName !== party.legalName;
+      const panChanged = nextPan !== undefined && nextPan !== party.panVatNo;
+      const countryChanged = fields.country !== undefined && fields.country !== party.country;
       const identityChanged = legalNameChanged || panChanged || countryChanged;
       if (identityChanged) {
         const [verification] = await tx
@@ -812,7 +846,7 @@ export class CustomersService {
         }
       }
       // An address is its street lines, city and country together (FX9), so a new address names its country.
-      if (fields.address !== undefined && fields.country === undefined) {
+      if (fields.address !== undefined && fields.address !== null && fields.country === undefined) {
         throw new BadRequestException({
           code: 'bad_request',
           message: 'an address needs its country',
@@ -823,55 +857,69 @@ export class CustomersService {
       // the stored row: a new PAN against the stored country, or a new country against the stored PAN.
       if (fields.panVatNo !== undefined || fields.country !== undefined) {
         const problem = nepalPanProblem(
-          fields.country ?? row.country,
-          fields.panVatNo ?? row.panVatNo,
+          fields.country ?? party.country,
+          fields.panVatNo ?? party.panVatNo,
         );
         if (problem !== null) throw new BadRequestException(problem);
       }
       const pan = fields.panVatNo === undefined ? undefined : normalizePan(fields.panVatNo);
       if (pan !== undefined) await this.assertPanFree(tx, scope.tenantId, pan, id);
       if (ownerChange) await this.assertUser(tx, scope.tenantId, fields.ownerUserId!);
+      const nextAddressLine =
+        fields.address === undefined ? party.addressLine : (fields.address?.line ?? null);
+      const nextAddressCity =
+        fields.address === undefined ? party.addressCity : (fields.address?.city ?? null);
+      const partyChanges =
+        identityChanged ||
+        (fields.website !== undefined && fields.website !== party.website) ||
+        (fields.industry !== undefined && fields.industry !== party.industry) ||
+        (fields.defaultCurrency !== undefined &&
+          fields.defaultCurrency !== party.defaultCurrency) ||
+        countryChanged ||
+        nextAddressLine !== party.addressLine ||
+        nextAddressCity !== party.addressCity;
       // A PATCH that repeats the stored values writes nothing, so it keeps the version.
       const changes =
-        identityChanged ||
+        partyChanges ||
         ownerChange ||
-        (fields.industry !== undefined && fields.industry !== row.industry) ||
-        (fields.relationship !== undefined && fields.relationship !== row.relationship) ||
-        (fields.defaultCurrency !== undefined && fields.defaultCurrency !== row.defaultCurrency) ||
-        (fields.address !== undefined &&
-          (fields.address.line !== row.addressLine || fields.address.city !== row.addressCity));
+        (fields.relationship !== undefined && fields.relationship !== row.relationship);
       if (!changes) {
         if (row.version !== expectedVersion) {
           throw new ConflictException(
             'This record was changed by someone else; reload it and try again',
           );
         }
-        return toCustomerDto(row);
+        return toCustomerDto(row, party);
       }
       try {
         const updated = await updateVersioned(tx, customers, id, expectedVersion, {
-          ...(fields.legalName !== undefined && {
-            legalName: fields.legalName,
-            nameNorm: normalizeName(fields.legalName),
-          }),
-          ...(pan !== undefined && { panVatNo: pan }),
-          ...(fields.industry !== undefined && { industry: fields.industry }),
           ...(fields.relationship !== undefined && { relationship: fields.relationship }),
           ...(ownerChange && { ownerUserId: fields.ownerUserId }),
-          ...(fields.defaultCurrency !== undefined && { defaultCurrency: fields.defaultCurrency }),
-          ...(fields.country !== undefined && { country: fields.country }),
-          ...(fields.address !== undefined && {
-            addressLine: fields.address.line,
-            addressCity: fields.address.city,
-          }),
           updatedAt: now,
         });
-        if (fields.legalName !== undefined) {
-          // The party row carries the same display name; keep the two in step.
-          await tx
+        let updatedParty = party;
+        if (partyChanges) {
+          const nextCountry = fields.country ?? party.country;
+          const [partyRow] = await tx
             .update(parties)
-            .set({ name: fields.legalName, updatedAt: now })
-            .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, id)));
+            .set({
+              ...(fields.legalName !== undefined && { legalName: fields.legalName }),
+              ...(fields.website !== undefined && { website: fields.website }),
+              ...(pan !== undefined && { panVatNo: pan }),
+              ...(fields.industry !== undefined && { industry: fields.industry }),
+              ...(fields.defaultCurrency !== undefined && {
+                defaultCurrency: fields.defaultCurrency,
+              }),
+              ...(countryChanged && { country: nextCountry, kind: kindForCountry(nextCountry) }),
+              ...(fields.address !== undefined && {
+                addressLine: nextAddressLine,
+                addressCity: nextAddressCity,
+              }),
+              updatedAt: now,
+            })
+            .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, id)))
+            .returning();
+          if (partyRow !== undefined) updatedParty = partyRow;
         }
         if (ownerChange) {
           await this.audit.record(tx, {
@@ -894,16 +942,20 @@ export class CustomersService {
               action: 'customer.verification_reset',
               entityType: 'customers',
               entityId: id,
-              before: { legalName: row.legalName, pan: row.panVatNo, country: row.country },
+              before: {
+                legalName: party.legalName,
+                pan: party.panVatNo,
+                country: party.country,
+              },
               after: {
-                legalName: updated.legalName,
-                pan: updated.panVatNo,
-                country: updated.country,
+                legalName: updatedParty.legalName,
+                pan: updatedParty.panVatNo,
+                country: updatedParty.country,
               },
             });
           }
         }
-        return toCustomerDto(updated);
+        return toCustomerDto(updated, updatedParty);
       } catch (error) {
         if (pan !== undefined && isUnique(error, PAN_INDEX)) throw duplicatePan(pan);
         throw error;
@@ -936,8 +988,9 @@ export class CustomersService {
     if (body.organizationId !== scope.organizationId) throw entityChanged();
     const now = this.clock();
     return withTx(this.db, scope, actor, async (tx) => {
-      const row = await this.find(tx, scope.tenantId, id);
-      if (row === undefined) throw customerNotFound();
+      const record = await this.find(tx, scope.tenantId, id);
+      if (record === undefined) throw customerNotFound();
+      const row = record.profile;
       this.assertVisible('customer.read', row, principal);
       // A customer merged into another carries no terms of its own; the terms belong to the surviving one.
       if (row.mergedIntoId !== null) throw customerNotFound();
@@ -1058,30 +1111,18 @@ export class CustomersService {
 
   async listContacts(customerId: string): Promise<ContactDto[]> {
     const { scope, principal } = this.caller.current();
-    const customer = await this.find(this.db, scope.tenantId, customerId);
-    if (customer === undefined) throw customerNotFound();
-    this.assertVisible('customer.read', customer, principal);
-    const rows = await this.db
-      .select()
-      .from(customerContacts)
-      .where(
-        and(
-          eq(customerContacts.tenantId, scope.tenantId),
-          eq(customerContacts.customerId, customerId),
-          isNull(customerContacts.removedAt),
-        ),
+    const [record] = await this.db
+      .select({ profile: customers, party: parties })
+      .from(customers)
+      .innerJoin(
+        parties,
+        and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
       )
-      .orderBy(
-        sql`${customerContacts.isPrimary} DESC`,
-        asc(customerContacts.fullName),
-        asc(customerContacts.id),
-      );
-    const phones = await loadContactPhones(
-      this.db,
-      scope.tenantId,
-      rows.map((r) => r.id),
-    );
-    return rows.map((r) => toContactDto(r, phones.get(r.id) ?? []));
+      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerId)));
+    if (record === undefined) throw customerNotFound();
+    this.assertVisible('customer.read', record.profile, principal);
+    const contacts = await this.contacts.contactsOf(this.db, scope.tenantId, customerId);
+    return contacts.map(toContactDto);
   }
 
   async createContact(
@@ -1099,9 +1140,9 @@ export class CustomersService {
         async () => {
           // Decided here, not by the foreign key (which would be a 500, and would also tell apart "no such
           // customer" from "a customer of another tenant").
-          const customer = await this.find(tx, scope.tenantId, customerId);
-          if (customer === undefined) throw customerNotFound();
-          this.assertVisible('customer.write', customer, principal);
+          const record = await this.find(tx, scope.tenantId, customerId);
+          if (record === undefined) throw customerNotFound();
+          this.assertVisible('customer.write', record.profile, principal);
           return {
             status: 201,
             response: await this.createContactInTx(tx, scope, customerId, body, now),
@@ -1126,55 +1167,32 @@ export class CustomersService {
     body: CreateContactBody,
     now: Date,
   ): Promise<ContactDto> {
-    if (body.email === undefined) {
+    const hasEmailInput =
+      body.email !== undefined ||
+      (body.emails !== undefined && body.emails.some((email) => email.email.trim() !== ''));
+    if (!hasEmailInput) {
       const [withEmail] = await tx
-        .select({ id: customerContacts.id })
-        .from(customerContacts)
+        .select({ id: partyContacts.id })
+        .from(partyContacts)
         .where(
           and(
-            eq(customerContacts.tenantId, scope.tenantId),
-            eq(customerContacts.customerId, customerId),
-            isNotNull(customerContacts.emailNorm),
-            isNull(customerContacts.removedAt),
+            eq(partyContacts.tenantId, scope.tenantId),
+            eq(partyContacts.partyId, customerId),
+            isNotNull(partyContacts.emailNorm),
+            isNull(partyContacts.removedAt),
           ),
         )
         .limit(1);
       if (withEmail === undefined) throw contactEmailRequired();
     }
-    try {
-      const [row] = await tx
-        .insert(customerContacts)
-        .values({
-          tenantId: scope.tenantId,
-          customerId,
-          fullName: body.fullName,
-          emailNorm: body.email === undefined ? null : normalizeEmail(body.email),
-          country: body.country,
-          title: body.title ?? null,
-          isPrimary: body.isPrimary,
-          receivesBilling: body.receivesBilling,
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning();
-      // The numbers go in with the contact, so a refused number leaves no contact behind.
-      await replaceContactPhones(tx, {
-        tenantId: scope.tenantId,
-        contactId: row!.id,
-        phones: body.phones,
-      });
-      const phones = await loadContactPhones(tx, scope.tenantId, [row!.id]);
-      return toContactDto(row!, phones.get(row!.id) ?? []);
-    } catch (error) {
-      if (isUnique(error, PRIMARY_CONTACT_INDEX)) {
-        throw new ConflictException({
-          code: 'primary_contact_exists',
-          message: 'This customer already has a primary contact',
-        });
-      }
-      throw error;
-    }
+    const contact = await this.contacts.createInTx(
+      tx,
+      scope,
+      customerId,
+      toCreatePartyContact(body),
+      now,
+    );
+    return toContactDto(contact);
   }
 
   /**
@@ -1184,10 +1202,10 @@ export class CustomersService {
   async writableCustomer(q: Q, customerId: string, action: Permission): Promise<CustomerRow> {
     const { scope, principal } = this.caller.current();
     this.assertStaff(principal);
-    const row = await this.find(q, scope.tenantId, customerId);
-    if (row === undefined || row.mergedIntoId !== null) throw customerNotFound();
-    this.assertVisible(action, row, principal);
-    return row;
+    const record = await this.find(q, scope.tenantId, customerId);
+    if (record === undefined || record.profile.mergedIntoId !== null) throw customerNotFound();
+    this.assertVisible(action, record.profile, principal);
+    return record.profile;
   }
 
   // ------------------------------------------------------------------------------------------------ helpers
@@ -1226,15 +1244,19 @@ export class CustomersService {
     }
   }
 
-  private async find(q: Q, tenantId: string, id: string): Promise<CustomerRow | undefined> {
+  private async find(q: Q, tenantId: string, id: string): Promise<CustomerRecord | undefined> {
     const [row] = await q
-      .select()
+      .select({ profile: customers, party: parties })
       .from(customers)
+      .innerJoin(
+        parties,
+        and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
+      )
       .where(and(eq(customers.tenantId, tenantId), eq(customers.id, id)));
     return row;
   }
 
-  /** 409 `duplicate_pan_vat`, naming the customer that holds the number. `exceptId` is the one being edited. */
+  /** 409 `duplicate_pan_vat`, naming the party that holds the number. `exceptId` is the one being edited. */
   private async assertPanFree(
     tx: DbTransaction,
     tenantId: string,
@@ -1242,17 +1264,17 @@ export class CustomersService {
     exceptId?: string,
   ): Promise<void> {
     const [existing] = await tx
-      .select({ id: customers.id, number: customers.number })
-      .from(customers)
+      .select({ id: parties.id, code: parties.code })
+      .from(parties)
       .where(
         and(
-          eq(customers.tenantId, tenantId),
-          eq(customers.panVatNo, pan),
-          exceptId === undefined ? undefined : ne(customers.id, exceptId),
+          eq(parties.tenantId, tenantId),
+          eq(parties.panVatNo, pan),
+          exceptId === undefined ? undefined : ne(parties.id, exceptId),
         ),
       )
       .limit(1);
-    if (existing !== undefined) throw duplicatePan(pan, existing);
+    if (existing !== undefined) throw duplicatePan(pan, { id: existing.id, number: existing.code });
   }
 
   /**
@@ -1278,7 +1300,7 @@ export class CustomersService {
   }
 
   /**
-   * The next CUS number, from the number series of the tenant's default entity. NumberingService reads the
+   * The next neutral PTY number, from the number series of the tenant's default entity. NumberingService reads the
    * entity from the transaction's `bos.organization_id`, so that setting is pointed at the default entity for
    * the one call and put back right after (on a failure the transaction is rolled back, so nothing to restore).
    * The audit rows of the customer then carry the acting entity, as for every other tenant-level table.
@@ -1289,13 +1311,32 @@ export class CustomersService {
       .from(organizations)
       .where(and(eq(organizations.tenantId, scope.tenantId), eq(organizations.isDefault, true)))
       .limit(1);
-    if (entity === undefined) {
-      throw new Error(`tenant ${scope.tenantId} has no default entity to number customers from`);
-    }
+    if (entity === undefined) return this.issueFallbackPartyCode(tx, scope.tenantId);
     await this.setActingEntity(tx, entity.id);
-    const { number } = await this.numbering.issue(tx, CUSTOMER_SERIES, now);
-    await this.setActingEntity(tx, scope.organizationId);
-    return number;
+    try {
+      return await this.numbering.next(tx, PARTY_SERIES, now);
+    } finally {
+      await this.setActingEntity(tx, scope.organizationId);
+    }
+  }
+
+  private async issueFallbackPartyCode(tx: DbTransaction, tenantId: string): Promise<string> {
+    const [countRow] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(parties)
+      .where(eq(parties.tenantId, tenantId));
+    let next = (countRow?.n ?? 0) + 1;
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      const code = `PTY-LEGACY-${String(next).padStart(6, '0')}`;
+      const [taken] = await tx
+        .select({ id: parties.id })
+        .from(parties)
+        .where(and(eq(parties.tenantId, tenantId), eq(parties.code, code)))
+        .limit(1);
+      if (taken === undefined) return code;
+      next += 1;
+    }
+    throw new Error('could not allocate a fallback party code');
   }
 
   private async setActingEntity(tx: DbTransaction, organizationId: string): Promise<void> {
@@ -1431,4 +1472,20 @@ export class CustomersService {
     };
     return decide(there, 'customer.read', customerRef(customer, there)).allowed;
   }
+}
+
+/** A customer contact body as the unified party contacts service takes it (no procurement or portal flag yet). */
+function toCreatePartyContact(body: CreateContactBody): CreatePartyContactBody {
+  return {
+    fullName: body.fullName,
+    ...(body.title !== undefined && { title: body.title }),
+    ...(body.email !== undefined && { email: body.email }),
+    ...(body.emails !== undefined && { emails: body.emails }),
+    country: body.country,
+    phones: body.phones,
+    isPrimary: body.isPrimary,
+    receivesBilling: body.receivesBilling,
+    receivesProcurement: false,
+    portalContact: false,
+  };
 }
