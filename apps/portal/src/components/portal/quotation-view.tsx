@@ -259,23 +259,27 @@ export function QuotationView({
  * country's name. On screen the country always shows; only the PDF leaves out the issuer's own.
  */
 function PartyBlock({ heading, party }: { heading: string; party: Party }) {
-  const lines = formatAddressLines(party.address, party.country).flatMap((part) =>
-    part.split('\n').map((line) => line.trim()),
-  );
+  const lines =
+    party.address === null
+      ? []
+      : formatAddressLines(party.address, party.country).flatMap((part) =>
+          part.split('\n').map((line) => line.trim()),
+        );
+  const shown = lines.filter((line) => line !== '');
   return (
     <div className={styles.party}>
       <h3 className={styles.partyHeading}>{heading}</h3>
       <p className={styles.partyName}>{party.legalName}</p>
-      <address className={styles.address}>
-        {lines
-          .filter((line) => line !== '')
-          .map((line, index) => (
+      {shown.length > 0 ? (
+        <address className={styles.address}>
+          {shown.map((line, index) => (
             <Fragment key={index}>
               {index > 0 ? <br /> : null}
               {line}
             </Fragment>
           ))}
-      </address>
+        </address>
+      ) : null}
       {party.panVatNo ? <p className={styles.muted}>PAN/VAT {party.panVatNo}</p> : null}
     </div>
   );
