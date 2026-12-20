@@ -413,7 +413,7 @@ it.each([true, false])(
   },
 );
 
-it('quick-creates a customer, checks required fields and preserves project values', async () => {
+it('quick-creates a customer with the organization and contact names, leaving address, email and website optional', async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValueOnce(
@@ -421,13 +421,14 @@ it('quick-creates a customer, checks required fields and preserves project value
         id: NEW_CUSTOMER_ID,
         number: 'CUS-1',
         legalName: 'New customer',
+        website: 'https://example.com/',
         panVatNo: null,
         industry: null,
         relationship: 'prospect',
         ownerUserId: null,
         defaultCurrency: null,
         country: 'NP',
-        address: { line: 'Street', city: 'Kathmandu' },
+        address: null,
         mergedIntoId: null,
         version: 1,
         createdAt: NOW,
@@ -445,17 +446,23 @@ it('quick-creates a customer, checks required fields and preserves project value
     .querySelector<HTMLElement>('#quick-create-customer')!
     .closest<HTMLElement>('[role="dialog"]')!;
   await submit(quick);
-  expect(quick.textContent).toContain('Enter a street address');
-  expect(quick.textContent).toContain('Enter a valid email address');
+  expect(quick.textContent).toContain('Enter a contact name');
   expect(quick.textContent).not.toContain('Invalid input');
-  expect(document.activeElement).toBe(field('address.line'));
-  await fill(field('address.line'), 'Street');
-  await fill(field('address.city'), 'Kathmandu');
+  expect(document.activeElement).toBe(field('contact.fullName'));
   await fill(field('contact.fullName'), 'Customer contact');
-  await fill(field('contact.email'), 'contact@example.com');
-  expect(field('address.line')?.getAttribute('aria-invalid')).toBeNull();
+  await fill(field('website'), 'example.com');
+  expect(field('website')?.getAttribute('aria-invalid')).toBeNull();
   await submit(quick);
   expect(fetch.mock.calls[0]?.[0]).toBe('/api/customers');
+  const createdBody = fetch.mock.calls[0]?.[1]?.body;
+  if (typeof createdBody !== 'string') throw new Error('Expected JSON request body');
+  expect(JSON.parse(createdBody)).toEqual({
+    legalName: 'New customer',
+    website: 'https://example.com/',
+    country: 'NP',
+    relationship: 'prospect',
+    contact: { fullName: 'Customer contact', country: 'NP', phones: [] },
+  });
   expect(document.querySelector('#quick-create-customer')).toBeNull();
   expect(field('name')?.value).toBe('Internal planning');
   expect(combo('Customer')?.value).toBe('New customer');
@@ -471,6 +478,33 @@ it('quick-creates a customer, checks required fields and preserves project value
     projectManagerUserId: ID,
     description: 'Plan the work',
   });
+});
+
+it('quick-create refuses half an address and a bad website, and names the field to fix', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  vi.stubGlobal('fetch', fetch);
+  await openCreate(true);
+  await fill(combo('Customer'), 'New customer');
+  await click(option('Add Customer "New customer"'));
+  const quick = document
+    .querySelector<HTMLElement>('#quick-create-customer')!
+    .closest<HTMLElement>('[role="dialog"]')!;
+  await fill(field('contact.fullName'), 'Customer contact');
+  await fill(field('address.line'), 'Street');
+  await fill(field('website'), 'not a website');
+  await submit(quick);
+  expect(quick.textContent).toContain('Enter a city');
+  expect(quick.textContent).toContain(
+    'Enter a website address like example.com or https://example.com',
+  );
+  expect(fetch).not.toHaveBeenCalled();
+  await fill(field('address.city'), 'Kathmandu');
+  expect(field('address.line')?.getAttribute('aria-invalid')).toBeNull();
+  await submit(quick);
+  expect(quick.textContent).toContain(
+    'Enter a website address like example.com or https://example.com',
+  );
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('labels internal projects on the list and detail header', async () => {

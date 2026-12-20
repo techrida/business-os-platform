@@ -1,9 +1,16 @@
+import type { ContactDto } from '@bos/contracts';
 import { z } from 'zod';
 
 import { listContacts } from '@/components/p2/customers/api';
 import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
 
 import type { LeadContactOption } from '../../_lib/customer-contacts';
+
+/** The address shown after the contact's name: its primary email, from the unified list when the scalar is empty. */
+function contactEmail(contact: ContactDto): string | null {
+  if (contact.email !== null && contact.email.trim() !== '') return contact.email;
+  return contact.emails.find((email) => email.isPrimary)?.email ?? contact.emails[0]?.email ?? null;
+}
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,7 +32,7 @@ export async function GET(req: Request): Promise<Response> {
     const contacts: LeadContactOption[] = result.items.map((c) => ({
       id: c.id,
       name: c.fullName,
-      detail: c.email ?? c.title,
+      detail: contactEmail(c) ?? c.title ?? null,
     }));
     return jsonResponse({ contacts });
   } catch (err) {

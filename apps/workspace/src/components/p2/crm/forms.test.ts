@@ -578,6 +578,16 @@ describe('parseConvert', () => {
     if (!noCity.ok) expect(noCity.fieldErrors['address.city']).toMatch(/city/i);
   });
 
+  it('creates a customer without an address when both address lines are blank', () => {
+    const r = parseConvert(
+      form({ ...create, ...withContact, 'address.line': '', 'address.city': '' }),
+    );
+    expect(r.ok && r.data.customer).toMatchObject({ mode: 'create', customer: { country: 'NP' } });
+    if (r.ok && r.data.customer.mode === 'create') {
+      expect(r.data.customer.customer.address).toBeUndefined();
+    }
+  });
+
   it('refuses a short PAN for a Nepal customer and saves a foreign customer without one', () => {
     const short = parseConvert(form({ ...create, ...withContact, panVatNo: '12345' }));
     expect(short.ok).toBe(false);

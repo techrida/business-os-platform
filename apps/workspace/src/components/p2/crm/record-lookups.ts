@@ -1,6 +1,6 @@
 'use server';
 
-import type { CustomerDto } from '@bos/contracts';
+import type { ContactDto, CustomerDto } from '@bos/contracts';
 
 import { listContacts, listCustomers } from '@/components/p2/customers/api';
 import { ApiError } from '@/lib/api';
@@ -13,6 +13,12 @@ export interface ConversionCustomer {
   number: string;
   /** The stored PAN or VAT number, or null. */
   pan: string | null;
+}
+
+/** The address a contact can be reached at: its primary email, from the unified list when the scalar is empty. */
+function contactEmail(contact: ContactDto): string | null {
+  if (contact.email !== null && contact.email.trim() !== '') return contact.email;
+  return contact.emails.find((email) => email.isPrimary)?.email ?? contact.emails[0]?.email ?? null;
 }
 
 const toOption = (c: CustomerDto): ConversionCustomer => ({
@@ -78,11 +84,14 @@ export async function loadConversionContacts(customerId: string) {
     // A contact without an email cannot receive the opportunity's quotations, so it is shown but
     // cannot be chosen (the API refuses it with 422 contact_email_required).
     return {
-      options: result.items.map((c) => ({
-        id: c.id,
-        label: c.email === null ? `${c.fullName} (no email address)` : c.fullName,
-        disabled: c.email === null,
-      })),
+      options: result.items.map((c) => {
+        const email = contactEmail(c);
+        return {
+          id: c.id,
+          label: email === null ? `${c.fullName} (no email address)` : c.fullName,
+          disabled: email === null,
+        };
+      }),
       error: '',
       unreadable: false,
     };

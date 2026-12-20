@@ -29,6 +29,7 @@ export function ContextCard({
       ? [{ key: 'industry', label: 'Industry', value: customer.industry }]
       : []),
     ...(customer?.panVatNo ? [{ key: 'pan', label: 'PAN / VAT', value: customer.panVatNo }] : []),
+    ...(customer?.website ? [{ key: 'website', label: 'Website', value: customer.website }] : []),
   ];
   return (
     <>
