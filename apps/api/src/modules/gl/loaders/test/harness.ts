@@ -310,13 +310,22 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
 
     const ids = await withTx(db, scope, systemActor('harness'), async (tx) => {
       await tx.execute(sql`
-        INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-        VALUES (${customer.partyId}::uuid, ${tenantId}::uuid, ${`CUS-${customer.partyId.slice(0, 8)}`},
-                'Himal Traders Pvt. Ltd.', 'himal traders pvt ltd', 'Thamel 4', 'Kathmandu')`);
+        UPDATE app.parties
+           SET legal_name = 'Himal Traders Pvt. Ltd.',
+               address_line = 'Thamel 4', address_city = 'Kathmandu'
+         WHERE id = ${customer.partyId}::uuid AND tenant_id = ${tenantId}::uuid`);
       await tx.execute(sql`
-        INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${vendor.partyId}::uuid, ${tenantId}::uuid, 'Everest Suppliers',
-                ${String(400_000_000 + (docSeq += 1))}, 'approved', ${userId}::uuid, ${verifierUserId}::uuid)`);
+        INSERT INTO app.customers (id, tenant_id)
+        VALUES (${customer.partyId}::uuid, ${tenantId}::uuid)`);
+      await tx.execute(sql`
+        UPDATE app.parties
+           SET legal_name = 'Everest Suppliers',
+               pan_vat_no = ${String(400_000_000 + (docSeq += 1))}
+         WHERE id = ${vendor.partyId}::uuid AND tenant_id = ${tenantId}::uuid`);
+      await tx.execute(sql`
+        INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${vendor.partyId}::uuid, ${tenantId}::uuid, 'approved',
+                ${userId}::uuid, ${verifierUserId}::uuid)`);
       await tx.execute(sql`
         INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active)
         VALUES (${tenantId}::uuid, ${organizationId}::uuid, ${vendor.partyId}::uuid, true)`);

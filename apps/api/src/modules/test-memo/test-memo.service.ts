@@ -50,6 +50,7 @@ import {
   userEntities,
   users,
   parties,
+  partyRoles,
   scoped,
   testMemos,
   userRoles,
@@ -753,13 +754,15 @@ export class TestMemoService implements OnModuleInit {
         const [party] = await tx
           .select({ id: parties.id })
           .from(parties)
-          .where(
+          .innerJoin(
+            partyRoles,
             and(
-              eq(parties.tenantId, scope.tenantId),
-              eq(parties.id, body.customerPartyId),
-              eq(parties.kind, 'customer'),
+              eq(partyRoles.tenantId, parties.tenantId),
+              eq(partyRoles.partyId, parties.id),
+              eq(partyRoles.role, 'customer'),
             ),
           )
+          .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, body.customerPartyId)))
           .limit(1);
         if (!party) {
           throw new BadRequestException({

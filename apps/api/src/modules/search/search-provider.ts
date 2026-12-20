@@ -1,7 +1,7 @@
 // What one record type gives the global search (unit C06): its group, the permission that shows the group, and the
 // SELECT that finds its records. Modules register their provider with SearchService.registerProvider.
 import { FUZZY_MIN_LENGTH, type Permission } from '@bos/contracts';
-import { customers } from '@bos/db';
+import { customers, parties } from '@bos/db';
 import { or, sql, type SQL } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/principal';
@@ -58,7 +58,7 @@ export function customerNameOf(
 ): { join: SQL; name: SQL } | undefined {
   if (!principal.grants.has('customer.read')) return undefined;
   return {
-    join: sql` LEFT JOIN ${customers} ON ${customers.tenantId} = ${record.tenantId} AND ${customers.id} = ${record.customerId} AND ${customerVisibleWhere(principal, customers)}`,
-    name: sql`${customers.legalName}`,
+    join: sql` LEFT JOIN ${customers} ON ${customers.tenantId} = ${record.tenantId} AND ${customers.id} = ${record.customerId} AND ${customerVisibleWhere(principal, customers)} LEFT JOIN ${parties} ON ${parties.tenantId} = ${customers.tenantId} AND ${parties.id} = ${customers.id}`,
+    name: sql`${parties.legalName}`,
   };
 }

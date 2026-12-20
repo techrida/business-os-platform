@@ -345,9 +345,9 @@ const P5_PERMISSIONS = PERMISSIONS.slice(
 );
 
 describe('P5 access catalogue', () => {
-  it('adds exactly 46 permissions after the first 80, each catalogued and grouped once', () => {
+  it('adds exactly 46 permissions after the first 82, each catalogued and grouped once', () => {
     expect(P5_PERMISSIONS).toHaveLength(46);
-    expect(PERMISSIONS.indexOf('project.handover.read')).toBe(80);
+    expect(PERMISSIONS.indexOf('project.handover.read')).toBe(82);
     for (const permission of P5_PERMISSIONS) {
       expect(PERMISSION_BY_KEY.has(permission), permission).toBe(true);
       expect(

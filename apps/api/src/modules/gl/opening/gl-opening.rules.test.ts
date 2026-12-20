@@ -23,8 +23,8 @@ const columns: Record<(typeof OPENING_ITEM_CSV_COLUMNS)[number], string> = {
 };
 
 const parties = new Map<string, OpeningParty>([
-  ['C-001', { id: '00000000-0000-4000-8000-000000000001', kind: 'customer' }],
-  ['V-001', { id: '00000000-0000-4000-8000-000000000002', kind: 'vendor' }],
+  ['C-001', { id: '00000000-0000-4000-8000-000000000001', roles: ['customer'] }],
+  ['V-001', { id: '00000000-0000-4000-8000-000000000002', roles: ['vendor'] }],
 ]);
 
 function checkRow(overrides: Partial<typeof columns> = {}) {

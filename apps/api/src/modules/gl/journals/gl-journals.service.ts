@@ -217,7 +217,7 @@ export class GlJournalsService {
             accountId: glAccounts.id,
             accountCode: glAccounts.code,
             accountName: glAccounts.name,
-            partyName: parties.name,
+            partyName: parties.legalName,
             projectName: projects.name,
             costCenterName: costCenters.name,
           })
@@ -476,7 +476,7 @@ export class GlJournalsService {
        LIMIT ${limit} OFFSET ${offset}
     )
     SELECT s.*, (${opening.toString()}::numeric + s.delta)::text AS balance_npr,
-           p.name AS party_name
+           p.legal_name AS party_name
       FROM selected s
       LEFT JOIN app.parties p ON p.id = coalesce(s.customer_party_id, s.vendor_party_id)
      ORDER BY s.accounting_date, s.seq NULLS LAST, s.created_at, s.journal_id, s.line_no`);

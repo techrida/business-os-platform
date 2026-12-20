@@ -68,9 +68,15 @@ async function vendor(): Promise<string> {
   });
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(300_000_000 + (panSeq += 1))}, 'approved', ${U.proc}, ${U.mgmt})`,
+    sql`UPDATE app.parties
+        SET legal_name = ${`Vendor ${partyId.slice(0, 6)}`},
+            pan_vat_no = ${String(300_000_000 + (panSeq += 1))}
+        WHERE id = ${partyId} AND tenant_id = ${scopeA.tenantId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
   );
   for (const s of [scopeA, scopeB]) {
     await exec(
@@ -164,11 +170,16 @@ async function receipt(input: {
   });
   await exec(
     scopeA,
-    sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, pan_vat_no, address_line,
-          address_city)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, ${`Customer ${partyId.slice(0, 6)}`},
-          ${`customer ${partyId.slice(0, 6)}`}, ${`PAN-${partyId.slice(0, 6).toUpperCase()}`}, 'Thamel 4',
-          'Kathmandu')`,
+    sql`UPDATE app.parties
+        SET legal_name = ${`Customer ${partyId.slice(0, 6)}`},
+            pan_vat_no = ${String(500_000_000 + (panSeq += 1))},
+            address_line = 'Thamel 4', address_city = 'Kathmandu'
+        WHERE id = ${partyId} AND tenant_id = ${scopeA.tenantId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.customers (id, tenant_id)
+        VALUES (${partyId}, ${scopeA.tenantId})`,
   );
   const numbered = input.status !== 'submitted';
   const seq = (receiptSeq += 1);
@@ -282,7 +293,7 @@ describe('the deducted register', () => {
     expect((rows[0] as { total: string }).total).toBe(dto.totalTdsNpr);
     const { rows: pans } = await exec(
       scopeA,
-      sql`SELECT pan FROM app.vendors WHERE id = ${vendorA}`,
+      sql`SELECT pan_vat_no AS pan FROM app.parties WHERE id = ${vendorA}`,
     );
     vendorPan = (pans[0] as { pan: string }).pan;
     expect(dto.rows[0]).toMatchObject({
