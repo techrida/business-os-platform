@@ -318,7 +318,7 @@ describe('demo seed on Postgres', () => {
       await runDemo(tenant);
 
       const { rows } = await owner.query<{ status: string; pan: string; approved: boolean }>(
-        `SELECT v.status, v.pan, v.approved_by IS NOT NULL AS approved
+        `SELECT v.status, p.pan_vat_no AS pan, v.approved_by IS NOT NULL AS approved
          FROM app.vendors v
          JOIN app.parties p ON p.tenant_id = v.tenant_id AND p.id = v.id
          WHERE v.tenant_id = $1 AND p.code = 'VEND-NUTS'`,

@@ -156,14 +156,21 @@ export async function createCompany(pool: Pool, customers: number): Promise<void
     for (let n = 0; n < customers; n++) {
       const id = customer(n),
         code = `PERF-CUSTOMER-${n + 1}`,
-        name = `Perf Customer ${n + 1}`;
+        name = `Perf Customer ${n + 1}`,
+        // A unique nine-digit Nepal PAN per customer (parties_tenant_pan_vat_no_unique): the Q-5 gate refuses a tax
+        // invoice to a domestic buyer without one.
+        pan = `6${String(n).padStart(8, '0')}`;
       await c.query(
-        `INSERT INTO app.parties (id,tenant_id,kind,code,name) VALUES ($1,$2,'customer',$3,$4) ON CONFLICT DO NOTHING`,
-        [id, t, code, name],
+        `INSERT INTO app.parties (id,tenant_id,code,legal_name,kind,country,pan_vat_no,address_line,address_city,default_currency) VALUES ($1,$2,$3,$4,'company','NP',$5,'Test address','Kathmandu','NPR') ON CONFLICT DO NOTHING`,
+        [id, t, code, name, pan],
       );
       await c.query(
-        `INSERT INTO app.customers (id,tenant_id,number,legal_name,name_norm,relationship,owner_user_id,default_currency,country,address_line,address_city) VALUES ($1,$2,$3,$4,lower($4),'active',$5,'NPR','NP','Test address','Kathmandu') ON CONFLICT DO NOTHING`,
-        [id, t, code, name, staff.sales],
+        `INSERT INTO app.party_roles (tenant_id,party_id,role) VALUES ($1,$2,'customer') ON CONFLICT DO NOTHING`,
+        [t, id],
+      );
+      await c.query(
+        `INSERT INTO app.customers (id,tenant_id,relationship,owner_user_id) VALUES ($1,$2,'active',$3) ON CONFLICT DO NOTHING`,
+        [id, t, staff.sales],
       );
       await c.query(
         `INSERT INTO app.party_accounts (tenant_id,organization_id,party_id,owner_user_id,default_currency) VALUES ($1,$2,$3,$4,'NPR') ON CONFLICT DO NOTHING`,
@@ -187,11 +194,15 @@ export async function createCompany(pool: Pool, customers: number): Promise<void
       );
     }
     await c.query(
-      `INSERT INTO app.parties (id,tenant_id,kind,code,name) VALUES ($1,$2,'vendor','PERF-VEND','Perf Vendor') ON CONFLICT DO NOTHING`,
+      `INSERT INTO app.parties (id,tenant_id,code,legal_name,kind,country,pan_vat_no,address_line,address_city,default_currency) VALUES ($1,$2,'PERF-VEND','Perf Vendor','company','NP','123456789','Test address','Kathmandu','NPR') ON CONFLICT DO NOTHING`,
       [vendor, t],
     );
     await c.query(
-      `INSERT INTO app.vendors (id,tenant_id,legal_name,kind,pan,vat_registered,country,address_line,address_city,status,created_by,approved_by) VALUES ($1,$2,'Perf Vendor','company','123456789',false,'NP','Test address','Kathmandu','approved',$3,$4) ON CONFLICT DO NOTHING`,
+      `INSERT INTO app.party_roles (tenant_id,party_id,role) VALUES ($1,$2,'vendor') ON CONFLICT DO NOTHING`,
+      [t, vendor],
+    );
+    await c.query(
+      `INSERT INTO app.vendors (id,tenant_id,status,created_by,approved_by) VALUES ($1,$2,'approved',$3,$4) ON CONFLICT DO NOTHING`,
       [vendor, t, staff.procurement, staff.founder],
     );
     await c.query(

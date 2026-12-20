@@ -18,7 +18,7 @@ import {
 import { PgProdStore } from './bootstrap-prod.js';
 import { EXTRA_VENDORS } from './personas.js';
 import {
-  DEV_CUSTOMER_NAME_NORM,
+  DEV_CUSTOMER_PAN,
   DEV_CUSTOMER_PARTY_CODE,
   DEV_FOREIGN_CUSTOMER,
   DEV_FOREIGN_VENDOR,
@@ -175,10 +175,25 @@ describe('dev people step on Postgres', () => {
 
       const acmeParty = await asFounder(scope, async (client) => {
         const result = await client.query<{ id: string }>(
-          'INSERT INTO app.parties (tenant_id, kind, code, name) VALUES ($1, $2, $3, $4) RETURNING id',
-          [scope.tenantId, 'customer', DEV_FOREIGN_CUSTOMER.code, DEV_FOREIGN_CUSTOMER.name],
+          `INSERT INTO app.parties
+             (tenant_id, code, legal_name, kind, country, address_line, address_city, default_currency)
+           VALUES ($1, $2, $3, 'foreign', $4, $5, $6, 'USD')
+           RETURNING id`,
+          [
+            scope.tenantId,
+            DEV_FOREIGN_CUSTOMER.code,
+            DEV_FOREIGN_CUSTOMER.name,
+            DEV_FOREIGN_CUSTOMER.address.country,
+            DEV_FOREIGN_CUSTOMER.address.line,
+            DEV_FOREIGN_CUSTOMER.address.city,
+          ],
         );
-        return result.rows[0]!.id;
+        const partyId = result.rows[0]!.id;
+        await client.query(
+          `INSERT INTO app.party_roles (tenant_id, party_id, role) VALUES ($1, $2, 'customer')`,
+          [scope.tenantId, partyId],
+        );
+        return partyId;
       });
       expect(await seed(scope, personas)).toBeGreaterThan(0);
 
@@ -245,12 +260,13 @@ describe('dev people step on Postgres', () => {
         ['Sales', 1],
       ]);
 
-      // CUST-DEV and the US customer (FX9, no PAN), with their 0191 country and address columns.
+      // CUST-DEV and the US customer (FX9, no PAN). 0981: identity (legal name, kind, PAN, country, address) is on
+      // app.parties; the customer row is the slim role profile.
       const customers = await owner.query<{
         id: string;
-        number: string;
+        code: string;
         legal_name: string;
-        name_norm: string;
+        kind: string;
         relationship: string;
         default_currency: string;
         owner_zid: string | null;
@@ -259,30 +275,33 @@ describe('dev people step on Postgres', () => {
         address_line: string;
         address_city: string;
       }>(
-        `SELECT c.id, c.number, c.legal_name, c.name_norm, c.relationship, c.default_currency,
-                u.zitadel_user_id AS owner_zid, c.pan_vat_no, c.country, c.address_line, c.address_city
+        `SELECT c.id, p.code, p.legal_name, p.kind, c.relationship, p.default_currency,
+                u.zitadel_user_id AS owner_zid, p.pan_vat_no, p.country, p.address_line, p.address_city
          FROM app.customers c
+         JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id
          LEFT JOIN app.users u ON u.id = c.owner_user_id
          WHERE c.tenant_id = $1
-         ORDER BY c.number`,
+         ORDER BY p.code`,
         [scope.tenantId],
       );
       expect(customers.rows).toHaveLength(2);
       expect(customers.rows[0]).toMatchObject({
-        number: DEV_CUSTOMER_PARTY_CODE,
-        name_norm: DEV_CUSTOMER_NAME_NORM,
+        code: DEV_CUSTOMER_PARTY_CODE,
+        legal_name: 'Dev Customer Co',
+        kind: 'company',
         relationship: 'active',
         default_currency: 'NPR',
         owner_zid: zid('sales'),
+        pan_vat_no: DEV_CUSTOMER_PAN,
         country: 'NP',
         address_line: 'Durbar Marg 1',
         address_city: 'Kathmandu',
       });
       expect(customers.rows[1]).toMatchObject({
         id: acmeParty,
-        number: DEV_FOREIGN_CUSTOMER.code,
+        code: DEV_FOREIGN_CUSTOMER.code,
         legal_name: DEV_FOREIGN_CUSTOMER.name,
-        name_norm: DEV_FOREIGN_CUSTOMER.nameNorm,
+        kind: 'foreign',
         relationship: 'active',
         default_currency: 'USD',
         owner_zid: zid('sales'),
@@ -298,7 +317,7 @@ describe('dev people step on Postgres', () => {
         is_primary: boolean;
         country: string;
       }>(
-        `SELECT id, full_name, email_norm, is_primary, country FROM app.customer_contacts
+        `SELECT id, full_name, email_norm, is_primary, country FROM app.party_contacts
          WHERE tenant_id = $1 ORDER BY full_name`,
         [scope.tenantId],
       );
@@ -315,7 +334,19 @@ describe('dev people step on Postgres', () => {
         is_primary: true,
         country: 'NP',
       });
-      // Two numbers in two countries on the one contact (0192), the Nepal mobile primary.
+      // Every contact's primary email also has its child row in party_contact_emails (0981).
+      const emails = await owner.query<{
+        contact_id: string;
+        email_norm: string;
+        is_primary: boolean;
+      }>(
+        `SELECT contact_id, email_norm, is_primary FROM app.party_contact_emails
+         WHERE tenant_id = $1 ORDER BY email_norm`,
+        [scope.tenantId],
+      );
+      expect(emails.rows).toHaveLength(2);
+      expect(emails.rows.every((row) => row.is_primary)).toBe(true);
+      // Two numbers in two countries on the one contact (0981), the Nepal mobile primary.
       const phones = await owner.query<{
         contact_id: string;
         country: string;
@@ -325,7 +356,7 @@ describe('dev people step on Postgres', () => {
         is_primary: boolean;
       }>(
         `SELECT contact_id, country, e164, label, sort_order, is_primary
-         FROM app.customer_contact_phones WHERE tenant_id = $1 ORDER BY sort_order`,
+         FROM app.party_contact_phones WHERE tenant_id = $1 ORDER BY sort_order`,
         [scope.tenantId],
       );
       const contactId = contacts.rows[0]?.id;
@@ -375,14 +406,14 @@ describe('dev people step on Postgres', () => {
         status: string;
         currency: string | null;
       }>(
-        `SELECT v.legal_name, v.kind, v.pan, v.country, v.address_line, v.address_city, v.status,
-                va.default_currency AS currency
+        `SELECT p.legal_name, p.kind, p.pan_vat_no AS pan, p.country, p.address_line, p.address_city,
+                v.status, va.default_currency AS currency
          FROM app.vendors v
+         JOIN app.parties p ON p.tenant_id = v.tenant_id AND p.id = v.id
          LEFT JOIN app.vendor_accounts va
            ON va.tenant_id = v.tenant_id AND va.vendor_id = v.id AND va.organization_id = $2
-         WHERE v.tenant_id = $1
-           AND v.id NOT IN (SELECT id FROM app.parties WHERE tenant_id = $1 AND code = ANY($3::text[]))
-         ORDER BY v.country DESC`,
+         WHERE v.tenant_id = $1 AND p.code <> ALL($3::text[])
+         ORDER BY p.country DESC`,
         [scope.tenantId, scope.organizationId, EXTRA_VENDORS.map((v) => v.partyCode)],
       );
       expect(vendors.rows).toHaveLength(2);
@@ -782,7 +813,7 @@ describe('the extra dev vendors on Postgres (R6Q15)', () => {
         case_status: string | null;
         checklist: { key: string; required: boolean; status: string }[] | null;
       }>(
-        `SELECT p.code, v.status, v.pan, v.approved_by IS NOT NULL AS approved,
+        `SELECT p.code, v.status, p.pan_vat_no AS pan, v.approved_by IS NOT NULL AS approved,
                 EXISTS (SELECT 1 FROM app.vendor_accounts va
                         WHERE va.tenant_id = v.tenant_id AND va.vendor_id = v.id AND va.organization_id = $2) AS has_account,
                 c.status AS case_status, c.checklist
@@ -849,20 +880,20 @@ describe('a vendor made by hand and the seeded PANs on Postgres (R6Q11b)', () =>
       organizationId: scope.organizationId,
       idpOrgId: scope.idpOrgId,
     });
-    await asFounder(scope, (client) =>
-      client.query(
-        `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, status, created_by)
-         VALUES ($1, $2, 'Hand Made Traders', $5, $3, $6, 'draft', $4)`,
-        [
-          partyId,
-          scope.tenantId,
-          pan,
-          userId,
-          foreign ? 'foreign' : 'company',
-          foreign ? 'IN' : 'NP',
-        ],
-      ),
-    );
+    await asFounder(scope, async (client) => {
+      // 0981: identity and PAN live on app.parties; the vendor row is the slim profile.
+      await client.query(
+        `UPDATE app.parties
+            SET legal_name = 'Hand Made Traders', kind = $3, country = $4, pan_vat_no = $2
+          WHERE tenant_id = $1 AND id = $5`,
+        [scope.tenantId, pan, foreign ? 'foreign' : 'company', foreign ? 'IN' : 'NP', partyId],
+      );
+      await client.query(
+        `INSERT INTO app.vendors (id, tenant_id, status, created_by)
+         VALUES ($1, $2, 'draft', $3)`,
+        [partyId, scope.tenantId, userId],
+      );
+    });
     return partyId;
   }
 
@@ -905,8 +936,8 @@ describe('a vendor made by hand and the seeded PANs on Postgres (R6Q11b)', () =>
       const vendor = EXTRA_VENDORS[0];
       await asFounder(scope, (client) =>
         client.query(
-          `UPDATE app.vendors v SET pan = '999999991' FROM app.parties p
-                      WHERE p.tenant_id = v.tenant_id AND p.id = v.id AND v.tenant_id = $1 AND p.code = $2`,
+          `UPDATE app.parties p SET pan_vat_no = '999999991'
+            WHERE p.tenant_id = $1 AND p.code = $2`,
           [scope.tenantId, vendor.partyCode],
         ),
       );

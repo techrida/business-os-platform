@@ -25,12 +25,13 @@ import {
   DEV_BANK_ACCOUNTS,
   DEV_EXPENSE_ACCOUNTS,
   DEV_CUSTOMER_CONTACT_PHONES,
-  DEV_CUSTOMER_NAME_NORM,
+  DEV_CUSTOMER_PAN,
   DEV_CUSTOMER_PARTY_CODE,
   EXPENSE_CLAIM_WORKFLOW_SPEC,
   DEV_DEPARTMENTS,
   DEV_FOREIGN_CUSTOMER,
   DEV_FOREIGN_VENDOR,
+  DEV_VENDOR_PAN,
   DEV_VENDOR_PARTY_CODE,
   type DevPersona,
   seedExtraVendor,
@@ -827,8 +828,13 @@ const withLookups =
         rows: Object.entries(userIds).map(([zitadel, id]) => ({ id, zitadel_user_id: zitadel })),
       };
     }
-    // Keyed by code, so the foreign parties' rows are told apart from CUST-DEV's and VEND-DEV's.
-    if (text.startsWith('SELECT id FROM app.parties')) {
+    // Keyed by code, so the foreign parties' rows are told apart from CUST-DEV's and VEND-DEV's. Both the bare lookup
+    // (`SELECT id FROM app.parties`) and the role-join lookup (`SELECT p.id FROM app.parties p JOIN app.party_roles r`)
+    // carry the code in values[1].
+    if (
+      text.startsWith('SELECT id FROM app.parties') ||
+      text.startsWith('SELECT p.id FROM app.parties')
+    ) {
       const code = String(call.values[1]);
       const ids: Record<string, string> = { 'CUST-DEV': 'party-cust', 'VEND-DEV': 'party-vend' };
       return { rows: [{ id: ids[code] ?? `party-${code}` }] };
@@ -883,10 +889,12 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
       'vendors',
       'vendor_accounts',
       'customers',
-      'customer_contacts',
-      'customer_contact_phones',
+      'party_contacts',
+      'party_contact_emails',
+      'party_contact_phones',
       'party_accounts',
       'parties',
+      'party_roles',
     ]) {
       expect(writesTo(calls, table)).toEqual([]);
     }
@@ -1030,28 +1038,38 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
   it('seeds VEND-DEV as an approved NP company vendor made by procurement and approved by management', async () => {
     const { client, calls } = fakeClient(withLookups(firstRun));
     await seedKernelRows(client, scope, personas);
-    const vendor = calls.find((c) => c.text.includes('INTO app.vendors'));
-    expect(vendor?.values).toEqual([
+    // 0981: the vendor profile is slim; its organization identity (legal name, legal-form kind, PAN, address, country)
+    // is written to app.parties.
+    const identity = calls.find(
+      (c) => c.text.startsWith('UPDATE app.parties') && c.values[1] === 'party-vend',
+    );
+    expect(identity?.values).toEqual([
       'tenant-1',
       'party-vend',
-      '123456789',
-      'u-proc',
-      'u-mgmt',
+      'Dev Vendor Co',
+      'company',
+      'NP',
+      DEV_VENDOR_PAN,
+      null,
+      false,
       'Teku Road 4',
       'Kathmandu',
+      'NPR',
     ]);
-    expect(vendor?.text).toContain('address_line, address_city');
-    expect(vendor?.values[2]).toMatch(/^[0-9]{9}$/);
-    expect(vendor?.text).toContain("'company'");
-    expect(vendor?.text).toContain("'NP'");
+    expect(identity?.text).toContain('pan_vat_no');
+    expect(identity?.text).toContain('IS DISTINCT FROM');
+    expect(DEV_VENDOR_PAN).toMatch(/^[0-9]{9}$/);
+
+    const vendor = calls.find((c) => c.text.includes('INTO app.vendors'));
+    expect(vendor?.values).toEqual(['party-vend', 'tenant-1', 'u-proc', 'u-mgmt']);
     expect(vendor?.text).toContain("'approved'");
     expect(vendor?.text).toContain('ON CONFLICT (id) DO NOTHING');
-    // The party it hangs on is the VEND-DEV vendor party, found by code and kind.
+    // The party it hangs on is the VEND-DEV party, found by code and its vendor role in party_roles.
     const party = calls.find(
-      (c) => c.text.startsWith('SELECT id FROM app.parties') && c.text.includes("kind = 'vendor'"),
+      (c) => c.text.startsWith('SELECT p.id FROM app.parties') && c.values[2] === 'vendor',
     );
-    expect(party?.values).toEqual(['tenant-1', 'VEND-DEV']);
-    expect(party?.text).toContain("kind = 'vendor'");
+    expect(party?.values).toEqual(['tenant-1', 'VEND-DEV', 'vendor']);
+    expect(party?.text).toContain('r.role = $3');
   });
 
   it('seeds the second vendor as approved and the vendor awaiting KYC as pending_kyc, each on its own party, PAN and TR account', async () => {
@@ -1059,35 +1077,23 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
     await seedKernelRows(client, scope, personas);
     const vendors = calls.filter((c) => c.text.includes('INTO app.vendors'));
     // VEND-DEV, the two extra vendors, then the foreign vendor.
-    const byParty = (id: string) => vendors.find((c) => c.values[1] === id);
+    const byParty = (id: string) => vendors.find((c) => c.values[0] === id);
     const second = byParty('party-VEND-DEV2');
     const pending = byParty('party-VEND-DEVKYC');
-    expect(second?.values).toEqual([
-      'tenant-1',
-      'party-VEND-DEV2',
-      '234567891',
-      'u-proc',
-      'u-mgmt',
-      'Teku Road 4',
-      'Kathmandu',
-      'approved',
-    ]);
+    expect(second?.values).toEqual(['party-VEND-DEV2', 'tenant-1', 'approved', 'u-proc', 'u-mgmt']);
     expect(pending?.values).toEqual([
-      'tenant-1',
       'party-VEND-DEVKYC',
-      '345678912',
+      'tenant-1',
+      'pending_kyc',
       'u-proc',
       'u-mgmt',
-      'Teku Road 4',
-      'Kathmandu',
-      'pending_kyc',
     ]);
     // Only an approved vendor gets approved_by (vendors_approval_check), and a re-run inserts nothing twice.
-    expect(second?.text).toContain("CASE WHEN $8 = 'approved' THEN $5::uuid END");
+    expect(second?.text).toContain("CASE WHEN $3 = 'approved' THEN $5::uuid END");
     expect(second?.text).toContain('ON CONFLICT (id) DO NOTHING');
-    // Both parties are looked up by code and kind, the codes the tenancy step writes.
+    // Both parties are looked up by code and their vendor role, the codes the tenancy step writes.
     const parties = calls
-      .filter((c) => c.text.startsWith('SELECT id FROM app.parties') && c.text.includes("'vendor'"))
+      .filter((c) => c.text.startsWith('SELECT p.id FROM app.parties') && c.values[2] === 'vendor')
       .map((c) => c.values[1]);
     expect(parties).toEqual(expect.arrayContaining(['VEND-DEV2', 'VEND-DEVKYC']));
     for (const v of EXTRA_VENDORS) {
@@ -1139,9 +1145,12 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
   it('names the vendor and the PAN when a vendor made by hand already holds a seeded PAN, instead of failing on the unique index', async () => {
     const vendor = EXTRA_VENDORS[0];
     const { client, calls } = fakeClient((call) => {
-      if (call.text.startsWith('SELECT id FROM app.parties'))
+      if (
+        call.text.startsWith('SELECT id FROM app.parties') ||
+        call.text.startsWith('SELECT p.id FROM app.parties')
+      )
         return { rows: [{ id: `party-${String(call.values[1])}` }] };
-      if (call.text.startsWith('SELECT h.id, h.legal_name FROM app.vendors'))
+      if (call.text.startsWith('SELECT h.id, h.legal_name FROM app.parties'))
         return { rows: [{ id: 'hand-made-1', legal_name: 'Hand Made Traders' }] };
       return { rowCount: 1 };
     });
@@ -1175,37 +1184,50 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
     await seedKernelRows(client, scope, personas);
 
     const party = calls.find(
-      (c) =>
-        c.text.startsWith('SELECT id FROM app.parties') && c.text.includes("kind = 'customer'"),
+      (c) => c.text.startsWith('SELECT p.id FROM app.parties') && c.values[2] === 'customer',
     );
-    expect(party?.values).toEqual(['tenant-1', 'CUST-DEV']);
+    expect(party?.values).toEqual(['tenant-1', 'CUST-DEV', 'customer']);
 
-    const customer = calls.find((c) => c.text.includes('INTO app.customers'));
-    expect(customer?.values).toEqual([
+    // 0981: the organization identity (legal name, legal-form kind, NP, 9-digit PAN, address) is on app.parties.
+    const identity = calls.find(
+      (c) => c.text.startsWith('UPDATE app.parties') && c.values[1] === 'party-cust',
+    );
+    expect(identity?.values).toEqual([
       'tenant-1',
       'party-cust',
-      DEV_CUSTOMER_NAME_NORM,
-      'u-sales',
+      'Dev Customer Co',
+      'company',
       'NP',
+      DEV_CUSTOMER_PAN,
+      null,
+      false,
       'Durbar Marg 1',
       'Kathmandu',
+      'NPR',
     ]);
-    // 0191: country, address_line and address_city replace the jsonb address.
-    expect(customer?.text).toContain('country, address_line, address_city');
-    expect(customer?.text).not.toMatch(/\baddress\)|jsonb/);
+    expect(DEV_CUSTOMER_PAN).toMatch(/^[0-9]{9}$/);
+
+    const customer = calls.find((c) => c.text.includes('INTO app.customers'));
+    expect(customer?.values).toEqual(['party-cust', 'tenant-1', 'u-sales']);
+    expect(customer?.text).toContain('relationship');
     expect(customer?.text).toContain("'active'");
-    expect(customer?.text).toContain("'NPR'");
     expect(customer?.text).toContain('ON CONFLICT (id) DO NOTHING');
 
-    const contact = calls.find((c) => c.text.includes('INTO app.customer_contacts'));
+    const contact = calls.find((c) => c.text.includes('INTO app.party_contacts'));
     expect(contact?.values).toEqual([
       'tenant-1',
       'party-cust',
       'Dev Customer',
       'customer@dev.bos.test',
+      'NP',
     ]);
+    expect(contact?.text).toContain('receives_billing');
     expect(contact?.text).toContain('WHERE NOT EXISTS');
     expect(contact?.text).toContain('is_primary');
+
+    const email = calls.find((c) => c.text.includes('INTO app.party_contact_emails'));
+    expect(email?.values).toEqual(['tenant-1', 'party-cust']);
+    expect(email?.text).toContain('email_norm');
 
     const account = calls.find((c) => c.text.includes('INTO app.party_accounts'));
     expect(account?.values).toEqual(['tenant-1', 'org-1', 'party-cust', 'u-sales', 'NET30']);
@@ -1216,7 +1238,7 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
 
     const at = (needle: string) => calls.findIndex((c) => c.text.includes(needle));
     expect(at('INTO app.customers')).toBeGreaterThan(at('INTO app.user_entities'));
-    expect(at('INTO app.customer_contacts')).toBeGreaterThan(at('INTO app.customers'));
+    expect(at('INTO app.party_contacts')).toBeGreaterThan(at('INTO app.customers'));
     expect(at('INTO app.party_accounts')).toBeGreaterThan(at('INTO app.customers'));
     expect(at('INTO app.party_accounts')).toBeGreaterThan(at('INTO app.payment_terms'));
   });
@@ -1230,7 +1252,7 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
 
     const { client, calls } = fakeClient(withLookups(firstRun));
     await seedKernelRows(client, scope, personas);
-    const phones = writesTo(calls, 'customer_contact_phones');
+    const phones = writesTo(calls, 'party_contact_phones');
     expect(phones).toHaveLength(1);
     expect(phones[0]?.values).toEqual([
       'tenant-1',
@@ -1242,13 +1264,11 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
       [true, false],
     ]);
     // Only on CUST-DEV's primary contact, and only while it has no number at all (a hand edit is kept).
-    expect(phones[0]?.text).toContain('cc.customer_id = $2::uuid AND cc.is_primary');
+    expect(phones[0]?.text).toContain('cc.party_id = $2::uuid AND cc.is_primary');
     expect(phones[0]?.text).toContain('NOT EXISTS');
     expect(phones[0]?.text).not.toContain('phone_e164');
     const at = (needle: string) => calls.findIndex((c) => c.text.includes(needle));
-    expect(at('INTO app.customer_contact_phones')).toBeGreaterThan(
-      at('INTO app.customer_contacts'),
-    );
+    expect(at('INTO app.party_contact_phones')).toBeGreaterThan(at('INTO app.party_contacts'));
   });
 
   it('seeds a US customer with no PAN, a USD account and a full address', async () => {
@@ -1256,30 +1276,46 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
     const { client, calls } = fakeClient(withLookups(firstRun));
     await seedKernelRows(client, scope, personas);
 
-    const party = writesTo(calls, 'parties');
-    expect(party.map((c) => c.values)).toEqual([
-      ['tenant-1', 'customer', 'CUST-US-DEV', 'Acme Robotics Inc'],
-      ['tenant-1', 'vendor', 'VEND-IN-DEV', 'Mumbai Industrial Supplies Pvt Ltd'],
+    const partyInserts = calls.filter(
+      (c) => c.text.startsWith('INSERT INTO app.parties') && !c.text.includes('app.party_roles'),
+    );
+    expect(partyInserts.map((c) => c.values)).toEqual([
+      ['tenant-1', 'CUST-US-DEV', 'Acme Robotics Inc'],
+      ['tenant-1', 'VEND-IN-DEV', 'Mumbai Industrial Supplies Pvt Ltd'],
     ]);
-    for (const c of party) expect(c.text).toContain('ON CONFLICT (tenant_id, code) DO NOTHING');
+    for (const c of partyInserts)
+      expect(c.text).toContain('ON CONFLICT (tenant_id, code) DO NOTHING');
+    // Each bare party gets its role before any idp_orgs row can reference it.
+    const roles = calls.filter((c) => c.text.includes('INTO app.party_roles'));
+    expect(roles.map((c) => c.values)).toEqual([
+      ['tenant-1', 'party-CUST-US-DEV', 'customer'],
+      ['tenant-1', 'party-VEND-IN-DEV', 'vendor'],
+    ]);
 
     const customers = writesTo(calls, 'customers');
     expect(customers).toHaveLength(2);
-    expect(customers[1]?.values).toEqual([
-      'tenant-1',
-      'party-CUST-US-DEV',
-      'acme robotics',
-      'u-sales',
-      'USD',
-      'US',
-      '500 Market Street, Suite 200',
-      'San Francisco',
-    ]);
-    // No PAN column at all: pan_vat_no stays NULL.
-    expect(customers[1]?.text).not.toContain('pan_vat_no');
+    expect(customers[1]?.values).toEqual(['party-CUST-US-DEV', 'tenant-1', 'u-sales']);
     expect(customers[1]?.text).toContain('ON CONFLICT (id) DO NOTHING');
 
-    const contacts = writesTo(calls, 'customer_contacts');
+    // The US identity (kind foreign with country US, no PAN, USD) is on app.parties.
+    const identity = calls.find(
+      (c) => c.text.startsWith('UPDATE app.parties') && c.values[1] === 'party-CUST-US-DEV',
+    );
+    expect(identity?.values).toEqual([
+      'tenant-1',
+      'party-CUST-US-DEV',
+      'Acme Robotics Inc',
+      'foreign',
+      'US',
+      null,
+      null,
+      false,
+      '500 Market Street, Suite 200',
+      'San Francisco',
+      'USD',
+    ]);
+
+    const contacts = writesTo(calls, 'party_contacts');
     expect(contacts).toHaveLength(2);
     expect(contacts[1]?.values).toEqual([
       'tenant-1',
@@ -1289,6 +1325,10 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
       'US',
     ]);
     expect(contacts[1]?.text).toContain('WHERE NOT EXISTS');
+
+    const emails = writesTo(calls, 'party_contact_emails');
+    expect(emails).toHaveLength(2);
+    expect(emails[1]?.values).toEqual(['tenant-1', 'party-CUST-US-DEV']);
 
     const accounts = writesTo(calls, 'party_accounts');
     expect(accounts[1]?.values).toEqual([
@@ -1315,23 +1355,35 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
     const vendors = writesTo(calls, 'vendors');
     // VEND-DEV, this one, then the two extra vendors (their own tests are above).
     expect(vendors).toHaveLength(4);
-    expect(vendors[1]?.values).toEqual([
+    expect(vendors[1]?.values).toEqual(['party-VEND-IN-DEV', 'tenant-1', 'u-proc', 'u-mgmt']);
+    expect(vendors[1]?.text).toContain("'approved'");
+    // parties_foreign_country_check: kind is foreign exactly when the country is not NP. Both fields are on app.parties.
+    const identity = calls.find(
+      (c) => c.text.startsWith('UPDATE app.parties') && c.values[1] === 'party-VEND-IN-DEV',
+    );
+    expect(identity?.values).toEqual([
       'tenant-1',
       'party-VEND-IN-DEV',
-      'AAACM1234F',
+      DEV_FOREIGN_VENDOR.name,
+      'foreign',
       'IN',
+      DEV_FOREIGN_VENDOR.pan,
+      null,
+      false,
       'Plot 12, MIDC, Andheri East',
       'Mumbai',
-      'u-proc',
-      'u-mgmt',
+      'INR',
     ]);
-    // vendors_foreign_country_check: kind is foreign exactly when the country is not NP.
-    expect(vendors[1]?.text).toContain("'foreign'");
-    expect(vendors[1]?.text).toContain("'approved'");
     const lookup = calls.find(
       (c) => c.text.startsWith('SELECT id FROM app.parties') && c.values[1] === 'VEND-IN-DEV',
     );
-    expect(lookup?.text).toContain("kind = 'vendor'");
+    expect(lookup?.values).toEqual(['tenant-1', 'VEND-IN-DEV']);
+    // The bare party gets its vendor role before the profile and account are written.
+    expect(
+      calls.find(
+        (c) => c.text.includes('INTO app.party_roles') && c.values[1] === 'party-VEND-IN-DEV',
+      )?.values,
+    ).toEqual(['tenant-1', 'party-VEND-IN-DEV', 'vendor']);
 
     const accounts = writesTo(calls, 'vendor_accounts');
     expect(accounts[1]?.values).toEqual(['tenant-1', 'org-1', 'party-VEND-IN-DEV', 'INR', 'NET30']);
@@ -1435,17 +1487,13 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
       (call) =>
         predicate(call) ? { rows: [] } : withLookups(firstRun)(call);
     const noVendor = fakeClient(
-      missing(
-        (c) =>
-          c.text.startsWith('SELECT id FROM app.parties') && c.text.includes("kind = 'vendor'"),
-      ),
+      missing((c) => c.text.startsWith('SELECT p.id FROM app.parties') && c.values[2] === 'vendor'),
     );
     await expect(seedKernelRows(noVendor.client, scope, personas)).rejects.toThrow(/VEND-DEV/);
     expect(noVendor.calls.at(-1)?.text).toBe('ROLLBACK');
     const noCustomer = fakeClient(
       missing(
-        (c) =>
-          c.text.startsWith('SELECT id FROM app.parties') && c.text.includes("kind = 'customer'"),
+        (c) => c.text.startsWith('SELECT p.id FROM app.parties') && c.values[2] === 'customer',
       ),
     );
     await expect(seedKernelRows(noCustomer.client, scope, personas)).rejects.toThrow(/CUST-DEV/);
@@ -1603,14 +1651,20 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     const t = tenant?.values[0];
     const parties = inserts(calls, 'parties');
     expect(parties.map((c) => c.values)).toEqual([
-      [t, 'customer', 'CUST-DEV', 'Dev Customer Co'],
-      [t, 'vendor', 'VEND-DEV', 'Dev Vendor Co'],
+      [t, 'CUST-DEV', 'Dev Customer Co'],
+      [t, 'VEND-DEV', 'Dev Vendor Co'],
     ]);
     for (const p of parties) {
       expect(p.text).toContain('ON CONFLICT (tenant_id, code) DO UPDATE');
       expect(p.text).toContain('IS DISTINCT FROM');
       expect(p.text).not.toContain('RETURNING');
     }
+    // 0981: each party's role row is written before the idp_orgs FK that names it.
+    const roles = inserts(calls, 'party_roles');
+    expect(roles.map((c) => c.values)).toEqual([
+      [t, 'party-CUST-DEV', 'customer'],
+      [t, 'party-VEND-DEV', 'vendor'],
+    ]);
     const idpOrgs = inserts(calls, 'idp_orgs');
     expect(idpOrgs.map((c) => c.values)).toEqual([
       [t, 'z-staff', 'staff', null, 'Techrida Staff'],
@@ -1623,8 +1677,8 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     }
     expect(calls.some((c) => c.text.startsWith('UPDATE app.parties'))).toBe(false);
     expect(calls.at(-1)?.text).toBe('COMMIT');
-    // tenant + entity + 2 parties + 3 idp_orgs
-    expect(changed).toBe(7);
+    // tenant + entity + 2 parties + 2 party_roles + 3 idp_orgs
+    expect(changed).toBe(9);
     expect(closed()).toBe(1);
   });
 
@@ -1850,10 +1904,12 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
             ...departmentPeople.map((key) => ({ id: `u-${key}`, zitadel_user_id: `z-${key}` })),
           ],
         };
-      if (call.text.startsWith('SELECT id FROM app.parties')) {
-        return {
-          rows: [{ id: call.text.includes("kind = 'customer'") ? 'party-cust-1' : 'party-1' }],
-        };
+      if (
+        call.text.startsWith('SELECT id FROM app.parties') ||
+        call.text.startsWith('SELECT p.id FROM app.parties')
+      ) {
+        const code = String(call.values[1]);
+        return { rows: [{ id: code === 'CUST-DEV' ? 'party-cust-1' : `party-${code}` }] };
       }
       if (call.text.startsWith('SELECT id FROM app.departments')) {
         return { rows: [{ id: `d-${String(call.values[2])}` }] };
@@ -1875,11 +1931,11 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
       ...departmentPeople.map((key) => person(key, `z-${key}`)),
     ]);
     const vendor = calls.find((c) => c.text.includes('INTO app.vendors'));
-    expect(vendor?.values[0]).toBe('tenant-uuid');
+    expect(vendor?.values[1]).toBe('tenant-uuid');
     expect(calls.some((c) => c.text.includes('INTO app.vendor_accounts'))).toBe(true);
     const customer = calls.find((c) => c.text.includes('INTO app.customers'));
-    expect(customer?.values[0]).toBe('tenant-uuid');
-    expect(calls.some((c) => c.text.includes('INTO app.customer_contacts'))).toBe(true);
+    expect(customer?.values[1]).toBe('tenant-uuid');
+    expect(calls.some((c) => c.text.includes('INTO app.party_contacts'))).toBe(true);
     expect(calls.some((c) => c.text.includes('INTO app.party_accounts'))).toBe(true);
     expect(
       calls.find((c) => c.text.includes('INTO app.user_entities') && c.values[2] === 'u-4')?.values,
