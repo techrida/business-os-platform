@@ -6,12 +6,13 @@ import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
 import { DocumentsModule } from '../../platform/documents/documents.module';
+import { PartiesModule } from '../parties/parties.module';
 import { VerificationCaller } from './verification.caller';
 import { VerificationController } from './verification.controller';
 import { VerificationService } from './verification.service';
 
 @Module({
-  imports: [DocumentsModule, AuditModule],
+  imports: [DocumentsModule, AuditModule, PartiesModule],
   controllers: [VerificationController],
   providers: [VerificationService, VerificationCaller],
   exports: [VerificationService],

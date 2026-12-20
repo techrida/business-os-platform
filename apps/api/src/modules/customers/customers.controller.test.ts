@@ -110,10 +110,14 @@ describe('POST /v1/customers', () => {
     ).not.toThrow();
   });
 
-  it('is a 400 for an address without a country, or with the old line1 shape', () => {
-    const { controller } = setup();
+  it('defaults the country to NP on create, and refuses the old line1 address shape', async () => {
+    const { service, controller } = setup();
     const { country: _country, ...noCountry } = body;
-    expect(() => controller.create('k1', noCountry)).toThrow(/country/);
+    await controller.create('k1', noCountry);
+    expect(service.create).toHaveBeenCalledWith(
+      expect.objectContaining({ country: 'NP', address }),
+      'k1',
+    );
     expect(() =>
       controller.create('k1', { ...body, address: { line1: 'Ring Road', city: 'Kathmandu' } }),
     ).toThrow(BadRequestException);
