@@ -62,7 +62,7 @@ RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter 
       -o -name 'dispatched-delivery-fixture.js*' -o -name 'received-goods-fixture.js*' \
       -o -name 'payroll-outputs.fixture.js*' \
       -o -name '*.test-helpers.js*' -o -name '*.test-support.js*' \
-      -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \
+      -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-project-fixture.js*' -o -name 'pm-documents.seed.js*' \
       -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \) -delete
 
 # 3. Production dependencies only. `--legacy` because pnpm 11's default deploy needs
