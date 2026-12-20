@@ -7,12 +7,12 @@ import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../../platform/authz/decorators'
 import { PartiesController } from './parties.controller';
 
 const markerOf = (method: keyof PartiesController): unknown => {
-  const handler = PartiesController.prototype[method] as unknown;
+  const handler = PartiesController.prototype[method] as (...args: never[]) => unknown;
   return new Reflector().getAllAndOverride<unknown>(CAN_KEY, [handler, PartiesController]);
 };
 
 const anyOf = (method: keyof PartiesController): unknown => {
-  const handler = PartiesController.prototype[method] as unknown;
+  const handler = PartiesController.prototype[method] as (...args: never[]) => unknown;
   return new Reflector().getAllAndOverride<unknown>(ANY_AUTHENTICATED_KEY, [
     handler,
     PartiesController,

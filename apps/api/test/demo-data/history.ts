@@ -12,6 +12,8 @@ import {
 } from '../../src/modules/invoices/invoice-approval.service';
 import { InvoiceDraftingService } from '../../src/modules/invoices/invoice-drafting.service';
 import { InvoiceIssueService } from '../../src/modules/invoices/invoice-issue.service';
+import { PartiesCaller } from '../../src/modules/parties/parties.caller';
+import { PartyReadinessService } from '../../src/modules/parties/party-readiness.service';
 import { InvoiceCaller } from '../../src/modules/invoices/invoice-support';
 import { LedgerService } from '../../src/modules/ledger/ledger.service';
 import { AuditService } from '../../src/platform/audit/audit.service';
@@ -117,6 +119,7 @@ export function demoServices(handle: DbHandle, target: DemoTarget): DemoServices
     numbering,
     money,
     settings,
+    new PartyReadinessService(db, authz, new PartiesCaller()),
     clock,
   );
 

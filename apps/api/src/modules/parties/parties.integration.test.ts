@@ -571,7 +571,7 @@ describe('list, filters, search and pagination', () => {
     const roleFilter = await request(baseUrl)
       .get('/v1/parties')
       .query({ q: group, role: ['partner', 'vendor'] });
-    expect((roleFilter.body as { items: PartyDto[] }).total).toBe(2);
+    expect((roleFilter.body as { items: PartyDto[]; total: number }).total).toBe(2);
     expect(
       (roleFilter.body as { items: PartyDto[] }).items
         .map((i) => i.roles)

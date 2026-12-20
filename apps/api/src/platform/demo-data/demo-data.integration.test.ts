@@ -90,8 +90,8 @@ beforeAll(async () => {
     const customerId = randomUUID();
     await client.query(
       `INSERT INTO app.parties
-         (id, tenant_id, kind, code, legal_name, country, address_line, address_city, default_currency)
-       VALUES ($1, $2, 'company', 'CUST-DEV', 'Dev Customer Co', 'NP', 'Durbar Marg 1', 'Kathmandu', 'NPR')`,
+         (id, tenant_id, kind, code, legal_name, pan_vat_no, country, address_line, address_city, default_currency)
+       VALUES ($1, $2, 'company', 'CUST-DEV', 'Dev Customer Co', '601234567', 'NP', 'Durbar Marg 1', 'Kathmandu', 'NPR')`,
       [customerId, tenantId],
     );
     await client.query(

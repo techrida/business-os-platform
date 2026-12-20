@@ -237,6 +237,8 @@ const WRITE_SQL =
  * taking the tenant lock first prevents (tx.ts).
  */
 const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
+  // PartyRolesService.attachRole writes through attachRoleInTx (inserts party_roles and profile rows).
+  { file: 'modules/parties/party-roles.service.ts', fn: 'attachRole' },
   // AttendanceDaysService.queueRange writes through enqueueAttendanceRecalc (insert/delete of queue rows).
   { file: 'modules/attendance/days/attendance-days.service.ts', fn: 'queueRange' },
   // AttendancePeriodsAdminService.ensure creates missing period rows through ensurePeriod (insert on conflict do nothing).
