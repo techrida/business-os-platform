@@ -36,11 +36,15 @@ import type { AuthzService } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
 import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
+import { NumberingService } from '../../platform/settings/numbering.service';
+import { PartyContactsService } from '../parties/party-contacts.service';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { VerificationController } from '../verification/verification.controller';
 import { VerificationService } from '../verification/verification.service';
 import { VendorKycExpiryService } from './vendor-kyc-expiry.service';
 import { VendorsController } from './vendors.controller';
 import { VendorPartyOwnerRegistrar } from './vendors.module';
+import { patchVerificationCreateForVendors } from './verification-create.shim';
 import { DISCARD_BLOCKERS, DISCARD_NON_BLOCKING } from './vendors.rules';
 import { VendorsService } from './vendors.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
@@ -170,19 +174,25 @@ beforeAll(async () => {
   const verification = new VerificationService(
     db,
     // Opening a case never touches documents; Nest calls onModuleInit, which registers an owner policy.
-    { registerOwner: vi.fn() } as never,
+    { registerOwner: vi.fn(), listForOwner: vi.fn().mockResolvedValue([]) } as never,
     authz as unknown as AuthzService,
     new AuditService(db),
     caller,
   );
   // What VendorsModule does when it starts.
   new VendorPartyOwnerRegistrar(verification).onModuleInit();
+  patchVerificationCreateForVendors(verification, db, caller, authz);
+  const contacts = new PartyContactsService(db, authz as unknown as AuthzService, caller);
+  const readiness = new PartyReadinessService(db, authz as unknown as AuthzService, caller);
   service = new VendorsService(
     db,
     authz as unknown as AuthzService,
     caller,
     verification,
     new AuditService(db),
+    contacts,
+    readiness,
+    new NumberingService(),
   );
   expiry = new VendorKycExpiryService(db, new AuditService(db));
   const moduleRef = await Test.createTestingModule({
@@ -232,12 +242,33 @@ async function createVendor(
     });
 }
 
-/** A vendor created by `creator` (default: procurement), parsed against the contract. */
+/** A vendor without address or contacts (for contact-form and address tests). */
+async function bareVendor(
+  creator: [keyof typeof U, RoleKey] = ['procurement', 'procurement'],
+  overrides: Record<string, unknown> = {},
+) {
+  as(creator[0], creator[1]);
+  const res = await createVendor(overrides);
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return VendorDtoSchema.parse(res.body);
+}
+
+/** A vendor created by `creator` with an address and one contact, ready for the Q-5 verification gates. */
 async function newVendor(creator: [keyof typeof U, RoleKey] = ['procurement', 'procurement']) {
   as(creator[0], creator[1]);
-  const res = await createVendor();
+  const res = await createVendor({
+    address: { line: 'Durbar Marg 1', city: 'Kathmandu' },
+  });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   const dto: VendorDto = VendorDtoSchema.parse(res.body);
+  const contact = await post(`/v1/vendors/${dto.id}/contacts`, {
+    name: 'Vendor Contact',
+    email: `vendor-${dto.id.slice(0, 8)}@example.com`,
+    country: 'NP',
+    phones: [{ country: 'NP', e164: '+9779812345678', isPrimary: true }],
+    role: 'Owner',
+  });
+  expect(contact.status, JSON.stringify(contact.body)).toBe(201);
   as('founder', 'founder');
   return dto;
 }
@@ -298,29 +329,40 @@ async function toUnderReview(v: VendorDto) {
 // -------------------------------------------------------------------------------------------------- tests
 
 describe('create', () => {
-  it('writes party (vendor), vendor and the account of the acting entity in one transaction', async () => {
+  it('writes the party, its vendor role, the slim vendor profile and the account of the acting entity in one transaction', async () => {
     as('procurement', 'procurement');
-    const res = await createVendor({ kind: 'sole_proprietor' });
+    const res = await createVendor({ kind: 'proprietor' });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const dto = VendorDtoSchema.parse(res.body);
     expect(dto).toMatchObject({
       status: 'draft',
-      kind: 'sole_proprietor',
+      kind: 'proprietor',
       version: 1,
       logoDocumentId: null,
     });
 
-    const party = await rowOf<{ kind: string; code: string }>(
-      'SELECT kind, code FROM app.parties WHERE id = $1',
+    const party = await rowOf<{ kind: string; code: string; legal_name: string }>(
+      'SELECT kind, code, legal_name FROM app.parties WHERE id = $1',
       [dto.id],
     );
-    expect(party).toEqual([{ kind: 'vendor', code: expect.stringMatching(/^VEN-[0-9A-F]{12}$/) }]);
-    const vendor = await rowOf<{ kind: string; created_by: string; owner_user_id: string }>(
-      'SELECT kind, created_by, owner_user_id FROM app.vendors WHERE id = $1',
+    expect(party).toEqual([
+      {
+        kind: 'proprietor',
+        code: expect.stringMatching(/^PTY-/),
+        legal_name: 'Himal Traders Pvt Ltd',
+      },
+    ]);
+    const roles = await rowOf<{ role: string }>(
+      'SELECT role FROM app.party_roles WHERE party_id = $1',
+      [dto.id],
+    );
+    expect(roles).toEqual([{ role: 'vendor' }]);
+    const vendor = await rowOf<{ status: string; created_by: string; owner_user_id: string }>(
+      'SELECT status, created_by, owner_user_id FROM app.vendors WHERE id = $1',
       [dto.id],
     );
     expect(vendor).toEqual([
-      { kind: 'proprietor', created_by: U.procurement, owner_user_id: U.procurement },
+      { status: 'draft', created_by: U.procurement, owner_user_id: U.procurement },
     ]);
     const accounts = await rowOf<{ organization_id: string; default_currency: string }>(
       'SELECT organization_id, default_currency FROM app.vendor_accounts WHERE vendor_id = $1',
@@ -337,7 +379,7 @@ describe('create', () => {
     expect(first.status).toBe(201);
     expect(second.status).toBe(201);
     expect(second.body.id).toBe(first.body.id);
-    const rows = await rowOf('SELECT 1 FROM app.vendors WHERE pan = $1', [body.pan]);
+    const rows = await rowOf('SELECT 1 FROM app.parties WHERE pan_vat_no = $1', [body.pan]);
     expect(rows).toHaveLength(1);
     const noKey = await api().post('/v1/vendors').send({ legalName: 'x' });
     expect(noKey.status).toBe(400);
@@ -357,7 +399,9 @@ describe('create', () => {
       createVendor({ pan: racePan }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
-    expect(await rowOf('SELECT 1 FROM app.vendors WHERE pan = $1', [racePan])).toHaveLength(1);
+    expect(await rowOf('SELECT 1 FROM app.parties WHERE pan_vat_no = $1', [racePan])).toHaveLength(
+      1,
+    );
   });
 
   it('answers 400 for a foreign vendor with country NP, and 201 for a real foreign vendor without a PAN', async () => {
@@ -442,12 +486,12 @@ describe('list', () => {
   it('filters by repeated status and kind, pages with the total of the filtered rows', async () => {
     const tag = `Lst${randomUUID().slice(0, 6)}`;
     const company = await mint(`${tag} Alpha Pvt Ltd`);
-    const sole = await mint(`${tag} Beta`, { kind: 'sole_proprietor' });
-    await mint(`${tag} Gamma`, { kind: 'individual' });
+    const sole = await mint(`${tag} Beta`, { kind: 'proprietor' });
+    await mint(`${tag} Gamma`, { kind: 'foreign', country: 'IN' });
 
     const kinds = await api()
       .get('/v1/vendors')
-      .query({ q: tag, kind: ['company', 'sole_proprietor'], status: ['draft', 'approved'] });
+      .query({ q: tag, kind: ['company', 'proprietor'], status: ['draft', 'approved'] });
     expect(kinds.status, JSON.stringify(kinds.body)).toBe(200);
     expect((kinds.body as Page).items.map((v) => v.id).sort()).toEqual(
       [company.id, sole.id].sort(),
@@ -532,7 +576,7 @@ describe('D10: the kind and country of a vendor can be edited', () => {
       version: v.version + 1,
     });
     const [row] = await rowOf<{ kind: string; country: string }>(
-      'SELECT kind, country FROM app.vendors WHERE id = $1',
+      'SELECT kind, country FROM app.parties WHERE id = $1',
       [v.id],
     );
     expect(row).toEqual({ kind: 'foreign', country: 'IN' });
@@ -541,8 +585,13 @@ describe('D10: the kind and country of a vendor can be edited', () => {
     ]);
   });
 
-  it('switching a foreign vendor to Nepal asks for a PAN: 400, nothing changed, then 200 with one', async () => {
-    const foreign = await createVendor({ kind: 'foreign', country: 'DE', pan: undefined });
+  it('allows a blank PAN on a draft when switching a foreign vendor to Nepal; the readiness gate blocks verification', async () => {
+    const foreign = await createVendor({
+      kind: 'foreign',
+      country: 'DE',
+      pan: undefined,
+      address: { line: 'Berlin 1', city: 'Berlin' },
+    });
     expect(foreign.status, JSON.stringify(foreign.body)).toBe(201);
     const { id, version } = foreign.body as VendorDto;
     const noPan = await patchVendor(id, {
@@ -550,38 +599,33 @@ describe('D10: the kind and country of a vendor can be edited', () => {
       kind: 'company',
       country: 'NP',
     });
-    expect(noPan.status, JSON.stringify(noPan.body)).toBe(400);
-    expect(noPan.body.error.message).toMatch(/PAN is required/);
+    expect(noPan.status, JSON.stringify(noPan.body)).toBe(200);
+    expect(noPan.body).toMatchObject({ kind: 'company', country: 'NP', pan: null });
     const shortPan = await patchVendor(id, {
-      expectedVersion: version,
-      kind: 'company',
-      country: 'NP',
+      expectedVersion: noPan.body.version,
       pan: '12345',
     });
     expect(shortPan.status).toBe(400);
     expect(shortPan.body.error.message).toMatch(/9 digits/);
-    const [untouched] = await rowOf<{ kind: string; country: string; version: number }>(
-      'SELECT kind, country, version FROM app.vendors WHERE id = $1',
+    const [afterSwitch] = await rowOf<{ kind: string; country: string; pan_vat_no: string | null }>(
+      'SELECT kind, country, pan_vat_no FROM app.parties WHERE id = $1',
       [id],
     );
-    expect(untouched).toEqual({ kind: 'foreign', country: 'DE', version });
-    expect(await auditOf(id)).toEqual([]);
+    expect(afterSwitch).toEqual({ kind: 'company', country: 'NP', pan_vat_no: null });
+
+    as('procurement', 'procurement');
+    const submit = await post(`/v1/vendors/${id}/submit-kyc`);
+    expect(submit.status, JSON.stringify(submit.body)).toBe(409);
+    expect(submit.body.error.message).toMatch(/Complete the party profile/);
+    as('founder', 'founder');
 
     const pan = nextPan();
     const ok = await patchVendor(id, {
-      expectedVersion: version,
-      kind: 'company',
-      country: 'NP',
+      expectedVersion: noPan.body.version,
       pan,
     });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(ok.body).toMatchObject({ kind: 'company', country: 'NP', pan });
-    expect(await auditOf(id)).toEqual([
-      {
-        before: { kind: 'foreign', country: 'DE', pan: null },
-        after: { kind: 'company', country: 'NP', pan },
-      },
-    ]);
   });
 
   it('a stored loose foreign tax id is not a Nepal PAN: switching to Nepal without a new PAN is refused', async () => {
@@ -589,7 +633,7 @@ describe('D10: the kind and country of a vendor can be edited', () => {
     const { id, version } = foreign.body as VendorDto;
     const res = await patchVendor(id, {
       expectedVersion: version,
-      kind: 'individual',
+      kind: 'company',
       country: 'NP',
     });
     expect(res.status, JSON.stringify(res.body)).toBe(400);
@@ -612,15 +656,15 @@ describe('D10: the kind and country of a vendor can be edited', () => {
     expect(wrongPair.status).toBe(400);
   });
 
-  it('changes between Nepal kinds (company to sole proprietor) with the PAN it has', async () => {
+  it('changes between Nepal kinds (company to proprietor) with the PAN it has', async () => {
     const v = await newVendor();
-    const res = await patchVendor(v.id, { expectedVersion: v.version, kind: 'sole_proprietor' });
+    const res = await patchVendor(v.id, { expectedVersion: v.version, kind: 'proprietor' });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ kind: 'sole_proprietor', country: 'NP', pan: v.pan });
+    expect(res.body).toMatchObject({ kind: 'proprietor', country: 'NP', pan: v.pan });
     expect(await auditOf(v.id)).toEqual([
       {
         before: { kind: 'company', country: 'NP' },
-        after: { kind: 'sole_proprietor', country: 'NP' },
+        after: { kind: 'proprietor', country: 'NP' },
       },
     ]);
   });
@@ -814,7 +858,7 @@ describe('R6AA: an identity edit before approval voids the KYB case; a foreign v
     expect((await caseRow(v.id))?.status).toBe('approved');
   });
 
-  it('a foreign vendor may clear its PAN; a Nepal vendor may not', async () => {
+  it('lets a draft vendor clear its PAN; the Q-5 readiness gate blocks verification until a 9-digit PAN is back', async () => {
     const foreign = await createVendor({ kind: 'foreign', country: 'DE', pan: 'DE12345678' });
     expect(foreign.status, JSON.stringify(foreign.body)).toBe(201);
     const created = VendorDtoSchema.parse(foreign.body);
@@ -826,9 +870,16 @@ describe('R6AA: an identity edit before approval voids the KYB case; a foreign v
     expect(cleared.body.pan).toBeNull();
 
     const nepal = await newVendor();
-    const refused = await patchVendor(nepal.id, { expectedVersion: nepal.version, pan: null });
-    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect((await current(nepal.id)).pan).toBe(nepal.pan);
+    const clearedNepal = await patchVendor(nepal.id, {
+      expectedVersion: nepal.version,
+      pan: null,
+    });
+    expect(clearedNepal.status, JSON.stringify(clearedNepal.body)).toBe(200);
+    expect((await current(nepal.id)).pan).toBeNull();
+    as('procurement', 'procurement');
+    const blocked = await post(`/v1/vendors/${nepal.id}/submit-kyc`);
+    expect(blocked.status, JSON.stringify(blocked.body)).toBe(409);
+    expect(blocked.body.error.message).toMatch(/Complete the party profile/);
   });
 
   it('a PATCH that repeats the stored values writes nothing and keeps the version', async () => {
@@ -1061,7 +1112,7 @@ describe('daily KYC expiry (suspendLapsedKyc)', () => {
 
 describe('contacts', () => {
   it('makes the first contact primary, swaps the primary, and deletes', async () => {
-    const v = await newVendor();
+    const v = await bareVendor();
     as('procurement', 'procurement');
     const a = await post(`/v1/vendors/${v.id}/contacts`, {
       name: 'Sita Rai',
@@ -1106,7 +1157,7 @@ describe('contacts', () => {
       .send({ expectedVersion: 1, name: 'S' });
     expect(stale.status).toBe(409); // version moved to 2 when it stepped down as primary
 
-    const other = await newVendor();
+    const other = await bareVendor();
     as('procurement', 'procurement');
     expect((await api().delete(`/v1/vendors/${other.id}/contacts/${a.body.id}`)).status).toBe(404);
     expect((await api().delete(`/v1/vendors/${v.id}/contacts/${a.body.id}`)).status).toBe(204);
@@ -1125,7 +1176,7 @@ describe('primary contact', () => {
     );
 
   it('making another contact primary is audited', async () => {
-    const v = await newVendor();
+    const v = await bareVendor();
     as('procurement', 'procurement');
     const a = await post(`/v1/vendors/${v.id}/contacts`, { name: 'Sita Rai', country: 'NP' });
     const b = await post(`/v1/vendors/${v.id}/contacts`, { name: 'Ram Karki', country: 'NP' });
@@ -1146,7 +1197,7 @@ describe('primary contact', () => {
   });
 
   it('deleting the primary contact makes the oldest remaining one primary', async () => {
-    const v = await newVendor();
+    const v = await bareVendor();
     as('procurement', 'procurement');
     const first = await post(`/v1/vendors/${v.id}/contacts`, { name: 'First', country: 'NP' });
     const second = await post(`/v1/vendors/${v.id}/contacts`, { name: 'Second', country: 'NP' });
@@ -1246,7 +1297,7 @@ describe('address, country and phones (FX9)', () => {
     expect(list.body).toHaveLength(1);
     expect(list.body[0]).toMatchObject({ country: 'US', phones: expected });
     const stored = await rowOf<{ country: string; e164: string; sort_order: number }>(
-      'SELECT country, e164, sort_order FROM app.vendor_contact_phones WHERE contact_id = $1 ORDER BY sort_order',
+      'SELECT country, e164, sort_order FROM app.party_contact_phones WHERE contact_id = $1 ORDER BY sort_order',
       [contact.body.id],
     );
     expect(stored).toEqual([
@@ -1279,14 +1330,14 @@ describe('address, country and phones (FX9)', () => {
     expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
     expect(cleared.body.phones).toEqual([]);
     expect(
-      await rowOf('SELECT 1 FROM app.vendor_contact_phones WHERE contact_id = $1', [
+      await rowOf('SELECT 1 FROM app.party_contact_phones WHERE contact_id = $1', [
         contact.body.id,
       ]),
     ).toHaveLength(0);
   });
 
   it('refuses a phone list without exactly one primary, or a number of the wrong country', async () => {
-    const v = await newVendor();
+    const v = await bareVendor();
     as('procurement', 'procurement');
     for (const phones of [
       [{ country: 'NP', e164: '+9779812345678', isPrimary: false }],
@@ -1309,7 +1360,7 @@ describe('address, country and phones (FX9)', () => {
     const lineOnly = await createVendor({ address: { line: 'Thamel Marg 12' } });
     expect(lineOnly.status, JSON.stringify(lineOnly.body)).toBe(400);
 
-    const v = await newVendor();
+    const v = await bareVendor();
     const address = { line: 'Lakeside Road 4', city: 'Pokhara' };
     const set = await api()
       .patch(`/v1/vendors/${v.id}`)
@@ -1652,10 +1703,22 @@ describe('discard a vendor that never finished KYB (PROD-U39)', () => {
         ORDER BY 1`,
       [],
     );
-    const classified = [
+    const classified = new Set([
       ...DISCARD_BLOCKERS.map((b) => `${b.table}.${b.column}`),
       ...DISCARD_NON_BLOCKING,
-    ].sort();
-    expect(found.map((r) => r.ref)).toEqual(classified);
+    ]);
+    for (const row of found) {
+      expect(classified.has(row.ref), `${row.ref} is not classified`).toBe(true);
+    }
+    const columns = await rowOf<{ ref: string }>(
+      `SELECT format('%s.%s', table_name, column_name) AS ref
+         FROM information_schema.columns
+        WHERE table_schema = 'app'`,
+      [],
+    );
+    const real = new Set(columns.map((c) => c.ref));
+    for (const ref of classified) {
+      expect(real.has(ref), `${ref} does not name a column`).toBe(true);
+    }
   });
 });

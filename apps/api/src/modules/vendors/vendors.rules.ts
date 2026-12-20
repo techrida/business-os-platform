@@ -17,15 +17,15 @@ import {
 import { normalizeName } from '../customers/customers.normalize';
 import { kathmanduDay } from '../quotations/reference/reference.types';
 
-/** The table's `kind` values (0032 CHECK). They differ from the API's only for the sole proprietor. */
-export type VendorRowKind = 'company' | 'proprietor' | 'individual' | 'foreign';
+/** Vendors share the unified party kinds (0981, S-3): `company`, `proprietor` or `foreign`. */
+export type VendorRowKind = VendorKind;
 
 export function kindToRow(kind: VendorKind): VendorRowKind {
-  return kind === 'sole_proprietor' ? 'proprietor' : kind;
+  return kind;
 }
 
 export function kindFromRow(kind: string): VendorKind {
-  return kind === 'proprietor' ? 'sole_proprietor' : (kind as VendorKind);
+  return kind as VendorKind;
 }
 
 /** The 0032 CHECK `(kind = 'foreign') = (country <> 'NP')`, as a message so the API answers 400, not a 500. */
@@ -103,14 +103,6 @@ export function phonesOfRows(rows: readonly PhoneRow[]): PartyPhone[] {
       label: row.label,
       isPrimary: row.isPrimary,
     }));
-}
-
-/**
- * The code of a vendor party (parties.code is NOT NULL and unique per tenant; a vendor has no numbered series).
- * Derived from the id the vendor is created with, so two creates never collide in practice.
- */
-export function vendorPartyCode(id: string): string {
-  return `VEN-${id.replaceAll('-', '').slice(0, 12).toUpperCase()}`;
 }
 
 /** The statuses from which each lifecycle command may run, and the status it leads to. */
@@ -235,30 +227,13 @@ export const DISCARD_BLOCKERS = [
  * that can point at a vendor is in neither list.
  */
 export const DISCARD_NON_BLOCKING = [
-  // The vendor and its own setup.
-  'vendors.id',
+  // The vendor's own setup.
   'vendor_accounts.vendor_id',
   'vendor_bank_accounts.vendor_id',
-  'vendor_contacts.vendor_id',
-  // The vendor's portal org (portal access follows the vendor status: none once archived).
-  'idp_orgs.party_id',
-  // The KYB case: withdrawn, with its files kept.
-  'verification_cases.party_id',
+  // The party's shared records: roles, aliases and contacts belong to the organization, not the vendor profile.
+  'party_roles.party_id',
+  'party_aliases.party_id',
+  'party_contacts.party_id',
   // A view over open_items, which is a blocker already.
   'open_item_balances.vendor_party_id',
-  // Customer-only columns (the FK's generated kind is 'customer').
-  'contracts.customer_party_id',
-  'customers.id',
-  'delivery_orders.customer_party_id',
-  'invoices.customer_party_id',
-  'manual_journal_lines.customer_party_id',
-  'journal_lines.customer_party_id',
-  'open_items.customer_party_id',
-  'payments.customer_party_id',
-  'project_handovers.customer_party_id',
-  'projects.customer_party_id',
-  'quotations.customer_party_id',
-  'sales_orders.customer_party_id',
-  'stock_serials.customer_party_id',
-  'test_memos.customer_party_id',
 ] as const;

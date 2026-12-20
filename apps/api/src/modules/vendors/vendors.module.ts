@@ -7,8 +7,10 @@
 import { Injectable, Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
+import { SettingsModule } from '../../platform/settings/settings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
+import { PartiesModule } from '../parties/parties.module';
 import { SearchModule } from '../search/search.module';
 import { SearchService } from '../search/search.service';
 import { VerificationModule } from '../verification/verification.module';
@@ -45,7 +47,14 @@ export class VendorPartyOwnerRegistrar implements OnModuleInit {
 }
 
 @Module({
-  imports: [VerificationModule, AuditModule, CommentsModule, SearchModule],
+  imports: [
+    VerificationModule,
+    AuditModule,
+    CommentsModule,
+    SearchModule,
+    PartiesModule,
+    SettingsModule,
+  ],
   controllers: [VendorsController],
   providers: [VendorsService, VendorsCaller, VendorPartyOwnerRegistrar, VendorFrameworkRegistrar],
   exports: [VendorsService],

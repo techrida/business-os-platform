@@ -5,12 +5,13 @@
 // portal role and the idempotency command; the customer path is unchanged.
 import type { RoleKey } from '@bos/contracts';
 import {
-  customerContacts,
   customers,
   idempotencyKeys,
   idpOrgs,
+  parties,
+  partyContacts,
+  partyContactEmails,
   users,
-  vendorContacts,
   vendors,
   verificationCases,
 } from '@bos/db';
@@ -110,26 +111,20 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
     contactId: string,
   ): Promise<PortalTarget | null> {
     const [customer] = await this.db
-      .select()
+      .select({
+        id: customers.id,
+        tenantId: customers.tenantId,
+        ownerUserId: customers.ownerUserId,
+        mergedIntoId: customers.mergedIntoId,
+        legalName: parties.legalName,
+      })
       .from(customers)
+      .innerJoin(
+        parties,
+        and(eq(parties.tenantId, customers.tenantId), eq(parties.id, customers.id)),
+      )
       .where(and(eq(customers.tenantId, tenantId), eq(customers.id, customerId)));
     if (!customer) return null;
-    const [contact] = await this.db
-      .select({
-        id: customerContacts.id,
-        fullName: customerContacts.fullName,
-        emailNorm: customerContacts.emailNorm,
-      })
-      .from(customerContacts)
-      .where(
-        and(
-          eq(customerContacts.tenantId, tenantId),
-          eq(customerContacts.customerId, customerId),
-          eq(customerContacts.id, contactId),
-          // C31: a removed contact keeps its row for history but takes nothing new.
-          isNull(customerContacts.removedAt),
-        ),
-      );
     const [kyb] = await this.db
       .select({ status: verificationCases.status })
       .from(verificationCases)
@@ -138,7 +133,7 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
       );
     return {
       customer,
-      contact: contact ?? null,
+      contact: await this.contactOf(tenantId, customerId, contactId),
       kybStatus: kyb?.status ?? null,
       idpOrg: await this.portalOrgOf(tenantId, customerId, 'customer'),
       hasPortalUser: await customerHasPortalUser(this.db, tenantId, customerId),
@@ -151,29 +146,63 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
     contactId: string,
   ): Promise<VendorPortalTarget | null> {
     const [vendor] = await this.db
-      .select()
+      .select({
+        id: vendors.id,
+        tenantId: vendors.tenantId,
+        ownerUserId: vendors.ownerUserId,
+        status: vendors.status,
+        legalName: parties.legalName,
+      })
       .from(vendors)
+      .innerJoin(parties, and(eq(parties.tenantId, vendors.tenantId), eq(parties.id, vendors.id)))
       .where(and(eq(vendors.tenantId, tenantId), eq(vendors.id, vendorId)));
     if (!vendor) return null;
-    const [contact] = await this.db
-      .select({
-        id: vendorContacts.id,
-        fullName: vendorContacts.fullName,
-        emailNorm: vendorContacts.emailNorm,
-      })
-      .from(vendorContacts)
-      .where(
-        and(
-          eq(vendorContacts.tenantId, tenantId),
-          eq(vendorContacts.vendorId, vendorId),
-          eq(vendorContacts.id, contactId),
-        ),
-      );
     return {
       vendor,
-      contact: contact ?? null,
+      contact: await this.contactOf(tenantId, vendorId, contactId),
       idpOrg: await this.portalOrgOf(tenantId, vendorId, 'vendor'),
     };
+  }
+
+  /**
+   * A live contact of the party (`party_contacts`), with its primary email kept in sync on the scalar column or,
+   * when that is empty, read from `party_contact_emails`.
+   */
+  private async contactOf(
+    tenantId: string,
+    partyId: string,
+    contactId: string,
+  ): Promise<PortalTarget['contact']> {
+    const [contact] = await this.db
+      .select({
+        id: partyContacts.id,
+        fullName: partyContacts.fullName,
+        emailNorm: partyContacts.emailNorm,
+      })
+      .from(partyContacts)
+      .where(
+        and(
+          eq(partyContacts.tenantId, tenantId),
+          eq(partyContacts.partyId, partyId),
+          eq(partyContacts.id, contactId),
+          // C31: a removed contact keeps its row for history but takes nothing new.
+          isNull(partyContacts.removedAt),
+        ),
+      );
+    if (!contact) return null;
+    if (contact.emailNorm !== null && contact.emailNorm !== '') return contact;
+    const [email] = await this.db
+      .select({ emailNorm: partyContactEmails.emailNorm })
+      .from(partyContactEmails)
+      .where(
+        and(
+          eq(partyContactEmails.tenantId, tenantId),
+          eq(partyContactEmails.contactId, contactId),
+          eq(partyContactEmails.isPrimary, true),
+        ),
+      )
+      .limit(1);
+    return { ...contact, emailNorm: email?.emailNorm ?? contact.emailNorm };
   }
 
   /** The party's portal org of `kind`, or null before the first grant. */
@@ -263,7 +292,10 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
     return this.link(scope, actor, 'vendor', i);
   }
 
-  /** idp_orgs_tenant_party_kind_fk refuses a party of another kind, so a vendor never sits behind a customer org. */
+  /**
+   * One portal org per (party, role): a dual-role party has separate customer and vendor contexts (R-5), so both the
+   * conflict lookup and the unique key include `kind`.
+   */
   private async link(
     scope: TxScope,
     actor: Actor,
@@ -295,7 +327,13 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
       const [existing] = await tx
         .select({ id: idpOrgs.id, zitadelOrgId: idpOrgs.zitadelOrgId })
         .from(idpOrgs)
-        .where(and(eq(idpOrgs.tenantId, scope.tenantId), eq(idpOrgs.partyId, i.partyId)));
+        .where(
+          and(
+            eq(idpOrgs.tenantId, scope.tenantId),
+            eq(idpOrgs.partyId, i.partyId),
+            eq(idpOrgs.kind, kind),
+          ),
+        );
       if (!existing || existing.zitadelOrgId !== i.zitadelOrgId) {
         // The party already has another portal org, or the ZITADEL org is mapped elsewhere: never remap.
         throw new Error(
