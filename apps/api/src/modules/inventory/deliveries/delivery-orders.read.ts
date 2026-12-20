@@ -12,10 +12,10 @@ import {
 } from '@bos/contracts';
 import {
   catalogItems,
-  customers,
   deliveryOrderLines,
   deliveryOrderSerials,
   deliveryOrders,
+  parties,
   salesOrderLines,
   salesOrders,
   salesUnits,
@@ -83,7 +83,7 @@ export async function loadDeliveryOrderView(
       number: deliveryOrders.number,
       salesOrderId: deliveryOrders.salesOrderId,
       salesOrderNumber: salesOrders.number,
-      customerName: customers.legalName,
+      customerName: parties.legalName,
       warehouseCode: warehouses.code,
       plannedOn: deliveryOrders.plannedOn,
       status: deliveryOrders.status,
@@ -114,10 +114,10 @@ export async function loadDeliveryOrderView(
       ),
     )
     .innerJoin(
-      customers,
+      parties,
       and(
-        eq(customers.tenantId, deliveryOrders.tenantId),
-        eq(customers.id, deliveryOrders.customerPartyId),
+        eq(parties.tenantId, deliveryOrders.tenantId),
+        eq(parties.id, deliveryOrders.customerPartyId),
       ),
     )
     .innerJoin(
@@ -294,7 +294,7 @@ export async function listDeliveryOrders(
       or(
         ilike(deliveryOrders.number, pattern),
         ilike(salesOrders.number, pattern),
-        ilike(customers.legalName, pattern),
+        ilike(parties.legalName, pattern),
       )!,
     );
   }
@@ -318,7 +318,7 @@ export async function listDeliveryOrders(
       number: deliveryOrders.number,
       salesOrderId: deliveryOrders.salesOrderId,
       salesOrderNumber: salesOrders.number,
-      customerName: customers.legalName,
+      customerName: parties.legalName,
       warehouseCode: warehouses.code,
       plannedOn: deliveryOrders.plannedOn,
       status: deliveryOrders.status,
@@ -335,10 +335,10 @@ export async function listDeliveryOrders(
       ),
     )
     .innerJoin(
-      customers,
+      parties,
       and(
-        eq(customers.tenantId, deliveryOrders.tenantId),
-        eq(customers.id, deliveryOrders.customerPartyId),
+        eq(parties.tenantId, deliveryOrders.tenantId),
+        eq(parties.id, deliveryOrders.customerPartyId),
       ),
     )
     .innerJoin(
@@ -363,10 +363,10 @@ export async function listDeliveryOrders(
       ),
     )
     .innerJoin(
-      customers,
+      parties,
       and(
-        eq(customers.tenantId, deliveryOrders.tenantId),
-        eq(customers.id, deliveryOrders.customerPartyId),
+        eq(parties.tenantId, deliveryOrders.tenantId),
+        eq(parties.id, deliveryOrders.customerPartyId),
       ),
     )
     .innerJoin(
@@ -415,18 +415,15 @@ export async function loadDeliveryPlan(
       id: salesOrders.id,
       number: salesOrders.number,
       status: salesOrders.status,
-      legalName: customers.legalName,
-      addressLine: customers.addressLine,
-      addressCity: customers.addressCity,
-      country: customers.country,
+      legalName: parties.legalName,
+      addressLine: parties.addressLine,
+      addressCity: parties.addressCity,
+      country: parties.country,
     })
     .from(salesOrders)
     .innerJoin(
-      customers,
-      and(
-        eq(customers.tenantId, salesOrders.tenantId),
-        eq(customers.id, salesOrders.customerPartyId),
-      ),
+      parties,
+      and(eq(parties.tenantId, salesOrders.tenantId), eq(parties.id, salesOrders.customerPartyId)),
     )
     .where(scoped(scope).where(salesOrders, orderWhere));
   if (!order) throw notFound('Sales order');
@@ -470,8 +467,8 @@ export async function loadDeliveryPlan(
     salesOrderStatus: order.status,
     customerName: order.legalName,
     shipTo: {
-      line: order.addressLine,
-      city: order.addressCity,
+      line: order.addressLine ?? '',
+      city: order.addressCity ?? '',
       country: CountryCodeSchema.parse(order.country),
     },
     lines: lineRows.map((line) => ({
@@ -529,7 +526,7 @@ export async function takenByLine(
   return new Map(rows.map((r) => [r.salesOrderLineId, new Dec(r.total ?? '0').toFixed(4)]));
 }
 
-/** The customer's address as a PrintAddress, from customers.address_line, address_city, country. */
+/** The customer's address as a PrintAddress, from parties.address_line, address_city, country. */
 export async function customerShipTo(
   tx: DbTransaction,
   scope: TxScope,
@@ -537,12 +534,16 @@ export async function customerShipTo(
 ): Promise<PrintAddress> {
   const [row] = await tx
     .select({
-      line: customers.addressLine,
-      city: customers.addressCity,
-      country: customers.country,
+      line: parties.addressLine,
+      city: parties.addressCity,
+      country: parties.country,
     })
-    .from(customers)
-    .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)));
+    .from(parties)
+    .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, customerPartyId)));
   if (!row) throw notFound('Sales order');
-  return { line: row.line, city: row.city, country: CountryCodeSchema.parse(row.country) };
+  return {
+    line: row.line ?? '',
+    city: row.city ?? '',
+    country: CountryCodeSchema.parse(row.country),
+  };
 }

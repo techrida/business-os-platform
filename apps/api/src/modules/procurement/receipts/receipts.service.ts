@@ -19,6 +19,7 @@
 import { type Permission, type PoStatus, type ReverseReceiptBody } from '@bos/contracts';
 import {
   catalogItems,
+  parties,
   purchaseOrderLines,
   purchaseOrders,
   purchaseRequests,
@@ -29,7 +30,6 @@ import {
   scoped,
   stockSerials,
   vendorDeliveryNotices,
-  vendors,
   warehouseLocations,
   warehouses,
 } from '@bos/db';
@@ -274,13 +274,13 @@ export class ReceiptsService {
       actor,
       async (tx) => {
         const [row] = await tx
-          .select({ po: purchaseOrders, vendorName: vendors.legalName })
+          .select({ po: purchaseOrders, vendorName: parties.legalName })
           .from(purchaseOrders)
           .innerJoin(
-            vendors,
+            parties,
             and(
-              eq(vendors.tenantId, purchaseOrders.tenantId),
-              eq(vendors.id, purchaseOrders.vendorId),
+              eq(parties.tenantId, purchaseOrders.tenantId),
+              eq(parties.id, purchaseOrders.vendorId),
             ),
           )
           .where(scoped(scope).where(purchaseOrders, eq(purchaseOrders.id, purchaseOrderId)))

@@ -284,8 +284,12 @@ export async function createBillsHarness(options: BillsHarnessOptions) {
     const name = `${opts.namePrefix ?? 'Vendor'} ${partyId.slice(0, 6)}`;
     await withTx(db, scope, systemActor('test'), async (tx) => {
       await tx.execute(
-        sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-            VALUES (${partyId}, ${scope.tenantId}, ${name}, ${pan}, 'approved', ${U.proc}, ${U.mgmt})`,
+        sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+            WHERE tenant_id = ${scope.tenantId} AND id = ${partyId}`,
+      );
+      await tx.execute(
+        sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+            VALUES (${partyId}, ${scope.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
       );
       if (opts.defaultTds !== undefined) {
         await tx.execute(

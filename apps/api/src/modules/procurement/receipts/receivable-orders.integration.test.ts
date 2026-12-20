@@ -176,9 +176,15 @@ beforeAll(async () => {
   const pan = randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
   await ownerRun(
     scopeA.organizationId,
-    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-     VALUES ($1, $2, $3, 'company', $4, 'NP', $5)`,
-    [vendorId, scopeA.tenantId, VENDOR_NAME, pan, U.procurement],
+    `UPDATE app.parties SET legal_name = $3, pan_vat_no = $4, country = 'NP'
+     WHERE tenant_id = $2 AND id = $1`,
+    [vendorId, scopeA.tenantId, VENDOR_NAME, pan],
+  );
+  await ownerRun(
+    scopeA.organizationId,
+    `INSERT INTO app.vendors (id, tenant_id, created_by)
+     VALUES ($1, $2, $3)`,
+    [vendorId, scopeA.tenantId, U.procurement],
   );
   for (const org of [scopeA.organizationId, scopeB.organizationId]) {
     await ownerRun(

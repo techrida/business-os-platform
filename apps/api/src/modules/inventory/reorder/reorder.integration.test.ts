@@ -14,6 +14,7 @@ import {
   createStaffUser,
   createTenantWithEntity,
   domainEvents,
+  parties,
   purchaseRequestLines,
   purchaseRequests,
   purchaseOrderLines,
@@ -344,11 +345,13 @@ beforeAll(async () => {
         VALUES (${scopeA.tenantId}, 'S36-ZERO', 'S36 Zero', 'zero', 0, false, '2020-01-01') RETURNING id`,
   );
   await withTx(db, scopeA, systemActor('reorder-test'), async (tx) => {
+    await tx
+      .update(parties)
+      .set({ legalName: 'S36 integration vendor', panVatNo: '123456789' })
+      .where(eq(parties.id, vendorId));
     await tx.insert(vendors).values({
       id: vendorId,
       tenantId: scopeA.tenantId,
-      legalName: 'S36 integration vendor',
-      pan: '123456789',
       createdBy: userId,
     });
     await tx.insert(vendorAccounts).values({

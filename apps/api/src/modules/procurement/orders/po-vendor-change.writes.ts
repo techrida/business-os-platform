@@ -4,6 +4,7 @@
 // The new vendor is only ever taken from its OWN quotation on the order's RFQ: its lines, prices, total, rate and
 // band replace the old vendor's, so nothing the commitment approved for another vendor carries over.
 import {
+  parties,
   purchaseOrderLines,
   purchaseOrders,
   purchaseRequestLines,
@@ -12,7 +13,6 @@ import {
   vendorBankAccounts,
   vendorQuotationLines,
   vendorQuotations,
-  vendors,
   approvalRequests,
 } from '@bos/db';
 import Decimal from 'decimal.js';
@@ -172,9 +172,9 @@ export async function vatWarningFor(
 ): Promise<boolean> {
   if (new Decimal(quote.taxAmount).isZero()) return false;
   const [vendor] = await tx
-    .select({ vatRegistered: vendors.vatRegistered })
-    .from(vendors)
-    .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, vendorId)));
+    .select({ vatRegistered: parties.vatRegistered })
+    .from(parties)
+    .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, vendorId)));
   return vendor?.vatRegistered !== true;
 }
 

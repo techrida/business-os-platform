@@ -18,11 +18,8 @@ import {
   type TxScope,
 } from '../../../../platform/db/tx';
 import { NumberingService } from '../../../../platform/settings/numbering.service';
-import {
-  seedQuotationFixture,
-  type QuotationFixture,
-  type QuotationFixtureDb,
-} from '../../../quotations/drafting/quotation.fixture';
+import { seedQuotationFixture as seedFixture } from '../testing/quotation-seed';
+import type { QuotationFixture, QuotationFixtureDb } from '../testing/quotation-seed';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { SerialRegisterService } from '../../stock/serials/serial-register.service';
 import { StockLedgerService } from '../../stock/stock-ledger.service';
@@ -124,7 +121,7 @@ export async function createDeliveryHarness(
   const appPool = appHandle.pool;
   const ownerPool = ownerHandle.pool;
   const db = appHandle.db as unknown as QuotationFixtureDb;
-  const f = await seedQuotationFixture(db);
+  const f = await seedFixture(db);
   const scopeA: TxScope = { tenantId: f.tenantId, organizationId: f.entityId };
   const scopeB: TxScope = { tenantId: f.tenantId, organizationId: f.otherEntityId };
 

@@ -7,7 +7,7 @@
 // and only the acting entity's (scoped()). Each row carries what the picker shows and nothing else: id, number,
 // status and the vendor's legal name.
 import type { PoStatus } from '@bos/contracts';
-import { purchaseOrders, purchaseRequests, scoped, vendors } from '@bos/db';
+import { parties, purchaseOrders, purchaseRequests, scoped } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
@@ -53,7 +53,7 @@ export class RequestedOrdersService {
             id: purchaseOrders.id,
             number: purchaseOrders.number,
             status: purchaseOrders.status,
-            vendorName: vendors.legalName,
+            vendorName: parties.legalName,
           })
           .from(purchaseOrders)
           .innerJoin(
@@ -65,10 +65,10 @@ export class RequestedOrdersService {
             ),
           )
           .innerJoin(
-            vendors,
+            parties,
             and(
-              eq(vendors.tenantId, purchaseOrders.tenantId),
-              eq(vendors.id, purchaseOrders.vendorId),
+              eq(parties.tenantId, purchaseOrders.tenantId),
+              eq(parties.id, purchaseOrders.vendorId),
             ),
           )
           .where(

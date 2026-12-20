@@ -34,10 +34,14 @@ async function vendor(): Promise<{ vendorId: string; idpOrgId: string }> {
     kind: 'vendor',
     organizationId: scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
   await exec(
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, kind, country, created_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`}, 'foreign', 'US',
-                ${staffUserId})`,
+    sql`UPDATE app.parties SET legal_name = ${name}, kind = 'foreign', country = 'US'
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    sql`INSERT INTO app.vendors (id, tenant_id, created_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, ${staffUserId})`,
   );
   return { vendorId: partyId, idpOrgId };
 }
@@ -50,7 +54,7 @@ async function portalUser(idpOrgId: string, email: string, status = 'active'): P
 
 async function contact(vendorId: string, email: string | null, isPrimary: boolean): Promise<void> {
   await exec(
-    sql`INSERT INTO app.vendor_contacts (tenant_id, vendor_id, full_name, email_norm, is_primary)
+    sql`INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm, is_primary)
         VALUES (${scopeA.tenantId}, ${vendorId}, 'Contact', ${email}, ${isPrimary})`,
   );
 }

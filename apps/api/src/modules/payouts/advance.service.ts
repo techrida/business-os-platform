@@ -9,6 +9,7 @@ import { CurrencySchema } from '@bos/contracts';
 import {
   openItemBalances,
   openItems,
+  parties,
   paymentRequestLines,
   paymentRequests,
   payoutLines,
@@ -16,7 +17,6 @@ import {
   purchaseOrders,
   scoped,
   vendorBills,
-  vendors,
 } from '@bos/db';
 import {
   ConflictException,
@@ -136,17 +136,17 @@ export class PayoutAdvanceService {
             id: purchaseOrders.id,
             number: purchaseOrders.number,
             vendorId: purchaseOrders.vendorId,
-            vendorName: vendors.legalName,
+            vendorName: parties.legalName,
             currency: purchaseOrders.currency,
             approvedTotal: purchaseOrders.approvedTotal,
             advancePercent: purchaseOrders.advancePercent,
           })
           .from(purchaseOrders)
           .innerJoin(
-            vendors,
+            parties,
             and(
-              eq(vendors.tenantId, purchaseOrders.tenantId),
-              eq(vendors.id, purchaseOrders.vendorId),
+              eq(parties.tenantId, purchaseOrders.tenantId),
+              eq(parties.id, purchaseOrders.vendorId),
             ),
           )
           .where(

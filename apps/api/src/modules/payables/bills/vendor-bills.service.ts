@@ -39,6 +39,7 @@ import {
   matchExceptions,
   matchResults,
   openItems,
+  parties,
   paymentRequestLines,
   paymentRequests,
   poLineProgress,
@@ -353,13 +354,13 @@ export class VendorBillsService {
       actor,
       async (tx) => {
         const vendorJoin = and(
-          eq(vendors.tenantId, vendorBills.tenantId),
-          eq(vendors.id, vendorBills.vendorId),
+          eq(parties.tenantId, vendorBills.tenantId),
+          eq(parties.id, vendorBills.vendorId),
         );
         const credited = alias(vendorBills, 'credited');
         const page = await searchPage(tx, {
           q: query.q,
-          columns: [vendorBills.number, vendorBills.vendorInvoiceNo, vendors.legalName],
+          columns: [vendorBills.number, vendorBills.vendorInvoiceNo, parties.legalName],
           // The read scope rides in `where`, so the rows and the total both stop at it.
           where: and(
             scopeWhereFor(principal, vendorBills, 'payables.bill.read'),
@@ -374,12 +375,12 @@ export class VendorBillsService {
             reader
               .select({
                 bill: vendorBills,
-                vendorName: vendors.legalName,
+                vendorName: parties.legalName,
                 purchaseOrderNumber: purchaseOrders.number,
                 creditsBillNumber: credited.number,
               })
               .from(vendorBills)
-              .innerJoin(vendors, vendorJoin)
+              .innerJoin(parties, vendorJoin)
               .leftJoin(purchaseOrders, poOfBill())
               .leftJoin(
                 credited,
@@ -397,7 +398,7 @@ export class VendorBillsService {
             const [row] = await reader
               .select({ n: sql<number>`count(*)::int` })
               .from(vendorBills)
-              .innerJoin(vendors, vendorJoin)
+              .innerJoin(parties, vendorJoin)
               .where(where);
             return row?.n ?? 0;
           },
@@ -1511,13 +1512,13 @@ export class VendorBillsService {
             fxRate: vendorBills.fxRate,
             payableTotalNpr: vendorBills.payableTotalNpr,
             tdsTotal: vendorBills.tdsTotal,
-            vendorName: vendors.legalName,
-            vendorPan: vendors.pan,
+            vendorName: parties.legalName,
+            vendorPan: parties.panVatNo,
           })
           .from(vendorBills)
           .innerJoin(
-            vendors,
-            and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+            parties,
+            and(eq(parties.tenantId, vendorBills.tenantId), eq(parties.id, vendorBills.vendorId)),
           )
           .where(
             scoped(scope).where(
@@ -1732,14 +1733,14 @@ export class VendorBillsService {
     const [bill] = await tx
       .select({
         bill: vendorBills,
-        vendorName: vendors.legalName,
+        vendorName: parties.legalName,
         purchaseOrderNumber: purchaseOrders.number,
         creditsBillNumber: credited.number,
       })
       .from(vendorBills)
       .innerJoin(
-        vendors,
-        and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+        parties,
+        and(eq(parties.tenantId, vendorBills.tenantId), eq(parties.id, vendorBills.vendorId)),
       )
       .leftJoin(purchaseOrders, poOfBill())
       .leftJoin(

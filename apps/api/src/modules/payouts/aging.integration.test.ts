@@ -113,8 +113,14 @@ beforeEach(async () => {
 let sequence = 0;
 async function vendor(name = 'Vendor', s = scope) {
   const { partyId: id } = await createParty(appPool, { ...s, kind: 'vendor' });
+  const pan = String(600_000_000 + ++sequence);
   await exec(
-    sql`INSERT INTO app.vendors (id,tenant_id,legal_name,pan,status,created_by,approved_by) VALUES (${id},${s.tenantId},${name},${String(600_000_000 + ++sequence)},'approved',${user},${checker})`,
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${s.tenantId} AND id = ${id}`,
+    s,
+  );
+  await exec(
+    sql`INSERT INTO app.vendors (id,tenant_id,status,created_by,approved_by) VALUES (${id},${s.tenantId},'approved',${user},${checker})`,
     s,
   );
   await exec(

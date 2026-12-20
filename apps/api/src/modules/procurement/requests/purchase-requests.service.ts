@@ -21,6 +21,7 @@ import {
 import {
   costCenters,
   departments,
+  parties,
   purchaseOrderLines,
   purchaseOrders,
   purchaseRequestAttachments,
@@ -30,7 +31,6 @@ import {
   receipts,
   rfqs,
   scoped,
-  vendors,
 } from '@bos/db';
 import {
   BadRequestException,
@@ -256,12 +256,12 @@ export class PurchaseRequestsService {
         id: purchaseOrders.id,
         number: purchaseOrders.number,
         status: purchaseOrders.status,
-        vendorName: vendors.legalName,
+        vendorName: parties.legalName,
       })
       .from(purchaseOrders)
       .innerJoin(
-        vendors,
-        and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
+        parties,
+        and(eq(parties.tenantId, purchaseOrders.tenantId), eq(parties.id, purchaseOrders.vendorId)),
       )
       .where(
         scoped(scope).where(

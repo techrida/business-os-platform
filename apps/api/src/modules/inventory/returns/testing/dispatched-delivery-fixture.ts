@@ -192,12 +192,19 @@ export async function createDispatchedDeliveryFixture(): Promise<ReturnsFixture>
   });
   const opportunityId = await run(async (tx) => {
     await tx.execute(sql`
-      INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country,
-                                 address_line, address_city)
-      VALUES (${customerPartyId}, ${scopeA.tenantId}, ${`CUS-${customerPartyId.slice(0, 8)}`},
-              ${customerName}, 'acme returns', 'NP', '1 Durbar Marg', 'Kathmandu'),
-             (${otherCustomerPartyId}, ${scopeA.tenantId}, ${`CUS-${otherCustomerPartyId.slice(0, 8)}`},
-              'Other Buyer Pvt. Ltd.', 'other buyer', 'NP', '2 New Road', 'Kathmandu')
+      UPDATE app.parties
+      SET legal_name = ${customerName}, country = 'NP', address_line = '1 Durbar Marg', address_city = 'Kathmandu'
+      WHERE tenant_id = ${scopeA.tenantId} AND id = ${customerPartyId}
+    `);
+    await tx.execute(sql`
+      UPDATE app.parties
+      SET legal_name = 'Other Buyer Pvt. Ltd.', country = 'NP', address_line = '2 New Road', address_city = 'Kathmandu'
+      WHERE tenant_id = ${scopeA.tenantId} AND id = ${otherCustomerPartyId}
+    `);
+    await tx.execute(sql`
+      INSERT INTO app.customers (id, tenant_id)
+      VALUES (${customerPartyId}, ${scopeA.tenantId}),
+             (${otherCustomerPartyId}, ${scopeA.tenantId})
     `);
     const opp = await tx.execute<{ id: string }>(sql`
       INSERT INTO app.opportunities (tenant_id, organization_id, number, name, customer_id, owner_user_id, stage)

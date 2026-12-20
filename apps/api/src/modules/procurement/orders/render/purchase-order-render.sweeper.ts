@@ -38,13 +38,14 @@ import {
 import {
   documents,
   organizations,
+  parties,
+  partyContactPhones,
+  partyContacts,
   purchaseOrderVersions,
   purchaseOrders,
   purchaseRequests,
   scoped,
   taxCodes,
-  vendorContactPhones,
-  vendorContacts,
   vendors,
 } from '@bos/db';
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -526,36 +527,37 @@ export function drizzlePurchaseOrderRenderStore(db: Db): RenderStore {
         .where(s.where(purchaseOrders, eq(purchaseOrders.id, version.purchaseOrderId)))
         .limit(1);
       if (po === undefined) return undefined;
-      // vendors and tax_codes are tenant-level tables: keyed by tenant and id.
+      // vendors, parties and tax_codes are tenant-level tables: keyed by tenant and id.
       const [vendorRow] = await tx
         .select({
-          legalName: vendors.legalName,
-          pan: vendors.pan,
-          country: vendors.country,
-          addressLine: vendors.addressLine,
-          addressCity: vendors.addressCity,
+          legalName: parties.legalName,
+          pan: parties.panVatNo,
+          country: parties.country,
+          addressLine: parties.addressLine,
+          addressCity: parties.addressCity,
         })
         .from(vendors)
+        .innerJoin(parties, and(eq(parties.tenantId, vendors.tenantId), eq(parties.id, vendors.id)))
         .where(and(eq(vendors.tenantId, c.tenantId), eq(vendors.id, po.vendorId)))
         .limit(1);
       // The phone the PO prints: the primary number of the vendor's primary contact (at most one of each, by
       // partial unique index). Contacts and their phones are tenant-level too.
       const [phone] = await tx
-        .select({ e164: vendorContactPhones.e164 })
-        .from(vendorContacts)
+        .select({ e164: partyContactPhones.e164 })
+        .from(partyContacts)
         .innerJoin(
-          vendorContactPhones,
+          partyContactPhones,
           and(
-            eq(vendorContactPhones.tenantId, vendorContacts.tenantId),
-            eq(vendorContactPhones.contactId, vendorContacts.id),
+            eq(partyContactPhones.tenantId, partyContacts.tenantId),
+            eq(partyContactPhones.contactId, partyContacts.id),
           ),
         )
         .where(
           and(
-            eq(vendorContacts.tenantId, c.tenantId),
-            eq(vendorContacts.vendorId, po.vendorId),
-            eq(vendorContacts.isPrimary, true),
-            eq(vendorContactPhones.isPrimary, true),
+            eq(partyContacts.tenantId, c.tenantId),
+            eq(partyContacts.partyId, po.vendorId),
+            eq(partyContacts.isPrimary, true),
+            eq(partyContactPhones.isPrimary, true),
           ),
         )
         .limit(1);

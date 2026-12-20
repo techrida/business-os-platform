@@ -212,7 +212,7 @@ export class PoAckReminderSweeper {
         );
       if (version === undefined) return 'skipped';
       const [party] = await tx
-        .select({ name: parties.name })
+        .select({ name: parties.legalName })
         .from(parties)
         .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, po.vendorId)));
       const vendorName = party?.name ?? 'The vendor';

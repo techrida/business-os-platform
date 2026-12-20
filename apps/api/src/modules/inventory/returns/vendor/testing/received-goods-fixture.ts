@@ -247,9 +247,15 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
   ] as const) {
     await ownerRun(
       scopeA.organizationId,
-      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-       VALUES ($1, $2, $3, 'company', $4, 'NP', $5)`,
-      [partyId, scopeA.tenantId, name, panOf(), users.procurement],
+      `UPDATE app.parties SET legal_name = $3, pan_vat_no = $4, country = 'NP'
+       WHERE tenant_id = $2 AND id = $1`,
+      [partyId, scopeA.tenantId, name, panOf()],
+    );
+    await ownerRun(
+      scopeA.organizationId,
+      `INSERT INTO app.vendors (id, tenant_id, created_by)
+       VALUES ($1, $2, $3)`,
+      [partyId, scopeA.tenantId, users.procurement],
     );
     for (const scope of [scopeA, scopeB]) {
       await ownerRun(
@@ -294,9 +300,16 @@ export async function createReceivedGoodsFixture(): Promise<VendorReturnsFixture
   // Customer order seed for A12's delivery.
   await ownerRun(
     scopeA.organizationId,
-    `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city)
-     VALUES ($1, $2, $3, 'S35 Returns Customer', 's35 returns', 'NP', '1 Durbar Marg', 'Kathmandu')`,
-    [customerParty.partyId, scopeA.tenantId, `CUS-${customerParty.partyId.slice(0, 8)}`],
+    `UPDATE app.parties
+     SET legal_name = 'S35 Returns Customer', country = 'NP', address_line = '1 Durbar Marg', address_city = 'Kathmandu'
+     WHERE tenant_id = $2 AND id = $1`,
+    [customerParty.partyId, scopeA.tenantId],
+  );
+  await ownerRun(
+    scopeA.organizationId,
+    `INSERT INTO app.customers (id, tenant_id)
+     VALUES ($1, $2)`,
+    [customerParty.partyId, scopeA.tenantId],
   );
   const [oppRow] = await ownerRun<{ id: string }>(
     scopeA.organizationId,

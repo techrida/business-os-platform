@@ -7,6 +7,7 @@
 import type { BuyingDeskView, ProcurementReportName } from '@bos/contracts';
 import {
   approvalRequests,
+  parties,
   purchaseOrderLines,
   purchaseOrders,
   purchaseRequestLines,
@@ -20,7 +21,6 @@ import {
   users,
   vendorBills,
   vendorQuotations,
-  vendors,
 } from '@bos/db';
 import {
   and,
@@ -76,8 +76,8 @@ const joinOrder = (from: ScopedTable, fk: AnyPgColumn) =>
     eq(purchaseOrders.id, fk),
   );
 
-const joinVendor = (from: { tenantId: AnyPgColumn }, fk: AnyPgColumn) =>
-  and(eq(vendors.tenantId, from.tenantId), eq(vendors.id, fk));
+const joinParty = (from: { tenantId: AnyPgColumn }, fk: AnyPgColumn) =>
+  and(eq(parties.tenantId, from.tenantId), eq(parties.id, fk));
 
 /** A page of one report, or every row when `page` is null. */
 async function counted(query: PromiseLike<{ n: number }[]>): Promise<number> {
@@ -427,13 +427,13 @@ async function readComparisons(
     .select({
       id: rfqs.id,
       number: rfqs.number,
-      recommendedVendor: vendors.legalName,
+      recommendedVendor: parties.legalName,
       recommendedNpr: vendorQuotations.totalNpr,
     })
     .from(rfqs)
     .innerJoin(purchaseRequests, requestJoin)
     .innerJoin(vendorQuotations, quotationJoin)
-    .innerJoin(vendors, joinVendor(vendorQuotations, vendorQuotations.vendorId))
+    .innerJoin(parties, joinParty(vendorQuotations, vendorQuotations.vendorId))
     .where(where)
     .orderBy(desc(rfqs.createdAt), desc(rfqs.id))
     .limit(window.limit)
@@ -507,14 +507,14 @@ async function readPurchaseOrders(
       id: purchaseOrders.id,
       number: purchaseOrders.number,
       issuedOn: dayOf(purchaseOrders.issuedAt),
-      vendor: vendors.legalName,
+      vendor: parties.legalName,
       status: purchaseOrders.status,
       currency: purchaseOrders.currency,
       fxRate: purchaseOrders.fxRate,
     })
     .from(purchaseOrders)
     .innerJoin(purchaseRequests, requestJoin)
-    .innerJoin(vendors, joinVendor(purchaseOrders, purchaseOrders.vendorId))
+    .innerJoin(parties, joinParty(purchaseOrders, purchaseOrders.vendorId))
     .where(where)
     .orderBy(
       sql`${purchaseOrders.issuedAt} desc nulls last`,
@@ -577,13 +577,13 @@ async function readReceipts(
       receivedOn: receipts.receivedAt,
       poId: purchaseOrders.id,
       poNumber: purchaseOrders.number,
-      vendor: vendors.legalName,
+      vendor: parties.legalName,
       status: receipts.status,
     })
     .from(receipts)
     .innerJoin(purchaseOrders, orderJoin)
     .innerJoin(purchaseRequests, requestJoin)
-    .innerJoin(vendors, joinVendor(purchaseOrders, purchaseOrders.vendorId))
+    .innerJoin(parties, joinParty(purchaseOrders, purchaseOrders.vendorId))
     .where(where)
     .orderBy(desc(receipts.receivedAt), desc(receipts.number), desc(receipts.id))
     .limit(window.limit)
@@ -653,7 +653,7 @@ async function readBills(
       number: vendorBills.number,
       invoiceNo: vendorBills.vendorInvoiceNo,
       invoiceDate: vendorBills.invoiceDate,
-      vendor: vendors.legalName,
+      vendor: parties.legalName,
       po: purchaseOrders.number,
       match: vendorBills.matchStatus,
       status: vendorBills.status,
@@ -662,7 +662,7 @@ async function readBills(
     .from(vendorBills)
     .leftJoin(purchaseOrders, orderJoin)
     .leftJoin(purchaseRequests, requestJoin)
-    .innerJoin(vendors, joinVendor(vendorBills, vendorBills.vendorId))
+    .innerJoin(parties, joinParty(vendorBills, vendorBills.vendorId))
     .where(where)
     .orderBy(desc(vendorBills.invoiceDate), desc(vendorBills.id))
     .limit(window.limit)
@@ -710,14 +710,14 @@ async function readOpenCommitments(
       id: purchaseOrders.id,
       number: purchaseOrders.number,
       issuedOn: dayOf(purchaseOrders.issuedAt),
-      vendor: vendors.legalName,
+      vendor: parties.legalName,
       status: purchaseOrders.status,
       currency: purchaseOrders.currency,
       fxRate: purchaseOrders.fxRate,
     })
     .from(purchaseOrders)
     .innerJoin(purchaseRequests, requestJoin)
-    .innerJoin(vendors, joinVendor(purchaseOrders, purchaseOrders.vendorId))
+    .innerJoin(parties, joinParty(purchaseOrders, purchaseOrders.vendorId))
     .where(scoped(scope).where(purchaseOrders, extra))
     .orderBy(asc(purchaseOrders.issuedAt), asc(purchaseOrders.number), asc(purchaseOrders.id));
   if (candidates.length === 0) {
@@ -782,11 +782,11 @@ async function readVendorPerformance(
   );
   const window = windowOf(page);
   const rows = await tx
-    .selectDistinct({ id: vendors.id, legalName: vendors.legalName })
+    .selectDistinct({ id: parties.id, legalName: parties.legalName })
     .from(purchaseOrders)
-    .innerJoin(vendors, joinVendor(purchaseOrders, purchaseOrders.vendorId))
+    .innerJoin(parties, joinParty(purchaseOrders, purchaseOrders.vendorId))
     .where(where)
-    .orderBy(asc(vendors.legalName), asc(vendors.id))
+    .orderBy(asc(parties.legalName), asc(parties.id))
     .limit(window.limit)
     .offset(window.offset);
   const latestConfirmed = sql`(select max(r.received_at) from ${receipts} r where r.tenant_id = ${purchaseOrders.tenantId} and r.organization_id = ${purchaseOrders.organizationId} and r.purchase_order_id = ${purchaseOrders.id} and r.status = 'confirmed' and r.reverses_receipt_id is null)`;

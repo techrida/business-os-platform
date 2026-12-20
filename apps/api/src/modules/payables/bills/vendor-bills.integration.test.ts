@@ -180,11 +180,17 @@ async function vendor(): Promise<string> {
     kind: 'vendor',
     organizationId: scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(300_000_000 + (panSeq += 1));
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(300_000_000 + (panSeq += 1))}, 'approved', ${U.proc}, ${U.mgmt})`,
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
   );
   for (const s of [scopeA, scopeB]) {
     await exec(
@@ -1113,7 +1119,10 @@ describe('the bill on its approval (U18 #2)', () => {
       ]),
     );
     // Nothing beyond the bill's facts: not the vendor's PAN.
-    const { rows } = await exec(scopeA, sql`SELECT pan FROM app.vendors WHERE id = ${vendorId}`);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT pan_vat_no AS pan FROM app.parties WHERE id = ${vendorId}`,
+    );
     expect(JSON.stringify(forAccountant.context)).not.toContain((rows[0] as { pan: string }).pan);
 
     // Management decides the larger bands. It reads approval requests and documents but not bills, so it sees the

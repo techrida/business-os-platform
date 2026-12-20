@@ -97,9 +97,12 @@ describe('purchase VAT register tax period', () => {
     let documentId = '';
     await withTx(db, scope, systemActor('test'), async (tx) => {
       await tx.execute(sql`
-        INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${vendorId}::uuid, ${scope.tenantId}::uuid, 'Everest Suppliers',
-                '400000001', 'approved', ${userId}::uuid, ${approverId}::uuid)`);
+        UPDATE app.parties SET legal_name = 'Everest Suppliers', pan_vat_no = '400000001', country = 'NP'
+        WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${vendorId}::uuid`);
+      await tx.execute(sql`
+        INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${vendorId}::uuid, ${scope.tenantId}::uuid, 'approved',
+                ${userId}::uuid, ${approverId}::uuid)`);
       await tx.execute(sql`
         INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active)
         VALUES (${scope.tenantId}::uuid, ${scope.organizationId}::uuid, ${vendorId}::uuid, true)`);

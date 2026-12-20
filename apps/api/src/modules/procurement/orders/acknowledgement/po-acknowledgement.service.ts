@@ -553,7 +553,7 @@ export class PoAcknowledgementService {
       );
     if (version === undefined) return;
     const [party] = await tx
-      .select({ name: parties.name })
+      .select({ name: parties.legalName })
       .from(parties)
       .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, po.vendorId)));
     const vendorName = party?.name ?? 'The vendor';

@@ -7,6 +7,7 @@ import {
 } from '@bos/contracts';
 import {
   catalogItems,
+  parties,
   purchaseOrderLines,
   purchaseOrders,
   receiptLineBatches,
@@ -17,7 +18,6 @@ import {
   stockBalances,
   stockBatches,
   stockSerials,
-  vendors,
   warehouseLocations,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
@@ -217,7 +217,7 @@ export class VendorReturnSourceService {
         purchaseOrderId: receipts.purchaseOrderId,
         purchaseOrderNumber: purchaseOrders.number,
         vendorId: purchaseOrders.vendorId,
-        vendorName: vendors.legalName,
+        vendorName: parties.legalName,
         warehouseId: receipts.warehouseId,
         kind: receipts.kind,
         status: receipts.status,
@@ -233,8 +233,8 @@ export class VendorReturnSourceService {
         ),
       )
       .innerJoin(
-        vendors,
-        and(eq(vendors.tenantId, receipts.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
+        parties,
+        and(eq(parties.tenantId, receipts.tenantId), eq(parties.id, purchaseOrders.vendorId)),
       )
       .where(scoped(scope).where(receipts, eq(receipts.id, receiptId)))
       .limit(1);

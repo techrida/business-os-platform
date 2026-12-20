@@ -1,7 +1,7 @@
 // The batch list (P7 unit S24): every batch of the acting entity with the quantity it has in stock, soonest expiry
 // first.
 import type { ListStockBatchesQuery, StockBatchListItem } from '@bos/contracts';
-import { catalogItems, scoped, stockBatches, vendors } from '@bos/db';
+import { catalogItems, parties, scoped, stockBatches } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, eq, ilike, lte, or, type SQL, sql } from 'drizzle-orm';
@@ -51,14 +51,14 @@ export class BatchesReadService {
             batchNo: stockBatches.batchNo,
             expiryOn: stockBatches.expiryOn,
             manufacturedOn: stockBatches.manufacturedOn,
-            vendorName: vendors.legalName,
+            vendorName: parties.legalName,
             quantity: sql<string>`(select coalesce(sum(b.quantity), 0) from app.stock_balances b where b.tenant_id = ${stockBatches.tenantId} and b.organization_id = ${stockBatches.organizationId} and b.batch_id = ${stockBatches.id})`,
           })
           .from(stockBatches)
           .innerJoin(catalogItems, itemJoin)
           .leftJoin(
-            vendors,
-            and(eq(vendors.tenantId, stockBatches.tenantId), eq(vendors.id, stockBatches.vendorId)),
+            parties,
+            and(eq(parties.tenantId, stockBatches.tenantId), eq(parties.id, stockBatches.vendorId)),
           )
           .where(scoped(scope).where(stockBatches, and(...filters)))
           .orderBy(
