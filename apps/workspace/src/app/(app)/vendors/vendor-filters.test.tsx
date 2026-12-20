@@ -69,8 +69,8 @@ it('adds a status to the ones in the URL as repeated params, dropping the page',
 it('writes a kind on top of a status', async () => {
   await mount('status=approved', { status: ['approved'] });
   await click(triggerWith('All kinds'));
-  await click(option('Sole proprietor'));
-  expect(router.push).toHaveBeenLastCalledWith('/vendors?status=approved&kind=sole_proprietor', {
+  await click(option('Proprietor'));
+  expect(router.push).toHaveBeenLastCalledWith('/vendors?status=approved&kind=proprietor', {
     scroll: false,
   });
 });

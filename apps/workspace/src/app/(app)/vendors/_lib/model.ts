@@ -22,8 +22,7 @@ export const VENDOR_STATUS_LABEL: Record<VendorStatus, { tone: BadgeTone; text: 
 
 export const VENDOR_KIND_LABEL: Record<VendorKind, string> = {
   company: 'Company',
-  sole_proprietor: 'Sole proprietor',
-  individual: 'Individual',
+  proprietor: 'Proprietor',
   foreign: 'Foreign vendor',
 };
 

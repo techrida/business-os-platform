@@ -20,8 +20,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 
 const KIND_LABEL: Record<VendorKind, string> = {
   company: 'Company (registered, with a PAN)',
-  sole_proprietor: 'Sole proprietor (a person trading under a PAN)',
-  individual: 'Individual (a person, with a PAN)',
+  proprietor: 'Proprietor (a person trading under a PAN)',
   foreign: 'Foreign vendor (outside Nepal)',
 };
 
@@ -145,6 +144,45 @@ export function VendorForm({
     </Field>
   );
 
+  const contactName = (
+    <Field
+      label="Contact name"
+      hint="Saved as the vendor’s primary contact."
+      error={err.contactName}
+    >
+      {(control) => (
+        <Input
+          name="contactName"
+          value={values.contactName}
+          onChange={set('contactName')}
+          maxLength={120}
+          autoComplete="name"
+          required
+          {...control}
+        />
+      )}
+    </Field>
+  );
+
+  const website = (
+    <Field label="Website" optional error={err.website}>
+      {(control) => (
+        <Input
+          name="website"
+          type="text"
+          inputMode="url"
+          value={values.website}
+          onChange={set('website')}
+          maxLength={300}
+          placeholder="https://example.com"
+          autoComplete="url"
+          spellCheck={false}
+          {...control}
+        />
+      )}
+    </Field>
+  );
+
   const pan = foreign ? (
     <Field
       label="Tax ID"
@@ -169,7 +207,12 @@ export function VendorForm({
   ) : (
     <Field
       label="PAN"
-      hint={lockIdentity ? 'Locked while the vendor is approved.' : undefined}
+      optional
+      hint={
+        lockIdentity
+          ? 'Locked while the vendor is approved.'
+          : 'Optional while the vendor is a draft. Required before KYC review.'
+      }
       error={err.pan}
     >
       {(control) => (
@@ -179,7 +222,6 @@ export function VendorForm({
           onValueChange={(pan) => set('pan')({ target: { value: pan } })}
           placeholder="123456789"
           readOnly={lockIdentity}
-          required
           edited={panEdited}
           onEditedChange={setPanEdited}
           {...control}
@@ -325,6 +367,7 @@ export function VendorForm({
             <div className={styles.grid}>
               {legalName}
               {kindField}
+              {website}
               {pan}
             </div>
             {vat}
@@ -360,6 +403,8 @@ export function VendorForm({
                   />
                 )}
               </Field>
+              {contactName}
+              {website}
               {kindField}
             </div>
           </Panel>
