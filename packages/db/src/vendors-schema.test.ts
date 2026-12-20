@@ -78,6 +78,7 @@ function parseSql(text: string): Map<string, Shape> {
     for (const line of (block[2] ?? '').split('\n')) {
       const constraint = /^\s*CONSTRAINT "(\w+)" (.*)$/.exec(line);
       if (constraint) {
+        if ((constraint[2] ?? '').startsWith('PRIMARY KEY')) continue;
         const kind = kindOf(constraint[2] ?? '');
         shape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
         continue;

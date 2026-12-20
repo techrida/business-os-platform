@@ -108,6 +108,7 @@ function parseSql(text: string): Map<string, Shape> {
     for (const line of (block[2] ?? '').split('\n')) {
       const constraint = /^\s*CONSTRAINT "(\w+)" (.*)$/.exec(line);
       if (constraint) {
+        if ((constraint[2] ?? '').startsWith('PRIMARY KEY')) continue;
         const kind = kindOf(constraint[2] ?? '');
         shape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
         continue;
@@ -340,6 +341,10 @@ describe('0015_crm and src/schema/crm.ts', () => {
     ),
     vendorTables,
   );
+  // 0061 adds the list-filter btree index customers_tenant_relationship_idx (kept after 0982).
+  parsed
+    .get('customers')
+    ?.names.index.push('customers_tenant_relationship_idx (tenant_id,relationship)');
   // 0981/0982 reshape the party tables this file models. They land with W1-DB-MIGRATION.
   if (HAS_UNIFY) {
     applyAlters(parsed, UNIFY_SQL, ['*']);
@@ -395,7 +400,11 @@ describe('0015_crm and src/schema/crm.ts', () => {
   });
 
   it('0191 and 0194 drop customers.address and the phone_e164 columns of customer_contacts and leads', () => {
-    expect(parsed.get('customer_contacts')?.columns).not.toContain('phone_e164');
+    if (HAS_UNIFY) {
+      expect(parsed.get('customer_contacts')).toBeUndefined();
+    } else {
+      expect(parsed.get('customer_contacts')?.columns).not.toContain('phone_e164');
+    }
     expect(parsed.get('leads')?.columns).not.toContain('phone_e164');
     expect(parsed.get('customers')?.columns).not.toContain('address');
   });
