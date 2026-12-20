@@ -24,6 +24,7 @@ export const MENU_ORDER: readonly MenuOrderRow[] = [
     group: 'crm',
     ids: [
       'core.customers',
+      'core.parties',
       'core.leads',
       'core.opportunities',
       'core.quotations',

@@ -28,6 +28,7 @@ describe('core menu', () => {
     ['core.memos', 'work', 'Memos', '/memos'],
     ['core.timesheets', 'work', 'Timesheets', '/timesheets'],
     ['core.customers', 'crm', 'Customers', '/customers'],
+    ['core.parties', 'crm', 'Parties', '/parties'],
     ['core.leads', 'crm', 'Leads', '/leads'],
     ['core.opportunities', 'crm', 'Opportunities', '/opportunities'],
     ['core.quotations', 'crm', 'Quotations', '/quotations'],
@@ -71,7 +72,7 @@ describe('core menu', () => {
     ]) {
       expect(ids, gone).not.toContain(gone);
     }
-    expect(CORE_NAV).toHaveLength(23);
+    expect(CORE_NAV).toHaveLength(24);
   });
 
   it('declares the ten hub tabs', () => {
