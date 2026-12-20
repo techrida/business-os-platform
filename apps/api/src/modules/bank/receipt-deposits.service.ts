@@ -67,7 +67,7 @@ export class ReceiptDepositsService {
           .where(where);
         const total = countRows[0]?.total ?? 0;
         const rows = await tx
-          .select({ payment: payments, customerName: parties.name })
+          .select({ payment: payments, customerName: parties.legalName })
           .from(payments)
           .innerJoin(
             parties,
@@ -170,7 +170,7 @@ export class ReceiptDepositsService {
           },
         });
         const [customer] = await tx
-          .select({ name: parties.name })
+          .select({ name: parties.legalName })
           .from(parties)
           .where(
             and(eq(parties.tenantId, scope.tenantId), eq(parties.id, payment.customerPartyId!)),

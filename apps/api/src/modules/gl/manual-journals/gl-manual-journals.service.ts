@@ -22,6 +22,7 @@ import {
   manualJournalLines,
   manualJournals,
   parties,
+  partyRoles,
   projects,
   scoped,
   users,
@@ -797,9 +798,15 @@ export class GlManualJournalsService {
     const found = await tx
       .select({ id: parties.id })
       .from(parties)
-      .where(
-        and(eq(parties.tenantId, scope.tenantId), eq(parties.kind, kind), inArray(parties.id, ids)),
-      );
+      .innerJoin(
+        partyRoles,
+        and(
+          eq(partyRoles.tenantId, parties.tenantId),
+          eq(partyRoles.partyId, parties.id),
+          eq(partyRoles.role, kind),
+        ),
+      )
+      .where(and(eq(parties.tenantId, scope.tenantId), inArray(parties.id, ids)));
     if (found.length !== ids.length) throw notFound(label);
   }
 
@@ -842,7 +849,7 @@ export class GlManualJournalsService {
       .select({
         line: manualJournalLines,
         account: { id: glAccounts.id, code: glAccounts.code, name: glAccounts.name },
-        partyName: parties.name,
+        partyName: parties.legalName,
       })
       .from(manualJournalLines)
       .innerJoin(

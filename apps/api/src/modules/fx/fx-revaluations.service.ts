@@ -867,7 +867,7 @@ export class FxRevaluationsService {
         line: fxRevaluationLines,
         itemSide: openItems.side,
         documentDate: openItems.documentDate,
-        partyName: parties.name,
+        partyName: parties.legalName,
         accountName: companyBankAccounts.name,
         bankName: companyBankAccounts.bankName,
         last4: companyBankAccounts.last4,

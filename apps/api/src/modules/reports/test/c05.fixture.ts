@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   type RoleKey,
@@ -51,7 +50,10 @@ export async function reportsFixture(db: Db, pool: Parameters<typeof createTenan
     return withTx(db, scope, systemActor('reports-test'), write);
   };
   await seed(
-    sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city) VALUES (${customer}, ${scope.tenantId}, ${`C-${randomUUID()}`}, 'Reports customer', 'reports customer', 'NP', 'Marg', 'Kathmandu')`,
+    sql`UPDATE app.parties SET legal_name = 'Reports customer', address_line = 'Marg', address_city = 'Kathmandu' WHERE id = ${customer} AND tenant_id = ${scope.tenantId}`,
+  );
+  await seed(
+    sql`INSERT INTO app.customers (id, tenant_id) VALUES (${customer}, ${scope.tenantId})`,
   );
   return { scope, user, other, customer, principal, service, as, seed };
 }

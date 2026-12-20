@@ -42,9 +42,13 @@ async function addProject(name: string): Promise<string> {
   });
   await exec(
     w,
-    sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-        VALUES (${partyId}, ${w.scope.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme',
-                'Durbar Marg 1', 'Kathmandu')`,
+    sql`UPDATE app.parties SET legal_name = 'Acme Pvt. Ltd.', address_line = 'Durbar Marg 1', address_city = 'Kathmandu'
+        WHERE id = ${partyId} AND tenant_id = ${w.scope.tenantId}`,
+  );
+  await exec(
+    w,
+    sql`INSERT INTO app.customers (id, tenant_id)
+        VALUES (${partyId}, ${w.scope.tenantId})`,
   );
   const id = randomUUID();
   await exec(

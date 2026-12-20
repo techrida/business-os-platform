@@ -299,19 +299,27 @@ let panSeq = 0;
 async function partyOfA(ownerType: 'customer_logo' | 'vendor_logo'): Promise<string> {
   const kind = ownerType === 'customer_logo' ? 'customer' : 'vendor';
   const { partyId } = await createParty(pool, { tenantId: a.tenantId, kind });
-  await withTx(db, a, systemActor('test'), (tx) =>
-    kind === 'customer'
-      ? tx.execute(sql`
-          INSERT INTO app.customers
-            (id, tenant_id, number, legal_name, name_norm, country, address_line, address_city)
-          VALUES (${partyId}::uuid, ${a.tenantId}::uuid, ${`CUS-${partyId.slice(0, 8)}`},
-                  ${`Customer ${partyId.slice(0, 6)}`}, ${`customer ${partyId.slice(0, 6)}`},
-                  'NP', 'Thamel 4', 'Kathmandu')`)
-      : tx.execute(sql`
-          INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by)
-          VALUES (${partyId}::uuid, ${a.tenantId}::uuid, ${`Vendor ${partyId.slice(0, 6)}`},
-                  ${String(600_000_000 + (panSeq += 1))}, 'draft', ${a.userId}::uuid)`),
-  );
+  await withTx(db, a, systemActor('test'), async (tx) => {
+    if (kind === 'customer') {
+      await tx.execute(sql`
+        UPDATE app.parties
+           SET legal_name = ${`Customer ${partyId.slice(0, 6)}`},
+               address_line = 'Thamel 4', address_city = 'Kathmandu'
+         WHERE id = ${partyId}::uuid AND tenant_id = ${a.tenantId}::uuid`);
+      await tx.execute(sql`
+        INSERT INTO app.customers (id, tenant_id)
+        VALUES (${partyId}::uuid, ${a.tenantId}::uuid)`);
+    } else {
+      await tx.execute(sql`
+        UPDATE app.parties
+           SET legal_name = ${`Vendor ${partyId.slice(0, 6)}`},
+               pan_vat_no = ${String(600_000_000 + (panSeq += 1))}
+         WHERE id = ${partyId}::uuid AND tenant_id = ${a.tenantId}::uuid`);
+      await tx.execute(sql`
+        INSERT INTO app.vendors (id, tenant_id, status, created_by)
+        VALUES (${partyId}::uuid, ${a.tenantId}::uuid, 'draft', ${a.userId}::uuid)`);
+    }
+  });
   return partyId;
 }
 

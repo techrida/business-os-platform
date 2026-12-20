@@ -234,12 +234,16 @@ let invoiceSeq = 0;
 /** A customer row for the issued invoices (the party the invoice points at), as the VAT register test seeds one. */
 async function customerFor(e: Entity): Promise<string> {
   const { partyId } = await createParty(appPool, { tenantId: e.scope.tenantId, kind: 'customer' });
-  await seedTx(e, (tx) =>
-    tx.execute(sql`
-      INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-      VALUES (${partyId}::uuid, ${e.scope.tenantId}::uuid, ${`CUS-${partyId.slice(0, 8)}`},
-              'Himal Traders', 'himal traders', 'Thamel 4', 'Kathmandu')`),
-  );
+  await seedTx(e, async (tx) => {
+    await tx.execute(sql`
+      UPDATE app.parties
+         SET legal_name = 'Himal Traders',
+             address_line = 'Thamel 4', address_city = 'Kathmandu'
+       WHERE id = ${partyId}::uuid AND tenant_id = ${e.scope.tenantId}::uuid`);
+    await tx.execute(sql`
+      INSERT INTO app.customers (id, tenant_id)
+      VALUES (${partyId}::uuid, ${e.scope.tenantId}::uuid)`);
+  });
   return partyId;
 }
 
