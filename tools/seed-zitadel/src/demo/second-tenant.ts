@@ -20,7 +20,13 @@ export const SECOND_TENANT = {
   adminEmail: 'founder2@dev.bos.test',
   adminGivenName: 'Max',
   adminFamilyName: 'Profit',
-  customer: { code: 'CUST-SIDE', legalName: 'Dev Customers Co', nameNorm: 'dev customers' },
+  customer: {
+    code: 'CUST-SIDE',
+    legalName: 'Dev Customers Co',
+    panVatNo: '765432109',
+    addressLine: 'Lakeside Road',
+    addressCity: 'Pokhara',
+  },
 } as const;
 
 export interface ProvisionSecondTenantInput {
@@ -143,12 +149,20 @@ export async function seedSecondTenantRows(
     written += membership.rowCount ?? 0;
 
     const partyInsert = await client.query(
-      `INSERT INTO app.parties (tenant_id, kind, code, name)
-       SELECT $1::uuid, 'customer', $2, $3
+      `INSERT INTO app.parties
+         (tenant_id, code, legal_name, pan_vat_no, country, address_line, address_city, default_currency)
+       SELECT $1::uuid, $2, $3, $4, 'NP', $5, $6, 'NPR'
        WHERE NOT EXISTS (
          SELECT 1 FROM app.parties WHERE tenant_id = $1::uuid AND code = $2
        )`,
-      [tenantId, SECOND_TENANT.customer.code, SECOND_TENANT.customer.legalName],
+      [
+        tenantId,
+        SECOND_TENANT.customer.code,
+        SECOND_TENANT.customer.legalName,
+        SECOND_TENANT.customer.panVatNo,
+        SECOND_TENANT.customer.addressLine,
+        SECOND_TENANT.customer.addressCity,
+      ],
     );
     written += partyInsert.rowCount ?? 0;
     const party = await client.query<{ id: string }>(
@@ -157,23 +171,17 @@ export async function seedSecondTenantRows(
     );
     const partyId = party.rows[0]?.id;
     if (!partyId) throw new Error('demo seed: no party ' + SECOND_TENANT.customer.code);
+    const roleInsert = await client.query(
+      `INSERT INTO app.party_roles (tenant_id, party_id, role) VALUES ($1, $2, 'customer')
+       ON CONFLICT DO NOTHING`,
+      [tenantId, partyId],
+    );
+    written += roleInsert.rowCount ?? 0;
     const customerInsert = await client.query(
-      `INSERT INTO app.customers
-         (id, tenant_id, number, legal_name, name_norm, relationship, owner_user_id, default_currency,
-          country, address_line, address_city)
-       SELECT p.id, p.tenant_id, p.code, p.name, $3, 'active', $4::uuid, 'NPR', $5, $6, $7
-       FROM app.parties p
-       WHERE p.tenant_id = $1::uuid AND p.id = $2::uuid
+      `INSERT INTO app.customers (id, tenant_id, relationship, owner_user_id)
+       VALUES ($1, $2, 'active', $3::uuid)
        ON CONFLICT (id) DO NOTHING`,
-      [
-        tenantId,
-        partyId,
-        SECOND_TENANT.customer.nameNorm,
-        userId,
-        'NP',
-        'Lakeside Road',
-        'Pokhara',
-      ],
+      [partyId, tenantId, userId],
     );
     written += customerInsert.rowCount ?? 0;
     const account = await client.query(

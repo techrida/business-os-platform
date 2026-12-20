@@ -74,14 +74,20 @@ describe('second tenant seed rows', () => {
         [t2.tenantId, userId],
       );
       expect(memberships.rows).toEqual([{ role_keys: ['founder'] }]);
-      const customers = await owner.query<{ legal_name: string; owner_user_id: string }>(
-        `SELECT c.legal_name, c.owner_user_id
+      const customers = await owner.query<{
+        legal_name: string;
+        pan_vat_no: string | null;
+        owner_user_id: string;
+      }>(
+        `SELECT p.legal_name, p.pan_vat_no, c.owner_user_id
          FROM app.customers c
          JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id
          WHERE c.tenant_id = $1 AND p.code = 'CUST-SIDE'`,
         [t2.tenantId],
       );
-      expect(customers.rows).toEqual([{ legal_name: 'Dev Customers Co', owner_user_id: userId }]);
+      expect(customers.rows).toEqual([
+        { legal_name: 'Dev Customers Co', pan_vat_no: '765432109', owner_user_id: userId },
+      ]);
       const stale = await owner.query(
         'SELECT 1 FROM app.users WHERE tenant_id = $1 AND zitadel_user_id = $2',
         [t1.tenantId, zitadelUserId],
