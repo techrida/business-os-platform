@@ -59,6 +59,13 @@ const SELL_SIDE_TABLES: readonly string[] = [
   'app.posting_events',
 ];
 
+/** The live sell-side tables: 0981/0982 replaced the split contact tables with the unified party tables. */
+const SELL_SIDE_LIVE_TABLES: readonly string[] = SELL_SIDE_TABLES.flatMap((table) => {
+  if (table === 'app.customer_contacts') return ['app.party_contacts', 'app.party_contact_emails'];
+  if (table === 'app.customer_contact_phones') return ['app.party_contact_phones'];
+  return [table];
+});
+
 const SEED_LABEL_NORM = 'went quiet (rls test)';
 
 let testDb: TestDatabase;
@@ -119,7 +126,7 @@ afterAll(async () => {
 });
 
 describe('sell-side tables under row-level security (0314)', () => {
-  it.each(SELL_SIDE_TABLES)(
+  it.each(SELL_SIDE_LIVE_TABLES)(
     'S1 every sell-side table has the tenant policy and is not forced: %s',
     async (table) => {
       const { rows: rel } = await owner.query<{

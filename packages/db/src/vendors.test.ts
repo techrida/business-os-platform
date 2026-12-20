@@ -27,7 +27,7 @@ import { createTestDatabase, type TestDatabase } from './testing/test-database.j
 
 const VENDOR_TABLES = [
   'vendors',
-  'vendor_contacts',
+  'party_contacts',
   'vendor_accounts',
   'vendor_bank_accounts',
 ] as const;
@@ -99,22 +99,26 @@ interface VendorOptions {
 function insertVendorRow(scope: Scope, id: string, options: VendorOptions = {}): Promise<unknown> {
   const kind = options.kind ?? 'company';
   const pan = options.pan === undefined ? (kind === 'foreign' ? null : newPan()) : options.pan;
-  return inTx(scope.organizationId, (c) =>
-    c.query(
-      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, status, created_by, approved_by)
-       VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', $3, $4, $5, $6, $7, $8)`,
+  const country = options.country ?? (kind === 'foreign' ? 'IN' : 'NP');
+  return inTx(scope.organizationId, async (c) => {
+    await c.query(
+      `UPDATE app.parties
+          SET legal_name = 'Himal Supplies Pvt. Ltd.', kind = $3, pan_vat_no = $4, country = $5
+        WHERE tenant_id = $1 AND id = $2`,
+      [scope.tenantId, id, kind, pan, country],
+    );
+    return c.query(
+      `INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+       VALUES ($1, $2, $3, $4, $5)`,
       [
         id,
         scope.tenantId,
-        kind,
-        pan,
-        options.country ?? (kind === 'foreign' ? 'IN' : 'NP'),
         options.status ?? 'draft',
         options.createdBy ?? scope.userId,
         options.approvedBy ?? null,
       ],
-    ),
-  );
+    );
+  });
 }
 
 /** A vendor party and its vendor row. */
@@ -323,18 +327,16 @@ describe('vendor approval is maker-checker', () => {
 });
 
 describe('PAN', () => {
-  it('is required, nine digits, for a Nepali vendor (23514)', async () => {
+  it('is nine digits when present for a Nepali vendor (23514)', async () => {
     const scope = await newScope();
-    await expect(insertVendor(scope, { pan: null })).rejects.toMatchObject({
-      code: '23514',
-      constraint: 'vendors_pan_check',
-    });
+    await expect(insertVendor(scope, { pan: null })).resolves.toBeTypeOf('string');
     await expect(insertVendor(scope, { pan: '12345' })).rejects.toMatchObject({
       code: '23514',
-      constraint: 'vendors_pan_check',
+      constraint: 'parties_domestic_pan_vat_no_check',
     });
     await expect(insertVendor(scope, { pan: 'abcdefghi' })).rejects.toMatchObject({
       code: '23514',
+      constraint: 'parties_domestic_pan_vat_no_check',
     });
   });
 
@@ -343,11 +345,11 @@ describe('PAN', () => {
     await expect(insertVendor(scope, { kind: 'foreign' })).resolves.toBeTypeOf('string');
     await expect(insertVendor(scope, { kind: 'foreign', country: 'NP' })).rejects.toMatchObject({
       code: '23514',
-      constraint: 'vendors_foreign_country_check',
+      constraint: 'parties_foreign_country_check',
     });
     await expect(insertVendor(scope, { kind: 'company', country: 'IN' })).rejects.toMatchObject({
       code: '23514',
-      constraint: 'vendors_foreign_country_check',
+      constraint: 'parties_foreign_country_check',
     });
   });
 
@@ -358,7 +360,7 @@ describe('PAN', () => {
     await insertVendor(a, { pan });
     await expect(insertVendor(a, { pan })).rejects.toMatchObject({
       code: '23505',
-      constraint: 'vendors_tenant_pan_unique',
+      constraint: 'parties_tenant_pan_vat_no_unique',
     });
     await expect(insertVendor(b, { pan })).resolves.toBeTypeOf('string');
     // Foreign vendors without a PAN do not collide.
@@ -578,7 +580,7 @@ describe('vendor contacts', () => {
   const insertContact = (scope: Scope, vendorId: string, isPrimary: boolean, email = 'a@b.np') =>
     inTx(scope.organizationId, (c) =>
       c.query(
-        `INSERT INTO app.vendor_contacts (tenant_id, vendor_id, full_name, email_norm, is_primary)
+        `INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm, is_primary)
          VALUES ($1, $2, 'Sita Sharma', $3, $4)`,
         [scope.tenantId, vendorId, email, isPrimary],
       ),
@@ -590,12 +592,12 @@ describe('vendor contacts', () => {
     await insertContact(scope, vendorId, true);
     await expect(insertContact(scope, vendorId, true)).rejects.toMatchObject({
       code: '23505',
-      constraint: 'vendor_contacts_tenant_vendor_primary_unique',
+      constraint: 'party_contacts_tenant_party_primary_unique',
     });
     await expect(insertContact(scope, vendorId, false)).resolves.toBeDefined();
     await expect(insertContact(scope, vendorId, false, 'A@B.np')).rejects.toMatchObject({
       code: '23514',
-      constraint: 'vendor_contacts_email_norm_check',
+      constraint: 'party_contacts_email_norm_check',
     });
   });
 
@@ -605,7 +607,7 @@ describe('vendor contacts', () => {
     const vendorOfB = await insertVendor(b);
     await expect(insertContact(a, vendorOfB, false)).rejects.toMatchObject({
       code: '23503',
-      constraint: 'vendor_contacts_vendor_fk',
+      constraint: 'party_contacts_party_fk',
     });
   });
 });

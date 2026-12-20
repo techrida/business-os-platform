@@ -136,8 +136,13 @@ describe('0660_payslip_payout_links constraints', () => {
     });
     const ids = await inTx(appPool, b, { kind: 'user', id: b.userId }, async (c) => {
       await c.query(
-        `INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-         VALUES ($1, $2, 'Vendor Co', '800000001', 'approved', $3, $4)`,
+        `UPDATE app.parties SET legal_name = 'Vendor Co', pan_vat_no = '800000001'
+          WHERE tenant_id = $1 AND id = $2`,
+        [b.tenantId, partyId],
+      );
+      await c.query(
+        `INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+         VALUES ($1, $2, 'approved', $3, $4)`,
         [partyId, b.tenantId, b.userId, approverId],
       );
       await c.query(
