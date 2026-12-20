@@ -9,6 +9,7 @@ import {
   parseReason,
   parseUpdateVendor,
   readContactValues,
+  readEmails,
   readPhones,
   readVendorValues,
   type ContactValues,
@@ -24,6 +25,7 @@ const formOf = (entries: [string, string][]): FormData => {
 const company: VendorValues = {
   ...EMPTY_VENDOR_VALUES,
   legalName: '  Himal Traders Pvt. Ltd. ',
+  contactName: ' Sita Sharma ',
   kind: 'company',
   pan: '301234567',
   vatRegistered: true,
@@ -42,18 +44,33 @@ describe('parseCreateVendor', () => {
         vatRegistered: true,
         country: 'NP',
       },
+      contactName: 'Sita Sharma',
     });
   });
 
-  it('needs a 9-digit PAN for every resident kind', () => {
-    for (const kind of ['company', 'sole_proprietor', 'individual'] as const) {
+  it('requires the initial contact name', () => {
+    const r = parseCreateVendor({ ...company, contactName: '   ' });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.contactName).toMatch(/contact’s name/);
+  });
+
+  it('lets a resident draft vendor leave the PAN out, and checks it when given', () => {
+    for (const kind of ['company', 'proprietor'] as const) {
       const r = parseCreateVendor({ ...company, kind, pan: '' });
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.errors.pan).toMatch(/PAN is required/);
+      expect(r.ok).toBe(true);
+      expect(r.ok && r.data.pan).toBeUndefined();
     }
     const short = parseCreateVendor({ ...company, pan: '12345' });
     expect(short.ok).toBe(false);
     if (!short.ok) expect(short.errors.pan).toMatch(/9 digits/);
+  });
+
+  it('normalises a website and refuses one that is not a web address', () => {
+    const ok = parseCreateVendor({ ...company, website: ' himal.example ' });
+    expect(ok.ok && ok.data.website).toBe('https://himal.example/');
+    const bad = parseCreateVendor({ ...company, website: 'not a website' });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.errors.website).toMatch(/website address/);
   });
 
   it('a foreign vendor may leave the tax ID out', () => {
@@ -62,6 +79,7 @@ describe('parseCreateVendor', () => {
     if (r.ok) {
       expect(r.data.pan).toBeUndefined();
       expect(r.data.country).toBe('IN');
+      expect(r.contactName).toBe('Sita Sharma');
     }
   });
 
@@ -84,6 +102,7 @@ describe('parseCreateVendor', () => {
         country: 'US',
         address: { line: '500 Howard Street, Suite 2', city: 'San Francisco' },
       },
+      contactName: 'Sita Sharma',
     });
   });
 
@@ -127,10 +146,12 @@ describe('parseCreateVendor', () => {
 });
 
 describe('readVendorValues', () => {
-  it('reads the address and the country from the address fields', () => {
+  it('reads the address, website and contact name from the form fields', () => {
     const v = readVendorValues(
       formOf([
         ['legalName', 'Acme Inc.'],
+        ['contactName', ' Jane Doe '],
+        ['website', ' https://acme.example '],
         ['kind', 'foreign'],
         ['pan', '12-3456789'],
         ['address.line', '500 Howard Street'],
@@ -139,6 +160,8 @@ describe('readVendorValues', () => {
       ]),
     );
     expect(v).toMatchObject({
+      contactName: 'Jane Doe',
+      website: 'https://acme.example',
       country: 'US',
       addressLine: '500 Howard Street',
       addressCity: 'San Francisco',
@@ -214,20 +237,30 @@ describe('parseUpdateVendor', () => {
     it('sends the kind and country together when either changed, and keeps the PAN it has', () => {
       const r = parseUpdateVendor(values({ kind: 'foreign', country: 'IN' }), original, 6);
       expect(r).toEqual({ ok: true, data: { expectedVersion: 6, kind: 'foreign', country: 'IN' } });
-      const kinds = parseUpdateVendor(values({ kind: 'sole_proprietor' }), original, 6);
+      const kinds = parseUpdateVendor(values({ kind: 'proprietor' }), original, 6);
       expect(kinds).toEqual({
         ok: true,
-        data: { expectedVersion: 6, kind: 'sole_proprietor', country: 'NP' },
+        data: { expectedVersion: 6, kind: 'proprietor', country: 'NP' },
       });
     });
 
-    it('stops a switch to Nepal with no PAN, or with the foreign tax id left in the box', () => {
+    it('allows a draft switch to Nepal with no PAN, stops a non-draft one, and refuses a foreign tax id left in the box', () => {
       const none = parseUpdateVendor(
         asForeign({ kind: 'company', country: 'NP', pan: '' }),
         foreign,
         2,
       );
-      expect(errorsOf(none).pan).toMatch(/PAN is required/);
+      expect(errorsOf(none).pan).toBeUndefined();
+      expect(none).toEqual({
+        ok: true,
+        data: { expectedVersion: 2, kind: 'company', country: 'NP' },
+      });
+      const pending = parseUpdateVendor(
+        asForeign({ kind: 'company', country: 'NP', pan: '' }),
+        { ...foreign, status: 'pending_kyc' },
+        2,
+      );
+      expect(errorsOf(pending).pan).toMatch(/once the vendor leaves draft/);
       const loose = parseUpdateVendor(
         values({ kind: 'company', country: 'NP', pan: 'DE-81234567' }),
         { ...foreign, pan: 'DE-81234567' },
@@ -289,12 +322,30 @@ describe('parseUpdateVendor', () => {
     expect(half.ok).toBe(false);
     if (!half.ok && 'errors' in half) expect(half.errors.addressCity).toMatch(/city too/);
   });
+
+  it('sends a website when it changes, and null when it is cleared', () => {
+    const added = parseUpdateVendor(
+      values({ website: 'himal.test' }),
+      { ...original, website: null },
+      5,
+    );
+    expect(added).toEqual({ ok: true, data: { expectedVersion: 5, website: 'himal.test' } });
+    const cleared = parseUpdateVendor(
+      values({ website: '' }),
+      { ...original, website: 'https://himal.test/' },
+      5,
+    );
+    expect(cleared).toEqual({ ok: true, data: { expectedVersion: 5, website: null } });
+    const bad = parseUpdateVendor(values({ website: 'not a website' }), original, 5);
+    expect(bad.ok).toBe(false);
+    if (!bad.ok && 'errors' in bad) expect(bad.errors.website).toMatch(/website address/);
+  });
 });
 
 describe('parseContact', () => {
   const base: ContactValues = {
     name: ' Sita Sharma ',
-    email: '',
+    emails: [],
     country: 'NP',
     phones: [],
     role: '',
@@ -303,20 +354,42 @@ describe('parseContact', () => {
   it('needs only a name and a country', () => {
     expect(parseContact(base)).toEqual({
       ok: true,
-      data: { name: 'Sita Sharma', country: 'NP', phones: [], isPortalAdmin: false },
+      data: { name: 'Sita Sharma', emails: [], country: 'NP', phones: [], isPortalAdmin: false },
     });
   });
   it('words a bad email and a bad phone, naming the row', () => {
     const r = parseContact({
       ...base,
-      email: 'nope',
+      emails: [{ email: 'nope', label: null, isPrimary: true }],
       phones: [{ country: 'NP', e164: '+97798123', label: null, isPrimary: true }],
     });
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.errors.email).toMatch(/email/i);
+      expect(r.errors.emails).toMatch(/email/i);
       expect(r.errors.phones).toMatch(/^Phone 1: /);
     }
+  });
+  it('posts several emails with their labels, normalised and one primary', () => {
+    const r = parseContact({
+      ...base,
+      emails: [
+        { email: ' Sita@Example.com ', label: 'work', isPrimary: true },
+        { email: 'billing@example.com', label: 'billing', isPrimary: false },
+      ],
+    });
+    expect(r).toEqual({
+      ok: true,
+      data: {
+        name: 'Sita Sharma',
+        emails: [
+          { email: 'sita@example.com', label: 'work', isPrimary: true },
+          { email: 'billing@example.com', label: 'billing', isPrimary: false },
+        ],
+        country: 'NP',
+        phones: [],
+        isPortalAdmin: false,
+      },
+    });
   });
   it('posts two phones in different countries, read from the form', () => {
     const r = parseContact(
@@ -339,6 +412,7 @@ describe('parseContact', () => {
       ok: true,
       data: {
         name: 'John Doe',
+        emails: [],
         country: 'US',
         phones: [
           { country: 'US', e164: '+14155552671', label: 'work', isPrimary: true },
@@ -347,6 +421,26 @@ describe('parseContact', () => {
         isPortalAdmin: false,
       },
     });
+  });
+  it('reads email rows and labels posted by the email list', () => {
+    const r = parseContact(
+      readContactValues(
+        formOf([
+          ['name', 'Sita Sharma'],
+          ['country', 'NP'],
+          ['emails.0.email', 'sita@example.com'],
+          ['emails.0.label', 'work'],
+          ['emails.0.isPrimary', 'true'],
+          ['emails.1.email', 'billing@example.com'],
+          ['emails.1.label', 'billing'],
+          ['emails.1.isPrimary', 'false'],
+        ]),
+      ),
+    );
+    expect(r.ok && r.data.emails).toEqual([
+      { email: 'sita@example.com', label: 'work', isPrimary: true },
+      { email: 'billing@example.com', label: 'billing', isPrimary: false },
+    ]);
   });
 });
 
@@ -377,6 +471,41 @@ describe('readPhones', () => {
       'phones',
     );
     expect(phones).toHaveLength(1);
+  });
+});
+
+describe('readEmails', () => {
+  it('drops blank rows, keeps known labels and makes the first email primary', () => {
+    const emails = readEmails(
+      formOf([
+        ['emails.0.email', ''],
+        ['emails.0.label', 'work'],
+        ['emails.0.isPrimary', 'true'],
+        ['emails.1.email', 'sita@example.com'],
+        ['emails.1.label', 'personal'],
+        ['emails.1.isPrimary', 'false'],
+        ['emails.2.email', 'billing@example.com'],
+        ['emails.2.label', 'billing'],
+        ['emails.2.isPrimary', 'true'],
+      ]),
+      'emails',
+    );
+    expect(emails).toEqual([
+      { email: 'sita@example.com', label: 'personal', isPrimary: false },
+      { email: 'billing@example.com', label: 'billing', isPrimary: true },
+    ]);
+  });
+
+  it('turns an unknown label into none and makes the first email primary when none was marked', () => {
+    const emails = readEmails(
+      formOf([
+        ['emails.0.email', 'a@example.com'],
+        ['emails.0.label', 'nonsense'],
+        ['emails.0.isPrimary', 'false'],
+      ]),
+      'emails',
+    );
+    expect(emails).toEqual([{ email: 'a@example.com', label: null, isPrimary: true }]);
   });
 });
 

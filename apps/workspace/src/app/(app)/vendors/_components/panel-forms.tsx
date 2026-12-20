@@ -1,6 +1,6 @@
 'use client';
 
-import type { CountryCode, PartyPhoneInput, VendorStatus } from '@bos/contracts';
+import type { CountryCode, PartyEmailInput, PartyPhoneInput, VendorStatus } from '@bos/contracts';
 import { useRouter } from 'next/navigation';
 import {
   useActionState,
@@ -19,6 +19,7 @@ import { Combobox } from '@/components/ui/combobox';
 import type { ComboboxOption } from '@/components/ui/combobox-model';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { CountrySelect } from '@/components/ui/country-select';
+import { EmailListInput } from '@/components/ui/email-list-input';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import fieldStyles from '@/components/ui/field.module.css';
 import { PhoneListInput, type PhoneRowProblem } from '@/components/ui/phone-list-input';
@@ -145,17 +146,18 @@ function ContactFields({
   vendorCountry: CountryCode;
   initialName: string;
 }) {
-  const [v, setV] = useState({ name: initialName, email: '', role: '', isPortalAdmin: false });
+  const [v, setV] = useState({ name: initialName, role: '', isPortalAdmin: false });
   const [country, setCountry] = useState<CountryCode>(vendorCountry);
-  // The valid numbers so far. They are the list's `defaultValue`, so the reset React runs after a refused
+  // The valid numbers and emails so far. They are the lists' `defaultValue`, so the reset React runs after a refused
   // submit puts them back instead of wiping them; a save remounts this block (keyed on `savedCount`).
   const [phones, setPhones] = useState<PartyPhoneInput[]>([]);
+  const [emails, setEmails] = useState<PartyEmailInput[]>([]);
   const problems = useRef<PhoneRowProblem[]>([]);
   const [unfinished, setUnfinished] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const phonesLabel = useId();
   const set =
-    (field: 'name' | 'email' | 'role') =>
+    (field: 'name' | 'role') =>
     (e: { target: { value: string } }): void =>
       setV((x) => ({ ...x, [field]: e.target.value }));
 
@@ -209,18 +211,18 @@ function ContactFields({
         <Field
           label="Email"
           optional
-          hint="Needed if this person will get portal access."
-          error={errors.email}
+          hint="Needed if this person will get portal access, or for invoices."
+          error={errors.emails}
+          className={styles.wide ?? ''}
         >
           {(c) => (
-            <Input
-              type="email"
-              name="email"
-              value={v.email}
-              onChange={set('email')}
-              maxLength={254}
-              autoComplete="off"
-              {...c}
+            <EmailListInput
+              name="emails"
+              aria-labelledby={c['aria-labelledby']}
+              aria-describedby={c['aria-describedby']}
+              defaultValue={emails}
+              onChange={setEmails}
+              error={errors.emails}
             />
           )}
         </Field>

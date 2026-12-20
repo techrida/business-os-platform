@@ -20,7 +20,8 @@ describe('vendor status and kind labels', () => {
     for (const s of VENDOR_STATUSES) expect(VENDOR_STATUS_LABEL[s].text.length).toBeGreaterThan(0);
   });
   it('words the kinds for a person', () => {
-    expect(VENDOR_KIND_LABEL.sole_proprietor).toBe('Sole proprietor');
+    expect(VENDOR_KIND_LABEL.company).toBe('Company');
+    expect(VENDOR_KIND_LABEL.proprietor).toBe('Proprietor');
     expect(VENDOR_KIND_LABEL.foreign).toBe('Foreign vendor');
   });
 });

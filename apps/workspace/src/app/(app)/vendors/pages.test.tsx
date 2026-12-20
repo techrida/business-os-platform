@@ -55,6 +55,8 @@ const api = vi.hoisted(() => ({
   getVendorReviewReadiness: vi.fn(),
 }));
 vi.mock('@/lib/api-vendors', () => api);
+const partiesApi = vi.hoisted(() => ({ getPartyReadiness: vi.fn() }));
+vi.mock('@/lib/api-parties', () => partiesApi);
 // The real portal grant form, with what the page handed it recorded: the picker's options are only in the markup
 // while it is open (its own behaviour is covered in panel-forms.portal.test.tsx).
 const portal = vi.hoisted(() => ({
@@ -92,6 +94,7 @@ const vendor = (over: Record<string, unknown> = {}) => ({
   id: ID,
   legalName: 'Himal Traders Pvt. Ltd.',
   tradeName: null,
+  website: null,
   kind: 'company',
   pan: '301234567',
   vatRegistered: true,
@@ -147,6 +150,7 @@ beforeEach(() => {
   api.listVendorAccounts.mockResolvedValue([]);
   api.listBankAccounts.mockResolvedValue([]);
   api.getVendorReviewReadiness.mockResolvedValue({ kybSubmitted: false });
+  partiesApi.getPartyReadiness.mockResolvedValue([]);
   kyb.listVerificationCases.mockResolvedValue({ items: [], total: null });
 });
 
@@ -194,14 +198,14 @@ describe('vendor list', () => {
     await list({
       q: 'Himal',
       status: ['draft', 'weird', 'approved'],
-      kind: 'sole_proprietor',
+      kind: 'proprietor',
       page: '3',
       rows: '10',
     });
     expect(api.listVendors).toHaveBeenLastCalledWith(expect.anything(), {
       q: 'Himal',
       status: ['draft', 'approved'],
-      kind: ['sole_proprietor'],
+      kind: ['proprietor'],
       limit: 10,
       offset: 20,
     });
@@ -388,8 +392,98 @@ describe('vendor detail', () => {
     expect(out).toMatch(/<h2 id="vendor-name"[^>]*>Vendor details<\/h2>/);
     expect(out).toContain(`href="/vendors/${ID}/edit"`);
     expect(out).toContain('Edit Details');
+    expect(out).toContain('Organization profile');
+    expect(out).toContain(`href="/parties/${ID}"`);
     // The h1 comes before every panel heading.
     expect(out.indexOf('<h1')).toBeLessThan(out.indexOf('<h2'));
+  });
+
+  it('shows the website and flags actions blocked by the party readiness matrix', async () => {
+    api.getVendor.mockResolvedValue(vendor({ website: 'https://himal.example/' }));
+    partiesApi.getPartyReadiness.mockResolvedValue([
+      {
+        partyId: ID,
+        action: 'submit_verification',
+        ready: false,
+        issues: [
+          {
+            field: 'address',
+            message: 'Add the party address (street and city) before verification',
+          },
+        ],
+      },
+      {
+        partyId: ID,
+        action: 'approve_verification',
+        ready: false,
+        issues: [
+          {
+            field: 'address',
+            message: 'Add the party address (street and city) before verification',
+          },
+        ],
+      },
+    ]);
+    const out = await detail();
+    expect(partiesApi.getPartyReadiness).toHaveBeenCalledWith(expect.anything(), ID);
+    expect(out).toContain('href="https://himal.example/"');
+    expect(out).toContain('Some actions are blocked until this profile is complete');
+    expect(out).toContain('Add the party address (street and city) before verification');
+    expect(out).toContain('href="/vendors/11111111-1111-4111-8111-111111111111/edit"');
+
+    partiesApi.getPartyReadiness.mockResolvedValue([
+      { partyId: ID, action: 'submit_verification', ready: true, issues: [] },
+    ]);
+    expect(await detail()).not.toContain('Some actions are blocked until this profile is complete');
+  });
+
+  it('lists every contact email with its label and badges contacts missing email or phone', async () => {
+    const base = {
+      vendorPartyId: ID,
+      country: 'NP',
+      role: null,
+      version: 1,
+    };
+    api.listVendorContacts.mockResolvedValue([
+      {
+        ...base,
+        id: ORG,
+        name: 'Sita Sharma',
+        email: 'sita@example.com',
+        emails: [
+          { email: 'sita@example.com', label: 'work', isPrimary: true },
+          { email: 'billing@example.com', label: 'billing', isPrimary: false },
+        ],
+        phones: [{ country: 'NP', e164: '+9779812345678', label: 'mobile', isPrimary: true }],
+        isPrimary: true,
+      },
+      {
+        ...base,
+        id: ACCOUNT,
+        name: 'No Mail',
+        email: null,
+        emails: [],
+        phones: [],
+        isPrimary: false,
+      },
+      {
+        ...base,
+        id: LOGO,
+        name: 'Email Only',
+        email: 'only@example.com',
+        emails: [],
+        phones: [],
+        isPrimary: false,
+      },
+    ]);
+    const out = await detail();
+    expect(out).toContain('href="mailto:sita@example.com"');
+    expect(out).toContain('href="mailto:billing@example.com"');
+    expect(out).toContain('Primary email');
+    expect(out).toContain('>work<');
+    expect(out).toContain('>billing<');
+    expect(out).toContain('No email or phone');
+    expect(out).toContain('No phone');
   });
 
   it('one failing panel does not take the profile down', async () => {
@@ -784,6 +878,13 @@ describe('vendor edit', () => {
     const out = await edit();
     expect(out).toContain('<form');
     expect(out).not.toContain('You cannot edit this vendor');
+  });
+
+  it('prefills the website on the edit form', async () => {
+    api.getVendor.mockResolvedValue(vendor({ can: can(true), website: 'https://himal.example/' }));
+    const out = await edit();
+    expect(out).toContain('name="website"');
+    expect(out).toContain('value="https://himal.example/"');
   });
 
   it('shows the no-edit note and no form when the vendor says the caller may not write it', async () => {

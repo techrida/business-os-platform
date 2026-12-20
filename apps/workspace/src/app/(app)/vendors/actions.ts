@@ -95,9 +95,29 @@ export async function createVendorAction(
     const f = vendorFailure(err, 'create');
     return { key: nextKeyFor(f, key), errors: {}, error: f.message };
   }
+  let contactFailed = false;
+  try {
+    // The initial contact is required on create (Q-2). The same key is safe: idempotency is per command, so a
+    // retry replays the vendor create (returning the same id) and retries only the contact.
+    await createVendorContact(
+      session,
+      id,
+      {
+        name: parsed.contactName,
+        country: parsed.data.country,
+        phones: [],
+        isPortalAdmin: false,
+      },
+      key,
+    );
+  } catch {
+    // The vendor exists already: never rotate the key, and let the vendor page ask for a contact to be added.
+    contactFailed = true;
+  }
   revalidatePath('/vendors');
+  revalidatePath(`/vendors/${id}`);
   // `redirect` throws, so it stays outside the try block.
-  redirect(`/vendors/${encodeURIComponent(id)}?created=1`);
+  redirect(`/vendors/${encodeURIComponent(id)}?created=1${contactFailed ? '&contact=failed' : ''}`);
 }
 
 export async function updateVendorAction(
