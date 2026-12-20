@@ -79,13 +79,24 @@ async function newScope(pool: Pool): Promise<Scope> {
 /** A customer party and its customer row (tenant-level). */
 async function insertCustomer(pool: Pool, scope: Scope): Promise<string> {
   const { partyId } = await createParty(pool, { tenantId: scope.tenantId, kind: 'customer' });
-  await exec(
-    pool,
-    scope,
-    `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-     VALUES ($1, $2, $3, 'Acme Pvt. Ltd.', 'acme', 'Durbar Marg 1', 'Kathmandu')`,
-    [partyId, scope.tenantId, `CUS-${partyId.slice(0, 8)}`],
+  const { rowCount } = await pool.query(
+    `SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'app' AND table_name = 'customers' AND column_name = 'number'`,
   );
+  if (rowCount === 0) {
+    await exec(pool, scope, 'INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)', [
+      partyId,
+      scope.tenantId,
+    ]);
+  } else {
+    await exec(
+      pool,
+      scope,
+      `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
+       VALUES ($1, $2, $3, 'Acme Pvt. Ltd.', 'acme', 'Durbar Marg 1', 'Kathmandu')`,
+      [partyId, scope.tenantId, `CUS-${partyId.slice(0, 8)}`],
+    );
+  }
   return partyId;
 }
 
