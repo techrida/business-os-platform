@@ -5,6 +5,7 @@ import { ActivitiesModule } from './modules/activities/activities.module';
 import { ApprovalsHttpModule } from './modules/approvals/approvals.module';
 import { CompanyAccountsModule } from './modules/company-accounts/company-accounts.module';
 import { CustomersModule } from './modules/customers/customers.module';
+import { PartiesModule } from './modules/parties/parties.module';
 import { DepartmentsAdminModule } from './modules/departments/departments.module';
 import { EvidenceModule } from './modules/evidence/evidence.module';
 import { ImagesModule } from './modules/images/images.module';
@@ -177,6 +178,7 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     InvoicesModule,
     InvoiceRenderModule,
     CustomersModule,
+    PartiesModule,
     OpportunitiesModule,
     LeadsModule,
     PublicLeadsModule,
