@@ -44,6 +44,7 @@ const vendor = {
   id: ID_A,
   legalName: 'Himal Traders Pvt. Ltd.',
   tradeName: null,
+  website: null,
   kind: 'company',
   pan: '301234567',
   vatRegistered: true,
@@ -141,12 +142,12 @@ describe('listVendors', () => {
     answer(reply({ items: [], total: 0 }));
     await listVendors(session, {
       status: ['approved', 'draft'],
-      kind: ['company', 'sole_proprietor'],
+      kind: ['company', 'proprietor'],
       limit: 10,
       offset: 20,
     });
     expect(lastCall().url).toBe(
-      'http://api:3001/v1/vendors?status=approved&status=draft&kind=company&kind=sole_proprietor&limit=10&offset=20',
+      'http://api:3001/v1/vendors?status=approved&status=draft&kind=company&kind=proprietor&limit=10&offset=20',
     );
     await listVendors(session, { status: [], kind: [] });
     expect(lastCall().url).toBe('http://api:3001/v1/vendors');
@@ -224,13 +225,21 @@ describe('writes carry the Idempotency-Key', () => {
     });
   });
 
-  it('PATCH sends the version and no key', async () => {
+  it('PATCH sends the version, website and no key', async () => {
     answer(reply(vendor));
-    await updateVendor(session, ID_A, { expectedVersion: 3, vatRegistered: false });
+    await updateVendor(session, ID_A, {
+      expectedVersion: 3,
+      website: 'https://himal.test',
+      vatRegistered: false,
+    });
     const { init, headers } = lastCall();
     expect(init.method).toBe('PATCH');
     expect(headers.get('idempotency-key')).toBeNull();
-    expect(JSON.parse(init.body as string)).toEqual({ expectedVersion: 3, vatRegistered: false });
+    expect(JSON.parse(init.body as string)).toEqual({
+      expectedVersion: 3,
+      website: 'https://himal.test',
+      vatRegistered: false,
+    });
   });
 
   it('asks for vendors with the same name and returns the matches', async () => {
@@ -260,7 +269,7 @@ describe('writes carry the Idempotency-Key', () => {
 });
 
 describe('contacts and portal access', () => {
-  it('parses a bare contact array', async () => {
+  it('parses a bare contact array with its emails list', async () => {
     answer(
       reply([
         {
@@ -268,17 +277,32 @@ describe('contacts and portal access', () => {
           vendorPartyId: ID_A,
           name: 'Sita',
           email: null,
+          emails: [],
           country: 'US',
           phones: [{ country: 'US', e164: '+14155552671', label: 'work', isPrimary: true }],
           role: null,
           isPrimary: true,
           version: 1,
         },
+        {
+          id: ID_C,
+          vendorPartyId: ID_A,
+          name: 'Ram',
+          email: 'ram@example.com',
+          emails: [{ email: 'ram@example.com', label: 'billing', isPrimary: true }],
+          country: 'NP',
+          phones: [],
+          role: 'Accounts',
+          isPrimary: false,
+          version: 1,
+        },
       ]),
     );
-    const [contact] = await listVendorContacts(session, ID_A);
-    expect(contact?.name).toBe('Sita');
-    expect(contact?.phones[0]?.e164).toBe('+14155552671');
+    const contacts = await listVendorContacts(session, ID_A);
+    expect(contacts[0]?.name).toBe('Sita');
+    expect(contacts[0]?.emails).toEqual([]);
+    expect(contacts[0]?.phones[0]?.e164).toBe('+14155552671');
+    expect(contacts[1]?.emails[0]).toMatchObject({ email: 'ram@example.com', label: 'billing' });
   });
 
   it('answers 502 for a contact whose phones have no primary, two primaries or one number twice (FX9 A2)', async () => {
