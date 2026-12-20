@@ -32,7 +32,7 @@ import { companyBankAccounts, expenseAccounts } from './company-accounts.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
 import { openItems, withholdingCodes } from './ledger.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { purchaseOrderLines, purchaseOrders, receiptLines } from './procurement-orders.js';
 import { taxCodes } from './quotations.js';
 import { vendorAccounts, vendorBankAccounts } from './vendors.js';
@@ -320,7 +320,7 @@ export const vendorBillSubmissions = appSchema.table(
     foreignKey({
       name: 'vendor_bill_submissions_vendor_party_fk',
       columns: [t.tenantId, t.vendorPartyId, t.vendorPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'vendor_bill_submissions_vendor_account_fk',

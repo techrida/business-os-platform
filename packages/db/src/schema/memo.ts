@@ -20,7 +20,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { departments, users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 
 /** Mirrors MEMO_STATUSES in @bos/contracts (the db package does not depend on contracts). */
 export const MEMO_STATUSES = ['draft', 'submitted', 'approved', 'returned', 'rejected'] as const;
@@ -121,7 +121,7 @@ export const testMemos = appSchema.table(
     foreignKey({
       name: 'test_memos_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     index('test_memos_tenant_org_owner_idx').on(t.tenantId, t.organizationId, t.ownerUserId),
     check(

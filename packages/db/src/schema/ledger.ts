@@ -26,7 +26,7 @@ import {
 
 import { users } from './identity.js';
 import { adviserSignoffs } from './gl-books.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 
 export const LEDGER_SIDES = ['receivable', 'payable'] as const;
 export const LEDGER_DIRECTIONS = ['debit', 'credit'] as const;
@@ -178,12 +178,12 @@ export const openItems = appSchema.table(
     foreignKey({
       name: 'open_items_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'open_items_vendor_party_fk',
       columns: [t.tenantId, t.vendorPartyId, t.vendorPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'open_items_created_by_user_fk',

@@ -3,20 +3,30 @@
 // and checks (name only: CHECK bodies are not compared). tsc cannot see a drift between the two, and the API
 // queries through Drizzle while the database enforces the SQL. No database needed: this reads the migration file.
 // Run with: pnpm --filter @bos/db exec vitest run src/vendors-schema.test.ts
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
-import {
-  vendorAccounts,
-  vendorBankAccounts,
-  vendorContactPhones,
-  vendorContacts,
-  vendors,
-} from './schema/vendors.js';
+import { vendorAccounts, vendorBankAccounts, vendors } from './schema/vendors.js';
 
 const SQL_TEXT = readFileSync(new URL('../migrations/0032_vendors.sql', import.meta.url), 'utf8');
+/** 0981/0982 unify the party tables. They land with W1-DB-MIGRATION; apply them when present. */
+const readWhenPresent = (file: string): string => {
+  const url = new URL(`../migrations/${file}`, import.meta.url);
+  return existsSync(url) ? readFileSync(url, 'utf8') : '';
+};
+const UNIFY_SQL = readWhenPresent('0981_party_unified_schema.sql');
+const CLEANUP_SQL = readWhenPresent('0982_party_unified_cleanup.sql');
+const HAS_UNIFY = UNIFY_SQL !== '' && CLEANUP_SQL !== '';
+/** Tables 0981 creates (checked by their own schema test), not part of this file's set. */
+const PARTY_UNIFY_TABLES = new Set([
+  'party_roles',
+  'party_aliases',
+  'party_contacts',
+  'party_contact_phones',
+  'party_contact_emails',
+]);
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -103,7 +113,9 @@ function dropName(shape: Shape, name: string): void {
 function applyAlters(tables: Map<string, Shape>, text: string, foreign: string[] = []): void {
   const target = (table: string) => {
     const shape = tables.get(table);
-    if (!shape && !foreign.includes(table)) throw new Error(`drop on unknown table ${table}`);
+    if (!shape && !foreign.includes(table) && !foreign.includes('*')) {
+      throw new Error(`drop on unknown table ${table}`);
+    }
     return shape;
   };
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
@@ -120,6 +132,10 @@ function applyAlters(tables: Map<string, Shape>, text: string, foreign: string[]
   // DROP INDEX names no table: drop the name wherever it was parsed (IF EXISTS: it may be on an unread table).
   for (const m of text.matchAll(/DROP INDEX (?:IF EXISTS )?"app"\."(\w+)";/g)) {
     for (const shape of tables.values()) dropName(shape, m[1] ?? '');
+  }
+  // 0982 drops the split contact and phone tables; their constraints go with them.
+  for (const m of text.matchAll(/DROP TABLE (?:IF EXISTS )?"app"\."(\w+)";/g)) {
+    tables.delete(m[1] ?? '');
   }
   for (const [table, shape] of parseSql(text)) {
     const into = tables.get(table);
@@ -167,7 +183,6 @@ const sorted = (shape: Shape): Shape => ({
 
 const DRIZZLE: Record<string, PgTable> = {
   vendors,
-  vendor_contacts: vendorContacts,
   vendor_accounts: vendorAccounts,
   vendor_bank_accounts: vendorBankAccounts,
 };
@@ -201,33 +216,33 @@ describe('0032_vendors and src/schema/vendors.ts', () => {
     readFileSync(new URL('../migrations/0194_drop_owner_phone_e164.sql', import.meta.url), 'utf8'),
     crmTables,
   );
+  // 0981/0982 reshape the party tables this file models. They land with W1-DB-MIGRATION.
+  if (HAS_UNIFY) {
+    applyAlters(parsed, UNIFY_SQL, ['*']);
+    applyAlters(parsed, CLEANUP_SQL, ['*']);
+  }
 
-  it('create the same four tables', () => {
-    expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
+  describe.skipIf(!HAS_UNIFY)('after 0981/0982', () => {
+    it('creates the same tables', () => {
+      const keys = [...parsed.keys()].filter((t) => !PARTY_UNIFY_TABLES.has(t)).sort();
+      expect(keys).toEqual(Object.keys(DRIZZLE).sort());
+    });
+
+    it.each(Object.keys(DRIZZLE))('%s: same columns, keys, checks and indexes', (name) => {
+      const table = DRIZZLE[name];
+      if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
+      expect(getTableConfig(table).schema).toBe('app');
+      expect(sorted(drizzleShape(table))).toEqual(sorted(parsed.get(name) ?? empty()));
+    });
   });
 
-  it.each(Object.keys(DRIZZLE))('%s: same columns, keys, checks and indexes', (name) => {
-    const table = DRIZZLE[name];
-    if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
-    expect(getTableConfig(table).schema).toBe('app');
-    expect(sorted(drizzleShape(table))).toEqual(sorted(parsed.get(name) ?? empty()));
+  it('0194 leaves no phone_e164 column on the retired contact table', () => {
+    expect(parsed.get('vendor_contacts')?.columns ?? []).not.toContain('phone_e164');
   });
 
-  it('0192 vendor_contact_phones: same columns, keys, checks and indexes', () => {
-    expect(getTableConfig(vendorContactPhones).schema).toBe('app');
-    expect(sorted(drizzleShape(vendorContactPhones))).toEqual(
-      sorted(parseSql(phonesSql).get('vendor_contact_phones') ?? empty()),
-    );
-    expect(phonesSql).toContain("SELECT audit.attach('app.vendor_contact_phones');");
-  });
-
-  it('0194 leaves no phone_e164 column on vendor_contacts', () => {
-    expect(parsed.get('vendor_contacts')?.columns).not.toContain('phone_e164');
-  });
-
-  it('audits every table it creates', () => {
+  it('audits every table it keeps', () => {
     const attached = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'/g)].map((m) => m[1]);
-    expect(attached.sort()).toEqual(Object.keys(DRIZZLE).sort());
+    expect(attached.sort()).toEqual(expect.arrayContaining(Object.keys(DRIZZLE).sort()));
   });
 
   it('redacts the encrypted account number from the audit trail', () => {

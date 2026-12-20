@@ -16,7 +16,7 @@ import {
 import { users } from './identity.js';
 import { appSchema, organizations, tenants } from './platform.js';
 
-export const PARTY_IMPORT_BATCH_KINDS = ['customer', 'vendor'] as const;
+export const PARTY_IMPORT_BATCH_KINDS = ['customer', 'vendor', 'partner', 'party'] as const;
 export const PARTY_IMPORT_BATCH_STATUSES = ['previewed', 'committed', 'expired'] as const;
 
 export const partyImportBatches = appSchema.table(
@@ -69,7 +69,10 @@ export const partyImportBatches = appSchema.table(
     index('party_import_batches_previewed_created_idx')
       .on(t.createdAt)
       .where(sql`${t.status} = 'previewed'`),
-    check('party_import_batches_kind_check', sql`${t.kind} in ('customer', 'vendor')`),
+    check(
+      'party_import_batches_kind_check',
+      sql`${t.kind} in ('customer', 'vendor', 'partner', 'party')`,
+    ),
     check(
       'party_import_batches_status_check',
       sql`${t.status} in ('previewed', 'committed', 'expired')`,

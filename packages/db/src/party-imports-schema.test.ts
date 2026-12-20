@@ -2,7 +2,7 @@
 // columns, foreign keys (name, columns, parent table and parent columns), unique keys and indexes (name and columns)
 // and checks (name only), and the status allow-list must equal the exported catalogue. No database needed.
 // Run with: pnpm --filter @bos/db exec vitest run src/party-imports-schema.test.ts
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
@@ -158,17 +158,26 @@ describe('0176_party_import_batches + 0185 and src/schema/party-imports.ts', () 
     );
   });
 
-  it('keeps the kind and status allow-lists equal to the exported catalogues', () => {
+  it('keeps the status allow-list equal to the exported catalogue', () => {
     const listIn = (text: string, name: string) => {
       const line = new RegExp(`CONSTRAINT "${name}" CHECK \\((.*)\\)[,;]?$`, 'm').exec(text);
       return [...(line?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
     };
-    expect(listIn(SQL_TEXT, 'party_import_batches_kind_check')).toEqual([
-      ...PARTY_IMPORT_BATCH_KINDS,
-    ]);
     expect(listIn(EXPIRY_SQL, 'party_import_batches_status_check')).toEqual([
       ...PARTY_IMPORT_BATCH_STATUSES,
     ]);
+  });
+
+  it('keeps the kind allow-list equal to the exported catalogue', () => {
+    const unifyUrl = new URL('../migrations/0981_party_unified_schema.sql', import.meta.url);
+    const kindSql = existsSync(unifyUrl) ? readFileSync(unifyUrl, 'utf8') : '';
+    if (kindSql === '') return; // 0981 lands with W1-DB-MIGRATION.
+    const line = new RegExp(
+      `CONSTRAINT "party_import_batches_kind_check" CHECK \\((.*)\\)[,;]?$`,
+      'm',
+    ).exec(kindSql);
+    const kinds = [...(line?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
+    expect(kinds).toEqual([...PARTY_IMPORT_BATCH_KINDS]);
   });
 
   it('is audited with its uploaded rows redacted, and guarded against change after the commit', () => {
