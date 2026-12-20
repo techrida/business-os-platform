@@ -659,3 +659,20 @@ describe('default Accountant record acceptance (S4-Q2)', () => {
     expect(holders).toEqual(['accountant all', 'founder all', 'sales own']);
   });
 });
+
+describe('default partner permissions (v0.8.0)', () => {
+  it('allows partners.read and partners.write at every partner for the commercial and procurement roles', () => {
+    for (const role of ['founder', 'sales', 'procurement'] as const) {
+      const principal = principalWith(DEFAULT_ROLE_PERMISSIONS[role]);
+      expect(can(principal, 'partners.read'), role).toEqual(ALLOWED('all'));
+      expect(can(principal, 'partners.write'), role).toEqual(ALLOWED('all'));
+    }
+  });
+
+  it('denies partner writes to roles without the grant', () => {
+    for (const role of ['customer_user', 'vendor_user', 'warehouse'] as const) {
+      const principal = principalWith(DEFAULT_ROLE_PERMISSIONS[role]);
+      expect(can(principal, 'partners.write'), role).toEqual(DENIED('no_permission'));
+    }
+  });
+});

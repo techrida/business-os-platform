@@ -27,13 +27,10 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         organizationId: scope.organizationId,
       });
       return inBuilderTx(ctx, scope, async (client) => {
-        await client.query(
-          `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country, address_line,
-             address_city)
-           VALUES ($1, $2, $3, 'Cross Tenant Probe Pvt. Ltd.', 'cross tenant probe', 'NP', '1 Probe Road',
-                   'Kathmandu')`,
-          [customerId, scope.tenantId, `CUS-${customerId.slice(0, 8)}`],
-        );
+        await client.query(`INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+          customerId,
+          scope.tenantId,
+        ]);
         const { rows: template } = await client.query<{ id: string }>(
           `INSERT INTO app.document_templates (tenant_id, organization_id, document_type, contract_type, name,
              status, layout, blocks, signature_block, published_at)
@@ -176,12 +173,9 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       const customerId = ctx.portalA.partyId;
       return inBuilderTx(ctx, scope, async (client) => {
         await client.query(
-          `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country, address_line,
-             address_city)
-           VALUES ($1, $2, $3, 'Portal Cross Tenant Probe Pvt. Ltd.', 'portal cross tenant probe', 'NP',
-                   '1 Probe Road', 'Kathmandu')
+          `INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)
            ON CONFLICT (id) DO NOTHING`,
-          [customerId, scope.tenantId, `CUS-${customerId.slice(0, 8)}`],
+          [customerId, scope.tenantId],
         );
         const { rows: template } = await client.query<{ id: string }>(
           `INSERT INTO app.document_templates (tenant_id, organization_id, document_type, contract_type, name,
