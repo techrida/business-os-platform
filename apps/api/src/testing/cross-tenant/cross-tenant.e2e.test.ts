@@ -125,7 +125,10 @@ async function sendAs(
               : route.method === 'PATCH'
                 ? http.patch(path).send(body as object)
                 : route.method === 'DELETE'
-                  ? http.delete(path).query(body as object)
+                  ? http
+                      .delete(path)
+                      .query(body as object)
+                      .send(body as object)
                   : undefined;
   if (req === undefined)
     throw new Error(`cross-tenant suite cannot send ${route.method} yet; extend sendAs()`);

@@ -59,6 +59,8 @@ export type ErrorCode =
   | 'duplicate_pan_vat'
   | 'duplicate_found'
   | 'primary_contact_exists'
+  | 'last_contact'
+  | 'party_not_ready'
   | 'contact_email_required'
   | 'quotation_not_sent'
   | 'quotation_expired'
@@ -289,6 +291,8 @@ const GENERIC_MESSAGE: Record<Exclude<ErrorCode, CommercialErrorCode>, string> =
   duplicate_pan_vat: 'Another customer already has this PAN/VAT number',
   duplicate_found: 'This looks like a record that already exists',
   primary_contact_exists: 'This customer already has a primary contact',
+  last_contact: 'A party needs at least one contact; add another contact before removing this one.',
+  party_not_ready: 'Complete the party profile before this action',
   contact_email_required: 'This customer needs a contact with an email',
   quotation_not_sent: 'This quotation is not open for an answer',
   quotation_expired: 'This quotation has expired',
@@ -521,6 +525,9 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'duplicate_pan_vat',
   'duplicate_found',
   'primary_contact_exists',
+  // Unified parties (0981): Q-2 contact rules and Q-5 readiness refusals.
+  'last_contact',
+  'party_not_ready',
   // Q3b/PA-3: the quotation version was already answered, revised or expired (`quotation_not_sent`), or its
   // validity ended before the decision day (`quotation_expired`). The portal shows "already answered".
   'quotation_not_sent',

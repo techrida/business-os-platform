@@ -44,7 +44,6 @@ import { VerificationService } from '../verification/verification.service';
 import { VendorKycExpiryService } from './vendor-kyc-expiry.service';
 import { VendorsController } from './vendors.controller';
 import { VendorPartyOwnerRegistrar } from './vendors.module';
-import { patchVerificationCreateForVendors } from './verification-create.shim';
 import { DISCARD_BLOCKERS, DISCARD_NON_BLOCKING } from './vendors.rules';
 import { VendorsService } from './vendors.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
@@ -181,7 +180,6 @@ beforeAll(async () => {
   );
   // What VendorsModule does when it starts.
   new VendorPartyOwnerRegistrar(verification).onModuleInit();
-  patchVerificationCreateForVendors(verification, db, caller, authz);
   const contacts = new PartyContactsService(db, authz as unknown as AuthzService, caller);
   const readiness = new PartyReadinessService(db, authz as unknown as AuthzService, caller);
   service = new VendorsService(
