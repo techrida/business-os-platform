@@ -325,13 +325,21 @@ beforeAll(async () => {
       .set({ headUserId: people.head!.userId })
       .where(eq(departments.id, departmentId));
   });
+  let seededCustomers = 0;
   async function seedCustomer() {
     const p = await createParty(world.pool, { tenantId: scope.tenantId, kind: 'customer' });
-    await tx((db) =>
-      db.execute(sql`INSERT INTO app.customers
-      (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-      VALUES (${p.partyId},${scope.tenantId},${'CUS-' + p.partyId.slice(0, 8)},'Delivery Customer','delivery customer','1 Durbar Marg','Kathmandu')`),
-    );
+    seededCustomers += 1;
+    await tx(async (db) => {
+      await db.execute(
+        sql`UPDATE app.parties
+          SET legal_name = 'Delivery Customer', address_line = '1 Durbar Marg',
+              address_city = 'Kathmandu', pan_vat_no = ${`90000000${seededCustomers}`}
+          WHERE tenant_id = ${scope.tenantId} AND id = ${p.partyId}`,
+      );
+      await db.execute(
+        sql`INSERT INTO app.customers (id, tenant_id) VALUES (${p.partyId}, ${scope.tenantId})`,
+      );
+    });
     return p.partyId;
   }
   customer = await seedCustomer();

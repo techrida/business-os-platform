@@ -56,6 +56,7 @@ test('a vendor goes from draft to KYB review, and its maker-checker refusals rea
     await test.step('a foreign vendor is created without a PAN', async () => {
       await page.goto('/vendors/new');
       await page.getByLabel('Legal name').fill(name);
+      await page.getByLabel('Contact name', { exact: true }).fill('Vendor Contact');
       // Choosing a country outside Nepal makes the vendor foreign by itself (vendor-form.tsx setAddress): the country
       // is picked first, because choosing the foreign kind while the country is still Nepal puts it back to a company.
       await pickCountry(
@@ -63,6 +64,9 @@ test('a vendor goes from draft to KYB review, and its maker-checker refusals rea
         'india',
         'India',
       );
+      // Q-5: a vendor needs an address before its KYB review can start.
+      await page.getByLabel('Address', { exact: true }).fill('Plot 12, MIDC');
+      await page.getByLabel('City', { exact: true }).fill('Mumbai');
       // Exact role match: the Kind control's option text ("Company (registered, with a PAN)") also contains "PAN".
       await expect(page.getByRole('textbox', { name: 'PAN', exact: true })).toHaveCount(0);
       await page.getByRole('button', { name: 'Add vendor' }).click();
@@ -71,11 +75,21 @@ test('a vendor goes from draft to KYB review, and its maker-checker refusals rea
       await expect(page.getByText('Draft', { exact: true }).first()).toBeVisible();
     });
 
-    await test.step('a contact is added', async () => {
+    await test.step('a contact with an email is added and made primary', async () => {
       await page.getByLabel('Name', { exact: true }).fill('Anil Rao');
-      await page.getByLabel('Email').fill('anil@example.com');
+      await page.getByLabel('Email 1 address', { exact: true }).fill('anil@example.com');
       await page.getByRole('button', { name: 'Add contact' }).click();
       await expect(page.getByText('Anil Rao was added.')).toBeVisible();
+      // Q-5: the KYB submission gate reads the primary contact's phone or email.
+      await page
+        .getByRole('button', { name: 'Make Anil Rao the primary contact', exact: true })
+        .click();
+      await expect(
+        page
+          .getByRole('row')
+          .filter({ hasText: 'Anil Rao' })
+          .getByText('Primary contact', { exact: true }),
+      ).toBeVisible();
     });
 
     await test.step('a bank account is proposed and shows its last four only', async () => {

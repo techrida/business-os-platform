@@ -252,6 +252,8 @@ async function createCustomer(n: number): Promise<string> {
         customer: {
           legalName: `Model Customer ${n} Pvt. Ltd.`,
           country: 'NP',
+          // Q-5: a domestic buyer needs a 9-digit PAN/VAT to issue a tax invoice.
+          panVatNo: `90000000${n}`,
           address: CUSTOMER_ADDRESS,
         },
       },
