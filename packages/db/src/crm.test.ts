@@ -26,7 +26,7 @@ import { createTestDatabase, type TestDatabase } from './testing/test-database.j
 
 const CRM_TABLES = [
   'customers',
-  'customer_contacts',
+  'party_contacts',
   'verification_cases',
   'party_accounts',
   'leads',
@@ -81,13 +81,19 @@ async function insertCustomer(scope: Scope, panVatNo: string | null = null): Pro
 }
 
 function insertCustomerRow(scope: Scope, id: string, panVatNo: string | null): Promise<unknown> {
-  return inTx(scope.organizationId, (c) =>
-    c.query(
-      `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, pan_vat_no, address_line, address_city)
-       VALUES ($1, $2, $3, 'Acme Pvt. Ltd.', 'acme', $4, 'Durbar Marg 1', 'Kathmandu')`,
-      [id, scope.tenantId, `CUS-${id.slice(0, 8)}`, panVatNo],
-    ),
-  );
+  return inTx(scope.organizationId, async (c) => {
+    await c.query(
+      `UPDATE app.parties
+          SET legal_name = 'Acme Pvt. Ltd.', pan_vat_no = $3,
+              address_line = 'Durbar Marg 1', address_city = 'Kathmandu'
+        WHERE tenant_id = $1 AND id = $2`,
+      [scope.tenantId, id, panVatNo],
+    );
+    return c.query(`INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+      id,
+      scope.tenantId,
+    ]);
+  });
 }
 
 /** A lead of `scope`'s entity, at `stage`. */
@@ -238,7 +244,7 @@ describe('entity boundaries', () => {
     const foreignCustomer = await insertCustomer(other);
     await expect(insertOpportunity(a, foreignCustomer)).rejects.toMatchObject({
       code: '23503',
-      constraint: 'opportunities_customer_fk',
+      constraint: 'opportunities_customer_role_fk',
     });
   });
 
@@ -311,7 +317,7 @@ describe('PAN/VAT number', () => {
 
     await expect(insertCustomer(a, pan)).rejects.toMatchObject({
       code: '23505',
-      constraint: 'customers_tenant_pan_vat_no_unique',
+      constraint: 'parties_tenant_pan_vat_no_unique',
     });
     await expect(insertCustomer(b, pan)).resolves.toBeTypeOf('string');
     // Customers without a number do not collide.
@@ -323,7 +329,7 @@ describe('PAN/VAT number', () => {
     const scope = await newScope();
     await expect(insertCustomer(scope, 'abc-12345')).rejects.toMatchObject({
       code: '23514',
-      constraint: 'customers_pan_vat_no_check',
+      constraint: 'parties_domestic_pan_vat_no_check',
     });
   });
 });

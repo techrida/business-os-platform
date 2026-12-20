@@ -181,9 +181,15 @@ async function payoutPrerequisites(scope: Scope): Promise<{
   });
   await run(
     scope,
-    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-     VALUES ($1, $2, $3, 'company', $4, 'NP', $5) RETURNING id`,
-    [vendorId, scope.tenantId, `F17 vendor ${randomUUID()}`, newPan(), scope.recordedBy],
+    `UPDATE app.parties SET legal_name = $3, pan_vat_no = $4
+      WHERE tenant_id = $1 AND id = $2 RETURNING id`,
+    [scope.tenantId, vendorId, `F17 vendor ${randomUUID()}`, newPan()],
+  );
+  await run(
+    scope,
+    `INSERT INTO app.vendors (id, tenant_id, created_by)
+     VALUES ($1, $2, $3) RETURNING id`,
+    [vendorId, scope.tenantId, scope.recordedBy],
   );
   await run(
     scope,

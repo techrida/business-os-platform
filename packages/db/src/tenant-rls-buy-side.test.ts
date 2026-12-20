@@ -68,6 +68,13 @@ const BUY_SIDE_TABLES: readonly string[] = [
   'app.pm_saved_views',
 ];
 
+/** The live buy-side tables: 0981/0982 replaced the split contact tables with the unified party tables. */
+const BUY_SIDE_LIVE_TABLES: readonly string[] = BUY_SIDE_TABLES.flatMap((table) => {
+  if (table === 'app.vendor_contacts') return ['app.party_contacts', 'app.party_contact_emails'];
+  if (table === 'app.vendor_contact_phones') return ['app.party_contact_phones'];
+  return [table];
+});
+
 let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
@@ -102,7 +109,7 @@ afterAll(async () => {
 });
 
 describe('buy-side tables under row-level security (0315)', () => {
-  it.each(BUY_SIDE_TABLES)(
+  it.each(BUY_SIDE_LIVE_TABLES)(
     'B1 every buy-side table has the tenant policy and is not forced: %s',
     async (table) => {
       const { rows: rel } = await owner.query<{
