@@ -49,7 +49,6 @@ import { VerificationController } from '../verification/verification.controller'
 import { VerificationService } from '../verification/verification.service';
 import { VendorsController } from './vendors.controller';
 import { VendorPartyOwnerRegistrar } from './vendors.module';
-import { patchVerificationCreateForVendors } from './verification-create.shim';
 import { VendorsService } from './vendors.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
@@ -190,7 +189,6 @@ beforeAll(async () => {
     caller,
   );
   new VendorPartyOwnerRegistrar(verification).onModuleInit();
-  patchVerificationCreateForVendors(verification, db, caller, authz);
   const vendors = new VendorsService(
     db,
     authz as unknown as AuthzService,
