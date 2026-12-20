@@ -5,6 +5,7 @@ import {
   cashAccounts,
   companyBankAccounts,
   openItems,
+  parties,
   paymentRequests,
   payoutBatches,
   payoutLines,
@@ -13,7 +14,6 @@ import {
   scoped,
   users,
   vendorBills,
-  vendors,
   type PayoutPayeeKind,
   type PayoutRow,
 } from '@bos/db';
@@ -134,9 +134,9 @@ export class PayoutReadService {
         ? []
         : (
             await tx
-              .select({ id: vendors.id, name: vendors.legalName })
-              .from(vendors)
-              .where(and(eq(vendors.tenantId, scope.tenantId), inArray(vendors.id, vendorIds)))
+              .select({ id: parties.id, name: parties.legalName })
+              .from(parties)
+              .where(and(eq(parties.tenantId, scope.tenantId), inArray(parties.id, vendorIds)))
           ).map((v) => [v.id, v.name]),
     );
     const accountNames = new Map(

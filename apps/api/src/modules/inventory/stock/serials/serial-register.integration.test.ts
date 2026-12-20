@@ -25,7 +25,7 @@ import {
   seedQuotationFixture,
   type QuotationFixture,
   type QuotationFixtureDb,
-} from '../../../quotations/drafting/quotation.fixture';
+} from '../../deliveries/testing/quotation-seed';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { StockLedgerService } from '../stock-ledger.service';
 import type { StockDocumentRef, StockPlace } from '../stock-ledger.types';

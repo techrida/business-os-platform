@@ -22,6 +22,7 @@ import {
   type VendorEmailNotice,
 } from '@bos/contracts';
 import {
+  parties,
   purchaseOrderLines,
   purchaseOrderVersions,
   purchaseOrders,
@@ -282,9 +283,9 @@ export function mayEnterBill(
   );
 }
 
-/** Joins a PO to its vendor; vendors are tenant level, so the join is on (tenantId, id) only. */
-const vendorOf = (po: typeof purchaseOrders) =>
-  and(eq(vendors.tenantId, po.tenantId), eq(vendors.id, po.vendorId));
+/** Joins a PO to its party; parties are tenant level, so the join is on (tenantId, id) only. */
+const partyOf = (po: typeof purchaseOrders) =>
+  and(eq(parties.tenantId, po.tenantId), eq(parties.id, po.vendorId));
 
 /**
  * 409 PO_HAS_BILLS while any vendor bill that is not voided names the order (K3 Q3): cancelling, or cancelling and
@@ -361,7 +362,7 @@ export class PurchaseOrdersService {
       async (tx) => {
         const page = await searchPage(tx, {
           q: query.q,
-          columns: [purchaseOrders.number, vendors.legalName],
+          columns: [purchaseOrders.number, parties.legalName],
           where: scoped(scope).where(
             purchaseOrders,
             and(
@@ -380,9 +381,9 @@ export class PurchaseOrdersService {
           offset: query.offset,
           rows: (reader, p) =>
             reader
-              .select({ po: purchaseOrders, vendorName: vendors.legalName })
+              .select({ po: purchaseOrders, vendorName: parties.legalName })
               .from(purchaseOrders)
-              .innerJoin(vendors, vendorOf(purchaseOrders))
+              .innerJoin(parties, partyOf(purchaseOrders))
               .innerJoin(purchaseRequests, requestOf(purchaseOrders))
               .where(p.where)
               .orderBy(...p.orderBy)
@@ -392,7 +393,7 @@ export class PurchaseOrdersService {
             const [row] = await reader
               .select({ n: sql<number>`count(*)::int` })
               .from(purchaseOrders)
-              .innerJoin(vendors, vendorOf(purchaseOrders))
+              .innerJoin(parties, partyOf(purchaseOrders))
               .innerJoin(purchaseRequests, requestOf(purchaseOrders))
               .where(where);
             return row?.n ?? 0;
@@ -452,11 +453,11 @@ export class PurchaseOrdersService {
         const [row] = await tx
           .select({
             po: purchaseOrders,
-            vendorName: vendors.legalName,
+            vendorName: parties.legalName,
             request: requestFactsColumns,
           })
           .from(purchaseOrders)
-          .innerJoin(vendors, vendorOf(purchaseOrders))
+          .innerJoin(parties, partyOf(purchaseOrders))
           .innerJoin(purchaseRequests, requestOf(purchaseOrders))
           .where(scoped(scope).where(purchaseOrders, eq(purchaseOrders.id, id)));
         if (row === undefined || !reads(row.request)) return undefined;
@@ -767,9 +768,9 @@ export class PurchaseOrdersService {
             }
             // A different total: the order stays as it is and the change goes through the commitment route again.
             const [vendor] = await tx
-              .select({ legalName: vendors.legalName })
-              .from(vendors)
-              .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, body.vendorId)));
+              .select({ legalName: parties.legalName })
+              .from(parties)
+              .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, body.vendorId)));
             const [pr] = await tx
               .select({ requesterUserId: purchaseRequests.requesterUserId })
               .from(purchaseRequests)
@@ -1011,9 +1012,9 @@ export class PurchaseOrdersService {
             const nextVersion = po.currentVersion + 1;
             // The vendor is frozen by id and name with the order's number, so the approver reads them as names.
             const [vendor] = await tx
-              .select({ legalName: vendors.legalName })
-              .from(vendors)
-              .where(and(eq(vendors.tenantId, po.tenantId), eq(vendors.id, po.vendorId)));
+              .select({ legalName: parties.legalName })
+              .from(parties)
+              .where(and(eq(parties.tenantId, po.tenantId), eq(parties.id, po.vendorId)));
             const request = await this.approvals.submit(tx, {
               documentType: PO_AMENDMENT_DOCUMENT_TYPE,
               documentId: amendmentId,

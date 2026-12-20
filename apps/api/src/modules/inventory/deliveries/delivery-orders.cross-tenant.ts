@@ -29,16 +29,15 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
           (await client.query<{ id: string }>(text, values)).rows[0]!.id;
 
         await client.query(
-          `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, country,
-             address_line, address_city)
-           VALUES ($1, $2, $3, $4, $5, 'NP', '1 Probe Road', 'Kathmandu')`,
-          [
-            customerPartyId,
-            scope.tenantId,
-            `CUS-${customerPartyId.slice(0, 8)}`,
-            `Cross Tenant Buyer ${tag}`,
-            `cross tenant buyer ${customerPartyId}`,
-          ],
+          `UPDATE app.parties
+           SET legal_name = $3, country = 'NP', address_line = '1 Probe Road', address_city = 'Kathmandu'
+           WHERE tenant_id = $2 AND id = $1`,
+          [customerPartyId, scope.tenantId, `Cross Tenant Buyer ${tag}`],
+        );
+        await client.query(
+          `INSERT INTO app.customers (id, tenant_id)
+           VALUES ($1, $2)`,
+          [customerPartyId, scope.tenantId],
         );
 
         const opportunityId = await one(

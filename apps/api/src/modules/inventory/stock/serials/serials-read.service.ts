@@ -15,13 +15,12 @@ import {
   stockSerialEvents,
   stockSerials,
   users,
-  vendors,
   warehouseLocations,
   warehouses,
 } from '@bos/db';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
-import type { PgSelect } from 'drizzle-orm/pg-core';
+import { alias, type PgSelect } from 'drizzle-orm/pg-core';
 
 import { can } from '../../../../platform/authz/can';
 import { DB, type Db } from '../../../../platform/db/db.module';
@@ -30,6 +29,8 @@ import { escapeLike } from '../../../customers/customers.normalize';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { sourceNumbers } from '../source-numbers';
 import { SerialsReadCaller } from './serials-read.caller';
+
+const vendorParties = alias(parties, 'vendor_parties');
 
 const LIST_COLUMNS = {
   id: stockSerials.id,
@@ -42,7 +43,7 @@ const LIST_COLUMNS = {
   locationId: stockSerials.locationId,
   locationCode: warehouseLocations.code,
   batchNo: stockBatches.batchNo,
-  customerName: parties.name,
+  customerName: parties.legalName,
   salesOrderNumber: salesOrders.number,
   projectName: projects.name,
   vendorWarrantyUntil: stockSerials.vendorWarrantyUntil,
@@ -226,7 +227,7 @@ export class SerialsReadService {
               receiptId: receiptLines.receiptId,
               receiptNumber: receipts.number,
               vendorId: stockSerials.vendorId,
-              vendorName: vendors.legalName,
+              vendorName: vendorParties.legalName,
               customerPartyId: stockSerials.customerPartyId,
               salesOrderId: stockSerials.salesOrderId,
               projectId: stockSerials.projectId,
@@ -280,8 +281,11 @@ export class SerialsReadService {
             ),
           )
           .leftJoin(
-            vendors,
-            and(eq(vendors.tenantId, stockSerials.tenantId), eq(vendors.id, stockSerials.vendorId)),
+            vendorParties,
+            and(
+              eq(vendorParties.tenantId, stockSerials.tenantId),
+              eq(vendorParties.id, stockSerials.vendorId),
+            ),
           );
         if (!found) {
           throw new NotFoundException({ code: 'not_found', message: 'Serial number not found' });

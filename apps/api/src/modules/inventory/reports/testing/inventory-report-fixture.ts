@@ -219,10 +219,16 @@ export async function createInventoryReportFixture(): Promise<InventoryReportFix
       VALUES (${ids.main}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${ids.w1}, 'MAIN', 'Main', 'storage'),
              (${ids.quarantine}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${ids.w1}, 'QUAR', 'Quarantine', 'quarantine'),
              (${ids.main2}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${ids.w2}, 'MAIN2', 'Main 2', 'storage')`);
-    await tx.execute(sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, relationship, address_line, address_city)
-      VALUES (${ids.customer}, ${scopeA.tenantId}, 'C-REPORT-1', 'Report Customer', 'report customer', 'active', 'Test street 1', 'Kathmandu')`);
-    await tx.execute(sql`INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, status, created_by)
-      VALUES (${ids.vendor}, ${scopeA.tenantId}, 'Report Vendor', 'company', '987654321', 'draft', ${users.finance})`);
+    await tx.execute(sql`UPDATE app.parties
+      SET legal_name = 'Report Customer', country = 'NP', address_line = 'Test street 1', address_city = 'Kathmandu'
+      WHERE tenant_id = ${scopeA.tenantId} AND id = ${ids.customer}`);
+    await tx.execute(sql`INSERT INTO app.customers (id, tenant_id, relationship)
+      VALUES (${ids.customer}, ${scopeA.tenantId}, 'active')`);
+    await tx.execute(sql`UPDATE app.parties
+      SET legal_name = 'Report Vendor', pan_vat_no = '987654321'
+      WHERE tenant_id = ${scopeA.tenantId} AND id = ${ids.vendor}`);
+    await tx.execute(sql`INSERT INTO app.vendors (id, tenant_id, status, created_by)
+      VALUES (${ids.vendor}, ${scopeA.tenantId}, 'draft', ${users.finance})`);
     await tx.execute(sql`INSERT INTO app.vendor_accounts (id, tenant_id, organization_id, vendor_id, default_currency, active)
       VALUES (${vendorAccountId}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${ids.vendor}, 'NPR', true)`);
     await tx.execute(sql`INSERT INTO app.tax_codes (id, tenant_id, code, name, kind, rate_bp, creditable, effective_from)

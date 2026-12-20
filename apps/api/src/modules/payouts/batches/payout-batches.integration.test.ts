@@ -346,11 +346,17 @@ async function vendor(w: World = A): Promise<Vendor> {
   });
   const maker = w === A ? U.proc : FU.acct;
   const checker = w === A ? U.mgmt : FU.founder;
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(600_000_000 + (panSeq += 1));
   await exec(
     w.scope,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${w.scope.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(600_000_000 + (panSeq += 1))}, 'approved', ${maker}, ${checker})`,
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${w.scope.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    w.scope,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${w.scope.tenantId}, 'approved', ${maker}, ${checker})`,
   );
   await exec(
     w.scope,

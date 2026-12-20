@@ -9,6 +9,7 @@ import {
 import {
   openItems,
   openItemAllocations,
+  parties,
   paymentRequests,
   payouts,
   purchaseOrders,
@@ -150,7 +151,7 @@ export class PayablesAgingService {
       .select({
         openItemId: openItems.id,
         vendorId: vendors.id,
-        vendorName: vendors.legalName,
+        vendorName: parties.legalName,
         sourceType: openItems.sourceType,
         currency: openItems.currency,
         amount: openItems.amount,
@@ -163,6 +164,10 @@ export class PayablesAgingService {
       .innerJoin(
         vendors,
         and(eq(vendors.tenantId, openItems.tenantId), eq(vendors.id, openItems.vendorPartyId)),
+      )
+      .innerJoin(
+        parties,
+        and(eq(parties.tenantId, openItems.tenantId), eq(parties.id, openItems.vendorPartyId)),
       )
       .leftJoin(d, eq(d.itemId, openItems.id))
       .leftJoin(c, eq(c.itemId, openItems.id))
@@ -230,7 +235,7 @@ export class PayablesAgingService {
         );
     }
     const rows = await read.orderBy(
-      asc(vendors.legalName),
+      asc(parties.legalName),
       asc(openItems.vendorPartyId),
       asc(openItems.currency),
       asc(openItems.documentDate),
@@ -266,7 +271,7 @@ export class PayablesAgingService {
                 'bill_number',
               ),
             vendorId: sql<string>`${vendors.id}`.as('vendor_id'),
-            vendorName: vendors.legalName,
+            vendorName: parties.legalName,
             dueDate: dueDate.as('due_date'),
             currency: openItems.currency,
             open: open.as('open_amount'),
@@ -290,6 +295,10 @@ export class PayablesAgingService {
           .innerJoin(
             vendors,
             and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+          )
+          .innerJoin(
+            parties,
+            and(eq(parties.tenantId, vendorBills.tenantId), eq(parties.id, vendorBills.vendorId)),
           )
           .leftJoin(
             vendorAccounts,
@@ -375,8 +384,12 @@ export class PayablesAgingService {
       actor,
       async (tx) => {
         const [vendor] = await tx
-          .select({ id: vendors.id, name: vendors.legalName })
+          .select({ id: vendors.id, name: parties.legalName })
           .from(vendors)
+          .innerJoin(
+            parties,
+            and(eq(parties.tenantId, vendors.tenantId), eq(parties.id, vendors.id)),
+          )
           .innerJoin(
             vendorAccounts,
             and(

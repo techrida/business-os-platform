@@ -8,11 +8,11 @@ import type { ReferenceName } from '@bos/contracts';
 import {
   costCenters,
   departments,
+  parties,
   purchaseOrderLines,
   purchaseOrders,
   scoped,
   vendorBills,
-  vendors,
 } from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -61,9 +61,9 @@ export async function procurementReferenceNames(
     vendorIds.length === 0
       ? []
       : q
-          .select({ id: vendors.id, name: vendors.legalName })
-          .from(vendors)
-          .where(and(eq(vendors.tenantId, scope.tenantId), inArray(vendors.id, vendorIds))),
+          .select({ id: parties.id, name: parties.legalName })
+          .from(parties)
+          .where(and(eq(parties.tenantId, scope.tenantId), inArray(parties.id, vendorIds))),
     departmentIds.length === 0
       ? []
       : q

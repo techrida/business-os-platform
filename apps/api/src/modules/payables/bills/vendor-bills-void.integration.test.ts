@@ -24,9 +24,9 @@ import {
   glBooks,
   openItemAllocations,
   openItems,
+  parties,
   postingEvents,
   vendorBills,
-  vendors,
 } from '@bos/db';
 import { bsPeriodsOf, bsYearRange, formatBs } from '@bos/locale';
 import { HttpException } from '@nestjs/common';
@@ -168,11 +168,17 @@ async function vendor(): Promise<string> {
     kind: 'vendor',
     organizationId: scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(300_000_000 + (panSeq += 1));
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(300_000_000 + (panSeq += 1))}, 'approved', ${U.proc}, ${U.mgmt})`,
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
   );
   for (const s of [scopeA, scopeB]) {
     await exec(
@@ -578,7 +584,9 @@ describe('purchase VAT register (check 17)', () => {
     const register = await service.vatRegister('2026-03-01', '2026-03-31');
 
     expect(register.rows.map((r) => r.vendorBillId)).toEqual([a.id, b.id, c.id]);
-    const pans = await read((tx) => tx.select({ id: vendors.id, pan: vendors.pan }).from(vendors));
+    const pans = await read((tx) =>
+      tx.select({ id: parties.id, pan: parties.panVatNo }).from(parties),
+    );
     const panOf = new Map(pans.map((p) => [p.id, p.pan]));
     expect(register.rows[0]).toMatchObject({
       vendorPan: panOf.get(a.vendorPartyId),

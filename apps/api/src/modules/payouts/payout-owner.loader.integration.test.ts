@@ -78,14 +78,14 @@ async function approvedRequest(): Promise<{ scope: TxScope; id: string }> {
   const id = randomUUID();
   await asOwner(scope, async (c) => {
     await c.query(
-      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-       VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', 'company', $3, 'NP', $4)`,
-      [
-        vendorId,
-        scope.tenantId,
-        randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9),
-        requester.userId,
-      ],
+      `UPDATE app.parties SET legal_name = 'Himal Supplies Pvt. Ltd.', pan_vat_no = $3, country = 'NP'
+       WHERE tenant_id = $2 AND id = $1`,
+      [vendorId, scope.tenantId, randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9)],
+    );
+    await c.query(
+      `INSERT INTO app.vendors (id, tenant_id, created_by)
+       VALUES ($1, $2, $3)`,
+      [vendorId, scope.tenantId, requester.userId],
     );
     await c.query(
       `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency)

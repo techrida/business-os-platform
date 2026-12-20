@@ -12,6 +12,7 @@ import {
   createTenantWithEntity,
   paymentRequestLines,
   paymentRequests,
+  parties,
   payouts,
   vendorAccounts,
   vendorBankAccounts,
@@ -165,12 +166,12 @@ async function makeRequest(amount = '125.00'): Promise<PaymentRequestFixture> {
   const token = randomUUID().replaceAll('-', '').slice(0, 8);
   const pan = String(600_000_000 + Math.floor(Math.random() * 100_000_000));
   const { actor } = callerFor(accountantId);
+  const name = `Vendor ${token}`;
   await withTx(db, scope, actor, async (tx) => {
+    await tx.update(parties).set({ legalName: name, panVatNo: pan }).where(eq(parties.id, party));
     await tx.insert(vendors).values({
       id: party,
       tenantId: scope.tenantId,
-      legalName: `Vendor ${token}`,
-      pan,
       status: 'approved',
       createdBy: accountantId,
       approvedBy: financeId,

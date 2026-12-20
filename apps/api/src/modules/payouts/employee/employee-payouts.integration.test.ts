@@ -15,6 +15,7 @@ import {
   payoutProofs,
   postingEvents,
   payouts,
+  parties,
   scoped,
   vendorAccounts,
   vendorBankAccounts,
@@ -50,6 +51,7 @@ import {
 } from '../../expenses/test/approval-harness';
 import { LedgerService } from '../../ledger/ledger.service';
 import { createLoaderHarness, type LoaderHarness, type World } from '../../gl/loaders/test/harness';
+import { createUnifiedGlWorld } from '../../payables/bills/stock-match/test/unified-world';
 import { PayoutReadService } from '../payout-read.service';
 import { PayoutsService } from '../payouts.service';
 import { EmployeePayeeHandler } from './employee-payee.handler';
@@ -269,11 +271,10 @@ async function vendorPayoutFixture(status: 'recorded' | 'confirmed' = 'recorded'
   const pan = String(800_000_000 + (vendorPanSeq += 1));
 
   await h.read(async (tx) => {
+    await tx.update(parties).set({ legalName, panVatNo: pan }).where(eq(parties.id, partyId));
     await tx.insert(vendors).values({
       id: partyId,
       tenantId: h.scope.tenantId,
-      legalName,
-      pan,
       status: 'approved',
       createdBy: h.U.accountant,
       approvedBy: h.U.finance,
@@ -904,7 +905,7 @@ let bankTieOutWorld: World;
 describe('bank tie-out', () => {
   beforeAll(async () => {
     bankTieOutHarness = await createLoaderHarness(drizzle);
-    bankTieOutWorld = await bankTieOutHarness.newWorld();
+    bankTieOutWorld = await createUnifiedGlWorld(bankTieOutHarness);
     await bankTieOutHarness.seedBooks(bankTieOutWorld);
     bankTieOutHarness.tieOutRegistry.register(new BankTieOut().check());
   }, 180_000);

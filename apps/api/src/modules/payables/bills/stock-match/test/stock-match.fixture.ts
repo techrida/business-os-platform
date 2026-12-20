@@ -48,6 +48,7 @@ import {
   type LoaderHarness,
   type World,
 } from '../../../../gl/loaders/test/harness';
+import { createUnifiedGlWorld } from './unified-world';
 import {
   configureOtherLanesFixture,
   linkAccount,
@@ -319,7 +320,7 @@ export async function createS27Fixture(): Promise<S27Fixture> {
     const warehouseEnabled = options.warehouse ?? true;
     const itemsEnabled = options.items ?? true;
     const linksEnabled = options.links ?? true;
-    const w = await h.newWorld();
+    const w = await createUnifiedGlWorld(h);
     await h.seedBooks(w);
     const scope = w.scope;
     const categoryId = randomUUID();

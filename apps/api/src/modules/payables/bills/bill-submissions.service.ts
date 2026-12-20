@@ -7,7 +7,7 @@
 // - "no double effects" and "no lost updates": reject runs in withIdempotency and locks the row FOR UPDATE, so a
 //   second reject, or a reject racing a convert, finds the row no longer `received` and is a 409;
 // - "a decision leaves a trail": the reason, the reviewer and the time are on the row, and an audit event is written.
-import { documentVersions, scoped, vendorBillSubmissions, vendorBills, vendors } from '@bos/db';
+import { documentVersions, parties, scoped, vendorBillSubmissions, vendorBills } from '@bos/db';
 import { ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 
@@ -113,12 +113,12 @@ export class BillSubmissionsService {
       async (tx) => {
         // The vendor is optional on a submission, so the join stays a left join in the rows and the count.
         const vendorJoin = and(
-          eq(vendors.tenantId, vendorBillSubmissions.tenantId),
-          eq(vendors.id, vendorBillSubmissions.vendorPartyId),
+          eq(parties.tenantId, vendorBillSubmissions.tenantId),
+          eq(parties.id, vendorBillSubmissions.vendorPartyId),
         );
         const { rows, total } = await searchPage(tx, {
           q: query.q,
-          columns: [vendorBillSubmissions.vendorInvoiceNo, vendors.legalName],
+          columns: [vendorBillSubmissions.vendorInvoiceNo, parties.legalName],
           where: scoped(scope).where(
             vendorBillSubmissions,
             eq(vendorBillSubmissions.status, 'received'),
@@ -128,9 +128,9 @@ export class BillSubmissionsService {
           offset: query.offset,
           rows: (reader, p) =>
             reader
-              .select({ sub: vendorBillSubmissions, vendorName: vendors.legalName })
+              .select({ sub: vendorBillSubmissions, vendorName: parties.legalName })
               .from(vendorBillSubmissions)
-              .leftJoin(vendors, vendorJoin)
+              .leftJoin(parties, vendorJoin)
               .where(p.where)
               .orderBy(...p.orderBy)
               .limit(p.limit)
@@ -139,7 +139,7 @@ export class BillSubmissionsService {
             const [row] = await reader
               .select({ n: sql<number>`count(*)::int` })
               .from(vendorBillSubmissions)
-              .leftJoin(vendors, vendorJoin)
+              .leftJoin(parties, vendorJoin)
               .where(where);
             return row?.n ?? 0;
           },

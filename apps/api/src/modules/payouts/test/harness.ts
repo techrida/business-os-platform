@@ -384,13 +384,16 @@ export async function createPayoutsWorldHarness(options: PayoutsWorldHarnessOpti
     const maker = w === A ? U.proc : FU.acct;
     const checker = w === A ? U.mgmt : FU.founder;
     const pan = String(600_000_000 + (panSeq += 1));
-    await withTx(db, w.scope, systemActor('test'), (tx) =>
-      tx.execute(
-        sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-            VALUES (${partyId}, ${w.scope.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                    ${pan}, 'approved', ${maker}, ${checker})`,
-      ),
-    );
+    await withTx(db, w.scope, systemActor('test'), async (tx) => {
+      await tx.execute(
+        sql`UPDATE app.parties SET legal_name = ${`Vendor ${partyId.slice(0, 6)}`}, pan_vat_no = ${pan}
+            WHERE tenant_id = ${w.scope.tenantId} AND id = ${partyId}`,
+      );
+      await tx.execute(
+        sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+            VALUES (${partyId}, ${w.scope.tenantId}, 'approved', ${maker}, ${checker})`,
+      );
+    });
     for (const s of w === A ? [A.scope, scopeB] : [w.scope]) {
       await withTx(db, s, systemActor('test'), (tx) =>
         tx.execute(

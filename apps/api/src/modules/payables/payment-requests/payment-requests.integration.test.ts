@@ -314,11 +314,17 @@ async function vendor(bank: 'active' | 'proposed' | 'none' = 'active'): Promise<
     kind: 'vendor',
     organizationId: scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(500_000_000 + (panSeq += 1));
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(500_000_000 + (panSeq += 1))}, 'approved', ${U.proc}, ${U.mgmt})`,
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
   );
   for (const s of [scopeA, scopeB]) {
     await exec(
@@ -1157,7 +1163,10 @@ describe('names on the approval (U18 #1)', () => {
     );
     // Only the records the snapshot names, by name: no PAN, no other vendor's or bill's row.
     expect(request.references).toHaveLength(6);
-    const { rows } = await exec(scopeA, sql`SELECT pan FROM app.vendors WHERE id = ${v}`);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT pan_vat_no AS pan FROM app.parties WHERE id = ${v}`,
+    );
     expect(JSON.stringify(request)).not.toContain((rows[0] as { pan: string }).pan);
   });
 });
@@ -1199,7 +1208,10 @@ describe('the request on its approval (U18 #2)', () => {
         expect.objectContaining({ key: 'status', value: 'pending_approval' }),
       ]),
     );
-    const { rows } = await exec(scopeA, sql`SELECT pan FROM app.vendors WHERE id = ${v}`);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT pan_vat_no AS pan FROM app.parties WHERE id = ${v}`,
+    );
     expect(JSON.stringify(context)).not.toContain((rows[0] as { pan: string }).pan);
   });
 });
@@ -1232,7 +1244,10 @@ describe('the vendor on the request page (U18 #15)', () => {
         .filter((key) => /vendor/i.test(key))
         .sort(),
     ).toEqual(['vendorBankAccountId', 'vendorName', 'vendorPartyId']);
-    const { rows } = await exec(scopeA, sql`SELECT pan FROM app.vendors WHERE id = ${v}`);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT pan_vat_no AS pan FROM app.parties WHERE id = ${v}`,
+    );
     const { pan } = rows[0] as { pan: string };
     expect(JSON.stringify(narrow)).not.toContain(pan);
   });

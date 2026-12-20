@@ -12,10 +12,10 @@
 import type { ApprovalContext, PoStatus } from '@bos/contracts';
 import {
   approvalRequests,
+  parties,
   purchaseOrders,
   purchaseRequests,
   scoped,
-  vendors,
   workflowDefinitions,
   workflowVersions,
 } from '@bos/db';
@@ -134,9 +134,9 @@ export async function requestEmergencyReview(
   }
 
   const [vendor] = await tx
-    .select({ legalName: vendors.legalName })
-    .from(vendors)
-    .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, po.vendorId)));
+    .select({ legalName: parties.legalName })
+    .from(parties)
+    .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, po.vendorId)));
   const request = await deps.approvals.submit(tx, {
     documentType: EMERGENCY_REVIEW_DOCUMENT_TYPE,
     documentId: po.id,
@@ -201,14 +201,14 @@ export class EmergencyReviewSubject implements ApprovalSubject {
         status: purchaseOrders.status,
         currency: purchaseOrders.currency,
         approvedTotal: purchaseOrders.approvedTotal,
-        vendorName: vendors.legalName,
+        vendorName: parties.legalName,
         emergencyReason: purchaseRequests.emergencyReason,
         request: requestFactsColumns,
       })
       .from(purchaseOrders)
       .leftJoin(
-        vendors,
-        and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
+        parties,
+        and(eq(parties.tenantId, purchaseOrders.tenantId), eq(parties.id, purchaseOrders.vendorId)),
       )
       .innerJoin(purchaseRequests, requestOf(purchaseOrders))
       .where(scoped(scope).where(purchaseOrders, eq(purchaseOrders.id, request.documentId)));

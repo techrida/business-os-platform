@@ -7,8 +7,8 @@ import type {
 } from '@bos/contracts';
 import {
   catalogItems,
-  customers,
   deliveryOrders,
+  parties,
   purchaseOrders,
   salesUnits,
   scoped,
@@ -17,7 +17,6 @@ import {
   stockReturnLines,
   stockReturnSerials,
   stockReturns,
-  vendors,
   warehouseLocations,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
@@ -85,8 +84,7 @@ export class StockReturnsReadService {
           status: stockReturns.status,
           reason: stockReturns.reason,
           createdAt: stockReturns.createdAt,
-          customerName: customers.legalName,
-          vendorName: vendors.legalName,
+          partyName: parties.legalName,
           deliveryNumber: deliveryOrders.number,
           purchaseNumber: purchaseOrders.number,
           lineCount,
@@ -111,15 +109,8 @@ export class StockReturnsReadService {
             ),
           )
           .leftJoin(
-            customers,
-            and(
-              eq(customers.tenantId, stockReturns.tenantId),
-              eq(customers.id, stockReturns.partyId),
-            ),
-          )
-          .leftJoin(
-            vendors,
-            and(eq(vendors.tenantId, stockReturns.tenantId), eq(vendors.id, stockReturns.partyId)),
+            parties,
+            and(eq(parties.tenantId, stockReturns.tenantId), eq(parties.id, stockReturns.partyId)),
           )
           .where(scoped(scope).where(stockReturns, whereExpr))
           .orderBy(desc(stockReturns.createdAt), desc(stockReturns.id))
@@ -151,7 +142,7 @@ export class StockReturnsReadService {
             number: r.number,
             kind: r.kind,
             partyId: r.partyId,
-            partyName: r.customerName ?? r.vendorName ?? '',
+            partyName: r.partyName ?? '',
             sourceNumber: r.deliveryNumber ?? r.purchaseNumber ?? '',
             status: r.status,
             reason: r.reason,
@@ -202,8 +193,7 @@ export class StockReturnsReadService {
         dispatchedOn: stockReturns.dispatchedOn,
         cancelReason: stockReturns.cancelReason,
         version: stockReturns.version,
-        customerName: customers.legalName,
-        vendorName: vendors.legalName,
+        partyName: parties.legalName,
         deliveryNumber: deliveryOrders.number,
         purchaseNumber: purchaseOrders.number,
       })
@@ -225,12 +215,8 @@ export class StockReturnsReadService {
         ),
       )
       .leftJoin(
-        customers,
-        and(eq(customers.tenantId, stockReturns.tenantId), eq(customers.id, stockReturns.partyId)),
-      )
-      .leftJoin(
-        vendors,
-        and(eq(vendors.tenantId, stockReturns.tenantId), eq(vendors.id, stockReturns.partyId)),
+        parties,
+        and(eq(parties.tenantId, stockReturns.tenantId), eq(parties.id, stockReturns.partyId)),
       )
       .where(s.where(stockReturns, eq(stockReturns.id, id)));
     if (!head) throw notFound('Return');
@@ -364,7 +350,7 @@ export class StockReturnsReadService {
       number: head.number,
       kind: head.kind,
       partyId: head.partyId,
-      partyName: head.customerName ?? head.vendorName ?? '',
+      partyName: head.partyName ?? '',
       sourceNumber: head.deliveryNumber ?? head.purchaseNumber ?? '',
       status: head.status,
       reason: head.reason,

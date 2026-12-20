@@ -1,4 +1,4 @@
-import { purchaseOrders, purchaseRequests, vendors } from '@bos/db';
+import { parties, purchaseOrders, purchaseRequests } from '@bos/db';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 
 import { searchFragment, type SearchProvider } from '../../search/search-provider';
@@ -18,13 +18,13 @@ export const purchaseOrderSearchProvider: SearchProvider = {
         INNER JOIN ${purchaseRequests}
           ON ${purchaseRequests.tenantId} = ${purchaseOrders.tenantId}
           AND ${purchaseRequests.id} = ${purchaseOrders.purchaseRequestId}
-        LEFT JOIN ${vendors} ON ${vendors.tenantId} = ${purchaseOrders.tenantId}
-          AND ${vendors.id} = ${purchaseOrders.vendorId}`,
+        LEFT JOIN ${parties} ON ${parties.tenantId} = ${purchaseOrders.tenantId}
+          AND ${parties.id} = ${purchaseOrders.vendorId}`,
       id: sql`${purchaseOrders.id}`,
       title: sql`${purchaseOrders.number}`,
-      subtitle: sql`${vendors.legalName}`,
+      subtitle: sql`${parties.legalName}`,
       status: sql`${purchaseOrders.status}`,
-      columns: [purchaseOrders.number, vendors.legalName],
+      columns: [purchaseOrders.number, parties.legalName],
       reach: and(
         eq(purchaseOrders.tenantId, principal.tenantId),
         eq(purchaseOrders.organizationId, principal.organizationId),

@@ -26,6 +26,7 @@ import {
   companyBankAccounts,
   documents,
   documentVersions,
+  parties,
   paymentRequestLines,
   paymentRequests,
   payoutBatches,
@@ -33,7 +34,6 @@ import {
   payoutProofs,
   payouts,
   scoped,
-  vendors,
   type PayoutLineRow,
   type PayoutPayeeKind,
   type PayoutRow,
@@ -256,24 +256,24 @@ export class PayoutsService {
               ? or(
                   ilike(payouts.number, pattern),
                   ilike(payouts.bankReference, pattern),
-                  ilike(vendors.legalName, pattern),
+                  ilike(parties.legalName, pattern),
                 )
               : undefined,
           ),
         );
         const vendorJoin = and(
-          eq(vendors.tenantId, payouts.tenantId),
-          eq(vendors.id, payouts.vendorId),
+          eq(parties.tenantId, payouts.tenantId),
+          eq(parties.id, payouts.vendorId),
         );
         const [{ total } = { total: 0 }] = await tx
           .select({ total: count() })
           .from(payouts)
-          .leftJoin(vendors, vendorJoin)
+          .leftJoin(parties, vendorJoin)
           .where(where);
         const rows = await tx
           .select({ payout: payouts })
           .from(payouts)
-          .leftJoin(vendors, vendorJoin)
+          .leftJoin(parties, vendorJoin)
           .where(where)
           .orderBy(desc(payouts.paidOn), desc(payouts.createdAt), desc(payouts.id))
           .limit(query.limit)
@@ -474,9 +474,9 @@ export class PayoutsService {
     await this.insertLines(tx, scope, payout.id, checked.lines);
     if (body.chequeNo !== undefined) {
       const [vendor] = await tx
-        .select({ legalName: vendors.legalName })
-        .from(vendors)
-        .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, request.vendorId)));
+        .select({ legalName: parties.legalName })
+        .from(parties)
+        .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, request.vendorId)));
       let cheque: typeof cheques.$inferSelect;
       try {
         const [insertedCheque] = await tx
@@ -1544,9 +1544,9 @@ export class PayoutsService {
   private async payeeName(tx: DbTransaction, scope: TxScope, payout: PayoutRow): Promise<string> {
     if (payout.vendorId === null) return 'Payee';
     const [vendor] = await tx
-      .select({ name: vendors.legalName })
-      .from(vendors)
-      .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, payout.vendorId)));
+      .select({ name: parties.legalName })
+      .from(parties)
+      .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, payout.vendorId)));
     return vendor?.name ?? 'Vendor';
   }
 

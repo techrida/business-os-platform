@@ -361,11 +361,18 @@ async function vendor(
     kind: 'vendor',
     organizationId: scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(400_000_000 + (panSeq += 1));
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, vat_registered, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(400_000_000 + (panSeq += 1))}, ${opts.vatRegistered ?? false}, ${status}, ${U.proc},
+    sql`UPDATE app.parties
+        SET legal_name = ${name}, pan_vat_no = ${pan}, vat_registered = ${opts.vatRegistered ?? false}
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, ${status}, ${U.proc},
                 ${status === 'draft' || status === 'pending_kyc' ? null : U.mgmt})`,
   );
   for (const s of opts.accountIn ?? [scopeA]) {
@@ -1250,8 +1257,13 @@ describe('changeVendor refusals', () => {
     const { partyId: foreign } = await createParty(appPool, { ...otherScope, kind: 'vendor' });
     await exec(
       otherScope,
-      sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-          VALUES (${foreign}, ${other.tenantId}, 'Foreign Traders', '499999999', 'approved', ${maker}, ${approver})`,
+      sql`UPDATE app.parties SET legal_name = 'Foreign Traders', pan_vat_no = '499999999'
+          WHERE tenant_id = ${other.tenantId} AND id = ${foreign}`,
+    );
+    await exec(
+      otherScope,
+      sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+          VALUES (${foreign}, ${other.tenantId}, 'approved', ${maker}, ${approver})`,
     );
     await exec(
       otherScope,
