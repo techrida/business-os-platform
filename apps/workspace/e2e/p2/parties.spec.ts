@@ -89,7 +89,7 @@ test('the parties directory filters by role and incomplete details, and the part
       const contacts = panelByTitle(page, 'Contacts');
       await expect(contacts.getByText('Gita Contact', { exact: true })).toBeVisible();
       await expect(contacts.getByRole('link', { name: gammaEmail, exact: true })).toBeVisible();
-      await expect(contacts.getByText('Main contact', { exact: true })).toBeVisible();
+      await expect(contacts.getByText('Main contact', { exact: true }).first()).toBeVisible();
       await expect(contacts.getByText('+977 9812345679')).toBeVisible();
     });
 
