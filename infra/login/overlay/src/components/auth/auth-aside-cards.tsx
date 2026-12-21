@@ -1,5 +1,5 @@
 /*
- * Static, decorative "workspace overview" cards for the login aside (Figma: Aside - Northstar workspace
+ * Static, decorative "workspace overview" cards for the login aside (Figma: Aside - Business OS workspace
  * overview). They illustrate the product and carry no live data. The parent aside is aria-hidden, nothing here
  * is focusable, and the "buttons" are plain spans.
  */

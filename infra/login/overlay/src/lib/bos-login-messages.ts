@@ -64,7 +64,7 @@ export const bosFallbackMessages = {
 export const bosEnglishMessages = {
   loginname: {
     title: 'Welcome to Business OS',
-    description: 'Create your Northstar workspace and make work feel a little more human.',
+    description: 'Create your Business OS workspace and make work feel a little more human.',
     // Shown as the link in "Don't have an account? Sign up".
     register: 'Sign up',
     // e2e selects this field by its "Email or username" label, so Figma's "Work email" is not used.
