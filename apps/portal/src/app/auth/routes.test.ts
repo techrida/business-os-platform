@@ -228,6 +228,15 @@ describe('GET /auth/login', () => {
     },
   );
 
+  // Callback recovery (expired state after delayed MFA) lets ZITADEL reuse the just-created session silently.
+  it('omits default select_account during callback recovery', async () => {
+    requestCookies.set('__Host-bos_portal_login_recovery', '1');
+    await call();
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('prompt');
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('maxAge');
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('freshSignIn');
+  });
+
   // R2-001: after a sign-out that left the ZITADEL session alive, picking the remembered account must not sign
   // the person straight back in.
   it.each(['?prompt=none', '?prompt=select_account', ''])(

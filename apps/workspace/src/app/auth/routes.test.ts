@@ -245,6 +245,15 @@ describe('GET /auth/login', () => {
     expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('prompt');
   });
 
+  // Callback recovery (expired state after delayed MFA) lets ZITADEL reuse the just-created session silently.
+  it('omits default select_account during callback recovery', async () => {
+    requestCookies.set('__Host-bos_login_recovery', '1');
+    await call();
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('prompt');
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('maxAge');
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('freshSignIn');
+  });
+
   it.each(['login', 'none', 'consent', 'select_account'])(
     'passes prompt=%s through',
     async (prompt) => {

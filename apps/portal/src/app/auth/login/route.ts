@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 
+import { portalCookieName } from '@/lib/cookie-name';
 import { beginLogin, LOGIN_COOKIE, LOGIN_COOKIE_MAX_AGE, SIGNED_OUT_COOKIE } from '@/lib/oidc';
 import { checkLoginRateLimit } from '@/lib/rate-limit';
 import { safeReturnTo } from '@/lib/session';
@@ -35,6 +36,9 @@ function parseLoginHint(raw: string | null): string | undefined {
   return raw !== null && LOGIN_HINT.test(raw) ? raw : undefined;
 }
 
+// Set by /auth/callback during one-time recovery from an expired/unbound state (delayed MFA).
+const RECOVERY_COOKIE = portalCookieName('login_recovery');
+
 export async function GET(req: Request): Promise<Response> {
   // CR-03: before beginLogin, so a blocked request gets no login cookie.
   const limit = await checkLoginRateLimit(req);
@@ -55,6 +59,9 @@ export async function GET(req: Request): Promise<Response> {
   // R2-001: this marker is set only when sign-out could not end the ZITADEL session, and it alone must make the
   // next login ask for the password again, whatever prompt the link carried.
   const forceLogin = Boolean(jar.get(SIGNED_OUT_COOKIE)?.value);
+  // During one-time callback recovery (expired state after delayed MFA), omit default select_account so ZITADEL
+  // can finish silently using the session it just created instead of stopping at /accounts.
+  const recovering = Boolean(jar.get(RECOVERY_COOKIE)?.value);
   // A plain /auth/login asks ZITADEL for its account chooser (/ui/v2/login/accounts): it offers the accounts this
   // device already knows and falls back to /loginname when there are none. A login_hint leaves nothing to choose,
   // so ZITADEL resolves the hint directly. A session past IDLE_SECONDS is still caught at callback by
@@ -62,7 +69,7 @@ export async function GET(req: Request): Promise<Response> {
   const requestedPrompt = parsePrompt(params.get('prompt'));
   const prompt = forceLogin
     ? 'login'
-    : (requestedPrompt ?? (loginHint === undefined ? 'select_account' : undefined));
+    : (requestedPrompt ?? (loginHint === undefined && !recovering ? 'select_account' : undefined));
   const maxAge = forceLogin ? 0 : parseMaxAge(params.get('max_age'));
   // A second tab signing in reuses this browser's binding, so neither tab's callback is orphaned.
   const existingBinding = jar.get(LOGIN_COOKIE)?.value;
