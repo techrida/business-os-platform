@@ -211,52 +211,37 @@ describe('GET /auth/login', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('asks for prompt=login while the signed-out marker is set, whatever prompt the link carried', async () => {
-    requestCookies.set(SIGNED_OUT_COOKIE, '1');
-    await call('?prompt=none');
-    expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({ prompt: 'login' });
-    await call();
-    expect(m.beginLogin.mock.calls[1]?.[0]).toMatchObject({ prompt: 'login' });
-  });
+  // Built for ZITADEL's account chooser: a plain /auth/login lets the IdP offer the accounts this device already
+  // knows (/ui/v2/login/accounts) before it asks for an e-mail at /loginname.
+  it.each([
+    ['no cookie', () => undefined],
+    ['the signed-in marker', () => requestCookies.set(SIGNED_IN_COOKIE, '1')],
+    ['the session cookie', () => requestCookies.set(SESSION_COOKIE, SESSION_ID)],
+  ] as [string, () => void][])(
+    'asks for prompt=select_account with %s, and sends neither max_age nor freshSignIn',
+    async (_label, arrange) => {
+      arrange();
+      await call();
+      expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({ prompt: 'select_account' });
+      expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('maxAge');
+      expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('freshSignIn');
+    },
+  );
 
-  it('sends no prompt of its own without the marker', async () => {
-    await call();
-    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('prompt');
-    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('maxAge');
-    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('freshSignIn');
-  });
-
-  // Kuu 2026-11-27: after an hour idle the password is needed again. The session record is gone, but ZITADEL's
-  // session is not, so a reload, new tab or Back reaching a plain /auth/login must still ask for the password.
-  it('forces prompt=login and max_age=0 on a plain or silent link once this browser has signed in', async () => {
-    requestCookies.set(SIGNED_IN_COOKIE, '1');
-    await call('?returnTo=%2Finvoices');
-    expect(m.beginLogin.mock.calls[0]?.[0]).toEqual({
-      prompt: 'login',
-      maxAge: 0,
-      freshSignIn: true,
-      returnTo: '/invoices',
-    });
-    await call('?prompt=none');
-    expect(m.beginLogin.mock.calls[1]?.[0]).toMatchObject({ prompt: 'login' });
-  });
-
-  // A browser signed in before the marker existed still holds the session cookie after the record idled out.
-  it('forces prompt=login while the session cookie is present without the marker', async () => {
-    requestCookies.set(SESSION_COOKIE, SESSION_ID);
-    await call();
-    expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({
-      prompt: 'login',
-      maxAge: 0,
-      freshSignIn: true,
-    });
-  });
-
-  it('overrides a silent prompt and a long max_age from the link once this browser has signed in', async () => {
-    requestCookies.set(SIGNED_IN_COOKIE, '1');
-    await call('?prompt=none&max_age=86400');
-    expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({ prompt: 'login', maxAge: 0 });
-  });
+  // R2-001: after a sign-out that left the ZITADEL session alive, picking the remembered account must not sign
+  // the person straight back in.
+  it.each(['?prompt=none', '?prompt=select_account', ''])(
+    'forces prompt=login, max_age=0 and a fresh sign-in while the signed-out marker is set (%s)',
+    async (qs) => {
+      requestCookies.set(SIGNED_OUT_COOKIE, '1');
+      await call(qs);
+      expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({
+        prompt: 'login',
+        maxAge: 0,
+        freshSignIn: true,
+      });
+    },
+  );
 
   // The profile dialog's step-up (K7) for a factor change: a fresh sign-in with auth_time reported.
   it('passes max_age=0 through as a number for step-up (K7), and asks for a fresh sign-in', async () => {
@@ -294,9 +279,9 @@ describe('GET /auth/login', () => {
     );
   });
 
-  it('drops a prompt that is not on the allow-list', async () => {
+  it('falls back to select_account for a prompt that is not on the allow-list', async () => {
     await call('?prompt=create');
-    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('prompt');
+    expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({ prompt: 'select_account' });
   });
 
   it.each(['login', 'none', 'consent', 'select_account'])(
@@ -310,6 +295,12 @@ describe('GET /auth/login', () => {
   it('passes a normal login_hint through', async () => {
     await call('?login_hint=' + encodeURIComponent('kuu@example.com'));
     expect(m.beginLogin.mock.calls[0]?.[0]).toMatchObject({ loginHint: 'kuu@example.com' });
+  });
+
+  // ZITADEL resolves a login_hint itself, so a default select_account would only get in the way.
+  it('sends no default prompt when the link carries a login_hint', async () => {
+    await call('?login_hint=' + encodeURIComponent('kuu@example.com'));
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('prompt');
   });
 
   it('drops an empty, overlong or control-character login_hint', async () => {
