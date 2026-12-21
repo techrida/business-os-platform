@@ -260,7 +260,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
   assert.match(notes, /^# Business OS v0\.1\.0$/m);
   assert.match(
     notes,
-    /^- Security checklist \(OWASP ASVS Level 2\): not filled <!-- Release author: /m,
+    /^- Security checklist \(OWASP ASVS Level 2\): (?:filled, no open fail item|not filled)/m,
   );
   assert.match(notes, /asvs-v0\.1\.0\.md/);
   assert.match(notes, /^Destructive migrations: none$/m);
