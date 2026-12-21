@@ -203,7 +203,7 @@ async function runMasterImport(
     await expect(
       contacts.getByRole('link', { name: fixture.email.ramesh, exact: true }),
     ).toBeVisible();
-    await expect(contacts.locator('a[href="tel:+9779812345678"]')).toBeVisible();
+    await expect(contacts.getByText('+977 9812345678')).toBeVisible();
 
     // The attach choice added the vendor role and contact to the same existing organization (no new UUID).
     await page.goto(`/parties/${existingId}`);

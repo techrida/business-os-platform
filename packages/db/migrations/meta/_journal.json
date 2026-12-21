@@ -2101,6 +2101,13 @@
       "when": 1783000001982,
       "tag": "0982_party_unified_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 983,
+      "version": "7",
+      "when": 1783000001983,
+      "tag": "0983_partner_permissions",
+      "breakpoints": true
     }
   ]
 }

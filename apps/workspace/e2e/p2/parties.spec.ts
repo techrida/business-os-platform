@@ -90,7 +90,7 @@ test('the parties directory filters by role and incomplete details, and the part
       await expect(contacts.getByText('Gita Contact', { exact: true })).toBeVisible();
       await expect(contacts.getByRole('link', { name: gammaEmail, exact: true })).toBeVisible();
       await expect(contacts.getByText('Main contact', { exact: true })).toBeVisible();
-      await expect(contacts.locator('a[href="tel:+9779812345679"]')).toBeVisible();
+      await expect(contacts.getByText('+977 9812345679')).toBeVisible();
     });
 
     await page.goto(`/parties?q=${encodeURIComponent(String(stamp))}`);

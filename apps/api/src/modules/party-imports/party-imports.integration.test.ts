@@ -1038,10 +1038,7 @@ describe('security, malformed uploads and tenancy', () => {
     expect(nul.status).toBe(400);
     const latin1 = await upload(
       Buffer.from(
-        `${HEADER}\n${row({ party_type: 'customer', legal_name: 'Café', contact_name: 'C' })}\n`.replace(
-          'é',
-          '\xE9',
-        ),
+        `${HEADER}\n${row({ party_type: 'customer', legal_name: 'Café', contact_name: 'C' })}\n`,
         'latin1',
       ),
     );
