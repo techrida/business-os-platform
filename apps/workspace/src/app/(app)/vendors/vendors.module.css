@@ -355,3 +355,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.emailList {
+  display: grid;
+  gap: 4px;
+}
+
+.emailLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

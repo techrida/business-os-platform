@@ -7,6 +7,7 @@ import {
   createPortalUser,
   createStaffUser,
   departments,
+  parties,
   userRoles,
   vendorAccounts,
   vendors,
@@ -87,12 +88,17 @@ export async function seedP4World(e2e: E2eContext) {
     for (let n = 0; n < 3; n++) {
       const party = await createParty(pool, { tenantId: scope.tenantId, kind: 'vendor' });
       await withTx(db, scope, systemActor('e2e-p4-exit-seed'), async (tx) => {
+        await tx
+          .update(parties)
+          .set({
+            legalName: `Journey 11 vendor ${n + 1}`,
+            panVatNo: `91000000${n + 1}`,
+            vatRegistered: true,
+          })
+          .where(eq(parties.id, party.partyId));
         await tx.insert(vendors).values({
           tenantId: scope.tenantId,
           id: party.partyId,
-          legalName: `Journey 11 vendor ${n + 1}`,
-          pan: `91000000${n + 1}`,
-          vatRegistered: true,
           status: 'approved',
           ownerUserId: extra.procurement.userId,
           createdBy: extra.procurement.userId,

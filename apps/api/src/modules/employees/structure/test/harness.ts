@@ -21,7 +21,7 @@ import { eq, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
-import type { Db } from '../../../../platform/db/db.module';
+import type { Db, DbTransaction } from '../../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
 import { EmployeesCaller } from '../../employees.caller';
 import { EmployeesService } from '../../employees.service';
@@ -36,6 +36,7 @@ export interface StructureWorld {
   appPool: DbHandle['pool'];
   ownerPool: DbHandle['pool'];
   db: Db;
+  ownerDb: Db;
   scope: TxScope;
   idpOrgId: string;
   hrUserId: string;
@@ -54,15 +55,30 @@ export const HR_GRANTS = new Map<string, Scope>([
  */
 export type Drizzle = (options: { client: never }) => Db;
 
-export async function createStructureWorld(drizzle: Drizzle): Promise<StructureWorld> {
+export async function createStructureWorld(
+  drizzle?: Drizzle,
+  opts: { appRole?: 'rls' | 'noRls'; maxApp?: number } = {},
+): Promise<StructureWorld> {
   const testDb = await createTestDatabase();
-  const { pool: appPool } = createDb(testDb.appUrl, { max: 4 });
-  const { pool: ownerPool } = createDb(testDb.ownerUrl, { max: 2 });
-  const db = drizzle({ client: appPool as never });
-  const tenant = await createTenantWithEntity(appPool);
+  const appUrl = opts.appRole === 'noRls' ? testDb.appNoRlsUrl : testDb.appUrl;
+  const app = createDb(appUrl, { max: opts.maxApp ?? 4 });
+  const owner = createDb(testDb.ownerUrl, { max: 2 });
+  const db = drizzle ? drizzle({ client: app.pool as never }) : (app.db as unknown as Db);
+  const ownerDb = drizzle ? drizzle({ client: owner.pool as never }) : (owner.db as unknown as Db);
+  const tenant = await createTenantWithEntity(app.pool);
   const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  const hrUserId = (await createStaffUser(appPool, { ...scope, idpOrgId: tenant.idpOrgId })).userId;
-  return { testDb, appPool, ownerPool, db, scope, idpOrgId: tenant.idpOrgId, hrUserId };
+  const hrUserId = (await createStaffUser(app.pool, { ...scope, idpOrgId: tenant.idpOrgId }))
+    .userId;
+  return {
+    testDb,
+    appPool: app.pool,
+    ownerPool: owner.pool,
+    db,
+    ownerDb,
+    scope,
+    idpOrgId: tenant.idpOrgId,
+    hrUserId,
+  };
 }
 
 export async function closeStructureWorld(w: StructureWorld | undefined): Promise<void> {
@@ -119,6 +135,7 @@ export async function addEmployee(
     status?: 'onboarding' | 'active' | 'suspended' | 'exited';
     userId?: string;
     legalName?: string;
+    employeeNo?: string;
   } = {},
 ): Promise<{ employeeId: string; userId: string | null }> {
   const userId =
@@ -137,7 +154,7 @@ export async function addEmployee(
       .values({
         tenantId: w.scope.tenantId,
         organizationId: w.scope.organizationId,
-        employeeNo: `T-${suffix}`,
+        employeeNo: opts.employeeNo ?? `T-${suffix}`,
         legalName: opts.legalName ?? `Person ${suffix}`,
         employmentType: 'permanent',
         status,
@@ -306,5 +323,56 @@ export async function addEntity(w: StructureWorld): Promise<StructureWorld> {
 export async function exec(w: StructureWorld, statement: SQL): Promise<void> {
   await withTx(w.db, w.scope, systemActor('test'), async (tx) => {
     await tx.execute(statement);
+  });
+}
+
+/** A real transaction whose watched query pauses until another transaction commits a concurrent change. */
+export function dbPausingBeforeManagerHistory(
+  db: Db,
+  watchedTable: object,
+  historyReady: () => void,
+  continueHistory: Promise<void>,
+): Db {
+  const wrapBuilder = (builder: object, watch: boolean): object =>
+    new Proxy(builder, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === 'then' && watch && typeof value === 'function') {
+          return (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
+            historyReady();
+            const then = value as (...args: unknown[]) => unknown;
+            return continueHistory.then(() => then.call(target, resolve, reject));
+          };
+        }
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        return (...args: unknown[]) =>
+          wrapBuilder(
+            method.apply(target, args) as object,
+            watch || (property === 'from' && args[0] === watchedTable),
+          );
+      },
+    });
+  const wrapTx = (tx: DbTransaction): DbTransaction =>
+    new Proxy(tx, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        if (property === 'select')
+          return (...args: unknown[]) => wrapBuilder(method.apply(target, args) as object, false);
+        return (...args: unknown[]) => method.apply(target, args);
+      },
+    });
+  return new Proxy(db, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== 'function') return value;
+      const method = value as (...args: unknown[]) => unknown;
+      if (property === 'transaction')
+        return (run: (tx: DbTransaction) => Promise<unknown>, ...args: unknown[]) =>
+          method.call(target, (tx: DbTransaction) => run(wrapTx(tx)), ...args);
+      return (...args: unknown[]) => method.apply(target, args);
+    },
   });
 }

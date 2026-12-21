@@ -1,8 +1,8 @@
 // VendorsService: the tenant-level vendor records, their contacts and their per-entity accounts (ADR 0027, AD15).
 // Serves the NFRs:
-// - "every change is audited": every write runs in withTx(), so the audit triggers of parties, vendors,
-//   vendor_contacts and vendor_accounts record the actor and the acting entity; a lifecycle move also writes a
-//   domain event that carries the reason;
+// - "every change is audited": every write runs in withTx(), so the audit triggers of parties, party_roles,
+//   vendors, party_contacts and vendor_accounts record the actor and the acting entity; a lifecycle move also writes
+//   a domain event that carries the reason;
 // - "no double effects" and "no lost updates": every POST takes an Idempotency-Key, a PATCH carries
 //   expectedVersion and goes through updateVersioned(), and a lifecycle move locks the vendor row first;
 // - "separation of duties": the vendor's creator cannot activate it (403 here, and the vendors_approved_by_check
@@ -10,9 +10,13 @@
 // - "authorization is deny-by-default": a vendor has no organization_id, so every query filters the tenant by
 //   hand and the caller's grant scope is applied by visibleWhere() (the twin of can() for a record without an
 //   entity); the entity-owned vendor_accounts follow the acting entity, so another entity's account is a 404.
+// Unified party (0981): the organization identity fields live on `app.parties`, roles on `app.party_roles`, the
+// vendor profile on the slim `app.vendors` row and contacts on `party_contacts` / phones / emails.
 import {
   type CountryCode,
+  type CreatePartyContactBody,
   type CreateVendorBody,
+  type PartyContactDto,
   type PartyPhoneInput,
   type Permission,
   type VendorAccountDto,
@@ -23,13 +27,14 @@ import {
   type VendorStatus,
 } from '@bos/contracts';
 import {
+  organizations,
   parties,
+  partyContacts,
+  partyRoles,
   paymentTerms,
   userEntities,
   users,
   vendorAccounts,
-  vendorContactPhones,
-  vendorContacts,
   vendors,
 } from '@bos/db';
 import {
@@ -41,7 +46,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -49,12 +54,38 @@ import { AuthzService } from '../../platform/authz/authz.service';
 import { can, type Principal, type ResourceRef } from '../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
-import { withTx } from '../../platform/db/tx';
+import { withTx, type TxScope } from '../../platform/db/tx';
 import { searchPage } from '../../platform/list';
-import { normalizeEmail } from '../customers/customers.normalize';
+import { NumberingService } from '../../platform/settings/numbering.service';
+import { currencyForCountry, kindForCountry } from '../parties/parties.normalize';
+import { PartyContactsService } from '../parties/party-contacts.service';
+import { PartyReadinessService } from '../parties/party-readiness.service';
+import {
+  isUnique,
+  partyPanIndex,
+  partyTenantPolicyIndex,
+  toPartyContactDto,
+} from '../parties/parties.shared';
+import {
+  emailsForUpdate,
+  loadContactEmails,
+  normalizeEmailList,
+  primaryEmailOf,
+  replaceContactEmails,
+} from '../parties/party-contact-emails';
+import { loadContactPhones, replaceContactPhones } from '../parties/party-contact-phones';
 import { VerificationService } from '../verification/verification.service';
 import { VendorsCaller } from './vendors.caller';
-import { kybCaseOf, lockVendor, type VendorRow } from './vendors.queries';
+import {
+  findVendor,
+  kybCaseOf,
+  lockVendor,
+  vendorPartyJoin,
+  vendorPartySelect,
+  vendorVisibleWhere,
+  type VendorJoinedRow,
+  type VendorRow,
+} from './vendors.queries';
 import {
   addressColumns,
   addressFromRow,
@@ -62,21 +93,17 @@ import {
   isDiscard,
   isoDay,
   kindCountryProblem,
-  kybReadyForReview,
   kindFromRow,
   kindToRow,
+  kybReadyForReview,
   lapsedTaxClearance,
   LIFECYCLE,
   lifecycleAllowed,
-  phoneRowsOf,
-  phonesOfRows,
-  type PhoneRow,
   rowCountry,
   sameNameVendors,
-  vendorNameKey,
   submitKycMove,
+  vendorNameKey,
   vendorPanProblem,
-  vendorPartyCode,
   type LifecycleCommand,
 } from './vendors.rules';
 import {
@@ -91,22 +118,45 @@ import {
   type VendorReviewReadiness,
 } from './vendors.types';
 
-type ContactRow = typeof vendorContacts.$inferSelect;
+type ContactRow = typeof partyContacts.$inferSelect;
 type AccountRow = typeof vendorAccounts.$inferSelect;
 type Q = Db | DbTransaction;
 
 /** Injection token for a test clock; production falls back to the system time. */
 export const VENDORS_CLOCK = Symbol('VENDORS_CLOCK');
 
-const PAN_INDEX = 'vendors_tenant_pan_unique';
-const PRIMARY_CONTACT_INDEX = 'vendor_contacts_tenant_vendor_primary_unique';
 const ACCOUNT_UNIQUE = 'vendor_accounts_tenant_org_vendor_unique';
+const PARTY_SERIES = 'PTY';
 
 /** Most vendors one name-match answer lists: enough to recognise the record, small enough to read. */
 const NAME_MATCH_LIMIT = 20;
 
 const vendorNotFound = () =>
   new NotFoundException({ code: 'not_found', message: 'Vendor not found' });
+
+const contactNotFound = () =>
+  new NotFoundException({ code: 'not_found', message: 'Contact not found' });
+
+const contactRemoved = () =>
+  new ConflictException({ code: 'contact_removed', message: 'This contact was removed.' });
+
+const lastPrimaryContact = () =>
+  new ConflictException({
+    code: 'last_primary_contact',
+    message: 'Choose another contact as primary first.',
+  });
+
+const lastLiveContact = () =>
+  new ConflictException({
+    code: 'last_contact',
+    message: 'A party needs at least one contact; add another contact before removing this one.',
+  });
+
+const primaryContactExists = () =>
+  new ConflictException({
+    code: 'primary_contact_exists',
+    message: 'This vendor already has a primary contact',
+  });
 
 export interface VendorKybGate {
   approved: boolean;
@@ -150,14 +200,19 @@ export function vendorCapabilities(
   };
 }
 
-export function toVendorDto(row: VendorRow, principal?: Principal, kyb?: VendorKybGate): VendorDto {
+export function toVendorDto(
+  row: VendorJoinedRow,
+  principal?: Principal,
+  kyb?: VendorKybGate,
+): VendorDto {
   return {
     id: row.id,
     legalName: row.legalName,
-    // No column yet for the trade name or the approval time (0032 has neither): reported to the lead.
+    // No column yet for the trade name or the approval time: reported to the lead.
     tradeName: null,
+    website: row.website,
     kind: kindFromRow(row.kind),
-    pan: row.pan,
+    pan: row.panVatNo,
     vatRegistered: row.vatRegistered,
     country: rowCountry(row.country),
     address: addressFromRow(row),
@@ -169,18 +224,18 @@ export function toVendorDto(row: VendorRow, principal?: Principal, kyb?: VendorK
   };
 }
 
-/** A contact and its phone rows (any order: the DTO lists the primary first). */
-export function toContactDto(row: ContactRow, phones: readonly PhoneRow[]): VendorContactDto {
+/** The unified party contact as the vendor contacts routes return it. */
+export function toVendorContactDto(contact: PartyContactDto): VendorContactDto {
   return {
-    id: row.id,
-    vendorPartyId: row.vendorId,
-    name: row.fullName,
-    email: row.emailNorm,
-    country: rowCountry(row.country),
-    phones: phonesOfRows(phones),
-    role: row.title,
-    isPrimary: row.isPrimary,
-    version: row.version,
+    id: contact.id,
+    vendorPartyId: contact.partyId,
+    name: contact.fullName,
+    email: contact.email,
+    country: contact.country,
+    phones: contact.phones,
+    role: contact.title,
+    isPrimary: contact.isPrimary,
+    version: contact.version,
   };
 }
 
@@ -210,31 +265,6 @@ export function vendorRef(
     vendorPartyId: row.id,
   };
 }
-
-/** The pg error behind `error`, which drizzle may wrap as `cause`. */
-function pgError(error: unknown): { code?: string; constraint?: string } | undefined {
-  for (
-    let e: unknown = error, depth = 0;
-    typeof e === 'object' && e !== null && depth < 3;
-    depth++
-  ) {
-    const { code, constraint, cause } = e as {
-      code?: unknown;
-      constraint?: unknown;
-      cause?: unknown;
-    };
-    if (typeof code === 'string' && code.length === 5) {
-      return { code, ...(typeof constraint === 'string' ? { constraint } : {}) };
-    }
-    e = cause;
-  }
-  return undefined;
-}
-
-const isUnique = (error: unknown, constraint: string): boolean => {
-  const e = pgError(error);
-  return e?.code === '23505' && e.constraint === constraint;
-};
 
 const duplicatePan = (pan: string, existingId?: string) =>
   new ConflictException({
@@ -281,6 +311,9 @@ export class VendorsService {
     private readonly caller: VendorsCaller,
     private readonly verification: VerificationService,
     private readonly audit: AuditService,
+    private readonly contacts: PartyContactsService,
+    private readonly readiness: PartyReadinessService,
+    private readonly numbering: NumberingService,
     @Optional() @Inject(VENDORS_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {}
 
@@ -292,28 +325,29 @@ export class VendorsService {
     const where = and(
       this.visibleWhere(scope.tenantId, principal, 'vendor.read'),
       query.status === undefined ? undefined : inArray(vendors.status, query.status),
-      // The table says `proprietor` where the API says `sole_proprietor`.
-      query.kind === undefined ? undefined : inArray(vendors.kind, query.kind.map(kindToRow)),
+      query.kind === undefined ? undefined : inArray(parties.kind, query.kind.map(kindToRow)),
     );
     const { rows, total } = await searchPage(this.db, {
       q: query.q,
-      columns: [vendors.legalName, vendors.pan],
+      columns: [parties.legalName, parties.panVatNo],
       where,
-      orderBy: [asc(vendors.legalName), asc(vendors.id)],
+      orderBy: [asc(parties.legalName), asc(vendors.id)],
       limit: query.limit,
       offset: query.offset,
       rows: (tx, p) =>
         tx
-          .select()
+          .select(vendorPartySelect())
           .from(vendors)
+          .innerJoin(parties, vendorPartyJoin())
           .where(p.where)
           .orderBy(...p.orderBy)
           .limit(p.limit)
-          .offset(p.offset),
+          .offset(p.offset) as Promise<VendorJoinedRow[]>,
       count: async (tx, w) => {
         const [count] = await tx
           .select({ n: sql<number>`count(*)::int` })
           .from(vendors)
+          .innerJoin(parties, vendorPartyJoin())
           .where(w);
         return count?.n ?? 0;
       },
@@ -325,7 +359,11 @@ export class VendorsService {
 
   async get(id: string): Promise<VendorDto> {
     const { scope, principal } = this.caller.current();
-    const row = await this.find(this.db, scope.tenantId, id);
+    const [row] = await this.db
+      .select(vendorPartySelect())
+      .from(vendors)
+      .innerJoin(parties, vendorPartyJoin())
+      .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, id)));
     if (row === undefined) throw vendorNotFound();
     this.assertVisible('vendor.read', row, principal);
     if (!lifecycleAllowed('activate', row.status)) {
@@ -346,10 +384,11 @@ export class VendorsService {
     const { scope, principal } = this.caller.current();
     this.assertStaff(principal);
     const rows = await this.db
-      .select({ id: vendors.id, legalName: vendors.legalName, status: vendors.status })
+      .select({ id: vendors.id, legalName: parties.legalName, status: vendors.status })
       .from(vendors)
+      .innerJoin(parties, vendorPartyJoin())
       .where(this.visibleWhere(scope.tenantId, principal, 'vendor.read'))
-      .orderBy(asc(vendors.legalName), asc(vendors.id));
+      .orderBy(asc(parties.legalName), asc(vendors.id));
     return { matches: sameNameVendors(query.legalName, rows).slice(0, NAME_MATCH_LIMIT) };
   }
 
@@ -360,7 +399,7 @@ export class VendorsService {
   async reviewReadiness(id: string): Promise<VendorReviewReadiness> {
     const { scope, principal } = this.caller.current();
     this.assertStaff(principal);
-    const row = await this.find(this.db, scope.tenantId, id);
+    const row = await findVendor(this.db, scope.tenantId, id);
     if (row === undefined) throw vendorNotFound();
     this.assertVisible('vendor.read', row, principal);
     const kyb = await kybCaseOf(this.db, scope.tenantId, id);
@@ -370,8 +409,9 @@ export class VendorsService {
   // ------------------------------------------------------------------------------------------------- create
 
   /**
-   * Party (kind vendor), then vendor, then the vendor's account in the acting entity, in one transaction. A PAN
-   * another vendor of the tenant holds is 409 `duplicate_pan`; a kind and country that contradict are 400.
+   * Party, party role (vendor), vendor profile, then the vendor's account in the acting entity, in one transaction.
+   * A PAN another party of the tenant holds is 409 `duplicate_pan_vat`; a kind and country that contradict are 400.
+   * PAN and address may be left blank on a draft: the Q-5 readiness gate enforces them before verification.
    */
   async create(body: CreateVendorBody, idempotencyKey: string): Promise<VendorDto> {
     const { scope, actor, principal } = this.caller.current();
@@ -394,11 +434,10 @@ export class VendorsService {
 
   /**
    * The vendor insert of create(), inside a transaction that withTx opened for the caller's scope: the PAN pre-check,
-   * the party and vendors rows (status `draft`, so an unverified vendor like a hand-created one), the account with the
-   * acting entity, the same-name audit note and, when given, the first contact. It has no idempotency and no caller
-   * checks and does not look at the kind and country pairing or the Nepal PAN rule (create() does); the caller of this
-   * method decides who may write. The CSV import (round 5, K1) calls it once per row inside its own batch
-   * transaction. The contact's country and phones are required, so a caller cannot drop them by leaving them out.
+   * the party and party_roles rows, the slim vendors profile (status `draft`), the account with the acting entity,
+   * the same-name audit note and, when given, the first contact. It has no idempotency and no caller checks and
+   * does not look at the kind and country pairing or the Nepal PAN rule (create() does); the caller of this method
+   * decides who may write. The CSV import calls it once per row inside its own batch transaction.
    */
   async createInTx(
     tx: DbTransaction,
@@ -408,39 +447,44 @@ export class VendorsService {
     nameIndex?: Map<string, string[]>,
   ): Promise<VendorDto> {
     const { scope, actor, principal } = this.caller.current();
-    // The column holds upper case (vendors_pan_format_check); the foreign tax id contract accepts either case.
+    // The column holds upper case (parties_pan_vat_no_check); the foreign tax id contract accepts either case.
     const pan = body.pan?.toUpperCase() ?? null;
     if (pan !== null) await this.assertPanFree(tx, scope.tenantId, pan);
     const id = randomUUID();
+    const code = await this.issuePartyCode(tx, scope, now);
+    const address = addressColumns(body.address);
+    const kind: VendorKind = body.kind ?? kindForCountry(body.country);
     try {
       await tx.insert(parties).values({
         id,
         tenantId: scope.tenantId,
-        kind: 'vendor',
-        code: vendorPartyCode(id),
-        name: body.legalName,
+        code,
+        legalName: body.legalName,
+        website: body.website ?? null,
+        panVatNo: pan,
+        industry: null,
+        kind: kindToRow(kind),
+        vatRegistered: body.vatRegistered,
+        ...address,
+        country: body.country,
+        defaultCurrency: currencyForCountry(body.country),
         createdAt: now,
         updatedAt: now,
       });
-      const [row] = await tx
-        .insert(vendors)
-        .values({
-          id,
-          tenantId: scope.tenantId,
-          legalName: body.legalName,
-          kind: kindToRow(body.kind),
-          pan,
-          vatRegistered: body.vatRegistered,
-          country: body.country,
-          ...addressColumns(body.address),
-          status: 'draft',
-          ownerUserId: actor.id,
-          createdBy: actor.id,
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning();
+      await tx
+        .insert(partyRoles)
+        .values({ tenantId: scope.tenantId, partyId: id, role: 'vendor', createdAt: now })
+        .onConflictDoNothing();
+      await tx.insert(vendors).values({
+        id,
+        tenantId: scope.tenantId,
+        status: 'draft',
+        ownerUserId: actor.id,
+        createdBy: actor.id,
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
       await tx.insert(vendorAccounts).values({
         tenantId: scope.tenantId,
         organizationId: scope.organizationId,
@@ -453,27 +497,24 @@ export class VendorsService {
       });
       await this.recordSameName(tx, scope.tenantId, id, body.legalName, nameIndex);
       if (contact !== undefined) {
-        const [created] = await tx
-          .insert(vendorContacts)
-          .values({
-            tenantId: scope.tenantId,
-            vendorId: id,
-            fullName: contact.name,
-            emailNorm: contact.email === undefined ? null : normalizeEmail(contact.email),
-            country: contact.country,
-            title: null,
-            isPrimary: true,
-            version: 1,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning({ id: vendorContacts.id });
-        await this.replacePhones(tx, scope.tenantId, created!.id, contact.phones, now);
+        const contactBody: CreatePartyContactBody = {
+          fullName: contact.name,
+          country: contact.country,
+          phones: contact.phones,
+          isPrimary: true,
+          receivesBilling: false,
+          receivesProcurement: false,
+          portalContact: false,
+          ...(contact.email === undefined ? {} : { email: contact.email }),
+        };
+        await this.contacts.createInTx(tx, scope, id, contactBody, now);
       }
-      return toVendorDto(row!, principal);
+      const created = await findVendor(tx, scope.tenantId, id);
+      if (created === undefined) throw new Error('created vendor could not be read back');
+      return toVendorDto(created, principal);
     } catch (error) {
       // Two creates with the same PAN can both pass the pre-check; the unique index decides.
-      if (pan !== null && isUnique(error, PAN_INDEX)) throw duplicatePan(pan);
+      if (pan !== null && isUnique(error, partyPanIndex)) throw duplicatePan(pan);
       throw error;
     }
   }
@@ -493,7 +534,7 @@ export class VendorsService {
     }
     const now = this.clock();
     return withTx(this.db, scope, actor, async (tx) => {
-      const row = await this.find(tx, scope.tenantId, id);
+      const row = await findVendor(tx, scope.tenantId, id);
       if (row === undefined) throw vendorNotFound();
       this.assertVisible('vendor.write', row, principal);
       if (row.status === 'archived' || row.status === 'blocked') {
@@ -519,16 +560,13 @@ export class VendorsService {
       }
       const clearsPan = fields.pan === null;
       const pan = fields.pan?.toUpperCase();
-      // The pair the vendor will have, the PAN it will have (sent, else stored) and whether that PAN is allowed: the
-      // table's checks (vendors_foreign_country_check, vendors_pan_check) as answers a person can act on.
-      const panAfter = clearsPan ? null : (pan ?? row.pan);
+      // The pair the vendor will have and the PAN it will have (sent, else stored). A blank PAN is allowed on a
+      // draft; the Q-5 readiness gate requires a 9-digit domestic PAN before verification.
+      const panAfter = clearsPan ? null : (pan ?? row.panVatNo);
       const pairProblem = identityChanged ? kindCountryProblem(kindAfter, countryAfter) : undefined;
       const panProblem =
         pan !== undefined || clearsPan || identityChanged
-          ? (vendorPanProblem(countryAfter, panAfter) ??
-            (kindAfter !== 'foreign' && panAfter === null
-              ? 'a PAN is required unless the vendor is foreign'
-              : undefined))
+          ? vendorPanProblem(countryAfter, panAfter)
           : undefined;
       if (pairProblem !== undefined) {
         throw new BadRequestException({
@@ -550,13 +588,18 @@ export class VendorsService {
       }
       // What really changes. A PATCH that repeats the stored values writes nothing, so it keeps the version.
       const legalNameChanged = fields.legalName !== undefined && fields.legalName !== row.legalName;
-      const panChanged = clearsPan ? row.pan !== null : pan !== undefined && pan !== row.pan;
+      const panChanged = clearsPan
+        ? row.panVatNo !== null
+        : pan !== undefined && pan !== row.panVatNo;
+      const websiteChanged = fields.website !== undefined && fields.website !== row.website;
+      const nextAddress =
+        fields.address === undefined
+          ? { addressLine: row.addressLine, addressCity: row.addressCity }
+          : addressColumns(fields.address);
       const addressChanged =
         fields.address !== undefined &&
-        (() => {
-          const next = addressColumns(fields.address);
-          return next.addressLine !== row.addressLine || next.addressCity !== row.addressCity;
-        })();
+        (nextAddress.addressLine !== row.addressLine ||
+          nextAddress.addressCity !== row.addressCity);
       const vatChanged =
         fields.vatRegistered !== undefined && fields.vatRegistered !== row.vatRegistered;
       const ownerChanged =
@@ -564,6 +607,7 @@ export class VendorsService {
       if (
         !legalNameChanged &&
         !panChanged &&
+        !websiteChanged &&
         !identityChanged &&
         !addressChanged &&
         !vatChanged &&
@@ -581,39 +625,29 @@ export class VendorsService {
       // an empty checklist, so the documents are uploaded again, and a vendor under review goes back to pending_kyc.
       const identityTouched = legalNameChanged || panChanged || identityChanged;
       const resetsKyb = identityTouched;
+      const nextLegalName = fields.legalName ?? row.legalName;
+      const nextWebsite = fields.website === undefined ? row.website : fields.website;
+      const nextVat = fields.vatRegistered ?? row.vatRegistered;
       try {
         const updated = await updateVersioned(tx, vendors, id, expectedVersion, {
-          ...(fields.legalName !== undefined && { legalName: fields.legalName }),
-          ...(clearsPan && { pan: null }),
-          ...(pan !== undefined && { pan }),
-          ...(identityChanged && { kind: kindToRow(kindAfter), country: countryAfter }),
-          ...(fields.address !== undefined && addressColumns(fields.address)),
-          ...(fields.vatRegistered !== undefined && { vatRegistered: fields.vatRegistered }),
           ...(fields.ownerUserId !== undefined && { ownerUserId: fields.ownerUserId }),
           ...(resetsKyb && row.status === 'under_review' && { status: 'pending_kyc' as const }),
           updatedAt: now,
         });
-        if (fields.legalName !== undefined) {
-          await tx
-            .update(parties)
-            .set({ name: fields.legalName, updatedAt: now })
-            .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, id)));
-        }
-        if (identityChanged) {
-          // The trigger audit already holds the row's before and after; this names the decision, with the values a
-          // reviewer looks for (D10). The PAN is listed when the same edit changed it, so a switch to Nepal reads whole.
-          await this.audit.record(tx, {
-            action: 'vendor.kind_country_changed',
-            entityType: 'vendor',
-            entityId: id,
-            before: {
-              kind: kindFromRow(row.kind),
-              country: row.country,
-              ...(panChanged && { pan: row.pan }),
-            },
-            after: { kind: kindAfter, country: countryAfter, ...(panChanged && { pan: panAfter }) },
-          });
-        }
+        await tx
+          .update(parties)
+          .set({
+            legalName: nextLegalName,
+            website: nextWebsite,
+            panVatNo: panAfter,
+            kind: kindToRow(kindAfter),
+            vatRegistered: nextVat,
+            addressLine: nextAddress.addressLine,
+            addressCity: nextAddress.addressCity,
+            country: countryAfter,
+            updatedAt: now,
+          })
+          .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, id)));
         if (resetsKyb) {
           const caseReset = await this.verification.resetForIdentityChangeInTx(
             tx,
@@ -628,23 +662,40 @@ export class VendorsService {
             before: {
               status: row.status,
               legalName: row.legalName,
-              pan: row.pan,
+              pan: row.panVatNo,
               kind: kindFromRow(row.kind),
               country: row.country,
             },
             after: {
               status: updated.status,
-              legalName: updated.legalName,
-              pan: updated.pan,
-              kind: kindFromRow(updated.kind),
-              country: updated.country,
+              legalName: nextLegalName,
+              pan: panAfter,
+              kind: kindAfter,
+              country: countryAfter,
             },
             meta: { caseReset },
           });
         }
-        return toVendorDto(updated, principal);
+        if (identityChanged) {
+          // Record the primary edit after the KYB side effect so it leads the vendor's newest-first Changes panel.
+          // The trigger audit already holds the row values; PAN is included only in the private audit event.
+          await this.audit.record(tx, {
+            action: 'vendor.kind_country_changed',
+            entityType: 'vendor',
+            entityId: id,
+            before: {
+              kind: kindFromRow(row.kind),
+              country: row.country,
+              ...(panChanged && { pan: row.panVatNo }),
+            },
+            after: { kind: kindAfter, country: countryAfter, ...(panChanged && { pan: panAfter }) },
+          });
+        }
+        const reloaded = await findVendor(tx, scope.tenantId, id);
+        if (reloaded === undefined) throw vendorNotFound();
+        return toVendorDto(reloaded, principal);
       } catch (error) {
-        if (pan !== undefined && isUnique(error, PAN_INDEX)) throw duplicatePan(pan);
+        if (pan !== undefined && isUnique(error, partyPanIndex)) throw duplicatePan(pan);
         throw error;
       }
     });
@@ -654,11 +705,11 @@ export class VendorsService {
 
   /**
    * draft -> pending_kyc: opens the vendor's KYB case through VerificationService (so the registered vendor
-   * adapter and `vendor.write` decide), then moves the vendor. pending_kyc -> under_review: only once that case is
-   * submitted or approved (409 `kyb_not_submitted` otherwise). The case opens in its own transaction, before the
-   * vendor's: opening is idempotent, so a retry after a failed move is harmless. `expectedStatus` (the status the
-   * caller's button was drawn for) is checked under the row lock: a different status is a 409, so a stale
-   * "Start KYB review" never runs "Send for review".
+   * adapter and `vendor.write` decide), checks the Q-5 submit_verification readiness gate, then moves the vendor.
+   * pending_kyc -> under_review: only once that case is submitted or approved (409 `kyb_not_submitted` otherwise).
+   * The case opens in its own transaction, before the vendor's: opening is idempotent, so a retry after a failed
+   * move is harmless. `expectedStatus` (the status the caller's button was drawn for) is checked under the row lock:
+   * a different status is a 409, so a stale "Start KYB review" never runs "Send for review".
    */
   async submitKyc(
     id: string,
@@ -667,7 +718,7 @@ export class VendorsService {
   ): Promise<VendorDto> {
     const { scope, actor, principal } = this.caller.current();
     this.assertStaff(principal);
-    const before = await this.find(this.db, scope.tenantId, id);
+    const before = await findVendor(this.db, scope.tenantId, id);
     if (before === undefined) throw vendorNotFound();
     this.assertVisible('vendor.write', before, principal);
     // Only the statuses that take no KYC move are refused before the case opens. The expected status is checked
@@ -700,7 +751,8 @@ export class VendorsService {
               });
             }
           }
-          const updated = await updateVersioned(tx, vendors, id, row.version, {
+          await this.readiness.assertActionReady(tx, scope, id, 'submit_verification');
+          await updateVersioned(tx, vendors, id, row.version, {
             status: to,
             updatedAt: now,
           });
@@ -711,7 +763,9 @@ export class VendorsService {
             before: { status: row.status },
             after: { status: to },
           });
-          return { status: 200, response: toVendorDto(updated, principal) };
+          const reloaded = await findVendor(tx, scope.tenantId, id);
+          if (reloaded === undefined) throw vendorNotFound();
+          return { status: 200, response: toVendorDto(reloaded, principal) };
         },
       );
       return done.response;
@@ -720,8 +774,9 @@ export class VendorsService {
 
   /**
    * activate, suspend, block and archive (`vendor.activate`). Activation needs the creator to be someone else
-   * (403 `separation_of_duties`) and an approved KYB case with no lapsed tax clearance (409 `kyb_not_verified`,
-   * `kyc_expired`). The order of the answers is: not found, wrong status, own vendor, KYB.
+   * (403 `separation_of_duties`), an approved KYB case with no lapsed tax clearance (409 `kyb_not_verified`,
+   * `kyc_expired`) and the Q-5 approve_verification readiness gate (address, domestic PAN, primary contact). The
+   * order of the answers is: not found, wrong status, own vendor, KYB, readiness.
    * Archive from draft or pending_kyc is the discard of a vendor that never finished KYB: refused with 409
    * `vendor_has_records` while any DISCARD_BLOCKERS row names it, and otherwise it withdraws the vendor's open KYB
    * case in the same transaction (VerificationService audits that on the case).
@@ -780,6 +835,7 @@ export class VendorsService {
                 message: 'The tax clearance of the vendor has expired; renew it in the KYB case',
               });
             }
+            await this.readiness.assertActionReady(tx, scope, id, 'approve_verification');
           }
           if (isDiscard(command, row.status)) {
             const records = await discardBlockersOf(tx, scope.tenantId, id);
@@ -792,7 +848,7 @@ export class VendorsService {
             }
             await this.verification.withdrawForDiscardedPartyInTx(tx, scope, id, reason ?? null);
           }
-          const updated = await updateVersioned(tx, vendors, id, row.version, {
+          await updateVersioned(tx, vendors, id, row.version, {
             status: to,
             ...(command === 'activate' && { approvedBy: principal.userId }),
             updatedAt: now,
@@ -804,7 +860,9 @@ export class VendorsService {
             before: { status: row.status },
             after: { status: to, ...(reason === undefined ? {} : { reason }) },
           });
-          return { status: 200, response: toVendorDto(updated, principal) };
+          const reloaded = await findVendor(tx, scope.tenantId, id);
+          if (reloaded === undefined) throw vendorNotFound();
+          return { status: 200, response: toVendorDto(reloaded, principal) };
         },
       );
       return done.response;
@@ -815,26 +873,11 @@ export class VendorsService {
 
   async listContacts(vendorId: string): Promise<VendorContactDto[]> {
     const { scope, principal } = this.caller.current();
-    const vendor = await this.find(this.db, scope.tenantId, vendorId);
+    const vendor = await findVendor(this.db, scope.tenantId, vendorId);
     if (vendor === undefined) throw vendorNotFound();
     this.assertVisible('vendor.read', vendor, principal);
-    const rows = await this.db
-      .select()
-      .from(vendorContacts)
-      .where(
-        and(eq(vendorContacts.tenantId, scope.tenantId), eq(vendorContacts.vendorId, vendorId)),
-      )
-      .orderBy(
-        sql`${vendorContacts.isPrimary} DESC`,
-        asc(vendorContacts.fullName),
-        asc(vendorContacts.id),
-      );
-    const phones = await this.phonesOf(
-      this.db,
-      scope.tenantId,
-      rows.map((row) => row.id),
-    );
-    return rows.map((row) => toContactDto(row, phones.get(row.id) ?? []));
+    const contacts = await this.contacts.contactsOf(this.db, scope.tenantId, vendorId);
+    return contacts.map(toVendorContactDto);
   }
 
   /** The first contact of a vendor is its primary one (the body has no flag for it). */
@@ -857,30 +900,28 @@ export class VendorsService {
           this.assertVisible('vendor.write', vendor, principal);
           const [existing] = await tx
             .select({ n: sql<number>`count(*)::int` })
-            .from(vendorContacts)
+            .from(partyContacts)
             .where(
               and(
-                eq(vendorContacts.tenantId, scope.tenantId),
-                eq(vendorContacts.vendorId, vendorId),
+                eq(partyContacts.tenantId, scope.tenantId),
+                eq(partyContacts.partyId, vendorId),
+                isNull(partyContacts.removedAt),
               ),
             );
-          const [row] = await tx
-            .insert(vendorContacts)
-            .values({
-              tenantId: scope.tenantId,
-              vendorId,
-              fullName: body.name,
-              emailNorm: body.email === undefined ? null : normalizeEmail(body.email),
-              country: body.country,
-              title: body.role ?? null,
-              isPrimary: (existing?.n ?? 0) === 0,
-              version: 1,
-              createdAt: now,
-              updatedAt: now,
-            })
-            .returning();
-          const phones = await this.replacePhones(tx, scope.tenantId, row!.id, body.phones, now);
-          return { status: 201, response: toContactDto(row!, phones) };
+          const contactBody: CreatePartyContactBody = {
+            fullName: body.name,
+            country: body.country,
+            phones: body.phones,
+            isPrimary: (existing?.n ?? 0) === 0,
+            receivesBilling: false,
+            receivesProcurement: false,
+            portalContact: body.isPortalAdmin,
+            ...(body.email === undefined ? {} : { email: body.email }),
+            ...(body.emails === undefined ? {} : { emails: body.emails }),
+            ...(body.role === undefined ? {} : { title: body.role }),
+          };
+          const created = await this.contacts.createInTx(tx, scope, vendorId, contactBody, now);
+          return { status: 201, response: toVendorContactDto(created) };
         },
       );
       return done.response;
@@ -903,35 +944,39 @@ export class VendorsService {
       const vendor = await lockVendor(tx, scope.tenantId, vendorId);
       if (vendor === undefined) throw vendorNotFound();
       this.assertVisible('vendor.write', vendor, principal);
-      await this.requireContact(tx, scope.tenantId, vendorId, contactId);
+      const contact = await this.lockContact(tx, scope.tenantId, vendorId, contactId);
+      if (contact.removedAt !== null) throw contactRemoved();
+      if (fields.isPrimary === false && contact.isPrimary) throw lastPrimaryContact();
       // The primary contact before this change, for the audit row of a change of primary.
       const oldPrimaryId =
         fields.isPrimary === true
           ? await this.primaryContactIdOf(tx, scope.tenantId, vendorId)
           : undefined;
-      if (fields.isPrimary === true) {
-        // At most one primary per vendor: the old one steps down first.
+      if (fields.isPrimary === true && !contact.isPrimary) {
+        // At most one primary per party: the old one steps down first.
         await tx
-          .update(vendorContacts)
-          .set({ isPrimary: false, updatedAt: now, version: sql`${vendorContacts.version} + 1` })
+          .update(partyContacts)
+          .set({ isPrimary: false, updatedAt: now, version: sql`${partyContacts.version} + 1` })
           .where(
             and(
-              eq(vendorContacts.tenantId, scope.tenantId),
-              eq(vendorContacts.vendorId, vendorId),
-              eq(vendorContacts.isPrimary, true),
-              ne(vendorContacts.id, contactId),
+              eq(partyContacts.tenantId, scope.tenantId),
+              eq(partyContacts.partyId, vendorId),
+              eq(partyContacts.isPrimary, true),
+              isNull(partyContacts.removedAt),
+              ne(partyContacts.id, contactId),
             ),
           );
       }
+      const rawEmails = emailsForUpdate({ email: fields.email, emails: fields.emails });
+      const emailList = rawEmails === undefined ? undefined : normalizeEmailList(rawEmails);
+      const emailNorm = emailList === undefined ? undefined : primaryEmailOf(emailList);
       try {
-        const updated = await updateVersioned(tx, vendorContacts, contactId, expectedVersion, {
+        const updated = await updateVersioned(tx, partyContacts, contactId, expectedVersion, {
           ...(fields.name !== undefined && { fullName: fields.name }),
-          ...(fields.email !== undefined && {
-            emailNorm: fields.email === null ? null : normalizeEmail(fields.email),
-          }),
           ...(fields.country !== undefined && { country: fields.country }),
           ...(fields.role !== undefined && { title: fields.role }),
           ...(fields.isPrimary !== undefined && { isPrimary: fields.isPrimary }),
+          ...(emailNorm !== undefined && { emailNorm }),
           updatedAt: now,
         });
         if (fields.isPrimary === true && oldPrimaryId !== contactId) {
@@ -944,19 +989,27 @@ export class VendorsService {
             meta: { reason: 'made_primary' },
           });
         }
-        // The list is replaced as a whole, inside the contact's transaction, only when the client sent it.
-        const phones =
-          fields.phones === undefined
-            ? ((await this.phonesOf(tx, scope.tenantId, [contactId])).get(contactId) ?? [])
-            : await this.replacePhones(tx, scope.tenantId, contactId, fields.phones, now);
-        return toContactDto(updated, phones);
-      } catch (error) {
-        if (isUnique(error, PRIMARY_CONTACT_INDEX)) {
-          throw new ConflictException({
-            code: 'primary_contact_exists',
-            message: 'This vendor already has a primary contact',
+        if (fields.phones !== undefined) {
+          await replaceContactPhones(tx, {
+            tenantId: scope.tenantId,
+            contactId,
+            phones: fields.phones,
           });
         }
+        if (emailList !== undefined) {
+          await replaceContactEmails(tx, {
+            tenantId: scope.tenantId,
+            contactId,
+            emails: emailList,
+          });
+        }
+        const phones = await loadContactPhones(tx, scope.tenantId, [contactId]);
+        const emails = await loadContactEmails(tx, scope.tenantId, [contactId]);
+        return toVendorContactDto(
+          toPartyContactDto(updated, phones.get(contactId) ?? [], emails.get(contactId) ?? []),
+        );
+      } catch (error) {
+        if (isUnique(error, partyTenantPolicyIndex)) throw primaryContactExists();
         throw error;
       }
     });
@@ -969,30 +1022,49 @@ export class VendorsService {
       const vendor = await lockVendor(tx, scope.tenantId, vendorId);
       if (vendor === undefined) throw vendorNotFound();
       this.assertVisible('vendor.write', vendor, principal);
-      await this.requireContact(tx, scope.tenantId, vendorId, contactId);
-      const [deleted] = await tx
-        .select({ isPrimary: vendorContacts.isPrimary })
-        .from(vendorContacts)
-        .where(and(eq(vendorContacts.tenantId, scope.tenantId), eq(vendorContacts.id, contactId)));
-      await tx
-        .delete(vendorContacts)
-        .where(and(eq(vendorContacts.tenantId, scope.tenantId), eq(vendorContacts.id, contactId)));
-      if (deleted?.isPrimary !== true) return;
-      // A vendor with contacts keeps a primary one: the oldest remaining contact takes over (the rule of 0705).
-      const [next] = await tx
-        .select({ id: vendorContacts.id })
-        .from(vendorContacts)
+      const contact = await this.lockContact(tx, scope.tenantId, vendorId, contactId);
+      if (contact.removedAt !== null) throw contactRemoved();
+      const [countRow] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(partyContacts)
         .where(
-          and(eq(vendorContacts.tenantId, scope.tenantId), eq(vendorContacts.vendorId, vendorId)),
+          and(
+            eq(partyContacts.tenantId, scope.tenantId),
+            eq(partyContacts.partyId, vendorId),
+            isNull(partyContacts.removedAt),
+          ),
+        );
+      if ((countRow?.n ?? 0) <= 1) throw lastLiveContact();
+      const now = this.clock();
+      await updateVersioned(tx, partyContacts, contactId, contact.version, {
+        removedAt: now,
+        removedBy: principal.userId,
+        isPrimary: false,
+        receivesBilling: false,
+        receivesProcurement: false,
+        portalContact: false,
+        updatedAt: now,
+      });
+      if (!contact.isPrimary) return;
+      // A vendor with live contacts keeps a primary one: the oldest remaining live contact takes over.
+      const [next] = await tx
+        .select({ id: partyContacts.id })
+        .from(partyContacts)
+        .where(
+          and(
+            eq(partyContacts.tenantId, scope.tenantId),
+            eq(partyContacts.partyId, vendorId),
+            isNull(partyContacts.removedAt),
+            ne(partyContacts.id, contactId),
+          ),
         )
-        .orderBy(asc(vendorContacts.createdAt), asc(vendorContacts.id))
+        .orderBy(asc(partyContacts.createdAt), asc(partyContacts.id))
         .limit(1);
       if (next === undefined) return;
-      const now = this.clock();
       await tx
-        .update(vendorContacts)
-        .set({ isPrimary: true, updatedAt: now, version: sql`${vendorContacts.version} + 1` })
-        .where(and(eq(vendorContacts.tenantId, scope.tenantId), eq(vendorContacts.id, next.id)));
+        .update(partyContacts)
+        .set({ isPrimary: true, updatedAt: now, version: sql`${partyContacts.version} + 1` })
+        .where(and(eq(partyContacts.tenantId, scope.tenantId), eq(partyContacts.id, next.id)));
       await this.audit.record(tx, {
         action: 'vendor.contact.primary_changed',
         entityType: 'vendor',
@@ -1004,23 +1076,46 @@ export class VendorsService {
     });
   }
 
-  /** The id of the vendor's primary contact, or undefined when it has none. */
+  /** The id of the vendor's primary live contact, or undefined when it has none. */
   private async primaryContactIdOf(
     tx: DbTransaction,
     tenantId: string,
     vendorId: string,
   ): Promise<string | undefined> {
     const [row] = await tx
-      .select({ id: vendorContacts.id })
-      .from(vendorContacts)
+      .select({ id: partyContacts.id })
+      .from(partyContacts)
       .where(
         and(
-          eq(vendorContacts.tenantId, tenantId),
-          eq(vendorContacts.vendorId, vendorId),
-          eq(vendorContacts.isPrimary, true),
+          eq(partyContacts.tenantId, tenantId),
+          eq(partyContacts.partyId, vendorId),
+          eq(partyContacts.isPrimary, true),
+          isNull(partyContacts.removedAt),
         ),
       );
     return row?.id;
+  }
+
+  /** The contact of this vendor, locked for the change; 404 when it is missing or another vendor's. */
+  private async lockContact(
+    tx: DbTransaction,
+    tenantId: string,
+    vendorId: string,
+    contactId: string,
+  ): Promise<ContactRow> {
+    const [row] = await tx
+      .select()
+      .from(partyContacts)
+      .where(
+        and(
+          eq(partyContacts.tenantId, tenantId),
+          eq(partyContacts.partyId, vendorId),
+          eq(partyContacts.id, contactId),
+        ),
+      )
+      .for('update');
+    if (row === undefined) throw contactNotFound();
+    return row;
   }
 
   // ----------------------------------------------------------------------------------------------- accounts
@@ -1028,7 +1123,7 @@ export class VendorsService {
   /** The accounts of the vendor in the acting entity (an entity sees its own terms only). */
   async listAccounts(vendorId: string): Promise<VendorAccountDto[]> {
     const { scope, principal } = this.caller.current();
-    const vendor = await this.find(this.db, scope.tenantId, vendorId);
+    const vendor = await findVendor(this.db, scope.tenantId, vendorId);
     if (vendor === undefined) throw vendorNotFound();
     this.assertVisible('vendor.read', vendor, principal);
     const rows = await this.accountRows(this.db, scope.tenantId, vendorId, scope.organizationId);
@@ -1038,7 +1133,7 @@ export class VendorsService {
   /** 404 for the account of any entity other than the acting one, and for a vendor without that account. */
   async getAccount(vendorId: string, organizationId: string): Promise<VendorAccountDto> {
     const { scope, principal } = this.caller.current();
-    const vendor = await this.find(this.db, scope.tenantId, vendorId);
+    const vendor = await findVendor(this.db, scope.tenantId, vendorId);
     if (vendor === undefined) throw vendorNotFound();
     this.assertVisible('vendor.read', vendor, principal);
     const [found] = await this.accountRows(this.db, scope.tenantId, vendorId, organizationId);
@@ -1150,24 +1245,15 @@ export class VendorsService {
    * matches nothing.
    */
   private visibleWhere(tenantId: string, p: Principal, action: Permission): SQL {
-    const none = sql`false`;
-    if (p.status !== 'active' || p.orgKind !== 'staff') return none;
-    const inTenant = eq(vendors.tenantId, tenantId);
-    switch (p.grants.get(action)) {
-      case 'all':
-        return inTenant;
-      case 'own':
-        return and(inTenant, eq(vendors.ownerUserId, p.userId)) as SQL;
-      default:
-        return none;
-    }
+    return vendorVisibleWhere(tenantId, p, action);
   }
 
   /** The tenant's vendors as name key to ids, for a batch that creates many vendors (see createInTx). */
   async nameIndex(tx: DbTransaction, tenantId: string): Promise<Map<string, string[]>> {
     const rows = await tx
-      .select({ id: vendors.id, legalName: vendors.legalName })
+      .select({ id: vendors.id, legalName: parties.legalName })
       .from(vendors)
+      .innerJoin(parties, vendorPartyJoin())
       .where(eq(vendors.tenantId, tenantId))
       .orderBy(asc(vendors.id));
     const index = new Map<string, string[]>();
@@ -1207,8 +1293,9 @@ export class VendorsService {
       return;
     }
     const others = await tx
-      .select({ id: vendors.id, legalName: vendors.legalName })
+      .select({ id: vendors.id, legalName: parties.legalName })
       .from(vendors)
+      .innerJoin(parties, vendorPartyJoin())
       .where(and(eq(vendors.tenantId, tenantId), ne(vendors.id, id)))
       .orderBy(asc(vendors.id));
     const same = sameNameVendors(legalName, others);
@@ -1225,7 +1312,7 @@ export class VendorsService {
   /** Record-level authz that answers 404, not 403, for a record outside the caller's scope. */
   private assertVisible(
     action: Permission,
-    row: VendorRow,
+    row: Pick<VendorRow, 'id' | 'tenantId' | 'ownerUserId'>,
     p: Principal,
     entityId: string = p.organizationId,
   ): void {
@@ -1249,95 +1336,6 @@ export class VendorsService {
         message: 'Forbidden',
         reason: 'no_permission',
       });
-    }
-  }
-
-  private async find(q: Q, tenantId: string, id: string): Promise<VendorRow | undefined> {
-    const [row] = await q
-      .select()
-      .from(vendors)
-      .where(and(eq(vendors.tenantId, tenantId), eq(vendors.id, id)));
-    return row;
-  }
-
-  /**
-   * Replaces a contact's phone numbers with `phones`, in the order sent, inside the caller's transaction. The list
-   * was checked by `PartyPhonesSchema` (one primary, no repeats); the table's unique indexes are the backstop.
-   */
-  private async replacePhones(
-    tx: DbTransaction,
-    tenantId: string,
-    contactId: string,
-    phones: readonly PartyPhoneInput[],
-    now: Date,
-  ): Promise<PhoneRow[]> {
-    await tx
-      .delete(vendorContactPhones)
-      .where(
-        and(
-          eq(vendorContactPhones.tenantId, tenantId),
-          eq(vendorContactPhones.contactId, contactId),
-        ),
-      );
-    const rows = phoneRowsOf(phones);
-    if (rows.length > 0) {
-      await tx
-        .insert(vendorContactPhones)
-        .values(rows.map((row) => ({ ...row, tenantId, contactId, createdAt: now })));
-    }
-    return rows;
-  }
-
-  /** The phone rows of `contactIds`, by contact id. One query for a whole contact list. */
-  private async phonesOf(
-    q: Q,
-    tenantId: string,
-    contactIds: readonly string[],
-  ): Promise<Map<string, PhoneRow[]>> {
-    const byContact = new Map<string, PhoneRow[]>();
-    if (contactIds.length === 0) return byContact;
-    const rows = await q
-      .select({
-        contactId: vendorContactPhones.contactId,
-        country: vendorContactPhones.country,
-        e164: vendorContactPhones.e164,
-        label: vendorContactPhones.label,
-        sortOrder: vendorContactPhones.sortOrder,
-        isPrimary: vendorContactPhones.isPrimary,
-      })
-      .from(vendorContactPhones)
-      .where(
-        and(
-          eq(vendorContactPhones.tenantId, tenantId),
-          inArray(vendorContactPhones.contactId, [...contactIds]),
-        ),
-      );
-    for (const { contactId, ...phone } of rows) {
-      const list = byContact.get(contactId) ?? [];
-      list.push(phone);
-      byContact.set(contactId, list);
-    }
-    return byContact;
-  }
-
-  private async requireContact(
-    tx: DbTransaction,
-    tenantId: string,
-    vendorId: string,
-    contactId: string,
-  ): Promise<void> {
-    const [row] = await tx
-      .select({ id: vendorContacts.id })
-      .from(vendorContacts)
-      .where(
-        and(
-          eq(vendorContacts.tenantId, tenantId),
-          eq(vendorContacts.vendorId, vendorId),
-          eq(vendorContacts.id, contactId),
-        ),
-      );
-    if (row === undefined) {
-      throw new NotFoundException({ code: 'not_found', message: 'Contact not found' });
     }
   }
 
@@ -1366,7 +1364,7 @@ export class VendorsService {
       );
   }
 
-  /** 409 `duplicate_pan`, naming the vendor that holds the PAN. `exceptId` is the one being edited. */
+  /** 409 `duplicate_pan`, naming the party that holds the PAN. `exceptId` is the one being edited. */
   private async assertPanFree(
     tx: DbTransaction,
     tenantId: string,
@@ -1374,17 +1372,55 @@ export class VendorsService {
     exceptId?: string,
   ): Promise<void> {
     const [existing] = await tx
-      .select({ id: vendors.id })
-      .from(vendors)
+      .select({ id: parties.id })
+      .from(parties)
       .where(
         and(
-          eq(vendors.tenantId, tenantId),
-          eq(vendors.pan, pan),
-          exceptId === undefined ? undefined : ne(vendors.id, exceptId),
+          eq(parties.tenantId, tenantId),
+          eq(parties.panVatNo, pan),
+          exceptId === undefined ? undefined : ne(parties.id, exceptId),
         ),
       )
       .limit(1);
     if (existing !== undefined) throw duplicatePan(pan, existing.id);
+  }
+
+  /**
+   * The next neutral PTY number, from the tenant's default entity series (NumberingService). When the tenant has
+   * no default entity, falls back to the next free PTY-LEGACY-xxxxxx code.
+   */
+  private async issuePartyCode(q: DbTransaction, scope: TxScope, now: Date): Promise<string> {
+    const [entity] = await q
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(and(eq(organizations.tenantId, scope.tenantId), eq(organizations.isDefault, true)))
+      .limit(1);
+    if (entity === undefined) return this.issueFallbackPartyCode(q, scope.tenantId);
+    await q.execute(sql`SELECT set_config('bos.organization_id', ${entity.id}, true)`);
+    try {
+      return await this.numbering.next(q, PARTY_SERIES, now);
+    } finally {
+      await q.execute(sql`SELECT set_config('bos.organization_id', ${scope.organizationId}, true)`);
+    }
+  }
+
+  private async issueFallbackPartyCode(q: DbTransaction, tenantId: string): Promise<string> {
+    const [countRow] = await q
+      .select({ n: sql<number>`count(*)::int` })
+      .from(parties)
+      .where(eq(parties.tenantId, tenantId));
+    let next = (countRow?.n ?? 0) + 1;
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      const code = `PTY-LEGACY-${String(next).padStart(6, '0')}`;
+      const [taken] = await q
+        .select({ id: parties.id })
+        .from(parties)
+        .where(and(eq(parties.tenantId, tenantId), eq(parties.code, code)))
+        .limit(1);
+      if (taken === undefined) return code;
+      next += 1;
+    }
+    throw new Error('could not allocate a fallback party code');
   }
 
   /** The owner must be a user of this tenant: say so as a 400 instead of a foreign-key 500. */

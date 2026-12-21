@@ -1,7 +1,7 @@
 import { DEFAULT_ROWS, pageWindow } from '@bos/contracts';
 import { redirect } from 'next/navigation';
 
-import { BILLING_TABS } from '@/components/portal/billing-tabs';
+import { billingTabs } from '@/components/portal/billing-tabs';
 import { FilteredEmpty } from '@/components/portal/filtered-empty';
 import { ListFilters } from '@/components/portal/list-filters';
 import styles from '@/components/portal/page.module.css';
@@ -9,6 +9,7 @@ import { PortalTabs } from '@/components/portal/portal-tabs';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Pagination } from '@/components/ui/pagination';
 import { ApiError } from '@/lib/api';
+import { getPortalStatementStatus } from '@/lib/api.billing';
 import { listPortalInvoicesPage } from '@/lib/api.billing';
 import {
   activeFilterLabels,
@@ -41,6 +42,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const session = await getSession();
   if (!session) redirect(LOGIN);
 
+  const statement = await getPortalStatementStatus(session).catch(() => ({ enabled: false }));
   const display = getPortalDisplay(session);
   const raw = await searchParams;
   const list = readList(raw, INVOICE_FILTER_SPEC);
@@ -84,7 +86,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         <h1 className={styles.title}>Your invoices</h1>
         <p className={styles.lede}>Invoices and notes we have issued to you appear here.</p>
       </div>
-      <PortalTabs label="Billing" tabs={BILLING_TABS} />
+      <PortalTabs label="Billing" tabs={billingTabs(statement.enabled)} />
       {none ? (
         <EmptyState title="No invoices yet" icon="receipt">
           When we issue you an invoice, it will be listed here with its payment status.

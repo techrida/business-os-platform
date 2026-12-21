@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signInAs, type Signed } from '../helpers/memo-flow';
+import { uniquePan } from '../helpers/parties';
 
 const labels = [
   'Company registration certificate',
@@ -69,8 +70,10 @@ test('Sales replaces rejected evidence and the reviewer approves the new round',
     await create.getByLabel('Organization legal name').fill(customer);
     await create.getByLabel('Address', { exact: true }).fill('Fixture road');
     await create.getByLabel('City', { exact: true }).fill('Kathmandu');
+    // Q-5: the domestic party needs a 9-digit PAN/VAT before verification is submitted or approved.
+    await create.getByLabel('PAN or VAT number').fill(uniquePan());
     await create.getByLabel('Full name').fill('Sales Contact');
-    await create.getByLabel('Email', { exact: true }).fill('contact@example.test');
+    await create.getByLabel('Email 1 address', { exact: true }).fill('contact@example.test');
     await create.getByRole('button', { name: 'Create Organization', exact: true }).click();
     await create.getByRole('button', { name: 'Start verification' }).click();
     await expect(create).toHaveURL(/\/verification\/[0-9a-f-]{36}$/);

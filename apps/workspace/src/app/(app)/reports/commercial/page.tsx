@@ -1,4 +1,4 @@
-import type { ReportResult } from '@bos/contracts';
+import { EXPIRY_WINDOWS, EXPIRY_WINDOW_LABELS, type ReportResult } from '@bos/contracts';
 import type { Metadata } from 'next';
 
 import { ownerFilterNames } from '@/components/p2/crm/crm-api';
@@ -12,9 +12,9 @@ import { getGrants, hasGrant } from '@/lib/grants';
 import { hrefWith } from '@/lib/list-params';
 
 import styles from '../_components/reports.module.css';
-import { PipelineSection } from './_components/pipeline-section';
-import { QuotationsSection } from './_components/quotations-section';
 import { ReportFilters } from './_components/report-filters';
+import { ReportSection } from './_components/report-section';
+import { exportHref } from './_lib/export-href';
 import { parseDashboardParams } from './_lib/filters';
 
 export const metadata: Metadata = { title: 'Commercial dashboard · Business OS' };
@@ -53,10 +53,13 @@ export default async function CommercialDashboardPage({
   }
 
   const raw = await searchParams;
-  const { filters, pipelineBy, quotationsBy } = parseDashboardParams(raw);
-  const [pipeline, quotations, ownerNames, currencies] = await Promise.all([
+  const { filters, pipelineBy, quotationsBy, expiringWithin } = parseDashboardParams(raw);
+  const canExport = hasGrant(grants, 'reports.export');
+  const [pipeline, quotations, approvals, expiring, ownerNames, currencies] = await Promise.all([
     settle(getReport(session, 'pipeline', { ...filters, groupBy: pipelineBy })),
     settle(getReport(session, 'quotations', { ...filters, groupBy: quotationsBy })),
+    settle(getReport(session, 'approval_aging', filters)),
+    settle(getReport(session, 'quotations_expiring', { ...filters, groupBy: expiringWithin })),
     ownerFilterNames(session, 'opportunities'),
     loadEnabledCurrencies(session),
   ]);
@@ -77,16 +80,62 @@ export default async function CommercialDashboardPage({
           currencies={currencies}
           pipelineBy={pipelineBy}
           quotationsBy={quotationsBy}
+          expiringWithin={expiringWithin}
         />
-        <PipelineSection
+        <ReportSection
+          title="Pipeline"
           {...pipeline}
-          by={pipelineBy}
-          hrefFor={(by) => hrefWith(HERE, raw, { pipelineBy: by })}
+          exportHref={canExport ? exportHref('pipeline', filters, pipelineBy) : null}
+          xLabel={pipelineBy === 'stage' ? 'Stage' : 'Owner'}
+          toggles={[
+            {
+              label: 'By stage',
+              href: hrefWith(HERE, raw, { pipelineBy: 'stage' }),
+              current: pipelineBy === 'stage',
+            },
+            {
+              label: 'By owner',
+              href: hrefWith(HERE, raw, { pipelineBy: 'owner' }),
+              current: pipelineBy === 'owner',
+            },
+          ]}
         />
-        <QuotationsSection
+        <ReportSection
+          title="Quotations"
           {...quotations}
-          by={quotationsBy}
-          hrefFor={(by) => hrefWith(HERE, raw, { quotationsBy: by })}
+          exportHref={canExport ? exportHref('quotations', filters, quotationsBy) : null}
+          xLabel="Status"
+          toggles={[
+            {
+              label: 'By status',
+              href: hrefWith(HERE, raw, { quotationsBy: 'status' }),
+              current: quotationsBy === 'status',
+            },
+            {
+              label: 'By value',
+              href: hrefWith(HERE, raw, { quotationsBy: 'value' }),
+              current: quotationsBy === 'value',
+            },
+          ]}
+        />
+        <ReportSection
+          title="Approvals waiting"
+          {...approvals}
+          exportHref={canExport ? exportHref('approval_aging', filters) : null}
+          xLabel="Age"
+          toggles={[]}
+        />
+        <ReportSection
+          title="Quotations expiring"
+          {...expiring}
+          exportHref={canExport ? exportHref('quotations_expiring', filters, expiringWithin) : null}
+          xLabel="Window"
+          toggleLabel="Quotations expiring window"
+          toggles={EXPIRY_WINDOWS.map((w) => ({
+            label: EXPIRY_WINDOW_LABELS[w],
+            href: hrefWith(HERE, raw, { expiringWithin: w }),
+            current: expiringWithin === w,
+          }))}
         />
       </div>
     </Page>

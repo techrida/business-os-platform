@@ -56,6 +56,7 @@ test('the API allow-list answers 404 for everything except the outside callers',
     '/v1/files/*',
     '/v1/hooks/postal',
     '/v1/hooks/zitadel',
+    '/v1/openapi.json',
     '/v1/public/*',
   ]);
   const [hook] = denied.children;
@@ -93,6 +94,10 @@ test('prod requires SMTP_URL for the api and the worker', () => {
     const block = prod.slice(start, end === -1 ? undefined : start + 1 + end);
     assert.ok(block.includes(guard), `${service} requires SMTP_URL`);
   }
+});
+
+test('the Caddyfile sets no Permissions-Policy, so the workspace header reaches the phone', () => {
+  assert.equal(caddyfile.includes('Permissions-Policy'), false);
 });
 
 test('the documented prod start command starts ClamAV and names the metrics profile', () => {
@@ -318,7 +323,7 @@ test('every reverse_proxy sends X-Forwarded-For as {client_ip}', () => {
   assert.ok(normalizing.has('node_upstream_anonymous'), 'node_upstream_anonymous');
 
   const proxies = siteBlocks.flatMap((b) => findBlocks(b, /^reverse_proxy /));
-  assert.equal(proxies.length, 10, 'reverse_proxy blocks with a body');
+  assert.equal(proxies.length, 11, 'reverse_proxy blocks with a body');
   const bare = siteBlocks.flatMap(allLines).filter((l) => l.startsWith('reverse_proxy '));
   assert.deepEqual(bare, [], 'no reverse_proxy without a body');
   for (const proxy of proxies) {

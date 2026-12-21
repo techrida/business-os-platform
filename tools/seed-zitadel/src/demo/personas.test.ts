@@ -13,7 +13,14 @@ import {
   personaUsername,
 } from '../personas.js';
 import { DEMO_PAYROLL_GRANTS } from './platform.js';
-import { DEMO_ORGS, DEMO_PERSONAS, DEMO_VENDOR_PAN } from './personas.js';
+import {
+  DEMO_API_CLIENT,
+  DEMO_ORGS,
+  DEMO_PERSONAS,
+  DEMO_TENANT_ORGS,
+  DEMO_VENDOR_PAN,
+} from './personas.js';
+import { SECOND_TENANT } from './second-tenant.js';
 
 describe('demo people', () => {
   it('demo people carry the job-hint names of the design, never Dev or a realistic name', () => {
@@ -30,9 +37,9 @@ describe('demo people', () => {
       ['warehouse2', 'Otto', 'Stock'],
       ['customer_admin2', 'Paige', 'Turner'],
       ['vendor3', 'Bill', 'Sender'],
+      ['founder2', 'Max', 'Profit'],
     ]);
     expect(DEMO_PERSONAS.filter((p) => p.givenName === 'Dev')).toEqual([]);
-    expect(DEMO_PERSONAS.map((p) => p.key)).not.toContain('founder2');
   });
 
   it('each demo person has a project role and a valid org', () => {
@@ -47,10 +54,16 @@ describe('demo people', () => {
       demoOrg: 'customer_admin2',
     });
     expect(byKey.get('vendor3')).toMatchObject({ orgKind: 'vendor', demoOrg: 'vendor3' });
-    for (const person of DEMO_PERSONAS.filter((p) => p.orgKind === 'staff')) {
+    expect(byKey.get('founder2')).toMatchObject({ role: 'founder', demoOrg: 'founder2' });
+    for (const person of DEMO_PERSONAS.filter(
+      (p) => p.orgKind === 'staff' && p.key !== 'founder2',
+    )) {
       expect(person.demoOrg, person.key).toBeUndefined();
     }
-    const orgKeys: string[] = DEMO_ORGS.map((o) => o.key);
+    const orgKeys: string[] = [
+      ...DEMO_ORGS.map((o) => o.key),
+      ...DEMO_TENANT_ORGS.map((o) => o.key),
+    ];
     for (const person of DEMO_PERSONAS.filter((p) => p.demoOrg !== undefined)) {
       expect(orgKeys, person.key).toContain(person.demoOrg);
     }
@@ -63,6 +76,7 @@ describe('demo people', () => {
     expect(demoKeys.filter((key) => devKeys.includes(key))).toEqual([]);
     expect(new Set(demoKeys).size).toBe(demoKeys.length);
     expect(personaUsername('hrhead')).toBe('hrhead@dev.bos.test');
+    expect(personaUsername('founder2')).toBe(SECOND_TENANT.adminEmail);
   });
 
   it('production refuses every demo org and demo party', () => {
@@ -101,5 +115,14 @@ describe('demo people', () => {
     expect(DEMO_STAFF_PERSONA_KEYS).toEqual(
       DEMO_PERSONAS.filter((p) => p.orgKind === 'staff').map((p) => p.key),
     );
+  });
+
+  it('the demo API client is named like an API-created client', () => {
+    expect(DEMO_API_CLIENT.username).toBe('bos-api-' + DEMO_API_CLIENT.id);
+    expect(DEMO_API_CLIENT.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    expect(DEMO_API_CLIENT.permissionKeys).toEqual(['crm.lead.write']);
+    expect(DEMO_TENANT_ORGS).toEqual([{ key: 'founder2', orgName: 'Sideline Ventures Staff' }]);
   });
 });

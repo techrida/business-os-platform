@@ -39,6 +39,7 @@ import {
   matchExceptions,
   matchResults,
   openItems,
+  parties,
   paymentRequestLines,
   paymentRequests,
   poLineProgress,
@@ -55,7 +56,7 @@ import {
   withholdingCodes,
 } from '@bos/db';
 import { fiscalYearOf, formatBs, kathmanduDate } from '@bos/locale';
-import { parseDecimal, type MatchTolerance } from '@bos/money-rules';
+import { Dec, parseDecimal, toNpr, type MatchTolerance } from '@bos/money-rules';
 import {
   ConflictException,
   ForbiddenException,
@@ -67,6 +68,7 @@ import {
 } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { and, asc, between, desc, eq, inArray, isNull, max, ne, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../../platform/authz/authz.service';
@@ -85,7 +87,9 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
+import { billComponentAmounts, type BillLineInput } from '../../gl/loaders/bill-npr';
 import { LedgerService } from '../../ledger/ledger.service';
+import { kathmanduDay } from '../../invoices/invoice-support';
 import { CLAIMING_REQUEST_STATUSES } from '../payment-requests/payment-request.rules';
 import {
   BILLABLE_PO_STATUSES,
@@ -106,6 +110,8 @@ import {
 } from './vendor-bill.rules';
 import type { ConvertBillSubmissionBody } from './bill-submissions.types';
 import { VendorBillsCaller } from './vendor-bills.caller';
+import { VendorCreditNoteError, VendorCreditNotesService } from './vendor-credit-notes.service';
+import { StockMatchService } from './stock-match/stock-match.service';
 
 /** Injection token for a test clock; production falls back to the system time. */
 export const VENDOR_BILLS_CLOCK = Symbol('VENDOR_BILLS_CLOCK');
@@ -123,6 +129,12 @@ export interface VendorBillLineDto {
   receiptLineId: string | null;
   description: string;
   accountId: string | null;
+  stockMatched: boolean;
+  stockMatch: {
+    grniClearedNpr: string;
+    varianceToStockNpr: string;
+    varianceToPpvNpr: string;
+  } | null;
   quantity: string;
   unitPrice: string;
   netAmount: string;
@@ -166,6 +178,13 @@ export interface VendorBillDto {
   vatTotal: string;
   tdsTotal: string;
   payableTotal: string;
+  payableTotalNpr: string;
+  fxRate: string;
+  fxSource: string | null;
+  fxDate: string | null;
+  creditsBillId: string | null;
+  /** The credited bill's BILL number, joined; null on a bill or when it has none. */
+  creditsBillNumber: string | null;
   enteredBy: string;
   approvalRequestId: string | null;
   version: number;
@@ -311,6 +330,11 @@ export class VendorBillsService {
     // Same reason: the lookup holds no state, so a hand-built service checks accounts the way the module's does.
     @Optional()
     private readonly accounts: CompanyAccountsLookup = new CompanyAccountsLookup(),
+    @Optional()
+    private readonly creditNotes: VendorCreditNotesService = new VendorCreditNotesService(ledger),
+    // Optional for hand-built services in tests; null means no bill line is a stock line.
+    @Optional()
+    private readonly stockMatch: StockMatchService | null = null,
   ) {}
 
   // ------------------------------------------------------------------------------------------------- reads
@@ -330,12 +354,13 @@ export class VendorBillsService {
       actor,
       async (tx) => {
         const vendorJoin = and(
-          eq(vendors.tenantId, vendorBills.tenantId),
-          eq(vendors.id, vendorBills.vendorId),
+          eq(parties.tenantId, vendorBills.tenantId),
+          eq(parties.id, vendorBills.vendorId),
         );
+        const credited = alias(vendorBills, 'credited');
         const page = await searchPage(tx, {
           q: query.q,
-          columns: [vendorBills.number, vendorBills.vendorInvoiceNo, vendors.legalName],
+          columns: [vendorBills.number, vendorBills.vendorInvoiceNo, parties.legalName],
           // The read scope rides in `where`, so the rows and the total both stop at it.
           where: and(
             scopeWhereFor(principal, vendorBills, 'payables.bill.read'),
@@ -350,12 +375,21 @@ export class VendorBillsService {
             reader
               .select({
                 bill: vendorBills,
-                vendorName: vendors.legalName,
+                vendorName: parties.legalName,
                 purchaseOrderNumber: purchaseOrders.number,
+                creditsBillNumber: credited.number,
               })
               .from(vendorBills)
-              .innerJoin(vendors, vendorJoin)
+              .innerJoin(parties, vendorJoin)
               .leftJoin(purchaseOrders, poOfBill())
+              .leftJoin(
+                credited,
+                and(
+                  eq(credited.tenantId, vendorBills.tenantId),
+                  eq(credited.organizationId, vendorBills.organizationId),
+                  eq(credited.id, vendorBills.creditsBillId),
+                ),
+              )
               .where(p.where)
               .orderBy(...p.orderBy)
               .limit(p.limit)
@@ -364,7 +398,7 @@ export class VendorBillsService {
             const [row] = await reader
               .select({ n: sql<number>`count(*)::int` })
               .from(vendorBills)
-              .innerJoin(vendors, vendorJoin)
+              .innerJoin(parties, vendorJoin)
               .where(where);
             return row?.n ?? 0;
           },
@@ -375,6 +409,7 @@ export class VendorBillsService {
               row.bill,
               row.vendorName,
               row.purchaseOrderNumber,
+              row.creditsBillNumber,
               [],
               [],
             );
@@ -616,13 +651,15 @@ export class VendorBillsService {
     body: CreateVendorBillBody,
     now: Date,
   ): Promise<BillRow> {
-    if (body.kind !== 'bill') {
-      throw unprocessable('BILL_KIND_NOT_SUPPORTED', 'Only bills can be keyed in for now');
-    }
-    if (body.currency !== 'NPR') {
-      throw unprocessable('CURRENCY_NOT_SUPPORTED', 'Only NPR bills can be keyed in for now');
-    }
     assertInvoiceDateByToday(body.invoiceDate, now);
+    const isCredit = body.kind === 'vendor_credit_note';
+    if (
+      !isCredit &&
+      body.currency !== 'NPR' &&
+      (body.fxRate === undefined || body.fxSource === undefined || body.fxDate === undefined)
+    ) {
+      throw new VendorCreditNoteError('FX_RATE_REQUIRED', 'Enter the exchange rate');
+    }
     const s = scoped(scope);
     // A share lock on the vendor row: a discard (archive, which locks the row for update) that is committing waits
     // for this bill, or this bill waits for it and then finds the vendor archived (PROD-U39).
@@ -759,23 +796,60 @@ export class VendorBillsService {
       lineAmounts(l.quantity, l.unitPrice, rates.get(l.taxCodeId) ?? 0),
     );
     const totals = billTotals(amounts);
+    const credited = isCredit
+      ? await this.creditNotes.creditedBill(
+          tx,
+          scope,
+          {
+            vendorId: body.vendorPartyId,
+            currency: body.currency,
+            creditsBillId: body.creditsBillId!,
+            gross: parseDecimal(totals.net).plus(totals.vat),
+          },
+          'share',
+        )
+      : null;
+    const stockFlags =
+      this.stockMatch === null
+        ? body.lines.map(() => false)
+        : await this.stockMatch.stockLineFlags(tx, scope, {
+            invoiceDate: body.invoiceDate,
+            lines: body.lines.map((l) => ({
+              poLineId: l.poLineId ?? null,
+              receiptLineId: l.receiptLineId ?? null,
+            })),
+          });
+    const missing = body.lines.findIndex((l, i) => l.accountId === undefined && !stockFlags[i]);
+    if (missing >= 0) {
+      throw unprocessable(
+        'EXPENSE_ACCOUNT_INVALID',
+        `Line ${missing + 1}: choose the expense account this line is booked to.`,
+      );
+    }
     // Last check before the first write: 422 EXPENSE_ACCOUNT_INVALID unless every line books to an active expense
     // account of this entity. A refused bill writes no row, line or audit (bill numbers are issued at submit).
     await this.accounts.assertExpenseAccountsUsable(tx, scope, [
-      ...new Set(body.lines.map((l) => l.accountId)),
+      ...new Set(body.lines.flatMap((l) => (l.accountId === undefined ? [] : [l.accountId]))),
     ]);
+    const fx =
+      credited !== null
+        ? { fxRate: credited.fxRate, fxSource: credited.fxSource, fxDate: credited.fxDate }
+        : body.currency === 'NPR'
+          ? { fxRate: '1', fxSource: null, fxDate: null }
+          : { fxRate: body.fxRate!, fxSource: body.fxSource!, fxDate: body.fxDate! };
     const [bill] = await tx
       .insert(vendorBills)
       .values({
         tenantId: scope.tenantId,
         organizationId: scope.organizationId,
-        kind: 'bill',
+        kind: body.kind,
         vendorId: body.vendorPartyId,
         vendorInvoiceNo: body.vendorInvoiceNo,
         invoiceDate: body.invoiceDate,
         fiscalYear: fiscalYearOf(invoiceInstant(body.invoiceDate)),
         currency: body.currency,
         purchaseOrderId: body.purchaseOrderId ?? null,
+        creditsBillId: isCredit ? (body.creditsBillId ?? null) : null,
         documentId: body.documentId,
         status: 'draft',
         matchStatus: body.purchaseOrderId === undefined ? 'not_required' : 'pending',
@@ -783,8 +857,10 @@ export class VendorBillsService {
         vatTotal: totals.vat,
         tdsTotal: '0.00',
         payableTotal: totals.gross,
-        fxRate: '1',
-        payableTotalNpr: totals.gross,
+        fxRate: fx.fxRate,
+        fxSource: fx.fxSource,
+        fxDate: fx.fxDate,
+        payableTotalNpr: toNpr(parseDecimal(totals.gross), body.currency, fx.fxRate).toFixed(2),
         enteredBy: userId,
         createdAt: now,
         updatedAt: now,
@@ -803,7 +879,8 @@ export class VendorBillsService {
         description:
           (l.poLineId === undefined ? undefined : poLines.get(l.poLineId)?.description) ??
           `Bill line ${i + 1}`,
-        accountId: l.accountId,
+        accountId: l.accountId ?? null,
+        stockMatched: stockFlags[i] ?? false,
         costCenterId: l.costCenterId ?? null,
         projectId: l.projectId ?? null,
         quantity: l.quantity,
@@ -822,9 +899,13 @@ export class VendorBillsService {
       entityType: BILL_AUDIT_ENTITY,
       entityId: bill.id,
       after: {
+        kind: bill.kind,
         vendorPartyId: bill.vendorId,
         vendorInvoiceNo: bill.vendorInvoiceNo,
+        currency: bill.currency,
+        fxRate: bill.fxRate,
         purchaseOrderId: bill.purchaseOrderId,
+        creditsBillId: bill.creditsBillId,
         netTotal: bill.netTotal,
         vatTotal: bill.vatTotal,
       },
@@ -1276,6 +1357,9 @@ export class VendorBillsService {
           if (bill.status !== 'approved') {
             throw conflict('invalid_transition', `A ${bill.status} bill cannot be voided`);
           }
+          if (bill.kind === 'vendor_credit_note') {
+            throw conflict('invalid_transition', 'A credit note cannot be voided');
+          }
           const [credit] = await tx
             .select({ id: openItems.id })
             .from(openItems)
@@ -1343,6 +1427,7 @@ export class VendorBillsService {
             currency: bill.currency,
             amount: bill.payableTotal,
             amountNpr: bill.payableTotalNpr,
+            accountingDate: kathmanduDay(now),
             fxRate: bill.fxRate,
             fxSource: bill.fxSource,
             fxDate: bill.fxDate,
@@ -1352,11 +1437,13 @@ export class VendorBillsService {
             debitItemId: debit.id,
             creditItemId: credit.id,
             amount: bill.payableTotal,
+            accountingDate: kathmanduDay(now),
           });
           await this.ledger.recordEvent(tx, scope, actor, {
             sourceType: 'vendor_debit_note',
             sourceId: bill.id,
             event: 'vendor_debit_note_issued',
+            accountingDate: kathmanduDay(now),
             payload: {
               vendorBillId: bill.id,
               debitItemId: debit.id,
@@ -1367,6 +1454,7 @@ export class VendorBillsService {
               reason: body.reason,
             },
           });
+          await this.stockMatch?.onBillVoided(tx, scope, actor, bill.id);
           await tx
             .update(vendorBills)
             .set({
@@ -1402,7 +1490,8 @@ export class VendorBillsService {
   /**
    * The purchase VAT register of the acting entity for invoice dates from `from` to `to` (inclusive): one row per
    * approved, partially paid or paid bill, oldest first, with the net and VAT of its creditable lines. The total
-   * is the creditable VAT claimed for the period (check 17).
+   * is the creditable VAT claimed for the period (check 17). Bills are selected by the VAT month they count in:
+   * coalesce(tax_period_date, invoice_date).
    */
   async vatRegister(from: string, to: string): Promise<VatRegisterDto> {
     const { scope, actor } = this.caller.current();
@@ -1419,20 +1508,28 @@ export class VendorBillsService {
             vendorId: vendorBills.vendorId,
             vendorInvoiceNo: vendorBills.vendorInvoiceNo,
             invoiceDate: vendorBills.invoiceDate,
-            vendorName: vendors.legalName,
-            vendorPan: vendors.pan,
+            currency: vendorBills.currency,
+            fxRate: vendorBills.fxRate,
+            payableTotalNpr: vendorBills.payableTotalNpr,
+            tdsTotal: vendorBills.tdsTotal,
+            vendorName: parties.legalName,
+            vendorPan: parties.panVatNo,
           })
           .from(vendorBills)
           .innerJoin(
-            vendors,
-            and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+            parties,
+            and(eq(parties.tenantId, vendorBills.tenantId), eq(parties.id, vendorBills.vendorId)),
           )
           .where(
             scoped(scope).where(
               vendorBills,
               and(
                 inArray(vendorBills.status, [...VAT_REGISTER_STATUSES]),
-                between(vendorBills.invoiceDate, from, to),
+                between(
+                  sql`coalesce(${vendorBills.taxPeriodDate}, ${vendorBills.invoiceDate})`,
+                  from,
+                  to,
+                ),
               ),
             ),
           )
@@ -1447,8 +1544,16 @@ export class VendorBillsService {
             : await tx
                 .select({
                   billId: vendorBillLines.vendorBillId,
+                  lineId: vendorBillLines.id,
+                  accountId: vendorBillLines.accountId,
+                  projectId: vendorBillLines.projectId,
+                  costCenterId: vendorBillLines.costCenterId,
+                  taxCodeId: vendorBillLines.taxCodeId,
+                  withholdingCodeId: vendorBillLines.withholdingCodeId,
                   net: vendorBillLines.netAmount,
                   vat: vendorBillLines.vatAmount,
+                  tds: vendorBillLines.tdsAmount,
+                  creditable: taxCodes.creditable,
                 })
                 .from(vendorBillLines)
                 .innerJoin(
@@ -1461,27 +1566,39 @@ export class VendorBillsService {
                 .where(
                   scoped(scope).where(
                     vendorBillLines,
-                    and(
-                      inArray(
-                        vendorBillLines.vendorBillId,
-                        bills.map((b) => b.id),
-                      ),
-                      eq(taxCodes.creditable, true),
+                    inArray(
+                      vendorBillLines.vendorBillId,
+                      bills.map((b) => b.id),
                     ),
                   ),
-                );
-        const byBill = new Map<string, { net: Decimal; vat: Decimal }>();
+                )
+                .orderBy(asc(vendorBillLines.lineNo));
+        const byBill = new Map<string, BillLineInput[]>();
         for (const l of lines) {
-          const acc = byBill.get(l.billId) ?? { net: new Decimal(0), vat: new Decimal(0) };
-          byBill.set(l.billId, { net: acc.net.plus(l.net), vat: acc.vat.plus(l.vat) });
+          const list = byBill.get(l.billId) ?? [];
+          list.push(l);
+          byBill.set(l.billId, list);
         }
-        let totalNet = new Decimal(0);
-        let totalVat = new Decimal(0);
+        let totalNet = new Dec(0);
+        let totalVat = new Dec(0);
         const rows = bills.map((b): VatRegisterRowDto => {
           const sign = b.kind === 'vendor_credit_note' ? -1 : 1;
-          const sums = byBill.get(b.id) ?? { net: new Decimal(0), vat: new Decimal(0) };
-          const net = sums.net.times(sign);
-          const vat = sums.vat.times(sign);
+          const amounts = billComponentAmounts({
+            currency: b.currency,
+            fxRate: b.fxRate,
+            payableTotalNpr: b.payableTotalNpr,
+            tdsTotal: b.tdsTotal,
+            lines: byBill.get(b.id) ?? [],
+          });
+          let billNet = new Dec(0);
+          let billVat = new Dec(0);
+          for (const a of amounts) {
+            if (!a.line.creditable) continue;
+            billNet = billNet.plus(a.expenseNpr);
+            billVat = billVat.plus(a.vatInputNpr);
+          }
+          const net = billNet.times(sign);
+          const vat = billVat.times(sign);
           totalNet = totalNet.plus(net);
           totalVat = totalVat.plus(vat);
           return {
@@ -1612,18 +1729,28 @@ export class VendorBillsService {
   }
 
   private async dto(tx: DbTransaction, scope: TxScope, id: string): Promise<VendorBillDto> {
+    const credited = alias(vendorBills, 'credited');
     const [bill] = await tx
       .select({
         bill: vendorBills,
-        vendorName: vendors.legalName,
+        vendorName: parties.legalName,
         purchaseOrderNumber: purchaseOrders.number,
+        creditsBillNumber: credited.number,
       })
       .from(vendorBills)
       .innerJoin(
-        vendors,
-        and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+        parties,
+        and(eq(parties.tenantId, vendorBills.tenantId), eq(parties.id, vendorBills.vendorId)),
       )
       .leftJoin(purchaseOrders, poOfBill())
+      .leftJoin(
+        credited,
+        and(
+          eq(credited.tenantId, vendorBills.tenantId),
+          eq(credited.organizationId, vendorBills.organizationId),
+          eq(credited.id, vendorBills.creditsBillId),
+        ),
+      )
       .where(scoped(scope).where(vendorBills, eq(vendorBills.id, id)));
     if (bill === undefined) throw notFound('Bill');
     return {
@@ -1631,6 +1758,7 @@ export class VendorBillsService {
         bill.bill,
         bill.vendorName,
         bill.purchaseOrderNumber,
+        bill.creditsBillNumber,
         await this.linesOf(tx, scope, id),
         await this.latestResults(tx, scope, id),
       ),
@@ -1657,6 +1785,7 @@ function toDto(
   bill: BillRow,
   vendorName: string,
   purchaseOrderNumber: string | null,
+  creditsBillNumber: string | null,
   lines: BillLineRow[],
   results: MatchResultRow[],
 ): VendorBillDto {
@@ -1680,6 +1809,12 @@ function toDto(
     vatTotal: bill.vatTotal,
     tdsTotal: bill.tdsTotal,
     payableTotal: bill.payableTotal,
+    payableTotalNpr: bill.payableTotalNpr,
+    fxRate: bill.fxRate,
+    fxSource: bill.fxSource,
+    fxDate: bill.fxDate,
+    creditsBillId: bill.creditsBillId,
+    creditsBillNumber,
     enteredBy: bill.enteredBy,
     approvalRequestId: bill.approvalRequestId,
     version: bill.version,
@@ -1692,6 +1827,15 @@ function toDto(
         receiptLineId: l.receiptLineId,
         description: l.description,
         accountId: l.accountId,
+        stockMatched: l.stockMatched,
+        stockMatch:
+          l.grniClearedNpr === null
+            ? null
+            : {
+                grniClearedNpr: l.grniClearedNpr,
+                varianceToStockNpr: l.varianceToStockNpr ?? '0.00',
+                varianceToPpvNpr: l.varianceToPpvNpr ?? '0.00',
+              },
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         netAmount: l.netAmount,

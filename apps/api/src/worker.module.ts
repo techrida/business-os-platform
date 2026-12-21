@@ -25,8 +25,10 @@ import { IntegrationsWorkerModule } from './platform/integrations/integrations.w
 import { DocumentsWorkerModule } from './platform/documents/documents.worker.module';
 import { AlertsWorkerModule } from './platform/alerts/alerts.worker.module';
 import { NotifyWorkerModule } from './platform/notify/notify.worker.module';
+import { WebhooksWorkerModule } from './platform/webhooks/webhooks.worker.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
+import { InvariantsWorkerModule } from './platform/queue/invariants.worker.module';
 import { MaintenanceWorkerModule } from './platform/queue/maintenance.worker.module';
 import { HeartbeatScheduler, SystemProcessor } from './platform/queue/system.processor';
 import { UsersWorkerModule } from './platform/users/users.worker.module';
@@ -46,6 +48,7 @@ import { InventoryPortsModule } from './modules/inventory/ports/inventory-ports.
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
 import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
+import { StockMatchCoreModule } from './modules/payables/bills/stock-match/stock-match-core.module';
 
 /**
  * The BullMQ worker: no HTTP router, no auth. The processor and the heartbeat schedule live
@@ -63,11 +66,14 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     EventsModule,
     QueueModule,
     MaintenanceWorkerModule,
+    InvariantsWorkerModule,
     AuditWorkerModule,
     DocumentsWorkerModule,
     EvidenceWorkerModule,
     NotifyWorkerModule,
     AlertsWorkerModule,
+    // P7 X-S04: webhook fan-out and delivery jobs.
+    WebhooksWorkerModule,
     UsersWorkerModule,
     // P7 X-S08: marks API clients expired when their expiry passes.
     ApiClientsWorkerModule,
@@ -107,6 +113,7 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     SignInLogPruneWorkerModule,
     FollowUpDueWorkerModule,
     ContractRenderWorkerModule,
+    StockMatchCoreModule,
   ],
   providers: [SystemProcessor, HeartbeatScheduler, WorkerHealth],
 })

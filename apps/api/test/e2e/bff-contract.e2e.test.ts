@@ -75,6 +75,9 @@ const e2e = inject('e2e');
 // field (FX9).
 const ENTITY_ADDRESS: PrintAddress = { line: '1 Durbar Marg', city: 'Kathmandu', country: 'NP' };
 const CUSTOMER_ADDRESS: AddressLines = { line: '1 Durbar Marg', city: 'Kathmandu' };
+/** Q-5: the domestic buyers need a 9-digit PAN/VAT before verification and tax invoices. */
+const CUSTOMER_PAN = '900000004';
+const P3_CUSTOMER_PAN = '900000005';
 const BUYER_EMAIL = 'buyer@contract-traders.test';
 
 let t: TestApp;
@@ -292,6 +295,7 @@ describe('BFF contract: workspace clients against the real API', () => {
               legalName: 'Contract Traders Pvt. Ltd.',
               relationship: 'prospect',
               country: 'NP',
+              panVatNo: CUSTOMER_PAN,
               address: CUSTOMER_ADDRESS,
             },
           },
@@ -820,6 +824,7 @@ describe('BFF contract P3: billing, receivables and portal clients against the r
           customer: {
             legalName: 'Contract Retail Pvt. Ltd.',
             country: 'NP',
+            panVatNo: P3_CUSTOMER_PAN,
             address: CUSTOMER_ADDRESS,
           },
         },

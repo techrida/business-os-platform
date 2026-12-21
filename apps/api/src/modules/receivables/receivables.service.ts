@@ -6,7 +6,7 @@
 // - advance: a customer's unallocated credit on verified payments, per currency (A6: no cross-currency netting).
 // Reads only; the acting entity scopes every query, so another entity's rows never appear.
 import { type Currency, type CustomerAdvance, type InvoiceSettlement } from '@bos/contracts';
-import { invoices, openItemBalances, parties, payments } from '@bos/db';
+import { invoices, openItemBalances, partyRoles, payments } from '@bos/db';
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 
@@ -175,13 +175,13 @@ export class ReceivablesService {
       customerPartyId: customerId,
     });
     const [party] = await tx
-      .select({ id: parties.id })
-      .from(parties)
+      .select({ role: partyRoles.role })
+      .from(partyRoles)
       .where(
         and(
-          eq(parties.tenantId, scope.tenantId),
-          eq(parties.id, customerId),
-          eq(parties.kind, 'customer'),
+          eq(partyRoles.tenantId, scope.tenantId),
+          eq(partyRoles.partyId, customerId),
+          eq(partyRoles.role, 'customer'),
         ),
       )
       .limit(1);

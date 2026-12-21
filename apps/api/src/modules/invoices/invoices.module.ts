@@ -19,6 +19,7 @@ import { CommentsService } from '../comments/comments.service';
 import { SearchModule } from '../search/search.module';
 import { SearchService } from '../search/search.service';
 import { LedgerModule } from '../ledger/ledger.module';
+import { PartiesModule } from '../parties/parties.module';
 import { InvoiceCommentSubject } from './invoice.comment-subject';
 import { INVOICE_SEARCH } from './invoice.search-provider';
 import {
@@ -48,6 +49,7 @@ import { TimeDraftingService } from './time-drafting/time-drafting.service';
     DocumentsModule,
     InvoiceRenderNudgeModule,
     LedgerModule,
+    PartiesModule,
     SettingsModule,
   ],
   controllers: [InvoicesController, NotesController, TimeDraftingController],

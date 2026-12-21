@@ -41,11 +41,12 @@ const actor = { kind: 'user' as const, id: 'u-1', correlationId: 'c-1' };
 
 /** The scope of every withTx the controller opened, in order. */
 const txScopes: unknown[] = [];
+let txOverride: unknown = undefined;
 vi.mock('../db/tx', () => ({
   requestTx: () => ({ scope, actor }),
   withTx: (_db: unknown, txScope: unknown, _actor: unknown, fn: (tx: unknown) => unknown) => {
     txScopes.push(txScope);
-    return fn({ fake: 'tx' });
+    return fn(txOverride ?? { fake: 'tx' });
   },
 }));
 
@@ -85,6 +86,7 @@ let controller: SettingsController;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  txOverride = undefined;
   currentPrincipal = principalOf('founder');
   controller = new SettingsController(
     {} as Db,
@@ -267,6 +269,31 @@ describe('SettingsController', () => {
       expect(saved['logoDocumentId']).toBe(DOC_STORED);
     });
 
+    it('ignores a forged or dropped signature pointer in the request', async () => {
+      const withSignature = { ...stored, signatureDocumentId: DOC_STORED };
+      const expected = { ...withSignature, displayName: 'New Name' };
+      fakeSettings.getLocked.mockResolvedValue({ value: withSignature, version: 3 });
+      fakeSettings.set.mockResolvedValue({ version: 4 });
+      await controller.putSetting('entity.profile', {
+        value: { ...withSignature, displayName: 'New Name', signatureDocumentId: DOC_ATTACKER },
+        expectedVersion: 3,
+      });
+      expect(fakeSettings.set).toHaveBeenCalledWith({ fake: 'tx' }, 'entity.profile', expected, {
+        expectedVersion: 3,
+      });
+
+      await controller.putSetting('entity.profile', {
+        value: { ...withSignature, displayName: 'New Name', signatureDocumentId: null },
+        expectedVersion: 3,
+      });
+      expect(fakeSettings.set).toHaveBeenLastCalledWith(
+        { fake: 'tx' },
+        'entity.profile',
+        expected,
+        { expectedVersion: 3 },
+      );
+    });
+
     it('passes a value that is not an object on for the service to refuse', async () => {
       fakeSettings.getLocked.mockResolvedValue({ value: stored, version: 2 });
       fakeSettings.set.mockRejectedValue(
@@ -380,6 +407,58 @@ describe('GET approval-sla-defaults (the default approval times for workflow edi
     expect(status(proto.approvalSlaDefaults, principalOf('founder'))).toBe(200);
     expect(
       status(proto.approvalSlaDefaults, {
+        ...principalOf('customer_user'),
+        orgKind: 'customer',
+        partyId: '20000000-0000-4000-8000-000000000001',
+      }),
+    ).toBe(403);
+  });
+});
+
+describe('GET inventory-count-defaults (the blind-count default for stock count managers)', () => {
+  const proto = SettingsController.prototype;
+  const reflector = new Reflector();
+
+  function status(handler: (...args: never[]) => unknown, caller: Principal): 200 | 403 {
+    const targets = [handler, SettingsController];
+    const action = reflector.getAllAndOverride<Permission | undefined>(CAN_KEY, targets);
+    if (action !== undefined) return can(caller, action).allowed ? 200 : 403;
+    const any = reflector.getAllAndOverride<boolean | undefined>(ANY_AUTHENTICATED_KEY, targets);
+    return any === true && caller.status === 'active' ? 200 : 403;
+  }
+
+  const accountant = principalOf('accountant', { 'inventory.count.manage': 'all' });
+
+  it('a non-admin who may manage counts gets the saved blind_default value (200)', async () => {
+    expect(can(accountant, 'admin.settings.write').allowed).toBe(false);
+    expect(status(proto.inventoryCountDefaults, accountant)).toBe(200);
+    fakeSettings.getCurrent.mockResolvedValue({ value: false, version: 2 });
+    await expect(controller.inventoryCountDefaults()).resolves.toEqual({
+      key: 'inventory.count.blind_default',
+      value: false,
+      version: 2,
+      writable: true,
+    });
+    expect(fakeSettings.getCurrent).toHaveBeenCalledWith(scope, 'inventory.count.blind_default');
+  });
+
+  it('the same caller is still refused GET and PUT on settings/inventory.count.blind_default (403)', async () => {
+    currentPrincipal = accountant;
+    await expect(controller.getSetting('inventory.count.blind_default')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      controller.putSetting('inventory.count.blind_default', { value: false }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(fakeSettings.getCurrent).not.toHaveBeenCalled();
+    expect(fakeSettings.set).not.toHaveBeenCalled();
+  });
+
+  it('a caller without inventory.count.manage is refused (403); the Founder reads it (200)', () => {
+    expect(status(proto.inventoryCountDefaults, principalOf('sales'))).toBe(403);
+    expect(status(proto.inventoryCountDefaults, principalOf('founder'))).toBe(200);
+    expect(
+      status(proto.inventoryCountDefaults, {
         ...principalOf('customer_user'),
         orgKind: 'customer',
         partyId: '20000000-0000-4000-8000-000000000001',
@@ -665,5 +744,91 @@ describe('users.self_profile_edit (PROD-U34 F4): one value per tenant, on its de
     fakeSettings.set.mockResolvedValue({ version: 3 });
     await controller.putSetting('tax.vat_rate', { value: '15' });
     expect(txScopes).toEqual([scope]);
+  });
+});
+
+describe('the six outbound switches', () => {
+  const KEYS = [
+    'outbound.payment_reminders',
+    'outbound.payment_notices',
+    'outbound.customer_statement',
+    'outbound.contract_signing',
+    'outbound.vendor_emails',
+    'outbound.vendor_payment_status',
+  ] as const;
+
+  const finance = principalOf('finance', {
+    'settings.fx_rate.write': 'all',
+    'settings.finance.write': 'all',
+  });
+  const accountant = principalOf('accountant', { 'settings.finance.write': 'all' });
+  const founder = principalOf('founder');
+
+  const readinessQuery = { from: vi.fn(), where: vi.fn(), limit: vi.fn() };
+  const outboundTx = { fake: 'tx', execute: vi.fn(), select: vi.fn() };
+
+  async function outcome(run: () => Promise<unknown>): Promise<200 | 403> {
+    try {
+      await run();
+      return 200;
+    } catch (error) {
+      if (error instanceof ForbiddenException) return 403;
+      throw error;
+    }
+  }
+
+  beforeEach(() => {
+    outboundTx.execute.mockResolvedValue({ rows: [{ value: ['signatory-user'], version: 1 }] });
+    outboundTx.select.mockReturnValue(readinessQuery);
+    readinessQuery.from.mockReturnValue(readinessQuery);
+    readinessQuery.where.mockReturnValue(readinessQuery);
+    readinessQuery.limit.mockResolvedValue([{ id: 'confirmed-template' }]);
+    txOverride = outboundTx;
+  });
+
+  it.each(KEYS)('%s defaults to off', (key) => {
+    expect(SETTING_DEFAULTS[key]).toBe(false);
+    expect(SETTINGS[key].safeParse(true).success).toBe(true);
+    expect(SETTINGS[key].safeParse(false).success).toBe(true);
+    expect(SETTINGS[key].safeParse('true').success).toBe(false);
+  });
+
+  it.each(KEYS)(
+    '%s: a settings.finance.write holder without admin.settings.write is refused GET and PUT',
+    async (key) => {
+      expect(finance.grants.has('admin.settings.write')).toBe(false);
+      expect(accountant.grants.has('admin.settings.write')).toBe(false);
+      for (const caller of [finance, accountant]) {
+        currentPrincipal = caller;
+        await expect(
+          outcome(() => controller.putSetting(key, { value: true, expectedVersion: null })),
+        ).resolves.toBe(403);
+        await expect(outcome(() => controller.getSetting(key))).resolves.toBe(403);
+      }
+      expect(fakeSettings.set).not.toHaveBeenCalled();
+      expect(fakeSettings.getCurrent).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(KEYS)('%s: the Founder reads and changes it', async (key) => {
+    fakeSettings.getCurrent.mockResolvedValue({ value: false, version: null });
+    fakeSettings.set.mockResolvedValue({ version: 1 });
+    currentPrincipal = founder;
+    await expect(
+      outcome(() => controller.putSetting(key, { value: true, expectedVersion: null })),
+    ).resolves.toBe(200);
+    expect(fakeSettings.set).toHaveBeenCalledWith(outboundTx, key, true, {
+      expectedVersion: null,
+    });
+    if (key === 'outbound.contract_signing') {
+      expect(outboundTx.execute).toHaveBeenCalledTimes(1);
+      expect(readinessQuery.limit).toHaveBeenCalledTimes(1);
+    }
+    await expect(controller.getSetting(key)).resolves.toEqual({
+      key,
+      value: false,
+      version: null,
+      writable: true,
+    });
   });
 });

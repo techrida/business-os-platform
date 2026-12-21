@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CLOSURE_CHECKLIST_ITEMS, type ProjectDto } from '@bos/contracts';
-import { click, fill, mountForm, submit } from '@/test/form-interactions';
+import { choose, click, fill, mountForm, submit } from '@/test/form-interactions';
 import { CreateProject } from './create-project';
 import { Lifecycle, BASELINE_REQUIRED } from '../[id]/_components/lifecycle';
 import { PlanEditor } from '../[id]/_components/plan-editor';
@@ -21,6 +21,7 @@ const project: ProjectDto = {
   status: 'draft',
   origin: 'manual',
   type: 'service',
+  businessCategory: null,
   customerPartyId: ID,
   customerContactId: null,
   salesOrderId: null,
@@ -76,7 +77,7 @@ vi.mock('@/lib/api-kernel', () => ({
 }));
 vi.mock('@/lib/grants', () => ({
   getGrants: () => Promise.resolve(new Map()),
-  hasGrant: () => false,
+  hasGrant: () => true,
 }));
 vi.mock('../_lib/directory', () => ({
   projectPeople: () => Promise.resolve([]),
@@ -173,7 +174,28 @@ it.each(['draft', 'planned', 'active'] as const)(
     expect(Boolean(button('Save Plan & Team'))).toBe(status !== 'active');
   },
 );
-it('shows all eight tabs with correct links', async () => {
+it('edits type and business category while the plan is open', async () => {
+  mounted = await mountForm(
+    <PlanEditor project={{ ...project, status: 'draft' }} mayWrite people={[]} />,
+  );
+  const labels = [...mounted.container.querySelectorAll('label')].map((item) =>
+    item.textContent?.trim(),
+  );
+  expect(labels).toContain('Type');
+  expect(labels).toContain('Business category');
+  expect(field('type')).toBeTruthy();
+  expect(field('businessCategory')).toBeTruthy();
+
+  await mounted.unmount();
+  mounted = await mountForm(
+    <PlanEditor project={{ ...project, status: 'active' }} mayWrite people={[]} />,
+  );
+  expect(mounted.container.textContent).toContain('Service');
+  expect(mounted.container.textContent).toContain('Not set');
+  expect(field('type')).toBeNull();
+  expect(field('businessCategory')).toBeNull();
+});
+it('shows all nine tabs with correct links when all project grants are present', async () => {
   mounted = await mountForm(
     await ProjectLayout({ params: Promise.resolve({ id: ID }), children: <p>Overview content</p> }),
   );
@@ -189,6 +211,7 @@ it('shows all eight tabs with correct links', async () => {
     ['Change Requests', `/projects/${ID}/change-requests`],
     ['UAT', `/projects/${ID}/uat`],
     ['Closure', `/projects/${ID}/closure`],
+    ['Billing rates', `/projects/${ID}/billing-rates`],
   ]);
 });
 
@@ -221,26 +244,32 @@ it.each([new ApiError(500, 'Server error'), new Error('Unexpected error')])(
   },
 );
 
-it.each(['board', 'milestones', 'cycles', 'budget', 'change-requests', 'uat', 'closure'])(
-  'selects the %s route in the shared project navigation',
-  async (section) => {
-    const href = `/projects/${ID}/${section}`;
-    vi.mocked(usePathname).mockReturnValue(href);
-    mounted = await mountForm(
-      await ProjectLayout({
-        params: Promise.resolve({ id: ID }),
-        children: <p>Section content</p>,
-      }),
-    );
-    expect(mounted.container.querySelectorAll('main')).toHaveLength(1);
-    expect(mounted.container.querySelectorAll('h1')).toHaveLength(1);
-    expect(
-      mounted.container
-        .querySelector('nav[aria-label="Project sections"] [aria-current="page"]')
-        ?.getAttribute('href'),
-    ).toBe(href);
-  },
-);
+it.each([
+  'board',
+  'milestones',
+  'cycles',
+  'budget',
+  'change-requests',
+  'uat',
+  'closure',
+  'billing-rates',
+])('selects the %s route in the shared project navigation', async (section) => {
+  const href = `/projects/${ID}/${section}`;
+  vi.mocked(usePathname).mockReturnValue(href);
+  mounted = await mountForm(
+    await ProjectLayout({
+      params: Promise.resolve({ id: ID }),
+      children: <p>Section content</p>,
+    }),
+  );
+  expect(mounted.container.querySelectorAll('main')).toHaveLength(1);
+  expect(mounted.container.querySelectorAll('h1')).toHaveLength(1);
+  expect(
+    mounted.container
+      .querySelector('nav[aria-label="Project sections"] [aria-current="page"]')
+      ?.getAttribute('href'),
+  ).toBe(href);
+});
 
 it('handles the unavailable project list without showing fake zero results', async () => {
   vi.mocked(listProjects).mockRejectedValueOnce({ status: 404 });
@@ -350,6 +379,29 @@ it('submits a project with no customer and a description', async () => {
   });
 });
 
+it('sends the business category on manual create', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+    Response.json({
+      ...project,
+      businessCategory: 'consulting',
+      customerPartyId: null,
+      scope: 'Plan the work',
+    }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  await openCreate(false);
+  expect(field('businessCategory')).toBeTruthy();
+  expect(
+    field('businessCategory')?.parentElement?.querySelector('button')?.textContent?.trim(),
+  ).toBe('Not set');
+  await fillProject();
+  await choose(dialog(), 'businessCategory', 'Consulting');
+  await submit(dialog());
+  const body = fetch.mock.calls[0]?.[1]?.body;
+  if (typeof body !== 'string') throw new Error('Expected JSON request body');
+  expect(JSON.parse(body)).toMatchObject({ businessCategory: 'consulting' });
+});
+
 it.each([true, false])(
   'shows Add Customer only with the live write grant (%s)',
   async (granted) => {
@@ -361,7 +413,7 @@ it.each([true, false])(
   },
 );
 
-it('quick-creates a customer, checks required fields and preserves project values', async () => {
+it('quick-creates a customer with the organization and contact names, leaving address, email and website optional', async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValueOnce(
@@ -369,13 +421,14 @@ it('quick-creates a customer, checks required fields and preserves project value
         id: NEW_CUSTOMER_ID,
         number: 'CUS-1',
         legalName: 'New customer',
+        website: 'https://example.com/',
         panVatNo: null,
         industry: null,
         relationship: 'prospect',
         ownerUserId: null,
         defaultCurrency: null,
         country: 'NP',
-        address: { line: 'Street', city: 'Kathmandu' },
+        address: null,
         mergedIntoId: null,
         version: 1,
         createdAt: NOW,
@@ -393,17 +446,23 @@ it('quick-creates a customer, checks required fields and preserves project value
     .querySelector<HTMLElement>('#quick-create-customer')!
     .closest<HTMLElement>('[role="dialog"]')!;
   await submit(quick);
-  expect(quick.textContent).toContain('Enter a street address');
-  expect(quick.textContent).toContain('Enter a valid email address');
+  expect(quick.textContent).toContain('Enter a contact name');
   expect(quick.textContent).not.toContain('Invalid input');
-  expect(document.activeElement).toBe(field('address.line'));
-  await fill(field('address.line'), 'Street');
-  await fill(field('address.city'), 'Kathmandu');
+  expect(document.activeElement).toBe(field('contact.fullName'));
   await fill(field('contact.fullName'), 'Customer contact');
-  await fill(field('contact.email'), 'contact@example.com');
-  expect(field('address.line')?.getAttribute('aria-invalid')).toBeNull();
+  await fill(field('website'), 'example.com');
+  expect(field('website')?.getAttribute('aria-invalid')).toBeNull();
   await submit(quick);
   expect(fetch.mock.calls[0]?.[0]).toBe('/api/customers');
+  const createdBody = fetch.mock.calls[0]?.[1]?.body;
+  if (typeof createdBody !== 'string') throw new Error('Expected JSON request body');
+  expect(JSON.parse(createdBody)).toEqual({
+    legalName: 'New customer',
+    website: 'https://example.com/',
+    country: 'NP',
+    relationship: 'prospect',
+    contact: { fullName: 'Customer contact', country: 'NP', phones: [] },
+  });
   expect(document.querySelector('#quick-create-customer')).toBeNull();
   expect(field('name')?.value).toBe('Internal planning');
   expect(combo('Customer')?.value).toBe('New customer');
@@ -419,6 +478,33 @@ it('quick-creates a customer, checks required fields and preserves project value
     projectManagerUserId: ID,
     description: 'Plan the work',
   });
+});
+
+it('quick-create refuses half an address and a bad website, and names the field to fix', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  vi.stubGlobal('fetch', fetch);
+  await openCreate(true);
+  await fill(combo('Customer'), 'New customer');
+  await click(option('Add Customer "New customer"'));
+  const quick = document
+    .querySelector<HTMLElement>('#quick-create-customer')!
+    .closest<HTMLElement>('[role="dialog"]')!;
+  await fill(field('contact.fullName'), 'Customer contact');
+  await fill(field('address.line'), 'Street');
+  await fill(field('website'), 'not a website');
+  await submit(quick);
+  expect(quick.textContent).toContain('Enter a city');
+  expect(quick.textContent).toContain(
+    'Enter a website address like example.com or https://example.com',
+  );
+  expect(fetch).not.toHaveBeenCalled();
+  await fill(field('address.city'), 'Kathmandu');
+  expect(field('address.line')?.getAttribute('aria-invalid')).toBeNull();
+  await submit(quick);
+  expect(quick.textContent).toContain(
+    'Enter a website address like example.com or https://example.com',
+  );
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('labels internal projects on the list and detail header', async () => {

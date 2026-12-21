@@ -23,7 +23,9 @@
     "@bos/bff-core": "workspace:*",
     "@bos/dev-accounts": "workspace:*",
     "@bos/locale": "workspace:*",
+    "@bos/money-rules": "workspace:*",
     "@bos/pdf-viewer": "workspace:*",
+    "@bos/signature-pad": "workspace:*",
     "@bos/pm-core": "workspace:*",
     "@fontsource-variable/outfit": "catalog:",
     "@internationalized/date": "catalog:",
@@ -51,6 +53,7 @@
     "recharts": "catalog:",
     "server-only": "catalog:",
     "sonner": "catalog:",
+    "write-excel-file": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

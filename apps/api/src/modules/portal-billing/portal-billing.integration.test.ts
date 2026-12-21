@@ -181,12 +181,16 @@ async function seedWorld(): Promise<World> {
   const parties: string[] = [];
   for (const name of ['Himal Traders', 'Other Buyer']) {
     const { partyId } = await createParty(pool, { tenantId, kind: 'customer' });
-    await withTx(db, scopeA, seedActor, (tx) =>
-      tx.execute(sql`
-        INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-        VALUES (${partyId}::uuid, ${tenantId}::uuid, ${`CUS-${partyId.slice(0, 8)}`}, ${name},
-                ${`${name.toLowerCase()}-${partyId}`}, ${ADDRESS.line}, ${ADDRESS.city})`),
-    );
+    await withTx(db, scopeA, seedActor, async (tx) => {
+      await tx.execute(
+        sql`UPDATE app.parties SET legal_name = ${name},
+              address_line = ${ADDRESS.line}, address_city = ${ADDRESS.city}
+            WHERE tenant_id = ${tenantId}::uuid AND id = ${partyId}::uuid`,
+      );
+      await tx.execute(
+        sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}::uuid, ${tenantId}::uuid)`,
+      );
+    });
     parties.push(partyId);
   }
   const taxCodeId = await withTx(db, scopeA, seedActor, async (tx) => {
@@ -279,6 +283,7 @@ async function seedInvoice(
           amount: '1130.00',
           amountNpr: '1130.00',
           fxRate: '1',
+          accountingDate: '2026-11-01',
           documentDate: '2026-11-01',
           dueDate: '2026-11-05',
         });

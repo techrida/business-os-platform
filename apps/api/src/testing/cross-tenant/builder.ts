@@ -9,6 +9,14 @@ export interface CrossTenantContext {
   tenantB: TenantWithEntity;
   /** `app.users.id` of a staff user of tenant A who holds the founder role. */
   userA: string;
+  /** Customer portal user for records built under tenant A. */
+  portalA: { userId: string; partyId: string; idpOrgId: string };
+  /** Customer portal user used to probe tenant A records from tenant B. */
+  portalB: { userId: string; partyId: string; idpOrgId: string };
+  /** `app.users.id` of a staff user of tenant B who holds the founder role. */
+  userB?: string;
+  /** Temporary FILES_ROOT of this e2e run (set before startApp), for a builder that seeds a clean file. */
+  filesRoot?: string;
 }
 
 export interface CrossTenantBuilder {
@@ -18,6 +26,12 @@ export interface CrossTenantBuilder {
   build(ctx: CrossTenantContext): Promise<Readonly<Record<string, string>>>;
   /** Request bodies for write routes, keyed by `METHOD /path` with the path as a template. A route with no entry is sent `{}`. */
   bodies?: Readonly<Record<string, unknown>>;
+  /** Builds a body from the returned record parameters when a write route needs another fixture's id. */
+  body?: (key: string, params: Readonly<Record<string, string>>) => unknown;
+  /** Optional explicit control route key (`METHOD /path`) when the alphabetical default cannot succeed standalone. */
+  controlRoute?: string;
+  /** Query parameters for GET routes, keyed by METHOD /path template. Omitted entries keep the bare URL. */
+  queries?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 /** The actor id every builder write is audited under. */

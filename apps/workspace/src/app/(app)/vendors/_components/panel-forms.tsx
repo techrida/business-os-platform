@@ -1,6 +1,6 @@
 'use client';
 
-import type { CountryCode, PartyPhoneInput, VendorStatus } from '@bos/contracts';
+import type { CountryCode, PartyEmailInput, PartyPhoneInput, VendorStatus } from '@bos/contracts';
 import { useRouter } from 'next/navigation';
 import {
   useActionState,
@@ -19,6 +19,7 @@ import { Combobox } from '@/components/ui/combobox';
 import type { ComboboxOption } from '@/components/ui/combobox-model';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { CountrySelect } from '@/components/ui/country-select';
+import { EmailListInput } from '@/components/ui/email-list-input';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import fieldStyles from '@/components/ui/field.module.css';
 import { PhoneListInput, type PhoneRowProblem } from '@/components/ui/phone-list-input';
@@ -31,6 +32,7 @@ import {
   grantPortalAction,
   lifecycleAction,
   proposeBankAction,
+  withdrawBankAction,
 } from '../actions';
 import { EMPTY_BANK_VALUES, type BankField, type ContactField } from '../_lib/forms';
 import type { LifecycleOption } from '../_lib/model';
@@ -144,17 +146,18 @@ function ContactFields({
   vendorCountry: CountryCode;
   initialName: string;
 }) {
-  const [v, setV] = useState({ name: initialName, email: '', role: '', isPortalAdmin: false });
+  const [v, setV] = useState({ name: initialName, role: '', isPortalAdmin: false });
   const [country, setCountry] = useState<CountryCode>(vendorCountry);
-  // The valid numbers so far. They are the list's `defaultValue`, so the reset React runs after a refused
+  // The valid numbers and emails so far. They are the lists' `defaultValue`, so the reset React runs after a refused
   // submit puts them back instead of wiping them; a save remounts this block (keyed on `savedCount`).
   const [phones, setPhones] = useState<PartyPhoneInput[]>([]);
+  const [emails, setEmails] = useState<PartyEmailInput[]>([]);
   const problems = useRef<PhoneRowProblem[]>([]);
   const [unfinished, setUnfinished] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const phonesLabel = useId();
   const set =
-    (field: 'name' | 'email' | 'role') =>
+    (field: 'name' | 'role') =>
     (e: { target: { value: string } }): void =>
       setV((x) => ({ ...x, [field]: e.target.value }));
 
@@ -208,18 +211,18 @@ function ContactFields({
         <Field
           label="Email"
           optional
-          hint="Needed if this person will get portal access."
-          error={errors.email}
+          hint="Needed if this person will get portal access, or for invoices."
+          error={errors.emails}
+          className={styles.wide ?? ''}
         >
           {(c) => (
-            <Input
-              type="email"
-              name="email"
-              value={v.email}
-              onChange={set('email')}
-              maxLength={254}
-              autoComplete="off"
-              {...c}
+            <EmailListInput
+              name="emails"
+              aria-labelledby={c['aria-labelledby']}
+              aria-describedby={c['aria-describedby']}
+              defaultValue={emails}
+              onChange={setEmails}
+              error={errors.emails}
             />
           )}
         </Field>
@@ -739,6 +742,72 @@ export function BankDecision({
               {rejectPending ? 'Rejecting' : 'Reject account'}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setRejecting(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+export function BankWithdraw({
+  vendorId,
+  accountId,
+  idempotencyKey,
+}: {
+  vendorId: string;
+  accountId: string;
+  idempotencyKey: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  const [state, formAction, pending] = useActionState<PanelState, FormData>(
+    withdrawBankAction,
+    panelStart(idempotencyKey),
+  );
+
+  useEffect(() => {
+    if (state.errors.reason)
+      formRef.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+  }, [state]);
+
+  return (
+    <div>
+      {!open ? (
+        <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
+          Withdraw
+        </Button>
+      ) : null}
+      {open ? (
+        <form ref={formRef} action={formAction} noValidate className={styles.panelForm}>
+          <input type="hidden" name="vendorId" value={vendorId} />
+          <input type="hidden" name="accountId" value={accountId} />
+          <input type="hidden" name="idempotencyKey" value={state.key} />
+          <Notice state={state} reloadHref={`/vendors/${vendorId}`} title="Not withdrawn" />
+          <Field
+            label="Reason"
+            hint="Tell the finance team why you are withdrawing this bank change."
+            error={state.errors.reason}
+          >
+            {(control) => (
+              <Textarea
+                name="reason"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                maxLength={500}
+                rows={2}
+                required
+                {...control}
+              />
+            )}
+          </Field>
+          <div className={styles.decideButtons}>
+            <Button type="submit" variant="secondary" disabled={pending}>
+              {pending ? 'Withdrawing' : 'Withdraw bank change'}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
           </div>

@@ -15,6 +15,7 @@ const actions = vi.hoisted(() => ({
   grantPortalAction: vi.fn(),
   lifecycleAction: vi.fn(),
   proposeBankAction: vi.fn(),
+  withdrawBankAction: vi.fn(),
 }));
 
 vi.mock('../actions', () => actions);
@@ -112,7 +113,7 @@ describe('vendor portal access contact picker', () => {
     expect(t.container.querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe(
       'Zed Corp',
     );
-    expect(t.container.querySelector('input[name="email"]')).not.toBeNull();
+    expect(t.container.querySelector('input[name="emails.0.email"]')).not.toBeNull();
     expect(t.container.querySelector('input[name="vendorId"]')).not.toBeNull();
     // Cancel goes back to the picker.
     const cancel = [...t.container.querySelectorAll('button')].find(

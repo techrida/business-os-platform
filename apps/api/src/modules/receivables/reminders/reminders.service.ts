@@ -39,6 +39,7 @@ import { NotifyService } from '../../../platform/notify/notify.service';
 import { renderEmail } from '../../../platform/notify/templates';
 import { readSetting } from '../../../platform/settings/settings.service';
 import { PROMISABLE_KINDS } from '../promises/payment-promises.service';
+import { PartyContactsService } from '../../parties/party-contacts.service';
 import { kathmanduDay } from '../receivables.rules';
 import { RECEIVABLES_CLOCK } from '../receivables.service';
 import { maskEmail } from './reminder-decision';
@@ -90,6 +91,7 @@ export class RemindersService {
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
     private readonly roles: RoleCache,
+    private readonly partyContacts: PartyContactsService,
     private readonly config: CoreConfig,
     @Optional()
     @Inject(RECEIVABLES_CLOCK)
@@ -265,7 +267,13 @@ export class RemindersService {
     const onHold = facts.openHoldIds.has(invoice.id);
     if (onHold && body.overrideReason === undefined) throw conflict('invoice_on_hold');
     if (facts.optedOut) throw conflict('customer_opted_out');
-    const recipients = await readReminderRecipients(tx, scope, this.roles, customer);
+    const recipients = await readReminderRecipients(
+      tx,
+      scope,
+      this.roles,
+      customer,
+      this.partyContacts,
+    );
     const first = recipients[0];
     if (first === undefined) throw conflict('no_reminder_recipient');
 

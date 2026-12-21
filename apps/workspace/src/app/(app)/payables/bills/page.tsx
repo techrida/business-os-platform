@@ -100,9 +100,6 @@ export default async function BillsPage({
   // only on a bill with a balance still free to claim, in any currency (D56 U16-Q1). If that read fails the rows
   // just go without it.
   const mayRequest = hasGrant(await getGrants(session), 'payables.payment.request');
-  const requestable: Promise<PaymentRequestItem[]> = mayRequest
-    ? listPaymentRequestItems(session).catch(() => [])
-    : Promise.resolve([]);
   let bills: BillListItem[];
   let total = 0;
   let window = pageWindow(list.page, list.rows);
@@ -153,7 +150,12 @@ export default async function BillsPage({
     },
   );
   const cards = await counts;
-  const payable = await requestable;
+  const payable: PaymentRequestItem[] =
+    mayRequest && bills.length > 0
+      ? await listPaymentRequestItems(session, { billIds: bills.map((bill) => bill.id) }).catch(
+          () => [],
+        )
+      : [];
 
   const numberSystems = await numberSystemsRead;
   return hub(

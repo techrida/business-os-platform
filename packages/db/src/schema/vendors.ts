@@ -13,7 +13,6 @@ import {
   foreignKey,
   index,
   integer,
-  smallint,
   text,
   timestamp,
   unique,
@@ -22,15 +21,13 @@ import {
   type PgTableExtraConfigValue,
 } from 'drizzle-orm/pg-core';
 
-import { PHONE_LABELS } from './crm.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { paymentTerms } from './quotations.js';
 
 // These mirror the catalogues the vendor services of P4 will put in @bos/contracts (the db package does not depend
 // on contracts).
-export const VENDOR_KINDS = ['company', 'proprietor', 'individual', 'foreign'] as const;
 export const VENDOR_STATUSES = [
   'draft',
   'pending_kyc',
@@ -58,8 +55,9 @@ const timestamps = {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * A vendor: the procurement record of a vendor party. `id` is the party id (no default: the party row comes first).
- * Tenant-level, so one vendor for every legal entity of the tenant.
+ * The vendor role profile of a party (0981): the procurement record of a vendor. `id` is the party id (no
+ * default: the party row comes first). Tenant-level, so one vendor profile for every legal entity of the tenant.
+ * Identity fields (legal name, kind, PAN, VAT, country, address) live on `parties`.
  */
 export const vendors = appSchema.table(
   'vendors',
@@ -69,22 +67,10 @@ export const vendors = appSchema.table(
       .notNull()
       .references(() => tenants.id),
     /**
-     * Always 'vendor' (a stored generated column), so vendors_party_fk makes the database refuse a customer
-     * party. Left out of inserts; the FK allows only NO ACTION.
+     * Always 'vendor' (a stored generated column), so vendors_party_fk makes the database refuse a party
+     * that does not hold the vendor role. Left out of inserts; the FK allows only NO ACTION.
      */
     partyKind: text('party_kind').generatedAlwaysAs(sql`'vendor'`),
-    /** The name on the PAN certificate. */
-    legalName: text('legal_name').notNull(),
-    kind: text('kind', { enum: VENDOR_KINDS }).notNull().default('company'),
-    /** Nine digits (CHECK), absent only for a foreign vendor; unique per tenant. */
-    pan: text('pan'),
-    vatRegistered: boolean('vat_registered').notNull().default(false),
-    /** ISO 3166-1 alpha-2; not 'NP' exactly when kind is 'foreign' (CHECK). */
-    country: char('country', { length: 2 }).notNull().default('NP'),
-    /** The street lines of the address (0191); set together with addressCity or not at all (CHECK). */
-    addressLine: text('address_line'),
-    /** The address's city (0191); the address's country is `country`. */
-    addressCity: text('address_city'),
     status: text('status', { enum: VENDOR_STATUSES }).notNull().default('draft'),
     ownerUserId: uuid('owner_user_id'),
     createdBy: uuid('created_by').notNull(),
@@ -103,7 +89,7 @@ export const vendors = appSchema.table(
     foreignKey({
       name: 'vendors_party_fk',
       columns: [t.tenantId, t.id, t.partyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'vendors_owner_user_fk',
@@ -120,110 +106,14 @@ export const vendors = appSchema.table(
       columns: [t.tenantId, t.approvedBy],
       foreignColumns: [users.tenantId, users.id],
     }),
-    // PostgreSQL has no partial unique constraint, so this is a unique index.
-    uniqueIndex('vendors_tenant_pan_unique')
-      .on(t.tenantId, t.pan)
-      .where(sql`${t.pan} IS NOT NULL`),
     index('vendors_tenant_status_idx').on(t.tenantId, t.status),
-    check(
-      'vendors_kind_check',
-      sql`${t.kind} in ('company', 'proprietor', 'individual', 'foreign')`,
-    ),
     check(
       'vendors_status_check',
       sql`${t.status} in ('draft', 'pending_kyc', 'under_review', 'approved', 'suspended', 'blocked', 'archived')`,
     ),
-    check('vendors_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
-    check('vendors_foreign_country_check', sql`(${t.kind} = 'foreign') = (${t.country} <> 'NP')`),
-    check(
-      'vendors_address_check',
-      sql`(${t.addressLine} IS NULL) = (${t.addressCity} IS NULL) AND btrim(${t.addressLine}) <> '' AND btrim(${t.addressCity}) <> ''`,
-    ),
-    check(
-      'vendors_pan_check',
-      sql`${t.kind} = 'foreign' OR (${t.pan} IS NOT NULL AND ${t.pan} ~ '^[0-9]{9}$')`,
-    ),
-    check('vendors_pan_format_check', sql`${t.pan} ~ '^[A-Z0-9-]{5,20}$'`),
     check('vendors_approved_by_check', sql`${t.approvedBy} <> ${t.createdBy}`),
     check('vendors_approval_check', sql`${t.status} <> 'approved' OR ${t.approvedBy} IS NOT NULL`),
     check('vendors_version_check', sql`${t.version} >= 1`),
-  ],
-);
-
-/** A person at a vendor. Tenant-level, like the vendor. */
-export const vendorContacts = appSchema.table(
-  'vendor_contacts',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id')
-      .notNull()
-      .references(() => tenants.id),
-    vendorId: uuid('vendor_id').notNull(),
-    fullName: text('full_name').notNull(),
-    /** Lower-cased and trimmed (CHECK). */
-    emailNorm: text('email_norm'),
-    /** ISO 3166-1 alpha-2 (0191, CHECK); may differ from the vendor's. Phones: vendorContactPhones. */
-    country: char('country', { length: 2 }).notNull().default('NP'),
-    title: text('title'),
-    isPrimary: boolean('is_primary').notNull().default(false),
-    version: integer('version').notNull().default(1),
-    ...timestamps,
-  },
-  (t) => [
-    unique('vendor_contacts_tenant_id_unique').on(t.tenantId, t.id),
-    foreignKey({
-      name: 'vendor_contacts_vendor_fk',
-      columns: [t.tenantId, t.vendorId],
-      foreignColumns: [vendors.tenantId, vendors.id],
-    }),
-    uniqueIndex('vendor_contacts_tenant_vendor_primary_unique')
-      .on(t.tenantId, t.vendorId)
-      .where(sql`${t.isPrimary}`),
-    index('vendor_contacts_tenant_vendor_idx').on(t.tenantId, t.vendorId),
-    index('vendor_contacts_tenant_email_norm_idx').on(t.tenantId, t.emailNorm),
-    check('vendor_contacts_email_norm_check', sql`${t.emailNorm} = lower(btrim(${t.emailNorm}))`),
-    check('vendor_contacts_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
-    check('vendor_contacts_version_check', sql`${t.version} >= 1`),
-  ],
-);
-
-/**
- * A phone number of a vendor contact (0192). Tenant-level, like the contact; deleted with it. Same columns and
- * rules as customerContactPhones (crm.ts).
- */
-export const vendorContactPhones = appSchema.table(
-  'vendor_contact_phones',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id')
-      .notNull()
-      .references(() => tenants.id),
-    contactId: uuid('contact_id').notNull(),
-    country: char('country', { length: 2 }).notNull(),
-    e164: text('e164').notNull(),
-    label: text('label', { enum: PHONE_LABELS }),
-    sortOrder: smallint('sort_order').notNull().default(0),
-    isPrimary: boolean('is_primary').notNull().default(false),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    unique('vendor_contact_phones_owner_e164_unique').on(t.tenantId, t.contactId, t.e164),
-    foreignKey({
-      name: 'vendor_contact_phones_contact_fk',
-      columns: [t.tenantId, t.contactId],
-      foreignColumns: [vendorContacts.tenantId, vendorContacts.id],
-    }).onDelete('cascade'),
-    uniqueIndex('vendor_contact_phones_owner_primary_unique')
-      .on(t.tenantId, t.contactId)
-      .where(sql`${t.isPrimary}`),
-    index('vendor_contact_phones_tenant_e164_idx').on(t.tenantId, t.e164),
-    check('vendor_contact_phones_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
-    check('vendor_contact_phones_e164_check', sql`${t.e164} ~ '^\\+[1-9][0-9]{6,14}$'`),
-    check(
-      'vendor_contact_phones_label_check',
-      sql`${t.label} in ('mobile', 'work', 'home', 'landline')`,
-    ),
-    check('vendor_contact_phones_sort_order_check', sql`${t.sortOrder} >= 0`),
   ],
 );
 

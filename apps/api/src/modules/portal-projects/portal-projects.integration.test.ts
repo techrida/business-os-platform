@@ -165,6 +165,7 @@ beforeAll(async () => {
         seq: 1,
         title: 'Delivery',
         customerVisible: true,
+        status: 'delivered',
         salesOrderId: orderId,
         salesOrderScheduleLineSeq: 2,
         billingStatus: 'pending',
@@ -783,6 +784,7 @@ it('replays comments, shares, milestone acceptance, change requests and observat
       seq: 1,
       title: 'Delivery',
       customerVisible: true,
+      status: 'delivered',
     });
   });
   const sessionId = randomUUID();

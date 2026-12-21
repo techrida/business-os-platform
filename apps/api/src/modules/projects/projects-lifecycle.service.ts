@@ -22,6 +22,7 @@ import {
   type CreateManualProjectBody,
   type Permission,
   type ListProjectsQuery,
+  type ProjectBusinessCategory,
   type ProjectBudgetDraft,
   type ProjectDto,
   type ProjectStatus,
@@ -31,8 +32,8 @@ import {
 } from '@bos/contracts';
 import {
   approvalRequests,
-  customerContacts,
-  customers,
+  partyContacts,
+  partyRoles,
   pmStates,
   pmWorkItemAssignees,
   projectClosureChecklists,
@@ -234,12 +235,15 @@ interface MoveSpec {
 export interface CreateProjectRowsInput {
   name: string;
   type: (typeof projects.$inferInsert)['type'];
+  businessCategory?: ProjectBusinessCategory | null;
   origin: 'handover' | 'manual';
   customerPartyId: string | null;
   customerContactId?: string | null;
   salesOrderId?: string | null;
   quotationId?: string | null;
   handoverId?: string | null;
+  /** The signed contract of the order (C17). */
+  contractId?: string | null;
   /** Required (non-blank) when origin is manual; null for a handover project. */
   manualReason?: string | null;
   projectManagerUserId: string;
@@ -305,6 +309,16 @@ export class ProjectsLifecycleService {
       const row = await lockProject(tx, scope, projectId);
       assertOnProject(p, 'project.write', row);
       if (row.version !== body.expectedVersion) throw staleVersion();
+      if (
+        body.type !== undefined &&
+        body.type !== row.type &&
+        !PLAN_EDITABLE.includes(row.status)
+      ) {
+        throw conflict(
+          'project_type_locked',
+          'The project type changes only while the project is Draft or Planned',
+        );
+      }
       if (!PLAN_EDITABLE.includes(row.status)) {
         throw conflict(
           'invalid_transition',
@@ -326,6 +340,8 @@ export class ProjectsLifecycleService {
       const updated = await updateVersioned(tx, projects, row.id, row.version, {
         ...(body.name === undefined ? {} : { name: body.name }),
         ...(body.scope === undefined ? {} : { scope: body.scope }),
+        ...(body.type === undefined ? {} : { type: body.type }),
+        ...(body.businessCategory === undefined ? {} : { businessCategory: body.businessCategory }),
         plannedStart,
         plannedEnd,
         updatedAt: now,
@@ -348,6 +364,24 @@ export class ProjectsLifecycleService {
           team === undefined ? teamBefore : await this.teamOf(tx, scope, row.id),
         ),
       });
+      if (updated.type !== row.type) {
+        await this.audit.record(tx, {
+          action: 'project.type_changed',
+          entityType: AUDIT_ENTITY,
+          entityId: row.id,
+          before: { type: row.type },
+          after: { type: updated.type },
+        });
+      }
+      if (updated.businessCategory !== row.businessCategory) {
+        await this.audit.record(tx, {
+          action: 'project.category_changed',
+          entityType: AUDIT_ENTITY,
+          entityId: row.id,
+          before: { businessCategory: row.businessCategory },
+          after: { businessCategory: updated.businessCategory },
+        });
+      }
       return this.dto(tx, scope, updated);
     });
   }
@@ -679,6 +713,7 @@ export class ProjectsLifecycleService {
           const row = await this.createProjectRows(tx, scope, actor, {
             name: body.name,
             type: body.type,
+            businessCategory: body.businessCategory ?? null,
             origin: 'manual',
             customerPartyId,
             customerContactId: body.customerContactId ?? null,
@@ -725,7 +760,15 @@ export class ProjectsLifecycleService {
           .orderBy(desc(projects.updatedAt), desc(projects.id))
           .limit(filter.limit)
           .offset(filter.offset);
-        return { items: await Promise.all(rows.map((row) => this.dto(tx, scope, row))), total };
+        const projectIds = rows.map((row) => row.id);
+        const teams = await this.teamsOf(tx, scope, projectIds);
+        const closures = await this.closuresOf(tx, scope, projectIds);
+        return {
+          items: rows.map((row) =>
+            this.toDto(row, teams.get(row.id) ?? [], closures.get(row.id) ?? []),
+          ),
+          total,
+        };
       },
       READ_ONLY,
     );
@@ -765,9 +808,9 @@ export class ProjectsLifecycleService {
   // retry: the caller should lock the project (lockProject) before its own first audited write, run with
   // `{ audit: 'lazy' }` where it can, and owns the retry of the whole transaction on 40P01 (and the mapping of the
   // projects constraints, mapProjectDbError, including those deferred to its COMMIT). An approval subject runs inside
-  // ApprovalsService.act, which already holds the tenant audit lock and does not retry on 40P01: there the project
-  // lock is taken after the audit lock, the opposite of withProjectTx's order, so a deadlock with a concurrent
-  // project write is possible and ends as a 40P01 the approver retries by hand.
+  // ApprovalsService.act, which already holds the tenant audit lock and retries the decision on 40P01
+  // (ACT_TX_TRIES, X-C02): there the project lock is taken after the audit lock, opposite withProjectTx's order, so a
+  // deadlock with a concurrent project write is possible and retried by act.
 
   /** Active -> UAT for the UAT module (U6). */
   async transitionToUat(
@@ -1072,11 +1115,13 @@ export class ProjectsLifecycleService {
         name: input.name,
         origin: input.origin,
         type: input.type,
+        businessCategory: input.businessCategory ?? null,
         customerPartyId: input.customerPartyId,
         customerContactId: input.customerContactId ?? null,
         salesOrderId: input.salesOrderId ?? null,
         quotationId: input.quotationId ?? null,
         handoverId: input.handoverId ?? null,
+        contractId: input.contractId ?? null,
         manualReason: input.manualReason ?? null,
         projectManagerUserId: input.projectManagerUserId,
         departmentId: input.departmentId ?? null,
@@ -1284,8 +1329,9 @@ export class ProjectsLifecycleService {
 
   /**
    * The customer is a customer of the tenant (422 invalid_customer) and the contact, when named, is one of that
-   * customer's (422 invalid_contact): the projects_customer_fk / projects_customer_contact_fk pre-check, so a bad id
-   * is a clear refusal rather than a foreign-key failure. Customers and their contacts are tenant-level rows.
+   * customer's (422 invalid_contact): the projects_customer_party_fk / projects_customer_contact_fk pre-check,
+   * so a bad id is a clear refusal rather than a foreign-key failure. Customers and their contacts are tenant-level
+   * rows.
    */
   private async assertCustomerAndContact(
     tx: DbTransaction,
@@ -1294,21 +1340,27 @@ export class ProjectsLifecycleService {
     customerContactId: string | null,
   ): Promise<void> {
     const [customer] = await tx
-      .select({ id: customers.id })
-      .from(customers)
-      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)));
+      .select({ role: partyRoles.role })
+      .from(partyRoles)
+      .where(
+        and(
+          eq(partyRoles.tenantId, scope.tenantId),
+          eq(partyRoles.partyId, customerPartyId),
+          eq(partyRoles.role, 'customer'),
+        ),
+      );
     if (customer === undefined) {
       throw unprocessable('invalid_customer', 'The customer does not exist');
     }
     if (customerContactId === null) return;
     const [contact] = await tx
-      .select({ id: customerContacts.id })
-      .from(customerContacts)
+      .select({ id: partyContacts.id })
+      .from(partyContacts)
       .where(
         and(
-          eq(customerContacts.tenantId, scope.tenantId),
-          eq(customerContacts.customerId, customerPartyId),
-          eq(customerContacts.id, customerContactId),
+          eq(partyContacts.tenantId, scope.tenantId),
+          eq(partyContacts.partyId, customerPartyId),
+          eq(partyContacts.id, customerContactId),
         ),
       );
     if (contact === undefined) {
@@ -1379,16 +1431,40 @@ export class ProjectsLifecycleService {
     scope: TxScope,
     projectId: string,
   ): Promise<ProjectTeamMember[]> {
-    const team = await tx
+    return (await this.teamsOf(tx, scope, [projectId])).get(projectId) ?? [];
+  }
+
+  /** A page's teams in one scoped read; every requested project receives a map entry. */
+  private async teamsOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectIds: readonly string[],
+  ): Promise<Map<string, ProjectTeamMember[]>> {
+    const teams = new Map<string, ProjectTeamMember[]>();
+    for (const id of projectIds) teams.set(id, []);
+    if (projectIds.length === 0) return teams;
+    const rows = await tx
       .select()
       .from(projectTeamMembers)
-      .where(scoped(scope).where(projectTeamMembers, eq(projectTeamMembers.projectId, projectId)))
-      .orderBy(asc(projectTeamMembers.joinedOn), asc(projectTeamMembers.createdAt));
-    return team.map((m) => ({
-      userId: m.userId,
-      projectRole: m.projectRole,
-      joinedOn: m.joinedOn,
-    }));
+      .where(
+        scoped(scope).where(
+          projectTeamMembers,
+          inArray(projectTeamMembers.projectId, [...projectIds]),
+        ),
+      )
+      .orderBy(
+        asc(projectTeamMembers.projectId),
+        asc(projectTeamMembers.joinedOn),
+        asc(projectTeamMembers.createdAt),
+      );
+    for (const row of rows) {
+      teams.get(row.projectId)?.push({
+        userId: row.userId,
+        projectRole: row.projectRole,
+        joinedOn: row.joinedOn,
+      });
+    }
+    return teams;
   }
 
   /**
@@ -1478,25 +1554,56 @@ export class ProjectsLifecycleService {
     scope: TxScope,
     projectId: string,
   ): Promise<ClosureChecklistEntry[]> {
-    const t = projectClosureChecklists;
+    return (await this.closuresOf(tx, scope, [projectId])).get(projectId) ?? [];
+  }
+
+  /** A page's closure checklists in one scoped read; item order matches the published contract. */
+  private async closuresOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    projectIds: readonly string[],
+  ): Promise<Map<string, ClosureChecklistEntry[]>> {
+    const closures = new Map<string, ClosureChecklistEntry[]>();
+    for (const id of projectIds) closures.set(id, []);
+    if (projectIds.length === 0) return closures;
     const rows = await tx
       .select()
-      .from(t)
-      .where(scoped(scope).where(t, eq(t.projectId, projectId)));
+      .from(projectClosureChecklists)
+      .where(
+        scoped(scope).where(
+          projectClosureChecklists,
+          inArray(projectClosureChecklists.projectId, [...projectIds]),
+        ),
+      );
     const order = (item: string) => CLOSURE_CHECKLIST_ITEMS.findIndex((i) => i === item);
-    return rows
-      .sort((a, b) => order(a.item) - order(b.item))
-      .map((r) => ({
-        item: r.item,
-        state: r.state,
-        waiverApprovalRequestId: r.waiverApprovalRequestId,
-        note: r.note,
-        completedAt: r.completedAt?.toISOString() ?? null,
-        completedByUserId: r.completedBy,
-      }));
+    for (const row of rows.sort(
+      (a, b) => a.projectId.localeCompare(b.projectId) || order(a.item) - order(b.item),
+    )) {
+      closures.get(row.projectId)?.push({
+        item: row.item,
+        state: row.state,
+        waiverApprovalRequestId: row.waiverApprovalRequestId,
+        note: row.note,
+        completedAt: row.completedAt?.toISOString() ?? null,
+        completedByUserId: row.completedBy,
+      });
+    }
+    return closures;
   }
 
   private async dto(tx: DbTransaction, scope: TxScope, row: ProjectRow): Promise<ProjectDto> {
+    return this.toDto(
+      row,
+      await this.teamOf(tx, scope, row.id),
+      await this.closure(tx, scope, row.id),
+    );
+  }
+
+  private toDto(
+    row: ProjectRow,
+    team: ProjectTeamMember[],
+    closure: ClosureChecklistEntry[],
+  ): ProjectDto {
     return {
       id: row.id,
       code: row.code,
@@ -1504,6 +1611,7 @@ export class ProjectsLifecycleService {
       status: row.status,
       origin: row.origin,
       type: row.type,
+      businessCategory: row.businessCategory,
       customerPartyId: row.customerPartyId,
       customerContactId: row.customerContactId,
       salesOrderId: row.salesOrderId,
@@ -1521,8 +1629,8 @@ export class ProjectsLifecycleService {
       planVersion: row.planVersion,
       cancelledAt: row.cancelledAt?.toISOString() ?? null,
       cancelReason: row.cancelReason,
-      team: await this.teamOf(tx, scope, row.id),
-      closure: await this.closure(tx, scope, row.id),
+      team,
+      closure,
       version: row.version,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

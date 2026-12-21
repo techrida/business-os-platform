@@ -1,61 +1,47 @@
 // Document numbers for stock screens (P7 unit S22; read by S23 and S24). One reader per source type. A document unit
 // that adds a stock source type adds its reader here in its own PR: one function and one line in the map.
 import type { StockMovementSourceType } from '@bos/contracts';
-import { receipts, vendorBills } from '@bos/db';
-import { and, eq, inArray } from 'drizzle-orm';
+import {
+  deliveryOrders,
+  receipts,
+  scoped,
+  stockAdjustments,
+  stockIssues,
+  stockReturns,
+  stockTransfers,
+  vendorBills,
+} from '@bos/db';
+import { inArray } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 
-export type SourceNumberReader = (
-  tx: DbTransaction,
-  scope: TxScope,
-  sourceIds: readonly string[],
-) => Promise<Map<string, string>>;
+const SOURCE_NUMBER_TABLES = {
+  receipt: receipts,
+  delivery_order: deliveryOrders,
+  stock_transfer: stockTransfers,
+  stock_issue: stockIssues,
+  vendor_bill: vendorBills,
+  stock_adjustment: stockAdjustments,
+  stock_return: stockReturns,
+} as const satisfies Record<StockMovementSourceType, unknown>;
 
-export async function receiptNumbers(
+type NumberedTable = (typeof SOURCE_NUMBER_TABLES)[StockMovementSourceType];
+
+async function readTableNumbers(
   tx: DbTransaction,
   scope: TxScope,
+  table: NumberedTable,
   sourceIds: readonly string[],
 ): Promise<Map<string, string>> {
   if (sourceIds.length === 0) return new Map();
   const rows = await tx
-    .select({ id: receipts.id, number: receipts.number })
-    .from(receipts)
-    .where(
-      and(
-        eq(receipts.tenantId, scope.tenantId),
-        eq(receipts.organizationId, scope.organizationId),
-        inArray(receipts.id, [...sourceIds]),
-      ),
-    );
-  return new Map(rows.map((r) => [r.id, r.number]));
-}
-
-export async function vendorBillNumbers(
-  tx: DbTransaction,
-  scope: TxScope,
-  sourceIds: readonly string[],
-): Promise<Map<string, string>> {
-  if (sourceIds.length === 0) return new Map();
-  const rows = await tx
-    .select({ id: vendorBills.id, number: vendorBills.number })
-    .from(vendorBills)
-    .where(
-      and(
-        eq(vendorBills.tenantId, scope.tenantId),
-        eq(vendorBills.organizationId, scope.organizationId),
-        inArray(vendorBills.id, [...sourceIds]),
-      ),
-    );
+    .select({ id: table.id, number: table.number })
+    .from(table)
+    .where(scoped(scope).where(table, inArray(table.id, [...sourceIds])));
   return new Map(rows.flatMap((r) => (r.number === null ? [] : [[r.id, r.number] as const])));
 }
 
-export const SOURCE_NUMBER_READERS: Partial<Record<StockMovementSourceType, SourceNumberReader>> = {
-  receipt: receiptNumbers,
-  vendor_bill: vendorBillNumbers,
-};
-
-/** Numbers for many (sourceType, sourceId) pairs: one reader call per type; a type without a reader gives no entry. Key `<sourceType>:<sourceId>`. */
+/** Numbers for many (sourceType, sourceId) pairs: one query per type. Key `<sourceType>:<sourceId>`. */
 export async function sourceNumbers(
   tx: DbTransaction,
   scope: TxScope,
@@ -69,9 +55,8 @@ export async function sourceNumbers(
   }
   const out = new Map<string, string>();
   for (const [sourceType, ids] of idsByType) {
-    const reader = SOURCE_NUMBER_READERS[sourceType];
-    if (!reader) continue;
-    for (const [id, number] of await reader(tx, scope, [...ids]))
+    const table = SOURCE_NUMBER_TABLES[sourceType];
+    for (const [id, number] of await readTableNumbers(tx, scope, table, [...ids]))
       out.set(`${sourceType}:${id}`, number);
   }
   return out;

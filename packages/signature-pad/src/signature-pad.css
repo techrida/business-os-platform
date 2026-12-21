@@ -1,0 +1,52 @@
+.bos-signature-pad {
+  display: grid;
+  gap: 8px;
+}
+
+.bos-signature-pad__canvas {
+  width: 100%;
+  max-width: 600px;
+  aspect-ratio: 3 / 1;
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  background: #fff;
+  touch-action: none;
+}
+
+.bos-signature-pad__clear {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 12px;
+  border: var(--border-width-thin) solid var(--button-secondary-border);
+  border-radius: var(--radius-lg);
+  background: var(--button-secondary-bg);
+  color: var(--button-secondary-text);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.bos-signature-pad__clear:hover:not(:disabled) {
+  background: var(--button-secondary-bg-hover);
+}
+
+.bos-signature-pad__clear:active:not(:disabled) {
+  background: var(--button-secondary-bg-active);
+}
+
+.bos-signature-pad__clear:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--bos-focus-shadow);
+}
+
+.bos-signature-pad__clear:disabled {
+  border-color: var(--button-disabled-bg);
+  color: var(--button-secondary-disabled-text);
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .bos-signature-pad__clear {
+    min-height: 44px;
+  }
+}

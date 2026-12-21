@@ -28,6 +28,7 @@ import {
   createCompanyBankAccount,
   createCostCenter,
   createDepartment,
+  createExpenseAccount,
   createParty,
   createStaffUser,
   createTenantWithEntity,
@@ -47,7 +48,6 @@ const PAYABLES_TABLES = [
 /** Every relation P4 created (0032-0035), for check 10's grep. */
 const P4_RELATIONS = [
   'vendors',
-  'vendor_contacts',
   'vendor_bank_accounts',
   'vendor_accounts',
   'purchase_requests',
@@ -80,6 +80,7 @@ interface Scope {
   otherUserId: string;
   departmentId: string;
   taxCodeId: string;
+  expenseAccountId: string;
 }
 
 /** Runs fn in one transaction as bos_app, with `organizationId` as the acting entity (like withTx). */
@@ -125,7 +126,16 @@ async function newScope(): Promise<Scope> {
      VALUES ($1, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2024-01-01') RETURNING id`,
     [tenantId],
   );
-  return { tenantId, organizationId, userId, otherUserId: other.userId, departmentId, taxCodeId };
+  const expenseAccountId = (await createExpenseAccount(app, { tenantId, organizationId })).id;
+  return {
+    tenantId,
+    organizationId,
+    userId,
+    otherUserId: other.userId,
+    departmentId,
+    taxCodeId,
+    expenseAccountId,
+  };
 }
 
 /** A second legal entity of the scope's tenant, with its own department. */
@@ -161,9 +171,15 @@ async function insertVendor(scope: Scope, organizationIds: string[]): Promise<st
   const { partyId } = await createParty(app, { tenantId: scope.tenantId, kind: 'vendor' });
   await run(
     scope.organizationId,
-    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-     VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', 'company', $3, 'NP', $4)`,
-    [partyId, scope.tenantId, newPan(), scope.userId],
+    `UPDATE app.parties SET legal_name = 'Himal Supplies Pvt. Ltd.', pan_vat_no = $3
+      WHERE tenant_id = $1 AND id = $2`,
+    [scope.tenantId, partyId, newPan()],
+  );
+  await run(
+    scope.organizationId,
+    `INSERT INTO app.vendors (id, tenant_id, created_by)
+     VALUES ($1, $2, $3)`,
+    [partyId, scope.tenantId, scope.userId],
   );
   for (const organizationId of organizationIds) {
     await run(
@@ -346,8 +362,8 @@ function insertBillLine(
       options.poLineId ?? null,
       options.receiptLineId ?? null,
       options.lineNo ?? 1,
-      // No account: vendor_bill_lines_account_fk (0537) needs an expense account, and none is under test here.
-      null,
+      // A non-stock line books to an expense account; S27 refuses a null account unless stock_matched is true.
+      scope.expenseAccountId,
       String(q),
       (q * 100).toFixed(2),
       scope.taxCodeId,
@@ -367,9 +383,6 @@ function insertWithholdingCode(tenantId: string, organizationId: string): Promis
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-
-  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin.end();
 
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   for (const [key, value] of [

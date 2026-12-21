@@ -44,10 +44,11 @@ import {
 } from '@bos/contracts';
 import {
   billingScheduleLines,
-  customers,
+  contracts,
   documents,
   invoices,
   opportunities,
+  parties,
   quotations,
   quotationVersions,
   salesOrderDeliveryReleases,
@@ -73,7 +74,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
@@ -114,6 +115,7 @@ import { canOnOrder } from './order-reach';
 import { RecurrenceService } from './recurrence/recurrence.service';
 import { timeBudgetOf } from './time-billing/time-budget';
 import { SalesOrdersCaller } from './sales-orders.caller';
+import { fileSystemContractEvidence, signedContractOfVersion } from './system-evidence';
 
 /** Injection token for a test clock; production falls back to the system time. */
 export const SALES_ORDERS_CLOCK = Symbol('SALES_ORDERS_CLOCK');
@@ -125,13 +127,13 @@ const AUDIT_ENTITY = 'sales_orders';
 /** What `q` searches: the order number, the customer's name and the source quotation's number. */
 const SEARCH_COLUMNS: readonly SearchColumn[] = [
   salesOrders.number,
-  customers.legalName,
+  parties.legalName,
   quotations.number,
 ];
 
 const customerOn = and(
-  eq(customers.tenantId, salesOrders.tenantId),
-  eq(customers.id, salesOrders.customerPartyId),
+  eq(parties.tenantId, salesOrders.tenantId),
+  eq(parties.id, salesOrders.customerPartyId),
 );
 const quotationOn = and(
   eq(quotations.tenantId, salesOrders.tenantId),
@@ -265,11 +267,11 @@ export class SalesOrdersService {
             r
               .select({
                 order: salesOrders,
-                customerName: customers.legalName,
+                customerName: parties.legalName,
                 quotationNumber: quotations.number,
               })
               .from(salesOrders)
-              .innerJoin(customers, customerOn)
+              .innerJoin(parties, customerOn)
               .innerJoin(quotations, quotationOn)
               .where(p.where)
               .orderBy(...p.orderBy)
@@ -279,7 +281,7 @@ export class SalesOrdersService {
             const [row] = await r
               .select({ n: count() })
               .from(salesOrders)
-              .innerJoin(customers, customerOn)
+              .innerJoin(parties, customerOn)
               .innerJoin(quotations, quotationOn)
               .where(where);
             return row?.n ?? 0;
@@ -334,7 +336,7 @@ export class SalesOrdersService {
             groups = await r
               .select({ status: salesOrders.status, n: count() })
               .from(salesOrders)
-              .innerJoin(customers, customerOn)
+              .innerJoin(parties, customerOn)
               .innerJoin(quotations, quotationOn)
               .where(where)
               .groupBy(salesOrders.status);
@@ -549,6 +551,7 @@ export class SalesOrdersService {
     } = await this.assertEvidenceReady(tx, scope, version.id);
     const portalFiles = await readPortalEvidenceFiles(tx, scope, version.id);
     const portalKinds = new Map(portalFiles.map((f) => [f.documentId, f.kind]));
+    const signedContract = await signedContractOfVersion(tx, scope, version.id, true);
     const documentIds = await this.evidenceDocuments(
       tx,
       scope,
@@ -615,6 +618,25 @@ export class SalesOrdersService {
         })),
       );
     }
+    if (signedContract !== null) {
+      const filed = await fileSystemContractEvidence(tx, scope, {
+        salesOrderId: orderId,
+        documentId: signedContract.documentId,
+        contractId: signedContract.contractId,
+      });
+      if (filed.created) {
+        await this.audit.record(tx, {
+          action: 'contract.evidence_filed',
+          entityType: 'contracts',
+          entityId: signedContract.contractId,
+          after: {
+            salesOrderId: orderId,
+            documentId: signedContract.documentId,
+            source: 'confirm',
+          },
+        });
+      }
+    }
     // An advance line is billable from the moment the order is confirmed (never on a draft).
     await tx
       .update(billingScheduleLines)
@@ -673,6 +695,7 @@ export class SalesOrdersService {
         total: version.total,
         evidencePolicy: policy,
         evidenceDocumentIds: documentIds,
+        contractId: signedContract?.contractId ?? null,
         schedule: schedule.map((l) => ({ label: l.label, trigger: l.trigger, amount: l.amount })),
       },
     });
@@ -718,8 +741,17 @@ export class SalesOrdersService {
     const evidence = await readEvidenceState(tx, scope, versionId);
     const kinds: EvidenceKind[] = evidence?.kinds ?? [];
     const policy = await this.settings.get(scope, 'sales.evidence_policy');
-    const missing = missingEvidence(policy, kinds);
-    const evidenceStatus = evidence?.status ?? 'pending';
+    const signed = await signedContractOfVersion(tx, scope, versionId, false);
+    const standing: EvidenceKind[] =
+      signed === null || kinds.includes('contract') ? kinds : [...kinds, 'contract'];
+    const missing = missingEvidence(policy, standing);
+    // C17: a signed contract of this version is evidence nobody needs to confirm: when it alone meets the policy, a portal acceptance no longer waits for staff.
+    const contractMeetsPolicy =
+      signed !== null && missingEvidence(policy, ['contract']).length === 0;
+    const evidenceStatus =
+      evidence?.status === 'pending' && contractMeetsPolicy
+        ? 'confirmed'
+        : (evidence?.status ?? 'pending');
     return {
       evidenceStatus,
       policy,
@@ -1004,7 +1036,14 @@ export class SalesOrdersService {
     // read now on this transaction. Anyone else, or a Founder with a second releaser (even one away), keeps the 403.
     const soleEligible =
       refusal === 'requester_cannot_release' &&
-      (await this.soleEligibleToRelease(tx, scope, principal, order, thresholdNpr, true));
+      (await this.soleEligibleToRelease(
+        tx,
+        scope,
+        principal,
+        { ...order, quotationOwnerUserId: owners.quotationOwnerUserId },
+        thresholdNpr,
+        true,
+      ));
     if (refusal !== null && !soleEligible) {
       const allowedRoles = deliveryHoldReleaser(new Dec(order.amountNpr), thresholdNpr);
       throw new ForbiddenException({
@@ -1083,15 +1122,16 @@ export class SalesOrdersService {
   /**
    * The small-team rule (F1-Q11 a) for a caller `releaseRefusal` refuses as the order's creator: true when they are
    * a Founder and no other present member (active, or only temporarily locked after failed sign-ins) of the entity holds `sales_order.delivery_release` and a role
-   * `deliveryHoldReleaser` allows at this amount. The creator counts as nobody else. Run on the caller's
-   * transaction, one read after another (it shares the transaction's single connection). A detail load calls it at
-   * most once.
+   * `deliveryHoldReleaser` allows at this amount. The creator counts as nobody else. Only members whose
+   * `sales_order.read` and `sales_order.delivery_release` reach this order count (X-C02): someone who cannot open the
+   * order cannot release it. Run on the caller's transaction, one read after another (it shares the transaction's
+   * single connection). A detail load calls it at most once.
    */
   private async soleEligibleToRelease(
     tx: DbTransaction,
     scope: TxScope,
     principal: Principal,
-    order: Pick<OrderRow, 'amountNpr' | 'createdBy'>,
+    order: Pick<OrderRow, 'amountNpr' | 'createdBy'> & { quotationOwnerUserId: string | null },
     thresholdNpr: string,
     /** True on the command: read the caller's roles live, not from the token. */
     live = false,
@@ -1119,6 +1159,10 @@ export class SalesOrdersService {
           order.createdBy === null ? [principal.userId] : [principal.userId, order.createdBy],
         entityScoped: true,
         roleOk: (roles) => roles.some((r) => allowed.includes(r)),
+        reach: {
+          permissions: ['sales_order.read', 'sales_order.delivery_release'],
+          ownerUserIds: [order.createdBy, order.quotationOwnerUserId],
+        },
       },
     );
     return isSoleEligible(principal.roles, others);
@@ -1240,6 +1284,15 @@ export class SalesOrdersService {
       order.status === 'draft'
         ? await this.draftReadiness(tx, scope, order.quotationVersionId)
         : null;
+    const [contract] = await tx
+      .select({ id: contracts.id, number: contracts.number, status: contracts.status })
+      .from(contracts)
+      .where(
+        scoped(scope).where(
+          contracts,
+          and(eq(contracts.quotationId, order.quotationId), ne(contracts.status, 'cancelled')),
+        ),
+      );
     const owners = {
       ...order,
       quotationOwnerUserId: await this.quotationOwnerOf(tx, scope, order.quotationId),
@@ -1262,7 +1315,13 @@ export class SalesOrdersService {
         // The same small-team rule the command applies: a sole-eligible Founder creator is not blocked.
         releaseSoleEligible =
           refusal === 'requester_cannot_release' &&
-          (await this.soleEligibleToRelease(tx, scope, principal, order, thresholdNpr));
+          (await this.soleEligibleToRelease(
+            tx,
+            scope,
+            principal,
+            { ...order, quotationOwnerUserId: owners.quotationOwnerUserId },
+            thresholdNpr,
+          ));
         releaseDeliveryBlockedBy =
           refusal === null || releaseSoleEligible
             ? null
@@ -1351,6 +1410,7 @@ export class SalesOrdersService {
       deliveryReleased: deliveryRelease !== null,
       deliveryRelease,
       draft,
+      contract: contract ?? null,
       timeBudget: order.billingMode === 'time_material' ? timeBudgetOf(schedule) : null,
       recurrence,
       can: {

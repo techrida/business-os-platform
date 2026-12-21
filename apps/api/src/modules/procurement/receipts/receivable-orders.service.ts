@@ -10,12 +10,12 @@
 // U18-Q3: the same grant also lists the orders the warehouse has finished with (fully received or closed), newest
 // receipt first, so it can look back at what it received; read-only, opened through the receipts page.
 import {
+  parties,
   purchaseOrderLines,
   purchaseOrders,
   receiptLines,
   receipts,
   scoped,
-  vendors,
 } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
@@ -95,7 +95,7 @@ export class ReceivableOrdersService {
             id: purchaseOrders.id,
             number: purchaseOrders.number,
             vendorId: purchaseOrders.vendorId,
-            vendorName: vendors.legalName,
+            vendorName: parties.legalName,
             status: purchaseOrders.status,
             issuedAt: purchaseOrders.issuedAt,
             planned: sql<string>`sum(${purchaseOrderLines.orderedQuantity} - ${purchaseOrderLines.cancelledQuantity})`,
@@ -112,10 +112,10 @@ export class ReceivableOrdersService {
             ),
           )
           .innerJoin(
-            vendors,
+            parties,
             and(
-              eq(vendors.tenantId, purchaseOrders.tenantId),
-              eq(vendors.id, purchaseOrders.vendorId),
+              eq(parties.tenantId, purchaseOrders.tenantId),
+              eq(parties.id, purchaseOrders.vendorId),
             ),
           )
           .where(
@@ -128,7 +128,7 @@ export class ReceivableOrdersService {
             purchaseOrders.id,
             purchaseOrders.number,
             purchaseOrders.vendorId,
-            vendors.legalName,
+            parties.legalName,
             purchaseOrders.status,
             purchaseOrders.issuedAt,
           )
@@ -203,7 +203,7 @@ export class ReceivableOrdersService {
             id: purchaseOrders.id,
             number: purchaseOrders.number,
             vendorId: purchaseOrders.vendorId,
-            vendorName: vendors.legalName,
+            vendorName: parties.legalName,
             status: purchaseOrders.status,
             lastReceivedAt,
             goodsLines: sql<number>`count(*) filter (where ${purchaseOrderLines.kind} = 'goods')::int`,
@@ -219,10 +219,10 @@ export class ReceivableOrdersService {
             ),
           )
           .innerJoin(
-            vendors,
+            parties,
             and(
-              eq(vendors.tenantId, purchaseOrders.tenantId),
-              eq(vendors.id, purchaseOrders.vendorId),
+              eq(parties.tenantId, purchaseOrders.tenantId),
+              eq(parties.id, purchaseOrders.vendorId),
             ),
           )
           .where(
@@ -235,7 +235,7 @@ export class ReceivableOrdersService {
             purchaseOrders.id,
             purchaseOrders.number,
             purchaseOrders.vendorId,
-            vendors.legalName,
+            parties.legalName,
             purchaseOrders.status,
           )
           .orderBy(sql`${lastReceivedAt} desc nulls last`, desc(purchaseOrders.id))

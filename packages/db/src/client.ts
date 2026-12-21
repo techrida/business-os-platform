@@ -1,3 +1,4 @@
+import type { Logger } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
 
@@ -11,6 +12,10 @@ export interface DbHandle {
   pool: Pool;
   /** Closes every connection. Call it on shutdown. */
   close: () => Promise<void>;
+}
+
+export interface CreateDbOptions extends Omit<PoolConfig, 'connectionString'> {
+  logger?: Logger;
 }
 
 /**
@@ -56,14 +61,12 @@ export async function warmPool(pool: Pool, count: number): Promise<void> {
  * The API passes DATABASE_URL (the bos_app role: data changes only). Migrations and the tenancy check pass
  * DATABASE_MIGRATE_URL (bos_owner). The URL carries a password, so it is never logged or put in an error.
  */
-export function createDb(
-  connectionString: string,
-  options: Omit<PoolConfig, 'connectionString'> = {},
-): DbHandle {
-  const pool = new Pool({ max: 10, ...options, connectionString });
+export function createDb(connectionString: string, options: CreateDbOptions = {}): DbHandle {
+  const { logger, ...poolOptions } = options;
+  const pool = new Pool({ max: 10, ...poolOptions, connectionString });
   // An idle client can fail (the server restarts, a network blip). Without a listener Node would treat the
   // 'error' event as uncaught and kill the process; with one, the pool just drops the client and reconnects.
   pool.on('error', () => undefined);
-  const db = drizzle({ client: pool, schema });
+  const db = drizzle({ client: pool, schema, ...(logger ? { logger } : {}) });
   return { db, pool, close: () => pool.end() };
 }

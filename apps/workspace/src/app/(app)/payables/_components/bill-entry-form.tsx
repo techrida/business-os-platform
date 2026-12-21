@@ -4,6 +4,7 @@ import { type ReactNode, useActionState, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 
 import type { ExpenseAccount } from '@bos/contracts';
+import type { Currency } from '@bos/locale';
 
 import { PendingLine, useFocusOnProblem } from '@/components/p2/quotations/action-dialog';
 import { Alert } from '@/components/ui/alert';
@@ -105,6 +106,11 @@ export function BillEntryForm({
         : [{ ...EMPTY_ROW }],
   );
   const [invoiceReady, setInvoiceReady] = useState(entry === undefined);
+  const [kind, setKind] = useState<'bill' | 'vendor_credit_note'>('bill');
+  const [currency, setCurrency] = useState<Currency>('NPR');
+  const effectiveTitle =
+    entry !== undefined && kind === 'vendor_credit_note' ? 'Vendor credit note' : invoiceTitle;
+  const lineCurrency: Currency = entry === undefined ? 'NPR' : currency;
   const wrapRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   useFocusOnProblem(state, wrapRef, summaryRef);
@@ -176,12 +182,14 @@ export function BillEntryForm({
           ) : null}
 
           {entry !== undefined ? (
-            <Panel title={invoiceTitle}>
+            <Panel title={effectiveTitle}>
               <BillHeaderInputs
                 entry={entry}
                 errors={errors}
                 pending={pending}
                 onReady={setInvoiceReady}
+                onKindChange={setKind}
+                onCurrencyChange={setCurrency}
               />
             </Panel>
           ) : null}
@@ -231,7 +239,7 @@ export function BillEntryForm({
                           name={fieldName(i, 'quantity')}
                           value={row.quantity}
                           onValueChange={(plain) => set(i, 'quantity', plain)}
-                          currency="NPR"
+                          currency={lineCurrency}
                         />
                       )}
                     </Field>
@@ -242,7 +250,7 @@ export function BillEntryForm({
                           name={fieldName(i, 'unitPrice')}
                           value={row.unitPrice}
                           onValueChange={(plain) => set(i, 'unitPrice', plain)}
-                          currency="NPR"
+                          currency={lineCurrency}
                         />
                       )}
                     </Field>

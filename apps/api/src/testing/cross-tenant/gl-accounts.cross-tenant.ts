@@ -29,6 +29,10 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
     bodies: {
       'PATCH /v1/gl/accounts/:id': { expectedVersion: 1, account: { name: 'Cross tenant probe' } },
       'POST /v1/gl/accounts/:id/retire': { expectedVersion: 1, effectiveTo: '2026-12-31' },
+      'POST /v1/gl/accounts/:id/ledger/export': { from: '2026-01-01', to: '2026-12-31' },
+    },
+    queries: {
+      'GET /v1/gl/accounts/:id/ledger': { from: '2026-01-01', to: '2026-12-31' },
     },
   },
   {

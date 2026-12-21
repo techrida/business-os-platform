@@ -167,12 +167,15 @@ interface World {
 async function seedCustomer(scope: TxScope, name: string): Promise<Party> {
   const party = await createParty(pool, { tenantId: scope.tenantId, kind: 'customer' });
   const { partyId } = party;
-  await withTx(db, scope, seedActor(), (tx) =>
-    tx.execute(sql`
-      INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-      VALUES (${partyId}::uuid, ${scope.tenantId}::uuid, ${`CUS-${partyId.slice(0, 8)}`},
-              ${name}, ${name.toLowerCase()}, ${ADDRESS.line}, ${ADDRESS.city})`),
-  );
+  await withTx(db, scope, seedActor(), async (tx) => {
+    await tx.execute(sql`
+      UPDATE app.parties
+         SET legal_name = ${name}, address_line = ${ADDRESS.line}, address_city = ${ADDRESS.city}
+       WHERE id = ${partyId}::uuid AND tenant_id = ${scope.tenantId}::uuid`);
+    await tx.execute(sql`
+      INSERT INTO app.customers (id, tenant_id)
+      VALUES (${partyId}::uuid, ${scope.tenantId}::uuid)`);
+  });
   return party;
 }
 

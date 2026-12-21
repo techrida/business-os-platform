@@ -15,7 +15,7 @@ import {
   purchaseOrderVersions,
   purchaseRequests,
   scoped,
-  vendors,
+  parties,
 } from '@bos/db';
 import { Logger } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
@@ -118,13 +118,13 @@ export class PoAmendmentSubject implements ApprovalSubject {
         currency: purchaseOrders.currency,
         approvedTotal: purchaseOrders.approvedTotal,
         currentVersion: purchaseOrders.currentVersion,
-        vendorName: vendors.legalName,
+        vendorName: parties.legalName,
         request: requestFactsColumns,
       })
       .from(purchaseOrders)
       .leftJoin(
-        vendors,
-        and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
+        parties,
+        and(eq(parties.tenantId, purchaseOrders.tenantId), eq(parties.id, purchaseOrders.vendorId)),
       )
       .innerJoin(purchaseRequests, requestOf(purchaseOrders))
       .where(scoped(scope).where(purchaseOrders, eq(purchaseOrders.id, poId)));

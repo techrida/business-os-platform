@@ -3,6 +3,8 @@
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import {
   createContext,
+  isValidElement,
+  use,
   useCallback,
   useContext,
   useId,
@@ -60,6 +62,36 @@ if (typeof document !== 'undefined') {
 }
 
 const ProviderContext = createContext(false);
+
+const REACT_LAZY_TYPE = Symbol.for('react.lazy');
+
+interface LazyReactElement {
+  $$typeof: typeof REACT_LAZY_TYPE;
+  _payload: PromiseLike<unknown>;
+}
+
+/**
+ * Matches React 19 RSC Flight lazy element wrappers (`createLazyChunkWrapper`), whose `_payload`
+ * is a thenable chunk and which do not expose `.props` until unwrapped with `use()`.
+ */
+function isLazyElement(value: unknown): value is LazyReactElement {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as { $$typeof?: unknown; _payload?: unknown };
+  return (
+    candidate.$$typeof === REACT_LAZY_TYPE &&
+    typeof candidate._payload === 'object' &&
+    candidate._payload !== null &&
+    'then' in candidate._payload
+  );
+}
+
+function useUnwrapLazyChild(child: unknown): unknown {
+  let current = child;
+  while (isLazyElement(current)) {
+    current = use(current._payload);
+  }
+  return current;
+}
 
 type AnyHandler = (...args: unknown[]) => unknown;
 
@@ -208,13 +240,19 @@ export function Tooltip({
   // Press-to-open state; the hooks always run, the state is read only when `openOnPress` is on.
   const [pressedOpen, setPressedOpen] = useState(false);
   const pressId = useId();
+  // Server Components passing JSX children to this Client Component can arrive as React 19
+  // `react.lazy` chunk wrappers without `.props`; unwrap them first as Radix's Slot does.
+  const resolvedChild = useUnwrapLazyChild(children);
+  if (!isValidElement<{ 'aria-label'?: unknown; children?: unknown }>(resolvedChild)) {
+    return (resolvedChild as ReactNode) ?? null;
+  }
   // A hint that repeats the trigger's name is not linked as its description, so it is not read twice.
-  const childProps = children.props as { 'aria-label'?: unknown; children?: unknown };
+  const childProps = resolvedChild.props;
   const duplicate =
     typeof content === 'string' &&
     (content === childProps['aria-label'] || content === childProps.children);
   const child = (
-    <TriggerSlot dropDescription={duplicate || describedElsewhere}>{children}</TriggerSlot>
+    <TriggerSlot dropDescription={duplicate || describedElsewhere}>{resolvedChild}</TriggerSlot>
   );
   const rootProps = empty
     ? { open: false }

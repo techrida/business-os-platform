@@ -19,6 +19,8 @@ import { EmployeesService } from './employees.service';
 import { PeopleDailyService } from './people-daily.service';
 import { ReportingLineService } from './structure/reporting-line.service';
 import { StructureReadService } from './structure/structure-read.service';
+// Registers the People record reach (H04) wherever the employees module loads, API and worker.
+import './employees.reach';
 
 @Module({
   imports: [AuditModule, NotifyModule, PeopleRetentionCoreModule],

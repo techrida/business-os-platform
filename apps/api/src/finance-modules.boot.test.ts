@@ -15,12 +15,16 @@ import { FxModule } from './modules/fx/fx.module';
 import { GlAccountsModule } from './modules/gl/accounts/gl-accounts.module';
 import { GlBooksModule } from './modules/gl/books/gl-books.module';
 import { GlCloseModule } from './modules/gl/close/gl-close.module';
+import { GlCloseService } from './modules/gl/close/gl-close.service';
+import { InventoryCloseCheck } from './modules/gl/close/inventory.check';
 import { GlEngineModule } from './modules/gl/engine/gl-engine.module';
 import { GlJournalsModule } from './modules/gl/journals/gl-journals.module';
 import { GlLoadersModule } from './modules/gl/loaders/gl-loaders.module';
 import { GlManualJournalsModule } from './modules/gl/manual-journals/gl-manual-journals.module';
 import { GlOpeningModule } from './modules/gl/opening/gl-opening.module';
+import { CloseCheckRegistry } from './modules/gl/periods/close-check.registry';
 import { GlPeriodsModule } from './modules/gl/periods/gl-periods.module';
+import { GlPeriodsService } from './modules/gl/periods/gl-periods.service';
 import { GlReportsModule } from './modules/gl/reports/gl-reports.module';
 import { GlRulesModule } from './modules/gl/rules/gl-rules.module';
 import { GlStockValuationModule } from './modules/gl/stock-valuation/gl-stock-valuation.module';
@@ -101,5 +105,20 @@ describe('AppModule: the Finance modules are listed', () => {
 
   it.each(FINANCE_MODULES)('loads %s in the API', (_name, Class) => {
     expect(moduleRef.get(Class, { strict: false })).toBeInstanceOf(Class);
+  });
+
+  it('installs the close checklist hook and the inventory check', () => {
+    const close = moduleRef.get(GlCloseService, { strict: false });
+    close.onModuleInit();
+    moduleRef.get(InventoryCloseCheck, { strict: false }).onModuleInit();
+    const periods = moduleRef.get<GlPeriodsService, { closeHook: unknown }>(GlPeriodsService, {
+      strict: false,
+    });
+    expect(periods.closeHook).toBe(close);
+    const registry = moduleRef.get<CloseCheckRegistry, { checks: Map<string, unknown> }>(
+      CloseCheckRegistry,
+      { strict: false },
+    );
+    expect(registry.checks.has('inventory')).toBe(true);
   });
 });

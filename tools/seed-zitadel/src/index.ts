@@ -57,10 +57,12 @@ import {
   type PersonaSpec,
   type RoleKey,
 } from './personas.js';
+import type { ProvisionApi } from './provision-tenant.js';
 import { totpCode } from './totp.js';
 import {
   EMAIL_LOGO,
   type ZitadelBrandingApi,
+  type ZitadelInviteApi,
   type ZitadelMessageTextApi,
   FORCE_MFA_POLICY,
   PORTAL_LOGIN_POLICY,
@@ -150,7 +152,8 @@ export type SeedApi = ZitadelApi &
   ZitadelP1Api &
   ZitadelInstanceApi &
   ZitadelMessageTextApi &
-  ZitadelBrandingApi;
+  ZitadelBrandingApi &
+  ZitadelInviteApi;
 
 /** A legal entity (`app.organizations`, ADR 0027 section 2). The seed upserts it on (tenant, code). */
 export interface EntitySeed {
@@ -159,7 +162,10 @@ export interface EntitySeed {
   legalName: string;
 }
 
-/** A customer or vendor company (`app.parties`); its kind is the kind of the IdP org behind it. */
+/**
+ * A customer or vendor organization (`app.parties`). Its role (customer/vendor) is the kind of the IdP org behind it
+ * and lives in `app.party_roles`; `kind` on the party itself is the legal form, set to `company` here.
+ */
 export interface PartySeed {
   code: string;
   name: string;
@@ -171,6 +177,11 @@ export type IdpOrgSeed =
   | { zitadelOrgId: string; kind: 'customer' | 'vendor'; name: string; party: PartySeed };
 
 export interface TenancySeed {
+  /**
+   * The tenant to write to (provision-tenant). When set, no other tenant is ever looked up. When unset, the staff
+   * IdP org names the tenant; else the only tenant; else a new one. Two or more tenants without either is refused.
+   */
+  tenantId?: string;
   entity: EntitySeed;
   idpOrgs: IdpOrgSeed[];
   /**
@@ -282,11 +293,41 @@ export interface TenancyStore {
 export interface DemoSeedHook {
   orgs: readonly DemoOrgSpec[];
   personas: readonly PersonaSpec[];
+  /** Staff orgs of other demo tenants (DEMO_TENANT_ORGS). Each exists after provisionTenants returned true. */
+  tenantOrgs: readonly { key: string; orgName: string }[];
+  /**
+   * Provisions the other demo tenants. Returns false, doing nothing, while the first tenant's staff IdP org row does
+   * not exist yet (a fresh database): upsertTenancy would then adopt the second tenant as the first (X-T10 8a).
+   * Sets a password into `passwords` for each tenant founder that has none.
+   */
+  provisionTenants(input: {
+    api: ProvisionApi;
+    projectId: string;
+    staffZitadelOrgId: string;
+    passwords: Map<string, string>;
+    correlationId: string;
+  }): Promise<boolean>;
+  /** True when provisionTenants returned false in this process: main runs runSeed once more. */
+  tenantsDeferred(): boolean;
+  /** The demo API client's machine user (DEMO_API_CLIENT). */
+  apiClient: { username: string; name: string; description: string };
   /** Users, grants, switches and lane rows of the demo seed. Runs after the kernel rows. */
   seed(
     staffZitadelOrgId: string,
     correlationId: string,
     people: readonly (DevPersona & { role: string })[],
+    apiClientZitadelUserId: string,
+  ): Promise<void>;
+  /** After the kernel step: rows of the other demo tenants. */
+  seedTenants(
+    correlationId: string,
+    founders: readonly {
+      zitadelOrgId: string;
+      zitadelUserId: string;
+      email: string;
+      displayName: string;
+      role: string;
+    }[],
   ): Promise<void>;
   close(): Promise<void>;
 }
@@ -575,10 +616,35 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
   const personasText = await files.read('personas.json');
   const passwords = passwordsFromFile(personasText);
   const storedTotp = totpSecretsFromFile(personasText);
+  const tenantOrgKeys = new Set((deps.demo?.tenantOrgs ?? []).map((t) => t.key));
+  let tenantsReady = true;
+  if (deps.demo) {
+    tenantsReady = await deps.demo.provisionTenants({
+      api,
+      projectId,
+      staffZitadelOrgId: staffOrgId,
+      passwords,
+      correlationId,
+    });
+    if (tenantsReady) {
+      for (const t of deps.demo.tenantOrgs) {
+        const id = await api.findOrgByName(t.orgName);
+        if (!id) {
+          throw new Error('demo seed: provisioning did not create the org "' + t.orgName + '"');
+        }
+        allOrgIds[t.key] = id;
+      }
+    }
+  }
   const entries: PersonaEntry[] = [];
   const personaState = new Map<string, PersonaState>();
   // Demo people come after the 22, never sorted in: the file must render byte for byte the same on a re-run.
-  const seedPersonas: readonly PersonaSpec[] = [...PERSONAS, ...(deps.demo?.personas ?? [])];
+  const seedPersonas: readonly PersonaSpec[] = [
+    ...PERSONAS,
+    ...(deps.demo?.personas ?? []).filter(
+      (p) => tenantsReady || p.demoOrg === undefined || !tenantOrgKeys.has(p.demoOrg),
+    ),
+  ];
   for (const persona of seedPersonas) {
     const orgId = orgIdOf(personaOrgKey(persona));
     const username = personaUsername(persona.key);
@@ -957,7 +1023,7 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
     const people: (DevPersona & { role: string })[] = [];
     for (const persona of deps.demo.personas) {
       const state = personaState.get(persona.key);
-      if (persona.orgKind !== 'staff' || !state) continue;
+      if (persona.orgKind !== 'staff' || persona.demoOrg !== undefined || !state) continue;
       people.push({
         personaKey: persona.key,
         zitadelUserId: state.userId,
@@ -966,7 +1032,52 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
         role: persona.role,
       });
     }
-    await deps.demo.seed(orgIds.staff, correlationId, people);
+    const storedSecret = parseEnv(await files.read('demo-api-client.env'))[
+      'DEMO_API_CLIENT_SECRET'
+    ];
+    let apiClientUser = await api.findUser(staffOrgId, deps.demo.apiClient.username);
+    if (!apiClientUser) {
+      apiClientUser = await api.createMachineUser({ ...deps.demo.apiClient, orgId: staffOrgId });
+      changed('created machine user ' + deps.demo.apiClient.username);
+    }
+    let clientSecret: string;
+    if (storedSecret && apiClientUser.hasSecret) clientSecret = storedSecret;
+    else {
+      clientSecret = await api.addSecret(apiClientUser.id);
+      changed('generated client secret for the demo API client');
+    }
+    if (
+      await files.write(
+        'demo-api-client.env',
+        renderEnv({
+          DEMO_API_CLIENT_ID: deps.demo.apiClient.username,
+          DEMO_API_CLIENT_SECRET: clientSecret,
+        }),
+      )
+    ) {
+      changed('wrote .dev/demo-api-client.env');
+    }
+    await deps.demo.seed(orgIds.staff, correlationId, people, apiClientUser.id);
+    const founders: {
+      zitadelOrgId: string;
+      zitadelUserId: string;
+      email: string;
+      displayName: string;
+      role: string;
+    }[] = [];
+    for (const persona of deps.demo.personas) {
+      if (!persona.demoOrg || !tenantOrgKeys.has(persona.demoOrg)) continue;
+      const state = personaState.get(persona.key);
+      if (!state) continue;
+      founders.push({
+        zitadelOrgId: orgIdOf(persona.demoOrg),
+        zitadelUserId: state.userId,
+        email: personaUsername(persona.key),
+        displayName: persona.givenName + ' ' + persona.familyName,
+        role: persona.role,
+      });
+    }
+    await deps.demo.seedTenants(correlationId, founders);
     log('demo seed: done');
   }
 
@@ -1188,16 +1299,20 @@ async function writeFirstInstanceAdmin(
   return (result.rowCount ?? 0) > 0;
 }
 
+export function pgConnect(connectionString: string): PgConnect {
+  return async () => {
+    const client = new pg.Client({ connectionString });
+    await client.connect();
+    return { client, close: () => client.end() };
+  };
+}
+
 export class PgTenancyStore implements TenancyStore {
   constructor(private readonly connect: PgConnect) {}
 
   /** The real store: a fresh `pg.Client` per call on `DATABASE_MIGRATE_URL` (the table owner). */
   static fromUrl(connectionString: string): PgTenancyStore {
-    return new PgTenancyStore(async () => {
-      const client = new pg.Client({ connectionString });
-      await client.connect();
-      return { client, close: () => client.end() };
-    });
+    return new PgTenancyStore(pgConnect(connectionString));
   }
 
   /**
@@ -1246,28 +1361,38 @@ export class PgTenancyStore implements TenancyStore {
     let changed = 0;
     try {
       await client.query('BEGIN');
-      // One tenant for the whole dev stack: the staff IdP org's, else the one an entity already
-      // references, else any, else a new one (inserted below, after the seed actor is set).
+      // The tenant: the one given (provision-tenant), else the staff IdP org's, else the only one, else a new one.
       const staffOrg = seed.idpOrgs.find((org) => org.kind === 'staff');
       let tenantId: string | undefined;
-      if (staffOrg) {
-        const fromIdp = await client.query<{ tenant_id: string }>(
-          'SELECT tenant_id FROM app.idp_orgs WHERE zitadel_org_id = $1',
-          [staffOrg.zitadelOrgId],
+      let newTenant: boolean;
+      if (seed.tenantId) {
+        tenantId = seed.tenantId;
+        const existing = await client.query<{ id: string }>(
+          'SELECT id FROM app.tenants WHERE id = $1',
+          [tenantId],
         );
-        tenantId = fromIdp.rows[0]?.tenant_id;
+        newTenant = existing.rows.length === 0;
+      } else {
+        if (staffOrg) {
+          const fromIdp = await client.query<{ tenant_id: string }>(
+            'SELECT tenant_id FROM app.idp_orgs WHERE zitadel_org_id = $1',
+            [staffOrg.zitadelOrgId],
+          );
+          tenantId = fromIdp.rows[0]?.tenant_id;
+        }
+        if (!tenantId) {
+          const tenants = await client.query<{ id: string }>(
+            'SELECT id FROM app.tenants ORDER BY created_at, id LIMIT 2',
+          );
+          if (tenants.rows.length > 1) {
+            throw new Error(
+              'upsertTenancy: more than one tenant exists and neither a tenantId nor a known staff org was given',
+            );
+          }
+          tenantId = tenants.rows[0]?.id;
+        }
+        newTenant = !tenantId;
       }
-      if (!tenantId) {
-        const fromOrgs = await client.query<{ tenant_id: string }>(
-          'SELECT tenant_id FROM app.organizations LIMIT 1',
-        );
-        tenantId = fromOrgs.rows[0]?.tenant_id;
-      }
-      if (!tenantId) {
-        const tenants = await client.query<{ id: string }>('SELECT id FROM app.tenants LIMIT 1');
-        tenantId = tenants.rows[0]?.id;
-      }
-      const newTenant = !tenantId;
       tenantId ??= randomUUID();
       const entity = await client.query<{ id: string }>(
         'SELECT id FROM app.organizations WHERE tenant_id = $1 AND code = $2',
@@ -1335,6 +1460,9 @@ export class PgTenancyStore implements TenancyStore {
    * The party behind a customer or vendor IdP org. A party already linked to the org (0013 migrated
    * it with a code derived from its name) is re-coded in place, so it is never duplicated. Ids are
    * re-selected, never read from RETURNING: a guarded DO UPDATE that changes nothing returns no row.
+   *
+   * 0981: `parties` is the organization (legal name, legal-form kind, country) and the role a portal org stands for
+   * lives in `app.party_roles`. The role row must be written before the `idp_orgs` row, whose FK targets it.
    */
   private async upsertParty(
     client: pg.ClientBase,
@@ -1346,30 +1474,42 @@ export class PgTenancyStore implements TenancyStore {
       [org.zitadelOrgId],
     );
     const linkedId = linked.rows[0]?.party_id;
+    let partyId: string;
+    let changed = 0;
     if (linkedId) {
       // kind stays: the idp_orgs FK includes it, and the org's kind never changes here.
+      partyId = linkedId;
       const recoded = await client.query(
-        `UPDATE app.parties SET code = $2, name = $3, updated_at = now()
-         WHERE id = $1 AND (code, name) IS DISTINCT FROM ($2::text, $3::text)`,
+        `UPDATE app.parties SET code = $2, legal_name = $3, updated_at = now()
+         WHERE id = $1 AND (code, legal_name) IS DISTINCT FROM ($2::text, $3::text)`,
         [linkedId, org.party.code, org.party.name],
       );
-      return { partyId: linkedId, changed: recoded.rowCount ?? 0 };
+      changed += recoded.rowCount ?? 0;
+    } else {
+      const inserted = await client.query(
+        `INSERT INTO app.parties (tenant_id, code, legal_name)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (tenant_id, code) DO UPDATE
+           SET legal_name = EXCLUDED.legal_name, updated_at = now()
+           WHERE app.parties.legal_name IS DISTINCT FROM EXCLUDED.legal_name`,
+        [tenantId, org.party.code, org.party.name],
+      );
+      changed += inserted.rowCount ?? 0;
+      const found = await client.query<{ id: string }>(
+        'SELECT id FROM app.parties WHERE tenant_id = $1 AND code = $2',
+        [tenantId, org.party.code],
+      );
+      const foundId = found.rows[0]?.id;
+      if (!foundId) throw new Error(`party ${org.party.code} not found after upsert`);
+      partyId = foundId;
     }
-    const inserted = await client.query(
-      `INSERT INTO app.parties (tenant_id, kind, code, name)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (tenant_id, code) DO UPDATE
-         SET name = EXCLUDED.name, updated_at = now()
-         WHERE app.parties.name IS DISTINCT FROM EXCLUDED.name`,
-      [tenantId, org.kind, org.party.code, org.party.name],
+    // idp_orgs(tenant_id, party_id, kind) -> party_roles(tenant_id, party_id, role): the role must exist first.
+    const role = await client.query(
+      'INSERT INTO app.party_roles (tenant_id, party_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [tenantId, partyId, org.kind],
     );
-    const found = await client.query<{ id: string }>(
-      'SELECT id FROM app.parties WHERE tenant_id = $1 AND code = $2',
-      [tenantId, org.party.code],
-    );
-    const partyId = found.rows[0]?.id;
-    if (!partyId) throw new Error(`party ${org.party.code} not found after upsert`);
-    return { partyId, changed: inserted.rowCount ?? 0 };
+    changed += role.rowCount ?? 0;
+    return { partyId, changed };
   }
 
   async seedKernel(
@@ -1406,7 +1546,7 @@ export class PgTenancyStore implements TenancyStore {
 
 // ---------------------------------------------------------------------------------------------
 
-function requiredEnv(name: string): string {
+export function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing environment variable ${name}`);
   return value;
@@ -1467,22 +1607,29 @@ export async function main(): Promise<void> {
   if (!pat) throw new Error(`Admin PAT file ${patFile} is empty`);
 
   const api = new ZitadelClient({ transport: createFetchTransport(apiBase, pat), baseUrl: issuer });
+  const seedDeps: SeedDeps = {
+    api,
+    files: new DevDir(dirname(personasFile)),
+    store: PgTenancyStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
+    log: (line) => console.log(line),
+    issuer,
+    workspaceUrl,
+    ...(portalUrl ? { portalUrl } : {}),
+    webhookUrl: process.env['ZITADEL_WEBHOOK_URL'] ?? DEFAULT_WEBHOOK_URL,
+    adminUsername: process.env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME,
+    perfStaff,
+    perfPlatform: process.env['BOS_PERF_PLATFORM'] === '1',
+    configureDevMailpit: process.env['BOS_SEED_DEV_MAILPIT'] === 'true',
+    ...(demo ? { demo } : {}),
+  };
   try {
-    const result = await runSeed({
-      api,
-      files: new DevDir(dirname(personasFile)),
-      store: PgTenancyStore.fromUrl(requiredEnv('DATABASE_MIGRATE_URL')),
-      log: (line) => console.log(line),
-      issuer,
-      workspaceUrl,
-      ...(portalUrl ? { portalUrl } : {}),
-      webhookUrl: process.env['ZITADEL_WEBHOOK_URL'] ?? DEFAULT_WEBHOOK_URL,
-      adminUsername: process.env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME,
-      perfStaff,
-      perfPlatform: process.env['BOS_PERF_PLATFORM'] === '1',
-      configureDevMailpit: process.env['BOS_SEED_DEV_MAILPIT'] === 'true',
-      ...(demo ? { demo } : {}),
-    });
+    let result = await runSeed(seedDeps);
+    if (demo?.tenantsDeferred()) {
+      console.log(
+        'demo seed: the first company was new; running once more to add the second tenant',
+      );
+      result = await runSeed(seedDeps);
+    }
     console.log(
       result.changes.length === 0 ? 'no changes' : `done: ${result.changes.length} change(s)`,
     );

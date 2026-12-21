@@ -13,17 +13,20 @@ import {
   type TdsRegisterRow,
 } from '@bos/contracts';
 import {
-  customers,
+  fiscalPeriods,
+  parties,
   payments,
   scoped,
   vendorBillLines,
   vendorBills,
-  vendors,
   withholdingCodes,
 } from '@bos/db';
 import { parseDecimal, toNpr, type Dec } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, between, eq, gt, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, between, eq, gt, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+
+import { paidNpr } from '../returns/tax-return.reader';
+import { allocateFifo } from '../returns/vat-figures';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { principal, type Principal } from '../../../platform/authz/principal';
@@ -64,7 +67,7 @@ export class TdsRegistersService {
       this.db,
       scope,
       actor,
-      async (tx) => await readRegister(tx, scope, register, query),
+      async (tx) => await this.readRegister(tx, scope, register, query),
       READ_ONLY,
     );
   }
@@ -73,7 +76,7 @@ export class TdsRegistersService {
   export(register: TdsRegister, query: TdsRegisterQuery): Promise<TdsRegisterDto> {
     const { scope, actor } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
-      const dto = await readRegister(tx, scope, register, query);
+      const dto = await this.readRegister(tx, scope, register, query);
       await this.audit.record(tx, {
         action: 'tax.tds_register.exported',
         entityType: 'withholding_codes',
@@ -89,40 +92,95 @@ export class TdsRegistersService {
       return dto;
     });
   }
+
+  private async readRegister(
+    tx: DbTransaction,
+    scope: TxScope,
+    register: TdsRegister,
+    query: TdsRegisterQuery,
+  ): Promise<TdsRegisterDto> {
+    const rows =
+      register === 'deducted'
+        ? await this.fillPaid(tx, scope, query, await deductedRows(tx, scope, query))
+        : await withheld(tx, scope, query);
+    const [example] = await tx
+      .select({ id: withholdingCodes.id })
+      .from(withholdingCodes)
+      .where(
+        and(eq(withholdingCodes.tenantId, scope.tenantId), eq(withholdingCodes.isExample, true)),
+      )
+      .limit(1);
+    return {
+      from: query.from,
+      to: query.to,
+      rows,
+      totalBaseNpr: sum(rows.map((row) => row.baseNpr)).toFixed(2),
+      totalTdsNpr: sum(rows.map((row) => row.tdsNpr)).toFixed(2),
+      reviewed: example === undefined,
+    };
+  }
+
+  private async fillPaid(
+    tx: DbTransaction,
+    scope: TxScope,
+    query: TdsRegisterQuery,
+    input: TdsRegisterRow[],
+  ): Promise<TdsRegisterDto['rows']> {
+    const periods = await tx
+      .select({
+        id: fiscalPeriods.id,
+        startDate: fiscalPeriods.startDate,
+        endDate: fiscalPeriods.endDate,
+      })
+      .from(fiscalPeriods)
+      .where(
+        scoped(scope).where(
+          fiscalPeriods,
+          and(lte(fiscalPeriods.startDate, query.to), gte(fiscalPeriods.endDate, query.from)),
+        ),
+      )
+      .orderBy(asc(fiscalPeriods.startDate));
+    const paidByKey = new Map<string, string>();
+    for (const period of periods) {
+      const paid = await paidNpr(tx, scope, 'tds', period.id);
+      if (parseDecimal(paid).lte(0)) continue;
+      const full = await deductedRows(tx, scope, {
+        from: period.startDate,
+        to: period.endDate,
+      });
+      const shares = allocateFifo(
+        paid,
+        full.map((row) => row.tdsNpr),
+      );
+      for (const [index, entry] of full.entries()) {
+        paidByKey.set(`${entry.sourceId}:${entry.withholdingCode}`, shares[index] ?? '0.00');
+      }
+    }
+    return input.map((row) => ({
+      ...row,
+      paidNpr: paidByKey.get(`${row.sourceId}:${row.withholdingCode}`) ?? '0.00',
+    }));
+  }
 }
 
-async function readRegister(
+/** One row per (bill, code) with TDS, by basis date, document number and bill id. */
+export async function deductedRows(
   tx: DbTransaction,
   scope: TxScope,
-  register: TdsRegister,
-  query: TdsRegisterQuery,
-): Promise<TdsRegisterDto> {
-  const rows =
-    register === 'deducted' ? await deducted(tx, scope, query) : await withheld(tx, scope, query);
-  const [example] = await tx
-    .select({ id: withholdingCodes.id })
-    .from(withholdingCodes)
-    .where(and(eq(withholdingCodes.tenantId, scope.tenantId), eq(withholdingCodes.isExample, true)))
-    .limit(1);
-  return {
-    from: query.from,
-    to: query.to,
-    rows,
-    totalBaseNpr: sum(rows.map((row) => row.baseNpr)).toFixed(2),
-    totalTdsNpr: sum(rows.map((row) => row.tdsNpr)).toFixed(2),
-    reviewed: example === undefined,
-  };
-}
-
-/** One row per (bill, code) with TDS, by invoice date, document number and bill id. */
-async function deducted(
-  tx: DbTransaction,
-  scope: TxScope,
-  query: TdsRegisterQuery,
+  query: {
+    from: string;
+    to: string;
+    withholdingCodeId?: string | undefined;
+    partyId?: string | undefined;
+  },
 ): Promise<TdsRegisterRow[]> {
   const filters: SQL[] = [
     inArray(vendorBills.status, [...TDS_BILL_STATUSES]),
-    between(vendorBills.invoiceDate, query.from, query.to),
+    between(
+      sql`coalesce(${vendorBills.taxPeriodDate}, ${vendorBills.invoiceDate})`,
+      query.from,
+      query.to,
+    ),
     gt(vendorBillLines.tdsAmount, '0'),
   ];
   if (query.withholdingCodeId !== undefined)
@@ -137,9 +195,9 @@ async function deducted(
       invoiceDate: vendorBills.invoiceDate,
       currency: vendorBills.currency,
       fxRate: vendorBills.fxRate,
-      vendorId: vendors.id,
-      legalName: vendors.legalName,
-      pan: vendors.pan,
+      vendorId: vendorBills.vendorId,
+      legalName: parties.legalName,
+      pan: parties.panVatNo,
       netAmount: vendorBillLines.netAmount,
       tdsAmount: vendorBillLines.tdsAmount,
       code: withholdingCodes.code,
@@ -156,8 +214,8 @@ async function deducted(
       ),
     )
     .innerJoin(
-      vendors,
-      and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+      parties,
+      and(eq(parties.tenantId, vendorBills.tenantId), eq(parties.id, vendorBills.vendorId)),
     )
     .innerJoin(
       withholdingCodes,
@@ -231,15 +289,15 @@ async function withheld(
       customerPartyId: payments.customerPartyId,
       settlesNpr: payments.settlesNpr,
       tdsNpr: payments.tdsNpr,
-      legalName: customers.legalName,
-      panVatNo: customers.panVatNo,
+      legalName: parties.legalName,
+      panVatNo: parties.panVatNo,
       code: withholdingCodes.code,
       rateBp: withholdingCodes.rateBp,
     })
     .from(payments)
     .leftJoin(
-      customers,
-      and(eq(customers.tenantId, payments.tenantId), eq(customers.id, payments.customerPartyId)),
+      parties,
+      and(eq(parties.tenantId, payments.tenantId), eq(parties.id, payments.customerPartyId)),
     )
     .leftJoin(
       withholdingCodes,

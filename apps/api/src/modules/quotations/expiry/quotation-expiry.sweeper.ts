@@ -28,7 +28,7 @@
 // The tests drive the sweeper through an ExpiryStore fake; the drizzle store below is checked by the integration
 // test against a real database.
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
-import { customers, outbox, quotations, quotationStatusHistory, quotationVersions } from '@bos/db';
+import { outbox, parties, quotations, quotationStatusHistory, quotationVersions } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { type Job, Queue } from 'bullmq';
@@ -431,7 +431,7 @@ export function drizzleExpiryStore(db: Db): ExpiryStore {
           quotationId: quotations.id,
           quotationNumber: quotations.number,
           validUntil: quotationVersions.validUntil,
-          customerName: customers.legalName,
+          customerName: parties.legalName,
           toEmail: outbox.toEmail,
         })
         .from(quotationVersions)
@@ -453,10 +453,10 @@ export function drizzleExpiryStore(db: Db): ExpiryStore {
           ),
         )
         .leftJoin(
-          customers,
+          parties,
           and(
-            eq(customers.tenantId, quotations.tenantId),
-            eq(customers.id, quotations.customerPartyId),
+            eq(parties.tenantId, quotations.tenantId),
+            eq(parties.id, quotations.customerPartyId),
           ),
         )
         .where(and(ownVersion(c), inWindow(from, until)))

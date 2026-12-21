@@ -52,6 +52,7 @@ import {
 } from '../quotations/drafting/quotation.fixture';
 import { InvoiceDraftingService } from './invoice-drafting.service';
 import { InvoiceIssueService } from './invoice-issue.service';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import type { InvoiceCaller } from './invoice-support';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
@@ -247,6 +248,7 @@ beforeAll(async () => {
     new NumberingService(),
     money,
     settings,
+    new PartyReadinessService(db, undefined as never, undefined as never),
     clock,
   );
 });
@@ -777,6 +779,7 @@ describe('detail settlement (no ar.read needed)', () => {
         amount: '1000.00',
         amountNpr: '1000.00',
         fxRate: '1',
+        accountingDate: '2026-11-01',
         documentDate: '2026-11-01',
         dueDate: '2026-12-01',
       });

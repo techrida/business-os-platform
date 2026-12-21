@@ -47,6 +47,7 @@ import {
   type SettleOutstandingRemoval,
   withFounderRemovalLease,
 } from './identity-reconcile';
+import { afterLease, withAfterLease } from './after-lease';
 import { SignOutMarks, signOutAfterClose } from './sign-out-marks';
 import {
   lockoutPinnedCursor,
@@ -501,13 +502,15 @@ export class UserMirror implements OnApplicationShutdown {
   ): Promise<T> {
     const scope = await this.entityScope(tenantId);
     try {
-      return await withFounderRemovalLease(
-        this.store,
-        tenantId,
-        fn,
-        undefined,
-        this.settleOutstandingRemoval(scope, zitadelActor()),
-        waitMs,
+      return await withAfterLease(() =>
+        withFounderRemovalLease(
+          this.store,
+          tenantId,
+          fn,
+          undefined,
+          this.settleOutstandingRemoval(scope, zitadelActor()),
+          waitMs,
+        ),
       );
     } catch (error) {
       if (error instanceof ConflictException) throw new LeaseBusyError(zitadelUserId);
@@ -1086,7 +1089,9 @@ export class UserMirror implements OnApplicationShutdown {
         LOCKS_USER_ROW,
       );
       if (changed !== null) {
-        if (closesAccess(seen, next)) await signOutAfterClose(this.signOuts, read.id, this.logger);
+        if (closesAccess(seen, next)) {
+          await afterLease(() => signOutAfterClose(this.signOuts, read.id, this.logger));
+        }
         return changed;
       }
       if (attempt >= APPLY_ATTEMPTS) throw new UserSyncContendedError(read.id);
@@ -1418,7 +1423,7 @@ export class UserMirror implements OnApplicationShutdown {
       LOCKS_USER_ROW,
     );
     if (lock?.reason !== 'failed_sign_ins') {
-      await signOutAfterClose(this.signOuts, user.zitadelUserId, this.logger);
+      await afterLease(() => signOutAfterClose(this.signOuts, user.zitadelUserId, this.logger));
     }
   }
 

@@ -19,9 +19,9 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       });
       return inBuilderTx(ctx, scope, async (client) => {
         await client.query(
-          `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-           VALUES ($1, $2, $3, 'Cross tenant buyer', $4, 'Street 1', 'Kathmandu')`,
-          [partyId, scope.tenantId, `CUS-${partyId.slice(0, 8)}`, `cross tenant buyer-${partyId}`],
+          `UPDATE app.parties SET legal_name = $3, address_line = 'Street 1', address_city = 'Kathmandu'
+           WHERE tenant_id = $1 AND id = $2`,
+          [scope.tenantId, partyId, 'Cross tenant buyer'],
         );
         const invoice = await client.query<{ id: string }>(
           `INSERT INTO app.invoices

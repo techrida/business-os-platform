@@ -30,7 +30,7 @@ import { adviserSignoffs } from './gl-books.js';
 import { fiscalPeriods } from './gl-periods.js';
 import { departments, users } from './identity.js';
 import { openItems, postingEvents, withholdingCodes } from './ledger.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { projects } from './projects.js';
 import { taxCodes } from './quotations.js';
 
@@ -323,6 +323,18 @@ export const journals = appSchema.table(
       t.generation,
       t.accountingDate,
     ),
+    index('journals_tenant_org_generation_type_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.generation,
+      t.journalType,
+    ),
+    index('journals_tenant_org_source_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.sourceType,
+      t.sourceId,
+    ),
     check(
       'journals_journal_type_check',
       sql`${t.journalType} in ('system', 'manual', 'opening', 'reversal', 'revaluation', 'depreciation', 'payroll', 'closing')`,
@@ -463,12 +475,12 @@ export const journalLines = appSchema.table(
     foreignKey({
       name: 'journal_lines_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'journal_lines_vendor_party_fk',
       columns: [t.tenantId, t.vendorPartyId, t.vendorPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     index('journal_lines_tenant_org_account_date_idx').on(
       t.tenantId,

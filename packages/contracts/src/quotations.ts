@@ -231,6 +231,29 @@ export const QuotationLineDtoSchema = z.object({
 });
 export type QuotationLineDto = z.infer<typeof QuotationLineDtoSchema>;
 
+/** GET /v1/quotation-lines/from-item: which item, priced in which currency (C13). */
+export const LineFromItemQuerySchema = z.strictObject({
+  catalogItemId: z.guid(),
+  currency: CurrencySchema,
+});
+export type LineFromItemQuery = z.infer<typeof LineFromItemQuerySchema>;
+
+/**
+ * A new line's values copied from a catalogue item (C13). `unitPrice` is null when the item has no price in force
+ * in that currency; `unitCost` is null for a caller without quotation.cost.read and for a stock item.
+ */
+export const QuotationLineFromItemSchema = z.object({
+  catalogItemId: z.guid(),
+  description: z.string(),
+  uom: z.string(),
+  unitPrice: NonNegativeDecimalString.nullable(),
+  taxCodeId: z.guid().nullable(),
+  hsCode: z.string().nullable(),
+  supplyKind: z.enum(['goods', 'service']),
+  unitCost: NonNegativeDecimalString.nullable(),
+});
+export type QuotationLineFromItem = z.infer<typeof QuotationLineFromItemSchema>;
+
 /** The one discount on a quotation: a percentage (0 to 100) or an amount. */
 export const DiscountSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('pct'), value: PercentFourDecimals }),

@@ -115,7 +115,12 @@ function typeImages(type: string): {
   after: Record<string, unknown>;
 } {
   const rowTest = PEOPLE_AUDIT_RULES.get(type)?.rowTest;
-  const extra = rowTest === undefined ? {} : { [rowTest.column]: rowTest.value };
+  const extra =
+    type === 'posting_events'
+      ? { source_type: 'salary_payout', payload: { components: [{ key: 'salary' }] } }
+      : rowTest === undefined
+        ? {}
+        : { [rowTest.column]: rowTest.value };
   return { before: { secret: `B-${type}`, ...extra }, after: { secret: `A-${type}`, ...extra } };
 }
 
@@ -396,5 +401,134 @@ describe('export receipts and the deny filter', () => {
     expect(text(all)).toContain(`r-${ruled}`);
     expect(text(all)).toContain('r-approval');
     if (unruled !== undefined) expect(text(all)).not.toContain(unruled);
+  });
+});
+
+describe('linked document events through list, detail, history, and export (H07)', () => {
+  it('hides employee_document kernel/service events unless caller holds employee.document.restricted.read at all while keeping non-People owners', async () => {
+    const { scope, u } = await seedTenant();
+    const { empDocId, empDocVersionId, memoDocId } = await withTx(
+      db,
+      scope,
+      systemActor('x-s01-h07-seed'),
+      async (tx) => {
+        const typeRow = await tx.execute<{ id: string }>(sql`INSERT INTO app.employee_document_types
+            (tenant_id, organization_id, name)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'H07 Audit Type') RETURNING id`);
+        const empRow = await tx.execute<{ id: string }>(sql`INSERT INTO app.employees
+            (tenant_id, organization_id, employee_no, user_id, legal_name, status)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'E-H07-A', ${u}, 'H07 Audit', 'active') RETURNING id`);
+        const empDocRowId = randomUUID();
+        const empKernelDoc = await tx.execute<{ id: string }>(sql`INSERT INTO app.documents
+            (tenant_id, organization_id, owner_type, owner_id)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'employee_document', ${empDocRowId}) RETURNING id`);
+        const empVersion = await tx.execute<{ id: string }>(sql`INSERT INTO app.document_versions
+            (tenant_id, organization_id, document_id, version, filename, declared_mime, size_bytes, storage_key, status, uploaded_by)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${empKernelDoc.rows[0]!.id}, 1, 'secret-passport.pdf', 'application/pdf', 12, ${`${scope.tenantId}/k1`}, 'clean', ${u}) RETURNING id`);
+        await tx.execute(sql`INSERT INTO app.employee_documents
+            (id, tenant_id, organization_id, employee_id, document_id, doc_type_id, visibility, added_by)
+          VALUES (${empDocRowId}, ${scope.tenantId}, ${scope.organizationId}, ${empRow.rows[0]!.id}, ${empKernelDoc.rows[0]!.id}, ${typeRow.rows[0]!.id}, 'hr_only', ${u})`);
+
+        const memoDoc = await tx.execute<{ id: string }>(sql`INSERT INTO app.documents
+            (tenant_id, organization_id, owner_type, owner_id)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'test_memo', ${randomUUID()}) RETURNING id`);
+        return {
+          empDocId: empKernelDoc.rows[0]!.id,
+          empDocVersionId: empVersion.rows[0]!.id,
+          memoDocId: memoDoc.rows[0]!.id,
+        };
+      },
+    );
+    await write(scope, 'x-s01-h07', {
+      action: 'document.download',
+      entityType: 'document_version',
+      entityId: empDocVersionId,
+      meta: { filename: 'secret-passport.pdf' },
+    });
+
+    const listedRaw = await service.list(scope, { limit: 500 });
+    const empTrigger = listedRaw.find(
+      (e) => e.entityType === 'documents' && e.entityId === empDocId,
+    )!;
+    const empVerTrigger = listedRaw.find(
+      (e) => e.entityType === 'document_versions' && e.entityId === empDocVersionId,
+    )!;
+    const empServiceEvt = listedRaw.find(
+      (e) => e.entityType === 'document_version' && e.entityId === empDocVersionId,
+    )!;
+    const memoTrigger = listedRaw.find(
+      (e) => e.entityType === 'documents' && e.entityId === memoDocId,
+    )!;
+    expect(empTrigger).toBeDefined();
+    expect(empVerTrigger).toBeDefined();
+    expect(empServiceEvt).toBeDefined();
+    expect(memoTrigger).toBeDefined();
+
+    scopeNow = scope;
+    // Even a caller with `employee.document.read` at `all` + `documents.read` at `all` + `restricted` at `own` is denied.
+    principalNow = staff(
+      ['audit.read', 'audit.export', 'documents.read', 'employee.document.read'],
+      {
+        userId: u,
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        grants: new Map<Permission, Scope>([
+          ['audit.read', 'all'],
+          ['audit.export', 'all'],
+          ['documents.read', 'all'],
+          ['employee.document.read', 'all'],
+          ['employee.document.restricted.read', 'own'],
+        ]),
+      },
+    );
+
+    const restrictedList = (await controller.list({ order: 'desc', limit: '500' })).items.map(
+      (e) => e.id,
+    );
+    expect(restrictedList).toContain(memoTrigger.id);
+    expect(restrictedList).not.toContain(empTrigger.id);
+    expect(restrictedList).not.toContain(empVerTrigger.id);
+    expect(restrictedList).not.toContain(empServiceEvt.id);
+
+    await expect(controller.event(memoTrigger.id)).resolves.toMatchObject({ id: memoTrigger.id });
+    await expect(controller.event(empTrigger.id)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.event(empVerTrigger.id)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.event(empServiceEvt.id)).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(
+      (await controller.history({ entityType: 'documents', entityId: empDocId })).items,
+    ).toEqual([]);
+    expect(
+      (await controller.history({ entityType: 'documents', entityId: memoDocId })).items.map(
+        (e) => e.id,
+      ),
+    ).toEqual([memoTrigger.id]);
+
+    const deniedCsv = await controller.export({}, res as never);
+    expect(deniedCsv).toContain(memoDocId);
+    expect(deniedCsv).not.toContain(empDocId);
+    expect(deniedCsv).not.toContain(empDocVersionId);
+
+    // Restricted HR reader at `all` sees all three employee-document events across list, detail, history, and export.
+    principalNow = {
+      ...founder(u),
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+    };
+    const founderList = (await controller.list({ limit: '500' })).items.map((e) => e.id);
+    expect(founderList).toEqual(
+      expect.arrayContaining([empTrigger.id, empVerTrigger.id, empServiceEvt.id, memoTrigger.id]),
+    );
+    await expect(controller.event(empServiceEvt.id)).resolves.toMatchObject({
+      id: empServiceEvt.id,
+    });
+    expect(
+      (await controller.history({ entityType: 'documents', entityId: empDocId })).items.map(
+        (e) => e.id,
+      ),
+    ).toEqual([empTrigger.id]);
+    const founderCsv = await controller.export({}, res as never);
+    expect(founderCsv).toContain(empDocId);
+    expect(founderCsv).toContain(empDocVersionId);
   });
 });

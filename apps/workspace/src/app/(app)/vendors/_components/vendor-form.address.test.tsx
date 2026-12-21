@@ -81,6 +81,7 @@ describe('vendor form, country and address', () => {
     const container = await mount({
       ...EMPTY_VENDOR_VALUES,
       legalName: 'Acme Inc.',
+      contactName: 'Jane Doe',
       kind: 'foreign',
       country: 'US',
     });
@@ -99,6 +100,7 @@ describe('vendor form, country and address', () => {
         country: 'US',
         address: { line: '500 Howard Street', city: 'San Francisco' },
       },
+      contactName: 'Jane Doe',
     });
     expect(container.querySelector('[aria-invalid="true"]')).toBeNull();
   });
@@ -107,6 +109,7 @@ describe('vendor form, country and address', () => {
     const container = await mount({
       ...EMPTY_VENDOR_VALUES,
       legalName: 'Himal Traders',
+      contactName: 'Sita Sharma',
       pan: '301234567',
     });
     await fillText(container.querySelector('textarea[name="address.line"]'), 'Thamel Marg');

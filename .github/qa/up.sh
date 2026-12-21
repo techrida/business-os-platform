@@ -29,6 +29,7 @@ if [[ ${1:-} != restore || $(cat .dev/qa-build-revision) != "$GITHUB_SHA" ]]; th
   # Catch CommonJS import cycles and missing Nest providers before migrating/seeding the stack.
   pnpm --filter @bos/api test:compiled-boot
 fi
+pnpm --filter @bos/locale build
 lap "packages built"
 end
 

@@ -23,8 +23,8 @@ export interface PromiseDialogProps {
   idempotencyKey: string;
   /** Today in Kathmandu, from the server: the earliest day a customer can promise. */
   today: string;
-  /** The open promise's date, formatted, when recording replaces it; null when none is open. */
-  replacing: string | null;
+  /** The open promise this one replaces (its id and its formatted date); null when none is open. */
+  replacing: { id: string; date: string } | null;
   reloadHref: string;
 }
 
@@ -50,6 +50,7 @@ function PromiseForm({
   // Controlled: React 19 resets uncontrolled fields after every action, which would wipe them on a refusal.
   const [promisedDate, setPromisedDate] = useState('');
   const [note, setNote] = useState('');
+  const [replaceReason, setReplaceReason] = useState('');
   const refreshAfterAction = useRefreshAfterAction();
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -68,7 +69,7 @@ function PromiseForm({
         state.done
           ? undefined
           : replacing !== null
-            ? `This replaces the promise for ${replacing}.`
+            ? `This replaces the promise for ${replacing.date}.`
             : 'The day the customer said they will pay. If it passes with money still owed, a collection call is planned.'
       }
       size="small"
@@ -101,6 +102,9 @@ function PromiseForm({
         <form id={formId} ref={formRef} action={formAction} noValidate className={styles.form}>
           <input type="hidden" name="invoiceId" value={invoiceId} />
           <input type="hidden" name="idempotencyKey" value={state.key} />
+          {replacing !== null ? (
+            <input type="hidden" name="replacesPromiseId" value={replacing.id} />
+          ) : null}
           {state.error ? (
             <Alert
               ref={summaryRef}
@@ -136,6 +140,21 @@ function PromiseForm({
               />
             )}
           </Field>
+          {replacing !== null ? (
+            <Field label="Reason for replacing" error={state.errors?.replaceReason}>
+              {(control) => (
+                <Textarea
+                  name="replaceReason"
+                  value={replaceReason}
+                  onChange={(e) => setReplaceReason(e.target.value)}
+                  rows={2}
+                  maxLength={500}
+                  required
+                  {...control}
+                />
+              )}
+            </Field>
+          ) : null}
           <p className="sr-only" role="status">
             {pending ? 'Recording' : ''}
           </p>

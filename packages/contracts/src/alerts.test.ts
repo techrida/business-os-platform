@@ -25,6 +25,20 @@ describe('ALERT_RULES', () => {
   it('lists restore_drill.failed once', () => {
     expect(ALERT_RULES.filter((r) => r === 'restore_drill.failed')).toHaveLength(1);
   });
+
+  it('holds the errors.rate rule once', () => {
+    expect(ALERT_RULES.filter((r) => r === 'errors.rate')).toHaveLength(1);
+  });
+
+  it('holds invariants.failed and audit.anchor once, with labels', () => {
+    const rules: readonly string[] = ALERT_RULES;
+    const labels = ALERT_RULE_LABELS as Record<string, string>;
+
+    expect(rules.filter((rule) => rule === 'invariants.failed')).toHaveLength(1);
+    expect(rules.filter((rule) => rule === 'audit.anchor')).toHaveLength(1);
+    expect(labels['invariants.failed']).toBe('A nightly data check failed');
+    expect(labels['audit.anchor']).toBe('Daily copy of the audit chain tip');
+  });
 });
 
 describe('Alert settings contract (X-G05)', () => {

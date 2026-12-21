@@ -135,13 +135,9 @@ async function ownerRun<T extends Record<string, unknown>>(
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -180,9 +176,15 @@ beforeAll(async () => {
   const pan = randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
   await ownerRun(
     scopeA.organizationId,
-    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-     VALUES ($1, $2, $3, 'company', $4, 'NP', $5)`,
-    [vendorId, scopeA.tenantId, VENDOR_NAME, pan, U.procurement],
+    `UPDATE app.parties SET legal_name = $3, pan_vat_no = $4, country = 'NP'
+     WHERE tenant_id = $2 AND id = $1`,
+    [vendorId, scopeA.tenantId, VENDOR_NAME, pan],
+  );
+  await ownerRun(
+    scopeA.organizationId,
+    `INSERT INTO app.vendors (id, tenant_id, created_by)
+     VALUES ($1, $2, $3)`,
+    [vendorId, scopeA.tenantId, U.procurement],
   );
   for (const org of [scopeA.organizationId, scopeB.organizationId]) {
     await ownerRun(

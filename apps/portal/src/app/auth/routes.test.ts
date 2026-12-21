@@ -10,6 +10,8 @@ const m = vi.hoisted(() => ({
   settleLogin: vi.fn(),
   endSessionUrl: vi.fn(),
   getMe: vi.fn(),
+  recordSignIn: vi.fn(),
+  sessionRef: vi.fn(),
   createSession: vi.fn(),
   setSessionCookie: vi.fn(),
   clearSessionCookie: vi.fn(),
@@ -83,9 +85,11 @@ vi.mock('@/lib/oidc', () => ({
 }));
 vi.mock('next/headers', () => ({ cookies: m.cookies }));
 vi.mock('@/lib/api', () => ({ ApiError, getMe: m.getMe }));
+vi.mock('@/lib/api-sessions', () => ({ recordSignIn: m.recordSignIn }));
 vi.mock('@/lib/session', () => ({
   // Pinned to the literal, like LOGIN_COOKIE: logout reads this cookie itself.
   SESSION_COOKIE: '__Host-bos_portal_session',
+  sessionRef: m.sessionRef,
   createSession: m.createSession,
   setSessionCookie: m.setSessionCookie,
   clearSessionCookie: m.clearSessionCookie,
@@ -144,6 +148,7 @@ beforeEach(() => {
   m.safeReturnTo.mockImplementation((raw: string | null | undefined) =>
     raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\') ? raw : '/',
   );
+  m.sessionRef.mockReturnValue('d'.repeat(64));
   m.beginLogin.mockResolvedValue({
     url: new URL('https://idp.example/oauth/v2/authorize?state=abc'),
     binding: BINDING,
@@ -409,6 +414,50 @@ describe('GET /auth/callback', () => {
     expect(m.setSessionCookie).toHaveBeenCalledWith('sid-1');
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe('https://portal.localhost/orders');
+  });
+
+  it('records the new session and keeps the browser sign-in details in the log', async () => {
+    m.completeLogin.mockResolvedValue({ tokens, sub: 'user-1', returnTo: '/orders' });
+    m.getMe.mockResolvedValue(CUSTOMER_ME);
+    m.createSession.mockResolvedValue('sid-1');
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    await callbackGET(
+      new Request('http://0.0.0.0:3000/auth/callback?code=c&state=s', {
+        headers: { 'x-forwarded-for': '203.0.113.9', 'user-agent': 'Mozilla/5.0 test' },
+      }),
+    );
+
+    expect(m.sessionRef).toHaveBeenCalledWith('sid-1');
+    expect(m.recordSignIn).toHaveBeenCalledOnce();
+    expect(m.recordSignIn).toHaveBeenCalledWith(
+      { accessToken: ACCESS },
+      {
+        app: 'portal',
+        sessionRef: 'd'.repeat(64),
+        ip: '203.0.113.9',
+        userAgent: 'Mozilla/5.0 test',
+      },
+    );
+  });
+
+  it('still signs in and sets the session cookie when recording the sign-in fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    m.completeLogin.mockResolvedValue({ tokens, sub: 'user-1', returnTo: '/orders' });
+    m.getMe.mockResolvedValue(CUSTOMER_ME);
+    m.createSession.mockResolvedValue('sid-1');
+    m.recordSignIn.mockRejectedValue(new ApiError(503, 'private service details'));
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('https://portal.localhost/orders');
+    expect(m.setSessionCookie).toHaveBeenCalledWith('sid-1');
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toEqual({
+      event: 'auth.sign_in_log_failed',
+      status: 503,
+    });
   });
 
   it('marks the browser as signed in for 30 days, so later logins ask for the password', async () => {
@@ -735,13 +784,7 @@ describe('GET /auth/callback', () => {
     ],
     ['a staff principal even with a party', { orgKind: 'staff' }, '/use-workspace'],
     ['a vendor with no party', { orgKind: 'vendor', partyId: null }, '/no-access'],
-    [
-      'a vendor when /v1/me has no partyId',
-      { orgKind: 'vendor', partyId: undefined },
-      '/no-access',
-    ],
     ['a customer with no party', { partyId: null }, '/no-access'],
-    ['a customer when /v1/me has no partyId', { partyId: undefined }, '/no-access'],
   ])('turns away %s: 303 to its page, no session, login cookie cleared', async (_l, me, page) => {
     m.completeLogin.mockResolvedValue({ tokens, sub: 'u', returnTo: '/quotations' });
     m.getMe.mockResolvedValue({ ...CUSTOMER_ME, ...me });

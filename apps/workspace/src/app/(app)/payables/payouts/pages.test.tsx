@@ -57,6 +57,8 @@ const payout = (over: Record<string, unknown> = {}) => ({
   fiscalYear: null,
   payeeKind: 'vendor',
   vendorId: REQUEST,
+  employeeId: null,
+  direction: 'pay',
   paymentRequestId: REQUEST,
   method: 'bank_transfer',
   fromBankAccountId: REQUEST,
@@ -86,6 +88,7 @@ const payout = (over: Record<string, unknown> = {}) => ({
   recordedByName: 'Asha Rai',
   confirmedByName: null,
   paymentRequestNumber: 'PAY-0042',
+  batchId: null,
   batchNumber: null,
   lines: [
     {
@@ -95,6 +98,8 @@ const payout = (over: Record<string, unknown> = {}) => ({
       sourceKind: 'payment_request_line',
       paymentRequestLineId: LINE,
       openItemId: null,
+      handoffId: null,
+      taxPaymentId: null,
       amount: '400.00',
       createdAt: at,
       label: 'BILL-1',
@@ -188,6 +193,55 @@ describe('payouts pages', () => {
     shown = await detail();
     expect(shown).toContain('Reverse');
     expect(shown).not.toContain('Confirm');
+  });
+
+  it('W3 an employee payout names the employee, hides the request and links its history', async () => {
+    grants.live = new Map([
+      ['payables.payout.confirm', 'all'],
+      ['audit.read', 'all'],
+    ]);
+    payoutsApi.getPayout.mockResolvedValue(
+      payout({
+        payeeKind: 'employee',
+        vendorId: null,
+        employeeId: REQUEST,
+        direction: 'pay',
+        paymentRequestId: null,
+        paymentRequestNumber: null,
+        payeeName: 'Asha Rai',
+        requestOutstanding: null,
+        lines: [
+          {
+            id: PAYOUT,
+            payoutId: PAYOUT,
+            lineNo: 1,
+            sourceKind: 'people_handoff',
+            paymentRequestLineId: null,
+            openItemId: null,
+            handoffId: LINE,
+            taxPaymentId: null,
+            amount: '400.00',
+            createdAt: at,
+            label: 'CLM-1',
+          },
+        ],
+      }),
+    );
+    const html = renderToStaticMarkup(
+      await DetailPage({ params: Promise.resolve({ id: PAYOUT }) }),
+    );
+    const page = parsePage(html);
+    expect(page.body.textContent).toContain('Employee');
+    expect(page.body.textContent).toContain('Asha Rai');
+    expect(page.body.textContent).toContain('Paid to the employee');
+    expect(page.body.textContent).toContain('Items paid');
+    expect(page.body.textContent).not.toContain('Payment request');
+    expect(page.body.textContent).not.toContain('Left to pay on the request');
+    expect(
+      page.querySelector(
+        'a[href="/settings/audit?entityType=payouts&entityId=22222222-2222-4222-8222-222222222222"]',
+      ),
+    ).not.toBeNull();
   });
 
   it('W7 the request page shows the Payments panel', async () => {

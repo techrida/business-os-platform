@@ -12,6 +12,7 @@ const TAB_IDS = [
   'finance.payments.due',
   'finance.payments.aging',
   'finance.payments.batches',
+  'finance.tax.vat-return',
   'finance.tax.tds',
   'finance.bank.accounts',
   'finance.bank.statements',
@@ -40,17 +41,12 @@ describe('Finance registry rows (F00)', () => {
     expect(FINANCE_NAV_TABS.map((row) => row.id)).toEqual(TAB_IDS);
     expect(FINANCE_SETTINGS.map((row) => row.id)).toEqual(SETTINGS_IDS);
     for (const row of FINANCE_NAV) {
-      expect(row.phase, row.id).toBe(row.id === 'finance.ledger' ? 'P7' : 'later');
+      expect(row.phase, row.id).toBe('P7');
       expect(row.group, row.id).toBe('finance');
     }
-    // Shipped since: Vendor payments (F11), Tax > TDS (F20), and Chart of accounts (F04).
-    const shipped = new Set([
-      'finance.payments.vendor',
-      'finance.tax.tds',
-      'finance.ledger.accounts',
-    ]);
-    for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
-      expect(row.ready, row.id).toBe(shipped.has(row.id));
+    for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS]) {
+      expect(row.ready, row.id).toBe(true);
+    }
     for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS]) expect(row.id).toMatch(/^finance\./);
     const hrefs = FINANCE_NAV_TABS.map((row) => row.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);

@@ -14,7 +14,7 @@ import {
 
 import { documents } from './documents.js';
 import { users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { purchaseOrderLines, purchaseOrders, receipts } from './procurement-orders.js';
 import { vendorAccounts } from './vendors.js';
 
@@ -63,7 +63,7 @@ export const vendorDeliveryNotices = appSchema.table(
     foreignKey({
       name: 'vendor_delivery_notices_vendor_party_fk',
       columns: [t.tenantId, t.vendorPartyId, t.vendorPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'vendor_delivery_notices_vendor_account_fk',

@@ -18,7 +18,7 @@ if (scratchDistDir !== undefined && !/^\.next-[a-z0-9-]{1,40}$/.test(scratchDist
 // Pages get their policy, with a per-request nonce and the run-time issuer, from src/proxy.ts. This fixed policy
 // covers only responses the proxy does not see (files, API routes, sign-in route handlers, previews, requests with
 // a body), so it allows no inline script and posts only to this app. 'unsafe-eval' is not needed there.
-const contentSecurityPolicy = [
+const contentSecurityDirectives = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
@@ -30,6 +30,15 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
+];
+const contentSecurityPolicy = [...contentSecurityDirectives, "frame-ancestors 'none'"].join('; ');
+// The pdf.js worker embeds OpenJPEG as WebAssembly to decode JPEG 2000 images in PDFs. Under CSP3,
+// a same-origin HTTP(S) worker enforces its own response's policy, so scoping 'wasm-unsafe-eval'
+// only to the emitted worker asset lets OpenJPEG compile without relaxing any page or allowing eval().
+const pdfWorkerPolicy = [
+  ...contentSecurityDirectives.map((directive) =>
+    directive === "script-src 'self'" ? "script-src 'self' 'wasm-unsafe-eval'" : directive,
+  ),
   "frame-ancestors 'none'",
 ].join('; ');
 
@@ -67,8 +76,13 @@ const nextConfig: NextConfig = {
   turbopack: { root: monorepoRoot },
   poweredByHeader: false,
 
-  // @bos/pdf-viewer ships TypeScript source and a CSS file (no dist build), so Next compiles it.
-  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer', '@bos/dev-accounts'],
+  // @bos/pdf-viewer and @bos/signature-pad ship TypeScript source and CSS without a dist build, so Next compiles them.
+  transpilePackages: [
+    '@bos/bff-core',
+    '@bos/pdf-viewer',
+    '@bos/signature-pad',
+    '@bos/dev-accounts',
+  ],
 
   // `next build` type-checks only the app. The full tsconfig.json also covers e2e/ and the
   // test configs; the e2e specs import apps/workspace/e2e helpers, whose dependencies the
@@ -85,6 +99,11 @@ const nextConfig: NextConfig = {
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'Content-Security-Policy', value: contentSecurityPolicy },
         ],
+      },
+      {
+        // Only the bundled pdf.js worker asset needs WebAssembly compilation for OpenJPEG JPX decoding.
+        source: '/_next/static/media/:file(pdf\\.worker\\..*\\.mjs)',
+        headers: [{ key: 'Content-Security-Policy', value: pdfWorkerPolicy }],
       },
     ]);
   },

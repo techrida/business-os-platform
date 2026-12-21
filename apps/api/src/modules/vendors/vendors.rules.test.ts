@@ -27,15 +27,13 @@ import {
   sameNameVendors,
   submitKycMove,
   vendorPanProblem,
-  vendorPartyCode,
   vendorNameKey,
   type LifecycleCommand,
 } from './vendors.rules';
 
 describe('kind mapping', () => {
-  it('maps the sole proprietor to the table value and back, and leaves the others alone', () => {
-    expect(kindToRow('sole_proprietor')).toBe('proprietor');
-    expect(kindFromRow('proprietor')).toBe('sole_proprietor');
+  it('uses the unified party kinds (company, proprietor, foreign) without a sole_proprietor alias', () => {
+    expect(VENDOR_KINDS).toEqual(['company', 'proprietor', 'foreign']);
     for (const kind of VENDOR_KINDS) expect(kindFromRow(kindToRow(kind))).toBe(kind);
   });
 });
@@ -116,12 +114,6 @@ describe('kindCountryProblem', () => {
     expect(kindCountryProblem('foreign', 'IN')).toBeUndefined();
     expect(kindCountryProblem('foreign', 'NP')).toMatch(/foreign/);
     expect(kindCountryProblem('company', 'IN')).toMatch(/foreign/);
-  });
-});
-
-describe('vendorPartyCode', () => {
-  it('is VEN- and 12 hex digits of the id', () => {
-    expect(vendorPartyCode('0a1b2c3d-4e5f-6789-abcd-ef0123456789')).toBe('VEN-0A1B2C3D4E5F');
   });
 });
 

@@ -95,9 +95,29 @@ export async function createVendorAction(
     const f = vendorFailure(err, 'create');
     return { key: nextKeyFor(f, key), errors: {}, error: f.message };
   }
+  let contactFailed = false;
+  try {
+    // The initial contact is required on create (Q-2). The same key is safe: idempotency is per command, so a
+    // retry replays the vendor create (returning the same id) and retries only the contact.
+    await createVendorContact(
+      session,
+      id,
+      {
+        name: parsed.contactName,
+        country: parsed.data.country,
+        phones: [],
+        isPortalAdmin: false,
+      },
+      key,
+    );
+  } catch {
+    // The vendor exists already: never rotate the key, and let the vendor page ask for a contact to be added.
+    contactFailed = true;
+  }
   revalidatePath('/vendors');
+  revalidatePath(`/vendors/${id}`);
   // `redirect` throws, so it stays outside the try block.
-  redirect(`/vendors/${encodeURIComponent(id)}?created=1`);
+  redirect(`/vendors/${encodeURIComponent(id)}?created=1${contactFailed ? '&contact=failed' : ''}`);
 }
 
 export async function updateVendorAction(
@@ -428,6 +448,26 @@ export async function decideBankAction(prev: PanelState, form: FormData): Promis
       ? 'The bank account is verified and active.'
       : 'The bank account was rejected.',
   );
+}
+
+export async function withdrawBankAction(prev: PanelState, form: FormData): Promise<PanelState> {
+  const o = await open(form, prev);
+  if (!o.ok) return o.state;
+  const accountId = text(form, 'accountId');
+  if (!isGuid(accountId)) {
+    return { savedCount: prev.savedCount, key: o.key, errors: {}, error: INCOMPLETE, reload: true };
+  }
+  const reason = parseReason(text(form, 'reason'));
+  if (!reason.ok) {
+    return { savedCount: prev.savedCount, key: o.key, errors: { reason: reason.error } };
+  }
+  try {
+    await rejectBankAccount(o.session, o.vendorId, accountId, { reason: reason.data }, o.key);
+  } catch (err) {
+    return refused(prev, o.key, vendorFailure(err, 'withdraw'));
+  }
+  revalidatePath(`/vendors/${o.vendorId}`);
+  return done(prev, 'The bank change was withdrawn.');
 }
 
 export async function grantPortalAction(prev: PanelState, form: FormData): Promise<PanelState> {

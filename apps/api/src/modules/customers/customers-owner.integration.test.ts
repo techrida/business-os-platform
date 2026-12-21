@@ -25,6 +25,7 @@ import {
   createStaffUser,
   createTenantWithEntity,
   customers,
+  parties,
   users,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
@@ -382,7 +383,7 @@ describe('the owner on create', () => {
     const legalName = `Refused ${randomUUID().slice(0, 8)} Pvt. Ltd.`;
     const res = await post({ legalName, ownerUserId: colleague });
     expect(res.status).toBe(403);
-    const rows = await db.select().from(customers).where(eq(customers.legalName, legalName));
+    const rows = await db.select().from(parties).where(eq(parties.legalName, legalName));
     expect(rows).toEqual([]);
   });
 

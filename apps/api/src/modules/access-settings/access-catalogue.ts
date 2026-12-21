@@ -559,6 +559,11 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
     ],
   },
   {
+    key: 'partners',
+    label: 'Partners',
+    permissions: ['partners.read', 'partners.write'],
+  },
+  {
     key: 'verification',
     label: 'Verification',
     permissions: ['verification.read', 'verification.review'],
@@ -1079,6 +1084,9 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     'Sets how much a customer may owe before new deals go on credit hold.',
   ),
   perm('customers.owner.write', "Change a customer's owner", 'onOff', ON_OFF_STAFF, []),
+  // Partners
+  perm('partners.read', 'See partners', 'record', RECORD_NO_DEPT, []),
+  perm('partners.write', 'Create and edit partners', 'onOff', ON_OFF_STAFF, []),
   // Verification
   perm('verification.read', 'See verification checks', 'record', RECORD_NO_DEPT, []),
   perm(
@@ -1879,8 +1887,7 @@ export const CHANGE_REQUEST_WORKFLOW_SPEC: WorkflowSpec = {
 
 /**
  * D-P5-12: waiving open critical UAT observations. Management approves; the Founder too above NPR 1,000,000 of
- * project contract value (the billing it unblocks when the project has no contract value). The rule labels below
- * still say "billing" because the seeded workflow in migration 0224 carries the same text. An approved waiver
+ * project contract value. Migration 0302 republished the seeded route with these labels. An approved waiver
  * unblocks both closure and billing. Facts: UatWaiverApprovalFacts.
  */
 export const UAT_WAIVER_WORKFLOW_SPEC: WorkflowSpec = {
@@ -1893,11 +1900,7 @@ export const UAT_WAIVER_WORKFLOW_SPEC: WorkflowSpec = {
       reason: 'Base route: Management decides whether open critical findings may be waived',
     },
   ],
-  rules: founderOrSecondManagement(
-    'billing it unblocks',
-    'Billing unblocked',
-    'asked for this waiver',
-  ),
+  rules: founderOrSecondManagement('project value', 'Project value', 'asked for this waiver'),
   distinctApprovers: true,
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
 };

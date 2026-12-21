@@ -7,11 +7,18 @@
 // receivables and aging services (U12's credit notes and U13's portal reads may call them).
 // Payment reminders (C25): the reminder log and manual send under /v1/receivables; the job lives in
 // RemindersWorkerModule.
+// C26 adds the statement PDF (staff and portal) under statement/.
+import { PortalCaller, PortalTxActor } from '../portal/portal.caller';
+import { PortalStatementController } from './statement/portal-statement.controller';
+import { StatementController } from './statement/statement.controller';
+import { StatementService } from './statement/statement.service';
+import { statementPdfProvider } from './statement/statement-pdf';
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { LedgerModule } from '../ledger/ledger.module';
+import { PartiesModule } from '../parties/parties.module';
 import { AgingController } from './aging/aging.controller';
 import { AgingService } from './aging/aging.service';
 import { AllocationsService } from './allocations.service';
@@ -29,7 +36,7 @@ import { RemindersController } from './reminders/reminders.controller';
 import { RemindersService } from './reminders/reminders.service';
 
 @Module({
-  imports: [AuditModule, LedgerModule, NotifyModule],
+  imports: [AuditModule, LedgerModule, NotifyModule, PartiesModule],
   controllers: [
     PaymentAllocationsController,
     ReceivablesController,
@@ -37,6 +44,8 @@ import { RemindersService } from './reminders/reminders.service';
     PaymentPromisesController,
     InvoiceHoldsController,
     RemindersController,
+    StatementController,
+    PortalStatementController,
   ],
   providers: [
     AllocationsService,
@@ -46,6 +55,10 @@ import { RemindersService } from './reminders/reminders.service';
     AgingService,
     InvoiceHoldsService,
     RemindersService,
+    StatementService,
+    statementPdfProvider,
+    PortalCaller,
+    PortalTxActor,
   ],
   exports: [AllocationsService, ReceivablesService, AgingService],
 })

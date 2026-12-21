@@ -38,6 +38,7 @@ const {
   lifecycleAction,
   proposeBankAction,
   updateVendorAction,
+  withdrawBankAction,
 } = await import('./actions');
 const { panelStart } = await import('./_lib/state');
 
@@ -60,6 +61,7 @@ function form(fields: Record<string, string>): FormData {
 const vendorForm = {
   idempotencyKey: KEY,
   legalName: 'Himal Traders Pvt. Ltd.',
+  contactName: 'Sita Sharma',
   kind: 'company',
   pan: '301234567',
   'address.country': 'NP',
@@ -71,10 +73,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   session.roles = ['procurement'];
   api.findVendorNameMatches.mockResolvedValue([]);
+  api.createVendorContact.mockResolvedValue({});
 });
 
 describe('createVendorAction', () => {
-  it('sends the contract body with the form key and goes to the new vendor', async () => {
+  it('sends the contract body with the form key, saves the first contact and goes to the new vendor', async () => {
     api.createVendor.mockResolvedValue({ id: ID });
     await expect(createVendorAction(start, form(vendorForm))).rejects.toThrow(
       `redirect /vendors/${ID}?created=1`,
@@ -88,6 +91,38 @@ describe('createVendorAction', () => {
         vatRegistered: true,
         country: 'NP',
       },
+      KEY,
+    );
+    expect(api.createVendorContact).toHaveBeenCalledWith(
+      expect.anything(),
+      ID,
+      {
+        name: 'Sita Sharma',
+        country: 'NP',
+        phones: [],
+        isPortalAdmin: false,
+      },
+      KEY,
+    );
+  });
+
+  it('requires the initial contact name before creating anything', async () => {
+    const r = await createVendorAction(start, form({ ...vendorForm, contactName: '  ' }));
+    expect(r.errors.contactName).toMatch(/contact’s name/);
+    expect(api.createVendor).not.toHaveBeenCalled();
+    expect(api.createVendorContact).not.toHaveBeenCalled();
+  });
+
+  it('keeps the key and flags the vendor page when only the first contact fails', async () => {
+    api.createVendor.mockResolvedValue({ id: ID });
+    api.createVendorContact.mockRejectedValue(apiError(500, 'internal'));
+    await expect(createVendorAction(start, form(vendorForm))).rejects.toThrow(
+      `redirect /vendors/${ID}?created=1&contact=failed`,
+    );
+    expect(api.createVendorContact).toHaveBeenCalledWith(
+      expect.anything(),
+      ID,
+      expect.objectContaining({ name: 'Sita Sharma' }),
       KEY,
     );
   });
@@ -192,6 +227,7 @@ describe('updateVendorAction', () => {
     legalName: 'Himal Traders Pvt. Ltd.',
     kind: 'company',
     pan: '301234567',
+    website: null as string | null,
     vatRegistered: false,
     status: 'draft',
     country: 'NP',
@@ -230,14 +266,55 @@ describe('updateVendorAction', () => {
     });
   });
 
-  it('D10: a switch to Nepal without a PAN stops before the API and names the PAN', async () => {
+  it('D10: a draft vendor switch to Nepal without a PAN is allowed; a non-draft one is stopped before the API', async () => {
     api.getVendor.mockResolvedValue({ ...original, kind: 'foreign', country: 'IN', pan: null });
+    api.updateVendor.mockResolvedValue({});
+    await expect(
+      updateVendorAction(
+        start,
+        form({ ...fields, kind: 'company', pan: '', 'address.country': 'NP', vatRegistered: '' }),
+      ),
+    ).rejects.toThrow('redirect /vendors/');
+    expect(api.updateVendor).toHaveBeenCalledWith(expect.anything(), ID, {
+      expectedVersion: 3,
+      kind: 'company',
+      country: 'NP',
+    });
+    api.updateVendor.mockClear();
+    api.getVendor.mockResolvedValue({
+      ...original,
+      kind: 'foreign',
+      country: 'IN',
+      pan: null,
+      status: 'pending_kyc',
+    });
     const r = await updateVendorAction(
       start,
       form({ ...fields, kind: 'company', pan: '', 'address.country': 'NP', vatRegistered: '' }),
     );
     expect(api.updateVendor).not.toHaveBeenCalled();
-    expect(r.errors.pan).toMatch(/PAN is required/);
+    expect(r.errors.pan).toMatch(/PAN is required once the vendor leaves draft/);
+  });
+
+  it('sends a new website and clears it with null', async () => {
+    api.getVendor.mockResolvedValue(original);
+    api.updateVendor.mockResolvedValue({});
+    await expect(
+      updateVendorAction(start, form({ ...fields, website: 'himal.test', vatRegistered: '' })),
+    ).rejects.toThrow('redirect');
+    expect(api.updateVendor).toHaveBeenCalledWith(expect.anything(), ID, {
+      expectedVersion: 3,
+      website: 'himal.test',
+    });
+    api.updateVendor.mockClear();
+    api.getVendor.mockResolvedValue({ ...original, website: 'https://himal.test/' });
+    await expect(
+      updateVendorAction(start, form({ ...fields, website: '', vatRegistered: '' })),
+    ).rejects.toThrow('redirect');
+    expect(api.updateVendor).toHaveBeenCalledWith(expect.anything(), ID, {
+      expectedVersion: 3,
+      website: null,
+    });
   });
 
   it('a save with nothing changed is a neutral notice, not an error (R6Q4)', async () => {
@@ -608,6 +685,51 @@ describe('bank accounts', () => {
     );
     expect(ok.saved).toMatch(/rejected/);
   });
+
+  it('withdraw needs a reason, calls the reject endpoint, and shows the proposer refusal', async () => {
+    const none = await withdrawBankAction(
+      panelStart(KEY),
+      form({ vendorId: ID, accountId: ACCOUNT, idempotencyKey: KEY }),
+    );
+    expect(none.errors.reason).toMatch(/Say why/);
+    expect(api.rejectBankAccount).not.toHaveBeenCalled();
+
+    api.rejectBankAccount.mockResolvedValue({});
+    const ok = await withdrawBankAction(
+      panelStart(KEY),
+      form({
+        vendorId: ID,
+        accountId: ACCOUNT,
+        reason: 'The details were entered incorrectly.',
+        idempotencyKey: KEY,
+      }),
+    );
+    expect(api.rejectBankAccount).toHaveBeenCalledWith(
+      expect.anything(),
+      ID,
+      ACCOUNT,
+      { reason: 'The details were entered incorrectly.' },
+      KEY,
+    );
+    expect(ok.saved).toBe('The bank change was withdrawn.');
+
+    api.rejectBankAccount.mockRejectedValue(
+      apiError(403, 'forbidden', {
+        reason: 'not_proposer',
+        message: 'Only the person who proposed this bank change can withdraw it.',
+      }),
+    );
+    const refused = await withdrawBankAction(
+      panelStart(KEY),
+      form({
+        vendorId: ID,
+        accountId: ACCOUNT,
+        reason: 'The details were entered incorrectly.',
+        idempotencyKey: KEY,
+      }),
+    );
+    expect(refused.error).toBe('Only the person who proposed this bank change can withdraw it.');
+  });
 });
 
 describe('contacts and portal access', () => {
@@ -619,7 +741,9 @@ describe('contacts and portal access', () => {
         vendorId: ID,
         idempotencyKey: KEY,
         name: 'Sita Sharma',
-        email: 'sita@example.com',
+        'emails.0.email': 'sita@example.com',
+        'emails.0.label': 'work',
+        'emails.0.isPrimary': 'true',
         country: 'NP',
         'phones.0.country': 'NP',
         'phones.0.number': '+9779812345678',
@@ -636,7 +760,7 @@ describe('contacts and portal access', () => {
       ID,
       {
         name: 'Sita Sharma',
-        email: 'sita@example.com',
+        emails: [{ email: 'sita@example.com', label: 'work', isPrimary: true }],
         country: 'NP',
         phones: [
           { country: 'NP', e164: '+9779812345678', label: 'mobile', isPrimary: true },

@@ -29,12 +29,13 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { approvalRequests } from './approvals.js';
-import { customerContacts, customers, opportunities } from './crm.js';
+import { opportunities } from './crm.js';
 import { documentTemplates } from './document-templates.js';
 import { documents } from './documents.js';
 import { adviserSignoffs } from './gl-books.js';
 import { departments, users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { partyContacts } from './party-contacts.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import type { SalesOrderBillingMode } from './sales.js';
 
 /** Postgres bytea as a Node Buffer (drizzle-orm 0.45 has no built-in bytea column). */
@@ -287,12 +288,7 @@ export const quotations = appSchema.table(
     foreignKey({
       name: 'quotations_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
-    }),
-    foreignKey({
-      name: 'quotations_customer_fk',
-      columns: [t.tenantId, t.customerPartyId],
-      foreignColumns: [customers.tenantId, customers.id],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'quotations_opportunity_fk',
@@ -464,7 +460,7 @@ export const quotationVersions = appSchema.table(
     foreignKey({
       name: 'quotation_versions_contact_fk',
       columns: [t.tenantId, t.contactId],
-      foreignColumns: [customerContacts.tenantId, customerContacts.id],
+      foreignColumns: [partyContacts.tenantId, partyContacts.id],
     }),
     foreignKey({
       name: 'quotation_versions_payment_term_fk',
@@ -646,7 +642,7 @@ export const quotationLines = appSchema.table(
     organizationId: uuid('organization_id').notNull(),
     versionId: uuid('version_id').notNull(),
     lineNo: integer('line_no').notNull(),
-    /** No FK until a catalogue table exists. */
+    /** A catalogue item (FK quotation_lines_catalog_item_fk, migration 0945, SQL only: supply-catalogue.ts imports this file). */
     catalogItemId: uuid('catalog_item_id'),
     description: text('description').notNull(),
     supplyKind: text('supply_kind').$type<'goods' | 'service'>(),

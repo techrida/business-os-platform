@@ -47,6 +47,17 @@ class ClassMarkedController {
   create(): void {}
 }
 
+@Controller('partner')
+class PartnerController {
+  @Get()
+  @Can('partners.read')
+  list(): void {}
+
+  @Post()
+  @Can('partners.write')
+  create(): void {}
+}
+
 @Controller('half')
 class HalfMarkedController {
   @Get('ok')
@@ -77,6 +88,13 @@ describe('route policy sweep (D33)', () => {
 
   it('accepts a class-level marker for every handler of the class', async () => {
     const moduleRef = await moduleWith(ClassMarkedController);
+    expect(() => assertRoutePolicy(moduleRef)).not.toThrow();
+    await moduleRef.close();
+  });
+
+  it('accepts the partner permissions on marked routes', async () => {
+    const moduleRef = await moduleWith(PartnerController);
+    expect(findUnmarkedRoutes(moduleRef)).toEqual([]);
     expect(() => assertRoutePolicy(moduleRef)).not.toThrow();
     await moduleRef.close();
   });
@@ -127,6 +145,7 @@ describe('route policy sweep on the real AppModule', () => {
       const names = discovery.getControllers().map((controller) => controller.metatype?.name);
       expect(names).toEqual(
         expect.arrayContaining([
+          'OpenApiController',
           'ProjectsController',
           'HandoversController',
           'BudgetsController',
@@ -148,6 +167,13 @@ describe('route policy sweep on the real AppModule', () => {
         import('../../modules/pm/milestones/delivery-billing.port').DeliveryBillingPort
       >(DELIVERY_BILLING_PORT, { strict: false });
       expect(typeof port.markBillableFromDelivery).toBe('function');
+      const { PUBLIC_API_ROUTES } = await import('@bos/contracts');
+      const { findPublicApiGaps } = await import('../openapi/test/public-api-coverage');
+      expect(findPublicApiGaps(moduleRef, PUBLIC_API_ROUTES)).toEqual([]);
+      const { ServerErrorAlerter } = await import('../obs/server-error-alerter');
+      expect(moduleRef.get(ServerErrorAlerter, { strict: false })).toBeInstanceOf(
+        ServerErrorAlerter,
+      );
       expect(findUnmarkedRoutes(moduleRef)).toEqual([]);
       expect(() => assertRoutePolicy(moduleRef)).not.toThrow();
     } finally {

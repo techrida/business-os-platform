@@ -6,19 +6,17 @@
 // money command does; the poster then runs in its own transaction, as the worker does.
 import { randomUUID } from 'node:crypto';
 
-import type { PostingComponent, PostingEventV2 } from '@bos/contracts';
+import type { PostingEventV2 } from '@bos/contracts';
 import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
-  glAccountRoles,
   glAccounts,
   journalLines,
   journals,
   postingEvents,
   postingExceptions,
   postingRuleSets,
-  postingRules,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import type { Queue } from 'bullmq';
@@ -47,15 +45,19 @@ import { GlPosterService } from './gl-poster.service';
 import { JournalBuilder } from './journal-builder';
 import { PostingGateRegistry } from './posting-gate.registry';
 import { PostingLoaderRegistry } from './posting-loader.registry';
+import {
+  createPosterFixtureHelpers,
+  POSTER_C1 as C1,
+  POSTER_C2 as C2,
+  POSTER_C3 as C3,
+  POSTER_DATE as DATE,
+  POSTER_TEST_EVENT as TEST_EVENT,
+  roleRule,
+  type RuleSeedInput as RuleInput,
+  STANDARD_POSTER_RULES as STANDARD_RULES,
+} from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
-
-/** The first Finance event type that is not as-built and has at least two components. */
-const TEST_EVENT = 'finance.vendor_credit_note.posted';
-const C1 = 'expense';
-const C2 = 'grni_clearing';
-const C3 = 'vat_input';
-const DATE = '2026-08-17';
 
 let testDb: TestDatabase;
 let appPool: Pool;
@@ -103,138 +105,16 @@ interface World {
   accounts: { ar: string; revenue: string; vat: string; rounding: string };
 }
 
-const seedTx = <T>(w: { scope: TxScope }, fn: Parameters<typeof withTx<T>>[3]): Promise<T> =>
-  withTx(db, w.scope, seed, fn);
-
-async function seedBooks(
-  w: { scope: TxScope },
-  state: 'setup' | 'trial' | 'live' = 'trial',
-  generation = 1,
-  booksStartDate: string | null = null,
-  openedBy: string | null = null,
-): Promise<void> {
-  await seedTx(w, (tx) =>
-    tx.execute(sql`
-      INSERT INTO app.gl_books (tenant_id, organization_id, state, current_generation, books_start_date, opened_at,
-        opened_by)
-      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${state}, ${generation}, ${booksStartDate},
-        ${state === 'live' ? sql`now()` : null}, ${state === 'live' ? openedBy : null})`),
-  );
-}
-
-async function insertAccount(
-  w: { scope: TxScope },
-  code: string,
-  over: Partial<typeof glAccounts.$inferInsert> = {},
-): Promise<string> {
-  const [row] = await seedTx(w, (tx) =>
-    tx
-      .insert(glAccounts)
-      .values({
-        ...w.scope,
-        code,
-        name: `Account ${code}`,
-        type: 'asset',
-        normalSide: 'debit',
-        effectiveFrom: '2000-01-01',
-        ...over,
-      })
-      .returning({ id: glAccounts.id }),
-  );
-  return row!.id;
-}
-
-async function setRole(w: { scope: TxScope }, roleKey: string, glAccountId: string): Promise<void> {
-  await seedTx(w, (tx) =>
-    tx
-      .insert(glAccountRoles)
-      .values({ ...w.scope, roleKey, glAccountId, effectiveFrom: '2000-01-01' }),
-  );
-}
-
-/** Accounts 1100 AR control, 4000 Revenue, 2200 VAT output, 9999 Rounding, and their four roles. */
-async function seedAccounts(w: { scope: TxScope }): Promise<World['accounts']> {
-  const accounts = {
-    ar: await insertAccount(w, '1100', { isControl: true }),
-    revenue: await insertAccount(w, '4000', { type: 'income', normalSide: 'credit' }),
-    vat: await insertAccount(w, '2200', { type: 'liability', normalSide: 'credit' }),
-    rounding: await insertAccount(w, '9999', { type: 'expense' }),
-  };
-  await setRole(w, 'ar_control', accounts.ar);
-  await setRole(w, 'revenue_services', accounts.revenue);
-  await setRole(w, 'vat_output', accounts.vat);
-  await setRole(w, 'rounding', accounts.rounding);
-  return accounts;
-}
-
-type RuleInput = Omit<
-  typeof postingRules.$inferInsert,
-  'tenantId' | 'organizationId' | 'ruleSetId' | 'eventType' | 'accountSource'
-> & { eventType?: string; accountSource?: 'role' | 'link' | 'fixed' };
-
-const roleRule = (
-  componentKey: string,
-  lineNo: number,
-  side: 'debit' | 'credit',
-  roleKey: string,
-): RuleInput => ({
-  componentKey,
-  lineNo,
-  side,
-  roleKey,
-});
-
-/** The test event's rules: c1 debit ar_control, c2 credit revenue_services, c3 credit vat_output. */
-const STANDARD_RULES: RuleInput[] = [
-  { ...roleRule(C1, 1, 'debit', 'ar_control'), carryDimensions: ['party'] },
-  roleRule(C2, 1, 'credit', 'revenue_services'),
-  roleRule(C3, 1, 'credit', 'vat_output'),
-];
-
-let setVersion = 0;
-
-/** Inserted as draft with its rules, then moved to `status` (the frozen trigger allows that order). */
-async function seedRuleSet(
-  w: World,
-  rules: RuleInput[],
-  over: {
-    status?: 'draft' | 'active' | 'retired';
-    effectiveFrom?: string;
-    isExample?: boolean;
-  } = {},
-): Promise<string> {
-  const status = over.status ?? 'active';
-  setVersion += 1;
-  return seedTx(w, async (tx) => {
-    const [set] = await tx
-      .insert(postingRuleSets)
-      .values({
-        ...w.scope,
-        version: setVersion,
-        isExample: over.isExample ?? false,
-        createdBy: w.user.id,
-      })
-      .returning({ id: postingRuleSets.id });
-    if (rules.length > 0) {
-      await tx.insert(postingRules).values(
-        rules.map((r) => ({
-          ...w.scope,
-          ruleSetId: set!.id,
-          eventType: TEST_EVENT,
-          accountSource: 'role' as const,
-          ...r,
-        })),
-      );
-    }
-    if (status !== 'draft') {
-      await tx
-        .update(postingRuleSets)
-        .set({ status, effectiveFrom: over.effectiveFrom ?? '2000-01-01', activatedAt: new Date() })
-        .where(eq(postingRuleSets.id, set!.id));
-    }
-    return set!.id;
-  });
-}
+const {
+  seedTx,
+  seedBooks,
+  insertAccount,
+  setRole,
+  seedAccounts,
+  seedRuleSet,
+  testEvent,
+  recordV2,
+} = createPosterFixtureHelpers(() => db, seed, ledger);
 
 async function newWorld(
   books: {
@@ -276,6 +156,7 @@ async function newWorld(
       amount: '113.00',
       amountNpr: '113.00',
       fxRate: '1',
+      accountingDate: DATE,
       documentDate: DATE,
     }),
   );
@@ -291,40 +172,6 @@ async function newWorld(
   }
   const accounts = await seedAccounts(partial);
   return { scope, user, finance, customer, openItem: item.id, accounts };
-}
-
-function testEvent(
-  w: World,
-  over: Partial<PostingEventV2> = {},
-  amounts = ['113.00', '100.00', '13.00'],
-): PostingEventV2 {
-  const [a1, a2, a3] = amounts;
-  const components: PostingComponent[] = [
-    { key: C1, amount: a1!, amountNpr: a1!, dims: { openItemId: w.openItem } },
-    { key: C2, amount: a2!, amountNpr: a2! },
-    { key: C3, amount: a3!, amountNpr: a3! },
-  ];
-  return {
-    eventType: TEST_EVENT,
-    sourceType: 'vendor_credit_note',
-    sourceId: randomUUID(),
-    accountingDate: DATE,
-    documentDate: DATE,
-    documentNumber: `VCN-${randomUUID().slice(0, 6)}`,
-    currency: 'NPR',
-    fxRate: '1',
-    party: { kind: 'customer', id: w.customer },
-    components,
-    ...over,
-  };
-}
-
-/** Records the event as a money command does (user actor, committed); returns the posting event id. */
-async function recordV2(w: World, event: PostingEventV2): Promise<string> {
-  const { event: row } = await withTx(db, w.scope, w.user, (tx) =>
-    ledger.recordPosting(tx, w.scope, w.user, event),
-  );
-  return row.id;
 }
 
 const read = <T>(w: { scope: TxScope }, fn: Parameters<typeof withTx<T>>[3]): Promise<T> =>
@@ -466,6 +313,7 @@ async function recordV1(w: World): Promise<string> {
       sourceType: 'tax_invoice',
       sourceId: randomUUID(),
       event: 'invoice_issued',
+      accountingDate: '2026-04-01',
     }),
   );
   return event.id;
@@ -891,7 +739,7 @@ describe('nothing to post closes an open exception', () => {
 const BHADRA = { name: 'Bhadra 2083', start: '2026-08-17', end: '2026-09-16' };
 
 describe('closed period, live numbers and example rules', () => {
-  it('an event dated in a hard-closed period is PERIOD_CLOSED; a soft-closed one posts', async () => {
+  it('an event dated in a closed period is PERIOD_CLOSED, hard-closed or soft-closed', async () => {
     const hard = await newWorld();
     await seedRuleSet(hard, STANDARD_RULES);
     const hardPeriod = await insertPeriod(hard, BHADRA);
@@ -909,8 +757,21 @@ describe('closed period, live numbers and example rules', () => {
     const softPeriod = await insertPeriod(soft, BHADRA);
     const e2 = await recordV2(soft, testEvent(soft));
     await setPeriodStatus(soft, softPeriod, 'soft_closed');
-    expect(await poster.postOne(soft.scope, e2)).toBe('posted');
-    expect((await journalsOf(soft, e2))[0]?.fiscalPeriodId).toBe(softPeriod);
+    // The system poster refuses a soft-closed period as well, whatever ambient user grants allow (F05 AC4).
+    expect(await poster.postOne(soft.scope, e2)).toBe('exception');
+    expect((await exceptionsOf(soft, e2))[0]).toMatchObject({
+      code: 'PERIOD_CLOSED',
+      detail: { eventType: TEST_EVENT, periodName: 'Bhadra 2083', accountingDate: DATE },
+    });
+    expect(await journalsOf(soft, e2)).toEqual([]);
+    // The refusal moves no date: the event keeps the accounting date the money command froze.
+    const [stored] = await read(soft, (tx) =>
+      tx
+        .select({ accountingDate: postingEvents.accountingDate })
+        .from(postingEvents)
+        .where(eq(postingEvents.id, e2)),
+    );
+    expect(stored?.accountingDate).toBe(DATE);
   });
 
   it('live books number journals JV in order; trial books do not', async () => {
@@ -1025,6 +886,7 @@ describe('events the poster skips', () => {
         sourceType: 'payment',
         sourceId: randomUUID(),
         event: 'payment_verified',
+        accountingDate: '2026-04-01',
       }),
     );
     await expectSkipped(asBuilt, event.id);
@@ -1405,5 +1267,159 @@ describe('a late refusal keeps a newer diagnosis', () => {
       attempts: 1,
       detail: { periodName: 'Bhadra 2083' },
     });
+  });
+});
+
+describe('year end journals', () => {
+  const YEAR_END_DATE = '2027-07-16';
+  const YEAR_CLOSE_RULES: RuleInput[] = [
+    {
+      eventType: 'finance.year.closed',
+      componentKey: 'income_close',
+      lineNo: 1,
+      side: 'debit',
+      accountSource: 'link',
+      linkPurpose: 'self',
+    },
+    {
+      eventType: 'finance.year.closed',
+      componentKey: 'income_close',
+      lineNo: 2,
+      side: 'credit',
+      roleKey: 'retained_earnings',
+    },
+    {
+      eventType: 'finance.year.closed',
+      componentKey: 'expense_close',
+      lineNo: 1,
+      side: 'debit',
+      roleKey: 'retained_earnings',
+    },
+    {
+      eventType: 'finance.year.closed',
+      componentKey: 'expense_close',
+      lineNo: 2,
+      side: 'credit',
+      accountSource: 'link',
+      linkPurpose: 'self',
+    },
+  ];
+
+  async function yearEndSetup() {
+    const w = await newWorld();
+    await seedRuleSet(w, [...STANDARD_RULES, ...YEAR_CLOSE_RULES]);
+    const income = await insertAccount(w, '4100', { type: 'income', normalSide: 'credit' });
+    const retained = await insertAccount(w, '3100', { type: 'equity', normalSide: 'credit' });
+    await setRole(w, 'retained_earnings', retained);
+    const periodId = await insertPeriod(w, {
+      name: 'Asar 2083',
+      start: '2027-06-17',
+      end: YEAR_END_DATE,
+    });
+    const yearId = await seedTx(w, async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(sql`
+        SELECT id FROM app.fiscal_years
+        WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}`);
+      return rows[0]!.id;
+    });
+    const closeId = randomUUID();
+    await seedTx(w, (tx) =>
+      tx.execute(sql`
+        INSERT INTO app.fiscal_year_closes (id, tenant_id, organization_id, fiscal_year_id, revision, closed_by)
+        VALUES (${closeId}, ${w.scope.tenantId}, ${w.scope.organizationId}, ${yearId}, 1, ${w.user.id})`),
+    );
+    return { w, income, retained, periodId, yearId, closeId };
+  }
+
+  function closeEvent(income: string, closeId: string): PostingEventV2 {
+    return {
+      eventType: 'finance.year.closed',
+      sourceType: 'fiscal_year_close',
+      sourceId: closeId,
+      accountingDate: YEAR_END_DATE,
+      documentDate: YEAR_END_DATE,
+      documentNumber: 'Year close 2083/84',
+      currency: 'NPR',
+      fxRate: '1',
+      components: [
+        {
+          key: 'income_close',
+          amount: '500.00',
+          amountNpr: '500.00',
+          link: { ownerType: 'gl_account', ownerId: income },
+        },
+      ],
+    };
+  }
+
+  it('a year close event posts into a hard-closed month as a closing journal and sets the year closing journal', async () => {
+    const { w, income, retained, periodId, yearId, closeId } = await yearEndSetup();
+    const eventId = await recordV2(w, closeEvent(income, closeId));
+    await setPeriodStatus(w, periodId, 'hard_closed');
+
+    expect(await poster.postOne(w.scope, eventId)).toBe('posted');
+    const [journal] = await journalsOf(w, eventId);
+    expect(journal?.journalType).toBe('closing');
+    expect(journal?.reversesJournalId).toBeNull();
+    const lines = await linesOf(w, journal!.id);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ glAccountId: income, debitNpr: '500.00', creditNpr: '0.00' });
+    expect(lines[1]).toMatchObject({
+      glAccountId: retained,
+      debitNpr: '0.00',
+      creditNpr: '500.00',
+    });
+    const closing = await seedTx(w, async (tx) => {
+      const { rows } = await tx.execute<{ closing_journal_id: string | null }>(sql`
+        SELECT closing_journal_id FROM app.fiscal_years WHERE id = ${yearId}`);
+      return rows[0]?.closing_journal_id ?? null;
+    });
+    expect(closing).toBe(journal!.id);
+  });
+
+  it('the year reopen event posts the swapped lines as a closing journal', async () => {
+    const { w, income, retained, periodId, closeId } = await yearEndSetup();
+    const ordinary = await recordV2(
+      w,
+      testEvent(w, { accountingDate: YEAR_END_DATE, documentDate: YEAR_END_DATE }),
+    );
+    const closedId = await recordV2(w, closeEvent(income, closeId));
+    await setPeriodStatus(w, periodId, 'hard_closed');
+    expect(await poster.postOne(w.scope, closedId)).toBe('posted');
+    const [closedJournal] = await journalsOf(w, closedId);
+    const closedLines = await linesOf(w, closedJournal!.id);
+
+    const reopenId = await recordV2(w, {
+      eventType: 'finance.year.reopened',
+      sourceType: 'fiscal_year_close',
+      sourceId: closeId,
+      accountingDate: YEAR_END_DATE,
+      documentDate: YEAR_END_DATE,
+      documentNumber: 'Year reopen 2083/84',
+      currency: 'NPR',
+      fxRate: '1',
+      components: [],
+      reverses: {
+        sourceType: 'fiscal_year_close',
+        sourceId: closeId,
+        eventType: 'finance.year.closed',
+      },
+    });
+    expect(await poster.postOne(w.scope, reopenId)).toBe('posted');
+    const [reopenJournal] = await journalsOf(w, reopenId);
+    expect(reopenJournal?.journalType).toBe('closing');
+    expect(reopenJournal?.reversesJournalId).toBeNull();
+    const reopenLines = await linesOf(w, reopenJournal!.id);
+    expect(reopenLines).toHaveLength(2);
+    for (const line of reopenLines) {
+      const original = closedLines.find((l) => l.glAccountId === line.glAccountId);
+      expect(original).toBeDefined();
+      expect(line.debitNpr).toBe(original!.creditNpr);
+      expect(line.creditNpr).toBe(original!.debitNpr);
+    }
+    expect(reopenLines.map((l) => l.glAccountId).sort()).toEqual([income, retained].sort());
+
+    expect(await poster.postOne(w.scope, ordinary)).toBe('exception');
+    expect((await exceptionsOf(w, ordinary))[0]).toMatchObject({ code: 'PERIOD_CLOSED' });
   });
 });

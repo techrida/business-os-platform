@@ -115,6 +115,7 @@ function Controls({
 export function ReportFilters({
   pipelineBy,
   quotationsBy,
+  expiringWithin,
   ...controls
 }: {
   from: string;
@@ -126,9 +127,10 @@ export function ReportFilters({
   currencies: readonly string[];
   pipelineBy: string;
   quotationsBy: string;
+  expiringWithin: string;
 }) {
   return (
-    <FilterBar preserve={{ pipelineBy, quotationsBy }}>
+    <FilterBar preserve={{ pipelineBy, quotationsBy, expiringWithin }}>
       <Controls {...controls} />
     </FilterBar>
   );

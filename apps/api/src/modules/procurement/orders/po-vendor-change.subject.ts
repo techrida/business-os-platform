@@ -7,7 +7,7 @@
 // - returned or rejected: the order stays as it was and can be issued, or changed again.
 // A draft that moved on since the request (not a draft any more, or edited) is refused (409), never silently skipped.
 import type { ApprovalContext } from '@bos/contracts';
-import { purchaseOrders, purchaseRequests, scoped, vendorQuotations, vendors } from '@bos/db';
+import { parties, purchaseOrders, purchaseRequests, scoped, vendorQuotations } from '@bos/db';
 import { Logger } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 
@@ -68,13 +68,13 @@ export class PoVendorChangeSubject implements ApprovalSubject {
         status: purchaseOrders.status,
         currency: purchaseOrders.currency,
         approvedTotal: purchaseOrders.approvedTotal,
-        vendorName: vendors.legalName,
+        vendorName: parties.legalName,
         request: requestFactsColumns,
       })
       .from(purchaseOrders)
       .leftJoin(
-        vendors,
-        and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
+        parties,
+        and(eq(parties.tenantId, purchaseOrders.tenantId), eq(parties.id, purchaseOrders.vendorId)),
       )
       .innerJoin(purchaseRequests, requestOf(purchaseOrders))
       .where(scoped(scope).where(purchaseOrders, eq(purchaseOrders.id, poId)));

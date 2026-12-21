@@ -6,6 +6,12 @@ import { z } from 'zod';
 import { AddressLinesSchema } from './addresses.js';
 import { CountryCodeSchema } from './countries.js';
 import { DocumentVersionDtoSchema } from './documents.js';
+import {
+  contactEmailAliasProblem,
+  EmailSchema,
+  PartyEmailsSchema,
+  type PartyEmailInput,
+} from './emails.js';
 import { CurrencySchema, DecimalString } from './money.js';
 import {
   nepalPhoneProblem,
@@ -14,6 +20,9 @@ import {
   phoneCountryFromE164,
   phoneProblem,
 } from './phones.js';
+import { WebsiteSchema } from './website.js';
+
+export { EmailSchema, emailInput } from './emails.js';
 
 import {
   CUSTOMER_RELATIONSHIPS,
@@ -53,14 +62,6 @@ export const PhoneSchema = z
     const problem = nepalPhoneProblem(phone);
     if (problem !== null) ctx.addIssue({ code: 'custom', message: problem });
   });
-/**
- * An email address a person typed or pasted. Whitespace around it (a pasted trailing space or line break) is trimmed
- * before the check, so it never fails validation or a lookup; characters inside are kept, so an inner space is still
- * refused. Use it for write input only: read schemas return the address as stored.
- */
-export const emailInput = (max: number) => z.string().trim().pipe(z.email().max(max));
-export const EmailSchema = emailInput(254);
-
 // ---------------------------------------------------------------------------------------------
 // Customers and contacts
 // ---------------------------------------------------------------------------------------------
@@ -100,13 +101,16 @@ export function nepalPanProblem(
  */
 export const CustomerFieldsSchema = z.strictObject({
   legalName: text(200),
+  /** The company's website; normalised to http(s):// by WebsiteSchema. */
+  website: WebsiteSchema.optional(),
   panVatNo: PanVatNoSchema.optional(),
   industry: text(100).optional(),
   relationship: CustomerRelationshipSchema.default('prospect'),
   ownerUserId: z.guid().optional(),
   defaultCurrency: CurrencySchema.optional(),
   country: CountryCodeSchema,
-  address: AddressLinesSchema,
+  /** Optional: line and city together, or none (the country is always present). */
+  address: AddressLinesSchema.optional(),
 });
 export type CustomerFields = z.infer<typeof CustomerFieldsSchema>;
 
@@ -132,25 +136,42 @@ const personPartyFields = {
   phones: PartyPhonesSchema.default([]),
 };
 
+/** The legacy single `email` beside the new `emails` list must name the primary email when both are sent. */
+function refineContactEmailAlias(
+  body: { email?: string | undefined; emails?: PartyEmailInput[] | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  const problem = contactEmailAliasProblem(body.email, body.emails);
+  if (problem !== null) ctx.addIssue({ code: 'custom', message: problem, path: ['email'] });
+}
+
 /**
- * A contact that carries an email. A quotation is sent by email, so a customer must always have at
- * least one contact with an address: its first contact, and a contact created by lead conversion.
+ * A contact body with zero or more emails. `email` stays for existing callers (the primary address); `emails`
+ * carries the full list, primary first. Neither is required: a prospect may be saved without an email.
  */
-export const ContactWithEmailBodySchema = z.strictObject({
+const ContactWithEmailFieldsSchema = z.strictObject({
   fullName: text(200),
-  email: EmailSchema,
+  email: EmailSchema.optional(),
+  emails: PartyEmailsSchema.optional(),
   ...personPartyFields,
   title: text(100).optional(),
   isPrimary: z.boolean().default(false),
 });
+export const ContactWithEmailBodySchema =
+  ContactWithEmailFieldsSchema.superRefine(refineContactEmailAlias);
 export type ContactWithEmailBody = z.infer<typeof ContactWithEmailBodySchema>;
 
 /**
  * `POST /v1/customers`: the customer and its first contact, created together (one transaction, so a
- * refusal leaves neither). The first contact needs an email and becomes the main contact.
+ * refusal leaves neither). The first contact becomes the main contact; its email is optional and `country`
+ * defaults to NP.
  */
 export const CreateCustomerBodySchema = CustomerFieldsSchema.extend({
-  contact: ContactWithEmailBodySchema.omit({ isPrimary: true }),
+  /** Country defaults to Nepal when omitted. */
+  country: CountryCodeSchema.default('NP'),
+  contact: ContactWithEmailFieldsSchema.omit({ isPrimary: true }).superRefine(
+    refineContactEmailAlias,
+  ),
   /**
    * F1-Q55: why this customer is created although a possible duplicate already exists ("Create anyway"). Optional
    * until the name, or the PAN/VAT number without spaces and hyphens, matches a live customer the caller can read;
@@ -161,8 +182,11 @@ export const CreateCustomerBodySchema = CustomerFieldsSchema.extend({
 }).superRefine(refineNepalPan);
 export type CreateCustomerBody = z.infer<typeof CreateCustomerBodySchema>;
 
-export const UpdateCustomerBodySchema = CustomerFieldsSchema.partial()
+export const UpdateCustomerBodySchema = CustomerFieldsSchema.omit({ address: true })
+  .partial()
   .extend({
+    /** `null` clears the address; an object sets both line and city. */
+    address: AddressLinesSchema.nullable().optional(),
     /** The row version the client saw; a different current version means 409. */
     expectedVersion: z.number().int().min(1),
   })
@@ -175,6 +199,8 @@ export const CustomerDtoSchema = z.object({
   /** Display number, for example CUS-0001. */
   number: z.string().min(1).max(32),
   legalName: z.string(),
+  /** The company's website (normalised http(s) URL), or null. */
+  website: z.string().nullable().default(null),
   panVatNo: PanVatNoSchema.nullable(),
   industry: z.string().nullable(),
   relationship: CustomerRelationshipSchema,
@@ -191,7 +217,8 @@ export const CustomerDtoSchema = z.object({
   primaryPhone: PartyPhoneSchema.nullable().optional(),
   defaultCurrency: CurrencySchema.nullable(),
   country: CountryCodeSchema,
-  address: AddressLinesSchema,
+  /** The street lines and city, or null when the customer has no address. */
+  address: AddressLinesSchema.nullable(),
   /** The customer's logo (`app.customers.logo_document_id`); null or absent shows initials. */
   logoDocumentId: z.guid().nullable().optional(),
   /** Set when this record was merged into another; the target is the live one. */
@@ -253,22 +280,30 @@ export type UpdateCustomerTermsBody = z.infer<typeof UpdateCustomerTermsBodySche
  * `POST /v1/customers/:id/contacts`. The email is optional here only because a later contact may
  * have none: the API refuses a contact without one while the customer has no contact with an email.
  */
-export const CreateContactBodySchema = z.strictObject({
-  fullName: text(200),
-  email: EmailSchema.optional(),
-  ...personPartyFields,
-  title: text(100).optional(),
-  isPrimary: z.boolean().default(false),
-  /** C31: receives invoices and payment reminders. */
-  receivesBilling: z.boolean().default(false),
-});
+export const CreateContactBodySchema = z
+  .strictObject({
+    fullName: text(200),
+    /** The legacy primary email; when `emails` is also sent it must match the primary email. */
+    email: EmailSchema.optional(),
+    /** The full email list, primary first; replaces the old single email. */
+    emails: PartyEmailsSchema.optional(),
+    ...personPartyFields,
+    title: text(100).optional(),
+    isPrimary: z.boolean().default(false),
+    /** C31: receives invoices and payment reminders. */
+    receivesBilling: z.boolean().default(false),
+  })
+  .superRefine(refineContactEmailAlias);
 export type CreateContactBody = z.infer<typeof CreateContactBodySchema>;
 
 export const ContactDtoSchema = z.object({
   id: z.guid(),
   customerId: z.guid(),
   fullName: z.string(),
+  /** The primary email (kept in sync with `emails` for existing callers). */
   email: z.string().nullable(),
+  /** Every email of the contact, primary first, then in saved order. */
+  emails: PartyEmailsSchema.default([]),
   country: CountryCodeSchema,
   /** The contact's numbers, primary first, then in their saved order (one primary, no repeats). */
   phones: PartyPhonesSchema,
@@ -281,17 +316,23 @@ export const ContactDtoSchema = z.object({
 });
 export type ContactDto = z.infer<typeof ContactDtoSchema>;
 
-/** `PATCH /v1/customers/:id/contacts/:contactId` (C31). Only the sent fields change; `phones` replaces the list. */
-export const UpdateContactBodySchema = z.strictObject({
-  fullName: text(200).optional(),
-  email: EmailSchema.optional(),
-  country: CountryCodeSchema.optional(),
-  phones: PartyPhonesSchema.optional(),
-  title: text(100).optional(),
-  isPrimary: z.boolean().optional(),
-  receivesBilling: z.boolean().optional(),
-  expectedVersion: z.number().int().min(1),
-});
+/**
+ * `PATCH /v1/customers/:id/contacts/:contactId` (C31). Only the sent fields change; `phones` and `emails` replace
+ * their lists (`emails: []` clears every email; the legacy `email` replaces the list with that one primary).
+ */
+export const UpdateContactBodySchema = z
+  .strictObject({
+    fullName: text(200).optional(),
+    email: EmailSchema.optional(),
+    emails: PartyEmailsSchema.optional(),
+    country: CountryCodeSchema.optional(),
+    phones: PartyPhonesSchema.optional(),
+    title: text(100).optional(),
+    isPrimary: z.boolean().optional(),
+    receivesBilling: z.boolean().optional(),
+    expectedVersion: z.number().int().min(1),
+  })
+  .superRefine(refineContactEmailAlias);
 export type UpdateContactBody = z.infer<typeof UpdateContactBodySchema>;
 
 /** `POST /v1/customers/:id/contacts/:contactId/remove` (C31). */
@@ -970,7 +1011,19 @@ const ConvertContactChoiceSchema = z.discriminatedUnion('mode', [
   z.strictObject({
     mode: z.literal('create'),
     // No default: an omitted list takes copies of the lead's numbers, an explicit `[]` means none.
-    contact: ContactWithEmailBodySchema.extend({ phones: PartyPhonesSchema.optional() }),
+    contact: ContactWithEmailFieldsSchema.extend({
+      phones: PartyPhonesSchema.optional(),
+    }).superRefine((contact, ctx) => {
+      const alias = contactEmailAliasProblem(contact.email, contact.emails);
+      if (alias !== null) ctx.addIssue({ code: 'custom', path: ['email'], message: alias });
+      if (contact.email === undefined && (contact.emails?.length ?? 0) === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['email'],
+          message: 'an email is required so quotations can be sent',
+        });
+      }
+    }),
   }),
 ]);
 

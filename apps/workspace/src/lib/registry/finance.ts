@@ -15,7 +15,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Bank',
     href: '/accounting/bank',
     icon: 'banknote',
-    phase: 'later',
+    phase: 'P7',
     permission: 'bank.read',
   },
   {
@@ -35,7 +35,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Assets',
     href: '/assets',
     icon: 'briefcase',
-    phase: 'later',
+    phase: 'P7',
     permission: 'asset.read',
   },
   {
@@ -45,7 +45,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Period close',
     href: '/accounting/periods',
     icon: 'list-checks',
-    phase: 'later',
+    phase: 'P7',
     permission: 'gl.period.close',
   },
 ];
@@ -67,7 +67,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/employees',
     order: 30,
     permission: 'payables.payout.record',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payments.due',
@@ -76,7 +76,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/due',
     order: 50,
     permission: ['ap.read', 'payables.payment.request'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payments.aging',
@@ -85,7 +85,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/aging',
     order: 60,
     permission: 'ap.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payments.batches',
@@ -94,7 +94,16 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/batches',
     order: 70,
     permission: ['payables.payout.record', 'payables.payout.confirm'],
-    ready: false,
+    ready: true,
+  },
+  {
+    id: 'finance.tax.vat-return',
+    entry: 'core.tax',
+    label: 'VAT return',
+    href: '/tax/vat',
+    order: 30,
+    permission: 'tax.register.read',
+    ready: true,
   },
   {
     id: 'finance.tax.tds',
@@ -112,7 +121,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/bank',
     order: 10,
     permission: 'bank.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.bank.statements',
@@ -121,7 +130,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/bank/statements',
     order: 20,
     permission: ['bank.statement.import', 'bank.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.bank.reconciliations',
@@ -130,7 +139,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/bank/reconciliations',
     order: 30,
     permission: ['bank.reconcile', 'bank.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.bank.unassigned',
@@ -139,7 +148,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payments/unassigned',
     order: 40,
     permission: 'payment.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.journals',
@@ -148,7 +157,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/journals',
     order: 10,
     permission: 'gl.journal.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.accounts',
@@ -166,7 +175,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/trial-balance',
     order: 30,
     permission: 'gl.report.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.manual-journals',
@@ -175,7 +184,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/manual-journals',
     order: 40,
     permission: ['gl.journal.prepare', 'gl.journal.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.statements',
@@ -184,7 +193,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/reports',
     order: 50,
     permission: 'gl.report.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.books',
@@ -193,7 +202,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/books',
     order: 60,
     permission: ['gl.books.manage', 'gl.exception.resolve', 'gl.books.open'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.close.periods',
@@ -202,7 +211,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/periods',
     order: 10,
     permission: ['gl.period.close', 'gl.account.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.close.checklist',
@@ -211,7 +220,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/close',
     order: 20,
     permission: ['gl.period.close', 'gl.report.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.close.revaluation',
@@ -220,7 +229,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/revaluation',
     order: 30,
     permission: ['fx.revalue', 'gl.report.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.runs',
@@ -229,7 +238,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll/runs',
     order: 20,
     permission: 'payroll.run.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.payslips',
@@ -238,7 +247,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll/payslips',
     order: 30,
     permission: ['payroll.payslip.publish', 'payroll.run.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.setup',
@@ -247,7 +256,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll/components',
     order: 40,
     permission: ['payroll.config.write', 'payroll.salary.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.reports',
@@ -256,7 +265,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll/reports',
     order: 50,
     permission: 'payroll.report.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.my-record.payslips',
@@ -265,7 +274,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me/payslips',
     order: 20,
     permission: 'payroll.payslip.read',
-    ready: false,
+    ready: true,
   },
 ];
 
@@ -279,7 +288,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'calendar-days',
     description: 'What happens to a document dated in a closed period.',
     permission: 'gl.period.close',
-    ready: false,
+    ready: true,
   },
   {
     id: 'posting-rules',
@@ -290,7 +299,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layers',
     description: 'Which accounts each kind of document posts to.',
     permission: ['gl.rules.write', 'gl.account.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'report-layouts',
@@ -301,7 +310,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layout-template',
     description: 'The lines of the profit and loss, balance sheet and cash flow.',
     permission: ['settings.finance.write', 'gl.report.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'stock-valuation',
@@ -312,7 +321,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layers',
     description: 'The date from which stock movements reach the books.',
     permission: 'gl.books.manage',
-    ready: false,
+    ready: true,
   },
 ];
 
@@ -325,8 +334,25 @@ export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
     permission: 'payables.payout.record',
     order: 10,
   },
+  {
+    key: 'finance.new-manual-journal',
+    label: 'New manual journal',
+    href: '/accounting/manual-journals/new',
+    icon: 'file-text',
+    permission: 'gl.journal.prepare',
+    order: 20,
+  },
 ];
 export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_config_change', label: 'Chart change', chip: 'Ledger' },
   { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
+  { documentType: 'gl_period_reopen', label: 'Period reopen', chip: 'Ledger' },
+  { documentType: 'fx_rate_correction', label: 'Exchange rate correction', chip: 'Ledger' },
+  { documentType: 'fx_revaluation', label: 'Currency revaluation', chip: 'Ledger' },
+  { documentType: 'gl_manual_journal', label: 'Manual journal', chip: 'Ledger' },
+  { documentType: 'bank_reconciliation', label: 'Bank reconciliation', chip: 'Bank' },
+  { documentType: 'asset_depreciation_run', label: 'Depreciation run', chip: 'Assets' },
+  { documentType: 'asset_disposal', label: 'Asset disposal', chip: 'Assets' },
+  { documentType: 'employee_salary_change', label: 'Salary change', chip: 'Payroll' },
+  { documentType: 'payroll_run', label: 'Payroll run', chip: 'Payroll' },
 ];

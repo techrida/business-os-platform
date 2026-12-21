@@ -20,6 +20,7 @@ import {
 import {
   documents,
   documentVersions,
+  parties,
   purchaseOrderLines,
   purchaseOrders,
   scoped,
@@ -212,9 +213,9 @@ export class VendorDeliveryNoticesService {
             after,
           });
           const [vendor] = await tx
-            .select({ legalName: vendors.legalName })
-            .from(vendors)
-            .where(and(eq(vendors.tenantId, who.scope.tenantId), eq(vendors.id, partyId)));
+            .select({ legalName: parties.legalName })
+            .from(parties)
+            .where(and(eq(parties.tenantId, who.scope.tenantId), eq(parties.id, partyId)));
           await this.notify.notifyRole(tx, 'warehouse', {
             title: `Delivery on the way for purchase order ${po.number}`,
             body: `${vendor?.legalName ?? 'A vendor'} sent a delivery notice, challan ${b.vendorReference}.`,

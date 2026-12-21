@@ -27,6 +27,8 @@ pnpm --filter @bos/api exec tsx test/perf-data/cli.ts cleanup
 
 `BOS_PERF_STORAGE_ROOT` must be the same file root the disposable API uses for `FILES_ROOT`, never a shared root: the first invocation binds it to the database and refuses to reuse it for another database. `BOS_PERF_DB_URL` is not stored or printed. The manifest defaults to `perf-manifest.json` in that storage root; optionally set `BOS_PERF_MANIFEST` to an absolute output path. It contains tenant/entity, staff/group, customer/portal and generated row IDs, not credentials. Keep it outside source control. A successful create or load replaces the manifest atomically; after cleanup it is a historical identifier list, not live data.
 
+**The loader replaces the manifest.** Every successful `create` or `load` writes a new `perf-manifest.json` for what is in the database now. After restoring a saved dump, copy the dump's manifest to a separate path first and set `BOS_PERF_MANIFEST` to a new path before `load`, or the counts in the manifest (for example 11,000 invoices) will no longer match the dump (10,000). Portal and count checks read the manifest.
+
 The offline generator works with database-only staff. For authenticated workloads, use the dedicated machine accounts described below.
 
 | Data                   | Default volume / state                                                                                                                        |

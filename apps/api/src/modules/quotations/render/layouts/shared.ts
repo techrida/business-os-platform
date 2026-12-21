@@ -41,6 +41,8 @@ export interface RenderContext {
   logo: string | null;
   /** True when the logo was chosen for the colour it sits on (snapshot.logoForBackground); else a plate may be needed. */
   logoChosen: boolean;
+  /** The signature image, set only when it passed the data-URL schema. */
+  signature: string | null;
   /** The frozen template's sections (C11). Absent: the coded sections of v0.5.8. */
   template?: TemplateRender;
 }
@@ -129,24 +131,27 @@ type PrintableAddress = { line: string; city: string; country: CountryCode };
  * The printed parts of an address, unescaped: street, city, then the country's name, left out when it is
  * `ownCountry` (see formatAddressLines). The footer joins them inline, the memo letterhead stacks them.
  */
-export const addressParts = (a: PrintableAddress, ownCountry?: CountryCode): string[] =>
-  formatAddressLines(a, a.country, ownCountry);
+export const addressParts = (a: PrintableAddress | null, ownCountry?: CountryCode): string[] =>
+  a === null ? [] : formatAddressLines(a, a.country, ownCountry);
 
-export const addressLines = (a: PrintableAddress, ownCountry?: CountryCode): string =>
+export const addressLines = (a: PrintableAddress | null, ownCountry?: CountryCode): string =>
   addressParts(a, ownCountry)
     .map((l) => `<div>${escapeHtml(l)}</div>`)
     .join('');
 
-export const addressInline = (a: PrintableAddress, ownCountry?: CountryCode): string =>
+export const addressInline = (a: PrintableAddress | null, ownCountry?: CountryCode): string =>
   escapeHtml(addressParts(a, ownCountry).join(', '));
 
 type Party = CustomerQuotationView['issuer'];
 
-export const printable = (party: Party): PrintableAddress => ({
-  line: party.address.line,
-  city: party.address.city,
-  country: party.country,
-});
+export const printable = (party: Party): PrintableAddress | null =>
+  party.address === null
+    ? null
+    : {
+        line: party.address.line,
+        city: party.address.city,
+        country: party.country,
+      };
 
 /** The issuing entity's own address, its country always printed: the entity is where "own country" is measured from. */
 export const issuerAddressLines = (ctx: RenderContext): string =>
@@ -334,7 +339,7 @@ export function signatory(ctx: RenderContext): string {
       : '';
   return `<section class="sign">
       <p class="sign-for">For ${esc(ctx.view.issuer.legalName)}</p>
-      <div class="sign-line"></div>
+      <div class="sign-line">${ctx.signature ? `<img class="sign-image" src="${ctx.signature}" alt="">` : ''}</div>
       ${signatoryName ? `<p class="sign-name">${esc(signatoryName)}</p>` : ''}
       <p class="sign-title">${esc(signatoryTitle ?? sig?.companySignatoryLabel ?? 'Authorised signatory')}</p>${extras}
     </section>${customer}`;
@@ -383,13 +388,14 @@ export function footer(ctx: RenderContext): string {
       ? `<div class="foot-col foot-col--${kind}">${glyph}<div>${lines.map((l) => `<div>${l}</div>`).join('')}</div></div>`
       : '';
   const contact = [p.email, p.website].filter((v): v is string => Boolean(v)).map(breakableAddress);
+  const addr = addressInline(printable(ctx.view.issuer));
   return `<footer class="foot">
     ${col(
       'tel',
       ICON_PHONE,
       p.phones.map((phone) => esc(formatPhoneForPrint(phone))),
     )}
-    ${col('addr', ICON_PIN, [addressInline(printable(ctx.view.issuer))])}
+    ${col('addr', ICON_PIN, addr ? [addr] : [])}
     ${col('mail', ICON_MAIL, contact)}
     ${col('pan', ICON_ID, pan ? [`PAN/VAT No. ${esc(pan)}`] : [])}
     <div class="foot-bar"></div>
@@ -399,7 +405,7 @@ export function footer(ctx: RenderContext): string {
 /** Footer box height; the sheet's bottom spacer adds a gap above it. */
 export const FOOTER_HEIGHT_MM = 24;
 
-export const baseCss = (p: BrandPalette): string => `
+export const baseCss = (p: BrandPalette, hasSignature: boolean): string => `
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
   html { font-size: 9.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -501,7 +507,7 @@ export const baseCss = (p: BrandPalette): string => `
   .sign { width: 64mm; margin: 6mm 0 0 auto; text-align: center; break-inside: avoid; }
   .sign-for { font-size: 8.5pt; color: ${N.muted}; }
   .sign-line { height: 12mm; border-bottom: 0.75pt solid ${N.lineStrong}; margin-bottom: 4pt; }
-  .sign-name { font-weight: 700; }
+${hasSignature ? '  .sign-image { display: block; max-width: 56mm; max-height: 11mm; margin: 0.5mm auto 0; object-fit: contain; }\n' : ''}  .sign-name { font-weight: 700; }
   .sign-title { font-size: 8.5pt; color: ${N.muted}; }
 
   .foot {
@@ -522,14 +528,14 @@ export const baseCss = (p: BrandPalette): string => `
 
 /** Wraps a layout's body in the paginating sheet and the page shell. */
 export function documentShell(ctx: RenderContext, layoutClass: string, out: LayoutOutput): string {
-  const csp = `default-src 'none'; style-src 'unsafe-inline'${ctx.logo ? '; img-src data:' : ''}`;
+  const csp = `default-src 'none'; style-src 'unsafe-inline'${ctx.logo || ctx.signature ? '; img-src data:' : ''}`;
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${docRef(ctx.view)}</title>
-<style>${baseCss(ctx.palette)}${out.css}</style>
+<style>${baseCss(ctx.palette, ctx.signature !== null)}${out.css}</style>
 </head>
 <body class="layout-${layoutClass}">
 ${footer(ctx)}

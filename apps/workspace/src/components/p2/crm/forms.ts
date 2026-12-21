@@ -603,9 +603,9 @@ function convertKey(path: readonly PropertyKey[], rowOf: readonly number[]): str
 
 /**
  * Lead conversion. A new customer posts its country from the address block (`address.country`,
- * no default) with `address.line` and `address.city`; a Nepal customer's PAN is nine digits, a
- * foreign one's is loose and optional. A new contact posts `contactCountry` and the
- * `contactPhones` list, each number with its own country.
+ * no default) and, when given, `address.line` and `address.city` together; a Nepal customer's PAN
+ * is nine digits, a foreign one's is loose and optional. A new contact posts `contactCountry` and
+ * the `contactPhones` list, each number with its own country.
  */
 export function parseConvert(form: FormData): Parsed<ConvertLeadBody> {
   const customerMode = field(form, 'customerMode');
@@ -614,6 +614,8 @@ export function parseConvert(form: FormData): Parsed<ConvertLeadBody> {
   const createAnyway = field(form, 'createAnyway') !== undefined;
   const overrideReason = field(form, 'overrideReason');
 
+  const addressLine = field(form, 'address.line');
+  const addressCity = field(form, 'address.city');
   const customer =
     customerMode === 'existing'
       ? { mode: 'existing', customerId: field(form, 'customerId') }
@@ -625,10 +627,10 @@ export function parseConvert(form: FormData): Parsed<ConvertLeadBody> {
             industry: field(form, 'industry'),
             relationship: 'prospect',
             country: field(form, 'address.country'),
-            address: defined({
-              line: field(form, 'address.line'),
-              city: field(form, 'address.city'),
-            }),
+            address:
+              addressLine !== undefined || addressCity !== undefined
+                ? { line: addressLine, city: addressCity }
+                : undefined,
           }),
         };
 

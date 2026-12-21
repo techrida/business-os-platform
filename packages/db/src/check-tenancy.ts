@@ -5,9 +5,9 @@
 // app.tenants, the tenant itself, is on the allowlist.
 //
 // Counterparty rule (ADR 0027 §5, revising ADR 0017): a table that has customer_party_id or vendor_party_id must
-// make it a nullable uuid, with a foreign key to app.parties that also checks the party's kind, and an index that
-// leads with tenant_id. Portal reads filter on that column, so a malformed one would leak rows, let a vendor party
-// sit in a customer column, or make the read a table scan. The ADR 0017 columns customer_organization_id and
+// make it a nullable uuid, with a foreign key to app.party_roles that also checks the party's role, and an index
+// that leads with tenant_id. Portal reads filter on that column, so a malformed one would leak rows, let a vendor
+// party sit in a customer column, or make the read a table scan. The ADR 0017 columns customer_organization_id and
 // vendor_organization_id are rejected: a counterparty is a party, never an organization.
 //
 // Integrity rules (review finding R17, ADR 0027 §8), read from pg_constraint rather than from constraint names.
@@ -58,6 +58,11 @@ export const TENANT_SCOPED: readonly string[] = [
   'app.user_roles',
   'app.idp_orgs',
   'app.parties',
+  'app.party_roles',
+  'app.party_aliases',
+  'app.party_contacts',
+  'app.party_contact_phones',
+  'app.party_contact_emails',
   'app.role_permissions',
   'app.role_permission_levels',
   'app.access_revisions',
@@ -66,7 +71,6 @@ export const TENANT_SCOPED: readonly string[] = [
   // P2 (customers and tax): tenant-level tables that P2's migrations create. Listing a table that does not
   // exist yet is harmless, because the check only looks up tables it finds.
   'app.customers',
-  'app.customer_contacts',
   'app.verification_cases',
   'app.verification_review_events',
   'app.tax_codes',
@@ -82,16 +86,13 @@ export const TENANT_SCOPED: readonly string[] = [
   'app.withholding_codes',
   // P4 (migration 0032): the vendor master and its tenant-level children.
   'app.vendors',
-  'app.vendor_contacts',
   'app.vendor_bank_accounts',
-  // FX9 (migration 0192): the phone numbers of customer and vendor contacts, tenant-level like their contacts.
-  // app.lead_phones is entity-owned, like leads, so it is not listed.
-  'app.customer_contact_phones',
-  'app.vendor_contact_phones',
   // P7 Supply: the catalogue is shared by every legal entity of the tenant.
   'app.catalog_categories',
   'app.catalog_items',
   'app.catalog_item_prices',
+  // P7 C08 (migration 0955): the sign-in log, one row per sign-in of a person.
+  'app.user_sign_ins',
 ];
 
 /**
@@ -157,8 +158,8 @@ export interface TenancyViolation {
     | 'present on a tenant-scoped table'
     // The counterparty-column rule:
     | 'not nullable'
-    | 'no foreign key to app.parties'
-    | 'foreign key to app.parties does not check the kind'
+    | 'no foreign key to app.party_roles'
+    | 'foreign key to app.party_roles does not check the role'
     | 'no tenant-leading index'
     | 'counterparty is an organization column'
     // The tenant-integrity rules (R17, ADR 0027 §8):
@@ -381,25 +382,27 @@ async function checkCounterpartyColumns(
     // Optional on purpose: a draft row may have no counterparty yet, and staff-only rows never do.
     if (!row.is_uuid) violations.push({ table, column, problem: 'not uuid' });
     if (row.not_null) violations.push({ table, column, problem: 'not nullable' });
-    // A foreign key from this column to app.parties (id). Rule 3 checks that tenant_id is in it too; here it
-    // must also pair some column with parties.kind, so a vendor party cannot sit in a customer column.
-    const toParties = constraints.filter(
+    // A foreign key from this column to app.party_roles (party_id). Rule 3 checks that tenant_id is in it too;
+    // here it must also pair <kind>_party_kind with party_roles.role, so a vendor party cannot sit in a customer
+    // column.
+    const toPartyRoles = constraints.filter(
       (fk) =>
         fk.kind === 'f' &&
         fk.schema_name === row.schema_name &&
         fk.table_name === row.table_name &&
-        isParent(fk, 'parties') &&
-        hasPair(pairsOf(fk), column, 'id'),
+        isParent(fk, 'party_roles') &&
+        hasPair(pairsOf(fk), column, 'party_id'),
     );
-    const first = toParties[0];
+    const first = toPartyRoles[0];
+    const kindColumn = column.replace(/_party_id$/, '_party_kind');
     if (first === undefined) {
-      violations.push({ table, column, problem: 'no foreign key to app.parties' });
-    } else if (!toParties.some((fk) => pairsOf(fk).some(([, parent]) => parent === 'kind'))) {
+      violations.push({ table, column, problem: 'no foreign key to app.party_roles' });
+    } else if (!toPartyRoles.some((fk) => hasPair(pairsOf(fk), kindColumn, 'role'))) {
       violations.push({
         table,
         column,
         constraint: first.constraint_name,
-        problem: 'foreign key to app.parties does not check the kind',
+        problem: 'foreign key to app.party_roles does not check the role',
       });
     }
     if (!row.has_index) violations.push({ table, column, problem: 'no tenant-leading index' });
@@ -547,7 +550,7 @@ export async function checkTenancy(
 }
 
 const COUNTERPARTY_FK_RULE =
-  'must be a nullable uuid with a foreign key to app.parties (tenant_id, id, kind), from ' +
+  'must be a nullable uuid with a foreign key to app.party_roles (tenant_id, party_id, role), from ' +
   '(tenant_id, <kind>_party_id, <kind>_party_kind), and a tenant-leading index';
 
 // The rule behind each problem that is not a plain column-shape problem, spelled out so a log line is enough to
@@ -555,10 +558,10 @@ const COUNTERPARTY_FK_RULE =
 const RULES: Partial<Record<TenancyViolation['problem'], string>> = {
   'present on a tenant-scoped table':
     'a table on the TENANT_SCOPED list belongs to the tenant, not to a legal entity, and must not have organization_id (ADR 0027 §6)',
-  'no foreign key to app.parties': COUNTERPARTY_FK_RULE,
-  'foreign key to app.parties does not check the kind': COUNTERPARTY_FK_RULE,
+  'no foreign key to app.party_roles': COUNTERPARTY_FK_RULE,
+  'foreign key to app.party_roles does not check the role': COUNTERPARTY_FK_RULE,
   'counterparty is an organization column':
-    'a counterparty is a party: use customer_party_id / vendor_party_id with a foreign key to app.parties (ADR 0027 §5)',
+    'a counterparty is a party: use customer_party_id / vendor_party_id with a foreign key to app.party_roles (ADR 0027 §5)',
   'no foreign key to app.tenants': 'tenant_id must have a foreign key to app.tenants',
   'no foreign key to app.organizations from organization_id':
     'organization_id must have a foreign key to app.organizations, alone or together with tenant_id',

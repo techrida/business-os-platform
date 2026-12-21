@@ -9,6 +9,7 @@ import { limitOffset, multi, searchParam } from './list-query.js';
 import { CurrencySchema } from './money.js';
 import { NonNegativeDecimalString, PercentFourDecimals, QuantityString } from './quotations.js';
 import { richTextSchema } from './rich-text.js';
+import { ReceiptLineBatchBodySchema } from './supply/receiving.js';
 import { PoTermsTextSchema } from './supply/po-terms.js';
 
 import { PR_REQUEST_TYPES } from './constants/procurement.js';
@@ -40,8 +41,6 @@ export const P4_DOCUMENT_TYPES = [
   // F1-Q41: Management's review of an emergency purchase after it was received.
   'emergency_review',
 ] as const;
-export const P4DocumentTypeSchema = z.enum(P4_DOCUMENT_TYPES);
-export type P4DocumentType = z.infer<typeof P4DocumentTypeSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // Purchase request (A4 section 2.4)
@@ -99,29 +98,6 @@ export const RFQ_TRANSITIONS: Readonly<Record<RfqStatus, readonly RfqStatus[]>> 
 export const canTransitionRfq = (from: RfqStatus, to: RfqStatus) =>
   allowed(RFQ_TRANSITIONS, from, to);
 
-/** A vendor's uploaded quotation or bill waiting in the inbox. Staff convert it; it never posts anything. */
-export const INBOX_SUBMISSION_STATUSES = [
-  'received',
-  'converted',
-  'rejected',
-  'withdrawn',
-] as const;
-export const InboxSubmissionStatusSchema = z.enum(INBOX_SUBMISSION_STATUSES);
-export type InboxSubmissionStatus = z.infer<typeof InboxSubmissionStatusSchema>;
-
-export const INBOX_SUBMISSION_TRANSITIONS: Readonly<
-  Record<InboxSubmissionStatus, readonly InboxSubmissionStatus[]>
-> = {
-  received: ['converted', 'rejected', 'withdrawn'],
-  converted: [],
-  rejected: [],
-  withdrawn: [],
-};
-export const canTransitionInboxSubmission = (
-  from: InboxSubmissionStatus,
-  to: InboxSubmissionStatus,
-) => allowed(INBOX_SUBMISSION_TRANSITIONS, from, to);
-
 // ---------------------------------------------------------------------------------------------
 // Purchase order (A4 section 2.4)
 // ---------------------------------------------------------------------------------------------
@@ -166,15 +142,6 @@ export const RECEIPT_STATUSES = ['draft', 'confirmed', 'reversed', 'discarded'] 
 export const ReceiptStatusSchema = z.enum(RECEIPT_STATUSES);
 export type ReceiptStatus = z.infer<typeof ReceiptStatusSchema>;
 
-export const RECEIPT_TRANSITIONS: Readonly<Record<ReceiptStatus, readonly ReceiptStatus[]>> = {
-  draft: ['confirmed', 'discarded'],
-  confirmed: ['reversed'],
-  reversed: [],
-  discarded: [],
-};
-export const canTransitionReceipt = (from: ReceiptStatus, to: ReceiptStatus) =>
-  allowed(RECEIPT_TRANSITIONS, from, to);
-
 export const RECEIPT_KINDS = ['goods', 'service'] as const;
 export const ReceiptKindSchema = z.enum(RECEIPT_KINDS);
 export type ReceiptKind = z.infer<typeof ReceiptKindSchema>;
@@ -191,6 +158,8 @@ export const PurchaseRequestLineBodySchema = z.strictObject({
   uom: text(20),
   quantity: QuantityString,
   estimatedUnitPrice: NonNegativeDecimalString,
+  /** S25: a catalogue item. The server then sets `uom` to the item's unit and `requiresSerials` from its tracking. */
+  itemId: z.guid().optional(),
 });
 export type PurchaseRequestLineBody = z.infer<typeof PurchaseRequestLineBodySchema>;
 
@@ -359,6 +328,10 @@ export const ReceiptLineBodySchema = z.strictObject({
     )
     .max(1000)
     .optional(),
+  /** S26: where this stock line's goods go; required for a line whose item is a stock item, refused otherwise. */
+  locationId: z.guid().optional(),
+  /** S26: required (and only allowed) on a batch-tracked stock item; the quantities add up to `quantity`. */
+  batches: z.array(ReceiptLineBatchBodySchema).max(100).optional(),
 });
 
 /** Confirm a goods receipt or service confirmation against one purchase order. */
@@ -367,6 +340,10 @@ export const ConfirmReceiptBodySchema = z.strictObject({
   kind: ReceiptKindSchema,
   receivedAt: isoDate,
   location: text(200).optional(),
+  /** S26: the warehouse of the stock lines; required when any line is a stock item. */
+  warehouseId: z.guid().optional(),
+  /** S26: the vendor's delivery notice this receipt was started from. */
+  deliveryNoticeId: z.guid().optional(),
   lines: z.array(ReceiptLineBodySchema).min(1).max(200),
 });
 export type ConfirmReceiptBody = z.infer<typeof ConfirmReceiptBodySchema>;
@@ -393,6 +370,8 @@ export const AmendPurchaseOrderBodySchema = z.strictObject({
         poLineId: z.guid(),
         quantity: QuantityString.optional(),
         unitPrice: NonNegativeDecimalString.optional(),
+        /** S25: link (uuid), clear (null) or keep (absent) the line's catalogue item. Only while nothing is received. */
+        itemId: z.guid().nullable().optional(),
       }),
     )
     .max(200),

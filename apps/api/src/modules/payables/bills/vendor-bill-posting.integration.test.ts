@@ -12,61 +12,47 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
+import type { RoleKey } from '@bos/contracts';
 import {
-  DEFAULT_ROLE_PERMISSIONS,
-  type Permission,
-  type RoleKey,
-  type Scope,
-} from '@bos/contracts';
-import {
-  createCostCenter,
   approvalRequests,
-  createDepartment,
-  createExpenseAccount,
-  createParty,
-  createStaffUser,
-  createTenantWithEntity,
+  createCostCenter,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
   openItems,
   postingEvents,
   vendorBillLines,
   vendorBills,
 } from '@bos/db';
-import { ConflictException, ForbiddenException, HttpException } from '@nestjs/common';
+import { bsPeriodsOf, bsYearRange } from '@bos/locale';
+import { ConflictException, HttpException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
-import { can } from '../../../platform/authz/can';
-import type { Principal } from '../../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
-import { ApprovalsAdminService } from '../../approvals/admin.service';
-import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { LedgerService } from '../../ledger/ledger.service';
 import { PurchaseOrdersService } from '../../procurement/orders/purchase-orders.service';
 import { ReceiptsService } from '../../procurement/receipts/receipts.service';
 import { quotationLineAmounts } from '../../procurement/sourcing/sourcing.rules';
-import { VENDOR_BILL_DOCUMENT_TYPE, VENDOR_BILL_WORKFLOW_SPEC } from './vendor-bill.rules';
+import { codeOf, createBillsHarness, httpErrorOf, type BillsUsers } from './test/harness';
 import { VendorBillSubject } from './vendor-bill.subject';
 import { VendorBillsService } from './vendor-bills.service';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 const now = new Date('2026-11-09T04:00:00Z');
 
-let testDb: TestDatabase;
-let ownerPool: Pool;
-let appPool: Pool;
+let h: Awaited<ReturnType<typeof createBillsHarness>>;
+let appPool: Awaited<ReturnType<typeof createBillsHarness>>['appPool'];
 let db: Db;
 let scopeA: TxScope;
 let scopeB: TxScope;
+let U: BillsUsers;
 let approvals: ApprovalsService;
 let subject: VendorBillSubject;
 let service: VendorBillsService;
@@ -74,198 +60,66 @@ let orders: PurchaseOrdersService;
 let receiptsService: ReceiptsService;
 let deptA = '';
 let vatCode = '';
-/** An active expense account of entity A: bill lines must book to one (round 5, unit P1). */
 let expenseAccountId = '';
 let tdsCode = '';
 
-const U = { req: '', proc: '', acct: '', acct2: '', fin: '', mgmt: '', founder: '', wh: '' };
-const roles: Partial<Record<RoleKey, string[]>> = {};
-
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-const current: { userId: string; role: RoleKey } = { userId: '', role: 'accountant' };
-const as = (userId: string, role: RoleKey) => {
-  current.userId = userId;
-  current.role = role;
-};
-const principalNow = (): Principal => ({
-  userId: current.userId,
-  zitadelUserId: `z-${current.userId}`,
-  ...scopeA,
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [current.role],
-  departmentId: null,
-  status: 'active',
-  grants: grantsOf(current.role),
-});
-const caller = {
-  current: () => ({
-    scope: scopeA,
-    actor: { kind: 'user' as const, id: current.userId, correlationId: 'test-corr' },
-    principal: principalNow(),
-  }),
-};
-const authz = {
-  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-    const d = can(principalNow(), action, ref);
-    if (!d.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-    }
-  },
-};
-const notify = {
-  notifyUser: vi.fn(() => Promise.resolve(undefined)),
-  notifyRole: vi.fn(() => Promise.resolve(undefined)),
-};
-const directory = {
-  userIdsWithRole: vi.fn((_s: unknown, role: RoleKey) => Promise.resolve(roles[role] ?? [])),
-  resolve: vi.fn(),
-  emailOf: vi.fn(() => Promise.resolve(null)),
-};
-
+const as = (userId: string, role: Parameters<typeof h.as>[1]) => h.as(userId, role);
 const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
   withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
-
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  db = drizzle({ client: appPool });
-
-  const tenant = await createTenantWithEntity(appPool);
-  scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  const otherEntityId = randomUUID();
-  await exec(
-    scopeA,
-    sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
-        VALUES (${otherEntityId}, ${scopeA.tenantId}, ${otherEntityId}, ${`E-${otherEntityId}`},
-                ${`E-${otherEntityId}`}, ${`E-${otherEntityId}`}, false)`,
-  );
-  scopeB = { tenantId: scopeA.tenantId, organizationId: otherEntityId };
-
-  const staff = async (roleKey: RoleKey) =>
-    (await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId, roleKeys: [roleKey] }))
-      .userId;
-  U.req = await staff('operations_officer');
-  U.proc = await staff('procurement');
-  U.acct = await staff('accountant');
-  U.acct2 = await staff('accountant');
-  U.fin = await staff('finance');
-  U.mgmt = await staff('management');
-  U.founder = await staff('founder');
-  U.wh = await staff('warehouse');
-  roles.accountant = [U.acct, U.acct2];
-  roles.finance = [U.fin];
-  roles.management = [U.mgmt];
-  roles.founder = [U.founder];
-  deptA = (await createDepartment(appPool, scopeA)).departmentId;
-
-  const vat = await exec(
-    scopeA,
-    sql`INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
-        VALUES (${scopeA.tenantId}, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2020-01-01') RETURNING id`,
-  );
-  vatCode = (vat.rows[0] as { id: string }).id;
-  expenseAccountId = (await createExpenseAccount(appPool, scopeA)).id;
-  const tds = await exec(
-    scopeA,
-    sql`INSERT INTO app.withholding_codes (tenant_id, code, name, applies_to, rate_bp, effective_from)
-        VALUES (${scopeA.tenantId}, 'TDS-SVC', 'TDS on services 1.5%', 'payable', 150, '2020-01-01')
-        RETURNING id`,
-  );
-  tdsCode = (tds.rows[0] as { id: string }).id;
-
-  const audit = new AuditService(db);
-  as(U.founder, 'founder');
-  const admin = new ApprovalsAdminService(db, audit, caller, () => now);
-  const adminPublisher = new ApprovalsAdminService(db, audit, asSecondPerson(caller), () => now);
-  await admin.createWorkflow({
-    key: VENDOR_BILL_DOCUMENT_TYPE,
-    name: 'Vendor bill',
-    spec: VENDOR_BILL_WORKFLOW_SPEC,
+  h = await createBillsHarness({
+    rls: false,
+    now,
+    withSecondEntity: true,
+    withDepartment: true,
+    withTds: true,
   });
-  await adminPublisher.publish(VENDOR_BILL_DOCUMENT_TYPE, 1, SKIP_LIVE_PUBLISHER_CHECK);
+  appPool = h.appPool;
+  db = h.db;
+  scopeA = h.scopeA;
+  scopeB = h.scopeB;
+  U = h.U;
+  deptA = h.deptA;
+  vatCode = h.vatCode;
+  expenseAccountId = h.expenseAccountId;
+  tdsCode = h.tdsCode;
 
-  approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now);
-  subject = new VendorBillSubject(audit, () => now, new LedgerService());
+  approvals = new ApprovalsService(db, h.audit, h.notify, h.directory, h.caller, () => now);
+  subject = new VendorBillSubject(h.audit, () => now, new LedgerService());
   approvals.registerSubject(subject);
   service = new VendorBillsService(
     db,
     approvals,
-    audit,
+    h.audit,
     new SettingsService(db),
-    caller,
+    h.caller,
     () => now,
   );
-  orders = new PurchaseOrdersService(db, approvals, audit, caller, () => now);
+  orders = new PurchaseOrdersService(db, approvals, h.audit, h.caller, () => now);
   receiptsService = new ReceiptsService(
     db,
-    authz as unknown as AuthzService,
-    audit,
+    h.authz as unknown as AuthzService,
+    h.audit,
     new NumberingService(),
-    caller,
+    h.caller,
     () => now,
   );
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  await h?.close();
 });
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  as(U.acct, 'accountant');
+  h.resetCaller();
 });
 
 // ---------------------------------------------------------------------------------------- helpers
 
-async function httpErrorOf(promise: Promise<unknown>): Promise<HttpException> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) return error;
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
-const codeOf = (e: HttpException) => (e.getResponse() as { code?: string }).code;
-
-let panSeq = 0;
-/** An approved vendor with an account in both entities; `defaultTds` sets entity A's default withholding code. */
-async function vendor(defaultTds: string | null): Promise<string> {
-  const { partyId } = await createParty(appPool, {
-    tenantId: scopeA.tenantId,
-    kind: 'vendor',
-    organizationId: scopeA.organizationId,
-  });
-  await exec(
-    scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(400_000_000 + (panSeq += 1))}, 'approved', ${U.proc}, ${U.mgmt})`,
-  );
-  for (const s of [scopeA, scopeB]) {
-    const code = s === scopeA ? defaultTds : null;
-    await exec(
-      s,
-      sql`INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active,
-            default_withholding_code_id)
-          VALUES (${s.tenantId}, ${s.organizationId}, ${partyId}, true, ${code})`,
-    );
-  }
-  return partyId;
-}
+const vendor = (defaultTds: string | null) => h.createVendor({ defaultTds, alsoInScope: scopeB });
 
 let poSeq = 0;
 interface Po {
@@ -660,4 +514,99 @@ describe('entity wall', () => {
     expect((await billRow(billId)).status).toBe('pending_approval');
     expect(await itemsOf(billId)).toHaveLength(0);
   });
+});
+
+describe('closed period (P7 F05)', () => {
+  const INVOICE_DATE = '2026-11-09';
+
+  async function seedPeriods(
+    closedThroughEndDate: string | null,
+    lateDatePolicy: 'refuse' | 'first_open_period',
+  ) {
+    const range = bsYearRange('2083/84');
+    const months = bsPeriodsOf('2083/84');
+    await withTx(db, scopeA, systemActor('f05-c5'), async (tx) => {
+      await tx
+        .insert(glBooks)
+        .values({ ...scopeA, lateDatePolicy })
+        .onConflictDoUpdate({
+          target: [glBooks.tenantId, glBooks.organizationId],
+          set: { lateDatePolicy },
+        });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...scopeA, label: '2083/84', startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((m) => {
+          const closed = closedThroughEndDate !== null && m.start <= closedThroughEndDate;
+          return {
+            ...scopeA,
+            fiscalYearId: year!.id,
+            periodNo: m.periodNo,
+            bsYear: m.bsYear,
+            bsMonth: m.bsMonth,
+            name: m.name,
+            startDate: m.start,
+            endDate: m.end,
+            ...(closed
+              ? {
+                  status: 'hard_closed' as const,
+                  softClosedAt: closedAt,
+                  softClosedBy: U.fin,
+                  hardClosedAt: closedAt,
+                  hardClosedBy: U.fin,
+                }
+              : { status: 'open' as const }),
+          };
+        }),
+      );
+    });
+    return months;
+  }
+
+  async function clearPeriods() {
+    await withTx(db, scopeA, systemActor('f05-c5-clean'), async (tx) => {
+      await tx.delete(fiscalPeriods).where(eq(fiscalPeriods.tenantId, scopeA.tenantId));
+      await tx.delete(fiscalYears).where(eq(fiscalYears.tenantId, scopeA.tenantId));
+    });
+  }
+
+  it.each(['refused', 'open', 'moved'] as const)(
+    'approval is refused in a closed month, and an approved bill stores its tax period (%s)',
+    async (mode) => {
+      try {
+        const po = await receivedPo(null);
+        const { billId, requestId } = await submittedBill(po);
+        await act(U.acct2, 'accountant', requestId, await approveBody(requestId), randomUUID());
+
+        if (mode === 'refused') {
+          await seedPeriods(INVOICE_DATE, 'refuse');
+          const err = await httpErrorOf(
+            act(U.fin, 'finance', requestId, await approveBody(requestId), randomUUID()),
+          );
+          expect(err.getStatus()).toBe(409);
+          expect(codeOf(err)).toBe('PERIOD_CLOSED');
+          expect((await billRow(billId)).status).toBe('pending_approval');
+          expect(await itemsOf(billId)).toHaveLength(0);
+          return;
+        }
+
+        const months = await seedPeriods(
+          mode === 'open' ? null : INVOICE_DATE,
+          'first_open_period',
+        );
+        const nextOpen = months.find((m) => m.start > INVOICE_DATE)!;
+        const expectedDate = mode === 'open' ? INVOICE_DATE : nextOpen.start;
+
+        await act(U.fin, 'finance', requestId, await approveBody(requestId), randomUUID());
+        const bill = await billRow(billId);
+        expect(bill.status).toBe('approved');
+        expect(bill.taxPeriodDate).toBe(expectedDate);
+      } finally {
+        await clearPeriods();
+      }
+    },
+  );
 });

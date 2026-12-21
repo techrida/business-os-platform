@@ -161,12 +161,19 @@ export async function vendor(h: Harness, accountIn: TxScope[] = [h.scopeA]): Pro
     kind: 'vendor',
     organizationId: h.scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(400_000_000 + (panSeq += 1));
   await exec(
     h,
     h.scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${h.scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(400_000_000 + (panSeq += 1))}, 'approved', ${h.staffId}, ${h.approverId})`,
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${h.scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    h,
+    h.scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${h.scopeA.tenantId}, 'approved', ${h.staffId}, ${h.approverId})`,
   );
   for (const s of accountIn) {
     await exec(

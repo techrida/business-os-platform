@@ -90,7 +90,7 @@ export const staleVersion = () =>
   new ConflictException('This record was changed by someone else; reload it and try again');
 
 /** The pg error's constraint name, also through drizzle's wrapper (as timesheets.rules.ts reads it). */
-function pgConstraintOf(error: unknown): string | undefined {
+export function pgConstraintOf(error: unknown): string | undefined {
   let current: unknown = error;
   for (let depth = 0; depth < 5; depth += 1) {
     if (typeof current !== 'object' || current === null) return undefined;

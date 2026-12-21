@@ -119,6 +119,9 @@ services:
       OIDC_ISSUER: https://${AUTH_HOST:-auth.localhost}
       ZITADEL_ADMIN_PAT_FILE: /zitadel/admin/admin.pat
       DATABASE_MIGRATE_URL: postgresql://bos_owner:${BOS_DB_OWNER_PASSWORD}@postgres:5432/bos
+      # provision-tenant: the app role for its isolation check, and the runtime dir with zitadel.env and zitadel-api.env.
+      DATABASE_URL: postgresql://bos_app:${BOS_DB_APP_PASSWORD}@postgres:5432/bos
+      BOS_RUNTIME_DIR: /repo/.dev
       BOS_DEV_PERSONAS_FILE: /repo/.dev/personas.json
       NODE_EXTRA_CA_CERTS: /repo/.dev/caddy-root.crt
       # P1: the human first-instance admin the seed retires once the Founder has MFA and ORG_OWNER.

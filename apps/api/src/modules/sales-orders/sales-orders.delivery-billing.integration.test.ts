@@ -9,176 +9,44 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  DEFAULT_ROLE_PERMISSIONS,
-  type MarkBillableFromDelivery,
-  type Permission,
-  type QuotationDto,
-  type RoleKey,
-  type Scope,
-} from '@bos/contracts';
-import {
-  billingScheduleLines,
-  documents,
-  documentVersions,
-  opportunities,
-  salesOrders,
-} from '@bos/db';
-import { ForbiddenException, HttpException } from '@nestjs/common';
-import { asc, eq, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { type MarkBillableFromDelivery } from '@bos/contracts';
+import { documents, documentVersions, salesOrders } from '@bos/db';
+import { HttpException } from '@nestjs/common';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from '../../platform/audit/audit.service';
-import type { AuthzService } from '../../platform/authz/authz.service';
-import { can } from '../../platform/authz/can';
-import type { Principal } from '../../platform/authz/principal';
 import { systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
-import type { NotifyService } from '../../platform/notify/notify.service';
-import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
-import type { MoneyService } from '../../platform/settings/money.service';
-import { NumberingService } from '../../platform/settings/numbering.service';
-import { SettingsService } from '../../platform/settings/settings.service';
-import { LedgerService } from '../ledger/ledger.service';
-import { LeadLostReasonsService } from '../leads/lost-reasons.service';
-import { OpportunitiesService } from '../opportunities/opportunities.service';
-import { DraftingService } from '../quotations/drafting/drafting.service';
-import {
-  GOLDEN_ISSUE_DATE,
-  seedQuotationFixture,
-  type QuotationFixture,
-  type QuotationFixtureDb,
-} from '../quotations/drafting/quotation.fixture';
-import { QuotationOutcomeService } from '../quotations/outcome/quotation-outcome.service';
-import { RecordOutcomeService } from '../quotations/outcome/record-outcome.service';
-import { PricingService } from '../quotations/pricing/pricing.service';
-import { SalesOrdersService } from './sales-orders.service';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { SALES_ORDERS_NOW as NOW, createSalesOrdersHarness, statusOf } from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-const NOW = new Date('2026-11-20T20:00:00Z');
-const DECIDED_ON = '2026-11-21';
-
-let testDb: TestDatabase;
-let ownerPool: Pool;
-let appPool: Pool;
-let db: QuotationFixtureDb;
-let f: QuotationFixture;
+const h = createSalesOrdersHarness({ now: NOW, withNotifyOnService: true });
+const { notify, acceptedQuotation, orderRow, lineRows, lineBySeq } = h;
+let db: typeof h.db;
+let appPool: typeof h.appPool;
+let ownerPool: typeof h.ownerPool;
+let f: typeof h.f;
 let scopeA: TxScope;
 let scopeB: TxScope;
-let drafting: DraftingService;
-let recorder: RecordOutcomeService;
-let opportunitiesService: OpportunitiesService;
-let service: SalesOrdersService;
-
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-const current: { scope: TxScope; grants: Map<Permission, Scope> } = {
-  scope: { tenantId: '', organizationId: '' },
-  grants: grantsOf('sales'),
-};
-const principalNow = (): Principal => ({
-  userId: f.ownerUserId,
-  zitadelUserId: `z-${f.ownerUserId}`,
-  ...current.scope,
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [],
-  departmentId: null,
-  status: 'active',
-  grants: current.grants,
-});
-const caller = {
-  current: () => ({
-    scope: current.scope,
-    actor: { kind: 'user' as const, id: f.ownerUserId, correlationId: 'test-corr' },
-    principal: principalNow(),
-  }),
-};
-const authz = {
-  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-    const d = can(principalNow(), action, ref);
-    if (!d.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-    }
-  },
-};
-const money = {
-  toNprSnapshot: () => Promise.reject(new Error('MoneyService is not used for NPR quotations')),
-} as unknown as MoneyService;
-const notify = {
-  notifyUser: vi.fn(() => Promise.resolve()),
-  notifyRole: vi.fn(() => Promise.resolve()),
-  nudge: vi.fn(() => Promise.resolve()),
-};
+let service: typeof h.service;
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
-  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  db = drizzle({ client: appPool });
-
-  f = await seedQuotationFixture(db);
-  scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
-  scopeB = { tenantId: f.tenantId, organizationId: f.otherEntityId };
-  current.scope = scopeA;
-  const audit = new AuditService(db);
-  const settings = new SettingsService(db);
-  drafting = new DraftingService(
-    db,
-    new NumberingService(),
-    new PricingService(money),
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new CurrencyEnabledService(settings),
-  );
-  opportunitiesService = new OpportunitiesService(
-    db,
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new LeadLostReasonsService(db, audit, caller),
-  );
-  const outcomes = new QuotationOutcomeService(
-    settings,
-    opportunitiesService,
-    notify as unknown as NotifyService,
-    audit,
-    () => NOW,
-  );
-  recorder = new RecordOutcomeService(
-    db,
-    outcomes,
-    authz as unknown as AuthzService,
-    notify as unknown as NotifyService,
-    caller,
-  );
-  service = new SalesOrdersService(
-    db,
-    settings,
-    new NumberingService(),
-    audit,
-    new LedgerService(),
-    caller,
-    () => NOW,
-    undefined,
-    notify as unknown as NotifyService,
-  );
+  await h.setup();
+  db = h.db;
+  appPool = h.appPool;
+  ownerPool = h.ownerPool;
+  f = h.f;
+  scopeA = h.scopeA;
+  scopeB = h.scopeB;
+  service = h.service;
 });
 
 afterAll(async () => {
-  await appPool?.end();
-  await ownerPool?.end();
-  await testDb?.drop();
+  await h.teardown();
 });
 
 beforeEach(() => {
-  current.scope = scopeA;
-  current.grants = grantsOf('sales');
+  h.resetCaller();
   notify.notifyRole.mockClear();
   notify.notifyUser.mockClear();
 });
@@ -187,124 +55,12 @@ beforeEach(() => {
 
 const SYSTEM = systemActor('p5-delivery-test');
 const staffActor = (): Actor => ({ kind: 'user', id: f.ownerUserId, correlationId: 'test-staff' });
-
-async function statusOf(promise: Promise<unknown>): Promise<{ status: number; code: unknown }> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      return {
-        status: error.getStatus(),
-        code: (error.getResponse() as { code?: unknown }).code,
-      };
-    }
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
-
-async function seedOpportunity(): Promise<string> {
-  const [row] = await withTx(db, scopeA, systemActor('test'), (tx) =>
-    tx
-      .insert(opportunities)
-      .values({
-        ...scopeA,
-        number: `DEAL-${randomUUID().slice(0, 8)}`,
-        name: 'Acme platform',
-        customerId: f.customerPartyId,
-        ownerUserId: f.ownerUserId,
-        stage: 'qualified',
-      })
-      .returning({ id: opportunities.id }),
-  );
-  return row!.id;
-}
-
-/** A 5,045,450.00 quotation accepted by staff with a signed quote: its draft order has the 60/20/20 schedule. */
-async function acceptedQuotation(): Promise<QuotationDto> {
-  const opportunityId = await seedOpportunity();
-  const q = await drafting.create(
-    {
-      supplyType: 'service',
-      opportunityId,
-      currency: 'NPR',
-      issueDate: GOLDEN_ISSUE_DATE,
-      validUntil: '2026-12-09',
-      lines: [
-        {
-          description: 'Platform build',
-          uom: 'lot',
-          quantity: '1',
-          unitPrice: '4465000.00',
-          taxCodeId: f.taxCodeVat13Id,
-        },
-      ],
-    },
-    `create-${randomUUID()}`,
-  );
-  const versionId = q.currentVersionId;
-  await withTx(db, scopeA, systemActor('test'), async (tx) => {
-    await tx.execute(
-      sql`UPDATE app.quotation_versions
-             SET status = 'submitted', submitted_at = now(), version = version + 1,
-                 content_sha256 = sha256('content'::bytea), snapshot_sha256 = sha256('snapshot'::bytea)
-           WHERE id = ${versionId}`,
-    );
-    await tx.execute(
-      sql`UPDATE app.quotation_versions SET status = 'approved', approved_at = now(), version = version + 1
-           WHERE id = ${versionId}`,
-    );
-    await tx.execute(
-      sql`UPDATE app.quotation_versions SET status = 'sent', sent_at = now(), version = version + 1
-           WHERE id = ${versionId}`,
-    );
-    await opportunitiesService.markQuotationSent(tx, q.opportunityId);
-  });
-  const { rows } = await ownerPool.query<{ version: number }>(
-    'SELECT version FROM app.quotation_versions WHERE id = $1',
-    [versionId],
-  );
-  await recorder.record(
-    q.id,
-    versionId,
-    {
-      outcome: 'accepted',
-      decidedOn: DECIDED_ON,
-      evidenceKinds: ['signed_quote'],
-      expectedVersion: rows[0]!.version,
-    },
-    `accept-${randomUUID()}`,
-  );
-  return q;
-}
-
-/** A confirmed order (Accountant confirms); its seq 1 advance line is billable, seq 2 and 3 are planned. */
-async function confirmedOrderId(): Promise<string> {
-  const q = await acceptedQuotation();
-  current.grants = grantsOf('accountant');
-  const detail = await service.confirmFromQuotation(
-    { quotationVersionId: q.currentVersionId, evidenceDocumentIds: [] },
-    `so-${randomUUID()}`,
-  );
-  current.grants = grantsOf('sales');
-  return detail.order.id;
-}
-
-const orderRow = async (id: string) =>
-  (await db.select().from(salesOrders).where(eq(salesOrders.id, id)))[0]!;
-const lineRows = (orderId: string) =>
-  db
-    .select()
-    .from(billingScheduleLines)
-    .where(eq(billingScheduleLines.salesOrderId, orderId))
-    .orderBy(asc(billingScheduleLines.seq));
-const lineBySeq = async (orderId: string, seq: number) =>
-  (await lineRows(orderId)).find((l) => l.seq === seq)!;
+const confirmedOrderId = () => h.confirmedOrderId({ confirmAs: 'accountant' });
 
 /** A kernel document of `scope` as the projects module files sign-off evidence (owner: a milestone). */
 async function seedDocument(
   scope: TxScope = scopeA,
-  versionStatus?: 'clean' | 'infected',
+  versionStatus: 'clean' | 'infected' | 'quarantined' | null = 'clean',
 ): Promise<string> {
   const [row] = await withTx(db, scope, systemActor('test'), (tx) =>
     tx
@@ -312,7 +68,7 @@ async function seedDocument(
       .values({ ...scope, ownerType: 'project_milestone', ownerId: randomUUID() })
       .returning({ id: documents.id }),
   );
-  if (versionStatus !== undefined) {
+  if (versionStatus !== null) {
     await withTx(db, scope, systemActor('test'), (tx) =>
       tx.insert(documentVersions).values({
         ...scope,
@@ -617,6 +373,29 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
         await statusOf(markFromDelivery(input(orderId, { ...link, evidenceDocumentIds: ids }))),
       ).toEqual({ status: 422, code: 'invalid_evidence_document' });
     }
+    expect(await lineBySeq(orderId, 2)).toMatchObject({
+      status: 'planned',
+      billableEvidenceDocumentId: null,
+    });
+    expect((await orderRow(orderId)).version).toBe(1);
+    expect(await auditRows(orderId)).toHaveLength(0);
+    expect(deliveryNotices()).toHaveLength(0);
+  });
+
+  it('refuses evidence still being scanned or never uploaded (422 attachment_not_clean) and changes nothing', async () => {
+    const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
+    const cases = [await seedDocument(scopeA, 'quarantined'), await seedDocument(scopeA, null)];
+    const good = await seedDocument();
+
+    for (const bad of cases) {
+      expect(
+        await statusOf(
+          markFromDelivery(input(orderId, { ...link, evidenceDocumentIds: [good, bad] })),
+        ),
+      ).toEqual({ status: 422, code: 'attachment_not_clean' });
+    }
+
     expect(await lineBySeq(orderId, 2)).toMatchObject({
       status: 'planned',
       billableEvidenceDocumentId: null,

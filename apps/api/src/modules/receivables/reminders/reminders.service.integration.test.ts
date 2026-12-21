@@ -11,11 +11,9 @@ import { randomUUID } from 'node:crypto';
 
 import { InvoiceReminderDtoSchema, type SendReminderBody } from '@bos/contracts';
 import {
-  customerContacts,
   idpOrgs,
-  invoiceHolds,
-  invoiceReminders,
-  outbox,
+  partyContactEmails,
+  partyContacts,
   userEntities,
   userRoles,
   users,
@@ -34,8 +32,9 @@ import type { CoreConfig } from '../../../platform/config/config';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { startHarness, WORKSPACE_URL, type Harness } from '../../leads/test/harness';
-import { LedgerService } from '../../ledger/ledger.service';
 import { RemindersService } from './reminders.service';
+import { PartyContactsService } from '../../parties/party-contacts.service';
+import { createRemindersHelpers } from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -46,49 +45,19 @@ let h: Harness;
 let reminders: RemindersService;
 let finance: string;
 let sales: string;
-const ledger = new LedgerService();
-const system = systemActor('reminders-service-test');
-let nextSeq = 1;
-
-/** An issued NPR tax invoice of `total` for `customerId` in `scope`, with its debit open item (due 2026-12-01). */
-async function issuedInvoice(scope: TxScope, customerId: string, total: string): Promise<string> {
-  return withTx(h.db, scope, system, async (tx) => {
-    const inserted = await tx.execute<{ id: string }>(
-      sql`INSERT INTO app.invoices
-            (tenant_id, organization_id, kind, customer_party_id, manual_reason, currency, subtotal,
-             discount_amount, taxable_vat_amount, tax_amount, total)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, 'tax_invoice', ${customerId}, 'One-off sale', 'NPR',
-                  ${total}, 0, ${total}, 0, ${total})
-          RETURNING id`,
-    );
-    const id = inserted.rows[0]?.id;
-    if (id === undefined) throw new Error('invoice insert returned no row');
-    const seq = nextSeq++;
-    await tx.execute(
-      sql`UPDATE app.invoices
-             SET status = 'issued', number = ${`INV-2083/84-${String(seq).padStart(5, '0')}`}, seq = ${seq},
-                 fiscal_year = '2083/84', issue_date = '2026-11-01', issue_date_bs = '2083-07-15',
-                 due_date = '2026-12-01', fx_rate = 1, amount_npr = total,
-                 seller_snapshot = '{"name": "Techrida Pvt. Ltd."}', buyer_snapshot = '{"name": "Acme"}',
-                 content_hash = decode(repeat('ab', 32), 'hex'), issued_at = now()
-           WHERE id = ${id}`,
-    );
-    await ledger.openItem(tx, scope, system, {
-      side: 'receivable',
-      direction: 'debit',
-      partyId: customerId,
-      sourceType: 'tax_invoice',
-      sourceId: id,
-      currency: 'NPR',
-      amount: total,
-      amountNpr: total,
-      fxRate: '1',
-      documentDate: '2026-11-01',
-      dueDate: '2026-12-01',
-    });
-    return id;
-  });
-}
+const {
+  system,
+  issuedInvoice,
+  setSetting,
+  billingContact,
+  openHold,
+  optOut,
+  remindersOf: rowsOf,
+  mailsTo,
+} = createRemindersHelpers(
+  () => h,
+  () => finance,
+);
 
 /** A draft NPR tax invoice of `total` for `customerId`: no number, no open item, so it takes no reminder. */
 async function draftInvoice(scope: TxScope, customerId: string, total: string): Promise<string> {
@@ -106,75 +75,6 @@ async function draftInvoice(scope: TxScope, customerId: string, total: string): 
     return id;
   });
 }
-
-/** A new settings row version for `key` in entity A. */
-const setSetting = (key: string, value: unknown) =>
-  withTx(h.db, h.scopeA, system, (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
-          SELECT ${h.tenantId}::uuid, ${h.scopeA.organizationId}::uuid, ${key}, coalesce(max(version), 0) + 1,
-                 ${JSON.stringify(value)}::jsonb
-            FROM app.settings
-           WHERE tenant_id = ${h.tenantId}::uuid AND organization_id = ${h.scopeA.organizationId}::uuid
-             AND key = ${key}`,
-    ),
-  );
-
-const billingContact = (customerId: string, name: string, email: string, extra = {}) =>
-  withTx(h.db, h.scopeA, system, (tx) =>
-    tx.insert(customerContacts).values({
-      tenantId: h.tenantId,
-      customerId,
-      fullName: name,
-      emailNorm: email,
-      receivesBilling: true,
-      ...extra,
-    }),
-  );
-
-const openHold = (invoiceId: string) =>
-  withTx(h.db, h.scopeA, system, (tx) =>
-    tx.insert(invoiceHolds).values({
-      tenantId: h.tenantId,
-      organizationId: h.scopeA.organizationId,
-      invoiceId,
-      kind: 'dispute',
-      reason: 'Wrong quantity',
-      openedBy: finance,
-    }),
-  );
-
-const optOut = (customerId: string) =>
-  withTx(h.db, h.scopeA, system, (tx) =>
-    tx.execute(
-      sql`UPDATE app.customers SET reminders_opt_out = true, reminders_opt_out_reason = 'Pays by standing order'
-           WHERE id = ${customerId}`,
-    ),
-  );
-
-const rowsOf = (invoiceId: string) =>
-  withTx(h.db, h.scopeA, system, (tx) =>
-    tx
-      .select()
-      .from(invoiceReminders)
-      .where(
-        and(eq(invoiceReminders.tenantId, h.tenantId), eq(invoiceReminders.invoiceId, invoiceId)),
-      ),
-  );
-
-const mailsTo = (email: string) =>
-  withTx(h.db, h.scopeA, system, (tx) =>
-    tx
-      .select()
-      .from(outbox)
-      .where(
-        and(
-          eq(outbox.tenantId, h.tenantId),
-          eq(outbox.template, 'invoice.reminder'),
-          eq(outbox.toEmail, email),
-        ),
-      ),
-  );
 
 const send = (invoiceId: string, body: SendReminderBody = {}, key = randomUUID()) => {
   const { scope, actor } = h.caller.current();
@@ -230,6 +130,7 @@ beforeAll(async () => {
     new AuditService(h.db),
     new NotifyService(h.db, config, {} as UserDirectory, {} as Queue),
     h.roleCache,
+    new PartyContactsService(h.db, undefined as never, undefined as never),
     config,
     () => NOW,
   );
@@ -284,6 +185,47 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     expect(await send(invoice, {}, key)).toEqual(dto);
     expect(await mailsTo('riya@acme.test')).toHaveLength(1);
     expect(await rowsOf(invoice)).toHaveLength(1);
+  });
+
+  it('mails a billing contact at its billing-labelled email, not its primary address (I-1)', async () => {
+    await setSetting('outbound.payment_reminders', true);
+    const customer = await h.seedCustomer();
+    await withTx(h.db, h.scopeA, system, async (tx) => {
+      const [contact] = await tx
+        .insert(partyContacts)
+        .values({
+          tenantId: h.tenantId,
+          partyId: customer,
+          fullName: 'Bina Labels',
+          emailNorm: 'primary@labels.test',
+          receivesBilling: true,
+        })
+        .returning({ id: partyContacts.id });
+      await tx.insert(partyContactEmails).values([
+        {
+          tenantId: h.tenantId,
+          contactId: contact!.id,
+          emailNorm: 'primary@labels.test',
+          label: 'work',
+          sortOrder: 0,
+          isPrimary: true,
+        },
+        {
+          tenantId: h.tenantId,
+          contactId: contact!.id,
+          emailNorm: 'billing@labels.test',
+          label: 'billing',
+          sortOrder: 1,
+          isPrimary: false,
+        },
+      ]);
+    });
+    const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+    await h.actAs(finance);
+    const result = await send(invoice);
+    expect(result.recipients).toEqual([{ name: 'Bina Labels', emailMasked: 'b***@labels.test' }]);
+    expect(await mailsTo('billing@labels.test')).toHaveLength(1);
+    expect(await mailsTo('primary@labels.test')).toHaveLength(0);
   });
 
   it('must not send while switched off', async () => {
@@ -420,11 +362,9 @@ it('keeps an old email-shaped contact name out of reminder history after the add
   await billingContact(customer, 'Former address: old@billing.test', 'old@billing.test');
   await withTx(h.db, h.scopeA, system, async (tx) => {
     await tx
-      .update(customerContacts)
+      .update(partyContacts)
       .set({ emailNorm: 'new@billing.test' })
-      .where(
-        and(eq(customerContacts.tenantId, h.tenantId), eq(customerContacts.customerId, customer)),
-      );
+      .where(and(eq(partyContacts.tenantId, h.tenantId), eq(partyContacts.partyId, customer)));
   });
   const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
   await h.actAs(finance);

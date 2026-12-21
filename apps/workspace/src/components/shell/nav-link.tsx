@@ -4,11 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { Icon } from '@/components/ui/icon';
-import type { LaneIconName } from '@/components/ui/icons/lanes';
 import { ownsPath, type NavIconName } from '@/lib/nav';
 
 import styles from './sidebar.module.css';
-import { useShell } from './shell-state';
+import { useShellControls } from './shell-state';
 import { Tooltip } from '@/components/ui/tooltip';
 
 /**
@@ -23,11 +22,11 @@ export function NavLink({
 }: {
   href: string;
   label: string;
-  icon: NavIconName | LaneIconName;
+  icon: NavIconName;
   count?: number | undefined;
 }) {
   const pathname = usePathname();
-  const { closeDrawer, setNavQuery } = useShell();
+  const { closeDrawer, setNavQuery } = useShellControls();
   const active = ownsPath(href, pathname);
 
   return (

@@ -37,12 +37,16 @@ const currencyOptions = (html: string): string[] =>
   [...html.matchAll(/<option[^>]*value="(NPR|INR|USD)"/g)].map((m) => m[1] ?? '');
 
 describe('customer form', () => {
-  it('asks for the main contact on create, with a typed, required email', () => {
+  it('asks for the main contact on create, with a name and an optional email list', () => {
     const html = render('create');
     expect(html).toContain('Primary Contact');
     expect(inputTag(html, 'contactName')).toContain('required=""');
-    expect(inputTag(html, 'contactEmail')).toContain('type="email"');
-    expect(inputTag(html, 'contactEmail')).toContain('required=""');
+    // The email is an EmailListInput: one box per row, optional, with the label vocabulary.
+    expect(inputTag(html, 'contactEmails\\.0\\.email')).toContain('type="email"');
+    expect(inputTag(html, 'contactEmails\\.0\\.email')).not.toContain('required=""');
+    expect(html).toContain('aria-label="Email 1 address"');
+    expect(html).toContain('aria-label="Email 1 label"');
+    expect(html).not.toContain('name="contactEmail"');
     // The phones are a PhoneListInput: one box per row with the flag inside and an example number as the
     // placeholder, and E.164 posted by a hidden input per row.
     expect(inputTag(html, 'contactPhones\\.0\\.number')).toContain('type="hidden"');
@@ -55,6 +59,19 @@ describe('customer form', () => {
     expect(inputTag(html, 'contactCountry')).toContain('value="NP"');
   });
 
+  it('asks for the website and the company, proprietor or foreign kind', () => {
+    const html = render('create');
+    expect(inputTag(html, 'website')).toMatch(/inputmode="url"/i);
+    expect(html).toContain('placeholder="https://example.com"');
+    const kinds = [...html.matchAll(/<option[^>]*value="(company|proprietor|foreign)"[^>]*>/g)].map(
+      (m) => m[1],
+    );
+    expect(kinds).toEqual(['company', 'proprietor', 'foreign']);
+    expect(html).toContain('>Company<');
+    expect(html).toContain('>Proprietor<');
+    expect(html).toContain('>Foreign<');
+  });
+
   it("names the address country and the contact's country apart", () => {
     const html = render('create');
     const labels = [...html.matchAll(/<label[^>]*>([^<]*)<\/label>/g)].map((m) => m[1]);
@@ -65,24 +82,26 @@ describe('customer form', () => {
   it('does not ask for a contact when editing the customer', () => {
     const html = render('edit');
     expect(html).not.toContain('Primary Contact');
-    expect(html).not.toContain('name="contactEmail"');
+    expect(html).not.toContain('name="contactEmails');
     expect(html).not.toContain('name="contactCountry"');
     expect(html).not.toContain('name="contactPhones.');
+    expect(html).toContain('name="partyVersion"');
   });
 
-  // FX9: one Address box, City and a Country picker replace the old five address fields.
+  // FX9: one optional Address box, City and a Country picker replace the old five address fields.
   it('asks for the address as Address, City and Country, and posts them under address.', () => {
     const html = render('edit', ['NPR'], {
       ...EMPTY_CUSTOMER_VALUES,
       line: '500 Howard Street',
       city: 'San Francisco',
       country: 'US',
+      kind: 'foreign',
     });
-    expect(html).toMatch(
-      /<textarea[^>]*name="address\.line"[^>]*required=""[^>]*>500 Howard Street/,
-    );
+    expect(html).toMatch(/<textarea[^>]*name="address\.line"[^>]*>500 Howard Street/);
+    expect(html).not.toMatch(/<textarea[^>]*name="address\.line"[^>]*required=""/);
     expect(inputTag(html, 'address\\.city')).toContain('value="San Francisco"');
     expect(inputTag(html, 'address\\.country')).toContain('value="US"');
+    expect(html).toContain('Add the street and city when you have them; both or neither.');
     expect(html).toContain('role="combobox"');
     for (const old of ['line1', 'line2', 'district', 'province', 'postalCode', 'country']) {
       expect(html).not.toContain(`name="${old}"`);

@@ -15,6 +15,7 @@ import {
   notifications,
   organizations,
   parties,
+  partyRoles,
   tenants,
   userEntities,
 } from '@bos/db';
@@ -801,6 +802,29 @@ describe('POST /v1/admin/users/:id/reset-two-step (PROD-U36)', () => {
     expect(signOuts.signedOut).toEqual([zitadelUserId]);
   });
 
+  it('ends the active session after ZITADEL removes the factors, before the result audit and with no transaction open', async () => {
+    const zitadelUserId = addTarget();
+    const openDuringSignOut: number[] = [];
+    const real = signOuts.signOutEverywhere.bind(signOuts);
+    vi.spyOn(signOuts, 'signOutEverywhere').mockImplementation(async (id: string) => {
+      openDuringSignOut.push(db.open);
+      await real(id);
+    });
+    const record = vi.spyOn(audit, 'record');
+    const resetFactors = vi.spyOn(zitadel, 'resetSecondFactors');
+
+    expect(await reset()).toBeNull();
+
+    expect(signOuts.signedOut).toEqual([zitadelUserId]);
+    expect(openDuringSignOut).toEqual([0]);
+    expect(resetFactors.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(signOuts.signOutEverywhere).mock.invocationCallOrder[0]!,
+    );
+    expect(vi.mocked(signOuts.signOutEverywhere).mock.invocationCallOrder[0]).toBeLessThan(
+      record.mock.invocationCallOrder[1]!,
+    );
+  });
+
   it('signs nobody out when the reset is refused before ZITADEL is changed', async () => {
     addTarget({ methods: ['AUTHENTICATION_METHOD_TYPE_PASSKEY'] });
     expect(await reset()).toBeInstanceOf(ConflictException);
@@ -1301,6 +1325,42 @@ describe('inviting again after a half-finished invite', () => {
     const row = store.users.find((u) => u.zitadelUserId === 'z-open');
     expect(row).toMatchObject({ identityReviewRequired: true });
     expect(row!.status).not.toBe('active');
+  });
+
+  it('a re-invite whose person accepted an earlier invite just before the marker answers 409 and changes nothing', async () => {
+    zitadel.users.set('z-open', {
+      id: 'z-open',
+      orgId: STAFF_ZORG,
+      email: NEW_USER.email,
+      displayName: 'Asha Rai',
+      status: 'invited',
+      createdAt: null,
+    });
+    zitadel.grants.set('z-open', ['accountant']);
+    const markInvitePending = store.markInvitePending.bind(store);
+    vi.spyOn(store, 'markInvitePending').mockImplementationOnce(async (id: string) => {
+      await markInvitePending(id);
+      store.users.push({
+        id: randomUUID(),
+        tenantId: TENANT,
+        idpOrgId: STAFF_IDP,
+        zitadelUserId: id,
+        email: NEW_USER.email,
+        displayName: 'Asha Rai',
+        status: 'active',
+      });
+    });
+
+    await expect(
+      asAdmin(both, () => controller.invite({ ...NEW_USER, roles: ['finance'] })),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(zitadel.grants.get('z-open')).toEqual(['accountant']);
+    const row = store.users.find((u) => u.zitadelUserId === 'z-open');
+    expect(row).toMatchObject({ status: 'active' });
+    expect(row!.identityReviewRequired).not.toBe(true);
+    expect(signOuts.signedOut).toEqual([]);
+    expect(await store.isInvitePending('z-open')).toBe(false);
   });
 });
 
@@ -3138,9 +3198,14 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
         legalName: label,
         isDefault: true,
       });
-      await tx
-        .insert(parties)
-        .values({ id: portal, tenantId, code: label, kind: 'customer', name: label });
+      await tx.insert(parties).values({
+        id: portal,
+        tenantId,
+        code: label,
+        kind: 'company',
+        legalName: label,
+      });
+      await tx.insert(partyRoles).values({ tenantId, partyId: portal, role: 'customer' });
       await tx.insert(idpOrgs).values([
         { id: staff, tenantId, kind: 'staff', zitadelOrgId: staff, name: label },
         {

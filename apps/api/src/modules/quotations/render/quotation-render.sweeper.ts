@@ -17,8 +17,9 @@
 // How the document looks (layout, colour, company profile, number system) is frozen with the version too: the
 // first attempt captures it from settings and stores it on the version before rendering, and every later attempt
 // (a retry after a failure) renders from the stored value, so a settings change never alters a document that was
-// already issued and a retry never drifts. The company logo is frozen as its bytes (a data URL), read from the
-// logo document the profile references, so changing or removing the logo later never alters a sent document.
+// already issued and a retry never drifts. The company logo and signature are frozen as their bytes (data URLs),
+// read from the documents their profile references, so changing or removing either image later never alters a sent
+// document.
 //
 // The tests drive the sweeper through a RenderStore fake; the drizzle store below is checked by the R3
 // integration test against a real database.
@@ -32,17 +33,17 @@ import {
   TemplateSnapshotSchema,
 } from '@bos/contracts';
 import {
-  customerContacts,
-  customers,
   documents,
   organizations,
+  parties,
+  partyContacts,
   paymentTerms,
   quotationLines,
   quotations,
   quotationTaxSummary,
   quotationVersions,
 } from '@bos/db';
-import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 
 import type { AuditRecordInput } from '../../../platform/audit/audit.service';
@@ -63,13 +64,12 @@ import {
   toCustomerQuotationView,
   type CustomerViewInput,
 } from './customer-view';
-import { GotenbergError } from './gotenberg.client';
 import {
   buildDocumentStyleSnapshot,
   buildIssuer,
-  DocumentLogoUnavailableError,
   DocumentStyleInvalidError,
   type DocumentLogoResolver,
+  type DocumentSignatureResolver,
   IssuerIncompleteError,
   parseStoredDocumentStyle,
 } from './issuer';
@@ -81,6 +81,10 @@ import type { TenantRunner } from '../../../platform/db/tenant-run';
 import { runWithTenantScope } from '../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 import type { DocumentRenderHandler } from '../../../platform/render/document-render.registry';
+import {
+  RenderSourceMissingError,
+  renderFailureKind,
+} from '../../../platform/render/generated-pdf-render.engine';
 
 export const QUOTATION_RENDER_SWEEP_JOB = 'quotation.render.sweep';
 export const SWEEP_EVERY_MS = 60_000;
@@ -203,6 +207,8 @@ export type Clock = () => Date;
 /** Turns the profile's logo document into bytes for the frozen style (DocumentLogoResolverFactory in the worker). */
 export interface RenderLogos {
   forScope(scope: TxScope): DocumentLogoResolver;
+  /** The signature image resolver (DocumentLogoResolverFactory in the worker). Absent: no signature is frozen. */
+  signatureForScope?(scope: TxScope): DocumentSignatureResolver;
 }
 /** The audit trail, as a port: AuditService.record in the worker, a fake in the tests. Every render sweeper uses it. */
 export interface RenderAudit {
@@ -224,29 +230,11 @@ export interface SweepResult {
   failures: RenderFailure[];
 }
 
-/** The version's rows are gone or incomplete (for example no customer), so there is nothing to render. */
-export class RenderSourceMissingError extends Error {
-  readonly kind = 'source_missing';
-  constructor() {
-    super('The quotation version has no renderable rows');
-    this.name = 'RenderSourceMissingError';
-  }
-}
+export { RenderSourceMissingError };
 
 /** A fixed word for the log: a kind, never a message (messages can carry URLs or customer data). */
 export function failureKind(error: unknown): string {
-  if (error instanceof GotenbergError) return `gotenberg_${error.kind}`;
-  if (
-    error instanceof IssuerIncompleteError ||
-    error instanceof RenderSourceMissingError ||
-    error instanceof DocumentStyleInvalidError ||
-    error instanceof DocumentLogoUnavailableError
-  ) {
-    return error.kind;
-  }
-  // A Nest service on the way refused (the documents module answers 400, 403 or 404): its status, not its text.
-  if (error instanceof HttpException) return `http_${error.getStatus()}`;
-  return 'error';
+  return renderFailureKind(error, IssuerIncompleteError, DocumentStyleInvalidError);
 }
 
 @Injectable()
@@ -422,12 +410,13 @@ export class QuotationRenderSweeper {
     stored: unknown,
   ): Promise<DocumentStyleSnapshot> {
     if (stored !== null && stored !== undefined) return parseStoredDocumentStyle(stored);
-    // The logo is frozen as bytes: a later change or removal of the logo never alters this version's document.
+    // The logo and signature are frozen as bytes: later changes or removals never alter this version's document.
     const built = await buildDocumentStyleSnapshot(
       this.settings,
       scope,
       this.clock(),
       this.logos.forScope(scope),
+      this.logos.signatureForScope?.(scope),
     );
     const held = await this.runTx(scope, actor, (tx) => this.store.saveDocumentStyle(tx, c, built));
     // Nothing stored and nothing written: the claim was lost to another worker, like markRendered says.
@@ -642,27 +631,24 @@ export function drizzleRenderStore(db: Db): RenderStore {
 
       const [customer] = await tx
         .select({
-          legalName: customers.legalName,
-          panVatNo: customers.panVatNo,
-          country: customers.country,
-          addressLine: customers.addressLine,
-          addressCity: customers.addressCity,
+          legalName: parties.legalName,
+          panVatNo: parties.panVatNo,
+          country: parties.country,
+          addressLine: parties.addressLine,
+          addressCity: parties.addressCity,
         })
-        .from(customers)
-        .where(and(eq(customers.tenantId, c.tenantId), eq(customers.id, quotation.customerPartyId)))
+        .from(parties)
+        .where(and(eq(parties.tenantId, c.tenantId), eq(parties.id, quotation.customerPartyId)))
         .limit(1);
       if (customer === undefined) return undefined;
 
       let contact: RenderSource['contact'] = null;
       if (version.contactId !== null) {
         [contact = null] = await tx
-          .select({ fullName: customerContacts.fullName, emailNorm: customerContacts.emailNorm })
-          .from(customerContacts)
+          .select({ fullName: partyContacts.fullName, emailNorm: partyContacts.emailNorm })
+          .from(partyContacts)
           .where(
-            and(
-              eq(customerContacts.tenantId, c.tenantId),
-              eq(customerContacts.id, version.contactId),
-            ),
+            and(eq(partyContacts.tenantId, c.tenantId), eq(partyContacts.id, version.contactId)),
           )
           .limit(1);
       }

@@ -14,20 +14,24 @@ import {
 } from '@bos/contracts';
 import type pg from 'pg';
 
-import { EXTRA_VENDORS, PERSONAS, personaUsername } from './personas.js';
+import { EXTRA_VENDORS, ORG_NAMES, PERSONAS, personaUsername } from './personas.js';
 import {
   DEV_CUSTOMER_NAME_NORM,
   DEV_FOREIGN_CUSTOMER_NAME,
   DEV_FOREIGN_CUSTOMER_NAME_NORM,
 } from './demo-names.js';
 import {
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC,
+  LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
+  EXPENSE_CLAIM_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
   PR_COMMITMENT_WORKFLOW_SPEC,
@@ -46,18 +50,25 @@ import {
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC,
   PAYROLL_RUN_WORKFLOW_SPEC,
+  TRAVEL_ADVANCE_WORKFLOW_SPEC,
   CONTRACT_VERSION_WORKFLOW_SPEC,
+  STOCK_ADJUSTMENT_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 // The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
 export {
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC,
+  LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
+  TRAVEL_ADVANCE_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
+  EXPENSE_CLAIM_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
   PR_COMMITMENT_WORKFLOW_SPEC,
@@ -257,14 +268,64 @@ const INR_PEG_RATE = '1.6';
 /** Earliest date, so a "latest rate on or before the document date" lookup always finds the peg. */
 const INR_PEG_DATE = '2000-01-01';
 
+async function founderRemovedDefaults(
+  client: pg.ClientBase,
+  scope: SeedScope,
+): Promise<Set<string>> {
+  const existing = await client.query<{ role_key: string; permission: string }>(
+    'SELECT role_key, permission FROM app.role_permissions WHERE tenant_id = $1',
+    [scope.tenantId],
+  );
+  if (existing.rows.length === 0) return new Set();
+
+  const existingPairs = new Set(existing.rows.map((row) => `${row.role_key}|${row.permission}`));
+  const missingRoles: string[] = [];
+  const missingPermissions: string[] = [];
+  for (const [roleKey, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
+    for (const [permission, permissionScope] of Object.entries(grants)) {
+      if (permissionScope === undefined || existingPairs.has(`${roleKey}|${permission}`)) continue;
+      missingRoles.push(roleKey);
+      missingPermissions.push(permission);
+    }
+  }
+  if (missingRoles.length === 0) return new Set();
+
+  const latestEvents = await client.query<{
+    role_key: string;
+    permission: string;
+    action: string;
+    actor_kind: string;
+  }>(
+    `SELECT DISTINCT ON (k.role_key, k.permission)
+            k.role_key, k.permission, e.action, e.actor_kind
+       FROM unnest($2::text[], $3::text[]) AS k(role_key, permission)
+       JOIN audit.audit_events e
+         ON e.tenant_id = $1
+        AND e.entity_type = 'role_permissions'
+        AND coalesce(e.after ->> 'role_key', e.before ->> 'role_key') = k.role_key
+        AND coalesce(e.after ->> 'permission', e.before ->> 'permission') = k.permission
+      ORDER BY k.role_key, k.permission, e.id DESC`,
+    [scope.tenantId, missingRoles, missingPermissions],
+  );
+
+  return new Set(
+    latestEvents.rows
+      .filter((row) => row.action === 'role_permissions.delete' && row.actor_kind !== 'seed')
+      .map((row) => `${row.role_key}|${row.permission}`),
+  );
+}
+
 async function seedRolePermissions(client: pg.ClientBase, scope: SeedScope): Promise<number> {
   let changed = 0;
+  const removed = await founderRemovedDefaults(client, scope);
   const keptRoles: string[] = [];
   const keptPermissions: string[] = [];
   for (const [roleKey, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
     for (const [permission, permissionScope] of Object.entries(grants)) {
       keptRoles.push(roleKey);
       keptPermissions.push(permission);
+      if (removed.has(`${roleKey}|${permission}`)) continue;
+      // access#5: a default the Founder removed in Settings > Access stays removed; the audit trail is the only record of a removal.
       // WHERE ... IS DISTINCT FROM makes an unchanged row a no-op, so rowCount is 0 on a re-run.
       const result = await client.query(
         `INSERT INTO app.role_permissions (tenant_id, role_key, permission, scope, seeded)
@@ -584,7 +645,7 @@ async function seedInrPeg(client: pg.ClientBase, scope: SeedScope): Promise<numb
   const result = await client.query(
     `INSERT INTO app.fx_rates (tenant_id, currency, rate_npr, source, rate_date)
      VALUES ($1, 'INR', $2, 'NRB peg', $3)
-     ON CONFLICT (tenant_id, currency, rate_date) DO NOTHING`,
+     ON CONFLICT (tenant_id, currency, rate_date, revision) DO NOTHING`,
     [scope.tenantId, INR_PEG_RATE, INR_PEG_DATE],
   );
   return result.rowCount ?? 0;
@@ -652,8 +713,13 @@ export const DEV_DEPARTMENTS: readonly DevDepartment[] = [
     ],
   },
 ];
-/** A nine-digit Nepal PAN (vendors_pan_check). Fictional: the dev vendor is not a real company. */
+/** A nine-digit Nepal PAN (parties_pan_vat_no_check). Fictional: the dev vendor is not a real company. */
 export const DEV_VENDOR_PAN = '123456789';
+/**
+ * CUST-DEV's nine-digit Nepal PAN. A domestic customer used for tax invoices and quotations must carry a valid PAN and
+ * address on `app.parties` so the Q-5 action gate lets those flows run. Fictional, like every seeded value.
+ */
+export const DEV_CUSTOMER_PAN = '601234567';
 /** The vendor party the tenancy step creates (SEED_PARTIES.vendor in index.ts; a test pins the two together). */
 export const DEV_VENDOR_PARTY_CODE = 'VEND-DEV';
 const DEV_VENDOR_TERM = 'NET30';
@@ -664,12 +730,65 @@ const DEV_CUSTOMER_OWNER_KEY = 'sales';
 const DEV_CUSTOMER_TERM = 'NET30';
 const DEV_CUSTOMER_CONTACT_NAME = 'Dev Customer';
 const DEV_CUSTOMER_CONTACT_EMAIL = personaUsername('customer');
-/** CUST-DEV's address (0191: country, address_line and address_city columns). */
+/** CUST-DEV's address (0981: identity fields live on app.parties). */
 const DEV_CUSTOMER_ADDRESS = { line: 'Durbar Marg 1', city: 'Kathmandu', country: 'NP' } as const;
 /** VEND-DEV's address (optional on a vendor; both lines or neither). Its country is the vendor's, NP. */
 const DEV_VENDOR_ADDRESS = { line: 'Teku Road 4', city: 'Kathmandu' } as const;
 
-/** A phone row of app.customer_contact_phones (0192). Fictional numbers, valid per the contracts' phoneProblem. */
+/**
+ * The organization identity of a party, all on `app.parties` since 0981 (the role profiles keep none of these).
+ * `kind` is the legal form: company | proprietor | foreign. A foreign party's country is never NP (parties_foreign_country_check).
+ */
+interface PartyIdentity {
+  legalName: string;
+  kind: 'company' | 'proprietor' | 'foreign';
+  country: string;
+  panVatNo: string | null;
+  industry: string | null;
+  vatRegistered: boolean;
+  addressLine: string | null;
+  addressCity: string | null;
+  defaultCurrency: 'NPR' | 'INR' | 'USD';
+}
+
+/**
+ * Writes a party's organization identity, only when a value differs: a second run changes no row (and writes no audit
+ * event), and a hand edit is kept on a re-run (callers only pass here while the role profile is newly inserted).
+ */
+async function writePartyIdentity(
+  client: pg.ClientBase,
+  scope: SeedScope,
+  partyId: string,
+  identity: PartyIdentity,
+): Promise<number> {
+  const result = await client.query(
+    `UPDATE app.parties p
+        SET legal_name = $3, kind = $4, country = $5, pan_vat_no = $6, industry = $7,
+            vat_registered = $8, address_line = $9, address_city = $10, default_currency = $11,
+            updated_at = now()
+      WHERE p.tenant_id = $1::uuid AND p.id = $2::uuid
+        AND (p.legal_name, p.kind, p.country, p.pan_vat_no, p.industry, p.vat_registered,
+             p.address_line, p.address_city, p.default_currency)
+            IS DISTINCT FROM ($3::text, $4::text, $5::char(2), $6::text, $7::text, $8::boolean,
+                              $9::text, $10::text, $11::char(3))`,
+    [
+      scope.tenantId,
+      partyId,
+      identity.legalName,
+      identity.kind,
+      identity.country,
+      identity.panVatNo,
+      identity.industry,
+      identity.vatRegistered,
+      identity.addressLine,
+      identity.addressCity,
+      identity.defaultCurrency,
+    ],
+  );
+  return result.rowCount ?? 0;
+}
+
+/** A phone row of app.party_contact_phones (0981; replaces customer_contact_phones). Fictional, valid per phoneProblem. */
 export interface DevContactPhone {
   country: string;
   e164: string;
@@ -791,32 +910,39 @@ async function seedDevPeopleAndVendor(
   if (filed > 0) filed += await bumpAuthzVersion(client, scope);
   changed += filed;
 
-  // VEND-DEV: the party exists already (the tenancy step upserts it). The vendor row takes its id and legal name.
+  // VEND-DEV: the party exists already (the tenancy step upserts it and writes the vendor role). 0981: the vendor
+  // profile is slim, and its identity (legal name, PAN, VAT, address, country) is written to app.parties.
   const party = await client.query<{ id: string }>(
-    `SELECT id FROM app.parties WHERE tenant_id = $1 AND code = $2 AND kind = 'vendor'`,
-    [scope.tenantId, DEV_VENDOR_PARTY_CODE],
+    `SELECT p.id FROM app.parties p
+      JOIN app.party_roles r
+        ON r.tenant_id = p.tenant_id AND r.party_id = p.id AND r.role = $3
+     WHERE p.tenant_id = $1 AND p.code = $2`,
+    [scope.tenantId, DEV_VENDOR_PARTY_CODE, 'vendor'],
   );
   const partyId = party.rows[0]?.id;
   if (!partyId) throw new Error(`dev seed: vendor party ${DEV_VENDOR_PARTY_CODE} not found`);
   await refuseHeldPan(client, scope, partyId, DEV_VENDOR_PAN, DEV_VENDOR_PARTY_CODE);
   const vendor = await client.query(
-    `INSERT INTO app.vendors
-       (id, tenant_id, legal_name, kind, pan, vat_registered, country, address_line, address_city, status, created_by, approved_by)
-     SELECT p.id, p.tenant_id, p.name, 'company', $3, false, 'NP', $6, $7, 'approved', $4::uuid, $5::uuid
-     FROM app.parties p
-     WHERE p.tenant_id = $1::uuid AND p.id = $2::uuid
+    `INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+     VALUES ($1, $2, 'approved', $3::uuid, $4::uuid)
      ON CONFLICT (id) DO NOTHING`,
-    [
-      scope.tenantId,
-      partyId,
-      DEV_VENDOR_PAN,
-      userIdOf(VENDOR_CREATOR_KEY),
-      userIdOf(VENDOR_APPROVER_KEY),
-      DEV_VENDOR_ADDRESS.line,
-      DEV_VENDOR_ADDRESS.city,
-    ],
+    [partyId, scope.tenantId, userIdOf(VENDOR_CREATOR_KEY), userIdOf(VENDOR_APPROVER_KEY)],
   );
   changed += vendor.rowCount ?? 0;
+  // Only while the profile is new: a PAN or address edited by hand is kept on a re-run.
+  if ((vendor.rowCount ?? 0) > 0) {
+    changed += await writePartyIdentity(client, scope, partyId, {
+      legalName: ORG_NAMES.vendor,
+      kind: 'company',
+      country: 'NP',
+      panVatNo: DEV_VENDOR_PAN,
+      industry: null,
+      vatRegistered: false,
+      addressLine: DEV_VENDOR_ADDRESS.line,
+      addressCity: DEV_VENDOR_ADDRESS.city,
+      defaultCurrency: 'NPR',
+    });
+  }
   const account = await client.query(
     `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency, payment_term_id)
      SELECT $1::uuid, $2::uuid, $3::uuid, 'NPR', pt.id
@@ -827,11 +953,15 @@ async function seedDevPeopleAndVendor(
   );
   changed += account.rowCount ?? 0;
 
-  // CUST-DEV: the party exists already (the tenancy step upserts it). The customer row takes its id, code and legal name,
-  // with a primary contact and a TR party account so staff CRM screens and customer portal flows find Dev Customer Co.
+  // CUST-DEV: the party exists already (the tenancy step upserts it and writes the customer role). 0981: the customer
+  // profile is slim; its organization identity (legal name, PAN, address, country) is written to app.parties, and its
+  // people live in the shared party_contacts / party_contact_phones / party_contact_emails tables.
   const customerParty = await client.query<{ id: string }>(
-    `SELECT id FROM app.parties WHERE tenant_id = $1 AND code = $2 AND kind = 'customer'`,
-    [scope.tenantId, DEV_CUSTOMER_PARTY_CODE],
+    `SELECT p.id FROM app.parties p
+      JOIN app.party_roles r
+        ON r.tenant_id = p.tenant_id AND r.party_id = p.id AND r.role = $3
+     WHERE p.tenant_id = $1 AND p.code = $2`,
+    [scope.tenantId, DEV_CUSTOMER_PARTY_CODE, 'customer'],
   );
   const customerPartyId = customerParty.rows[0]?.id;
   if (!customerPartyId) {
@@ -839,45 +969,70 @@ async function seedDevPeopleAndVendor(
   }
   const customerOwnerId = userIdOf(DEV_CUSTOMER_OWNER_KEY);
   const customer = await client.query(
-    `INSERT INTO app.customers
-       (id, tenant_id, number, legal_name, name_norm, relationship, owner_user_id, default_currency,
-        country, address_line, address_city)
-     SELECT p.id, p.tenant_id, p.code, p.name, $3, 'active', $4::uuid, 'NPR', $5, $6, $7
-     FROM app.parties p
-     WHERE p.tenant_id = $1::uuid AND p.id = $2::uuid
+    `INSERT INTO app.customers (id, tenant_id, relationship, owner_user_id)
+     VALUES ($1, $2, 'active', $3::uuid)
      ON CONFLICT (id) DO NOTHING`,
+    [customerPartyId, scope.tenantId, customerOwnerId],
+  );
+  changed += customer.rowCount ?? 0;
+  // Only while the profile is new: a PAN or address edited by hand is kept on a re-run. The 9-digit PAN and the
+  // address are what the Q-5 tax-invoice and quotation gates read for a domestic customer.
+  if ((customer.rowCount ?? 0) > 0) {
+    changed += await writePartyIdentity(client, scope, customerPartyId, {
+      legalName: ORG_NAMES.customer,
+      kind: 'company',
+      country: DEV_CUSTOMER_ADDRESS.country,
+      panVatNo: DEV_CUSTOMER_PAN,
+      industry: null,
+      vatRegistered: false,
+      addressLine: DEV_CUSTOMER_ADDRESS.line,
+      addressCity: DEV_CUSTOMER_ADDRESS.city,
+      defaultCurrency: 'NPR',
+    });
+  }
+  const contact = await client.query(
+    `INSERT INTO app.party_contacts
+       (tenant_id, party_id, full_name, email_norm, country, is_primary, receives_billing)
+     SELECT $1::uuid, $2::uuid, $3, $4, $5, true, true
+     WHERE NOT EXISTS (
+       SELECT 1 FROM app.party_contacts
+       WHERE tenant_id = $1::uuid AND party_id = $2::uuid AND is_primary
+     )`,
     [
       scope.tenantId,
       customerPartyId,
-      DEV_CUSTOMER_NAME_NORM,
-      customerOwnerId,
+      DEV_CUSTOMER_CONTACT_NAME,
+      DEV_CUSTOMER_CONTACT_EMAIL,
       DEV_CUSTOMER_ADDRESS.country,
-      DEV_CUSTOMER_ADDRESS.line,
-      DEV_CUSTOMER_ADDRESS.city,
     ],
   );
-  changed += customer.rowCount ?? 0;
-  const contact = await client.query(
-    `INSERT INTO app.customer_contacts (tenant_id, customer_id, full_name, email_norm, is_primary)
-     SELECT $1::uuid, $2::uuid, $3, $4, true
-     WHERE NOT EXISTS (
-       SELECT 1 FROM app.customer_contacts
-       WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND is_primary
-     )`,
-    [scope.tenantId, customerPartyId, DEV_CUSTOMER_CONTACT_NAME, DEV_CUSTOMER_CONTACT_EMAIL],
-  );
   changed += contact.rowCount ?? 0;
-  // Its numbers (0192), in one statement and only while the primary contact has none, so a number edited or removed
+  // The primary email is also the one child row (0981: email_norm mirrors it; party_contact_emails holds all addresses).
+  const emails = await client.query(
+    `INSERT INTO app.party_contact_emails
+       (tenant_id, contact_id, email_norm, label, sort_order, is_primary, created_at)
+     SELECT cc.tenant_id, cc.id, cc.email_norm, NULL, 0, true, cc.created_at
+     FROM app.party_contacts cc
+     WHERE cc.tenant_id = $1::uuid AND cc.party_id = $2::uuid AND cc.is_primary
+       AND cc.email_norm IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM app.party_contact_emails e
+         WHERE e.tenant_id = cc.tenant_id AND e.contact_id = cc.id
+       )`,
+    [scope.tenantId, customerPartyId],
+  );
+  changed += emails.rowCount ?? 0;
+  // Its numbers (0981), in one statement and only while the primary contact has none, so a number edited or removed
   // by hand is not added back, and the one-primary-per-contact index is never in play.
   const phones = await client.query(
-    `INSERT INTO app.customer_contact_phones (tenant_id, contact_id, country, e164, label, sort_order, is_primary)
+    `INSERT INTO app.party_contact_phones (tenant_id, contact_id, country, e164, label, sort_order, is_primary)
      SELECT cc.tenant_id, cc.id, v.country, v.e164, v.label, v.sort_order, v.is_primary
-     FROM app.customer_contacts cc
+     FROM app.party_contacts cc
      CROSS JOIN unnest($3::text[], $4::text[], $5::text[], $6::smallint[], $7::boolean[])
        AS v(country, e164, label, sort_order, is_primary)
-     WHERE cc.tenant_id = $1::uuid AND cc.customer_id = $2::uuid AND cc.is_primary
+     WHERE cc.tenant_id = $1::uuid AND cc.party_id = $2::uuid AND cc.is_primary
        AND NOT EXISTS (
-         SELECT 1 FROM app.customer_contact_phones ph
+         SELECT 1 FROM app.party_contact_phones ph
          WHERE ph.tenant_id = cc.tenant_id AND ph.contact_id = cc.id
        )`,
     [
@@ -915,9 +1070,10 @@ async function seedDevPeopleAndVendor(
 }
 
 /**
- * vendors_tenant_pan_unique would refuse a seeded vendor's insert with a bare constraint name: a vendor somebody made by
- * hand that already holds the seeded PAN is named here instead, with what to do about it. Only while the seeded vendor
- * row is still to be made: a re-run finds it (ON CONFLICT (id) DO NOTHING skips it) even if its PAN was changed since.
+ * parties_tenant_pan_vat_no_unique (0981: one party per PAN/VAT in a tenant) would refuse a seeded vendor's identity
+ * with a bare constraint name: a vendor somebody made by hand that already holds the seeded PAN is named here instead,
+ * with what to do about it. Only while the seeded vendor profile is still to be made: a re-run finds it (ON CONFLICT
+ * (id) DO NOTHING skips it) even if its PAN was changed since.
  */
 async function refuseHeldPan(
   client: pg.ClientBase,
@@ -927,9 +1083,11 @@ async function refuseHeldPan(
   partyCode: string,
 ): Promise<void> {
   const holder = await client.query<{ id: string; legal_name: string }>(
-    `SELECT h.id, h.legal_name FROM app.vendors h
-     WHERE h.tenant_id = $1::uuid AND h.pan = $2 AND h.id <> $3::uuid
-       AND NOT EXISTS (SELECT 1 FROM app.vendors own WHERE own.tenant_id = $1::uuid AND own.id = $3::uuid)`,
+    `SELECT h.id, h.legal_name
+       FROM app.parties h
+       JOIN app.vendors v ON v.tenant_id = h.tenant_id AND v.id = h.id
+      WHERE h.tenant_id = $1::uuid AND h.pan_vat_no = $2 AND h.id <> $3::uuid
+        AND NOT EXISTS (SELECT 1 FROM app.vendors own WHERE own.tenant_id = $1::uuid AND own.id = $3::uuid)`,
     [scope.tenantId, pan, partyId],
   );
   if (holder.rows[0]) {
@@ -941,46 +1099,49 @@ async function refuseHeldPan(
 }
 
 /**
- * One of EXTRA_VENDORS: its vendor row on the party the tenancy step created for its org (found by code), a TR
- * account, and, while it is pending_kyc, an editable draft KYB case with the vendor checklist (every item missing),
- * so the portal's KYC document upload has a case to write to. An approved vendor needs no case. The dev vendor has
- * no bank account either, so neither do these.
+ * One of EXTRA_VENDORS: its vendor profile on the party the tenancy step created for its org (found by code and role),
+ * its organization identity written to app.parties, a TR account, and, while it is pending_kyc, an editable draft KYB
+ * case with the vendor checklist (every item missing), so the portal's KYC document upload has a case to write to. An
+ * approved vendor needs no case. The dev vendor has no bank account either, so neither do these.
  */
 export async function seedExtraVendor(
   client: pg.ClientBase,
   scope: SeedScope,
-  vendor: { partyCode: string; pan: string; status: 'approved' | 'pending_kyc' },
+  vendor: { partyCode: string; orgName: string; pan: string; status: 'approved' | 'pending_kyc' },
   creatorId: string,
   approverId: string,
 ): Promise<number> {
   const party = await client.query<{ id: string }>(
-    `SELECT id FROM app.parties WHERE tenant_id = $1 AND code = $2 AND kind = 'vendor'`,
-    [scope.tenantId, vendor.partyCode],
+    `SELECT p.id FROM app.parties p
+      JOIN app.party_roles r
+        ON r.tenant_id = p.tenant_id AND r.party_id = p.id AND r.role = $3
+     WHERE p.tenant_id = $1 AND p.code = $2`,
+    [scope.tenantId, vendor.partyCode, 'vendor'],
   );
   const partyId = party.rows[0]?.id;
   if (!partyId) throw new Error(`dev seed: vendor party ${vendor.partyCode} not found`);
   await refuseHeldPan(client, scope, partyId, vendor.pan, vendor.partyCode);
   let changed = 0;
   const row = await client.query(
-    `INSERT INTO app.vendors
-       (id, tenant_id, legal_name, kind, pan, vat_registered, country, address_line, address_city, status, created_by, approved_by)
-     SELECT p.id, p.tenant_id, p.name, 'company', $3, false, 'NP', $6, $7, $8,
-            $4::uuid, CASE WHEN $8 = 'approved' THEN $5::uuid END
-     FROM app.parties p
-     WHERE p.tenant_id = $1::uuid AND p.id = $2::uuid
+    `INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+     VALUES ($1, $2, $3, $4::uuid, CASE WHEN $3 = 'approved' THEN $5::uuid END)
      ON CONFLICT (id) DO NOTHING`,
-    [
-      scope.tenantId,
-      partyId,
-      vendor.pan,
-      creatorId,
-      approverId,
-      DEV_VENDOR_ADDRESS.line,
-      DEV_VENDOR_ADDRESS.city,
-      vendor.status,
-    ],
+    [partyId, scope.tenantId, vendor.status, creatorId, approverId],
   );
   changed += row.rowCount ?? 0;
+  if ((row.rowCount ?? 0) > 0) {
+    changed += await writePartyIdentity(client, scope, partyId, {
+      legalName: vendor.orgName,
+      kind: 'company',
+      country: 'NP',
+      panVatNo: vendor.pan,
+      industry: null,
+      vatRegistered: false,
+      addressLine: DEV_VENDOR_ADDRESS.line,
+      addressCity: DEV_VENDOR_ADDRESS.city,
+      defaultCurrency: 'NPR',
+    });
+  }
   const account = await client.query(
     `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency, payment_term_id)
      SELECT $1::uuid, $2::uuid, $3::uuid, 'NPR', pt.id
@@ -1010,29 +1171,32 @@ export async function seedExtraVendor(
 }
 
 /**
- * Ensures a dev party exists, once per code, and returns its id. A party of that code but the
- * other kind is an error, not a reuse.
+ * Ensures a dev party exists, once per code, with the given role, and returns its id. On 0981 `kind` is the legal form
+ * (the default `company` here); identity fields are written by `seedForeignParties` once the role profile is made.
  */
 async function seedBareParty(
   client: pg.ClientBase,
   scope: SeedScope,
-  kind: 'customer' | 'vendor',
-  party: { code: string; name: string },
+  role: 'customer' | 'vendor',
+  party: { code: string; legalName: string },
 ): Promise<{ partyId: string; changed: number }> {
   const inserted = await client.query(
-    `INSERT INTO app.parties (tenant_id, kind, code, name)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO app.parties (tenant_id, code, legal_name)
+     VALUES ($1, $2, $3)
      ON CONFLICT (tenant_id, code) DO NOTHING`,
-    [scope.tenantId, kind, party.code, party.name],
+    [scope.tenantId, party.code, party.legalName],
   );
-  const kindSql = kind === 'customer' ? "kind = 'customer'" : "kind = 'vendor'";
   const found = await client.query<{ id: string }>(
-    `SELECT id FROM app.parties WHERE tenant_id = $1 AND code = $2 AND ${kindSql}`,
+    `SELECT id FROM app.parties WHERE tenant_id = $1 AND code = $2`,
     [scope.tenantId, party.code],
   );
   const partyId = found.rows[0]?.id;
-  if (!partyId) throw new Error(`dev seed: ${kind} party ${party.code} not found after insert`);
-  return { partyId, changed: inserted.rowCount ?? 0 };
+  if (!partyId) throw new Error(`dev seed: ${role} party ${party.code} not found after insert`);
+  const roleRow = await client.query(
+    `INSERT INTO app.party_roles (tenant_id, party_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+    [scope.tenantId, partyId, role],
+  );
+  return { partyId, changed: (inserted.rowCount ?? 0) + (roleRow.rowCount ?? 0) };
 }
 
 /**
@@ -1047,40 +1211,59 @@ async function seedForeignParties(
 ): Promise<number> {
   let changed = 0;
   const c = DEV_FOREIGN_CUSTOMER;
-  const customerParty = await seedBareParty(client, scope, 'customer', c);
+  const customerParty = await seedBareParty(client, scope, 'customer', {
+    code: c.code,
+    legalName: c.name,
+  });
   changed += customerParty.changed;
   const ownerId = userIdOf(DEV_CUSTOMER_OWNER_KEY);
   const customer = await client.query(
-    `INSERT INTO app.customers
-       (id, tenant_id, number, legal_name, name_norm, relationship, owner_user_id, default_currency,
-        country, address_line, address_city)
-     SELECT p.id, p.tenant_id, p.code, p.name, $3, 'active', $4::uuid, $5, $6, $7, $8
-     FROM app.parties p
-     WHERE p.tenant_id = $1::uuid AND p.id = $2::uuid
+    `INSERT INTO app.customers (id, tenant_id, relationship, owner_user_id)
+     VALUES ($1, $2, 'active', $3::uuid)
      ON CONFLICT (id) DO NOTHING`,
-    [
-      scope.tenantId,
-      customerParty.partyId,
-      c.nameNorm,
-      ownerId,
-      c.currency,
-      c.address.country,
-      c.address.line,
-      c.address.city,
-    ],
+    [customerParty.partyId, scope.tenantId, ownerId],
   );
   changed += customer.rowCount ?? 0;
+  if ((customer.rowCount ?? 0) > 0) {
+    // A US party is `foreign` by the parties_foreign_country_check, so kind and country are written together.
+    changed += await writePartyIdentity(client, scope, customerParty.partyId, {
+      legalName: c.name,
+      kind: 'foreign',
+      country: c.address.country,
+      panVatNo: null,
+      industry: null,
+      vatRegistered: false,
+      addressLine: c.address.line,
+      addressCity: c.address.city,
+      defaultCurrency: c.currency,
+    });
+  }
   // A customer is created with a contact (CreateCustomerBodySchema), so this one has its primary contact too.
   const contact = await client.query(
-    `INSERT INTO app.customer_contacts (tenant_id, customer_id, full_name, email_norm, country, is_primary)
-     SELECT $1::uuid, $2::uuid, $3, $4, $5, true
+    `INSERT INTO app.party_contacts
+       (tenant_id, party_id, full_name, email_norm, country, is_primary, receives_billing)
+     SELECT $1::uuid, $2::uuid, $3, $4, $5, true, true
      WHERE NOT EXISTS (
-       SELECT 1 FROM app.customer_contacts
-       WHERE tenant_id = $1::uuid AND customer_id = $2::uuid AND is_primary
+       SELECT 1 FROM app.party_contacts
+       WHERE tenant_id = $1::uuid AND party_id = $2::uuid AND is_primary
      )`,
     [scope.tenantId, customerParty.partyId, c.contact.name, c.contact.email, c.address.country],
   );
   changed += contact.rowCount ?? 0;
+  const emails = await client.query(
+    `INSERT INTO app.party_contact_emails
+       (tenant_id, contact_id, email_norm, label, sort_order, is_primary, created_at)
+     SELECT cc.tenant_id, cc.id, cc.email_norm, NULL, 0, true, cc.created_at
+     FROM app.party_contacts cc
+     WHERE cc.tenant_id = $1::uuid AND cc.party_id = $2::uuid AND cc.is_primary
+       AND cc.email_norm IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM app.party_contact_emails e
+         WHERE e.tenant_id = cc.tenant_id AND e.contact_id = cc.id
+       )`,
+    [scope.tenantId, customerParty.partyId],
+  );
+  changed += emails.rowCount ?? 0;
   const customerAccount = await client.query(
     `INSERT INTO app.party_accounts (tenant_id, organization_id, party_id, owner_user_id, default_currency, payment_term_id)
      SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, pt.id
@@ -1099,28 +1282,37 @@ async function seedForeignParties(
   changed += customerAccount.rowCount ?? 0;
 
   const v = DEV_FOREIGN_VENDOR;
-  const vendorParty = await seedBareParty(client, scope, 'vendor', v);
+  const vendorParty = await seedBareParty(client, scope, 'vendor', {
+    code: v.code,
+    legalName: v.name,
+  });
   changed += vendorParty.changed;
   await refuseHeldPan(client, scope, vendorParty.partyId, v.pan, v.code);
   const vendor = await client.query(
-    `INSERT INTO app.vendors
-       (id, tenant_id, legal_name, kind, pan, vat_registered, country, address_line, address_city, status, created_by, approved_by)
-     SELECT p.id, p.tenant_id, p.name, 'foreign', $3, false, $4, $5, $6, 'approved', $7::uuid, $8::uuid
-     FROM app.parties p
-     WHERE p.tenant_id = $1::uuid AND p.id = $2::uuid
+    `INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+     VALUES ($1, $2, 'approved', $3::uuid, $4::uuid)
      ON CONFLICT (id) DO NOTHING`,
     [
-      scope.tenantId,
       vendorParty.partyId,
-      v.pan,
-      v.address.country,
-      v.address.line,
-      v.address.city,
+      scope.tenantId,
       userIdOf(VENDOR_CREATOR_KEY),
       userIdOf(VENDOR_APPROVER_KEY),
     ],
   );
   changed += vendor.rowCount ?? 0;
+  if ((vendor.rowCount ?? 0) > 0) {
+    changed += await writePartyIdentity(client, scope, vendorParty.partyId, {
+      legalName: v.name,
+      kind: 'foreign',
+      country: v.address.country,
+      panVatNo: v.pan,
+      industry: null,
+      vatRegistered: false,
+      addressLine: v.address.line,
+      addressCity: v.address.city,
+      defaultCurrency: v.currency,
+    });
+  }
   const vendorAccount = await client.query(
     `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency, payment_term_id)
      SELECT $1::uuid, $2::uuid, $3::uuid, $4, pt.id
@@ -1217,6 +1409,7 @@ export async function seedKernelRows(
   const poAmendmentSpec = WorkflowSpecSchema.parse(PO_AMENDMENT_WORKFLOW_SPEC);
   const poVendorChangeSpec = WorkflowSpecSchema.parse(PO_VENDOR_CHANGE_WORKFLOW_SPEC);
   const emergencyReviewSpec = WorkflowSpecSchema.parse(EMERGENCY_REVIEW_WORKFLOW_SPEC);
+  const stockAdjustmentSpec = WorkflowSpecSchema.parse(STOCK_ADJUSTMENT_WORKFLOW_SPEC);
   const vendorBillSpec = WorkflowSpecSchema.parse(VENDOR_BILL_WORKFLOW_SPEC);
   const matchExceptionSpec = WorkflowSpecSchema.parse(MATCH_EXCEPTION_WORKFLOW_SPEC);
   const paymentRequestSpec = WorkflowSpecSchema.parse(PAYMENT_REQUEST_WORKFLOW_SPEC);
@@ -1225,6 +1418,11 @@ export async function seedKernelRows(
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
   const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
+  const expenseClaimSpec = WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC);
+  const leaveRequestSpec = WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC);
+  const attendanceCorrectionSpec = WorkflowSpecSchema.parse(ATTENDANCE_CORRECTION_WORKFLOW_SPEC);
+  const payrollPeriodReopenSpec = WorkflowSpecSchema.parse(PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC);
+  const travelAdvanceSpec = WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC);
   const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
   const glRuleSetSpec = WorkflowSpecSchema.parse(GL_RULE_SET_WORKFLOW_SPEC);
@@ -1296,6 +1494,13 @@ export async function seedKernelRows(
       name: 'Emergency purchase review',
       documentType: 'emergency_review',
       spec: emergencyReviewSpec,
+    });
+    // Finance approves every stock adjustment; Management too while no limit is set (unit S32).
+    changed += await seedWorkflow(client, scope, {
+      key: 'stock_adjustment',
+      name: 'Stock adjustment',
+      documentType: 'stock_adjustment',
+      spec: stockAdjustmentSpec,
     });
     // A vendor bill goes Accountant then Finance; a bill outside the match tolerance goes to Finance first (AD5).
     changed += await seedWorkflow(client, scope, {
@@ -1404,6 +1609,43 @@ export async function seedKernelRows(
       name: 'Timesheet entry',
       documentType: 'timesheet_entry',
       spec: timesheetEntrySpec,
+    });
+    // P7 H15: line manager, Accountant, Finance, then Management / Founder by band. Migration 0441 adds the same v1
+    // to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'expense_claim',
+      name: 'Expense claim',
+      documentType: 'expense_claim',
+      spec: expenseClaimSpec,
+    });
+    // P7 H12: line manager, then HR. Migration 0436 adds the same v1 to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'leave_request',
+      name: 'Leave request',
+      documentType: 'leave_request',
+      spec: leaveRequestSpec,
+    });
+    // P7 H22: line manager, then HR (Management too for a locked period). Migration 0466 adds the same v1 to older entities.
+    changed += await seedWorkflow(client, scope, {
+      key: 'attendance_correction',
+      name: 'Attendance correction',
+      documentType: 'attendance_correction',
+      spec: attendanceCorrectionSpec,
+    });
+    // P7 H22: Finance, then Management, two different people.
+    changed += await seedWorkflow(client, scope, {
+      key: 'payroll_period_reopen',
+      name: 'Payroll period reopening',
+      documentType: 'payroll_period_reopen',
+      spec: payrollPeriodReopenSpec,
+    });
+    // P7 H16: line manager, Accountant, Finance; Management and Founder above the bands. Migration 0451 adds the
+    // same v1 to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'travel_advance',
+      name: 'Travel advance',
+      documentType: 'travel_advance',
+      spec: travelAdvanceSpec,
     });
     // P7 Finance (F00): the eleven Finance workflows. Each owning unit's publish migration adds
     // the same v1 to entities that existed before.

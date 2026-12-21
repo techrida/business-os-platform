@@ -23,6 +23,7 @@ import { listExpenseAccounts } from '@/lib/api-company-accounts';
 import { listDepartments } from '@/lib/api-departments';
 import { listExpenseCategories, listExpenseLimits } from '@/lib/api-expenses';
 
+import { parseSettlementDays } from '@/app/(app)/expenses/advances/advance-form-data';
 import { BackToSettings } from '../../_components/back-link';
 import styles from '../../_components/settings.module.css';
 import admin from '../../admin.module.css';
@@ -33,6 +34,7 @@ import { roleLabel } from '../../users/role-checkboxes';
 import {
   AddCategoryButton,
   AddLimitButton,
+  AdvancesSettingsForm,
   BandsForm,
   EditCategoryButton,
   EditLimitButton,
@@ -151,14 +153,21 @@ function LimitTable({
 
 export default async function ExpenseSetupPage() {
   const session = await requireSection('people.expense-setup');
-  const [categories, limits, accounts, departments, management, founder] = await Promise.all([
-    section('view expense categories', () => listExpenseCategories(session)),
-    section('view expense limits', () => listExpenseLimits(session)),
-    section('view expense accounts', () => listExpenseAccounts(session)),
-    section('view departments', () => listDepartments(session)),
-    section('view the approval bands', () => getSetting(session, 'expense.band.management_npr')),
-    section('view the approval bands', () => getSetting(session, 'expense.band.founder_npr')),
-  ]);
+  const [categories, limits, accounts, departments, management, founder, settlementDays, writeOff] =
+    await Promise.all([
+      section('view expense categories', () => listExpenseCategories(session)),
+      section('view expense limits', () => listExpenseLimits(session)),
+      section('view expense accounts', () => listExpenseAccounts(session)),
+      section('view departments', () => listDepartments(session)),
+      section('view the approval bands', () => getSetting(session, 'expense.band.management_npr')),
+      section('view the approval bands', () => getSetting(session, 'expense.band.founder_npr')),
+      section('view advance settings', () =>
+        getSetting(session, 'expense.advance.settlement_days'),
+      ),
+      section('view advance settings', () =>
+        getSetting(session, 'expense.advance.write_off_enabled'),
+      ),
+    ]);
   const accountList = accounts.ok ? accounts.data : [];
   const categoryList = categories.ok ? categories.data : [];
   const departmentList = departments.ok
@@ -173,6 +182,10 @@ export default async function ExpenseSetupPage() {
     savedManagement !== undefined &&
     savedFounder !== undefined &&
     new Dec(savedFounder).lt(savedManagement);
+  const savedSettlementDays = settlementDays.ok
+    ? parseSettlementDays(settlementDays.data.value)
+    : null;
+  const savedWriteOff = writeOff.ok && writeOff.data.value === true;
 
   return (
     <Page className={admin.page}>
@@ -236,6 +249,21 @@ export default async function ExpenseSetupPage() {
           <p className={styles.help}>
             Claims above these amounts need the higher approver once approvals are switched on.
           </p>
+        </Panel>
+
+        <Panel title="Advances">
+          {!settlementDays.ok ? (
+            <SectionError message={settlementDays.message} />
+          ) : !writeOff.ok ? (
+            <SectionError message={writeOff.message} />
+          ) : (
+            <AdvancesSettingsForm
+              settlementDays={savedSettlementDays}
+              settlementVersion={settlementDays.data.version}
+              writeOffEnabled={savedWriteOff}
+              writeOffVersion={writeOff.data.version}
+            />
+          )}
         </Panel>
       </div>
     </Page>

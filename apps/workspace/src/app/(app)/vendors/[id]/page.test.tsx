@@ -48,6 +48,8 @@ const api = vi.hoisted(() => ({
   getVendorReviewReadiness: vi.fn(),
 }));
 vi.mock('@/lib/api-vendors', () => api);
+const partiesApi = vi.hoisted(() => ({ getPartyReadiness: vi.fn() }));
+vi.mock('@/lib/api-parties', () => partiesApi);
 vi.mock('@/components/p2/customers/api', () => ({
   listVerificationCases: () => Promise.resolve({ items: [], total: null }),
 }));
@@ -65,6 +67,7 @@ const vendor = (over: Record<string, unknown> = {}) => ({
   id: ID,
   legalName: 'Himal Traders Pvt. Ltd.',
   tradeName: null,
+  website: null,
   kind: 'company',
   pan: '301234567',
   vatRegistered: true,
@@ -92,6 +95,7 @@ const contact = (n: number) => ({
   vendorPartyId: ID,
   name: `Contact ${n}`,
   email: null,
+  emails: [],
   country: 'NP',
   phones: [],
   role: null,
@@ -119,6 +123,7 @@ beforeEach(() => {
   api.listVendorAccounts.mockResolvedValue([]);
   api.listBankAccounts.mockResolvedValue([]);
   api.getVendorReviewReadiness.mockResolvedValue({ kybSubmitted: false });
+  partiesApi.getPartyReadiness.mockResolvedValue([]);
 });
 
 describe('vendor detail: pending bank decisions at the top right', () => {
@@ -156,8 +161,8 @@ describe('vendor detail: pending bank decisions at the top right', () => {
 
   it('does not offer Verify on an account the viewer proposed, and says another person verifies it', async () => {
     session.roles = ['finance'];
-    const mine = { verify: false, verifyBlockedBySod: true };
-    const theirs = { verify: true, verifyBlockedBySod: false };
+    const mine = { verify: false, verifyBlockedBySod: true, withdraw: false };
+    const theirs = { verify: true, verifyBlockedBySod: false, withdraw: false };
     api.listBankAccounts.mockResolvedValue([
       bank(1, { status: 'proposed', verifiedAt: null, can: mine }),
       bank(2, { status: 'proposed', verifiedAt: null, can: theirs }),
@@ -235,6 +240,40 @@ describe('vendor detail: long lists are capped with View all', () => {
 });
 
 describe('vendor detail: the primary contact', () => {
+  it('shows the website and the link to the shared organization profile', async () => {
+    api.getVendor.mockResolvedValue(vendor({ website: 'https://himal.example/' }));
+    const doc = await render();
+    const link = [...doc.querySelectorAll('a')].find(
+      (a) => a.getAttribute('href') === 'https://himal.example/',
+    );
+    expect(link?.textContent).toContain('https://himal.example/');
+    expect(doc.body.innerHTML).toContain(`href="/parties/${ID}"`);
+  });
+
+  it('shows the action-blocked readiness warning with the missing details only once', async () => {
+    partiesApi.getPartyReadiness.mockResolvedValue([
+      {
+        partyId: ID,
+        action: 'approve_verification',
+        ready: false,
+        issues: [{ field: 'address', message: 'Add the party address before verification' }],
+      },
+      {
+        partyId: ID,
+        action: 'submit_verification',
+        ready: false,
+        issues: [{ field: 'address', message: 'Add the party address before verification' }],
+      },
+    ]);
+    const doc = await render();
+    expect(doc.body.textContent).toContain(
+      'Some actions are blocked until this profile is complete',
+    );
+    expect(doc.body.textContent?.match(/Add the party address before verification/g)).toHaveLength(
+      1,
+    );
+  });
+
   it('marks the primary contact and offers Make primary on the others to a writer', async () => {
     api.listVendorContacts.mockResolvedValue([1, 2].map(contact));
     const doc = await render();

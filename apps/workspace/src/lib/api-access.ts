@@ -7,6 +7,7 @@ import 'server-only';
 import {
   type AccessCatalogueResponse,
   AccessCatalogueResponseSchema,
+  AccessPeopleResponseSchema,
   type AccessPreviewRequest,
   type AccessPreviewResponse,
   AccessPreviewResponseSchema,
@@ -17,16 +18,14 @@ import {
   AccessWarningSchema,
   type AdminDepartmentList,
   AdminDepartmentListSchema,
-  AdminUsersPageSchema,
   type CheckPersonReport,
   CheckPersonReportSchema,
-  type RoleKey,
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
+import { ApiError } from './api';
+import { call, jsonInit } from './api-call';
 import type { Session } from './session';
-import { readBody } from './api';
 
 export const ACCESS_LOAD_ERROR_MESSAGE = 'Access settings could not load. Try again in a moment.';
 export const ACCESS_STALE_ERROR_MESSAGE =
@@ -36,14 +35,7 @@ export const ACCESS_SAVE_ERROR_MESSAGE =
 export const ACCESS_PREVIEW_ERROR_MESSAGE =
   'Could not preview these changes. Try again in a moment.';
 
-export interface AccessPersonOption {
-  id: string;
-  name: string;
-  email: string | null;
-  status: 'invited' | 'active' | 'inactive';
-  roles: RoleKey[];
-  departmentName: string | null;
-}
+export type AccessPersonOption = z.infer<typeof AccessPeopleResponseSchema>['items'][number];
 
 export type AccessSaveFailure =
   | { kind: 'stale'; message: string }
@@ -56,33 +48,9 @@ export type AccessSaveFailure =
     }
   | { kind: 'error'; message: string };
 
-async function requestParsed<S extends z.ZodType>(
-  session: Session,
-  method: 'GET' | 'POST',
-  path: string,
-  schema: S,
-  body?: unknown,
-): Promise<z.infer<S>> {
-  const init: RequestInit = { method };
-  if (body !== undefined) {
-    init.headers = { 'content-type': 'application/json' };
-    init.body = JSON.stringify(body);
-  }
-  const res = await apiFetch(session, path, init);
-  const raw = await readBody(res);
-  if (!res.ok) {
-    throw new ApiError(res.status, `${method} ${path} failed with ${res.status}`, raw);
-  }
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    throw new ApiError(502, `${method} ${path} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
 /** `GET /v1/admin/access` — full access catalogue, grants, rules, summaries, and revision. */
 export function getAccessCatalogue(session: Session): Promise<AccessCatalogueResponse> {
-  return requestParsed(session, 'GET', '/v1/admin/access', AccessCatalogueResponseSchema);
+  return call(session, '/v1/admin/access', AccessCatalogueResponseSchema);
 }
 
 /** `POST /v1/admin/access/preview` — dry-run changes and return applied rows, impact, and warnings. */
@@ -96,12 +64,11 @@ export function previewAccessChanges(
     ...(input.acknowledged !== undefined ? { acknowledged: input.acknowledged } : {}),
     ...(input.person !== undefined ? { person: input.person } : {}),
   };
-  return requestParsed(
+  return call(
     session,
-    'POST',
     '/v1/admin/access/preview',
     AccessPreviewResponseSchema,
-    body,
+    jsonInit('POST', body),
   );
 }
 
@@ -116,18 +83,13 @@ export function saveAccessChanges(
     acknowledged: input.acknowledged,
     ...(input.note !== undefined ? { note: input.note } : {}),
   };
-  return requestParsed(session, 'POST', '/v1/admin/access', AccessSaveResponseSchema, body);
+  return call(session, '/v1/admin/access', AccessSaveResponseSchema, jsonInit('POST', body));
 }
 
 /** `GET /v1/admin/access/check?person=<id>` — effective access report for one person. */
 export function checkPersonAccess(session: Session, personId: string): Promise<CheckPersonReport> {
   const params = new URLSearchParams({ person: personId });
-  return requestParsed(
-    session,
-    'GET',
-    `/v1/admin/access/check?${params.toString()}`,
-    CheckPersonReportSchema,
-  );
+  return call(session, `/v1/admin/access/check?${params.toString()}`, CheckPersonReportSchema);
 }
 
 /**
@@ -135,53 +97,22 @@ export function checkPersonAccess(session: Session, personId: string): Promise<C
  * with `admin.roles.read` as well as `admin.users.read`.
  */
 export function listActiveDepartmentsForAccess(session: Session): Promise<AdminDepartmentList> {
-  return requestParsed(
-    session,
-    'GET',
-    '/v1/admin/departments?status=active',
-    AdminDepartmentListSchema,
-  );
+  return call(session, '/v1/admin/departments?status=active', AdminDepartmentListSchema);
 }
 
 /**
- * Staff list for the Check a person picker and the in-dialog preview picker. Returns an empty list
- * when the viewer holds `admin.roles.read` without `admin.users.read` (403), so direct
- * `?person=<id>` links still work without breaking the page.
+ * Staff list for the Check a person picker and the in-dialog preview picker, from
+ * `GET /v1/admin/access/people` (`admin.roles.read`). Returns an empty list on 403 so direct
+ * `?person=<id>` links still work.
  */
 export async function listAccessPeople(session: Session): Promise<AccessPersonOption[]> {
-  const items: AccessPersonOption[] = [];
-  let after: string | null = null;
-  const seen = new Set<string>();
   try {
-    do {
-      const params = new URLSearchParams({ limit: '200' });
-      if (after) params.set('after', after);
-      const page = await requestParsed(
-        session,
-        'GET',
-        `/v1/admin/users?${params.toString()}`,
-        AdminUsersPageSchema,
-      );
-      for (const user of page.items) {
-        items.push({
-          id: user.id,
-          name: user.displayName?.trim() || user.email?.trim() || 'Unnamed person',
-          email: user.email,
-          status: user.status,
-          roles: user.roles,
-          departmentName: user.department?.name ?? null,
-        });
-      }
-      after = page.nextAfter;
-      if (after && seen.has(after)) break;
-      if (after) seen.add(after);
-    } while (after);
+    const page = await call(session, '/v1/admin/access/people', AccessPeopleResponseSchema);
+    return [...page.items].sort((a, b) => a.name.localeCompare(b.name));
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) return [];
     throw error;
   }
-  items.sort((a, b) => a.name.localeCompare(b.name));
-  return items;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -43,6 +43,7 @@ import {
   type DueStep,
 } from './reminder-decision';
 import { readReminderFacts, readReminderRecipients } from './reminder-recipients';
+import { PartyContactsService } from '../../parties/party-contacts.service';
 import { type WorkCalendarService } from '../../work-calendar/work-calendar.service';
 
 export const RECEIVABLES_REMINDERS_QUEUE = 'receivables-reminders';
@@ -94,6 +95,7 @@ export class RemindersSweeper {
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
     private readonly roles: RoleCache,
+    private readonly partyContacts: PartyContactsService,
     @Inject(REMINDERS_CALENDAR) private readonly calendar: ReminderCalendar,
     @Inject(REMINDERS_CLOCK) private readonly clock: () => Date,
   ) {}
@@ -315,7 +317,13 @@ export class RemindersSweeper {
         );
       const decided = new Set(previous.map((r) => `${r.invoiceId}:${r.stepKey}`));
       const facts = await readReminderFacts(tx, scope, customerPartyId, ids);
-      const recipients = await readReminderRecipients(tx, scope, this.roles, customerPartyId);
+      const recipients = await readReminderRecipients(
+        tx,
+        scope,
+        this.roles,
+        customerPartyId,
+        this.partyContacts,
+      );
       type Planned = {
         candidate: ReminderCandidate;
         invoice: (typeof locked)[number];

@@ -7,7 +7,7 @@
 // No database needed: this reads the migration file.
 // Run with: pnpm --filter @bos/db exec vitest run src/invoicing-schema.test.ts
 import { addClassificationShape } from './testing/classification-shape.js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
@@ -24,6 +24,14 @@ import {
 } from './schema/invoicing.js';
 
 const SQL_TEXT = readFileSync(new URL('../migrations/0021_invoices.sql', import.meta.url), 'utf8');
+/** 0981/0982 unify the party tables. They land with W1-DB-MIGRATION; apply them when present. */
+const readWhenPresent = (file: string): string => {
+  const url = new URL(`../migrations/${file}`, import.meta.url);
+  return existsSync(url) ? readFileSync(url, 'utf8') : '';
+};
+const UNIFY_SQL = readWhenPresent('0981_party_unified_schema.sql');
+const CLEANUP_SQL = readWhenPresent('0982_party_unified_cleanup.sql');
+const HAS_UNIFY = UNIFY_SQL !== '' && CLEANUP_SQL !== '';
 const SQL_0023 = readFileSync(
   new URL('../migrations/0023_invoice_credit_release.sql', import.meta.url),
   'utf8',
@@ -42,6 +50,12 @@ const SQL_0177 = readFileSync(
   'utf8',
 );
 
+/** 0950 (P7 C32): the sales order line an itemized schedule invoice line bills. */
+const SQL_0950 = readFileSync(
+  new URL('../migrations/0950_invoice_lines_sales_order_line.sql', import.meta.url),
+  'utf8',
+);
+
 /** 0910 (P7 C27): the catalogue item on invoice_lines; only that table's statements belong to this group. */
 const SQL_0910 = readFileSync(
   new URL('../migrations/0910_order_invoice_lines_catalog_item.sql', import.meta.url),
@@ -49,6 +63,15 @@ const SQL_0910 = readFileSync(
 )
   .split('\n')
   .filter((line) => line.includes('"app"."invoice_lines"'))
+  .join('\n');
+
+/** 0540 (P7 F05): the tax period on invoices; only that table's statements belong to this group. */
+const SQL_0540 = readFileSync(
+  new URL('../migrations/0540_document_tax_period.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.includes('"app"."invoices"'))
   .join('\n');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
@@ -126,6 +149,40 @@ function parseSql(text: string): Map<string, Shape> {
   return tables;
 }
 
+/** Removes the constraint or index `name` (with or without its column list) from `shape`. */
+function dropName(shape: Shape, name: string): void {
+  for (const kind of Object.keys(shape.names) as Kind[]) {
+    shape.names[kind] = shape.names[kind].filter((e) => e !== name && !e.startsWith(`${name} (`));
+  }
+}
+
+/** Applies the table alters of 0981/0982 without adding tables this file does not model. */
+function applyAlters(tables: Map<string, Shape>, text: string): void {
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
+    tables.get(m[1] ?? '')?.columns.push(m[2] ?? '');
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" DROP CONSTRAINT "(\w+)";/g)) {
+    const shape = tables.get(m[1] ?? '');
+    if (shape) dropName(shape, m[2] ?? '');
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" DROP COLUMN "(\w+)";/g)) {
+    const shape = tables.get(m[1] ?? '');
+    if (shape) shape.columns = shape.columns.filter((c) => c !== m[2]);
+  }
+  for (const m of text.matchAll(/DROP INDEX (?:IF EXISTS )?"app"\."(\w+)";/g)) {
+    for (const shape of tables.values()) dropName(shape, m[1] ?? '');
+  }
+  for (const m of text.matchAll(/DROP TABLE (?:IF EXISTS )?"app"\."(\w+)";/g)) {
+    tables.delete(m[1] ?? '');
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
+    const shape = tables.get(m[1] ?? '');
+    if (!shape) continue;
+    const kind = kindOf(m[3] ?? '');
+    shape.names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
+  }
+}
+
 function drizzleShape(table: PgTable): Shape {
   const config = getTableConfig(table);
   return {
@@ -180,8 +237,12 @@ function checkList(constraint: string, column: string): string[] {
 
 describe('0021_invoices and src/schema/invoicing.ts', () => {
   const parsed = parseSql(
-    `${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}\n${SQL_0910}`,
+    `${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}\n${SQL_0910}\n${SQL_0950}\n${SQL_0540}`,
   );
+  if (HAS_UNIFY) {
+    applyAlters(parsed, UNIFY_SQL);
+    applyAlters(parsed, CLEANUP_SQL);
+  }
 
   it('create the same four tables', () => {
     const created = [...SQL_TEXT.matchAll(/CREATE TABLE "app"\."(\w+)"/g)].map((m) => m[1]);
@@ -199,6 +260,12 @@ describe('0021_invoices and src/schema/invoicing.ts', () => {
     expect(parsed.get('billing_schedule_lines')?.names.foreignKey).toEqual([
       'billing_schedule_lines_invoice_fk (tenant_id,organization_id,sales_order_id,invoice_id) -> invoices(tenant_id,organization_id,sales_order_id,id)',
     ]);
+  });
+
+  it('scopes an itemized invoice line to its sales order line entity', () => {
+    expect(parsed.get('invoice_lines')?.names.foreignKey).toContain(
+      'invoice_lines_sales_order_line_fk (tenant_id,organization_id,sales_order_line_id) -> sales_order_lines(tenant_id,organization_id,id)',
+    );
   });
 
   it('keeps the SQL allow-lists equal to the exported catalogues', () => {

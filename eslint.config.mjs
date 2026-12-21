@@ -74,7 +74,13 @@ export default defineConfig([
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        projectService: {
+          // The attendance .test.tsx suite shares a basename with its .test.ts helper.
+          allowDefaultProject: [
+            'apps/workspace/src/components/people/attendance/attendance-views.test.tsx',
+          ],
+          defaultProject: 'apps/workspace/tsconfig.json',
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -184,6 +190,8 @@ export default defineConfig([
     files: ['apps/api/src/**/*.ts'],
     ignores: [
       'apps/api/src/**/*.test.ts',
+      'apps/api/src/**/*.test-helpers.ts',
+      'apps/api/src/**/*.test-support.ts',
       'apps/api/src/**/test/**',
       'apps/api/src/**/testing/**',
       'apps/api/src/**/*fake*.ts',
@@ -220,24 +228,6 @@ export default defineConfig([
       // One entry: a later `no-restricted-syntax` config would replace this one, not add to it.
       'no-restricted-syntax': [...RESTRICTED_SYNTAX, NATIVE_INPUT_SELECTOR],
       'no-alert': NO_NATIVE_DIALOGS,
-    },
-  },
-
-  // The lane icon unions (apps/workspace/src/components/ui/icons/) are `never` until a lane adds a
-  // drawing, so every union that includes LaneIconName trips these two rules. Remove once every lane
-  // icon union has at least one name.
-  {
-    files: [
-      'apps/workspace/src/components/ui/icons/lanes.ts',
-      'apps/workspace/src/components/ui/icon.tsx',
-      'apps/workspace/src/components/shell/nav-link.tsx',
-      'apps/workspace/src/lib/nav.ts',
-      'apps/workspace/src/lib/settings-nav.ts',
-      'apps/workspace/src/lib/registry/types.ts',
-    ],
-    rules: {
-      '@typescript-eslint/no-redundant-type-constituents': 'off',
-      '@typescript-eslint/no-duplicate-type-constituents': 'off',
     },
   },
 

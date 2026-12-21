@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:compiled-boot": "node --test test/compiled-boot/*.test.cjs",
-    "test:e2e": "vitest run --config vitest.e2e.config.ts"
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "demo:data": "tsx test/demo-data/cli.ts"
   },
   "dependencies": {
     "@bos/contracts": "workspace:*",
@@ -30,6 +31,8 @@
     "bullmq": "catalog:",
     "decimal.js": "catalog:",
     "drizzle-orm": "catalog:",
+    "fast-xml-parser": "catalog:",
+    "fflate": "catalog:",
     "file-type": "catalog:",
     "ioredis": "catalog:",
     "jose": "catalog:",
@@ -39,6 +42,7 @@
     "pino": "catalog:",
     "pino-http": "catalog:",
     "prom-client": "catalog:",
+    "read-excel-file": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
     "sharp": "catalog:",
@@ -61,6 +65,7 @@
     "tsx": "catalog:",
     "typescript": "catalog:",
     "unplugin-swc": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "write-excel-file": "catalog:"
   }
 }

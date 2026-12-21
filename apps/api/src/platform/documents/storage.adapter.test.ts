@@ -1,11 +1,12 @@
 // DiskStorageAdapter on a real temp dir: hashing, the byte cap, staging, promote, and the path guard.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   HEAD_BYTES,
@@ -127,6 +128,49 @@ describe('DiskStorageAdapter', () => {
     await expect(stat(folder)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('skips an entry it cannot clean, warns, and cleans the rest', async () => {
+    const oddRoot = await mkdtemp(join(tmpdir(), 'bos-staging-odd-'));
+    const oddStorage = new DiskStorageAdapter(oddRoot);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    try {
+      const staging = join(oddRoot, 'staging');
+      const tenantFile = join(staging, randomUUID());
+      const tenant = randomUUID();
+      const versionFile = join(staging, tenant, randomUUID());
+      const badVersionDir = join(staging, tenant, randomUUID());
+      const stagedFolder = join(badVersionDir, randomUUID());
+      const stageKey = `${randomUUID()}/${randomUUID()}/${randomUUID()}`;
+      const stagedFile = oddStorage.stagingPath(stageKey);
+      const long = new Date('2026-01-01T10:00:00Z');
+      const cutoff = new Date('2026-01-01T11:00:00Z');
+
+      await mkdir(staging, { recursive: true });
+      await writeFile(tenantFile, 'unexpected tenant entry');
+      await mkdir(join(staging, tenant), { recursive: true });
+      await writeFile(versionFile, 'unexpected version entry');
+      await mkdir(stagedFolder, { recursive: true });
+      await oddStorage.writeStaging(stageKey, Readable.from([Buffer.from('crashed')]), MAX);
+      await Promise.all(
+        [tenantFile, versionFile, stagedFolder, stagedFile].map((path) => utimes(path, long, long)),
+      );
+
+      expect(await oddStorage.removeStagedBefore(cutoff)).toBe(1);
+      await expect(stat(stagedFile)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect((await stat(tenantFile)).isFile()).toBe(true);
+      expect((await stat(versionFile)).isFile()).toBe(true);
+      expect((await stat(stagedFolder)).isDirectory()).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(3);
+      for (const [message] of warn.mock.calls) {
+        expect(message).toMatch(/^staging cleanup skipped [0-9a-f-]+(\/[0-9a-f-]+){0,2}: \S+$/);
+        expect(message).not.toContain(oddRoot);
+      }
+    } finally {
+      warn.mockRestore();
+      await rm(oddRoot, { recursive: true, force: true });
+    }
+  });
+
   it('removes the partial file when the source stream breaks', async () => {
     const key = newKey();
     const src = new Readable({
@@ -176,6 +220,38 @@ describe('DiskStorageAdapter', () => {
     await storage.removeClean(key);
     await storage.removeClean(key);
     await expect(storage.openClean(key)).rejects.toBeInstanceOf(StoredFileNotFoundError);
+  });
+
+  it('hasClean tells a promoted file from a missing one', async () => {
+    const key = newKey();
+    const [tenantId = ''] = key.split('/');
+    await stored(key, Buffer.from('x'));
+    await storage.promote(key);
+
+    expect(await storage.hasClean(key)).toBe(true);
+    expect(await storage.hasClean(`${tenantId}/${randomUUID()}`)).toBe(false);
+  });
+
+  it('listCleanNames lists only one tenant and returns [] for an unknown tenant', async () => {
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const versionA1 = randomUUID();
+    const versionA2 = randomUUID();
+    const versionB = randomUUID();
+
+    for (const [tenantId, versionId] of [
+      [tenantA, versionA1],
+      [tenantA, versionA2],
+      [tenantB, versionB],
+    ]) {
+      const key = `${tenantId}/${versionId}`;
+      await stored(key, Buffer.from('x'));
+      await storage.promote(key);
+    }
+
+    expect((await storage.listCleanNames(tenantA)).sort()).toEqual([versionA1, versionA2].sort());
+    expect(await storage.listCleanNames(randomUUID())).toEqual([]);
+    await expect(storage.listCleanNames('../x')).rejects.toThrow('invalid storage key');
   });
 
   it('refuses keys that are not <uuid>/<uuid> (path traversal guard)', () => {

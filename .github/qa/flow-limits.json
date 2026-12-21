@@ -280,6 +280,32 @@
     },
     "source": "k6"
   },
+  "confirm-receipt": {
+    "class": "single action",
+    "page": {
+      "good": 400,
+      "gate": 500,
+      "poor": 1000
+    },
+    "backend": {
+      "good": 50,
+      "poor": 80
+    },
+    "source": "browser"
+  },
+  "dispatch-delivery": {
+    "class": "single action",
+    "page": {
+      "good": 400,
+      "gate": 500,
+      "poor": 1000
+    },
+    "backend": {
+      "good": 50,
+      "poor": 80
+    },
+    "source": "browser"
+  },
   "record-receipt": {
     "class": "single action",
     "page": {
@@ -474,5 +500,18 @@
       "poor": 600
     },
     "source": "k6"
+  },
+  "open-commercial-dashboard": {
+    "class": "list/search",
+    "page": {
+      "good": 400,
+      "gate": 500,
+      "poor": 1000
+    },
+    "backend": {
+      "good": 300,
+      "poor": 600
+    },
+    "source": "browser"
   }
 }

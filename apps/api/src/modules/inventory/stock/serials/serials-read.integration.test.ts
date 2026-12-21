@@ -26,11 +26,15 @@ import {
   seedQuotationFixture,
   type QuotationFixture,
   type QuotationFixtureDb,
-} from '../../../quotations/drafting/quotation.fixture';
+} from '../../deliveries/testing/quotation-seed';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { BatchesReadService } from '../batches/batches-read.service';
 import { StockLedgerService } from '../stock-ledger.service';
 import type { StockDocumentRef, StockPlace } from '../stock-ledger.types';
+import {
+  insertConfirmedSalesOrder,
+  insertDeliveryOrderLine,
+} from '../../deliveries/testing/delivery-order-fixture';
 import { SerialRegisterService } from './serial-register.service';
 import type { SerialsReadCaller } from './serials-read.caller';
 import { SerialsReadService } from './serials-read.service';
@@ -244,52 +248,77 @@ describe('lists serial units with filters and paging, cost only with the grant',
   });
 });
 
-describe('shows one unit with its receipt, customer and history', () => {
-  it('shows one unit with its receipt, customer and history', async () => {
+describe('shows one unit with its receipt, customer, delivery order and history', () => {
+  it('shows one unit with its receipt, customer, delivery order and history', async () => {
     current.grants = STOCK_READ;
-    const salesOrderId = await withTx(db, scopeA, systemActor('test'), async (tx) => {
-      const one = async (q: ReturnType<typeof sql>) =>
-        (await tx.execute<{ id: string }>(q)).rows[0]?.id ?? '';
-      const quotationId = await one(
-        sql`INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id)
-            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${`QT-${randomUUID().slice(0, 8)}`},
-                    ${f.customerPartyId}, ${f.opportunityId}) RETURNING id`,
-      );
-      const versionId = await one(
-        sql`INSERT INTO app.quotation_versions (tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until)
-            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${quotationId}, 1, 'NPR', '2026-11-09', '2026-12-09') RETURNING id`,
-      );
-      return one(
-        sql`INSERT INTO app.sales_orders (tenant_id, organization_id, number, seq, fiscal_year, customer_party_id,
-              quotation_id, quotation_version_id, status, currency, subtotal, discount_amount, taxable_amount, tax_amount,
-              total, fx_rate, amount_npr, credit_days, confirmed_at)
-            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'SO-2083/84-00001', 1, '2083/84', ${f.customerPartyId},
-              ${quotationId}, ${versionId}, 'confirmed', 'NPR', 100.00, 0, 100.00, 13.00, 113.00, 1,
-              113.00, 30, now()) RETURNING id`,
-      );
-    });
+    const order = await run((tx) =>
+      insertConfirmedSalesOrder(
+        tx,
+        scopeA,
+        {
+          customerPartyId: f.customerPartyId,
+          opportunityId: f.opportunityId,
+          taxCodeId: f.taxCodeVat13Id,
+        },
+        [{ quantity: '1', supplyKind: 'goods' }],
+      ),
+    );
     const item = await newItem('serial');
+    const fixture = await run((tx) =>
+      insertDeliveryOrderLine(tx, scopeA, {
+        salesOrderId: order.salesOrderId,
+        itemId: item,
+        warehouseId: main.warehouseId,
+        createdBy: f.ownerUserId,
+      }),
+    );
     const sn1 = idOf(await receiveUnits(item, [['SN-1', '100.00']]), 'SN-1');
-    const deliveryOrderId = randomUUID();
-    const lineId = randomUUID();
-    await run((tx) =>
-      ledger.reserve(
+    await run(async (tx) => {
+      await ledger.reserve(
         tx,
         scopeA,
         userActor(),
-        { sourceType: 'delivery_order', sourceId: deliveryOrderId },
-        [{ sourceLineId: lineId, itemId: item, place: main, quantity: '1', serialIds: [sn1] }],
-      ),
-    );
+        { sourceType: 'delivery_order', sourceId: fixture.deliveryOrderId },
+        [
+          {
+            sourceLineId: fixture.deliveryOrderLineId,
+            itemId: item,
+            place: main,
+            quantity: '1',
+            serialIds: [sn1],
+          },
+        ],
+      );
+      await tx.execute(
+        sql`INSERT INTO app.delivery_order_serials (tenant_id, organization_id, delivery_order_line_id, serial_id)
+            VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${fixture.deliveryOrderLineId}, ${sn1})`,
+      );
+    });
+
+    const reservedView = await serials.get(sn1);
+    expect(reservedView).toMatchObject({
+      serialNo: 'SN-1',
+      status: 'reserved',
+      customerPartyId: null,
+      salesOrderId: null,
+      deliveryOrderId: fixture.deliveryOrderId,
+      deliveryOrderNumber: null,
+    });
+    expect(reservedView.customerName).toBeNull();
+    expect(reservedView.events.map((e) => [e.documentType, e.fromStatus, e.toStatus])).toEqual([
+      ['receipt', null, 'in_stock'],
+      ['delivery_order', 'in_stock', 'reserved'],
+    ]);
+
     await run((tx) =>
       ledger.postOut(
         tx,
         scopeA,
         userActor(),
-        { sourceType: 'delivery_order', sourceId: deliveryOrderId, occurredOn: today() },
+        { sourceType: 'delivery_order', sourceId: fixture.deliveryOrderId, occurredOn: today() },
         [
           {
-            sourceLineId: lineId,
+            sourceLineId: fixture.deliveryOrderLineId,
             movementType: 'delivery',
             itemId: item,
             place: main,
@@ -298,9 +327,9 @@ describe('shows one unit with its receipt, customer and history', () => {
             serialIds: [sn1],
             delivery: {
               customerPartyId: f.customerPartyId,
-              salesOrderId,
+              salesOrderId: order.salesOrderId,
               projectId: null,
-              deliveryOrderLineId: randomUUID(),
+              deliveryOrderLineId: fixture.deliveryOrderLineId,
               customerWarrantyUntil: '2027-12-31',
             },
           },
@@ -314,10 +343,10 @@ describe('shows one unit with its receipt, customer and history', () => {
       status: 'delivered',
       locationId: null,
       customerPartyId: f.customerPartyId,
-      salesOrderId,
-      salesOrderNumber: 'SO-2083/84-00001',
+      salesOrderId: order.salesOrderId,
+      salesOrderNumber: order.number,
       customerWarrantyUntil: '2027-12-31',
-      deliveryOrderId: null,
+      deliveryOrderId: fixture.deliveryOrderId,
       deliveryOrderNumber: null,
     });
     expect(view.customerName).toEqual(expect.any(String));

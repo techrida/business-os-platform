@@ -16,11 +16,12 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { receiptLines } from './procurement-orders.js';
 import { projects } from './projects.js';
 import { salesOrders } from './sales.js';
 import { catalogItems } from './supply-catalogue.js';
+import { deliveryOrderLines } from './supply-deliveries.js';
 import { stockBatches, stockMovements } from './supply-stock.js';
 import { warehouseLocations } from './supply-warehouses.js';
 import { vendors } from './vendors.js';
@@ -132,7 +133,7 @@ export const stockSerials = appSchema.table(
     foreignKey({
       name: 'stock_serials_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'stock_serials_sales_order_fk',
@@ -158,6 +159,15 @@ export const stockSerials = appSchema.table(
       sql`${t.serialNo} = btrim(${t.serialNo}) AND length(${t.serialNo}) BETWEEN 1 AND 100`,
     ),
     check('stock_serials_version_check', sql`${t.version} >= 1`),
+    foreignKey({
+      name: 'stock_serials_delivery_order_line_fk',
+      columns: [t.tenantId, t.organizationId, t.deliveryOrderLineId],
+      foreignColumns: [
+        deliveryOrderLines.tenantId,
+        deliveryOrderLines.organizationId,
+        deliveryOrderLines.id,
+      ],
+    }),
   ],
 );
 

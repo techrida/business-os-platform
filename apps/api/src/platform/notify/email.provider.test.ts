@@ -6,6 +6,7 @@ import {
   EMAIL_PROVIDER,
   EmailSendError,
   SmtpEmailProvider,
+  mailDomainOf,
   redactError,
 } from './email.provider';
 import { STALE_CLAIM_MIN } from './outbox.drainer';
@@ -52,6 +53,25 @@ describe('SmtpEmailProvider', () => {
     expect(sendMail.mock.calls[0]![0]).not.toHaveProperty('html');
   });
 
+  it('passes the Message-ID to the mail library in angle brackets, and none when absent', async () => {
+    const sendMail = vi
+      .fn()
+      .mockResolvedValueOnce({ messageId: '<r1.0@example.test>' })
+      .mockResolvedValueOnce({ messageId: '<generated@example.test>' });
+    const provider = new SmtpEmailProvider(config, { sendMail });
+
+    await provider.send({
+      to: 'a@example.test',
+      subject: 's',
+      text: 't',
+      messageId: 'r1.0@example.test',
+    });
+    await provider.send({ to: 'a@example.test', subject: 's', text: 't' });
+
+    expect(sendMail.mock.calls[0]![0]).toHaveProperty('messageId', '<r1.0@example.test>');
+    expect(sendMail.mock.calls[1]![0]).not.toHaveProperty('messageId');
+  });
+
   it('builds its own transport from SMTP_URL when none is injected', () => {
     expect(() => new SmtpEmailProvider(config)).not.toThrow();
   });
@@ -77,6 +97,18 @@ describe('SmtpEmailProvider', () => {
 
   it('exports the injection token', () => {
     expect(typeof EMAIL_PROVIDER).toBe('symbol');
+  });
+});
+
+describe('outbox Message-ID', () => {
+  it.each([
+    ['Business OS <no-reply@Example.com>', 'example.com'],
+    ['no-reply@bos.localhost', 'bos.localhost'],
+    [undefined, 'localhost'],
+    ['broken', 'localhost'],
+    ['a@b c', 'b'],
+  ])('mailDomainOf(%j) is %s', (mailFrom, expected) => {
+    expect(mailDomainOf(mailFrom)).toBe(expected);
   });
 });
 

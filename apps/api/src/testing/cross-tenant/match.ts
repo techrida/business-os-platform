@@ -25,6 +25,25 @@ export const CROSS_TENANT_NOT_RECORDS: Readonly<Record<string, string>> = {
   '/v1/reports':
     'R-83: :key names a registered report, the same in every tenant; tenant isolation is proven by ' +
     'reports.integration.test.ts "a caller of another tenant gets none of tenant A rows from any report"',
+  '/v1/procurement/reports':
+    'R-83: :name is one of the nine fixed names of ProcurementReportNameSchema, the same in every tenant; ' +
+    'tenant and entity isolation is proven by ' +
+    'apps/api/src/modules/procurement/reports/procurement-reports.integration.test.ts "reads only the caller ' +
+    'entity, never a sibling entity or another tenant" and its export twin',
+  '/v1/payroll/reports':
+    'R-83: :key is one of the six fixed PAYROLL_REPORT_KEYS, the same in every tenant; tenant isolation is ' +
+    'proven by apps/api/src/modules/payroll/outputs/payroll-outputs.integration.test.ts ' +
+    '"P3 a foreign tenant gets no report of this run"',
+  '/v1/inventory/reports':
+    'R-83: :name is one of the fixed INVENTORY_REPORT_NAMES (valuation, movements, serials, batches, ' +
+    'deliveries, returns, warranty, counts, reorder); the same keys apply to GET /v1/inventory/reports/:name ' +
+    'and GET /v1/inventory/reports/:name/export.csv, and tenant data scoping is covered by ' +
+    'apps/api/src/modules/inventory/reports/inventory-reports.integration.test.ts',
+  '/v1/me/sessions':
+    'R-83: task-approved route exception; :ref is a 64-hex opaque live-session reference validated by ' +
+    'SessionRefSchema and held by the external session directory, not a tenant-owned database record; ' +
+    'the exact route is POST /v1/me/sessions/:ref/revoke and MySessionsService only resolves sessions for ' +
+    'the authenticated user',
 };
 
 export interface CoverageProblem {

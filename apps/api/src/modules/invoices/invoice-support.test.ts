@@ -22,4 +22,8 @@ describe('formatAddress', () => {
       'Durbar Marg 1, Kathmandu, Nepal',
     );
   });
+
+  it('keeps a missing address null in the snapshot', () => {
+    expect(formatAddress(null, 'NP')).toBeNull();
+  });
 });

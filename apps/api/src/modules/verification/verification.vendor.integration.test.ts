@@ -29,6 +29,7 @@ import {
   createTenantWithEntity,
   documentVersions,
   parties,
+  partyRoles,
 } from '@bos/db';
 import { ForbiddenException, NotFoundException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -160,9 +161,15 @@ const vendorPort: PartyOwnerPort = {
     const [row] = await q
       .select({ id: parties.id })
       .from(parties)
-      .where(
-        and(eq(parties.tenantId, tenantId), eq(parties.id, partyId), eq(parties.kind, 'vendor')),
-      );
+      .innerJoin(
+        partyRoles,
+        and(
+          eq(partyRoles.tenantId, parties.tenantId),
+          eq(partyRoles.partyId, parties.id),
+          eq(partyRoles.role, 'vendor'),
+        ),
+      )
+      .where(and(eq(parties.tenantId, tenantId), eq(parties.id, partyId)));
     return row === undefined
       ? undefined
       : { id: row.id, ownerUserId: vendorOwners.get(row.id) ?? null };
@@ -172,19 +179,21 @@ const vendorPort: PartyOwnerPort = {
     const rows = await q
       .select({ id: parties.id })
       .from(parties)
-      .where(
+      .innerJoin(
+        partyRoles,
         and(
-          eq(parties.tenantId, tenantId),
-          eq(parties.kind, 'vendor'),
-          inArray(parties.id, [...partyIds]),
+          eq(partyRoles.tenantId, parties.tenantId),
+          eq(partyRoles.partyId, parties.id),
+          eq(partyRoles.role, 'vendor'),
         ),
-      );
+      )
+      .where(and(eq(parties.tenantId, tenantId), inArray(parties.id, [...partyIds])));
     return new Map(rows.map((r) => [r.id, vendorOwners.get(r.id) ?? null]));
   },
   labelsOf: async (q, tenantId, partyIds) => {
     if (partyIds.length === 0) return new Map();
     const rows = await q
-      .select({ id: parties.id, name: parties.name })
+      .select({ id: parties.id, name: parties.legalName })
       .from(parties)
       .where(and(eq(parties.tenantId, tenantId), inArray(parties.id, [...partyIds])));
     return new Map(rows.map((r) => [r.id, { name: r.name, number: null }]));
@@ -193,10 +202,17 @@ const vendorPort: PartyOwnerPort = {
     q
       .select({ id: parties.id })
       .from(parties)
+      .innerJoin(
+        partyRoles,
+        and(
+          eq(partyRoles.tenantId, parties.tenantId),
+          eq(partyRoles.partyId, parties.id),
+          eq(partyRoles.role, 'vendor'),
+        ),
+      )
       .where(
         and(
           eq(parties.tenantId, tenantId),
-          eq(parties.kind, 'vendor'),
           inArray(
             parties.id,
             [...vendorOwners].filter(([, owner]) => owner === userId).map(([id]) => id),
@@ -272,22 +288,39 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------------------------- helpers
 
 const api = () => request(baseUrl);
+/** Gives the party an address, a domestic 9-digit PAN and a primary contact with an email (Q-5 readiness). */
+const makeReady = async (partyId: string) => {
+  const pan = String(100_000_000 + Math.floor(Math.random() * 800_000_000));
+  await withTx(db, scope, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.parties
+             SET legal_name = 'Acme Pvt. Ltd.', pan_vat_no = ${pan}, country = 'NP', kind = 'company',
+                 address_line = 'Durbar Marg 1', address_city = 'Kathmandu', default_currency = 'NPR'
+           WHERE id = ${partyId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.party_contacts
+              (tenant_id, party_id, full_name, email_norm, country, is_primary, receives_billing)
+          VALUES (${scope.tenantId}, ${partyId}, 'Acme Contact', 'contact@example.test', 'NP', true, true)`,
+    );
+  });
+};
 const newVendor = async (ownerUserId?: string) => {
   const { partyId } = await createParty(appPool, { tenantId: scope.tenantId, kind: 'vendor' });
   if (ownerUserId !== undefined) vendorOwners.set(partyId, ownerUserId);
+  await makeReady(partyId);
   return partyId;
 };
 const newCustomerParty = async () =>
   (await createParty(appPool, { tenantId: scope.tenantId, kind: 'customer' })).partyId;
-/** A customer party with its customers row (what the customer adapter reads), owned by `ownerUserId`. */
+/** A ready customer party with its customers row (what the customer adapter reads), owned by `ownerUserId`. */
 const newCustomer = async (ownerUserId: string | null) => {
   const partyId = await newCustomerParty();
+  await makeReady(partyId);
   await withTx(db, scope, systemActor('test'), (tx) =>
     tx.execute(
-      sql`INSERT INTO app.customers
-              (id, tenant_id, number, legal_name, name_norm, owner_user_id, country, address_line, address_city)
-          VALUES (${partyId}, ${scope.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme',
-                  ${ownerUserId}, 'NP', 'Durbar Marg 1', 'Kathmandu')`,
+      sql`INSERT INTO app.customers (id, tenant_id, owner_user_id, relationship)
+          VALUES (${partyId}, ${scope.tenantId}, ${ownerUserId}, 'prospect')`,
     ),
   );
   return partyId;
@@ -463,7 +496,7 @@ describe('a vendor case, once the vendor adapter is registered', () => {
     const partyId = await newVendor();
     const dto = await openCase(partyId);
     const { rows } = await appPool.query<{ name: string }>(
-      'SELECT name FROM app.parties WHERE id = $1',
+      'SELECT legal_name AS name FROM app.parties WHERE id = $1',
       [partyId],
     );
 

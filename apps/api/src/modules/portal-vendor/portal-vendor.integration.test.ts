@@ -34,19 +34,24 @@ import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
 import type { UserDirectory } from '../../platform/authz/user-directory';
 import type { CoreConfig } from '../../platform/config/config';
-import type { Db } from '../../platform/db/db.module';
+import { tenantScopedPool, type Db } from '../../platform/db/db.module';
+import { runWithTenantScope } from '../../platform/db/tenant-scope';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SignedLinks, type LinkStore } from '../../platform/documents/signed-link';
 import { NotifyService } from '../../platform/notify/notify.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 import type { StorageAdapter } from '../../platform/documents/storage.adapter';
+import { PayoutReadService, type BillPayoutView } from '../payouts/payout-read.service';
 import type { VendorPortalCaller } from '../portal/vendor-portal.caller';
 import { PoAcknowledgementService } from '../procurement/orders/acknowledgement/po-acknowledgement.service';
 import type { PurchaseOrdersCaller } from '../procurement/orders/purchase-orders.caller';
 import { insertVersion } from '../procurement/orders/purchase-order.writes';
 import { quotationLineAmounts } from '../procurement/sourcing/sourcing.rules';
 import { PO_VERSION_OWNER_TYPE, VendorPortalService } from './portal-vendor.service';
+import type { VendorPortalStore } from './portal-vendor.store';
 import { DrizzleVendorPortalStore } from './portal-vendor.store';
+import type { BillSource } from './portal-vendor.views';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -131,11 +136,17 @@ async function vendor(status: VendorStatus, accountIn: TxScope[] = [scopeA]): Pr
     kind: 'vendor',
     organizationId: scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(300_000_000 + (panSeq += 1));
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(300_000_000 + (panSeq += 1))}, ${status}, ${staffId},
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, ${status}, ${staffId},
                 ${status === 'pending_kyc' ? null : approverId})`,
   );
   for (const s of accountIn) {
@@ -278,10 +289,6 @@ async function bill(
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
 
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
@@ -349,6 +356,8 @@ beforeAll(async () => {
     documents,
     () => NOW,
     acks,
+    new PayoutReadService(db),
+    new SettingsService(db),
   );
 });
 
@@ -619,5 +628,205 @@ describe('vendor purchase order acknowledgement state (unit S07)', () => {
     expect((await service.getPurchaseOrder(po.id)).acknowledgement.state).toBe('acknowledged');
     const item = (await service.listPurchaseOrders()).find((i) => i.id === po.id);
     expect(item?.acknowledgementState).toBe('acknowledged');
+  });
+});
+
+describe('vendor portal receipts under row-level security (X-T08)', () => {
+  let rlsPool: Pool;
+  let rlsStore: DrizzleVendorPortalStore;
+
+  beforeAll(() => {
+    rlsPool = new Pool({ connectionString: testDb.appUrl, max: 2 });
+    rlsStore = new DrizzleVendorPortalStore(drizzle({ client: tenantScopedPool(rlsPool) }));
+  });
+
+  afterAll(async () => {
+    await rlsPool?.end();
+  });
+
+  it('PV1 confirmed receipts are read under row-level security', async () => {
+    const vendorId = await vendor('approved');
+    const po = await issuedPo(vendorId);
+    const { rows: lineRows } = await exec(
+      scopeA,
+      sql`SELECT id FROM app.purchase_order_lines WHERE purchase_order_id = ${po.id}`,
+    );
+    const lineId = (lineRows[0] as { id: string }).id;
+    const receiptId = randomUUID();
+    await exec(
+      scopeA,
+      sql`INSERT INTO app.receipts (id, tenant_id, organization_id, number, number_seq, fiscal_year,
+            purchase_order_id, kind, received_at, status, created_by, confirmed_by, confirmed_at)
+          VALUES (${receiptId}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${`GRN-RLS-${receiptId.slice(0, 8)}`},
+                  9001, '2083/84', ${po.id}, 'goods', '2026-11-05', 'confirmed', ${staffId}, ${staffId},
+                  ${NOW.toISOString()})`,
+    );
+    await exec(
+      scopeA,
+      sql`INSERT INTO app.receipt_lines (tenant_id, organization_id, receipt_id, purchase_order_id, po_line_id,
+            line_no, quantity)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${receiptId}, ${po.id}, ${lineId}, 1, 1)`,
+    );
+
+    const got = await runWithTenantScope(scopeA.tenantId, () =>
+      rlsStore.confirmedReceipts(scopeA, po.id),
+    );
+    expect([...got.entries()]).toEqual([[lineId, '1.0000']]);
+  });
+});
+
+describe('vendor bill payment status switch (unit S09)', () => {
+  function source(status: BillSource['status'], id = randomUUID()): BillSource {
+    return {
+      id,
+      kind: 'bill',
+      number: `BILL-${id.slice(0, 8)}`,
+      vendorInvoiceNo: 'S09-INV-1',
+      invoiceDate: '2026-11-01',
+      currency: 'NPR',
+      payableTotal: '100.00',
+      tdsTotal: '0.00',
+      status,
+    };
+  }
+
+  function makeService(
+    bills: BillSource[],
+    enabled: boolean,
+    payoutRows: ReadonlyMap<string, BillPayoutView[]> = new Map(),
+  ) {
+    const byId = new Map(bills.map((item) => [item.id, item]));
+    const listForBill = vi.fn((_scope: TxScope, id: string) =>
+      Promise.resolve(payoutRows.get(id) ?? []),
+    );
+    const settingsGet = vi.fn(() => Promise.resolve(enabled));
+    const store = {
+      vendorStatus: vi.fn(() => Promise.resolve('approved' as const)),
+      listBills: vi.fn(() => Promise.resolve(bills)),
+      loadBill: vi.fn((_p: Principal, id: string) => Promise.resolve(byId.get(id))),
+    } as unknown as VendorPortalStore;
+    const paymentRead = { listForBill } as unknown as PayoutReadService;
+    const settings = { get: settingsGet } as unknown as SettingsService;
+    const paymentService = new VendorPortalService(
+      caller,
+      store,
+      {} as never,
+      () => NOW,
+      acks,
+      paymentRead,
+      settings,
+    );
+    return {
+      paymentService,
+      listForBill,
+      settingsGet,
+      store,
+    };
+  }
+
+  it('I1 reads the switch once and hides payment data when it is off', async () => {
+    const item = source('partially_paid');
+    const { paymentService, listForBill, settingsGet } = makeService([item], false);
+    asVendor(randomUUID());
+
+    const [view] = await paymentService.listBills();
+
+    expect(view).toMatchObject({
+      id: item.id,
+      status: 'approved_for_payment',
+      paidAmount: '0.00',
+      lastPaidOn: null,
+      paymentStatusShown: false,
+      payments: [],
+    });
+    expect(settingsGet).toHaveBeenCalledTimes(1);
+    expect(listForBill).not.toHaveBeenCalled();
+  });
+
+  it('I2 reads payouts sequentially only for partly-paid and paid bills when the switch is on', async () => {
+    const partial = source('partially_paid');
+    const paid = source('paid');
+    const approved = source('approved');
+    const payouts: BillPayoutView[] = [
+      {
+        payoutId: randomUUID(),
+        number: 'PAY-1',
+        paidOn: '2026-11-08',
+        currency: 'NPR',
+        amount: '25.00',
+        bankReference: 'S09-REF',
+        taxWithheld: '0.00',
+      },
+    ];
+    const { paymentService, listForBill, settingsGet } = makeService(
+      [partial, paid, approved],
+      true,
+      new Map([
+        [partial.id, payouts],
+        [paid.id, payouts],
+      ]),
+    );
+    asVendor(randomUUID());
+
+    const views = await paymentService.listBills();
+
+    expect(views.map((view) => [view.id, view.status])).toEqual([
+      [partial.id, 'partly_paid'],
+      [paid.id, 'paid'],
+      [approved.id, 'approved_for_payment'],
+    ]);
+    expect(settingsGet).toHaveBeenCalledTimes(1);
+    expect(listForBill.mock.calls.map((call) => call[1])).toEqual([partial.id, paid.id]);
+    expect(views[0]).toMatchObject({ paidAmount: '25.00', lastPaidOn: '2026-11-08' });
+  });
+
+  it('I3 loads an owned bill before reading its setting and payout details in the caller scope', async () => {
+    const item = source('partially_paid');
+    const payouts: BillPayoutView[] = [
+      {
+        payoutId: randomUUID(),
+        number: 'PAY-1',
+        paidOn: '2026-11-08',
+        currency: 'NPR',
+        amount: '25.00',
+        bankReference: 'S09-REF',
+        taxWithheld: '0.00',
+      },
+    ];
+    const { paymentService, listForBill, settingsGet, store } = makeService(
+      [item],
+      true,
+      new Map([[item.id, payouts]]),
+    );
+    asVendor(randomUUID());
+
+    await expect(paymentService.getBill(item.id)).resolves.toMatchObject({
+      status: 'partly_paid',
+      paidAmount: '25.00',
+      paymentStatusShown: true,
+    });
+
+    expect(store.loadBill).toHaveBeenCalledTimes(1);
+    expect(settingsGet).toHaveBeenCalledTimes(1);
+    expect(listForBill).toHaveBeenCalledWith(
+      { tenantId: scopeA.tenantId, organizationId: scopeA.organizationId },
+      item.id,
+    );
+  });
+
+  it('I4 gives hidden, foreign and unknown bills the same 404 without reading settings or payouts', async () => {
+    const hidden = source('voided');
+    const { paymentService, listForBill, settingsGet } = makeService([hidden], true);
+    asVendor(randomUUID());
+
+    const hiddenError = await errorOf(paymentService.getBill(hidden.id));
+    const foreignError = await errorOf(paymentService.getBill(randomUUID()));
+    const unknownError = await errorOf(paymentService.getBill(randomUUID()));
+
+    expect(hiddenError.status).toBe(404);
+    expect(foreignError).toEqual(hiddenError);
+    expect(unknownError).toEqual(hiddenError);
+    expect(settingsGet).not.toHaveBeenCalled();
+    expect(listForBill).not.toHaveBeenCalled();
   });
 });

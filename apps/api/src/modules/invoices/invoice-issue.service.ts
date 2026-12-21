@@ -20,11 +20,11 @@ import {
 } from '@bos/contracts';
 import {
   billingScheduleLines,
-  customers,
   invoiceLines,
   invoices,
   invoiceTaxSummary,
   organizations,
+  parties,
   partyAccounts,
   paymentTerms,
   salesOrders,
@@ -44,6 +44,7 @@ import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { buildIssuer, IssuerIncompleteError } from '../quotations/render/issuer';
 import { CreditNoteIssueService } from './notes/credit-note-issue.service';
 import { InvoiceRenderNudge } from './render/invoice-render.nudge';
@@ -104,6 +105,7 @@ export class InvoiceIssueService {
     private readonly numbering: NumberingService,
     private readonly money: MoneyService,
     private readonly settings: SettingsService,
+    private readonly readiness: PartyReadinessService,
     @Optional() @Inject(INVOICE_CLOCK) private readonly clock: () => Date = () => new Date(),
     // Optional so callers that build this service by hand (tests) keep their argument list.
     @Optional() creditNotes?: CreditNoteIssueService,
@@ -274,12 +276,16 @@ export class InvoiceIssueService {
       throw conflict('This invoice was changed by someone else; reload it and try again');
     }
     if (invoice.customerPartyId === null) throw new Error('the invoice has no customer');
+    // Q-5 action gate: a tax invoice needs the buyer's address and, for a domestic buyer, a 9-digit PAN/VAT.
+    await this.readiness.assertActionReady(tx, scope, invoice.customerPartyId, 'issue_tax_invoice');
     const issueDate = kathmanduDay(now);
     const dueDate = await this.dueDateOf(tx, scope, invoice, issueDate);
     const snapshot = await this.issueSnapshot(tx, scope, invoice, now);
     // The series is the last row lock of the transaction (plan section 2).
     const sourceType = invoice.kind === 'debit_note' ? 'debit_note' : 'tax_invoice';
     const series = sourceType === 'debit_note' ? DEBIT_NOTE_SERIES : TAX_INVOICE_SERIES;
+    // The period check comes after every row lock and before the number, so the series stays the last row lock.
+    const decision = await this.ledger.resolvePeriod(tx, scope, actor, issueDate);
     const { number, seq, fiscalYear } = await this.numbering.issue(tx, series, now);
     const contentHash = await this.contentHashOf(
       tx,
@@ -298,6 +304,7 @@ export class InvoiceIssueService {
       issueDate,
       issueDateBs: formatBs(now, 'YYYY-MM-DD'),
       dueDate,
+      taxPeriodDate: decision.accountingDate,
       issuedAt: now,
       issuedBy: actor.kind === 'user' ? actor.id : null,
       ...snapshot,
@@ -310,6 +317,7 @@ export class InvoiceIssueService {
       partyId: invoice.customerPartyId,
       sourceType,
       sourceId: invoice.id,
+      accountingDate: decision.accountingDate,
       currency: invoice.currency,
       amount: invoice.total,
       amountNpr: snapshot.amountNpr,
@@ -322,6 +330,7 @@ export class InvoiceIssueService {
     await this.ledger.recordEvent(tx, scope, actor, {
       sourceType,
       sourceId: invoice.id,
+      accountingDate: decision.accountingDate,
       event: invoice.kind === 'debit_note' ? 'debit_note_issued' : 'invoice_issued',
       payload: {
         openItemId: item.id,
@@ -515,18 +524,15 @@ export class InvoiceIssueService {
         ? []
         : await tx
             .select({
-              legalName: customers.legalName,
-              panVatNo: customers.panVatNo,
-              country: customers.country,
-              addressLine: customers.addressLine,
-              addressCity: customers.addressCity,
+              legalName: parties.legalName,
+              panVatNo: parties.panVatNo,
+              country: parties.country,
+              addressLine: parties.addressLine,
+              addressCity: parties.addressCity,
             })
-            .from(customers)
+            .from(parties)
             .where(
-              and(
-                eq(customers.tenantId, scope.tenantId),
-                eq(customers.id, invoice.customerPartyId),
-              ),
+              and(eq(parties.tenantId, scope.tenantId), eq(parties.id, invoice.customerPartyId)),
             )
             .limit(1);
     if (customer === undefined) throw new Error('the invoice has no customer record');
@@ -534,11 +540,14 @@ export class InvoiceIssueService {
     // Both snapshots print the address as the PDF does: the country is left out when it is the entity's own.
     const sellerAddress = PrintAddressSchema.parse(issuer.address);
     const ownCountry = sellerAddress.country;
-    const buyerAddress = {
-      line: customer.addressLine,
-      city: customer.addressCity,
-      country: CountryCodeSchema.parse(customer.country),
-    };
+    const buyerAddress =
+      customer.addressLine !== null && customer.addressCity !== null
+        ? {
+            line: customer.addressLine,
+            city: customer.addressCity,
+            country: CountryCodeSchema.parse(customer.country),
+          }
+        : null;
     return {
       fxRate: fx.rate,
       fxSource: nprIsBooks ? null : fx.rateSource,

@@ -7,9 +7,9 @@
 // list query is only a narrowing, never the authority.
 import { CUSTOMER_VISIBLE_STATUSES, type EvidenceKind } from '@bos/contracts';
 import {
-  customerContacts,
-  customers,
   organizations,
+  parties,
+  partyContacts,
   paymentTerms,
   quotationAcceptances,
   quotationEvidenceConfirmations,
@@ -25,7 +25,8 @@ import { and, asc, eq, exists, inArray, isNotNull, sql } from 'drizzle-orm';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import { READ_ONLY, systemActor, withTx } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { contractToSignFor } from '../contracts/links/contract-links.service';
 import { termNameFor } from '../quotations/approval/payment-term-snapshot';
 import {
   readPortalEvidenceFiles,
@@ -101,6 +102,12 @@ export interface PortalQuotationStore {
   loadAcceptance(p: Principal, versionId: string): Promise<PortalAcceptance | undefined>;
   /** C28: the evidence files the customer uploaded for one version (the caller checked the version is theirs). */
   loadEvidenceFiles(p: Principal, versionId: string): Promise<PortalEvidenceFile[]>;
+  /** C17: the contract of this version the caller must sign now, or null. */
+  loadContractToSign(
+    p: Principal,
+    scope: TxScope,
+    versionId: string,
+  ): Promise<{ id: string; number: string } | null>;
 }
 
 export interface PortalAcceptance {
@@ -284,6 +291,27 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
     );
   }
 
+  loadContractToSign(
+    p: Principal,
+    scope: TxScope,
+    versionId: string,
+  ): Promise<{ id: string; number: string } | null> {
+    const partyId = p.partyId;
+    if (partyId === null) return Promise.resolve(null);
+    return withTx(
+      this.db,
+      scope,
+      systemActor('portal-quotation-read'),
+      (tx) =>
+        contractToSignFor(tx, scope, {
+          quotationVersionId: versionId,
+          partyId,
+          userId: p.userId,
+        }),
+      READ_ONLY,
+    );
+  }
+
   async loadView(p: Principal, versionId: string): Promise<PortalViewSource | undefined> {
     const [head] = await this.db
       .select({
@@ -333,26 +361,24 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
 
     const [customer] = await this.db
       .select({
-        legalName: customers.legalName,
-        panVatNo: customers.panVatNo,
+        legalName: parties.legalName,
+        panVatNo: parties.panVatNo,
         // FX9: the party's country and the address's street lines and city; the view maps them to its party block.
-        country: customers.country,
-        addressLine: customers.addressLine,
-        addressCity: customers.addressCity,
+        country: parties.country,
+        addressLine: parties.addressLine,
+        addressCity: parties.addressCity,
       })
-      .from(customers)
-      .where(and(eq(customers.tenantId, tenantId), eq(customers.id, customerPartyId)))
+      .from(parties)
+      .where(and(eq(parties.tenantId, tenantId), eq(parties.id, customerPartyId)))
       .limit(1);
     if (customer === undefined) return undefined;
 
     let contact: PortalViewSource['contact'] = null;
     if (head.contactId !== null) {
       [contact = null] = await this.db
-        .select({ fullName: customerContacts.fullName, emailNorm: customerContacts.emailNorm })
-        .from(customerContacts)
-        .where(
-          and(eq(customerContacts.tenantId, tenantId), eq(customerContacts.id, head.contactId)),
-        )
+        .select({ fullName: partyContacts.fullName, emailNorm: partyContacts.emailNorm })
+        .from(partyContacts)
+        .where(and(eq(partyContacts.tenantId, tenantId), eq(partyContacts.id, head.contactId)))
         .limit(1);
     }
     let paymentTerm: PortalViewSource['paymentTerm'] = null;

@@ -36,6 +36,7 @@ import { DocumentSchema, type DocumentDetail } from '@/components/p2/crm/verific
 import { ApiError, apiFetch, readBody } from './api';
 import type { EvidenceKind } from './evidence';
 import { describeFailure, type Failure, type FailureContext } from './kernel-ui';
+import { periodClosedMessage } from './period-closed';
 import type { Session } from './session';
 import { call, seg } from './api-call';
 
@@ -113,6 +114,8 @@ export function failureOf(
   status: number;
 } {
   if (!(err instanceof ApiError)) return { ...describeFailure({ status: 0 }, context), status: 0 };
+  const closed = periodClosedMessage(err);
+  if (closed !== null) return { message: closed, reload: false, definite: true, status: 409 };
   const parsed = ErrorBodySchema.safeParse(err.body);
   const error = parsed.success ? parsed.data.error : undefined;
   const failure = describeFailure(
@@ -302,6 +305,27 @@ export function createDocument(
   return call(session, '/v1/documents', CreatedDocumentSchema, json('POST', body));
 }
 
+export type InventoryOwnerKind = 'adjustments' | 'counts';
+
+function inventoryOwnerBase(owner: InventoryOwnerKind, ownerId: string): string {
+  return `/v1/inventory/${owner}/${seg(ownerId)}/evidence`;
+}
+
+/** Reserve inventory evidence through the owning record's upload policy. */
+export function createInventoryOwnerDocument(
+  session: Session,
+  owner: InventoryOwnerKind,
+  ownerId: string,
+  body: CreateDocumentBody,
+): Promise<CreatedDocument> {
+  return call(
+    session,
+    inventoryOwnerBase(owner, ownerId),
+    CreatedDocumentSchema,
+    json('POST', body),
+  );
+}
+
 /** The content route the API hands back must be the one for this document and version. */
 function contentPath(created: Pick<CreatedDocument, 'documentId' | 'versionId' | 'uploadPath'>) {
   const expected = `/v1/documents/${created.documentId}/versions/${created.versionId}/content`;
@@ -329,6 +353,21 @@ export async function uploadDocumentContent(
   upload: ContentUpload,
 ): Promise<z.infer<typeof DocumentVersionDtoSchema>> {
   return await streamContent(session, contentPath(created), upload);
+}
+
+/** Stream bytes to an inventory owner's scoped content route and reject a path that differs from the requested owner. */
+export async function uploadInventoryOwnerDocumentContent(
+  session: Session,
+  owner: InventoryOwnerKind,
+  ownerId: string,
+  created: Pick<CreatedDocument, 'documentId' | 'versionId' | 'uploadPath'>,
+  upload: ContentUpload,
+): Promise<z.infer<typeof DocumentVersionDtoSchema>> {
+  const expected = `${inventoryOwnerBase(owner, ownerId)}/${seg(created.documentId)}/versions/${seg(created.versionId)}/content`;
+  if (created.uploadPath !== expected) {
+    throw new ApiError(502, 'Inventory evidence returned an unexpected uploadPath');
+  }
+  return await streamContent(session, expected, upload);
 }
 
 async function streamContent(

@@ -40,11 +40,12 @@ import {
   type UpdateQuotationDraftBody,
 } from '@bos/contracts';
 import {
-  customerContacts,
-  customers,
   documentVersions,
   leads,
   opportunities,
+  parties,
+  partyContacts,
+  partyRoles,
   paymentTerms,
   quotationLines,
   quotations,
@@ -97,6 +98,7 @@ import {
   pricingWithAllowedCosts,
   versionVisibleTo,
 } from './cost-visibility';
+import { assertCatalogItems } from './line-from-item';
 import { DraftingCaller } from './drafting.caller';
 import {
   toQuotationDetail,
@@ -126,18 +128,18 @@ const onCurrentVersion = and(
   eq(quotationVersions.id, quotations.currentVersionId),
 );
 const onCustomer = and(
-  eq(customers.tenantId, quotations.tenantId),
-  eq(customers.id, quotations.customerPartyId),
+  eq(parties.tenantId, quotations.tenantId),
+  eq(parties.id, quotations.customerPartyId),
 );
 const onOwner = and(eq(users.tenantId, quotations.tenantId), eq(users.id, quotations.ownerUserId));
-const LIST_SEARCH_COLUMNS = [quotations.number, customers.legalName, users.displayName];
+const LIST_SEARCH_COLUMNS = [quotations.number, parties.legalName, users.displayName];
 
 async function countMatching(r: Reader, where: SQL | undefined): Promise<number> {
   const [row] = await r
     .select({ n: sql<number>`count(*)::int` })
     .from(quotations)
     .innerJoin(quotationVersions, onCurrentVersion)
-    .innerJoin(customers, onCustomer)
+    .innerJoin(parties, onCustomer)
     .leftJoin(users, onOwner)
     .where(where);
   return row?.n ?? 0;
@@ -369,6 +371,7 @@ export class DraftingService {
     if (body.paymentTermId !== undefined) {
       await this.assertPaymentTerm(tx, scope.tenantId, body.paymentTermId);
     }
+    await assertCatalogItems(tx, scope, body.lines, new Set());
     if (body.attachmentDocumentIds !== undefined && body.attachmentDocumentIds.length > 0) {
       // Refused rather than silently dropped until attachments are stored.
       throw badRequest('attachmentDocumentIds are not supported yet');
@@ -553,13 +556,13 @@ export class DraftingService {
                   total: quotationVersions.total,
                   validUntil: quotationVersions.validUntil,
                 },
-                customerName: customers.legalName,
+                customerName: parties.legalName,
                 ownerName: users.displayName,
                 ownerAvatarDocumentId: users.avatarDocumentId,
               })
               .from(quotations)
               .innerJoin(quotationVersions, onCurrentVersion)
-              .innerJoin(customers, onCustomer)
+              .innerJoin(parties, onCustomer)
               .leftJoin(users, onOwner)
               .where(p.where)
               .orderBy(...p.orderBy)
@@ -619,7 +622,7 @@ export class DraftingService {
               })
               .from(quotations)
               .innerJoin(quotationVersions, onCurrentVersion)
-              .innerJoin(customers, onCustomer)
+              .innerJoin(parties, onCustomer)
               .leftJoin(users, onOwner)
               .where(p.where)
               .groupBy(quotationVersions.status, quotationVersions.currency),
@@ -714,29 +717,29 @@ export class DraftingService {
           throw new Error(`quotation ${quotation.number} has no customer`);
         }
         const [customer] = await tx
-          .select({ legalName: customers.legalName })
-          .from(customers)
-          .where(and(eq(customers.tenantId, quotation.tenantId), eq(customers.id, customerPartyId)))
+          .select({ legalName: parties.legalName })
+          .from(parties)
+          .where(and(eq(parties.tenantId, quotation.tenantId), eq(parties.id, customerPartyId)))
           .limit(1);
         if (customer === undefined) {
           throw new Error(`quotation ${quotation.number} has no customer record`);
         }
         const contacts = await tx
           .select({
-            id: customerContacts.id,
-            fullName: customerContacts.fullName,
-            emailNorm: customerContacts.emailNorm,
+            id: partyContacts.id,
+            fullName: partyContacts.fullName,
+            emailNorm: partyContacts.emailNorm,
           })
-          .from(customerContacts)
+          .from(partyContacts)
           .where(
             and(
-              eq(customerContacts.tenantId, quotation.tenantId),
-              eq(customerContacts.customerId, customerPartyId),
+              eq(partyContacts.tenantId, quotation.tenantId),
+              eq(partyContacts.partyId, customerPartyId),
               // C31: a removed contact keeps its row for history but takes nothing new.
-              isNull(customerContacts.removedAt),
+              isNull(partyContacts.removedAt),
             ),
           )
-          .orderBy(asc(customerContacts.fullName), asc(customerContacts.id));
+          .orderBy(asc(partyContacts.fullName), asc(partyContacts.id));
         const current = versionRows.find((v) => v.id === quotation.currentVersionId);
         // The owner and every history actor by name, so the page needs no admin directory (403 for most staff).
         const people = await personNames(tx, quotation.tenantId, [
@@ -931,6 +934,13 @@ export class DraftingService {
     if (typeof patch.paymentTermId === 'string') {
       await this.assertPaymentTerm(tx, scope.tenantId, patch.paymentTermId);
     }
+    // A saved line may keep its retired item, but a draft may not newly name one.
+    await assertCatalogItems(
+      tx,
+      scope,
+      content.lines,
+      new Set(saved.lines.flatMap((line) => (line.catalogItemId ? [line.catalogItemId] : []))),
+    );
     if (typeof patch.templateId === 'string') {
       await assertQuotationTemplateUsable(tx, scope, patch.templateId);
     }
@@ -1204,12 +1214,18 @@ export class DraftingService {
     return row;
   }
 
-  /** A quotation needs a customers row, not just a party (quotations_customer_fk would answer with a 500). */
+  /** A quotation needs the party to hold the customer role (quotations_customer_party_fk). */
   private async assertCustomer(tx: DbTransaction, tenantId: string, id: string): Promise<void> {
     const [row] = await tx
-      .select({ id: customers.id })
-      .from(customers)
-      .where(and(eq(customers.tenantId, tenantId), eq(customers.id, id)))
+      .select({ role: partyRoles.role })
+      .from(partyRoles)
+      .where(
+        and(
+          eq(partyRoles.tenantId, tenantId),
+          eq(partyRoles.partyId, id),
+          eq(partyRoles.role, 'customer'),
+        ),
+      )
       .limit(1);
     if (row === undefined) throw badRequest('The opportunity has no customer record');
   }
@@ -1222,11 +1238,11 @@ export class DraftingService {
     customerPartyId: string,
   ): Promise<void> {
     const [row] = await tx
-      .select({ customerId: customerContacts.customerId })
-      .from(customerContacts)
-      .where(and(eq(customerContacts.tenantId, tenantId), eq(customerContacts.id, contactId)))
+      .select({ partyId: partyContacts.partyId })
+      .from(partyContacts)
+      .where(and(eq(partyContacts.tenantId, tenantId), eq(partyContacts.id, contactId)))
       .limit(1);
-    if (row === undefined || row.customerId !== customerPartyId) {
+    if (row === undefined || row.partyId !== customerPartyId) {
       throw badRequest("contactId is not a contact of the opportunity's customer");
     }
   }

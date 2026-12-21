@@ -25,6 +25,7 @@ import {
   type PaymentMethod,
   PAYMENT_STATUSES,
   type PaymentStatus,
+  type PostingEventV2,
   type RejectPaymentBody,
   type ReversePaymentBody,
   type SubmitPaymentBody,
@@ -38,6 +39,7 @@ import {
   openItemBalances,
   openItems,
   parties,
+  partyRoles,
   paymentProofs,
   payments,
   withholdingCodes,
@@ -139,7 +141,7 @@ const referenceKeySql = (value: SQL) =>
 const sameReferenceWhere = (reference: string): SQL =>
   sql`${referenceKeySql(sql`${payments.bankReference}`)} = ${referenceKeySql(sql`${reference}::text`)}`;
 
-const SEARCH_COLUMNS = [payments.number, parties.name, payments.bankReference] as const;
+const SEARCH_COLUMNS = [payments.number, parties.legalName, payments.bankReference] as const;
 
 const customerJoin = () =>
   and(eq(parties.tenantId, payments.tenantId), eq(parties.id, payments.customerPartyId));
@@ -263,7 +265,7 @@ export class PaymentsService {
         r
           .select({
             p: payments,
-            customerName: parties.name,
+            customerName: parties.legalName,
             openAmount: openItemBalances.openAmount,
           })
           .from(payments)
@@ -380,7 +382,7 @@ export class PaymentsService {
         customerPartyId: payments.customerPartyId,
         submittedBy: payments.submittedBy,
         number: payments.number,
-        customerName: parties.name,
+        customerName: parties.legalName,
         receivedOn: payments.receivedOn,
         amount: payments.amount,
         currency: payments.currency,
@@ -540,13 +542,13 @@ export class PaymentsService {
     const userId = this.userOf(actor);
     this.assertMaySubmit(scope, body, channel);
     const [customer] = await tx
-      .select({ id: parties.id })
-      .from(parties)
+      .select({ role: partyRoles.role })
+      .from(partyRoles)
       .where(
         and(
-          eq(parties.tenantId, scope.tenantId),
-          eq(parties.id, body.customerId),
-          eq(parties.kind, 'customer'),
+          eq(partyRoles.tenantId, scope.tenantId),
+          eq(partyRoles.partyId, body.customerId),
+          eq(partyRoles.role, 'customer'),
         ),
       )
       .limit(1);
@@ -709,6 +711,17 @@ export class PaymentsService {
     );
   }
 
+  /** Reverse a verified receipt within the caller's transaction (F17: a bounced received cheque). */
+  async reverseVerifiedInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    paymentId: string,
+    body: ReversePaymentBody,
+  ): Promise<PaymentDto> {
+    return this.reverseInTx(tx, scope, actor, paymentId, body);
+  }
+
   // -------------------------------------------------------------------------------------- internals
 
   private async command<B extends object>(
@@ -779,11 +792,13 @@ export class PaymentsService {
       fxSource: npr ? null : snapshot.rateSource,
       fxDate: npr ? null : snapshot.rateDate,
       documentDate: row.receivedOn,
+      accountingDate: row.receivedOn,
     });
     await this.ledger.recordEvent(tx, scope, actor, {
       sourceType: 'payment',
       sourceId: row.id,
       event: 'payment_verified',
+      accountingDate: row.receivedOn,
       payload: {
         openItemId: item.id,
         currency: row.currency,
@@ -909,16 +924,18 @@ export class PaymentsService {
     await this.ledger.lockForMoneyCommand(tx, scope, [
       { rank: 'open_item', ids: [credit.id, ...live.map((a) => a.debitItemId)] },
     ]);
+    const now = this.clock();
+    const accountingDate = kathmanduDay(now);
     const reversals: string[] = [];
     for (const allocation of live) {
       const { allocation: reversal } = await this.ledger.reverseAllocation(tx, scope, actor, {
         allocationId: allocation.id,
         reason,
+        accountingDate,
       });
       reversals.push(reversal.id);
     }
 
-    const now = this.clock();
     const { item: debit } = await this.ledger.openItem(tx, scope, actor, {
       side: 'receivable',
       direction: 'debit',
@@ -931,17 +948,20 @@ export class PaymentsService {
       fxRate: credit.fxRate,
       fxSource: credit.fxSource,
       fxDate: credit.fxDate,
-      documentDate: kathmanduDay(now),
+      documentDate: accountingDate,
+      accountingDate,
     });
     const offset = await this.ledger.allocate(tx, scope, actor, {
       debitItemId: debit.id,
       creditItemId: credit.id,
       amount: money2(credit.amount),
+      accountingDate,
     });
     await this.ledger.recordEvent(tx, scope, actor, {
       sourceType: 'payment',
       sourceId: row.id,
       event: 'payment_reversed',
+      accountingDate,
       payload: {
         reason,
         creditItemId: credit.id,
@@ -952,6 +972,25 @@ export class PaymentsService {
         currency: credit.currency,
       },
     });
+    if (row.depositBankAccountId !== null || row.depositCashAccountId !== null) {
+      const reversal: PostingEventV2 = {
+        eventType: 'finance.receipt.deposit_reversed',
+        sourceType: 'payment',
+        sourceId: row.id,
+        accountingDate,
+        documentDate: accountingDate,
+        documentNumber: row.number!,
+        currency: row.currency,
+        fxRate: new Decimal(row.fxRate!).toFixed(),
+        components: [],
+        reverses: {
+          sourceType: 'payment',
+          sourceId: row.id,
+          eventType: 'finance.receipt.deposit_assigned',
+        },
+      };
+      await this.ledger.recordPosting(tx, scope, actor, reversal);
+    }
     const updated = await updateVersioned(tx, payments, row.id, body.expectedVersion, {
       status: 'reversed',
       updatedAt: now,

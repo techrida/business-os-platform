@@ -195,9 +195,15 @@ async function insertVendor(scope: Scope): Promise<string> {
   const { partyId } = await createParty(app, { tenantId: scope.tenantId, kind: 'vendor' });
   await run(
     scope.organizationId,
-    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-     VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', 'company', $3, 'NP', $4)`,
-    [partyId, scope.tenantId, newPan(), scope.userId],
+    `UPDATE app.parties SET legal_name = 'Himal Supplies Pvt. Ltd.', pan_vat_no = $3
+      WHERE tenant_id = $1 AND id = $2`,
+    [scope.tenantId, partyId, newPan()],
+  );
+  await run(
+    scope.organizationId,
+    `INSERT INTO app.vendors (id, tenant_id, created_by)
+     VALUES ($1, $2, $3)`,
+    [partyId, scope.tenantId, scope.userId],
   );
   return partyId;
 }

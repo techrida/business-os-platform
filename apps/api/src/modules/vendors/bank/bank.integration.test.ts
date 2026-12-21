@@ -286,7 +286,6 @@ beforeEach(() => asProposer());
 
 const api = () => request(baseUrl);
 const idem = () => ({ 'Idempotency-Key': randomUUID() });
-let panCounter = 300_000_000;
 let accountCounter = 10_000_000;
 /** A fresh account number, typed with spaces the way people do. */
 const nextNumber = () => {
@@ -299,9 +298,9 @@ async function newVendor(): Promise<string> {
   const { partyId, idpOrgId } = await createParty(appPool, { tenantId, kind: 'vendor' });
   await inTx(ownerPool, async (client) => {
     await client.query(
-      `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, created_by)
-       VALUES ($1, $2, 'Himal Traders Pvt Ltd', 'company', $3, $4)`,
-      [partyId, tenantId, String(panCounter++), U.procurement],
+      `INSERT INTO app.vendors (id, tenant_id, status, created_by)
+       VALUES ($1, $2, 'draft', $3)`,
+      [partyId, tenantId, U.procurement],
     );
   });
   vendorIdp.set(partyId, idpOrgId);
@@ -506,19 +505,19 @@ describe('maker-checker', () => {
     const listCan = async () => VendorBankAccountDtoSchema.array().parse(await get(list))[0]?.can;
     const oneCan = async () => VendorBankAccountDtoSchema.parse(await get(`${list}/${a.id}`)).can;
     // The founder holds vendor.bank.verify but proposed it: blocked by SoD, on the list and on the one-account read.
-    const mine = { verify: false, verifyBlockedBySod: true };
+    const mine = { verify: false, verifyBlockedBySod: true, withdraw: true };
     expect(await listCan()).toEqual(mine);
     expect(await oneCan()).toEqual(mine);
     asVerifier();
-    expect(await listCan()).toEqual({ verify: true, verifyBlockedBySod: false });
+    expect(await listCan()).toEqual({ verify: true, verifyBlockedBySod: false, withdraw: false });
     asProposer();
-    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false });
+    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false, withdraw: false });
     // A write response carries no capabilities: it is replayed by Idempotency-Key for any caller.
     asVerifier();
     const ok = await verify(vendorId, a.id, await evidence(a.id, 'clean'));
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(ok.body).not.toHaveProperty('can');
-    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false });
+    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false, withdraw: false });
   });
 
   it('verify without clean evidence is 409; with a clean document of the account it activates', async () => {
@@ -611,6 +610,68 @@ describe('maker-checker', () => {
       [a.id],
     );
     expect(events.rows.some((r) => r.t.includes('Call-back number did not answer'))).toBe(true);
+  });
+
+  it('lets the proposer withdraw their account, records the reason and replays once', async () => {
+    const vendorId = await newVendor();
+    asProposer();
+    const a = await proposed(vendorId);
+    const key = randomUUID();
+    const path = `/v1/vendors/${vendorId}/bank-accounts/${a.id}/reject`;
+    const send = () =>
+      api().post(path).set('Idempotency-Key', key).send({ reason: 'Wrong branch' });
+    const first = await send();
+    const replay = await send();
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.status).toBe('rejected');
+    expect(replay.body).toEqual(first.body);
+    expect(await rawAccount(a.id)).toMatchObject({
+      status: 'rejected',
+      proposed_by: U.procurement,
+    });
+    const events = await ownerPool.query<{ action: string; t: string }>(
+      `SELECT action, row_to_json(e)::text AS t FROM audit.audit_events e WHERE entity_id = $1 ORDER BY seq`,
+      [a.id],
+    );
+    expect(events.rows.some((row) => row.action === 'vendor.bank_account_withdrawn')).toBe(true);
+    expect(events.rows.some((row) => row.t.includes('Wrong branch'))).toBe(true);
+    asVerifier();
+    expect(
+      await conflictCode(
+        service.verify(vendorId, a.id, { callbackEvidenceDocumentId: randomUUID() }, randomUUID()),
+      ),
+    ).toBe('invalid_transition');
+  });
+
+  it('refuses a different proposer and a caller with neither bank grant', async () => {
+    const vendorId = await newVendor();
+    asProposer();
+    const a = await proposed(vendorId);
+    const differentProposer = (
+      await createStaffUser(appPool, { tenantId, organizationId: orgA, idpOrgId: staffIdpOrgId })
+    ).userId;
+    current.userId = differentProposer;
+    current.grants = grantsOf('procurement', ['vendor.bank.propose']);
+    const path = `/v1/vendors/${vendorId}/bank-accounts/${a.id}/reject`;
+    const wrongProposer = await api()
+      .post(path)
+      .set(idem())
+      .send({ reason: 'I did not propose this' });
+    expect(wrongProposer.status).toBe(403);
+    expect(wrongProposer.body.error.reason).toBe('not_proposer');
+    as('accountant', 'accountant');
+    const noGrant = await api().post(path).set(idem()).send({ reason: 'No grant' });
+    expect(noGrant.status).toBe(403);
+    expect(noGrant.body.error.reason).toBe('no_permission');
+    const portalUser = (
+      await createPortalUser(appPool, { tenantId, idpOrgId: vendorIdp.get(vendorId)! })
+    ).userId;
+    current.userId = portalUser;
+    current.orgKind = 'vendor';
+    current.partyId = vendorId;
+    current.grants = grantsOf('vendor_user');
+    const portal = await api().post(path).set(idem()).send({ reason: 'Portal cannot decide' });
+    expect(portal.status).toBe(403);
   });
 });
 

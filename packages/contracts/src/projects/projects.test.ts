@@ -18,6 +18,14 @@ import * as uat from './uat.js';
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const now = '2026-12-01T10:00:00.000Z';
 
+describe('project list search', () => {
+  it('ignores a search shorter than two letters and trims useful searches', () => {
+    expect(projects.ListProjectsQuerySchema.parse({ q: 'a' }).q).toBeUndefined();
+    expect(projects.ListProjectsQuerySchema.parse({ q: ' ab ' }).q).toBe('ab');
+    expect(() => projects.ListProjectsQuerySchema.parse({ q: 'x'.repeat(101) })).toThrow();
+  });
+});
+
 describe('barrel (carry-forward 9)', () => {
   it.each([
     ['common', common],

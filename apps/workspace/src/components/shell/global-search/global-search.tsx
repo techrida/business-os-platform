@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { SearchInput } from '@/components/ui/search-input';
 
-import { useShell } from '../shell-state';
+import { useShellControls, useShellView } from '../shell-state';
 import styles from './global-search.module.css';
 import { SearchResults } from './search-results';
 import { useSearch } from './use-search';
@@ -28,7 +28,8 @@ function isTyping(target: EventTarget | null): boolean {
  */
 export function GlobalSearch({ className }: { className?: string | undefined }) {
   // The menu filter is the box's text, so a sidebar link that clears the filter clears the box too.
-  const { navQuery: text, setNavQuery } = useShell();
+  const text = useShellView('navQuery');
+  const { setNavQuery } = useShellControls();
   const [panelOpen, setOpen] = useState(false);
   const open = panelOpen && text.trim() !== '';
   const [runId, setRunId] = useState(0);

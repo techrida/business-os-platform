@@ -448,13 +448,16 @@ export function ImageUpload({
               data-disabled={disabled ? 'true' : undefined}
               disabled={disabled}
               aria-disabled={busy || undefined}
-              aria-label={hasPicture ? 'Replace picture' : 'Upload picture'}
               onDragOver={dragOver}
               onDragLeave={() => setOver(false)}
               onDrop={drop}
             >
               <span className={styles.dropIcon} aria-hidden="true">
-                {busy ? <SpinnerGlyph /> : <UploadGlyph />}
+                {busy ? (
+                  <Icon name="loader-circle" className={styles.spinner} />
+                ) : (
+                  <Icon name="upload" />
+                )}
               </span>
               <span className={styles.dropText}>
                 <span className={styles.dropTitle}>
@@ -478,7 +481,7 @@ export function ImageUpload({
             onDrop={drop}
           >
             <span className={styles.dropIcon} aria-hidden="true">
-              <UploadGlyph />
+              <Icon name="upload" />
             </span>
             <p id={dialogHintId} className={styles.dialogHint}>
               Paste an image (Ctrl+V / Cmd+V), drag and drop here, or browse.
@@ -566,46 +569,7 @@ function BusyVeil({ busy }: { busy: boolean }) {
   if (!busy) return null;
   return (
     <span className={styles.veil} aria-hidden="true">
-      <SpinnerGlyph />
+      <Icon name="loader-circle" className={styles.spinner} />
     </span>
-  );
-}
-
-// Two Lucide drawings (upload, loader-circle) not yet in the shared Icon set; same 24 grid and 2px round stroke.
-function Glyph({ children, className }: { children: ReactNode; className?: string | undefined }) {
-  return (
-    <svg
-      className={className}
-      width={20}
-      height={20}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {children}
-    </svg>
-  );
-}
-
-function UploadGlyph() {
-  return (
-    <Glyph>
-      <path d="M12 3v12" />
-      <path d="m17 8-5-5-5 5" />
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    </Glyph>
-  );
-}
-
-function SpinnerGlyph() {
-  return (
-    <Glyph className={styles.spinner}>
-      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-    </Glyph>
   );
 }

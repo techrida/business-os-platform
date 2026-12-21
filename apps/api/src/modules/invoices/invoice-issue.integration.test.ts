@@ -12,24 +12,22 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  DEFAULT_ROLE_PERMISSIONS,
-  IssueInvoiceResultSchema,
-  type IssueInvoiceResult,
-  type Permission,
-  type RoleKey,
-  type Scope,
-} from '@bos/contracts';
+import { IssueInvoiceResultSchema, type IssueInvoiceResult, type RoleKey } from '@bos/contracts';
 import {
   approvalRequests,
   approvalSteps,
   billingScheduleLines,
   createStaffUser,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
   invoices,
+  numberSeries,
   openItems,
   postingEvents,
   users,
 } from '@bos/db';
+import { bsPeriodsOf, bsYearRange } from '@bos/locale';
 import { ConflictException, ForbiddenException, HttpException } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -37,9 +35,6 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
-import type { AuthzService } from '../../platform/authz/authz.service';
-import { can } from '../../platform/authz/can';
-import type { Principal } from '../../platform/authz/principal';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
@@ -55,6 +50,8 @@ import {
   type QuotationFixture,
   type QuotationFixtureDb,
 } from '../quotations/drafting/quotation.fixture';
+import { createInvoiceCaller, seedConfirmedOrder } from './test/harness';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { InvoiceApprovalService, InvoiceApprovalSubject } from './invoice-approval.service';
 import { InvoiceDraftingService } from './invoice-drafting.service';
 import { InvoiceIssueService } from './invoice-issue.service';
@@ -141,45 +138,7 @@ const resetRoles = () => {
   roles.founder = [U.admin];
 };
 
-const grantsOf = (role: RoleKey) =>
-  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
-const current: { userId: string; role: RoleKey; scope: TxScope | null } = {
-  userId: '',
-  role: 'accountant',
-  scope: null,
-};
-const as = (userId: string, role: RoleKey) => {
-  current.userId = userId;
-  current.role = role;
-};
-const scopeNow = (): TxScope => current.scope ?? scopeA;
-const principalNow = (): Principal => ({
-  userId: current.userId,
-  zitadelUserId: `z-${current.userId}`,
-  ...scopeNow(),
-  orgKind: 'staff',
-  partyId: null,
-  idpOrgId: 'unused',
-  roles: [current.role],
-  departmentId: null,
-  status: 'active',
-  grants: grantsOf(current.role),
-});
-const caller = {
-  current: () => ({
-    scope: scopeNow(),
-    actor: { kind: 'user' as const, id: current.userId, correlationId: 'test-corr' },
-    principal: principalNow(),
-  }),
-};
-const authz = {
-  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
-    const d = can(principalNow(), action, ref);
-    if (!d.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
-    }
-  },
-} as unknown as AuthzService;
+const { current, as, caller, authz } = createInvoiceCaller(() => scopeA);
 /** NPR at 1; any other currency has only a rate older than 7 days (D09). */
 const money = {
   toNprSnapshot: (_tx: unknown, _scope: unknown, m: { amount: string; currency: string }) =>
@@ -314,44 +273,7 @@ const lastInvSeq = async (scope: TxScope): Promise<number> => {
 
 let soSeq = 0;
 /** A confirmed NPR order with 30 credit days and one billable 40% schedule line. */
-async function seedOrder(): Promise<{ salesOrderId: string; advanceId: string }> {
-  soSeq += 1;
-  const scope = scopeA;
-  return withTx(db, scope, systemActor('invoice-fixture'), async (tx) => {
-    const one = async (q: ReturnType<typeof sql>) =>
-      (await tx.execute<{ id: string }>(q)).rows[0]!.id;
-    const quotationId = await one(
-      sql`INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${`QT-${randomUUID().slice(0, 8)}`},
-                  ${f.customerPartyId}, ${f.opportunityId}) RETURNING id`,
-    );
-    const versionId = await one(
-      sql`INSERT INTO app.quotation_versions (tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${quotationId}, 1, 'NPR', '2026-11-09', '2026-12-09') RETURNING id`,
-    );
-    const salesOrderId = await one(
-      sql`INSERT INTO app.sales_orders (tenant_id, organization_id, number, seq, fiscal_year, customer_party_id,
-            quotation_id, quotation_version_id, status, currency, subtotal, discount_amount, taxable_amount, tax_amount,
-            total, fx_rate, amount_npr, credit_days, confirmed_at)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${`SO-2083/84-${String(soSeq).padStart(5, '0')}`}, ${soSeq},
-            '2083/84', ${f.customerPartyId}, ${quotationId}, ${versionId}, 'confirmed', 'NPR', 4465000.00, 0,
-            4465000.00, 580450.00, 5045450.00, 1, 5045450.00, 30, now()) RETURNING id`,
-    );
-    await tx.execute(
-      sql`INSERT INTO app.sales_order_tax_summary (tenant_id, organization_id, sales_order_id, tax_code_id, label, rate, base, tax)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${salesOrderId}, ${f.taxCodeVat13Id}, 'VAT 13%', 13, 4465000.00, 580450.00)`,
-    );
-    const advanceId = await one(
-      sql`INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, "trigger", percent, amount, amount_npr, status)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${salesOrderId}, 1, 'Advance 40%', 'advance', 40, 2018180.00, 2018180.00, 'billable') RETURNING id`,
-    );
-    await one(
-      sql`INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, "trigger", percent, amount, amount_npr, status)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${salesOrderId}, 2, 'Final 60%', 'delivery', 60, 3027270.00, 3027270.00, 'planned') RETURNING id`,
-    );
-    return { salesOrderId, advanceId };
-  });
-}
+const seedOrder = () => seedConfirmedOrder(db, scopeA, f, ++soSeq, 'invoice-fixture');
 
 function buildIssuing(ledger: LedgerService): InvoiceIssueService {
   return new InvoiceIssueService(
@@ -363,6 +285,7 @@ function buildIssuing(ledger: LedgerService): InvoiceIssueService {
     new NumberingService(),
     money,
     settings,
+    new PartyReadinessService(db, undefined as never, undefined as never),
     () => NOW,
   );
 }
@@ -658,6 +581,54 @@ describe('separation of duties (done check 10)', () => {
 });
 
 describe('issue guards', () => {
+  it('refuses a tax invoice whose domestic buyer lacks a 9-digit PAN or an address with 409 party_not_ready', async () => {
+    as(U.acc, 'accountant');
+    const id = (await drafting.draftManual({ ...manualBody() }, key())).invoice.id;
+    const version = await forceApproved(id);
+    const before = await lastInvSeq(scopeA);
+    // Domestic buyer with no PAN: the Q-5 issue_tax_invoice gate refuses before the snapshot and the number.
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.parties SET pan_vat_no = NULL
+            WHERE tenant_id = ${f.tenantId} AND id = ${f.customerPartyId}`,
+      ),
+    );
+    const noPan = await issueAs(id, version).catch((e: unknown) => e);
+    expect(statusOf(noPan)).toBe(409);
+    expect(responseOf(noPan)).toMatchObject({
+      code: 'party_not_ready',
+      details: { action: 'issue_tax_invoice' },
+    });
+    expect((await invoiceRow(id)).status).toBe('approved');
+    expect(await lastInvSeq(scopeA)).toBe(before);
+
+    // Restore the PAN and clear the address pair: the same gate names the missing address.
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.parties SET pan_vat_no = '301234567', address_line = NULL, address_city = NULL
+            WHERE tenant_id = ${f.tenantId} AND id = ${f.customerPartyId}`,
+      ),
+    );
+    const noAddress = await issueAs(id, version).catch((e: unknown) => e);
+    expect(statusOf(noAddress)).toBe(409);
+    expect(responseOf(noAddress)).toMatchObject({
+      code: 'party_not_ready',
+      details: { action: 'issue_tax_invoice' },
+    });
+    expect((await invoiceRow(id)).status).toBe('approved');
+    expect(await lastInvSeq(scopeA)).toBe(before);
+
+    // Complete the profile and the invoice issues normally.
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.parties SET address_line = '1 Durbar Marg', address_city = 'Kathmandu'
+            WHERE tenant_id = ${f.tenantId} AND id = ${f.customerPartyId}`,
+      ),
+    );
+    const issued = await issueAs(id, version);
+    expect(issued.kind).toBe('issued');
+  });
+
   it('a due date that passed before issue answers 422 DUE_DATE_BEFORE_ISSUE with both dates, not a stale version (U15b-Q5)', async () => {
     as(U.acc, 'accountant');
     const id = (await drafting.draftManual({ ...manualBody(), dueDate: '2026-11-09' }, key()))
@@ -674,6 +645,7 @@ describe('issue guards', () => {
       new NumberingService(),
       money,
       settings,
+      new PartyReadinessService(db, undefined as never, undefined as never),
       () => new Date('2026-11-12T06:00:00Z'),
     );
     as(U.fin, 'finance');
@@ -709,6 +681,7 @@ describe('issue guards', () => {
       new NumberingService(),
       money,
       settings,
+      new PartyReadinessService(db, undefined as never, undefined as never),
       () => new Date('2026-11-12T06:00:00Z'),
     );
     as(U.fin, 'finance');
@@ -987,4 +960,114 @@ it('issues an untyped invoice drafted before supply types existed, keeping it un
   const result = await issueAs(id, (await invoiceRow(id)).version);
   expect(result).toMatchObject({ kind: 'issued', invoiceId: id });
   expect(await invoiceRow(id)).toMatchObject({ status: 'issued', supplyType: null });
+});
+
+describe('closed period (P7 F05)', () => {
+  const ISSUE_DATE = '2026-11-09';
+
+  async function seedPeriods(
+    closedThroughEndDate: string | null,
+    lateDatePolicy: 'refuse' | 'first_open_period',
+  ) {
+    const range = bsYearRange('2083/84');
+    const months = bsPeriodsOf('2083/84');
+    await withTx(db, scopeA, systemActor('f05-c1'), async (tx) => {
+      await tx
+        .insert(glBooks)
+        .values({ ...scopeA, lateDatePolicy })
+        .onConflictDoUpdate({
+          target: [glBooks.tenantId, glBooks.organizationId],
+          set: { lateDatePolicy },
+        });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...scopeA, label: '2083/84', startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((m) => {
+          const closed = closedThroughEndDate !== null && m.start <= closedThroughEndDate;
+          return {
+            ...scopeA,
+            fiscalYearId: year!.id,
+            periodNo: m.periodNo,
+            bsYear: m.bsYear,
+            bsMonth: m.bsMonth,
+            name: m.name,
+            startDate: m.start,
+            endDate: m.end,
+            ...(closed
+              ? {
+                  status: 'hard_closed' as const,
+                  softClosedAt: closedAt,
+                  softClosedBy: U.fin,
+                  hardClosedAt: closedAt,
+                  hardClosedBy: U.fin,
+                }
+              : { status: 'open' as const }),
+          };
+        }),
+      );
+    });
+    return months;
+  }
+
+  async function clearPeriods() {
+    await withTx(db, scopeA, systemActor('f05-c1-clean'), async (tx) => {
+      await tx.delete(fiscalPeriods).where(eq(fiscalPeriods.tenantId, scopeA.tenantId));
+      await tx.delete(fiscalYears).where(eq(fiscalYears.tenantId, scopeA.tenantId));
+    });
+  }
+
+  async function nextSeq(): Promise<number | null> {
+    const [row] = await db
+      .select({ nextValue: numberSeries.nextValue })
+      .from(numberSeries)
+      .where(
+        and(
+          eq(numberSeries.tenantId, scopeA.tenantId),
+          eq(numberSeries.organizationId, scopeA.organizationId),
+          eq(numberSeries.key, 'tax_invoice'),
+          eq(numberSeries.fiscalYear, '2083/84'),
+        ),
+      );
+    return row?.nextValue ?? null;
+  }
+
+  it.each(['refused', 'open', 'moved'] as const)(
+    'issue is refused in a closed month without using a number, and stores the tax period when open or moved (%s)',
+    async (mode) => {
+      try {
+        const id = await draftManual();
+        const version = await forceApproved(id);
+        if (mode === 'refused') {
+          await seedPeriods(ISSUE_DATE, 'refuse');
+          const seqBefore = await nextSeq();
+          const err = await issueAs(id, version).catch((e: unknown) => e);
+          expect(statusOf(err)).toBe(409);
+          expect(responseOf(err)).toMatchObject({ code: 'PERIOD_CLOSED' });
+          expect((await invoiceRow(id)).status).toBe('approved');
+          expect((await invoiceRow(id)).number).toBeNull();
+          expect(await nextSeq()).toBe(seqBefore);
+          return;
+        }
+        const months = await seedPeriods(mode === 'open' ? null : ISSUE_DATE, 'first_open_period');
+        const nextOpen = months.find((m) => m.start > ISSUE_DATE)!;
+        const expectedDate = mode === 'open' ? ISSUE_DATE : nextOpen.start;
+
+        const issued = await issueAs(id, version);
+        expect(issued.kind).toBe('issued');
+        const row = await invoiceRow(id);
+        expect(row.issueDate).toBe(ISSUE_DATE);
+        expect(row.taxPeriodDate).toBe(expectedDate);
+        const [event] = await db
+          .select({ accountingDate: postingEvents.accountingDate })
+          .from(postingEvents)
+          .where(and(eq(postingEvents.tenantId, scopeA.tenantId), eq(postingEvents.sourceId, id)));
+        expect(event?.accountingDate).toBe(expectedDate);
+      } finally {
+        await clearPeriods();
+      }
+    },
+  );
 });

@@ -48,6 +48,10 @@ export const PoLineSchema = z.object({
   taxAmount: Text,
   lineTotal: Text,
   requiresSerials: z.boolean(),
+  /** S25: the catalogue item, or null for a free-text line. */
+  itemId: z.guid().nullable().optional(),
+  /** The item's code; set by the detail read on a linked line only. */
+  itemCode: z.string().optional(),
 });
 
 const poFields = {
@@ -132,6 +136,10 @@ export const PoProgressLineSchema = z.object({
   description: Text,
   uom: Text,
   requiresSerials: z.boolean(),
+  itemId: z.guid().nullable().optional(),
+  itemCode: Text.nullable().optional(),
+  itemTracking: z.enum(['none', 'serial', 'batch']).nullable().optional(),
+  stockItem: z.boolean().optional(),
   orderedQuantity: Text,
   cancelledQuantity: Text,
   receivedQuantity: Text,
@@ -158,6 +166,13 @@ export const ReceiptLineSchema = z.object({
   lineNo: z.number().int(),
   poLineId: z.guid(),
   quantity: Text,
+  itemId: z.guid().nullable().optional(),
+  locationId: z.guid().nullable().optional(),
+  locationCode: Text.nullable().optional(),
+  stockPosted: z.boolean().optional(),
+  batches: z
+    .array(z.object({ batchNo: Text, quantity: Text, expiryOn: Text.nullable() }))
+    .optional(),
   reversesReceiptLineId: z.guid().nullable(),
   inspection: Text.nullable(),
   discrepancyNote: Text.nullable(),
@@ -173,6 +188,9 @@ export const ReceiptSchema = z.object({
   kind: ReceiptKindSchema,
   receivedAt: Text,
   location: Text.nullable(),
+  warehouseId: z.guid().nullable().optional(),
+  warehouseCode: Text.nullable().optional(),
+  deliveryNoticeId: z.guid().nullable().optional(),
   status: ReceiptStatusSchema,
   createdBy: z.guid(),
   confirmedBy: z.guid().nullable(),

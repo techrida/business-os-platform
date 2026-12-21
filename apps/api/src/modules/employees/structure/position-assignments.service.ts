@@ -15,7 +15,7 @@ import { DB, type Db } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { EmployeesCaller } from '../employees.caller';
-import { employeeResource } from '../employees.rules';
+import { employeeReadRef } from '../employees.reach';
 import { EmployeesService } from '../employees.service';
 import { syncJobTitle } from './job-title';
 import { mapStructureDbError } from './structure.errors';
@@ -48,7 +48,10 @@ export class PositionAssignmentsService {
       actor,
       async (tx) => {
         const emp = await this.employees.findRow(tx, scope, employeeId, false);
-        if (emp === null || !can(principal, 'employee.read', employeeResource(emp)).allowed)
+        if (
+          emp === null ||
+          !can(principal, 'employee.read', await employeeReadRef(tx, scope, emp)).allowed
+        )
           throw employeeNotFound();
         const a = employeePositionAssignments;
         const rows = await tx
@@ -58,6 +61,13 @@ export class PositionAssignmentsService {
           .orderBy(desc(a.effectiveFrom), desc(a.createdAt));
         const items: PositionAssignmentDto[] = [];
         for (const row of rows) items.push(await this.toAssignmentDto(tx, scope, row));
+        const currentEmployee = await this.employees.findRow(tx, scope, employeeId, false);
+        if (
+          currentEmployee === null ||
+          !can(principal, 'employee.read', await employeeReadRef(tx, scope, currentEmployee))
+            .allowed
+        )
+          throw employeeNotFound();
         return items;
       },
       READ_ONLY,

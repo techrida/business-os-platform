@@ -1,4 +1,5 @@
 // Moved from `vendors.ts` so client files can read them without the zod schemas; that file re-exports them.
+import { PARTY_KINDS } from './parties.js';
 
 export const VENDOR_STATUSES = [
   'draft',
@@ -10,4 +11,5 @@ export const VENDOR_STATUSES = [
   'archived',
 ] as const;
 
-export const VENDOR_KINDS = ['company', 'sole_proprietor', 'individual', 'foreign'] as const;
+/** Vendors share the unified party kinds (S-3): no `individual`; a sole proprietor is `proprietor`. */
+export const VENDOR_KINDS = PARTY_KINDS;

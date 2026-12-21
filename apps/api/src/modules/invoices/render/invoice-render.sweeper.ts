@@ -13,10 +13,10 @@
 //   also keeps the number grouping and date pattern it was printed with (`render_format`), so a copy printed after
 //   the settings changed still looks like the original. A copy of a print made before 0051 (no stored format) uses
 //   the settings in force when the copy is printed.
-//   Print 1 also freezes the company logo's bytes into that format (U12, see frozen-logo.ts), so a copy printed after
-//   the logo changed or was removed still shows the original's logo. A copy of a print made before logos were frozen
-//   prints without one, and a copy never resolves the logo. The seller's phones, email and signatory are frozen the
-//   same way (U16-Q4, see invoice-html.ts).
+//   Print 1 also freezes the company logo and signature bytes into that format (U12, see frozen-logo.ts), so a copy
+//   printed after either image changed or was removed still shows the original's image. A copy of a print made before
+//   images were frozen prints without them and never resolves either image. The seller's phones, email and signatory
+//   are frozen the same way (U16-Q4, see invoice-html.ts).
 //
 // Claiming: the slow part (Chromium) runs with no transaction and no lock. The write is then serialised per invoice by
 // a transaction advisory lock and a re-check for a live document, so two workers that raced both render but only one
@@ -57,34 +57,42 @@ import {
   invoiceTaxSummary,
   scoped,
 } from '@bos/db';
-import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, desc, eq, exists, inArray, isNull, lt, not, notExists, sql } from 'drizzle-orm';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { and, asc, desc, eq, exists, inArray, isNull, not, notExists, sql } from 'drizzle-orm';
 
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { READ_ONLY, systemActor, type TxScope } from '../../../platform/db/tx';
-import { GotenbergError } from '../../quotations/render/gotenberg.client';
-import { DocumentLogoUnavailableError } from '../../quotations/render/issuer';
-import {
-  ABANDONED_KIND,
-  type Clock,
-  type PdfRenderer,
-  type RenderDocuments,
-  type RenderAudit,
-  type RenderLogos,
-  type RenderSettings,
-  type RunInTx,
+import type {
+  Clock,
+  PdfRenderer,
+  RenderDocuments,
+  RenderAudit,
+  RenderLogos,
+  RenderSettings,
+  RunInTx,
 } from '../../quotations/render/quotation-render.sweeper';
 import {
   GENERATED_ORPHAN_AFTER_MS,
   RENDER_GIVEN_UP_ACTION,
 } from '../../quotations/render/render-retry';
+import {
+  RenderSourceMissingError,
+  drizzleGeneratedOrphans,
+  drizzleLockAndHasGeneratedDocument,
+  drizzleRemoveGeneratedOrphan,
+  noteGeneratedRenderFailure,
+  removeGeneratedRenderOrphans,
+  renderFailureKind,
+  type GeneratedFailureHooks,
+} from '../../../platform/render/generated-pdf-render.engine';
+
+export { RenderSourceMissingError };
 import { INVOICE_OWNER_TYPE, INVOICE_RENDER_JOB_PREFIX } from '../invoice-owner.policy';
-import { freezeEntityLogo } from './frozen-logo';
+import { freezeEntityLogo, freezeEntitySignature } from './frozen-logo';
 import { renderInvoiceHtml } from './invoice-html';
 import {
   clearRenderFailure,
   discardUnfilledDocument,
-  filledVersion,
   recordRenderFailure,
   renderHeldBack,
   unrefusedUpload,
@@ -237,28 +245,9 @@ export interface SweepResult {
   failures: RenderFailure[];
 }
 
-/** The invoice's rows are gone or incomplete (for example no customer), so there is nothing to render. */
-export class RenderSourceMissingError extends Error {
-  readonly kind = 'source_missing';
-  constructor() {
-    super('The invoice has no renderable rows');
-    this.name = 'RenderSourceMissingError';
-  }
-}
-
 /** A fixed word for the log: a kind, never a message (messages can carry URLs or customer data). */
 export function failureKind(error: unknown): string {
-  if (error instanceof GotenbergError) return `gotenberg_${error.kind}`;
-  if (
-    error instanceof InvoiceNotRenderableError ||
-    error instanceof RenderSourceMissingError ||
-    error instanceof DocumentLogoUnavailableError
-  ) {
-    return error.kind;
-  }
-  // A Nest service on the way refused (the documents module answers 400, 403 or 404): its status, not its text.
-  if (error instanceof HttpException) return `http_${error.getStatus()}`;
-  return 'error';
+  return renderFailureKind(error, InvoiceNotRenderableError);
 }
 
 @Injectable()
@@ -334,6 +323,7 @@ export class InvoiceRenderSweeper {
           numberSystems: format.numberSystems,
           dateFormat: format.dateFormat,
           logoDataUrl: format.logoDataUrl ?? null,
+          signatureDataUrl: format.signatureDataUrl ?? null,
           sellerContact: format.sellerContact ?? null,
         }),
       );
@@ -456,62 +446,48 @@ export class InvoiceRenderSweeper {
   /**
    * Records a failed try (one that never stored its bytes). First, in its own transaction, removes the document this
    * try created if it never got its bytes. Then, in another, counts the failure and, when that used up the last try,
-   * writes the admin entry. Apart, so that one failing does not undo the other: a document left live would keep the
-   * invoice out of the candidates until the orphan cleanup. A failure of either is logged and left to the next sweep
-   * (an unfilled document left behind is removed as an orphan).
+   * writes the admin entry. Apart, so that a failed count does not undo the removal. When the removal fails, the try is
+   * not counted here: the document stays unfilled, and the orphan cleanup removes it and counts this try then, as
+   * `abandoned`, so each try is counted once (documents#1). A failed count is logged and the try goes uncounted.
    */
+  private failureHooks(): GeneratedFailureHooks<RenderCandidate> {
+    return {
+      label: 'invoice',
+      idField: 'invoice',
+      idOf: (c) => c.invoiceId,
+      jobPrefix: INVOICE_RENDER_JOB_PREFIX,
+      logger: this.logger,
+      clock: this.clock,
+      runTx: this.runTx,
+      audit: this.audit,
+      failureKind,
+      discardUnfilled: (tx, c, documentId, now) =>
+        this.store.discardUnfilled(tx, c, documentId, now),
+      recordFailure: (tx, c, kind, now) => this.store.recordFailure(tx, c, kind, now),
+      givenUpAudit: (c, recorded, kind) => ({
+        action: RENDER_GIVEN_UP_ACTION.invoice,
+        entityType: 'invoices',
+        entityId: c.invoiceId,
+        after: { attempts: recorded.attempts, failureKind: kind },
+      }),
+      deferCountOnDiscardError: true,
+    };
+  }
+
   private async noteFailure(
     c: RenderCandidate,
     scope: TxScope,
     kind: string,
     created: { documentId: string } | undefined,
   ): Promise<void> {
-    const actor = systemActor(INVOICE_RENDER_JOB_PREFIX);
-    if (created !== undefined) {
-      try {
-        await this.runTx(scope, actor, (tx) =>
-          this.store.discardUnfilled(tx, c, created.documentId, this.clock()),
-        );
-      } catch (error) {
-        this.logger.error(
-          `invoice render: could not remove the failed try's document: invoice=${c.invoiceId} kind=${failureKind(error)}`,
-        );
-      }
-    }
-    try {
-      await this.runTx(scope, actor, (tx) => this.countFailure(tx, c, kind, this.clock()));
-    } catch (error) {
-      this.logger.error(
-        `invoice render: could not record the failure: invoice=${c.invoiceId} kind=${failureKind(error)}`,
-      );
-    }
-  }
-
-  /** Counts one failed try in `tx` and, when that used up the last one, writes the admin entry there too. */
-  private async countFailure(
-    tx: DbTransaction,
-    c: RenderCandidate,
-    kind: string,
-    now: Date,
-  ): Promise<void> {
-    const recorded = await this.store.recordFailure(tx, c, kind, now);
-    if (!recorded.givenUp) return;
-    await this.audit.record(tx, {
-      action: RENDER_GIVEN_UP_ACTION.invoice,
-      entityType: 'invoices',
-      entityId: c.invoiceId,
-      after: { attempts: recorded.attempts, failureKind: kind },
-    });
-    this.logger.error(
-      `invoice render given up: invoice=${c.invoiceId} attempts=${recorded.attempts} kind=${kind}`,
-    );
+    await noteGeneratedRenderFailure(this.failureHooks(), c, scope, kind, created);
   }
 
   /**
    * The grouping, date pattern and logo this print uses. A copy reuses what print 1 stored; print 1, or a copy of a
    * print made before 0051 (or one whose stored value no longer parses), reads the settings in force now. An invalid
    * setting (a hand-edited row) prints the default; it never fails the render. Only print 1 resolves the logo and the
-   * seller contact: a copy without a usable stored format prints neither, as its original did.
+   * logo, signature and seller contact: a copy without a usable stored format prints none, as its original did.
    */
   private async formatFor(
     scope: TxScope,
@@ -532,6 +508,8 @@ export class InvoiceRenderSweeper {
       numberSystems: numberSystems.success ? numberSystems.data : DEFAULT_NUMBER_SYSTEMS,
       dateFormat: dateFormat.success ? dateFormat.data : DEFAULT_DATE_FORMAT,
       logoDataUrl: printNo === 1 ? await freezeEntityLogo(this.settings, this.logos, scope) : null,
+      signatureDataUrl:
+        printNo === 1 ? await freezeEntitySignature(this.settings, this.logos, scope) : null,
       // The phones, email and signatory, frozen like the logo: only print 1 reads the profile (U16-Q4).
       sellerContact:
         printNo === 1
@@ -552,32 +530,9 @@ export class InvoiceRenderSweeper {
       new Date(now.getTime() - ORPHAN_AFTER_MS),
       ORPHAN_BATCH,
     );
-    let removed = 0;
-    for (const o of orphans) {
-      try {
-        const scope: TxScope = { tenantId: o.tenantId, organizationId: o.organizationId };
-        const owner = await this.runTx(
-          scope,
-          systemActor(INVOICE_RENDER_JOB_PREFIX),
-          async (tx) => {
-            const removedFrom = await this.store.removeOrphan(tx, o, now);
-            if (removedFrom !== undefined)
-              await this.countFailure(tx, removedFrom, ABANDONED_KIND, now);
-            return removedFrom;
-          },
-        );
-        if (owner === undefined) continue;
-        this.logger.warn(
-          `invoice render failed: invoice=${owner.invoiceId} kind=${ABANDONED_KIND}`,
-        );
-        removed += 1;
-      } catch (error) {
-        this.logger.error(
-          `invoice render: could not remove an orphan document: document=${o.documentId} kind=${failureKind(error)}`,
-        );
-      }
-    }
-    return removed;
+    return removeGeneratedRenderOrphans(this.failureHooks(), orphans, now, (tx, o, at) =>
+      this.store.removeOrphan(tx, o, at),
+    );
   }
 }
 
@@ -746,27 +701,12 @@ export function drizzleInvoiceRenderStore(db: Db): RenderStore {
       };
     },
 
-    async lockAndHasDocument(tx, c) {
-      // Two renders of one invoice queue here; the second then sees the first one's document.
-      await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtext(${`invoice-render:${c.invoiceId}`}))`,
-      );
-      const [found] = await tx
-        .select({ id: documents.id })
-        .from(documents)
-        .where(
-          scoped({ tenantId: c.tenantId, organizationId: c.organizationId }).where(
-            documents,
-            and(
-              eq(documents.ownerType, INVOICE_OWNER_TYPE),
-              eq(documents.ownerId, c.invoiceId),
-              isNull(documents.removedAt),
-              exists(unrefusedUpload(tx, documents.tenantId, documents.id)),
-            ),
-          ),
-        )
-        .limit(1);
-      return found !== undefined;
+    lockAndHasDocument(tx, c) {
+      return drizzleLockAndHasGeneratedDocument(tx, c, {
+        lockKey: `invoice-render:${c.invoiceId}`,
+        ownerType: INVOICE_OWNER_TYPE,
+        ownerId: c.invoiceId,
+      });
     },
 
     async recordPrint(tx, c, printNo, now, format) {
@@ -785,24 +725,12 @@ export function drizzleInvoiceRenderStore(db: Db): RenderStore {
         .onConflictDoNothing();
     },
 
-    async orphans(cutoff, limit) {
-      return db
-        .select({
-          tenantId: documents.tenantId,
-          organizationId: documents.organizationId,
-          documentId: documents.id,
-        })
-        .from(documents)
-        .where(
-          and(
-            eq(documents.ownerType, INVOICE_OWNER_TYPE),
-            isNull(documents.removedAt),
-            lt(documents.createdAt, cutoff),
-            notExists(filledVersion(db, documents.tenantId, documents.id)),
-          ),
-        )
-        .orderBy(asc(documents.createdAt))
-        .limit(limit);
+    orphans(cutoff, limit) {
+      return drizzleGeneratedOrphans(db, {
+        ownerType: INVOICE_OWNER_TYPE,
+        cutoff,
+        limit,
+      });
     },
 
     discardUnfilled(tx, c, documentId, now) {
@@ -877,27 +805,13 @@ export function drizzleInvoiceRenderStore(db: Db): RenderStore {
     },
 
     async removeOrphan(tx, o, now) {
-      // Soft remove, like DocumentsService.remove (which refuses here: nobody removes an invoice file by hand). Rows
-      // are kept for the audit trail, and there are no bytes to delete: the version is awaiting_content or rejected.
-      const [removed] = await tx
-        .update(documents)
-        .set({ removedAt: now, updatedAt: now })
-        .where(
-          and(
-            eq(documents.tenantId, o.tenantId),
-            eq(documents.organizationId, o.organizationId),
-            eq(documents.id, o.documentId),
-            // The owner it answers with is an invoice: never touch another owner type's document.
-            eq(documents.ownerType, INVOICE_OWNER_TYPE),
-            isNull(documents.removedAt),
-            // Re-checked here: the bytes may have landed between the listing and this update.
-            notExists(filledVersion(tx, documents.tenantId, documents.id)),
-          ),
-        )
-        .returning({ invoiceId: documents.ownerId });
-      return removed === undefined
+      const invoiceId = await drizzleRemoveGeneratedOrphan(tx, o, {
+        ownerType: INVOICE_OWNER_TYPE,
+        now,
+      });
+      return invoiceId === undefined
         ? undefined
-        : { tenantId: o.tenantId, organizationId: o.organizationId, invoiceId: removed.invoiceId };
+        : { tenantId: o.tenantId, organizationId: o.organizationId, invoiceId };
     },
   };
 }

@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 
 import { SalesVatRegisterSchema } from '@bos/contracts';
 import { createParty, createTenantWithEntity, organizations } from '@bos/db';
+import { bsPeriodsOf } from '@bos/locale';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import Decimal from 'decimal.js';
 import { sql } from 'drizzle-orm';
@@ -26,6 +27,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 let testDb: TestDatabase;
 let appPool: Pool;
+let ownerPool: Pool;
 let db: Db;
 
 interface Tenant extends TxScope {
@@ -111,16 +113,20 @@ async function document(d: Doc): Promise<string> {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   db = drizzle({ client: appPool });
   const tenant = async (code: string): Promise<Tenant> => {
     const t = await createTenantWithEntity(appPool, { code, name: `Entity ${code}` });
     const { partyId } = await createParty(appPool, { tenantId: t.tenantId, kind: 'customer' });
-    await withTx(db, t, systemActor('test'), (tx) =>
-      tx.execute(sql`
-        INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-        VALUES (${partyId}::uuid, ${t.tenantId}::uuid, ${`CUS-${partyId.slice(0, 8)}`}, 'Himal Traders',
-                'himal traders', 'Thamel 4', 'Kathmandu')`),
-    );
+    await withTx(db, t, systemActor('test'), async (tx) => {
+      await tx.execute(sql`
+        UPDATE app.parties SET legal_name = 'Himal Traders',
+          address_line = 'Thamel 4', address_city = 'Kathmandu'
+        WHERE tenant_id = ${t.tenantId}::uuid AND id = ${partyId}::uuid`);
+      await tx.execute(
+        sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}::uuid, ${t.tenantId}::uuid)`,
+      );
+    });
     return { tenantId: t.tenantId, organizationId: t.organizationId, customerId: partyId };
   };
   a = await tenant('VA');
@@ -139,6 +145,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await ownerPool?.end();
   await appPool?.end();
   await testDb?.drop();
 });
@@ -523,5 +530,95 @@ describe('GET /v1/invoices/vat-register (InvoiceVatRegisterService)', () => {
         totalAmount: '0.00',
       },
     });
+  });
+});
+
+describe('tax period', () => {
+  const periods = bsPeriodsOf('2083/84');
+  const periodOf = (day: string) => {
+    const hit = periods.find((p) => p.start <= day && day <= p.end);
+    if (hit === undefined) throw new Error(`no period for ${day}`);
+    return hit;
+  };
+  const M = periodOf('2026-11-25');
+  const Mprev = periodOf('2026-10-25');
+
+  async function taxPeriodTenant(): Promise<Tenant> {
+    const t = await createTenantWithEntity(appPool, {
+      code: `VT-${seq}`,
+      name: 'Tax period tenant',
+    });
+    seq += 1;
+    const { partyId } = await createParty(appPool, {
+      tenantId: t.tenantId,
+      kind: 'customer',
+      organizationId: t.organizationId,
+    });
+    await withTx(db, t, systemActor('test'), async (tx) => {
+      await tx.execute(sql`
+        UPDATE app.parties SET legal_name = 'Himal Traders',
+          address_line = 'Thamel 4', address_city = 'Kathmandu'
+        WHERE tenant_id = ${t.tenantId}::uuid AND id = ${partyId}::uuid`);
+      await tx.execute(
+        sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}::uuid, ${t.tenantId}::uuid)`,
+      );
+    });
+    return { tenantId: t.tenantId, organizationId: t.organizationId, customerId: partyId };
+  }
+
+  async function setTaxPeriod(scope: TxScope, id: string, day: string): Promise<void> {
+    // invoices_guard keeps an issued invoice immutable; 0540 flips it off for its backfill, as this fixture does.
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `SELECT set_config('bos.tenant_id', $1, true),
+                set_config('bos.organization_id', $2, true),
+                set_config('bos.actor_kind', 'system', true),
+                set_config('bos.actor_id', 'system:tax-period-test', true),
+                set_config('bos.correlation_id', 'tax-period-test-0001', true)`,
+        [scope.tenantId, scope.organizationId],
+      );
+      await client.query(`ALTER TABLE app.invoices DISABLE TRIGGER "invoices_guard"`);
+      await client.query(`UPDATE app.invoices SET tax_period_date = $1::date WHERE id = $2::uuid`, [
+        day,
+        id,
+      ]);
+      await client.query('COMMIT');
+      await client.query(`ALTER TABLE app.invoices ENABLE TRIGGER "invoices_guard"`);
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      await client
+        .query(`ALTER TABLE app.invoices ENABLE TRIGGER "invoices_guard"`)
+        .catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  it('R1 an invoice counts in the month of its tax period, not its issue date', async () => {
+    const t = await taxPeriodTenant();
+    const scope: TxScope = { tenantId: t.tenantId, organizationId: t.organizationId };
+    const base = { scope, customerId: t.customerId };
+    const moved = await document({
+      ...base,
+      issueDate: '2026-11-10',
+      taxable: '1000.00',
+      vat: '130.00',
+    });
+    await setTaxPeriod(scope, moved, M.end);
+    const plain = await document({
+      ...base,
+      issueDate: '2026-11-12',
+      taxable: '500.00',
+      vat: '65.00',
+    });
+    current.scope = scope;
+    const inM = await service().register(M.start, M.end);
+    const inPrev = await service().register(Mprev.start, Mprev.end);
+    expect(inM.rows.map((r) => r.invoiceId)).toEqual([moved]);
+    expect(inM.rows[0]?.issueDate).toBe('2026-11-10');
+    expect(inPrev.rows.map((r) => r.invoiceId)).toEqual([plain]);
   });
 });

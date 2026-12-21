@@ -7,7 +7,8 @@
 //     customer_admin (its pre-P5 portal ones too, since a tenant with rows reads no code default for a role
 //     without rows) except its own profile picture, which 0239 writes for every portal role;
 //   * the workflow specs are exactly this tool's copies (which apps/api's workflow-seed-parity test pins to the
-//     API's P5_WORKFLOW_SEEDS), with the same keys and names as the seed.
+//     API's P5_WORKFLOW_SEEDS), with the same keys and names as the seed. Migration 0302 rewords the uat_waiver
+//     labels: 0224 holds the old copy, 0302's v_new is this tool's copy.
 import { readFileSync } from 'node:fs';
 
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, WorkflowSpecSchema } from '@bos/contracts';
@@ -31,6 +32,10 @@ const SQL_LIFECYCLE = readFileSync(
 );
 const SQL_0227 = readFileSync(
   new URL('../../../packages/db/migrations/0227_p5_timesheet_workflow.sql', import.meta.url),
+  'utf8',
+);
+const SQL_LABELS = readFileSync(
+  new URL('../../../packages/db/migrations/0302_uat_waiver_labels.sql', import.meta.url),
   'utf8',
 );
 
@@ -78,6 +83,12 @@ function sqlWorkflows(sql = SQL): { ord: number; key: string; name: string; spec
   );
 }
 
+function labelsSpec(name: 'v_old' | 'v_new'): unknown {
+  const match = new RegExp(`${name} jsonb := '([^']+)'::jsonb;`).exec(SQL_LABELS);
+  if (!match) throw new Error(`${name} not found in migration 0302`);
+  return JSON.parse(match[1]!) as unknown;
+}
+
 describe('migration 0224 against the seed', () => {
   it('grants exactly the P5 permissions of DEFAULT_ROLE_PERMISSIONS and all of customer_admin', () => {
     const start = PERMISSIONS.indexOf(FIRST_P5_PERMISSION);
@@ -109,7 +120,7 @@ describe('migration 0224 against the seed', () => {
         ord: 3,
         key: 'uat_waiver',
         name: 'Acceptance testing waiver',
-        spec: UAT_WAIVER_WORKFLOW_SPEC,
+        spec: labelsSpec('v_old'),
       },
     ]);
     for (const { key, spec } of sqlWorkflows()) {
@@ -117,6 +128,14 @@ describe('migration 0224 against the seed', () => {
       expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
       expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
     }
+  });
+});
+
+describe('0302 UAT waiver labels', () => {
+  it('publishes this tool’s UAT waiver spec', () => {
+    const vNew = labelsSpec('v_new');
+    expect(vNew).toEqual(UAT_WAIVER_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(vNew)).toStrictEqual(vNew);
   });
 });
 

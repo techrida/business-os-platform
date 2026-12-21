@@ -14,8 +14,10 @@ const api = vi.hoisted(() => ({
   listCustomerPaymentTerms: vi.fn().mockResolvedValue([]),
   listCustomerOwners: vi.fn(),
 }));
+const parties = vi.hoisted(() => ({ getParty: vi.fn(), getPartyReadiness: vi.fn() }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/api-parties', () => parties);
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));
@@ -45,10 +47,12 @@ vi.mock('@/components/p2/customers/api', async (importOriginal) => ({
 
 const { default: CustomerPage } = await import('./page');
 
+const WHEN = '2026-11-01T00:00:00.000Z';
 const customer = (over: Record<string, unknown>) => ({
   id: ID,
   number: 'CUS-00042',
   legalName: 'Himalayan Traders Pvt. Ltd.',
+  website: null,
   panVatNo: null,
   industry: null,
   relationship: 'active',
@@ -58,10 +62,31 @@ const customer = (over: Record<string, unknown>) => ({
   address: { line: 'Ring Road', city: 'Kathmandu' },
   mergedIntoId: null,
   version: 1,
-  createdAt: '2026-11-01T00:00:00.000Z',
-  updatedAt: '2026-11-01T00:00:00.000Z',
+  createdAt: WHEN,
+  updatedAt: WHEN,
   accounts: [],
   people: [{ userId: OWNER, name: 'Sita Rai' }],
+  ...over,
+});
+const party = (over: Record<string, unknown> = {}) => ({
+  id: ID,
+  code: 'PTY-2082/83-00042',
+  legalName: 'Himalayan Traders Pvt. Ltd.',
+  website: null,
+  panVatNo: null,
+  industry: null,
+  kind: 'company',
+  vatRegistered: false,
+  addressLine: 'Ring Road',
+  addressCity: 'Kathmandu',
+  country: 'NP',
+  defaultCurrency: 'NPR',
+  roles: ['customer'],
+  aliases: [],
+  contacts: [],
+  version: 1,
+  createdAt: WHEN,
+  updatedAt: WHEN,
   ...over,
 });
 
@@ -74,9 +99,10 @@ async function render(): Promise<string> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.listContacts.mockResolvedValue({ items: [], total: 0 });
   api.listVerificationCases.mockResolvedValue({ items: [], total: 0 });
   api.listCustomerOwners.mockResolvedValue([{ userId: OWNER, displayName: 'Sita Rai' }]);
+  parties.getParty.mockResolvedValue(party());
+  parties.getPartyReadiness.mockResolvedValue([]);
 });
 
 const ENTITY = '33333333-3333-4333-8333-333333333333';

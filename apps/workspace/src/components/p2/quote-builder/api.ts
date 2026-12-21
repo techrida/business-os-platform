@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   type ContactDto,
+  QuotationLineFromItemSchema,
+  type QuotationLineFromItem,
   ContactDtoSchema,
   type CustomerDto,
   CustomerDtoSchema,
@@ -15,7 +17,9 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from '@/lib/api';
+import type { Currency } from './model';
+
+import { call, jsonInit, seg } from '@/lib/api-call';
 import type { Session } from '@/lib/session';
 
 import {
@@ -35,45 +39,6 @@ import {
  * lists are assumptions the lead should confirm against the API when it lands.
  */
 
-const seg = (id: string): string => encodeURIComponent(id);
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const res = await apiFetch(session, path, init);
-  const body = await readBody(res);
-  const label = `${init?.method ?? 'GET'} ${path.split('?')[0] ?? path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
-const json = (
-  method: string,
-  body: unknown,
-  headers: Record<string, string> = {},
-): RequestInit => ({
-  method,
-  headers: { 'content-type': 'application/json', ...headers },
-  body: JSON.stringify(body),
-});
-
 /** A list may arrive bare or as `{ items }`; the builder accepts both. */
 const list = <T extends z.ZodType>(item: T) =>
   z.union([z.array(item), z.object({ items: z.array(item) }).transform((o) => o.items)]);
@@ -90,7 +55,7 @@ export function createQuotation(
     session,
     '/v1/quotations',
     QuotationDtoSchema,
-    json('POST', body, { 'idempotency-key': idempotencyKey }),
+    jsonInit('POST', body, idempotencyKey),
   );
 }
 
@@ -104,7 +69,7 @@ export function updateDraft(
     session,
     `/v1/quotations/${seg(quotationId)}/versions/${seg(versionId)}`,
     SavedVersionSchema,
-    json('PUT', body),
+    jsonInit('PUT', body),
   );
 }
 
@@ -118,7 +83,7 @@ export function previewVersion(
     session,
     `/v1/quotations/${seg(quotationId)}/versions/${seg(versionId)}/preview`,
     PreviewResultSchema,
-    json('POST', body),
+    jsonInit('POST', body),
   );
 }
 
@@ -138,10 +103,10 @@ export function submitVersion(
     session,
     `/v1/quotations/${seg(quotationId)}/versions/${seg(versionId)}/submit`,
     z.unknown(),
-    json(
+    jsonInit(
       'POST',
       { expectedVersion, ...(approverUserId === undefined ? {} : { approverUserId }) },
-      { 'idempotency-key': idempotencyKey },
+      idempotencyKey,
     ),
   );
 }
@@ -164,4 +129,17 @@ export function listContacts(session: Session, customerId: string): Promise<Cont
 
 export function listPaymentTerms(session: Session): Promise<PaymentTerm[]> {
   return call(session, '/v1/payment-terms', list(PaymentTermSchema));
+}
+
+/** Copies the catalogue values once; the saved line never follows subsequent item edits. */
+export function lineFromItem(
+  session: Session,
+  catalogItemId: string,
+  currency: Currency,
+): Promise<QuotationLineFromItem> {
+  return call(
+    session,
+    `/v1/quotation-lines/from-item?catalogItemId=${encodeURIComponent(catalogItemId)}&currency=${currency}`,
+    QuotationLineFromItemSchema,
+  );
 }

@@ -1,15 +1,10 @@
-import {
-  PARTY_IMPORT_COLUMNS,
-  PARTY_IMPORT_EXAMPLE,
-  parsePhonesCell,
-  type PartyImportKind,
-} from '@bos/contracts';
+import { PARTY_IMPORT_COLUMNS, PARTY_IMPORT_EXAMPLE, type PartyImportRow } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
   buildRows,
-  clip,
   checkLine,
+  clip,
   countStatuses,
   identityKey,
   parseCsv,
@@ -18,26 +13,31 @@ import {
   startsLikeFormula,
 } from './party-import.rules';
 
-const customerLine = (over: Partial<Record<string, string>> = {}) => {
-  const base: Record<string, string> = {
-    legal_name: 'Himal Traders',
-    pan_vat_no: '123456789',
-    industry: '',
-    address_line: 'Thapathali 12',
-    address_city: 'Kathmandu',
-    address_country: 'NP',
-    contact_name: '',
-    contact_email: 'ACCOUNTS@Example.com',
-    contact_phones: '',
-    contact_country: 'NP',
-    ...over,
-  };
-  return base;
+type Cells = Partial<Record<(typeof PARTY_IMPORT_COLUMNS)[number], string>>;
+
+/** One master-schema line with all 19 columns filled from the example row, then `over`. */
+const line = (over: Cells = {}): Record<string, string> => {
+  const cells: Record<string, string> = {};
+  PARTY_IMPORT_COLUMNS.forEach((column, index) => {
+    cells[column] = PARTY_IMPORT_EXAMPLE[index]!;
+  });
+  return { ...cells, ...over };
 };
+
+/** A minimal valid customer row: only legal_name and contact_name are required. */
+const minimal = (over: Cells = {}): Record<string, string> => ({
+  party_type: '',
+  legal_name: 'Himal Traders',
+  contact_name: 'Sita Sharma',
+  ...over,
+});
+
+const issueColumns = (cells: Record<string, string>) =>
+  checkLine(cells).issues.map((issue) => issue.column);
 
 describe('parseCsv', () => {
   it('reads quotes, doubled quotes, commas and line breaks inside quotes, CRLF and a byte-order mark', () => {
-    const text = '﻿a,b,c\r\n"x, y","say ""hi""","two\nlines"\r\n1,2,3\n';
+    const text = '\ufeffa,b,c\r\n"x, y","say ""hi""","two\nlines"\r\n1,2,3\n';
     expect(parseCsv(text)).toEqual([
       ['a', 'b', 'c'],
       ['x, y', 'say "hi"', 'two\nlines'],
@@ -59,401 +59,556 @@ describe('parseCsv', () => {
   });
 });
 
-describe('readPartyCsv', () => {
+describe('startsLikeFormula', () => {
+  it('flags a cell a spreadsheet would run as a formula', () => {
+    expect(startsLikeFormula('=1+1')).toBe(true);
+    expect(startsLikeFormula('+9779812345678')).toBe(true);
+    expect(startsLikeFormula('-12')).toBe(true);
+    expect(startsLikeFormula('@SUM(A1)')).toBe(true);
+    expect(startsLikeFormula('Acme')).toBe(false);
+  });
+});
+
+describe('readPartyCsv (19-column master schema)', () => {
   it('numbers data lines from 2 and accepts the columns in any order', () => {
-    const csv = `contact_email,legal_name,address_line,address_city,address_country,contact_country\na@b.co,Acme,Road 1,Pokhara,NP,NP\n`;
-    const read = readPartyCsv('customer', csv);
+    const csv = `contact_name,legal_name,party_type,contact_email_labels,contact_emails\nSita Sharma,Acme,customer,billing,sita@example.com\n`;
+    const read = readPartyCsv(csv);
     expect(read.records).toHaveLength(1);
     expect(read.records[0]).toMatchObject({
       line: 2,
-      cells: { legal_name: 'Acme', address_city: 'Pokhara' },
+      cells: {
+        legal_name: 'Acme',
+        party_type: 'customer',
+        contact_name: 'Sita Sharma',
+        contact_emails: 'sita@example.com',
+        contact_email_labels: 'billing',
+      },
     });
   });
 
-  it('refuses a file that is not the template: unknown or missing columns, no rows, too many rows', () => {
-    expect(() => readPartyCsv('customer', 'legal_name,whatever\nA,B\n')).toThrow(/Unknown column/);
-    expect(() => readPartyCsv('customer', 'legal_name\nA\n')).toThrow(/is missing/);
-    expect(() => readPartyCsv('vendor', 'legal_name,legal_name\nA,B\n')).toThrow(/twice/);
-    expect(() => readPartyCsv('vendor', 'legal_name\n')).toThrow(/no rows/);
-    expect(() => readPartyCsv('vendor', '')).toThrow(/empty/);
-    const many = 'legal_name\n' + Array.from({ length: 2001 }, (_, i) => `V${i}`).join('\n');
-    expect(() => readPartyCsv('vendor', many)).toThrow(/more than 2000/);
-    expect(() => readPartyCsv('vendor', 'legal_name\nA,B\n')).toThrow(/more fields/);
+  it('accepts legacy aliases pan, address_country, contact_email and contact_phone', () => {
+    const csv =
+      'legal_name,contact_name,pan,address_country,contact_email,contact_phone\nAcme,Sita Sharma,123456789,NP,sita@example.com,+977 9812345678\n';
+    const read = readPartyCsv(csv);
+    expect(read.records[0]!.cells).toMatchObject({
+      pan_vat_no: '123456789',
+      country: 'NP',
+      contact_emails: 'sita@example.com',
+      contact_phones: '+977 9812345678',
+    });
   });
 
-  it('is malformed-CSV safe: a broken file is a file error, never a half read', () => {
-    expect(() => readPartyCsv('vendor', 'legal_name\n"never closed\n')).toThrow(
+  it('refuses unknown columns, missing legal_name/contact_name, bad shapes, control characters and limits', () => {
+    expect(() => readPartyCsv('legal_name,contact_name,whatever\nA,Sita,B\n')).toThrow(
+      /Unknown column/,
+    );
+    expect(() => readPartyCsv('contact_name\nSita\n')).toThrow(/legal_name.*missing/);
+    expect(() => readPartyCsv('legal_name\nAcme\n')).toThrow(/contact_name.*missing/);
+    expect(() => readPartyCsv('legal_name,contact_name,legal_name\nA,Sita,B\n')).toThrow(/twice/);
+    expect(() => readPartyCsv('legal_name,contact_name\n')).toThrow(/no rows/);
+    expect(() => readPartyCsv('')).toThrow(/empty/);
+    expect(() => readPartyCsv('legal_name,contact_name\nAcme,Sita,extra\n')).toThrow(/more fields/);
+    expect(() => readPartyCsv('legal_name,contact_name\nAcme\u0000Co,Sita\n')).toThrow(
+      /control characters/,
+    );
+    expect(() => readPartyCsv('legal_name,contact_name\nAcme\tCo,Sita\n')).not.toThrow();
+    const many =
+      'legal_name,contact_name\n' +
+      Array.from({ length: 2001 }, (_, i) => `V${i},C${i}`).join('\n');
+    expect(() => readPartyCsv(many)).toThrow(/more than 2000/);
+    expect(() => readPartyCsv('legal_name,contact_name\nAcme,"never closed\n')).toThrow(
       PartyImportFileError,
     );
   });
 });
 
-describe('review fixes', () => {
-  it('refuses a file with a control character (NUL) as a file error, so it never reaches the database', () => {
-    expect(() => readPartyCsv('vendor', 'legal_name\nAcme\u0000Co\n')).toThrow(
-      /control characters/,
-    );
-    expect(() => readPartyCsv('vendor', 'legal_name\nAcme\tCo\n')).not.toThrow();
-  });
-
-  it('holds a customer in Nepal to a nine-digit PAN and leaves a foreign tax id loose (FX8)', () => {
-    const issues = (over: Record<string, string>) =>
-      checkLine('customer', customerLine(over)).issues.map((i) => i.column);
-    expect(issues({ pan_vat_no: 'AB-12345', address_country: 'NP' })).toEqual(['pan_vat_no']);
-    expect(issues({ pan_vat_no: 'AB-12345' })).toEqual(['pan_vat_no']);
-    expect(issues({ pan_vat_no: 'AB-12345', address_country: 'IN' })).toEqual([]);
-    expect(issues({ pan_vat_no: '123456789' })).toEqual([]);
-  });
-
-  it('refuses a 5-digit PAN on a Nepal row and accepts a foreign row without a PAN (FX9)', () => {
-    const issues = (over: Record<string, string>) =>
-      checkLine('customer', customerLine(over)).issues.map((i) => i.column);
-    expect(issues({ pan_vat_no: '12345', address_country: 'NP' })).toEqual(['pan_vat_no']);
-    expect(issues({ pan_vat_no: '12345', address_country: 'US' })).toEqual([]);
-    expect(issues({ pan_vat_no: '', address_country: 'US', contact_country: 'US' })).toEqual([]);
-  });
-
-  it('refuses a PAN with no letter or digit, and keeps a vendor contact name within 120 characters', () => {
-    expect(
-      checkLine('customer', customerLine({ pan_vat_no: '-----' })).issues.map((i) => i.column),
-    ).toEqual(['pan_vat_no']);
-    const long = 'V'.repeat(150);
-    const vendor = checkLine('vendor', {
-      legal_name: long,
-      kind: '',
-      pan: '987654321',
-      vat_registered: '',
-      country: '',
+describe('checkLine (19-column master schema)', () => {
+  it('needs only legal_name and contact_name; blank party_type defaults to customer with Q-3/Q-4 defaults', () => {
+    const checked = checkLine(minimal());
+    expect(checked.issues).toEqual([]);
+    expect(checked.values).toMatchObject({
+      party_type: 'customer',
+      legal_name: 'Himal Traders',
+      contact_name: 'Sita Sharma',
+      country: 'NP',
+      kind: 'company',
+      default_currency: 'NPR',
+      vat_registered: 'no',
+      contact_country: 'NP',
+      website: '',
+      industry: '',
+      pan_vat_no: '',
       address_line: '',
       address_city: '',
-      contact_name: '',
-      contact_email: 'a@b.co',
-      contact_phone: '',
+      contact_emails: '',
+      contact_phones: '',
+      contact_phone_labels: '',
+      contact_email_labels: '',
+      contact_is_primary: '',
     });
-    expect(vendor.values?.contact_name).toHaveLength(120);
-    expect(
-      checkLine('vendor', {
-        legal_name: 'X',
-        kind: '',
-        pan: '987654321',
-        vat_registered: '',
-        country: '',
-        address_line: '',
-        address_city: '',
-        contact_name: 'C'.repeat(121),
-        contact_email: '',
-        contact_phone: '',
-      }).issues.map((i) => i.column),
-    ).toEqual(['contact_name']);
-  });
-});
-
-describe('second review fixes', () => {
-  const rec = (line: number, over: Partial<Record<string, string>>) => ({
-    line,
-    cells: customerLine(over),
   });
 
-  it('a name-only line cannot repeat a company an earlier line carries a PAN for', () => {
-    const rows = buildRows('customer', [
-      rec(2, { legal_name: 'Acme Ltd', pan_vat_no: '555555555' }),
-      rec(3, { legal_name: 'ACME PRIVATE LIMITED', pan_vat_no: '' }),
-    ]);
-    expect(rows.map((r) => r.status)).toEqual(['valid', 'duplicate']);
-    expect(rows[1]!.issues[0]!.message).toBe('Same name as line 2 of this file');
-  });
-
-  it('keeps a line with its own PAN valid even when the name matches an earlier name-only line', () => {
-    const rows = buildRows('customer', [
-      rec(2, { legal_name: 'Acme Ltd', pan_vat_no: '' }),
-      rec(3, { legal_name: 'Acme Private Limited', pan_vat_no: '555555555' }),
-    ]);
-    expect(rows.map((r) => r.status)).toEqual(['valid', 'valid']);
-  });
-
-  it('clips without splitting a surrogate pair', () => {
-    expect(clip('ab', 5)).toBe('ab');
-    expect(clip('a\u{1F600}', 2)).toBe('a');
-    const row = buildRows('customer', [
-      rec(2, { legal_name: `${'x'.repeat(499)}\u{1F600}`, pan_vat_no: '' }),
-    ])[0]!;
-    expect((JSON.parse(JSON.stringify(row)) as { name: string }).name).toHaveLength(499);
-  });
-});
-
-describe('checkLine, customers', () => {
-  it('normalises a good line: PAN upper-case, e-mail lower-case, country as given, contact name from the company', () => {
-    const checked = checkLine(
-      'customer',
-      customerLine({ pan_vat_no: 'ab-12345', address_country: 'IN' }),
-    );
+  it('accepts the master example row with every column filled and normalises it', () => {
+    const checked = checkLine(line());
     expect(checked.issues).toEqual([]);
     expect(checked.values).toMatchObject({
-      pan_vat_no: 'AB-12345',
-      contact_email: 'accounts@example.com',
-      address_country: 'IN',
-      contact_name: 'Himal Traders',
-    });
-  });
-
-  it('lists every problem of a line: missing name, bad PAN, bad email, missing address', () => {
-    const checked = checkLine(
-      'customer',
-      customerLine({
-        legal_name: '',
-        pan_vat_no: 'ABC',
-        contact_email: 'not-an-email',
-        address_line: '',
-      }),
-    );
-    expect(checked.values).toBeUndefined();
-    // One issue per problem: a malformed PAN is not judged again by the Nepal rule, a missing line not twice.
-    expect(checked.issues.map((i) => i.column).sort()).toEqual(
-      ['address_line', 'contact_email', 'legal_name', 'pan_vat_no'].sort(),
-    );
-  });
-
-  it('needs the address country and the contact country, with no Nepal default (FX9)', () => {
-    const checked = checkLine(
-      'customer',
-      customerLine({ address_country: '', contact_country: '', address_city: '' }),
-    );
-    expect(checked.issues.map((i) => i.column).sort()).toEqual(
-      ['address_city', 'address_country', 'contact_country'].sort(),
-    );
-    expect(
-      checkLine('customer', customerLine({ address_country: 'XX' })).issues.map((i) => i.column),
-    ).toEqual(['address_country']);
-  });
-
-  it('reads several phones into one canonical cell, the first one primary (FX9)', () => {
-    const checked = checkLine(
-      'customer',
-      customerLine({ contact_phones: '+1 4155552671; +977 9812345678', contact_country: 'US' }),
-    );
-    expect(checked.issues).toEqual([]);
-    expect(checked.values?.contact_phones).toBe('+14155552671;+9779812345678');
-    const parsed = parsePhonesCell(checked.values!.contact_phones!);
-    expect(parsed).toEqual({
-      ok: true,
-      phones: [
-        { country: 'US', e164: '+14155552671', isPrimary: true },
-        { country: 'NP', e164: '+9779812345678', isPrimary: false },
-      ],
-    });
-    expect(
-      checkLine('customer', customerLine({ contact_phones: 'call me' })).issues.map(
-        (i) => i.column,
-      ),
-    ).toEqual(['contact_phones']);
-  });
-
-  it('keeps the formula guard on the address cells, reported once', () => {
-    expect(
-      checkLine('customer', customerLine({ address_line: '=HYPERLINK("x")' })).issues.map(
-        (i) => i.column,
-      ),
-    ).toEqual(['address_line']);
-    expect(
-      checkLine('customer', customerLine({ address_city: '@SUM(A1)' })).issues.map((i) => i.column),
-    ).toEqual(['address_city']);
-  });
-
-  it('refuses a cell that a spreadsheet would run as a formula, but not a phone number', () => {
-    for (const evil of ['=HYPERLINK("http://x")', '+cmd|calc', '-2+3', '@SUM(A1)', '\tx']) {
-      const checked = checkLine('customer', customerLine({ legal_name: evil }));
-      expect(
-        checked.issues.some((i) => i.column === 'legal_name'),
-        evil,
-      ).toBe(true);
-    }
-    expect(
-      checkLine('customer', customerLine({ contact_phones: '+9779812345678' })).issues,
-    ).toEqual([]);
-    expect(startsLikeFormula('Himal')).toBe(false);
-  });
-});
-
-describe('checkLine, vendors', () => {
-  const vendor = (over: Record<string, string> = {}) => ({
-    legal_name: 'Everest Supplies',
-    kind: '',
-    pan: '987654321',
-    vat_registered: 'YES',
-    country: '',
-    address_line: '',
-    address_city: '',
-    contact_name: '',
-    contact_email: '',
-    contact_phone: '',
-    ...over,
-  });
-
-  it('takes an optional address whose line and city come together, and reads the contact phone (FX9)', () => {
-    expect(
-      checkLine('vendor', vendor({ address_line: 'Balaju', address_city: '' })).issues,
-    ).toEqual([
-      { column: 'address_city', message: 'address city is required when an address line is given' },
-    ]);
-    const checked = checkLine(
-      'vendor',
-      vendor({
-        address_line: 'Balaju',
-        address_city: 'Kathmandu',
-        contact_phone: '+977 980-1234567',
-      }),
-    );
-    expect(checked.issues).toEqual([]);
-    expect(checked.values).toMatchObject({
-      address_line: 'Balaju',
-      address_city: 'Kathmandu',
-      contact_phone: '+9779801234567',
-      contact_name: 'Everest Supplies',
-    });
-    expect(
-      checkLine('vendor', vendor({ contact_phone: '9801234567' })).issues.map((i) => i.column),
-    ).toEqual(['contact_phone']);
-  });
-
-  it("reads the contact's own country from an optional contact_country column and refuses an unknown code", () => {
-    const header =
-      'legal_name,kind,country,contact_name,contact_email,contact_phone,contact_country';
-    const { records } = readPartyCsv(
-      'vendor',
-      `${header}\nMumbai Metals,foreign,IN,Ann Lee,ann@example.com,+1 4155552671; +91 9812345678,US\n`,
-    );
-    const checked = checkLine('vendor', records[0]!.cells);
-    expect(checked.issues).toEqual([]);
-    expect(checked.values).toMatchObject({
-      country: 'IN',
-      contact_country: 'US',
-      contact_phone: '+14155552671;+919812345678',
-    });
-    expect(
-      checkLine('vendor', vendor({ contact_country: 'ZZ' })).issues.map((i) => i.column),
-    ).toEqual(['contact_country']);
-    expect(checkLine('vendor', vendor({ contact_country: '' })).values?.contact_country).toBe('');
-  });
-
-  it('defaults to a Nepal company that is not VAT registered', () => {
-    const checked = checkLine('vendor', vendor({ vat_registered: '' }));
-    expect(checked.issues).toEqual([]);
-    expect(checked.values).toMatchObject({
+      party_type: 'customer',
+      legal_name: 'Himalayan Traders Pvt. Ltd.',
+      website: 'https://example.com/',
+      pan_vat_no: '123456789',
+      industry: 'Retail',
       kind: 'company',
-      country: 'NP',
       vat_registered: 'no',
-      pan: '987654321',
+      address_line: 'Thapathali Marg 12',
+      address_city: 'Kathmandu',
+      country: 'NP',
+      default_currency: 'NPR',
+      contact_name: 'Sita Sharma',
+      contact_title: 'Accounts Manager',
+      contact_emails: 'accounts@example.com;sita@example.com',
+      contact_phones: '+9779812345678;+97714123456',
+      contact_phone_labels: 'mobile;landline',
+      contact_country: 'NP',
+      contact_is_primary: 'yes',
+      contact_email_labels: 'billing;work',
     });
   });
 
-  it('needs a 9-digit PAN unless the vendor is foreign, and a foreign vendor needs a country outside Nepal', () => {
-    expect(checkLine('vendor', vendor({ pan: '' })).issues.map((i) => i.column)).toEqual(['pan']);
-    expect(checkLine('vendor', vendor({ pan: '12345' })).issues.map((i) => i.column)).toEqual([
-      'pan',
-    ]);
-    expect(
-      checkLine('vendor', vendor({ kind: 'foreign', pan: '' })).issues.map((i) => i.column),
-    ).toEqual(['country']);
-    expect(checkLine('vendor', vendor({ kind: 'foreign', pan: '', country: 'in' })).issues).toEqual(
-      [],
-    );
-    expect(
-      checkLine('vendor', vendor({ kind: 'foreign', country: 'NP' })).issues.map((i) => i.column),
-    ).toEqual(['country']);
-    // FX9, as the vendors service: the Nepal 9-digit rule only for a Nepal vendor; a foreign tax id stays loose.
-    const foreign = checkLine(
-      'vendor',
-      vendor({ kind: 'foreign', country: 'IN', pan: 'ab-12345' }),
-    );
-    expect(foreign.issues).toEqual([]);
-    expect(foreign.values?.pan).toBe('AB-12345');
-    expect(
-      checkLine('vendor', vendor({ kind: 'foreign', country: 'IN', pan: '---' })).issues.map(
-        (i) => i.column,
-      ),
-    ).toEqual(['pan']);
-    expect(checkLine('vendor', vendor({ kind: 'martian' })).issues.map((i) => i.column)).toContain(
-      'kind',
-    );
+  it('rejects a missing contact_name (Q-1 strict) even when emails and phones are present', () => {
+    const checked = checkLine({
+      party_type: 'customer',
+      legal_name: 'Acme',
+      contact_name: '',
+      contact_emails: 'sita@example.com',
+      contact_phones: '+977 9812345678',
+    });
+    expect(checked.issues.map((issue) => issue.column)).toContain('contact_name');
+    expect(checked.values).toBeUndefined();
   });
 
-  it('checks the optional contact only when it is given', () => {
+  it('accepts customer, vendor and partner rows with the shared industry/kind/vat columns', () => {
+    for (const partyType of ['customer', 'vendor', 'partner'] as const) {
+      const checked = checkLine(
+        line({
+          party_type: partyType,
+          industry: 'Retail',
+          kind: 'proprietor',
+          vat_registered: 'yes',
+        }),
+      );
+      expect(checked.issues, partyType).toEqual([]);
+      expect(checked.values).toMatchObject({
+        party_type: partyType,
+        industry: 'Retail',
+        kind: 'proprietor',
+        vat_registered: 'yes',
+      });
+    }
+  });
+
+  it('requires a known party_type and a legal_name with letters or digits', () => {
+    expect(issueColumns(line({ party_type: 'individual' }))).toEqual(['party_type']);
+    expect(issueColumns(minimal({ legal_name: '' }))).toEqual(['legal_name']);
+    expect(issueColumns(minimal({ legal_name: '!!!' }))).toEqual(['legal_name']);
+    expect(issueColumns(minimal({ legal_name: 'A'.repeat(201) }))).toEqual(['legal_name']);
+  });
+
+  it('reads kind company|proprietor|foreign, derives a blank kind from the country and refuses mismatches (S-3/Q-4)', () => {
+    expect(checkLine(minimal({ kind: 'company' })).values?.kind).toBe('company');
+    expect(checkLine(minimal({ kind: 'proprietor' })).values?.kind).toBe('proprietor');
     expect(
-      checkLine('vendor', vendor({ contact_email: 'bad' })).issues.map((i) => i.column),
-    ).toEqual(['contact_email']);
-    expect(checkLine('vendor', vendor({ contact_email: 'a@b.co' })).values?.contact_name).toBe(
-      'Everest Supplies',
+      checkLine(minimal({ kind: 'foreign', country: 'US', pan_vat_no: '' })).values?.kind,
+    ).toBe('foreign');
+    expect(checkLine(minimal({ country: 'IN', kind: '' })).values).toMatchObject({
+      country: 'IN',
+      kind: 'foreign',
+      default_currency: 'INR',
+      contact_country: 'IN',
+    });
+    expect(checkLine(minimal({ country: 'US', kind: '' })).values).toMatchObject({
+      kind: 'foreign',
+      default_currency: 'USD',
+    });
+    expect(issueColumns(minimal({ kind: 'individual' }))).toEqual(['kind']);
+    expect(issueColumns(minimal({ kind: 'sole_proprietor' }))).toEqual(['kind']);
+    expect(issueColumns(minimal({ kind: 'foreign', country: 'NP' }))).toEqual(['kind']);
+    expect(issueColumns(minimal({ kind: 'company', country: 'US' }))).toEqual(['kind']);
+  });
+
+  it('holds a Nepal row to a nine-digit PAN and leaves a foreign tax id loose', () => {
+    expect(issueColumns(minimal({ pan_vat_no: '12345', country: 'NP' }))).toEqual(['pan_vat_no']);
+    expect(issueColumns(minimal({ pan_vat_no: 'AB-12345', country: 'NP' }))).toEqual([
+      'pan_vat_no',
+    ]);
+    expect(checkLine(minimal({ pan_vat_no: '123456789', country: 'NP' })).values?.pan_vat_no).toBe(
+      '123456789',
     );
-    expect(checkLine('vendor', vendor()).values?.contact_name).toBe('');
+    expect(
+      checkLine(minimal({ pan_vat_no: 'ein-12345', country: 'US', kind: 'foreign', website: '' }))
+        .values?.pan_vat_no,
+    ).toBe('EIN-12345');
+    expect(issueColumns(minimal({ pan_vat_no: '-----', country: 'NP' }))).toEqual(['pan_vat_no']);
+  });
+
+  it('validates website, vat_registered, currency, address pair, emails, phones, labels and contact flags', () => {
+    expect(checkLine(minimal({ website: 'example.com/about' })).values?.website).toBe(
+      'https://example.com/about',
+    );
+    expect(issueColumns(minimal({ website: 'javascript:alert(1)' }))).toEqual(['website']);
+    expect(issueColumns(minimal({ vat_registered: 'maybe' }))).toEqual(['vat_registered']);
+    expect(issueColumns(minimal({ default_currency: 'EUR' }))).toEqual(['default_currency']);
+    expect(issueColumns(minimal({ address_line: 'Road 1', address_city: '' }))).toEqual([
+      'address_city',
+    ]);
+    expect(issueColumns(minimal({ address_line: '', address_city: 'Kathmandu' }))).toEqual([
+      'address_line',
+    ]);
+    expect(issueColumns(minimal({ contact_emails: 'bad' }))).toEqual(['contact_emails']);
+    expect(issueColumns(minimal({ contact_phones: '+977 123' }))).toEqual(['contact_phones']);
+    expect(issueColumns(minimal({ contact_country: 'ZZ' }))).toEqual(['contact_country']);
+  });
+
+  it('checks contact_email_labels count and values (I-1)', () => {
+    const ok = checkLine(
+      minimal({
+        contact_emails: 'ACCOUNTS@Example.com; billing@example.com',
+        contact_email_labels: "'Billing; Work",
+      }),
+    );
+    expect(ok.issues).toEqual([]);
+    expect(ok.values?.contact_emails).toBe('accounts@example.com;billing@example.com');
+    expect(ok.values?.contact_email_labels).toBe('billing;work');
+
+    expect(
+      issueColumns(
+        minimal({ contact_emails: 'a@example.com;b@example.com', contact_email_labels: 'billing' }),
+      ),
+    ).toEqual(['contact_email_labels']);
+    expect(
+      issueColumns(
+        minimal({ contact_emails: 'a@example.com', contact_email_labels: 'billing; pager' }),
+      ),
+    ).toEqual(['contact_email_labels']);
+    expect(issueColumns(minimal({ contact_emails: '', contact_email_labels: 'billing' }))).toEqual([
+      'contact_email_labels',
+    ]);
+    expect(
+      issueColumns(
+        minimal({
+          contact_emails: 'a@example.com;b@example.com',
+          contact_email_labels: 'work;;other',
+        }),
+      ),
+    ).toEqual(['contact_email_labels']);
+  });
+
+  it('checks contact_phone_labels: one valid label per phone, required by phones', () => {
+    expect(
+      issueColumns(minimal({ contact_phones: '+977 9812345678', contact_phone_labels: 'work' })),
+    ).toEqual([]);
+    expect(
+      issueColumns(
+        minimal({
+          contact_phones: '+977 9812345678; +1 4155552671',
+          contact_phone_labels: 'mobile',
+        }),
+      ),
+    ).toEqual(['contact_phone_labels']);
+    expect(
+      issueColumns(minimal({ contact_phones: '+977 9812345678', contact_phone_labels: 'pager' })),
+    ).toEqual(['contact_phone_labels']);
+    expect(issueColumns(minimal({ contact_phones: '', contact_phone_labels: 'mobile' }))).toEqual([
+      'contact_phone_labels',
+    ]);
+  });
+
+  it('keeps the formula guard on free-text cells and not on phones, emails or flags', () => {
+    expect(issueColumns(minimal({ legal_name: '=HYPERLINK("http://x")' }))).toEqual(['legal_name']);
+    expect(issueColumns(minimal({ contact_name: '+CMD()' }))).toEqual(['contact_name']);
+    expect(issueColumns(minimal({ contact_title: '@SUM(A1)' }))).toEqual(['contact_title']);
+    expect(issueColumns(minimal({ industry: '-Retail' }))).toEqual(['industry']);
+    expect(issueColumns(minimal({ address_line: '=1+1', address_city: 'Kathmandu' }))).toEqual([
+      'address_line',
+    ]);
+    expect(
+      issueColumns(
+        minimal({
+          contact_emails: 'a@example.com',
+          contact_email_labels: 'billing',
+          contact_phones: '+977 9812345678',
+          contact_phone_labels: 'mobile',
+          contact_is_primary: 'yes',
+        }),
+      ),
+    ).toEqual([]);
   });
 });
 
-describe('buildRows and identityKey', () => {
-  const rec = (line: number, over: Partial<Record<string, string>>) => ({
-    line,
-    cells: customerLine(over),
+describe('identityKey', () => {
+  it('keys identity on PAN when present, else the normalised legal name, across party types', () => {
+    expect(identityKey({ legal_name: 'Acme Pvt. Ltd.', pan_vat_no: '' })).toBe('name:acme');
+    expect(identityKey({ legal_name: 'acme', pan_vat_no: '' })).toBe('name:acme');
+    expect(identityKey({ legal_name: 'Acme', pan_vat_no: 'ab-12345' })).toBe('pan:AB12345');
+    expect(identityKey({ legal_name: '---', pan_vat_no: '' })).toBeNull();
   });
+});
 
-  it('keys on the PAN when there is one (spaces and hyphens ignored), otherwise on the normalised name', () => {
-    expect(identityKey('customer', { legal_name: 'Acme Pvt. Ltd.', pan_vat_no: '12-34 5' })).toBe(
-      'pan:12345',
-    );
-    expect(identityKey('customer', { legal_name: 'Acme Pvt. Ltd.', pan_vat_no: '' })).toBe(
-      'name:acme',
-    );
-    expect(identityKey('vendor', { legal_name: 'X', pan: '123456789' })).toBe('pan:123456789');
-  });
-
-  it('marks a repeat inside the file as a duplicate of the first line, and counts the statuses', () => {
-    const rows = buildRows('customer', [
-      rec(2, { legal_name: 'A One', pan_vat_no: '111111111' }),
-      rec(3, { legal_name: 'A Two', pan_vat_no: '111111111' }),
-      rec(4, { legal_name: 'B', pan_vat_no: '' }),
-      rec(5, { legal_name: 'b Pvt Ltd', pan_vat_no: '' }),
-      rec(6, { legal_name: '', pan_vat_no: '' }),
+describe('buildRows: organisation grouping across party types (I-2)', () => {
+  it('groups the same normalised legal_name across party types; distinct contacts stay valid and add roles', () => {
+    const rows = buildRows([
+      {
+        line: 2,
+        cells: minimal({
+          party_type: 'customer',
+          legal_name: 'Acme Pvt. Ltd.',
+          contact_name: 'Sita Sharma',
+          contact_emails: 'sita@acme.com',
+        }),
+      },
+      {
+        line: 3,
+        cells: minimal({
+          party_type: 'vendor',
+          legal_name: 'ACME',
+          contact_name: 'Ram Karki',
+          contact_emails: 'ram@acme.com',
+        }),
+      },
+      {
+        line: 4,
+        cells: minimal({
+          party_type: 'partner',
+          legal_name: 'Acme',
+          contact_name: 'Gita Rai',
+          contact_emails: 'gita@acme.com',
+        }),
+      },
     ]);
-    expect(rows.map((r) => r.status)).toEqual([
+    expect(rows.map((row) => row.status)).toEqual(['valid', 'valid', 'valid']);
+    expect(rows.map((row) => row.values?.party_type)).toEqual(['customer', 'vendor', 'partner']);
+  });
+
+  it('marks a repeated contact (email, else phone, else name) on the same organisation as duplicate', () => {
+    const rows = buildRows([
+      {
+        line: 2,
+        cells: minimal({
+          legal_name: 'Acme.',
+          contact_name: 'Sita Sharma',
+          contact_emails: 'sita@acme.com',
+        }),
+      },
+      {
+        line: 3,
+        cells: minimal({
+          party_type: 'vendor',
+          legal_name: 'Acme',
+          contact_name: 'Sita Sharma',
+          contact_emails: 'SITA@ACME.COM',
+        }),
+      },
+      {
+        line: 4,
+        cells: minimal({
+          legal_name: 'Acme',
+          contact_name: 'Different Name',
+          contact_emails: '',
+          contact_phones: '+977 9812345678',
+        }),
+      },
+      {
+        line: 5,
+        cells: minimal({
+          legal_name: 'Acme',
+          contact_name: 'Another Name',
+          contact_emails: '',
+          contact_phones: '+977 9812345678',
+        }),
+      },
+      {
+        line: 6,
+        cells: minimal({
+          legal_name: 'Acme',
+          contact_name: 'Sita Sharma',
+          contact_emails: '',
+          contact_phones: '',
+        }),
+      },
+      {
+        line: 7,
+        cells: minimal({
+          legal_name: 'Acme',
+          contact_name: 'Sita Sharma',
+          contact_emails: '',
+          contact_phones: '',
+        }),
+      },
+    ]);
+    expect(rows.map((row) => row.status)).toEqual([
       'valid',
       'duplicate',
       'valid',
       'duplicate',
-      'error',
+      'valid',
+      'duplicate',
     ]);
-    expect(rows[1]!.issues[0]!.message).toBe('Same PAN as line 2 of this file');
-    expect(rows[3]!.issues[0]!.message).toBe('Same name as line 4 of this file');
+    expect(rows[1]!.issues[0]!.message).toMatch(/Same email as line 2/);
+    expect(rows[3]!.issues[0]!.message).toMatch(/Same phone as line 4/);
+    expect(rows[5]!.issues[0]!.message).toMatch(/Same name as line 6/);
+  });
+
+  it('makes a duplicate contact_is_primary=yes for the same organisation a row error (Q-1)', () => {
+    const rows = buildRows([
+      {
+        line: 2,
+        cells: minimal({
+          legal_name: 'Acme',
+          contact_name: 'Sita Sharma',
+          contact_emails: 'sita@acme.com',
+          contact_is_primary: 'yes',
+        }),
+      },
+      {
+        line: 3,
+        cells: minimal({
+          legal_name: 'Acme',
+          contact_name: 'Ram Karki',
+          contact_emails: 'ram@acme.com',
+          contact_is_primary: 'yes',
+        }),
+      },
+      {
+        line: 4,
+        cells: minimal({
+          legal_name: 'Acme',
+          contact_name: 'Gita Rai',
+          contact_emails: 'gita@acme.com',
+          contact_is_primary: 'no',
+        }),
+      },
+    ]);
+    expect(rows.map((row) => row.status)).toEqual(['valid', 'error', 'valid']);
+    expect(rows[1]!.issues[0]!.column).toBe('contact_is_primary');
+    expect(rows[1]!.issues[0]!.message).toMatch(
+      /only one contact per organization can be primary/i,
+    );
+    expect(rows[1]!.values).toBeUndefined();
+  });
+
+  it('treats a blank first contact_is_primary (default primary) as occupying the primary slot', () => {
+    const rows = buildRows([
+      {
+        line: 2,
+        cells: minimal({ legal_name: 'Acme', contact_emails: 'a@acme.com' }),
+      },
+      {
+        line: 3,
+        cells: minimal({
+          legal_name: 'Acme',
+          contact_name: 'Ram',
+          contact_emails: 'b@acme.com',
+          contact_is_primary: 'yes',
+        }),
+      },
+    ]);
+    expect(rows.map((row) => row.status)).toEqual(['valid', 'error']);
+  });
+
+  it('keeps different PANs apart even with the same legal name, and groups the same PAN with different names', () => {
+    const byPan = buildRows([
+      {
+        line: 2,
+        cells: minimal({
+          legal_name: 'Acme',
+          pan_vat_no: '123456789',
+          contact_name: 'Sita Sharma',
+          contact_emails: 'sita@acme.com',
+        }),
+      },
+      {
+        line: 3,
+        cells: minimal({
+          legal_name: 'Acme',
+          pan_vat_no: '987654321',
+          contact_name: 'Sita Sharma',
+          contact_emails: 'sita@acme.com',
+        }),
+      },
+    ]);
+    expect(byPan.map((row) => row.status)).toEqual(['valid', 'valid']);
+
+    const samePan = buildRows([
+      {
+        line: 2,
+        cells: minimal({
+          legal_name: 'Acme Pvt. Ltd.',
+          pan_vat_no: '123456789',
+          contact_name: 'Sita Sharma',
+          contact_emails: 'sita@acme.com',
+        }),
+      },
+      {
+        line: 3,
+        cells: minimal({
+          party_type: 'vendor',
+          legal_name: 'Acme Trading',
+          pan_vat_no: '123456789',
+          contact_name: 'Sita Sharma',
+          contact_emails: 'sita@acme.com',
+        }),
+      },
+    ]);
+    expect(samePan.map((row) => row.status)).toEqual(['valid', 'duplicate']);
+  });
+
+  it('keeps every problem of a refused line on its column and omits its values', () => {
+    const rows = buildRows([
+      {
+        line: 2,
+        cells: minimal({
+          legal_name: '',
+          contact_name: '',
+          website: 'not a url',
+          pan_vat_no: '123',
+          contact_emails: 'bad',
+        }),
+      },
+    ]);
+    expect(rows[0]!.status).toBe('error');
+    expect(rows[0]!.values).toBeUndefined();
+    expect(rows[0]!.issues.map((issue) => issue.column)).toEqual(
+      expect.arrayContaining([
+        'legal_name',
+        'contact_name',
+        'website',
+        'pan_vat_no',
+        'contact_emails',
+      ]),
+    );
+  });
+
+  it('counts statuses for the batch', () => {
+    const rows: PartyImportRow[] = [
+      { line: 2, name: 'A', pan: null, status: 'valid', issues: [] },
+      { line: 3, name: 'B', pan: null, status: 'duplicate', issues: [] },
+      { line: 4, name: 'C', pan: null, status: 'error', issues: [] },
+      { line: 5, name: 'D', pan: null, status: 'created', issues: [] },
+    ];
     expect(countStatuses(rows)).toEqual({
-      rowCount: 5,
-      validCount: 2,
-      createdCount: 0,
-      duplicateCount: 2,
+      rowCount: 4,
+      validCount: 1,
+      createdCount: 1,
+      duplicateCount: 1,
       errorCount: 1,
     });
   });
 });
 
-describe('the downloaded template (FX9)', () => {
-  const quote = (cell: string) => `"${cell.replaceAll('"', '""')}"`;
-  const templateCsv = (kind: PartyImportKind, row: readonly string[]) =>
-    `${PARTY_IMPORT_COLUMNS[kind].join(',')}\r\n${row.map(quote).join(',')}\r\n`;
-
-  for (const kind of ['customer', 'vendor'] as const) {
-    it(`imports the ${kind} example row with no issues`, () => {
-      const rows = buildRows(
-        kind,
-        readPartyCsv(kind, templateCsv(kind, PARTY_IMPORT_EXAMPLE[kind])).records,
-      );
-      expect(rows).toHaveLength(1);
-      expect(rows[0]!.issues).toEqual([]);
-      expect(rows[0]!.status).toBe('valid');
-    });
-
-    it(`imports the ${kind} example row as the download writes it, phones behind an apostrophe`, () => {
-      const phones = kind === 'customer' ? 'contact_phones' : 'contact_phone';
-      const at = PARTY_IMPORT_COLUMNS[kind].indexOf(phones as never);
-      const row = PARTY_IMPORT_EXAMPLE[kind].map((cell, i) => (i === at ? `'${cell}` : cell));
-      const rows = buildRows(kind, readPartyCsv(kind, templateCsv(kind, row)).records);
-      expect(rows[0]!.issues).toEqual([]);
-      expect(rows[0]!.values?.[phones]?.startsWith('+977')).toBe(true);
-    });
-  }
+describe('clip', () => {
+  it('cuts without splitting a surrogate pair', () => {
+    expect(clip('ab', 5)).toBe('ab');
+    const emoji = '\u{1F600}';
+    expect(clip(`a${emoji}`, 2)).toBe('a');
+    expect(clip(`a${emoji}b`, 3)).toBe(`a${emoji}`);
+  });
 });

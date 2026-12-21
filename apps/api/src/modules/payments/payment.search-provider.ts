@@ -18,9 +18,9 @@ export const PAYMENT_SEARCH: SearchProvider = {
       from: sql`${payments} LEFT JOIN ${parties} ON ${parties.tenantId} = ${payments.tenantId} AND ${parties.id} = ${payments.customerPartyId}`,
       id: sql`${payments.id}`,
       title: sql`coalesce(${payments.number}, 'Payment')`,
-      subtitle: sql`${parties.name}`,
+      subtitle: sql`${parties.legalName}`,
       status: sql`${payments.status}`,
-      columns: [payments.number, parties.name, payments.bankReference],
+      columns: [payments.number, parties.legalName, payments.bankReference],
       reach: scopeWhereFor(principal, payments, 'payment.read'),
     }),
 };

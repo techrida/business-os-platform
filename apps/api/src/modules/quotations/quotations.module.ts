@@ -21,6 +21,7 @@ import { SearchModule } from '../search/search.module';
 import { SearchService } from '../search/search.service';
 import { OpportunitiesModule } from '../opportunities/opportunities.module';
 import { OpportunitiesService } from '../opportunities/opportunities.service';
+import { PartiesModule } from '../parties/parties.module';
 import { QuotationCommentSubject } from './quotation.comment-subject';
 import { QUOTATION_SEARCH } from './quotation.search-provider';
 import { QuotationVersionSubject } from './approval/quotation-version.subject';
@@ -32,6 +33,9 @@ import {
   QuotationDocumentService,
   QuotationDocumentStore,
 } from './document/quotation-document.service';
+import { QuotationCompareController } from './compare/quotation-compare.controller';
+import { QuotationCompareService } from './compare/quotation-compare.service';
+import { LineFromItemController } from './drafting/line-from-item.controller';
 import { DraftingCaller } from './drafting/drafting.caller';
 import { DraftingController } from './drafting/drafting.controller';
 import { DraftingService } from './drafting/drafting.service';
@@ -68,6 +72,7 @@ import { QuotationRenderNudge, QuotationRenderNudgeModule } from './render/quota
     DocumentsModule,
     NotifyModule,
     OpportunitiesModule,
+    PartiesModule,
     QuotationRenderNudgeModule,
     SettingsModule,
   ],
@@ -82,6 +87,8 @@ import { QuotationRenderNudge, QuotationRenderNudgeModule } from './render/quota
     RecordOutcomeController,
     QuotationSendController,
     QuotationDocumentController,
+    QuotationCompareController,
+    LineFromItemController,
   ],
   providers: [
     PricingService,
@@ -106,6 +113,7 @@ import { QuotationRenderNudge, QuotationRenderNudgeModule } from './render/quota
     QuotationSendCaller,
     QuotationDocumentService,
     QuotationDocumentStore,
+    QuotationCompareService,
   ],
   // QuotationOutcomeService is the accept/reject core the portal (unit PA) calls inside its own transaction.
   exports: [PricingService, QuotationOutcomeService],

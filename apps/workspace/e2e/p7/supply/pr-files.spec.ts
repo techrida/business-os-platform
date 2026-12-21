@@ -18,12 +18,13 @@ async function submit(page: Page) {
 }
 
 async function expectReadOnlyFiles(page: Page, filename: string) {
-  const files = page.getByRole('list', { name: 'Files of the request' });
+  const filesPanel = page.getByRole('region', { name: 'Files' });
+  const files = filesPanel.getByRole('list', { name: 'Files of the request' });
   await expect(files.getByText(filename)).toBeVisible();
   await expect(files.getByText('Emergency evidence')).toBeVisible();
   await expect(files.getByRole('button', { name: /Remove/ })).toHaveCount(0);
   await expect(files.getByRole('checkbox')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Attach file' })).toHaveCount(0);
+  await expect(filesPanel.getByRole('button', { name: 'Attach file' })).toHaveCount(0);
 }
 
 test('a requester attaches emergency evidence, submit is refused without it, and the file shows read-only after submit', async ({
@@ -90,7 +91,11 @@ test('a requester attaches emergency evidence, submit is refused without it, and
 
     await test.step('submit succeeds and the files are read-only', async () => {
       await submit(page);
-      await expect(page.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0);
+      await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
+      await page.reload();
+      await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible();
       await expectReadOnlyFiles(page, filename);
     });
 

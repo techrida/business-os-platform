@@ -46,3 +46,26 @@
 .quiet {
   color: var(--text-secondary);
 }
+
+.nearMatches {
+  display: grid;
+  gap: 6px;
+}
+
+.nearWarning {
+  margin: 0;
+  font-weight: 600;
+}
+
+.choiceForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.select {
+  max-width: 100%;
+  font: inherit;
+  padding: 4px 6px;
+}

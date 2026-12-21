@@ -95,6 +95,7 @@ export class PortalCompanyUsersService {
           {
             scope: caller.scope,
             actor: caller.actor,
+            kind: 'customer',
             partyId: caller.principal.partyId!,
             idpOrg: company.org,
             legalName: '',

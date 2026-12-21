@@ -28,10 +28,21 @@ import {
   createCompanyBankAccount,
   createExpenseAccount,
   createTenantWithEntity,
+  inFixtureTx,
 } from './testing/fixtures.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
-const SQL_TEXT = ['0143_company_bank_accounts', '0144_expense_accounts']
+const SQL_TEXT = [
+  '0143_company_bank_accounts',
+  '0144_expense_accounts',
+  '0587_payroll_bank_account_mark',
+]
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
 
@@ -40,66 +51,10 @@ const DRIZZLE: Record<string, PgTable> = {
   expense_accounts: expenseAccounts,
 };
 
-interface Shape {
-  columns: string[];
-  constraints: string[];
-  indexes: string[];
-}
-
-/** An index column list as one comparable string; an expression such as lower("code") becomes (sql). */
-const indexColumns = (list: string[]) =>
-  list.map((c) => (c.includes('(') ? '(sql)' : c.replaceAll('"', '').trim())).join(',');
-
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape: Shape = { columns: [], constraints: [], indexes: [] };
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
-      if (constraint) shape.constraints.push(constraint[1] ?? '');
-      else {
-        const column = /^\s*"(\w+)" /.exec(line);
-        if (column) shape.columns.push(column[1] ?? '');
-      }
-    }
-    tables.set(block[1] ?? '', shape);
-  }
-  for (const m of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
-  )) {
-    // Split on top-level commas only, so lower("code") stays one column.
-    const parts = (m[3] ?? '').split(/,(?![^(]*\))/);
-    tables.get(m[2] ?? '')?.indexes.push(`${m[1] ?? ''} (${indexColumns(parts)})`);
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    constraints: [
-      ...config.foreignKeys.map((fk) => fk.getName()),
-      ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
-      ...config.checks.map((c) => c.name),
-    ],
-    indexes: config.indexes.map(
-      (i) =>
-        `${i.config.name ?? '(unnamed)'} (${i.config.columns
-          .map((c) => ('name' in c ? c.name : '(sql)'))
-          .join(',')})`,
-    ),
-  };
-}
-
-const sorted = (s: Shape): Shape => ({
-  columns: [...s.columns].sort(),
-  constraints: [...s.constraints].sort(),
-  indexes: [...s.indexes].sort(),
-});
+const SHAPE_OPTIONS = { includeColumnTypes: false } as const;
 
 describe('0143/0144 and src/schema/company-accounts.ts', () => {
-  const parsed = parseSql(SQL_TEXT);
+  const parsed = parseSql(SQL_TEXT, SHAPE_OPTIONS);
 
   it('create the same two tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
@@ -110,8 +65,10 @@ describe('0143/0144 and src/schema/company-accounts.ts', () => {
     if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
     expect(getTableConfig(table).schema).toBe('app');
     // The primary key is inline in the SQL column line and not a named constraint on either side.
-    const sqlShape = parsed.get(name) ?? { columns: [], constraints: [], indexes: [] };
-    expect(sorted(drizzleShape(table))).toEqual(sorted(sqlShape));
+    const sqlShape = parsed.get(name) ?? emptyTableShape();
+    expect(sortedTableShape(drizzleShape(table, SHAPE_OPTIONS))).toEqual(
+      sortedTableShape(sqlShape),
+    );
   });
 
   it('audits both tables', () => {
@@ -149,29 +106,8 @@ interface Scope {
 }
 
 /** Runs fn in one transaction on `pool`, with the actor and acting entity set (like withTx). */
-async function inTx<T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const [key, value] of [
-      ['bos.actor_kind', 'system'],
-      ['bos.actor_id', 'system:company-accounts-test'],
-      ['bos.correlation_id', `company-accounts-test:${randomUUID()}`],
-      ['bos.tenant_id', scope.tenantId],
-      ['bos.organization_id', scope.organizationId],
-    ]) {
-      await c.query('SELECT set_config($1, $2, true)', [key, value]);
-    }
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
+const inTx = <T>(pool: Pool, scope: Scope, fn: (c: PoolClient) => Promise<T>): Promise<T> =>
+  inFixtureTx(pool, { ...scope, actor: { id: 'system:company-accounts-test' } }, fn);
 
 /** Like inTx on the owner pool, but always rolls back: for proving a guard by removing it. */
 async function ownerRollback(scope: Scope, fn: (c: PoolClient) => Promise<void>): Promise<void> {

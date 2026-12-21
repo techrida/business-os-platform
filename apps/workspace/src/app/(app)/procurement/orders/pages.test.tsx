@@ -64,6 +64,8 @@ const api = vi.hoisted(() => ({
   getPoProgress: vi.fn(),
 }));
 vi.mock('@/lib/api-purchase-orders', () => api);
+const activity = vi.hoisted(() => ({ getPurchaseOrderActivity: vi.fn() }));
+vi.mock('@/lib/api-record-activity', () => activity);
 const kernel = vi.hoisted(() => ({ getApprovalRequest: vi.fn() }));
 vi.mock('@/lib/api-kernel', async (original) => ({
   ...(await original<typeof import('@/lib/api-kernel')>()),
@@ -89,6 +91,16 @@ vi.mock('./_components/order-actions', async (importOriginal) => {
     IssueDialog: (props: Parameters<typeof real.IssueDialog>[0]) => (
       <span data-issue-version={props.version}>
         <real.IssueDialog {...props} />
+      </span>
+    ),
+    // The amend dialog only shows its fields once opened, so its trigger carries the progress it was given.
+    AmendDialog: (props: Parameters<typeof real.AmendDialog>[0]) => (
+      <span
+        data-amend-progress={props.lines
+          .map((l) => `${l.id}:${l.received ?? 'null'}:${l.pending ?? 'null'}`)
+          .join('|')}
+      >
+        <real.AmendDialog {...props} />
       </span>
     ),
   };
@@ -192,12 +204,18 @@ const detail = async (id = ID) => html(await OrderPage({ params: Promise.resolve
 beforeEach(() => {
   session.roles = ['procurement'];
   grants.live = undefined;
-  for (const fn of [...Object.values(api), ...Object.values(vendors), kernel.getApprovalRequest]) {
+  for (const fn of [
+    ...Object.values(api),
+    ...Object.values(activity),
+    ...Object.values(vendors),
+    kernel.getApprovalRequest,
+  ]) {
     fn.mockReset();
   }
   kernel.getApprovalRequest.mockRejectedValue(apiError(403, 'forbidden'));
   api.listPoVersions.mockResolvedValue([version(1)]);
   api.getPoProgress.mockResolvedValue(progress);
+  activity.getPurchaseOrderActivity.mockResolvedValue([]);
   vendors.getVendor.mockResolvedValue({ id: VENDOR, legalName: 'Himal Traders Pvt. Ltd.' });
   vendors.listVendors.mockResolvedValue({ items: [], total: 0 });
 });
@@ -247,8 +265,7 @@ describe('the purchase order list', () => {
     expect(out).toContain('Clear filters');
   });
 
-  it('names each vendor from the list response, with no vendor read per row', async () => {
-    vendors.getVendor.mockRejectedValue(apiError(403));
+  it('keeps vendor names from the list and reads one vendor for the blocked-order banner', async () => {
     api.listPurchaseOrdersPage.mockResolvedValue(
       page([order(), order({ id: LINE, number: 'PO-2082-0002', vendorName: 'Everest Supplies' })]),
     );
@@ -259,7 +276,7 @@ describe('the purchase order list', () => {
     expect(vendors.getVendor).not.toHaveBeenCalled();
     api.getPurchaseOrder.mockResolvedValue(order());
     expect(await detail()).toContain('Himal Traders Pvt. Ltd.');
-    expect(vendors.getVendor).not.toHaveBeenCalled();
+    expect(vendors.getVendor).toHaveBeenCalledExactlyOnceWith(session, VENDOR);
   });
 
   it('counts the orders per card with one-row reads over the same scoped list', async () => {
@@ -363,6 +380,42 @@ describe('the purchase order page', () => {
     api.listPoVersions.mockResolvedValue([version(1)]);
     expect(await detail()).not.toContain('Approval history');
     expect(kernel.getApprovalRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404])(
+    'hides History when the API refuses the activity read (%s)',
+    async (status) => {
+      api.getPurchaseOrder.mockResolvedValue(order());
+      activity.getPurchaseOrderActivity.mockRejectedValue(apiError(status));
+
+      const out = await detail();
+
+      expect(out).not.toContain('History');
+      expect(out).not.toContain('did not load');
+    },
+  );
+
+  it('keeps the History error for failures other than an access refusal', async () => {
+    api.getPurchaseOrder.mockResolvedValue(order());
+    activity.getPurchaseOrderActivity.mockRejectedValue(apiError(500));
+
+    expect(await detail()).toContain('The history did not load');
+  });
+
+  it('shows the item code of a linked line', async () => {
+    const ITEM = '66666666-6666-4666-8666-666666666666';
+    api.getPurchaseOrder.mockResolvedValue(
+      order({ lines: [{ ...line, itemId: ITEM, itemCode: 'CAB-01' }] }),
+    );
+    expect(await detail()).toContain('Item CAB-01');
+  });
+
+  it('gives the amend dialog the confirmed and waiting receipt progress of each line', async () => {
+    api.getPurchaseOrder.mockResolvedValue(order());
+    expect(await detail()).toContain(`data-amend-progress="${LINE}:4.0000:1.0000"`);
+    // Unreadable progress reaches the dialog as unknown, never as zero.
+    api.getPoProgress.mockRejectedValue(apiError(500));
+    expect(await detail()).toContain(`data-amend-progress="${LINE}:null:null"`);
   });
 
   it('shows the version total from the server, progress per line and a PDF link per version', async () => {

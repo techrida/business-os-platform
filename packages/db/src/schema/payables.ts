@@ -32,7 +32,7 @@ import { companyBankAccounts, expenseAccounts } from './company-accounts.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
 import { openItems, withholdingCodes } from './ledger.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { purchaseOrderLines, purchaseOrders, receiptLines } from './procurement-orders.js';
 import { taxCodes } from './quotations.js';
 import { vendorAccounts, vendorBankAccounts } from './vendors.js';
@@ -112,6 +112,8 @@ export const vendorBills = appSchema.table(
       sql`upper(regexp_replace("vendor_invoice_no", '[[:space:]/-]', '', 'g'))`,
     ),
     invoiceDate: date('invoice_date', { mode: 'string' }).notNull(),
+    /** An AD day inside the BS month whose VAT return counts this bill (0540). Set at approval to the accounting date. */
+    taxPeriodDate: date('tax_period_date', { mode: 'string' }),
     dueDate: date('due_date', { mode: 'string' }),
     fiscalYear: text('fiscal_year').notNull(),
     currency: char('currency', { length: 3, enum: CURRENCIES }).notNull(),
@@ -129,6 +131,8 @@ export const vendorBills = appSchema.table(
     fxSource: text('fx_source'),
     fxDate: date('fx_date', { mode: 'string' }),
     payableTotalNpr: money('payable_total_npr').notNull(),
+    /** The bill a vendor credit note credits (same vendor); null on a bill. */
+    creditsBillId: uuid('credits_bill_id'),
     enteredBy: uuid('entered_by').notNull(),
     approvalRequestId: uuid('approval_request_id'),
     voidedBy: uuid('voided_by'),
@@ -152,6 +156,20 @@ export const vendorBills = appSchema.table(
       t.organizationId,
       t.vendorId,
       t.id,
+    ),
+    foreignKey({
+      name: 'vendor_bills_credits_bill_fk',
+      columns: [t.tenantId, t.organizationId, t.vendorId, t.creditsBillId],
+      foreignColumns: [t.tenantId, t.organizationId, t.vendorId, t.id],
+    }),
+    index('vendor_bills_tenant_org_credits_bill_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.creditsBillId,
+    ),
+    check(
+      'vendor_bills_credits_bill_check',
+      sql`(${t.kind} = 'vendor_credit_note') = (${t.creditsBillId} IS NOT NULL)`,
     ),
     unique('vendor_bills_tenant_org_number_unique').on(t.tenantId, t.organizationId, t.number),
     uniqueIndex('vendor_bills_tenant_org_vendor_invoice_fy_unique')
@@ -212,6 +230,12 @@ export const vendorBills = appSchema.table(
     }),
     index('vendor_bills_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('vendor_bills_tenant_org_po_idx').on(t.tenantId, t.organizationId, t.purchaseOrderId),
+    /** The purchase VAT register (0540): bills of one entity by their approved tax period. */
+    index('vendor_bills_tenant_org_tax_period_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.taxPeriodDate,
+    ),
     check('vendor_bills_kind_check', sql`${t.kind} in ('bill', 'vendor_credit_note')`),
     check(
       'vendor_bills_status_check',
@@ -296,7 +320,7 @@ export const vendorBillSubmissions = appSchema.table(
     foreignKey({
       name: 'vendor_bill_submissions_vendor_party_fk',
       columns: [t.tenantId, t.vendorPartyId, t.vendorPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'vendor_bill_submissions_vendor_account_fk',
@@ -401,6 +425,12 @@ export const vendorBillLines = appSchema.table(
     vatAmount: money('vat_amount').notNull(),
     withholdingCodeId: uuid('withholding_code_id'),
     tdsAmount: money('tds_amount').notNull().default('0'),
+    /** A line billing goods from a stock receipt, dated on or after the stock valuation start date (P7 unit S27). */
+    stockMatched: boolean('stock_matched').notNull().default(false),
+    /** Set at approval on a stock line: receipt value cleared, and the difference split into stock and PPV. */
+    grniClearedNpr: money('grni_cleared_npr'),
+    varianceToStockNpr: money('variance_to_stock_npr'),
+    varianceToPpvNpr: money('variance_to_ppv_npr'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -493,6 +523,14 @@ export const vendorBillLines = appSchema.table(
     check(
       'vendor_bill_lines_receipt_link_check',
       sql`${t.receiptLineId} IS NULL OR ${t.poLineId} IS NOT NULL`,
+    ),
+    check(
+      'vendor_bill_lines_stock_match_check',
+      sql`${t.stockMatched} = true OR (${t.grniClearedNpr} IS NULL AND ${t.varianceToStockNpr} IS NULL AND ${t.varianceToPpvNpr} IS NULL)`,
+    ),
+    check(
+      'vendor_bill_lines_stock_account_check',
+      sql`${t.stockMatched} = true OR ${t.accountId} IS NOT NULL`,
     ),
   ],
 );

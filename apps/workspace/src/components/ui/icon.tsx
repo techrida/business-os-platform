@@ -3,9 +3,7 @@ import type { ReactNode } from 'react';
 import type { NavIconName } from '@/lib/nav';
 import type { SettingsIconName } from '@/lib/settings-nav';
 
-import { LANE_ICONS, type LaneIconName } from './icons/lanes';
-
-/** Sidebar icons, the few the shell itself needs, and the lanes' own icons (components/ui/icons/). */
+/** Sidebar icons and the few the shell and shared UI controls need. */
 export type IconName =
   | NavIconName
   | SettingsIconName
@@ -32,12 +30,12 @@ export type IconName =
   | 'list'
   | 'list-ordered'
   | 'undo-2'
-  | LaneIconName;
+  | 'upload'
+  | 'loader-circle';
 
 // Lucide-style drawings (24x24 grid, 2px round strokes), inlined so there is no icon package
 // and no request. Each entry is the inside of the <svg>.
 const DRAWINGS: Record<IconName, ReactNode> = {
-  ...LANE_ICONS,
   home: (
     <>
       <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
@@ -328,6 +326,14 @@ const DRAWINGS: Record<IconName, ReactNode> = {
       <line x1="16" x2="14" y1="3" y2="21" />
     </>
   ),
+  upload: (
+    <>
+      <path d="M12 3v12" />
+      <path d="m17 8-5-5-5 5" />
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    </>
+  ),
+  'loader-circle': <path d="M21 12a9 9 0 1 1-6.219-8.56" />,
 };
 
 /** Decorative icon: hidden from assistive technology, so the surrounding control needs a name. */

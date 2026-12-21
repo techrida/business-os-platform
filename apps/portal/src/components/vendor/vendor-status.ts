@@ -27,6 +27,8 @@ export const BILL_STATUS_LOOK: Record<VendorPortalBillStatus, Look> = {
   received: { label: 'Received', tone: 'info' },
   under_review: { label: 'Being checked', tone: 'warning' },
   approved_for_payment: { label: 'Approved for payment', tone: 'success' },
+  partly_paid: { label: 'Partly paid', tone: 'warning' },
+  paid: { label: 'Paid', tone: 'success' },
   rejected: { label: 'Rejected', tone: 'error' },
 };
 

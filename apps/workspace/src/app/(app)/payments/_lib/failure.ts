@@ -3,6 +3,8 @@
 // here: it would call OVER_ALLOCATION "changed since you opened it" and a self-verification refusal
 // "you can't approve it". Serves the NFR "errors name the problem and the recovery".
 
+import { periodClosedMessage } from '@/lib/period-closed';
+
 export type PaymentFailureKind =
   | 'self_verification'
   | 'over_allocation'
@@ -69,6 +71,10 @@ function isInProgress(f: Fields): boolean {
 }
 
 export function describePaymentFailure(err: unknown): PaymentFailure {
+  const closed = periodClosedMessage(err);
+  if (closed !== null) {
+    return { kind: 'stale', message: closed, reload: false, definite: true, status: 409 };
+  }
   const status =
     typeof err === 'object' && err !== null && 'status' in err ? Number(err.status) : 0;
   const f = fieldsOf(

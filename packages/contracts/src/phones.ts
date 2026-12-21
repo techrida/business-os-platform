@@ -35,7 +35,10 @@ export function nepalPhoneProblem(phone: string): string | null {
   const national = phone.slice(NEPAL_CODE.length);
   if (national.startsWith('0')) return 'leave out the leading 0 of a Nepal number';
   if (national.startsWith('9')) {
-    return national.length === 10 ? null : 'a Nepal number starting with 9 is a 10-digit mobile';
+    if (national.length === 10) return null;
+    // Far-West Nepal landline area codes 091-097, 099 are 8-digit national numbers (98 is mobile-only).
+    if (national.length === 8 && /^9[1-79]/.test(national)) return null;
+    return 'a Nepal number starting with 9 is a 10-digit mobile';
   }
   if (national.length === 10) return 'a Nepal mobile number starts with 9';
   if (national.length >= 7 && national.length <= 9) return null;

@@ -135,7 +135,13 @@ describe('createParty', () => {
         'SELECT kind, code, tenant_id FROM app.parties WHERE id = $1',
         [partyId],
       );
-      expect(party).toEqual([{ kind, code: 'ACME', tenant_id: tenantId }]);
+      expect(party).toEqual([{ kind: 'company', code: 'ACME', tenant_id: tenantId }]);
+
+      const roles = await rows<{ role: string }>(
+        'SELECT role FROM app.party_roles WHERE tenant_id = $1 AND party_id = $2',
+        [tenantId, partyId],
+      );
+      expect(roles).toEqual([{ role: kind }]);
 
       const idp = await rows<{ kind: string; party_id: string; tenant_id: string }>(
         'SELECT kind, party_id, tenant_id FROM app.idp_orgs WHERE id = $1',

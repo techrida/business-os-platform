@@ -13,7 +13,6 @@ import { randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
-  DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
   type ApprovalRequestDto,
   type ContractClause,
   type ContractDto,
@@ -21,11 +20,10 @@ import {
   type QuotationDto,
   type RoleKey,
   type Scope,
-  type TemplateBlock,
 } from '@bos/contracts';
-import { createStaffUser, opportunities } from '@bos/db';
+import { createStaffUser } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { ForbiddenException, HttpException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -41,19 +39,10 @@ import type { CoreConfig } from '../../../platform/config/config';
 import type { Db } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
-import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
 import type { MoneyService } from '../../../platform/settings/money.service';
-import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
-import {
-  bindIdentity,
-  bindPrincipal,
-  runWithRequestStore,
-} from '../../../platform/tenancy/request-context';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsService } from '../../approvals/requests.service';
-import { DocumentTemplatesService } from '../../document-templates/document-templates.service';
-import { LeadLostReasonsService } from '../../leads/lost-reasons.service';
 import { OpportunitiesService } from '../../opportunities/opportunities.service';
 import { DraftingService } from '../../quotations/drafting/drafting.service';
 import {
@@ -62,9 +51,17 @@ import {
   type QuotationFixture,
   type QuotationFixtureDb,
 } from '../../quotations/drafting/quotation.fixture';
-import { QuotationOutcomeService } from '../../quotations/outcome/quotation-outcome.service';
 import { RecordOutcomeService } from '../../quotations/outcome/record-outcome.service';
-import { PricingService } from '../../quotations/pricing/pricing.service';
+import {
+  FIXED_PRICE_BLOCKS,
+  NDA_BLOCKS,
+  createContractServices,
+  insertContractTemplate,
+  oneBodyChanged,
+  refusal,
+  runAsPrincipal,
+  seedContractQuotation,
+} from '../test/harness';
 import { ContractDraftingService } from '../contract-drafting.service';
 import { ContractSubmitService } from '../contract-submit.service';
 import { ContractsService } from '../contracts.service';
@@ -156,24 +153,7 @@ const directory = {
 };
 
 /** Runs `fn` as the HTTP request of the current caller, as the tenancy interceptor binds it. */
-function run<T>(fn: () => Promise<T>): Promise<T> {
-  const p = principalNow();
-  return runWithRequestStore('it-correlation', () => {
-    bindIdentity({
-      tenantId: p.tenantId,
-      organizationId: p.organizationId,
-      orgKind: p.orgKind,
-      partyId: p.partyId,
-      idpOrgId: p.idpOrgId,
-      userId: p.zitadelUserId,
-      roles: p.roles,
-      departmentId: p.departmentId,
-      tokenExp: Math.floor(Date.now() / 1000) + 300,
-    });
-    bindPrincipal(p);
-    return fn();
-  });
-}
+const run = <T>(fn: () => Promise<T>): Promise<T> => runAsPrincipal(principalNow(), fn);
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -236,56 +216,17 @@ beforeAll(async () => {
   subject = new ContractVersionSubject(audit, () => NOW);
   approvals.registerSubject(subject);
 
-  quotationDrafting = new DraftingService(
-    db,
-    new NumberingService(),
-    new PricingService(money),
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new CurrencyEnabledService(settings),
-  );
-  opportunitiesService = new OpportunitiesService(
-    db,
-    authz as unknown as AuthzService,
-    audit,
-    caller,
-    new LeadLostReasonsService(db, audit, caller),
-  );
-  const outcomes = new QuotationOutcomeService(
-    settings,
-    opportunitiesService,
-    quotationNotify as unknown as NotifyService,
-    audit,
-    () => NOW,
-  );
-  recorder = new RecordOutcomeService(
-    db,
-    outcomes,
-    authz as unknown as AuthzService,
-    quotationNotify as unknown as NotifyService,
-    caller,
-  );
-  const templates = new DocumentTemplatesService(
-    db,
-    // Only assert() is used, and it reads the bound principal: the role cache is never asked.
-    new AuthzService(db, undefined as never),
-    audit,
-    settings,
-    null,
-    () => NOW,
-  );
-  contracts = new ContractsService(db, caller, audit, () => NOW);
-  drafting = new ContractDraftingService(
-    db,
-    caller,
-    audit,
-    new NumberingService(),
-    settings,
-    templates,
-    contracts,
-    () => NOW,
-  );
+  ({ quotationDrafting, opportunitiesService, recorder, contracts, drafting } =
+    createContractServices({
+      db,
+      caller,
+      authz: authz as unknown as AuthzService,
+      audit,
+      settings,
+      notify: quotationNotify as unknown as NotifyService,
+      money,
+      now: NOW,
+    }));
   submitService = new ContractSubmitService(
     db,
     caller,
@@ -296,8 +237,16 @@ beforeAll(async () => {
   );
 
   // Every SQL fixture is built here, before any service call, so a test fails only on the service under test.
-  await publishedContractTemplate('fixed_price', FIXED_PRICE_BLOCKS);
-  await publishedContractTemplate('nda', NDA_BLOCKS);
+  await insertContractTemplate(db, scopeA, {
+    contractType: 'fixed_price',
+    blocks: FIXED_PRICE_BLOCKS,
+    now: NOW,
+  });
+  await insertContractTemplate(db, scopeA, {
+    contractType: 'nda',
+    blocks: NDA_BLOCKS,
+    now: NOW,
+  });
 });
 
 afterAll(async () => {
@@ -315,141 +264,28 @@ beforeEach(() => {
 
 // ---------------------------------------------------------------------------------------- helpers
 
-const FIXED_PRICE_BLOCKS: TemplateBlock[] = [
-  {
-    key: 'parties',
-    title: 'Parties',
-    body: 'This agreement is between {{issuer.legal_name}} and {{customer.legal_name}}.',
-    shown: true,
-  },
-  { key: 'price', title: 'Price', body: 'The contract price is {{contract.amount}}.', shown: true },
-];
-const NDA_BLOCKS: TemplateBlock[] = [
-  {
-    key: 'parties',
-    title: 'Parties',
-    body: 'This agreement is between {{issuer.legal_name}} and {{customer.legal_name}}.',
-    shown: true,
-  },
-  {
-    key: 'confidentiality',
-    title: 'Confidentiality',
-    body: 'Each party keeps the other party information confidential.',
-    shown: true,
-  },
-];
-
-/** A published default document_templates row of document_type 'contract', inserted as the system. */
-async function publishedContractTemplate(
-  contractType: string,
-  blocks: readonly TemplateBlock[],
-): Promise<void> {
-  await withTx(db, scopeA, systemActor('test'), (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.document_templates (tenant_id, organization_id, document_type, contract_type, name,
-            status, layout, blocks, signature_block, is_default, published_at)
-          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'contract', ${contractType},
-                  ${`Contract ${contractType} ${randomUUID().slice(0, 6)}`}, 'published', 'banded',
-                  ${JSON.stringify(blocks)}::jsonb, ${JSON.stringify(DEFAULT_TEMPLATE_SIGNATURE_BLOCK)}::jsonb,
-                  true, ${NOW.toISOString()}::timestamptz)`,
-    ),
-  );
-}
-
-/** The status and error body of a rejected call; fails the test when it resolves. */
-async function refusal(promise: Promise<unknown>): Promise<{ status: number; body: unknown }> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof HttpException) {
-      return { status: error.getStatus(), body: error.getResponse() };
-    }
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
-
-async function seedOpportunity(): Promise<string> {
-  const [row] = await withTx(db, scopeA, systemActor('test'), (tx) =>
-    tx
-      .insert(opportunities)
-      .values({
-        ...scopeA,
-        number: `DEAL-${randomUUID().slice(0, 8)}`,
-        name: 'Acme platform',
-        customerId: f.customerPartyId,
-        ownerUserId: f.ownerUserId,
-        stage: 'qualified',
-      })
-      .returning({ id: opportunities.id }),
-  );
-  return row!.id;
-}
-
 /**
  * An accepted quotation with one VAT 13% line at `unitPrice` (NPR), approved by SQL, then sent and accepted by staff
- * with a signed quote through the real RecordOutcomeService (copied from contracts.integration.test.ts).
+ * with a signed quote through the real RecordOutcomeService.
  */
 async function acceptedQuotation(unitPrice: string): Promise<QuotationDto> {
   const before = { ...current };
   as(f.ownerUserId, 'sales');
   try {
-    const opportunityId = await seedOpportunity();
-    const q = await quotationDrafting.create(
-      {
-        supplyType: 'service',
-        opportunityId,
-        currency: 'NPR',
-        issueDate: GOLDEN_ISSUE_DATE,
-        validUntil: '2026-12-09',
-        lines: [
-          {
-            description: 'Platform build',
-            uom: 'lot',
-            quantity: '1',
-            unitPrice,
-            taxCodeId: f.taxCodeVat13Id,
-          },
-        ],
-      },
-      `create-${randomUUID()}`,
-    );
-    const versionId = q.currentVersionId;
-    await withTx(db, scopeA, systemActor('test'), async (tx) => {
-      await tx.execute(
-        sql`UPDATE app.quotation_versions
-               SET status = 'submitted', submitted_at = now(), version = version + 1,
-                   content_sha256 = sha256('content'::bytea), snapshot_sha256 = sha256('snapshot'::bytea)
-             WHERE id = ${versionId}`,
-      );
-      await tx.execute(
-        sql`UPDATE app.quotation_versions SET status = 'approved', approved_at = now(), version = version + 1
-             WHERE id = ${versionId}`,
-      );
-      await tx.execute(
-        sql`UPDATE app.quotation_versions SET status = 'sent', sent_at = now(), version = version + 1
-             WHERE id = ${versionId}`,
-      );
-      await opportunitiesService.markQuotationSent(tx, q.opportunityId);
+    return await seedContractQuotation({
+      db,
+      ownerPool,
+      scope: scopeA,
+      fixture: f,
+      quotationDrafting,
+      opportunitiesService,
+      recorder,
+      run,
+      stage: 'accepted',
+      unitPrice,
+      issueDate: GOLDEN_ISSUE_DATE,
+      decidedOn: DECIDED_ON,
     });
-    const { rows } = await ownerPool.query<{ version: number }>(
-      'SELECT version FROM app.quotation_versions WHERE id = $1',
-      [versionId],
-    );
-    await run(() =>
-      recorder.record(
-        q.id,
-        versionId,
-        {
-          outcome: 'accepted',
-          decidedOn: DECIDED_ON,
-          evidenceKinds: ['signed_quote'],
-          expectedVersion: rows[0]!.version,
-        },
-        `accept-${randomUUID()}`,
-      ),
-    );
-    return q;
   } finally {
     as(before.userId, before.role);
   }
@@ -495,12 +331,6 @@ const editClauses = (c: ContractDto, clauses: ContractClause[]) =>
       { clauses, expectedVersion: c.currentVersion.version },
       `edit-${randomUUID()}`,
     ),
-  );
-
-/** The contract's clauses with the body of the first one changed. */
-const oneBodyChanged = (c: ContractDto): ContractClause[] =>
-  c.currentVersion.clauses.map((cl, i) =>
-    i === 0 ? { ...cl, body: `${cl.body} Changed by the owner.` } : cl,
   );
 
 const submit = (c: ContractDto) =>

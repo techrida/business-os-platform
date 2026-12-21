@@ -3,6 +3,8 @@
 import type { ListStockSerialsQuery, StockSerialListItem, StockSerialView } from '@bos/contracts';
 import {
   catalogItems,
+  deliveryOrderLines,
+  deliveryOrders,
   parties,
   projects,
   receiptLines,
@@ -13,13 +15,12 @@ import {
   stockSerialEvents,
   stockSerials,
   users,
-  vendors,
   warehouseLocations,
   warehouses,
 } from '@bos/db';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
-import type { PgSelect } from 'drizzle-orm/pg-core';
+import { alias, type PgSelect } from 'drizzle-orm/pg-core';
 
 import { can } from '../../../../platform/authz/can';
 import { DB, type Db } from '../../../../platform/db/db.module';
@@ -28,6 +29,8 @@ import { escapeLike } from '../../../customers/customers.normalize';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { sourceNumbers } from '../source-numbers';
 import { SerialsReadCaller } from './serials-read.caller';
+
+const vendorParties = alias(parties, 'vendor_parties');
 
 const LIST_COLUMNS = {
   id: stockSerials.id,
@@ -40,7 +43,7 @@ const LIST_COLUMNS = {
   locationId: stockSerials.locationId,
   locationCode: warehouseLocations.code,
   batchNo: stockBatches.batchNo,
-  customerName: parties.name,
+  customerName: parties.legalName,
   salesOrderNumber: salesOrders.number,
   projectName: projects.name,
   vendorWarrantyUntil: stockSerials.vendorWarrantyUntil,
@@ -224,15 +227,43 @@ export class SerialsReadService {
               receiptId: receiptLines.receiptId,
               receiptNumber: receipts.number,
               vendorId: stockSerials.vendorId,
-              vendorName: vendors.legalName,
+              vendorName: vendorParties.legalName,
               customerPartyId: stockSerials.customerPartyId,
               salesOrderId: stockSerials.salesOrderId,
               projectId: stockSerials.projectId,
+              deliveryOrderId: deliveryOrders.id,
+              deliveryOrderNumber: deliveryOrders.number,
             })
             .from(stockSerials)
             .where(scoped(scope).where(stockSerials, eq(stockSerials.id, id)))
             .$dynamic(),
         )
+          .leftJoin(
+            deliveryOrderLines,
+            and(
+              eq(deliveryOrderLines.tenantId, stockSerials.tenantId),
+              eq(deliveryOrderLines.organizationId, stockSerials.organizationId),
+              eq(
+                deliveryOrderLines.id,
+                sql`coalesce(${stockSerials.deliveryOrderLineId}, (
+                  select dos.delivery_order_line_id from app.delivery_order_serials dos
+                  where dos.tenant_id = ${stockSerials.tenantId}
+                    and dos.organization_id = ${stockSerials.organizationId}
+                    and dos.serial_id = ${stockSerials.id}
+                  order by dos.created_at desc
+                  limit 1
+                ))`,
+              ),
+            ),
+          )
+          .leftJoin(
+            deliveryOrders,
+            and(
+              eq(deliveryOrders.tenantId, deliveryOrderLines.tenantId),
+              eq(deliveryOrders.organizationId, deliveryOrderLines.organizationId),
+              eq(deliveryOrders.id, deliveryOrderLines.deliveryOrderId),
+            ),
+          )
           .leftJoin(
             receiptLines,
             and(
@@ -250,8 +281,11 @@ export class SerialsReadService {
             ),
           )
           .leftJoin(
-            vendors,
-            and(eq(vendors.tenantId, stockSerials.tenantId), eq(vendors.id, stockSerials.vendorId)),
+            vendorParties,
+            and(
+              eq(vendorParties.tenantId, stockSerials.tenantId),
+              eq(vendorParties.id, stockSerials.vendorId),
+            ),
           );
         if (!found) {
           throw new NotFoundException({ code: 'not_found', message: 'Serial number not found' });
@@ -300,6 +334,8 @@ export class SerialsReadService {
           customerPartyId,
           salesOrderId,
           projectId,
+          deliveryOrderId,
+          deliveryOrderNumber,
           ...listed
         } = found as ListRow & {
           receiptId: string | null;
@@ -309,6 +345,8 @@ export class SerialsReadService {
           customerPartyId: string | null;
           salesOrderId: string | null;
           projectId: string | null;
+          deliveryOrderId: string | null;
+          deliveryOrderNumber: string | null;
         };
         return {
           ...toListItem(listed, showCost),
@@ -319,8 +357,8 @@ export class SerialsReadService {
           customerPartyId,
           salesOrderId,
           projectId,
-          deliveryOrderId: null,
-          deliveryOrderNumber: null,
+          deliveryOrderId: deliveryOrderId ?? null,
+          deliveryOrderNumber: deliveryOrderNumber ?? null,
           events: events.map((e) => ({
             id: e.id,
             fromStatus: e.fromStatus,

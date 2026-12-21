@@ -47,6 +47,7 @@ import {
 import { InvoiceApprovalService, InvoiceApprovalSubject } from './invoice-approval.service';
 import { InvoiceDraftingService } from './invoice-drafting.service';
 import { InvoiceIssueService } from './invoice-issue.service';
+import { PartyReadinessService } from '../parties/party-readiness.service';
 import { InvoicesController } from './invoices.controller';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -289,6 +290,7 @@ beforeAll(async () => {
     new NumberingService(),
     money,
     settings,
+    new PartyReadinessService(db, undefined as never, undefined as never),
     now,
   );
   submitting = new InvoiceApprovalService(

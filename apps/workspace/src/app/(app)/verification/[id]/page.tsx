@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import {
   ALLOWED_MIME,
   MAX_UPLOAD_BYTES,
-  type CustomerDto,
+  type PartyDto,
+  type PartyReadinessDto,
   type VerificationCaseDto,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
@@ -13,7 +14,7 @@ import { notFound } from 'next/navigation';
 import { todayInKathmandu } from '@/app/(app)/settings/format';
 import { getVerificationReviewHistory, getDocument } from '@/components/p2/crm/verification-api';
 import { fileOf, type FileView } from '@/components/p2/crm/verification-file';
-import { getCustomer, getVerificationCase } from '@/components/p2/customers/api';
+import { getVerificationCase } from '@/components/p2/customers/api';
 import {
   type ApprovalFile,
   approvalFile,
@@ -26,12 +27,14 @@ import {
   isGuid,
   VERIFICATION_STATUS_LABEL,
 } from '@/components/p2/customers/format';
+import { PartyReadinessWarning } from '@/components/p2/party-readiness';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Icon } from '@/components/ui/icon';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { Panel } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
+import { getParty, getPartyReadiness } from '@/lib/api-parties';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { scanLabel } from '@/lib/kernel-ui';
@@ -95,13 +98,19 @@ export default async function VerificationCasePage({
     );
   }
 
-  // The customer record adds its number and PAN/VAT; a failed lookup leaves the case working. A vendor case has no
-  // customer record to read: its name comes with the case.
-  let customer: CustomerDto | undefined;
+  // The unified party record adds its neutral code and PAN/VAT; a failed lookup leaves the case working.
+  let party: PartyDto | undefined;
   try {
-    customer = c.partyKind === 'vendor' ? undefined : await getCustomer(session, c.partyId);
+    party = await getParty(session, c.partyId);
   } catch {
-    customer = undefined;
+    party = undefined;
+  }
+  // The Q-5 readiness warning for the actions a verification case gates on.
+  let readiness: PartyReadinessDto[] = [];
+  try {
+    readiness = await getPartyReadiness(session, c.partyId);
+  } catch {
+    readiness = [];
   }
   // Each attached file is looked up on its own: one refusal (the reviewer may not read it) or one
   // failure leaves the other rows and the decision form working. No signed link is issued here;
@@ -139,11 +148,15 @@ export default async function VerificationCasePage({
   const reviewerNames = new Map(
     history?.items.map((entry) => [entry.reviewedBy, entry.reviewerName]),
   );
-  // The case names its party (customer or vendor) under its own read; the customer record is a fallback.
+  // The case names its party (customer or vendor) under its own read; the party record is a fallback.
   const name =
     c.partyName !== undefined && c.partyName !== null && c.partyName !== ''
       ? c.partyName
-      : customerLabel(customer, c.partyId);
+      : party !== undefined
+        ? party.legalName
+        : c.partyKind === 'vendor'
+          ? 'Vendor name unavailable'
+          : customerLabel(undefined, c.partyId);
   const status = VERIFICATION_STATUS_LABEL[c.status];
   const progress = checklistProgress(c.checklist);
   // What this person may do with this case, decided by the API on the case (its party's owner and the person's
@@ -184,16 +197,21 @@ export default async function VerificationCasePage({
           actions={actions}
           status={<Badge tone={status.tone}>{status.text}</Badge>}
           description={
-            customer !== undefined
-              ? `${customer.number}${customer.panVatNo !== null ? ` · PAN/VAT ${customer.panVatNo}` : ''}`
+            party !== undefined
+              ? `${party.code}${party.panVatNo !== null ? ` · PAN/VAT ${party.panVatNo}` : ''}`
               : c.partyKind === 'vendor'
                 ? 'Vendor'
-                : (c.partyNumber ?? 'The customer record could not be read.')
+                : (c.partyNumber ?? 'The party record could not be read.')
           }
         />
       </div>
 
       <div className={styles.caseNotices}>
+        <PartyReadinessWarning
+          readiness={readiness}
+          actions={['submit_verification', 'approve_verification']}
+          editHref={`/parties/${encodeURIComponent(c.partyId)}`}
+        />
         {c.identityReset ? (
           <Alert tone="warning" role="region" aria-label="Details changed">
             {/* One element: the alert's text area is a grid, so loose text and inline parts would each take a row. */}

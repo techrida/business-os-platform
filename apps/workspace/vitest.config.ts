@@ -14,6 +14,7 @@ export default defineConfig({
       '@bos/contracts/constants': source('../../packages/contracts/src/constants/index.ts'),
       '@bos/contracts': source('../../packages/contracts/src/index.ts'),
       '@bos/locale': source('../../packages/locale/src/index.ts'),
+      '@bos/money-rules': source('../../packages/money-rules/src/index.ts'),
       '@bos/pdf-viewer': source('../../packages/pdf-viewer/src/index.ts'),
       '@bos/pm-core': source('../../packages/pm-core/src/index.ts'),
       '@': source('./src'),

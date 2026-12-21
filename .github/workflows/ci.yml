@@ -141,6 +141,8 @@ jobs:
 
       - name: Typecheck
         if: ${{ needs.changes.outputs.docs-only != 'true' }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm typecheck
 
       - name: Lint (zero warnings allowed)
@@ -177,6 +179,10 @@ jobs:
       # Fails if any compose `image:` or Dockerfile `FROM` is not pinned by @sha256 digest (supply chain).
       - name: Container images are pinned by digest
         run: node infra/scripts/check-image-pins.mjs
+
+      # docs/openapi.json must equal what the contracts generate (X-S10). It runs on docs-only changes too.
+      - name: openapi drift
+        run: pnpm --filter @bos/contracts build && node tools/openapi/build.mjs --check
 
       # Tracked files must be fit for a public repository (license fields, no private paths); same step as tools/gate.sh.
       - name: Public-repo check

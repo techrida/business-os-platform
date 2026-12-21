@@ -2,8 +2,9 @@ import 'reflect-metadata';
 
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ModulesContainer } from '@nestjs/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+import { UserMirror } from './platform/users/user-mirror';
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
 import {
   ApiClientsExpiryProcessor,
@@ -15,10 +16,38 @@ import {
   IntegrationsProcessor,
   IntegrationsScheduler,
 } from './platform/integrations/integrations.processor';
+import { WebhookFanout, WebhooksScheduler } from './platform/webhooks/webhooks.fanout';
+import { WebhookDrainer } from './platform/webhooks/webhooks.drainer';
+import { WebhooksProcessor } from './platform/webhooks/webhooks.processor';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { AttendanceImportExpiryProcessor } from './modules/attendance/import-expiry.sweeper';
+import {
+  ATTENDANCE_CALC_EVERY_MS,
+  AttendanceCalcProcessor,
+  AttendanceCalcScheduler,
+} from './modules/attendance/days/attendance-calc.processor';
+import { AttendanceDaysService } from './modules/attendance/days/attendance-days.service';
+import { AttendanceImportsService } from './modules/attendance/imports.service';
+import { AttendanceCoreModule } from './modules/attendance/attendance.core.module';
+import { AttendanceCorrectionsService } from './modules/attendance/corrections/corrections.service';
+import { AttendancePeriodsService } from './modules/attendance/periods/periods.service';
+import { CheckinPhotoOwnerPolicy } from './modules/attendance/checkins/checkin-photo.policy';
+import {
+  CheckinLocationRetentionHandler,
+  CheckinPhotoRetentionHandler,
+} from './modules/attendance/checkins/checkins.retention';
+import { RawPunchesRetentionHandler } from './modules/attendance/raw-logs.retention';
+import { EmployeeDocumentsCoreModule } from './modules/employee-documents/employee-documents.core.module';
+import { EmployeeDocumentsRetentionHandler } from './modules/employee-documents/employee-documents.retention';
+import { EmployeeDocumentsService } from './modules/employee-documents/employee-documents.service';
 import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
+import { ExpenseApprovalService } from './modules/expenses/approval/expense-approval.service';
+import { ExpensePayoutPort } from './modules/expenses/handoffs/expense-payout.port';
+import { AdvancesDailySteps } from './modules/expenses/advances/advances.daily';
+import { AdvancesService } from './modules/expenses/advances/travel-advances.service';
+import { ExpensesCoreModule } from './modules/expenses/expenses.core.module';
 import {
   PeopleDailyProcessor,
   PeopleDailyScheduler,
@@ -28,13 +57,21 @@ import {
   PeopleRetentionScheduler,
 } from './modules/people-retention/retention.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { BankStatementWorkerModule } from './modules/bank/statements/bank-statement.worker.module';
+import { GlRebuildWorkerModule } from './modules/gl/books/gl-rebuild.worker.module';
+import { FinanceRemindersWorkerModule } from './modules/gl/close/finance-reminders.worker.module';
+import { GlPostWorkerModule } from './modules/gl/engine/gl-post.worker.module';
+import { PayslipRenderWorkerModule } from './modules/payroll/payslips/payslip-render.worker.module';
+import { PayrollWorkerModule } from './modules/payroll/runs/payroll.worker.module';
 import { SERIAL_REGISTER_PORT } from './modules/inventory/ports/serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './modules/inventory/ports/stock-availability.port';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
+import { STOCK_RECEIVING_PORT } from './modules/inventory/ports/stock-receiving.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
 import { AvailabilityCoreModule } from './modules/inventory/stock/read/availability.core.module';
 import { ItemAvailabilityController } from './modules/inventory/stock/read/item-availability.controller';
 import { StockAvailabilityAdapter } from './modules/inventory/stock/read/stock-availability.adapter';
+import { StockReceivingAdapter } from './modules/inventory/stock/receiving.adapter';
 import { StockReadController } from './modules/inventory/stock/read/stock-read.controller';
 import { SerialRegisterService } from './modules/inventory/stock/serials/serial-register.service';
 import { SerialsCoreModule } from './modules/inventory/stock/serials/serials.core.module';
@@ -49,6 +86,22 @@ import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-logi
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
 import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
+import { PerformanceReviewsRetentionHandler } from './modules/performance/moderation/performance.retention';
+import { RetentionService } from './modules/people-retention/retention.service';
+import { LeaveCoreModule } from './modules/leave/leave.core.module';
+import { PAYROLL_RUN_STATUS_PORT } from './modules/payroll-inputs/payroll-run-status.port';
+import { PayrollInputsPort } from './modules/payroll-inputs/payroll-inputs.port';
+import { PayrollCalculateProcessor } from './modules/payroll/runs/payroll-calculate.processor';
+import { PayrollCalculator } from './modules/payroll/runs/payroll-calculator';
+import { PayrollRunStatusService } from './modules/payroll/runs/payroll-run-status.service';
+import {
+  PayslipRenderProcessor,
+  PayslipRenderSweeper,
+} from './modules/payroll/payslips/payslip-render.sweeper';
+import { PayrollRegistersService } from './modules/payroll-inputs/registers.service';
+import { LeaveEvidenceRetentionHandler } from './modules/leave/requests/leave-requests.retention';
+import { LeaveRequestsService } from './modules/leave/requests/leave-requests.service';
+import { LeaveRequestsController } from './modules/leave/requests/leave-requests.controller';
 import {
   PoAckReminderProcessor,
   PoAckReminderScheduler,
@@ -80,8 +133,18 @@ import { FollowUpDueWorkerModule } from './modules/activities/due-notice.worker.
 import { ContractSigningWorkerModule } from './modules/contracts/esign/contract-signing.worker.module';
 import { ContractRenderWorkerModule } from './modules/contracts/render/contract-render.worker.module';
 import { SignInLogPruneWorkerModule } from './modules/me/sign-in-log-prune.worker.module';
+import {
+  SignInLogPruneProcessor,
+  SignInLogPruneScheduler,
+  SignInLogPruneSweeper,
+} from './modules/me/sign-in-log-prune.sweeper';
 import { RemindersWorkerModule } from './modules/receivables/reminders/reminders.worker.module';
 import { BillingDatesWorkerModule } from './modules/sales-orders/billing-dates.worker.module';
+import {
+  FinanceRemindersProcessor,
+  FinanceRemindersScheduler,
+  FinanceRemindersSweeper,
+} from './modules/gl/close/finance-reminders.sweeper';
 import { OutboxDrainer } from './platform/notify/outbox.drainer';
 import { OutboxDrainScheduler, OutboxProcessor } from './platform/notify/outbox.processor';
 import {
@@ -91,6 +154,7 @@ import {
 } from './modules/party-imports/party-import-expiry.sweeper';
 import { UserLocks } from './platform/users/user-locks';
 import { UsersProcessor } from './platform/users/users.processor';
+import { InvariantsRunner, InvariantsScheduler } from './platform/queue/invariants.runner';
 import {
   MaintenanceProcessor,
   MaintenanceScheduler,
@@ -109,6 +173,7 @@ import {
 describe('WorkerModule boot (DI graph)', () => {
   let moduleRef: TestingModule;
   let WorkerModule: typeof import('./worker.module').WorkerModule;
+  let userMirrorShutdown: MockInstance | undefined;
 
   beforeAll(async () => {
     // ConfigModule.forRoot() reads process.env when worker.module is evaluated, so set it first.
@@ -121,11 +186,22 @@ describe('WorkerModule boot (DI graph)', () => {
       FILES_ROOT: 'worker-boot-test-files',
     });
     ({ WorkerModule } = await import('./worker.module'));
+    userMirrorShutdown = vi
+      .spyOn(UserMirror.prototype, 'onApplicationShutdown')
+      .mockResolvedValue(undefined);
     moduleRef = await Test.createTestingModule({ imports: [WorkerModule] }).compile();
   }, 60_000);
 
   afterAll(async () => {
-    await moduleRef?.close();
+    if (moduleRef) {
+      await moduleRef.close();
+      expect(userMirrorShutdown).toHaveBeenCalledTimes(1);
+    }
+    userMirrorShutdown?.mockRestore();
+  });
+
+  it('resolves UserMirror so closing the worker frees identity leases', () => {
+    expect(moduleRef.get(UserMirror, { strict: false })).toBeInstanceOf(UserMirror);
   });
 
   it('compiles and resolves the document render processor, scheduler and registry', () => {
@@ -141,6 +217,23 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
       DocumentRenderRegistry,
     );
+  });
+
+  it('resolves the attendance calculation processor and scheduler', () => {
+    expect(moduleRef.get(AttendanceCalcProcessor, { strict: false })).toBeInstanceOf(
+      AttendanceCalcProcessor,
+    );
+    expect(moduleRef.get(AttendanceCalcScheduler, { strict: false })).toBeInstanceOf(
+      AttendanceCalcScheduler,
+    );
+    expect(moduleRef.get(AttendanceDaysService, { strict: false })).toBeInstanceOf(
+      AttendanceDaysService,
+    );
+    expect(moduleRef.get(AttendancePeriodsService, { strict: false })).toBeInstanceOf(
+      AttendancePeriodsService,
+    );
+    expect(() => moduleRef.get(AttendanceCorrectionsService, { strict: false })).toThrow();
+    expect(ATTENDANCE_CALC_EVERY_MS).toBe(900_000);
   });
 
   it('resolves the PO acknowledgement reminder sweeper, processor and scheduler', () => {
@@ -182,6 +275,13 @@ describe('WorkerModule boot (DI graph)', () => {
     );
   });
 
+  it('resolves the webhook fan-out, drainer, processor and scheduler', () => {
+    expect(moduleRef.get(WebhookFanout, { strict: false })).toBeInstanceOf(WebhookFanout);
+    expect(moduleRef.get(WebhookDrainer, { strict: false })).toBeInstanceOf(WebhookDrainer);
+    expect(moduleRef.get(WebhooksProcessor, { strict: false })).toBeInstanceOf(WebhooksProcessor);
+    expect(moduleRef.get(WebhooksScheduler, { strict: false })).toBeInstanceOf(WebhooksScheduler);
+  });
+
   it('resolves the quotation expiry sweeper, processor and scheduler', () => {
     expect(moduleRef.get(QuotationExpirySweeper, { strict: false })).toBeInstanceOf(
       QuotationExpirySweeper,
@@ -208,6 +308,13 @@ describe('WorkerModule boot (DI graph)', () => {
     );
   });
 
+  it('resolves the invariants runner and scheduler', () => {
+    expect(moduleRef.get(InvariantsRunner, { strict: false })).toBeInstanceOf(InvariantsRunner);
+    expect(moduleRef.get(InvariantsScheduler, { strict: false })).toBeInstanceOf(
+      InvariantsScheduler,
+    );
+  });
+
   it('resolves the payment-promise sweeper, processor and scheduler', () => {
     expect(moduleRef.get(PaymentPromiseSweeper, { strict: false })).toBeInstanceOf(
       PaymentPromiseSweeper,
@@ -230,6 +337,31 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(PartyImportExpiryScheduler, { strict: false })).toBeInstanceOf(
       PartyImportExpiryScheduler,
     );
+  });
+
+  // P7 H17 (R-10): the worker loads the controller-free AttendanceCoreModule, never AttendanceModule, so the expiry
+  // processor and the raw-punch retention handler resolve while the API-only import service is absent.
+  it('the worker resolves the attendance import expiry and raw-punch retention', () => {
+    expect(moduleRef.get(AttendanceImportExpiryProcessor, { strict: false })).toBeInstanceOf(
+      AttendanceImportExpiryProcessor,
+    );
+    expect(moduleRef.get(RawPunchesRetentionHandler, { strict: false })).toBeInstanceOf(
+      RawPunchesRetentionHandler,
+    );
+    expect(() => moduleRef.get(AttendanceImportsService, { strict: false })).toThrow();
+  });
+
+  it('the worker resolves the check-in retention handlers, without the API-only photo policy', () => {
+    expect(moduleRef.get(AttendanceCoreModule, { strict: false })).toBeInstanceOf(
+      AttendanceCoreModule,
+    );
+    expect(moduleRef.get(CheckinPhotoRetentionHandler, { strict: false })).toBeInstanceOf(
+      CheckinPhotoRetentionHandler,
+    );
+    expect(moduleRef.get(CheckinLocationRetentionHandler, { strict: false })).toBeInstanceOf(
+      CheckinLocationRetentionHandler,
+    );
+    expect(() => moduleRef.get(CheckinPhotoOwnerPolicy, { strict: false })).toThrow();
   });
 
   it('resolves the portal login policy reconciler', () => {
@@ -290,6 +422,9 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
       LedgerStockPostingAdapter,
     );
+    expect(moduleRef.get(STOCK_RECEIVING_PORT, { strict: false })).toBeInstanceOf(
+      StockReceivingAdapter,
+    );
   });
 
   it('resolves the stock reconcile sweeper, processor and scheduler', () => {
@@ -330,12 +465,11 @@ describe('WorkerModule boot (DI graph)', () => {
     );
   });
 
-  it('resolves the six empty Commercial worker modules', () => {
+  it('resolves the five empty Commercial worker modules', () => {
     for (const workerModule of [
       BillingDatesWorkerModule,
       RemindersWorkerModule,
       ContractSigningWorkerModule,
-      SignInLogPruneWorkerModule,
       FollowUpDueWorkerModule,
       ContractRenderWorkerModule,
     ]) {
@@ -343,6 +477,21 @@ describe('WorkerModule boot (DI graph)', () => {
         workerModule,
       );
     }
+  });
+
+  it('resolves the sign-in log prune sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(SignInLogPruneSweeper, { strict: false })).toBeInstanceOf(
+      SignInLogPruneSweeper,
+    );
+    expect(moduleRef.get(SignInLogPruneProcessor, { strict: false })).toBeInstanceOf(
+      SignInLogPruneProcessor,
+    );
+    expect(moduleRef.get(SignInLogPruneScheduler, { strict: false })).toBeInstanceOf(
+      SignInLogPruneScheduler,
+    );
+    expect(moduleRef.get(SignInLogPruneWorkerModule, { strict: false })).toBeInstanceOf(
+      SignInLogPruneWorkerModule,
+    );
   });
 
   // P7 S23 (R-12): the global ports module gives the worker the real availability adapter through the
@@ -373,10 +522,52 @@ describe('WorkerModule boot (DI graph)', () => {
   });
 
   it('the worker loads PerformanceCoreModule, not the performance routes', () => {
-    expect(moduleRef.get(PerformanceCoreModule, { strict: false })).toBeInstanceOf(
-      PerformanceCoreModule,
-    );
+    const core = moduleRef.get(PerformanceCoreModule, { strict: false });
+    expect(core).toBeInstanceOf(PerformanceCoreModule);
+    core.onModuleInit();
+    const handlers = moduleRef
+      .get(RetentionService, { strict: false })
+      .handlersFor('performance_reviews');
+    expect(handlers).toHaveLength(1);
+    expect(handlers[0]).toBeInstanceOf(PerformanceReviewsRetentionHandler);
+    expect(handlers[0]?.key).toBe('performance.reviews');
     expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
+  });
+
+  // P7 H07 (R-10): PeopleJobsWorkerModule loads the controller-free EmployeeDocumentsCoreModule for retention and
+  // expiry notices, never EmployeeDocumentsModule or EmployeeDocumentsService.
+  it('the worker loads EmployeeDocumentsCoreModule and retention handler, not the HTTP service', () => {
+    expect(moduleRef.get(EmployeeDocumentsCoreModule, { strict: false })).toBeInstanceOf(
+      EmployeeDocumentsCoreModule,
+    );
+    expect(moduleRef.get(EmployeeDocumentsRetentionHandler, { strict: false })).toBeInstanceOf(
+      EmployeeDocumentsRetentionHandler,
+    );
+    expect(() => moduleRef.get(EmployeeDocumentsService, { strict: false })).toThrow();
+  });
+
+  // P7 H15: Finance gets the payout port from the worker-safe expenses core, but the API approval service stays out.
+  it('loads the expense payout port without the API approval service', () => {
+    expect(moduleRef.get(ExpensePayoutPort, { strict: false })).toBeInstanceOf(ExpensePayoutPort);
+    expect(() => moduleRef.get(ExpenseApprovalService, { strict: false })).toThrow();
+  });
+
+  it('resolves the travel advance daily steps in the worker without the API service', () => {
+    expect(moduleRef.get(ExpensesCoreModule, { strict: false })).toBeInstanceOf(ExpensesCoreModule);
+    const advances = moduleRef.get(AdvancesDailySteps, { strict: false });
+    expect(advances).toBeInstanceOf(AdvancesDailySteps);
+    expect(advances.settlementDue()).toMatchObject({ key: 'advances.settlement_due', order: 70 });
+    expect(advances.overdue()).toMatchObject({ key: 'advances.overdue', order: 80 });
+    expect(() => moduleRef.get(AdvancesService, { strict: false })).toThrow();
+  });
+
+  it('W15 the worker loads LeaveCoreModule and its retention handler, not LeaveModule', () => {
+    expect(moduleRef.get(LeaveCoreModule, { strict: false })).toBeInstanceOf(LeaveCoreModule);
+    expect(moduleRef.get(LeaveEvidenceRetentionHandler, { strict: false })).toBeInstanceOf(
+      LeaveEvidenceRetentionHandler,
+    );
+    expect(() => moduleRef.get(LeaveRequestsService, { strict: false })).toThrow();
+    expect(() => moduleRef.get(LeaveRequestsController, { strict: false })).toThrow();
   });
 
   // P7 S24 (R-12): the global ports module imports only the controller-free SerialsCoreModule.
@@ -394,4 +585,62 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(core).toBeDefined();
     expect(core?.controllers.size).toBe(0);
   });
+  // P7 H23 (RESOLUTIONS-R3 R-12): the worker loads PayrollInputsCoreModule's real ports, never the API module.
+  it('W11 the worker resolves the real payroll-input ports', () => {
+    expect(moduleRef.get(PayrollInputsPort, { strict: false })).toBeInstanceOf(PayrollInputsPort);
+    expect(moduleRef.get(PAYROLL_RUN_STATUS_PORT, { strict: false })).toBeInstanceOf(
+      PayrollRunStatusService,
+    );
+    expect(() => moduleRef.get(PayrollRegistersService, { strict: false })).toThrow();
+  });
+
+  // P7 F30 (R-10, R-12): the worker resolves the payroll calculator, its processor and People's real ports.
+  it('K1 resolves the payroll calculator, its processor and the real People ports', () => {
+    expect(moduleRef.get(PayrollCalculator, { strict: false })).toBeInstanceOf(PayrollCalculator);
+    expect(moduleRef.get(PayrollCalculateProcessor, { strict: false })).toBeInstanceOf(
+      PayrollCalculateProcessor,
+    );
+    expect(moduleRef.get(PayrollInputsPort, { strict: false })).toBeInstanceOf(PayrollInputsPort);
+    expect(moduleRef.get(PAYROLL_RUN_STATUS_PORT, { strict: false })).toBeInstanceOf(
+      PayrollRunStatusService,
+    );
+  });
+
+  // P7 F31: the payslip render worker resolves its sweeper and processor.
+  it('resolves the payslip renderer and its processor', () => {
+    expect(moduleRef.get(PayslipRenderSweeper, { strict: false })).toBeInstanceOf(
+      PayslipRenderSweeper,
+    );
+    expect(moduleRef.get(PayslipRenderProcessor, { strict: false })).toBeInstanceOf(
+      PayslipRenderProcessor,
+    );
+  });
+
+  // P7 F31: the daily finance reminders resolve in the worker.
+  it('resolves the finance reminders sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(FinanceRemindersSweeper, { strict: false })).toBeInstanceOf(
+      FinanceRemindersSweeper,
+    );
+    expect(moduleRef.get(FinanceRemindersProcessor, { strict: false })).toBeInstanceOf(
+      FinanceRemindersProcessor,
+    );
+    expect(moduleRef.get(FinanceRemindersScheduler, { strict: false })).toBeInstanceOf(
+      FinanceRemindersScheduler,
+    );
+  });
+
+  // P7 F00: the six Finance worker modules are loaded in WorkerModule.
+  it.each([
+    ['GlPostWorkerModule', GlPostWorkerModule],
+    ['GlRebuildWorkerModule', GlRebuildWorkerModule],
+    ['FinanceRemindersWorkerModule', FinanceRemindersWorkerModule],
+    ['BankStatementWorkerModule', BankStatementWorkerModule],
+    ['PayrollWorkerModule', PayrollWorkerModule],
+    ['PayslipRenderWorkerModule', PayslipRenderWorkerModule],
+  ] as readonly (readonly [string, new (...args: never[]) => object])[])(
+    'loads %s in the worker',
+    (_name, Class) => {
+      expect(moduleRef.get(Class, { strict: false })).toBeInstanceOf(Class);
+    },
+  );
 });

@@ -3,7 +3,7 @@
 // version whose hash no longer matches the one stored at submit is refused, which rolls the decision back.
 // Registered by ContractsModule in the API only: ApprovalsService.act is an API route, so the worker never calls it.
 import type { ApprovalContext, ContractClause, ContractMergedValues } from '@bos/contracts';
-import { contracts, contractVersions, customers, scoped } from '@bos/db';
+import { contracts, contractVersions, parties, scoped } from '@bos/db';
 import { ConflictException, Logger } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 
@@ -48,7 +48,7 @@ export class ContractVersionSubject implements ApprovalSubject {
         number: contracts.number,
         title: contracts.title,
         versionNo: contractVersions.versionNo,
-        customerName: customers.legalName,
+        customerName: parties.legalName,
         currency: contractVersions.currency,
         amount: contractVersions.amount,
         status: contractVersions.status,
@@ -63,11 +63,8 @@ export class ContractVersionSubject implements ApprovalSubject {
         ),
       )
       .leftJoin(
-        customers,
-        and(
-          eq(customers.tenantId, contracts.tenantId),
-          eq(customers.id, contracts.customerPartyId),
-        ),
+        parties,
+        and(eq(parties.tenantId, contracts.tenantId), eq(parties.id, contracts.customerPartyId)),
       )
       .where(scoped(scope).where(contractVersions, eq(contractVersions.id, request.documentId)));
     if (row === undefined) return null;

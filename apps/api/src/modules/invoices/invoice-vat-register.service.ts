@@ -1,5 +1,5 @@
 // The sales VAT register (round 5, K1; Kuu decision K-M1): the issued tax invoices, credit notes and debit notes of a
-// period, by issue date, for the acting legal entity. It mirrors the purchase VAT register (payables/bills): the same
+// period, by the VAT month each document counts in (tax_period_date, F05; the issue date when it is not set), for the acting legal entity. It mirrors the purchase VAT register (payables/bills): the same
 // period filter, the same row-per-document shape and the same BS date column. Two differences, both by design:
 //   * a sales document carries its own currency, so totals are kept per currency and never summed across currencies;
 //   * the amounts come from the frozen header of the issued document (taxable, VAT, exempt, zero-rated, total), not
@@ -21,7 +21,7 @@ import {
 import { invoices, scoped } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, between, eq, inArray } from 'drizzle-orm';
+import { and, asc, between, eq, inArray, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../platform/db/db.module';
 import { READ_ONLY, withTx } from '../../platform/db/tx';
@@ -46,7 +46,10 @@ export class InvoiceVatRegisterService {
     private readonly caller: InvoiceCaller,
   ) {}
 
-  /** `from` and `to` are inclusive AD issue dates. Entity and tenant scoping come from `scoped(scope)`. */
+  /**
+   * `from` and `to` are inclusive AD days compared with coalesce(tax_period_date, issue_date).
+   * Entity and tenant scoping come from `scoped(scope)`.
+   */
   async register(from: string, to: string): Promise<SalesVatRegister> {
     const { scope, actor } = this.caller.current();
     return withTx(
@@ -78,7 +81,7 @@ export class InvoiceVatRegisterService {
               and(
                 eq(invoices.status, 'issued'),
                 inArray(invoices.kind, [...SALES_VAT_REGISTER_KINDS]),
-                between(invoices.issueDate, from, to),
+                between(sql`coalesce(${invoices.taxPeriodDate}, ${invoices.issueDate})`, from, to),
               ),
             ),
           )

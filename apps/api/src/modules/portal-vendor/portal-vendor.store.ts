@@ -21,7 +21,7 @@ import {
 } from '@bos/db';
 import type { VendorStatus } from '@bos/contracts';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import type { Principal, ScopableTable } from '../../platform/authz/principal';
@@ -191,7 +191,11 @@ export class DrizzleVendorPortalStore implements VendorPortalStore {
 
   async confirmedReceipts(scope: TxScope, poId: string): Promise<Map<string, string>> {
     // receivedOf runs on a transaction; a read-only one here (no write, so no audit row).
-    const received = await this.db.transaction((tx) => receivedOf(tx, scope, poId));
+    const received = await this.db.transaction(async (tx) => {
+      // A raw transaction skips the tenant pool: set the tenant, or the policy on receipts hides every row.
+      await tx.execute(sql`SELECT set_config('bos.tenant_id', ${scope.tenantId}, true)`);
+      return receivedOf(tx, scope, poId);
+    });
     return received.confirmed;
   }
 

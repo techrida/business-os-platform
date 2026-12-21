@@ -13,6 +13,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
+import { DeliveriesPanel } from '@/components/supply/deliveries-panel';
 import { StatusTimeline, type TimelineTone } from '@/components/ui/status-timeline';
 import { Table, Td, Th } from '@/components/ui/table';
 import { RecordComments } from '@/components/ui/record-comments/record-comments';
@@ -22,10 +23,12 @@ import { BillTimeDialog } from '@/components/ui/bill-time-dialog/bill-time-dialo
 import { kathmanduToday } from '@/components/p2/quotations/expiry';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
+import { getPermissionCheck } from '@/lib/live-permissions';
 import { getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
 
 import { ConfirmDraftDialog } from '../_components/confirm-draft-dialog';
+import { LinkedContractCard } from './linked-contract-card';
 import { DraftInvoiceForm } from '../_components/draft-invoice-form';
 import { MarkBillableDialog, type EvidenceOption } from '../_components/mark-billable-dialog';
 import local from '../_components/sales-orders.module.css';
@@ -521,6 +524,7 @@ export default async function SalesOrderPage({
         </Panel>
         <Totals numberSystems={numberSystems} order={order} />
       </div>
+      {data.contract ? <LinkedContractCard contract={data.contract} /> : null}
       {data.timeBudget ? (
         <TimeBudgetCard
           budget={data.timeBudget}
@@ -559,6 +563,9 @@ export default async function SalesOrderPage({
         reloadHref={path}
       />
       <Lines numberSystems={numberSystems} data={data} />
+      {order.status !== 'draft' ? (
+        <DeliveriesPanel salesOrderId={order.id} can={await getPermissionCheck(session)} />
+      ) : null}
       <div className={detail.columns}>
         <Evidence items={data.evidence} />
         <NprSnapshot numberSystems={numberSystems} order={order} />

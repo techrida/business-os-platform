@@ -20,10 +20,10 @@ import {
 } from '@bos/contracts';
 import {
   billingScheduleLines,
-  customers,
   invoiceLines,
   invoices,
   invoiceTaxSummary,
+  parties,
   scoped,
 } from '@bos/db';
 import {
@@ -184,15 +184,15 @@ export class InvoiceApprovalSubject implements ApprovalSubject {
       .select({
         id: invoices.id,
         number: invoices.number,
-        customerName: customers.legalName,
+        customerName: parties.legalName,
         currency: invoices.currency,
         total: invoices.total,
         status: invoices.status,
       })
       .from(invoices)
       .leftJoin(
-        customers,
-        and(eq(customers.tenantId, invoices.tenantId), eq(customers.id, invoices.customerPartyId)),
+        parties,
+        and(eq(parties.tenantId, invoices.tenantId), eq(parties.id, invoices.customerPartyId)),
       )
       .where(scoped(scope).where(invoices, eq(invoices.id, request.documentId)));
     if (row === undefined) return null;
@@ -499,9 +499,9 @@ export class InvoiceApprovalService {
       updatedAt: now,
     });
     const [customer] = await tx
-      .select({ legalName: customers.legalName })
-      .from(customers)
-      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, invoice.customerPartyId)))
+      .select({ legalName: parties.legalName })
+      .from(parties)
+      .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, invoice.customerPartyId)))
       .limit(1);
     const reference = draftReference(kind, invoice.id);
     const snapshot = {

@@ -100,9 +100,15 @@ async function newScope(): Promise<Scope> {
   const { partyId: vendorId } = await createParty(app, { tenantId, kind: 'vendor' });
   await run(
     base,
-    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
-     VALUES ($1, $2, 'Himal Supplies Pvt. Ltd.', 'company', $3, 'NP', $4) RETURNING id`,
-    [vendorId, tenantId, newPan(), recorder],
+    `UPDATE app.parties SET legal_name = 'Himal Supplies Pvt. Ltd.', pan_vat_no = $3
+      WHERE tenant_id = $1 AND id = $2 RETURNING id`,
+    [tenantId, vendorId, newPan()],
+  );
+  await run(
+    base,
+    `INSERT INTO app.vendors (id, tenant_id, created_by)
+     VALUES ($1, $2, $3) RETURNING id`,
+    [vendorId, tenantId, recorder],
   );
   await run(
     base,
@@ -206,6 +212,7 @@ interface PayoutInput {
   amount?: string;
   paymentRequestId?: string | null;
   payeeBankLast4?: string | null;
+  sourceKind?: string;
   /** Line amounts; one line per entry on the request line (only the first carries the request line id). */
   lines?: string[];
 }
@@ -221,9 +228,16 @@ const LINE_INSERT = `INSERT INTO app.payout_lines
 VALUES ($1, $2, $3, $4, 'payment_request_line', $5, $6, $7)
 RETURNING id`;
 
+const LINE_INSERT_WITH_KIND = `INSERT INTO app.payout_lines
+  (tenant_id, organization_id, payout_id, line_no, source_kind, payment_request_line_id, open_item_id, amount)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id`;
+
 /** A recorded NPR payout of 400.00 (one matching line) by `scope.recorder`, in one transaction. */
 async function insertPayout(scope: Scope, input: PayoutInput = {}): Promise<string> {
   const amount = input.amount ?? '400.00';
+  const sourceKind = input.sourceKind ?? 'payment_request_line';
+  const isRequestLine = sourceKind === 'payment_request_line';
   return inTx(scope, async (c) => {
     const { rows } = await c.query<{ id: string }>(PAYOUT_INSERT, [
       scope.tenantId,
@@ -238,13 +252,14 @@ async function insertPayout(scope: Scope, input: PayoutInput = {}): Promise<stri
     ]);
     const id = rows[0]?.id ?? '';
     for (const [index, lineAmount] of (input.lines ?? [amount]).entries()) {
-      await c.query(LINE_INSERT, [
+      await c.query(LINE_INSERT_WITH_KIND, [
         scope.tenantId,
         scope.organizationId,
         id,
         index + 1,
-        scope.requestLineId,
-        scope.openItemId,
+        sourceKind,
+        isRequestLine ? scope.requestLineId : null,
+        isRequestLine ? scope.openItemId : null,
         lineAmount,
       ]);
     }
@@ -524,5 +539,36 @@ describe('payment request status and bank account keys', () => {
       [[...PAYOUT_TABLES]],
     );
     expect(rows.map((r) => r.tablename)).toEqual([...PAYOUT_TABLES].sort());
+  });
+
+  it('D17 an advance line with no source ids is stored', async () => {
+    const scope = await newScope();
+    const payoutId = await insertPayout(scope, { sourceKind: 'advance' });
+    const stored = await run<{
+      id: string;
+      sourceKind: string;
+      paymentRequestLineId: string | null;
+      openItemId: string | null;
+    }>(
+      scope,
+      `SELECT id, source_kind AS "sourceKind", payment_request_line_id AS "paymentRequestLineId",
+              open_item_id AS "openItemId"
+         FROM app.payout_lines WHERE payout_id = $1`,
+      [payoutId],
+    );
+    expect(stored.id).toEqual(expect.any(String));
+    expect(stored).toEqual({
+      id: stored.id,
+      sourceKind: 'advance',
+      paymentRequestLineId: null,
+      openItemId: null,
+    });
+  });
+
+  it('D18 an unknown line kind is still refused', async () => {
+    const scope = await newScope();
+    await expect(insertPayout(scope, { sourceKind: 'refund' })).rejects.toMatchObject(
+      CHECK('payout_lines_source_kind_check'),
+    );
   });
 });

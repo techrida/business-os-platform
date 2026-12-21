@@ -50,6 +50,7 @@ import {
   userEntities,
   users,
   parties,
+  partyRoles,
   scoped,
   testMemos,
   userRoles,
@@ -114,6 +115,7 @@ import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { TestMemoCaller } from './test-memo.caller';
+import { memoApprovalContext } from './memo-approval-context';
 import {
   MEMO_OWNER_TYPE,
   type MemoApprovalSummary,
@@ -460,6 +462,7 @@ export class TestMemoService implements OnModuleInit {
       onDecided: (tx, documentId, outcome) => this.onDecided(tx, documentId, outcome),
       // The requester opens the memo itself when its approval is decided.
       link: (_tx, documentId) => `/memos/${documentId}`,
+      context: (q, scope, request, viewer) => memoApprovalContext(q, scope, request, viewer),
     });
   }
 
@@ -751,13 +754,15 @@ export class TestMemoService implements OnModuleInit {
         const [party] = await tx
           .select({ id: parties.id })
           .from(parties)
-          .where(
+          .innerJoin(
+            partyRoles,
             and(
-              eq(parties.tenantId, scope.tenantId),
-              eq(parties.id, body.customerPartyId),
-              eq(parties.kind, 'customer'),
+              eq(partyRoles.tenantId, parties.tenantId),
+              eq(partyRoles.partyId, parties.id),
+              eq(partyRoles.role, 'customer'),
             ),
           )
+          .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, body.customerPartyId)))
           .limit(1);
         if (!party) {
           throw new BadRequestException({

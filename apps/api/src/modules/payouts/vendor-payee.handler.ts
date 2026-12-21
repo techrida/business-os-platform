@@ -21,6 +21,7 @@ import type { DbTransaction } from '../../platform/db/db.module';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import { LedgerService } from '../ledger/ledger.service';
 import { CLAIMING_REQUEST_STATUSES } from '../payables/payment-requests/payment-request.rules';
+import { isAdvancePayout } from '../payables/payment-requests/advance.rules';
 import {
   billStatusAfter,
   kathmanduDay,
@@ -45,54 +46,62 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
     payout: PayoutRow,
     lines: PayoutLineRow[],
   ): Promise<void> {
+    const advance = isAdvancePayout(lines);
     const vendorId = requireVendor(payout);
-    const itemIds = distinct(lines.map((l) => requireItem(l)));
-    const items = await tx
-      .select({
-        id: openItems.id,
-        side: openItems.side,
-        direction: openItems.direction,
-        sourceType: openItems.sourceType,
-        sourceId: openItems.sourceId,
-      })
-      .from(openItems)
-      .where(scoped(scope).where(openItems, inArray(openItems.id, itemIds)));
-    if (items.length !== itemIds.length)
-      throw new Error(`payout ${payout.id}: an open item is missing`);
-    for (const item of items) {
-      if (
-        item.side !== 'payable' ||
-        item.direction !== 'credit' ||
-        item.sourceType !== 'vendor_bill'
-      ) {
-        throw new Error(`payout ${payout.id}: open item ${item.id} is not a vendor bill's payable`);
+    let bills: Awaited<ReturnType<VendorPayeeHandler['lockBills']>> = [];
+    let items: { id: string; sourceId: string }[] = [];
+    if (!advance) {
+      const itemIds = distinct(lines.map((l) => requireItem(l)));
+      const loaded = await tx
+        .select({
+          id: openItems.id,
+          side: openItems.side,
+          direction: openItems.direction,
+          sourceType: openItems.sourceType,
+          sourceId: openItems.sourceId,
+        })
+        .from(openItems)
+        .where(scoped(scope).where(openItems, inArray(openItems.id, itemIds)));
+      if (loaded.length !== itemIds.length)
+        throw new Error(`payout ${payout.id}: an open item is missing`);
+      for (const item of loaded) {
+        if (
+          item.side !== 'payable' ||
+          item.direction !== 'credit' ||
+          item.sourceType !== 'vendor_bill'
+        ) {
+          throw new Error(
+            `payout ${payout.id}: open item ${item.id} is not a vendor bill's payable`,
+          );
+        }
       }
-    }
-    const billIds = distinct(items.map((i) => i.sourceId));
-    const bills = await this.lockBills(tx, scope, billIds);
-    await this.ledger.lockForMoneyCommand(tx, scope, [{ rank: 'open_item', ids: itemIds }]);
+      items = loaded;
+      const billIds = distinct(loaded.map((i) => i.sourceId));
+      bills = await this.lockBills(tx, scope, billIds);
+      await this.ledger.lockForMoneyCommand(tx, scope, [{ rank: 'open_item', ids: itemIds }]);
 
-    for (const bill of bills) {
-      if (bill.status !== 'approved' && bill.status !== 'partially_paid') {
-        throw new PayoutError(
-          'PAYMENT_REQUEST_NOT_PAYABLE',
-          `Bill ${bill.number ?? bill.vendorInvoiceNo} is ${bill.status}`,
-        );
+      for (const bill of bills) {
+        if (bill.status !== 'approved' && bill.status !== 'partially_paid') {
+          throw new PayoutError(
+            'PAYMENT_REQUEST_NOT_PAYABLE',
+            `Bill ${bill.number ?? bill.vendorInvoiceNo} is ${bill.status}`,
+          );
+        }
       }
-    }
 
-    const open = await this.ledger.openAmounts(tx, scope, itemIds);
-    lines.forEach((line, index) => {
-      const itemId = requireItem(line);
-      const left = open.get(itemId) ?? '0.00';
-      if (parseDecimal(line.amount).gt(parseDecimal(left))) {
-        throw new PayoutError(
-          'PAYOUT_EXCEEDS_OPEN_ITEM',
-          `Line ${index + 1} pays ${line.amount}, but the bill has only ${left} open`,
-          { openItemId: itemId, open: left },
-        );
-      }
-    });
+      const open = await this.ledger.openAmounts(tx, scope, itemIds);
+      lines.forEach((line, index) => {
+        const itemId = requireItem(line);
+        const left = open.get(itemId) ?? '0.00';
+        if (parseDecimal(line.amount).gt(parseDecimal(left))) {
+          throw new PayoutError(
+            'PAYOUT_EXCEEDS_OPEN_ITEM',
+            `Line ${index + 1} pays ${line.amount}, but the bill has only ${left} open`,
+            { openItemId: itemId, open: left },
+          );
+        }
+      });
+    }
 
     if (payout.amountNpr === null || payout.fxRate === null) {
       throw new Error(`payout ${payout.id}: confirm reached the handler without its NPR snapshot`);
@@ -111,18 +120,23 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
       fxSource: npr ? null : payout.fxSource,
       fxDate: npr ? null : payout.fxDate,
       documentDate: payout.paidOn,
+      accountingDate: payout.paidOn,
     });
-    for (const line of lines) {
-      await this.ledger.allocate(tx, scope, actor, {
-        debitItemId: debit.id,
-        creditItemId: requireItem(line),
-        amount: line.amount,
-      });
+    if (!advance) {
+      for (const line of lines) {
+        await this.ledger.allocate(tx, scope, actor, {
+          debitItemId: debit.id,
+          creditItemId: requireItem(line),
+          amount: line.amount,
+          accountingDate: payout.paidOn,
+        });
+      }
     }
     await this.ledger.recordEvent(tx, scope, actor, {
       sourceType: PAYOUT_SOURCE,
       sourceId: payout.id,
       event: 'vendor_payment_made',
+      accountingDate: payout.paidOn,
       payload: {
         payoutId: payout.id,
         paidOn: payout.paidOn,
@@ -132,12 +146,14 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
         fxRate: payout.fxRate,
         fromBankAccountId: payout.fromBankAccountId,
         debitItemId: debit.id,
-        allocations: lines.map((l) => ({ openItemId: l.openItemId, amount: l.amount })),
+        allocations: advance
+          ? []
+          : lines.map((l) => ({ openItemId: l.openItemId, amount: l.amount })),
         component: 'paid',
       },
     });
 
-    await this.moveBills(tx, scope, bills, items);
+    if (!advance) await this.moveBills(tx, scope, bills, items);
     // This payout's row is still `recorded`: add its amount to the confirmed ones by hand.
     await this.moveRequest(tx, scope, payout, { add: payout.amount, clearClosedShort: false });
   }
@@ -150,6 +166,7 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
     lines: PayoutLineRow[],
     reason: string,
   ): Promise<void> {
+    const advance = isAdvancePayout(lines);
     const vendorId = requireVendor(payout);
     const [debit] = await tx
       .select()
@@ -187,13 +204,30 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
       );
     const alreadyReversed = new Set(reversed.map((r) => r.id).filter((id) => id !== null));
     const live = forward.filter((a) => !alreadyReversed.has(a.id));
+    const creditItemIds = distinct(live.map((a) => a.creditItemId));
 
-    const itemIds = distinct(lines.map((l) => requireItem(l)));
-    const items = await tx
-      .select({ id: openItems.id, sourceId: openItems.sourceId })
-      .from(openItems)
-      .where(scoped(scope).where(openItems, inArray(openItems.id, itemIds)));
-    const bills = await this.lockBills(tx, scope, distinct(items.map((i) => i.sourceId)));
+    let billItems: { id: string; sourceId: string }[];
+    if (advance) {
+      const allocationItems =
+        creditItemIds.length === 0
+          ? []
+          : await tx
+              .select({
+                id: openItems.id,
+                sourceType: openItems.sourceType,
+                sourceId: openItems.sourceId,
+              })
+              .from(openItems)
+              .where(scoped(scope).where(openItems, inArray(openItems.id, creditItemIds)));
+      billItems = allocationItems.filter((item) => item.sourceType === 'vendor_bill');
+    } else {
+      const itemIds = distinct(lines.map((l) => requireItem(l)));
+      billItems = await tx
+        .select({ id: openItems.id, sourceId: openItems.sourceId })
+        .from(openItems)
+        .where(scoped(scope).where(openItems, inArray(openItems.id, itemIds)));
+    }
+    const bills = await this.lockBills(tx, scope, distinct(billItems.map((i) => i.sourceId)));
     // R-89: a closed-short request re-opens only if its restored claim still fits every item it claims. Its items
     // are locked in the same one ascending step as the payout's, the step a request submit or approval takes, so no
     // competing claim can slip in between the check and the commit.
@@ -201,17 +235,18 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
     await this.ledger.lockForMoneyCommand(tx, scope, [
       {
         rank: 'open_item',
-        ids: distinct([debit.id, ...live.map((a) => a.creditItemId), ...reopenItems]),
+        ids: distinct([debit.id, ...creditItemIds, ...reopenItems]),
       },
     ]);
+    const accountingDate = kathmanduDay(new Date());
     for (const allocation of live) {
       await this.ledger.reverseAllocation(tx, scope, actor, {
         allocationId: allocation.id,
         reason,
+        accountingDate,
       });
     }
 
-    const now = new Date();
     const { item: offset } = await this.ledger.openItem(tx, scope, actor, {
       side: 'payable',
       direction: 'credit',
@@ -224,19 +259,21 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
       fxRate: debit.fxRate,
       fxSource: debit.fxSource,
       fxDate: debit.fxDate,
-      documentDate: kathmanduDay(now),
+      documentDate: accountingDate,
+      accountingDate,
     });
     await this.ledger.allocate(tx, scope, actor, {
       debitItemId: debit.id,
       creditItemId: offset.id,
       amount: debit.amount,
+      accountingDate,
     });
     if (payout.fxRate === null) throw new Error(`confirmed payout ${payout.id} has no rate`);
     await this.ledger.recordPosting(tx, scope, actor, {
       eventType: 'finance.vendor_payment.reversed',
       sourceType: PAYOUT_SOURCE,
       sourceId: payout.id,
-      accountingDate: kathmanduDay(now),
+      accountingDate,
       documentDate: payout.paidOn,
       documentNumber: payout.number ?? undefined,
       currency: payout.currency,
@@ -252,7 +289,7 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
       },
     });
 
-    await this.moveBills(tx, scope, bills, items);
+    await this.moveBills(tx, scope, bills, billItems);
     if (reopenItems.length > 0) await this.assertReopenFits(tx, scope, payout, reopenItems);
     await this.moveRequest(tx, scope, payout, { add: '0', clearClosedShort: true });
   }

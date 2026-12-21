@@ -33,17 +33,25 @@ export interface MemberOption {
   disabledReason?: string | undefined;
 }
 
+/** A role as shown: trimmed, and absent when empty, so a role of spaces never shows as a blank muted line. */
+function roleText(role: string | null | undefined): string | undefined {
+  const text = role?.trim();
+  return text ? text : undefined;
+}
+
 /**
  * Turns people into combobox options. Two people can share a name and role, so a duplicate gets a short reference
  * after its role: never told apart by name alone.
  */
 export function memberComboboxOptions(people: readonly MemberOption[]): ComboboxOption[] {
   const seen = new Map<string, number>();
-  const key = (p: MemberOption) => `${p.name}\u0000${p.role ?? ''}`;
+  const key = (p: MemberOption) => `${p.name}\u0000${roleText(p.role) ?? ''}`;
   for (const p of people) seen.set(key(p), (seen.get(key(p)) ?? 0) + 1);
   return people.map((p) => {
     const duplicate = (seen.get(key(p)) ?? 0) > 1;
-    const role = [p.role, duplicate ? `ref ${p.id.slice(-8)}` : null].filter(Boolean).join(' · ');
+    const role = [roleText(p.role), duplicate ? `ref ${p.id.slice(-8)}` : null]
+      .filter(Boolean)
+      .join(' · ');
     return {
       id: p.id,
       label: p.name,
@@ -61,6 +69,8 @@ export interface MemberPickerProps {
   label?: string;
   labelledBy?: string | undefined;
   describedBy?: string | undefined;
+  /** The input's id: pass `Field`'s `control.id`, so its `<label for>` reaches the box. */
+  id?: string | undefined;
   /** Posts the chosen user id under this name (a hidden input; the visible box posts nothing). */
   name?: string;
   people: readonly MemberOption[];
@@ -80,6 +90,8 @@ export interface MemberPickerProps {
   emptyText?: string;
   noMatchText?: string;
   required?: boolean;
+  /** What the browser is told while a required picker is empty. */
+  requiredMessage?: string;
   invalid?: boolean;
   disabled?: boolean;
   onBlurEmpty?: () => void;
@@ -97,6 +109,7 @@ export function MemberPicker({
   label,
   labelledBy,
   describedBy,
+  id,
   name,
   people,
   value,
@@ -109,6 +122,7 @@ export function MemberPicker({
   emptyText = 'No one is available to choose.',
   noMatchText = 'No matching people.',
   required,
+  requiredMessage = 'Choose a person.',
   invalid,
   disabled,
   onBlurEmpty,
@@ -127,7 +141,7 @@ export function MemberPicker({
       {
         id: current.id,
         label: current.name,
-        description: current.role ?? undefined,
+        description: roleText(current.role),
         disabled: true,
         disabledReason: 'Cannot be chosen again',
       },
@@ -139,6 +153,7 @@ export function MemberPicker({
       {...(label === undefined ? {} : { label })}
       {...(labelledBy === undefined ? {} : { labelledBy })}
       describedBy={describedBy}
+      {...(id === undefined ? {} : { id })}
       options={options}
       value={chosen}
       onChange={(id) => {
@@ -155,6 +170,7 @@ export function MemberPicker({
       showDescriptionWhenClosed
       {...(name === undefined ? {} : { name })}
       {...(required ? { required } : {})}
+      {...(required ? { requiredMessage } : {})}
       {...(invalid ? { invalid } : {})}
       {...(disabled ? { disabled } : {})}
       {...(emptyStandsFor
@@ -165,7 +181,7 @@ export function MemberPicker({
                 : {
                     id: emptyStandsFor.id,
                     label: emptyStandsFor.name,
-                    description: emptyStandsFor.role ?? undefined,
+                    description: roleText(emptyStandsFor.role),
                   },
           }
         : {})}

@@ -43,6 +43,12 @@ import {
   createTenantWithEntity,
   type TenantWithEntity,
 } from './testing/fixtures.js';
+import {
+  drizzleShape,
+  emptyTableShape,
+  parseSql,
+  sortedTableShape,
+} from './testing/schema-shape.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const TAG_CORE = '0224_p5_projects_core';
@@ -63,6 +69,25 @@ const SQL_BILLABLE = readFileSync(
   .split('\n')
   .filter((line) => /^ALTER TABLE "app"\."(employee_cost_rates|timesheet_entries)" /.test(line))
   .join('\n');
+const TAG_C29 = '0895_project_business_category';
+const SQL_C29 = readFileSync(new URL(`../migrations/${TAG_C29}.sql`, import.meta.url), 'utf8');
+const TAG_PARTY_UNIFIED = '0981_party_unified_schema';
+const SQL_PARTY_UNIFIED = readFileSync(
+  new URL(`../migrations/${TAG_PARTY_UNIFIED}.sql`, import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => /^ALTER TABLE "app"\."(projects|project_handovers)" /.test(line))
+  .join('\n');
+const TAG_CONTRACT_LINK = '0970_project_contract_link';
+/** 0970's column and foreign key on projects (C17); the key is SQL only (see SQL_ONLY_FOREIGN_KEYS). */
+const SQL_CONTRACT_LINK = readFileSync(
+  new URL(`../migrations/${TAG_CONTRACT_LINK}.sql`, import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => /^ALTER TABLE "app"\."projects" /.test(line))
+  .join('\n');
 
 interface JournalEntry {
   idx: number;
@@ -74,130 +99,12 @@ interface JournalEntry {
 // Drizzle parity (no database): the same parser as sales-schema.test.ts.
 // ---------------------------------------------------------------------------------------------------------------
 
-type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
-
-interface Shape {
-  columns: string[];
-  names: Record<Kind, string[]>;
-}
-
-const empty = (): Shape => ({
-  columns: [],
-  names: { foreignKey: [], unique: [], check: [], index: [] },
-});
-
 /** Foreign keys the SQL adds that the Drizzle files leave out on purpose (cycles; see their header comments). */
-const SQL_ONLY_FOREIGN_KEYS = ['projects_handover_fk', 'timesheet_entries_work_item_fk'];
-
-/** `"a", "b"` -> `a,b`. */
-const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
-
-function sqlEntry(kind: Kind, name: string, definition: string): string {
-  if (kind === 'foreignKey') {
-    const m = /^FOREIGN KEY \(([^)]*)\) REFERENCES "app"\."(\w+)"\(([^)]*)\)/.exec(definition);
-    if (!m) throw new Error(`unparsed foreign key ${name}: ${definition}`);
-    return `${name} (${cols(m[1] ?? '')}) -> ${m[2] ?? ''}(${cols(m[3] ?? '')})`;
-  }
-  if (kind === 'unique') {
-    const m = /^UNIQUE\(([^)]*)\)/.exec(definition);
-    if (!m) throw new Error(`unparsed unique key ${name}: ${definition}`);
-    return `${name} (${cols(m[1] ?? '')})`;
-  }
-  return name;
-}
-
-function kindOf(definition: string): Kind {
-  if (definition.startsWith('FOREIGN KEY')) return 'foreignKey';
-  if (definition.startsWith('UNIQUE')) return 'unique';
-  if (definition.startsWith('CHECK')) return 'check';
-  throw new Error(`unknown constraint: ${definition}`);
-}
-
-function parseSql(text: string): Map<string, Shape> {
-  const tables = new Map<string, Shape>();
-  const shapeOf = (table: string) => {
-    const shape = tables.get(table) ?? empty();
-    tables.set(table, shape);
-    return shape;
-  };
-  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
-    const shape = shapeOf(block[1] ?? '');
-    for (const line of (block[2] ?? '').split('\n')) {
-      const constraint = /^\s*CONSTRAINT "(\w+)" (.*?),?$/.exec(line);
-      if (constraint) {
-        const kind = kindOf(constraint[2] ?? '');
-        shape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
-        continue;
-      }
-      const column = /^\s*"(\w+)" /.exec(line);
-      if (column) shape.columns.push(column[1] ?? '');
-    }
-  }
-  // One-line ALTERs, in file order: 0226 drops and re-adds checks of 0224 and adds columns; 0227 adds columns and
-  // checks to two tables (only those lines reach this parser).
-  for (const m of text.matchAll(
-    /ALTER TABLE "app"\."(\w+)" (?:ADD CONSTRAINT "(\w+)" (.*)|DROP CONSTRAINT "(\w+)"|ADD COLUMN "(\w+)" .*);/g,
-  )) {
-    const shape = shapeOf(m[1] ?? '');
-    if (m[4] !== undefined) {
-      for (const kind of Object.keys(shape.names) as Kind[]) {
-        shape.names[kind] = shape.names[kind].filter(
-          (entry) => entry !== m[4] && !entry.startsWith(`${m[4]} `),
-        );
-      }
-      continue;
-    }
-    if (m[5] !== undefined) {
-      shape.columns.push(m[5]);
-      continue;
-    }
-    if (SQL_ONLY_FOREIGN_KEYS.includes(m[2] ?? '')) continue;
-    const kind = kindOf(m[3] ?? '');
-    shape.names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
-  }
-  for (const m of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
-  )) {
-    shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
-  }
-  return tables;
-}
-
-function drizzleShape(table: PgTable): Shape {
-  const config = getTableConfig(table);
-  return {
-    columns: config.columns.map((c) => c.name),
-    names: {
-      foreignKey: config.foreignKeys.map((fk) => {
-        const ref = fk.reference();
-        const parent = getTableConfig(ref.foreignTable).name;
-        const own = ref.columns.map((c) => c.name).join(',');
-        const theirs = ref.foreignColumns.map((c) => c.name).join(',');
-        return `${fk.getName()} (${own}) -> ${parent}(${theirs})`;
-      }),
-      unique: config.uniqueConstraints.map(
-        (u) => `${u.getName() ?? '(unnamed)'} (${u.columns.map((c) => c.name).join(',')})`,
-      ),
-      check: config.checks.map((c) => c.name),
-      index: config.indexes.map(
-        (i) =>
-          `${i.config.name ?? '(unnamed)'} (${i.config.columns
-            .map((c) => ('name' in c ? c.name : '(sql)'))
-            .join(',')})`,
-      ),
-    },
-  };
-}
-
-const sorted = (shape: Shape): Shape => ({
-  columns: [...shape.columns].sort(),
-  names: {
-    foreignKey: [...shape.names.foreignKey].sort(),
-    unique: [...shape.names.unique].sort(),
-    check: [...shape.names.check].sort(),
-    index: [...shape.names.index].sort(),
-  },
-});
+const SQL_ONLY_FOREIGN_KEYS = [
+  'projects_handover_fk',
+  'timesheet_entries_work_item_fk',
+  'projects_contract_fk',
+];
 
 const DRIZZLE: Record<string, PgTable> = {
   project_settings: projects.projectSettings,
@@ -234,7 +141,7 @@ const DRIZZLE: Record<string, PgTable> = {
 /** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint (0226's when it re-adds it). */
 function checkList(constraint: string, column: string): string[] {
   const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\)[,;]?$`, 'm').exec(
-    `${SQL_LIFECYCLE}\n${SQL_CORE}\n${SQL_PM}`,
+    `${SQL_LIFECYCLE}\n${SQL_CORE}\n${SQL_PM}\n${SQL_C29}`,
   );
   if (!line) throw new Error(`no CHECK ${constraint}`);
   const list = new RegExp(`"${column}"(?:->>'\\w+')? in \\(([^)]*)\\)`).exec(line[1] ?? '');
@@ -243,7 +150,10 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0224, 0225, 0226, 0227 and their Drizzle schemas', () => {
-  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}\n${SQL_BILLABLE}`);
+  const parsed = parseSql(
+    `${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}\n${SQL_BILLABLE}\n${SQL_C29}\n${SQL_CONTRACT_LINK}\n${SQL_PARTY_UNIFIED}`,
+    { sqlOnlyForeignKeys: SQL_ONLY_FOREIGN_KEYS },
+  );
 
   it('are the journal entries 124 to 127, right after 0223', () => {
     const journal = JSON.parse(
@@ -273,11 +183,23 @@ describe('0224, 0225, 0226, 0227 and their Drizzle schemas', () => {
     ]);
   });
 
+  it('0970 adds contract_id to projects with a SQL-only key', () => {
+    expect(SQL_CONTRACT_LINK).toContain(
+      'ALTER TABLE "app"."projects" ADD COLUMN "contract_id" uuid;',
+    );
+    expect(SQL_CONTRACT_LINK).toContain(
+      'ALTER TABLE "app"."projects" ADD CONSTRAINT "projects_contract_fk" FOREIGN KEY ("tenant_id", "organization_id", "contract_id") REFERENCES "app"."contracts"("tenant_id", "organization_id", "id");',
+    );
+    expect(parsed.get('projects')?.columns).toContain('contract_id');
+  });
+
   it.each(Object.keys(DRIZZLE))('%s: same columns, keys, checks and indexes', (name) => {
     const table = DRIZZLE[name];
     if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
     expect(getTableConfig(table).schema).toBe('app');
-    expect(sorted(drizzleShape(table))).toEqual(sorted(parsed.get(name) ?? empty()));
+    expect(sortedTableShape(drizzleShape(table))).toEqual(
+      sortedTableShape(parsed.get(name) ?? emptyTableShape()),
+    );
   });
 
   it('keeps the SQL allow-lists equal to the exported catalogues', () => {
@@ -285,6 +207,11 @@ describe('0224, 0225, 0226, 0227 and their Drizzle schemas', () => {
       ['projects_status_check', 'status', projects.PROJECT_STATUSES],
       ['projects_origin_check', 'origin', projects.PROJECT_ORIGINS],
       ['projects_type_check', 'type', projects.PROJECT_TYPES],
+      [
+        'projects_business_category_check',
+        'business_category',
+        projects.PROJECT_BUSINESS_CATEGORIES,
+      ],
       ['projects_currency_check', 'currency', projects.P5_CURRENCIES],
       ['project_handovers_status_check', 'status', projects.PROJECT_HANDOVER_STATUSES],
       ['project_closure_checklists_item_check', 'item', projects.PROJECT_CLOSURE_ITEMS],
@@ -440,10 +367,15 @@ async function insertCustomer(scope: Scope): Promise<string> {
   const { partyId } = await createParty(app, { tenantId: scope.tenantId, kind: 'customer' });
   await exec(
     scope,
-    `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-     VALUES ($1, $2, $3, 'Acme Pvt. Ltd.', 'acme', 'Durbar Marg 1', 'Kathmandu')`,
-    [partyId, scope.tenantId, `CUS-${partyId.slice(0, 8)}`],
+    `UPDATE app.parties
+        SET legal_name = 'Acme Pvt. Ltd.', address_line = 'Durbar Marg 1', address_city = 'Kathmandu'
+      WHERE tenant_id = $1 AND id = $2`,
+    [scope.tenantId, partyId],
   );
+  await exec(scope, `INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+    partyId,
+    scope.tenantId,
+  ]);
   return partyId;
 }
 

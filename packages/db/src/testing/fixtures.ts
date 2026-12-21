@@ -23,17 +23,21 @@ function suffix(): string {
 }
 
 /** Runs fn in one transaction, after set_config(..., true) of the bos.* settings (like withTx). */
-async function inFixtureTx<T>(
+export async function inFixtureTx<T>(
   pool: FixturePool,
-  scope: { tenantId?: string; organizationId?: string },
+  scope: {
+    tenantId?: string;
+    organizationId?: string;
+    actor?: { kind?: string; id?: string };
+  },
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const settings: Record<string, string> = {
-      'bos.actor_kind': 'system',
-      'bos.actor_id': ACTOR_ID,
+      'bos.actor_kind': scope.actor?.kind ?? 'system',
+      'bos.actor_id': scope.actor?.id ?? ACTOR_ID,
       'bos.correlation_id': `fixture:${randomUUID()}`,
       'bos.ip': '',
       'bos.user_agent': '',
@@ -121,8 +125,10 @@ export interface Party {
 }
 
 /**
- * A customer or vendor party and the IdP org of the same kind behind it. The writes are audited under the
- * tenant's default entity, or `organizationId` when given.
+ * A party that holds a customer or vendor role, and the IdP org of the same role behind it. The writes are audited
+ * under the tenant's default entity, or `organizationId` when given. Identity fields live on `parties`; the role
+ * lives in `app.party_roles` (0981). Historical migration tests run before 0981, where the role is still
+ * `parties.kind` and the identity field is `parties.name`.
  */
 export async function createParty(
   pool: FixturePool,
@@ -141,10 +147,27 @@ export async function createParty(
   return inFixtureTx(pool, { tenantId }, async (client) => {
     const organizationId = options.organizationId ?? (await defaultEntityOf(client, tenantId));
     await client.query('SELECT set_config($1, $2, true)', ['bos.organization_id', organizationId]);
-    await client.query(
-      'INSERT INTO app.parties (id, tenant_id, kind, code, name) VALUES ($1, $2, $3, $4, $5)',
-      [partyId, tenantId, kind, code, `${kind} ${code}`],
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'app' AND table_name = 'parties' AND column_name = 'legal_name'`,
     );
+    if (rowCount === 0) {
+      await client.query(
+        `INSERT INTO app.parties (id, tenant_id, kind, code, name)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [partyId, tenantId, kind, code, `${kind} ${code}`],
+      );
+    } else {
+      await client.query(
+        `INSERT INTO app.parties (id, tenant_id, kind, code, legal_name)
+         VALUES ($1, $2, 'company', $3, $4)`,
+        [partyId, tenantId, code, `${kind} ${code}`],
+      );
+      await client.query(
+        'INSERT INTO app.party_roles (tenant_id, party_id, role) VALUES ($1, $2, $3)',
+        [tenantId, partyId, kind],
+      );
+    }
     await client.query(
       `INSERT INTO app.idp_orgs (id, tenant_id, zitadel_org_id, kind, party_id, name)
        VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -352,6 +375,54 @@ export async function createCompanyBankAccount(
     if (row === undefined) throw new Error('fixtures: company bank account insert returned no row');
     return row;
   });
+}
+
+/**
+ * A cash account of one legal entity (0585). Pass a client inside a transaction that set `bos.tenant_id`; the table
+ * has a tenant rule. The insert is plain so callers control the transaction and its tenant scope.
+ */
+export async function createCashAccount(
+  db: Pick<Pool, 'query'> | Pick<PoolClient, 'query'>,
+  input: {
+    tenantId: string;
+    organizationId: string;
+    name?: string;
+    currency?: 'NPR' | 'INR' | 'USD';
+  },
+): Promise<{
+  id: string;
+  tenantId: string;
+  organizationId: string;
+  name: string;
+  currency: string;
+  status: string;
+  retiredAt: Date | null;
+  version: number;
+}> {
+  const { rows } = await db.query<{
+    id: string;
+    tenantId: string;
+    organizationId: string;
+    name: string;
+    currency: string;
+    status: string;
+    retiredAt: Date | null;
+    version: number;
+  }>(
+    `INSERT INTO app.cash_accounts (tenant_id, organization_id, name, currency)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, tenant_id AS "tenantId", organization_id AS "organizationId", name, currency, status,
+       retired_at AS "retiredAt", version`,
+    [
+      input.tenantId,
+      input.organizationId,
+      input.name ?? `Cash box ${randomUUID().replaceAll('-', '').slice(0, 8)}`,
+      input.currency ?? 'NPR',
+    ],
+  );
+  const row = rows[0];
+  if (row === undefined) throw new Error('fixtures: cash account insert returned no row');
+  return row;
 }
 
 export interface ExpenseAccountRow {

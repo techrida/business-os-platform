@@ -14,8 +14,6 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   GL_RULE_SET_DOCUMENT_TYPE,
   type Permission,
-  type PostingComponent,
-  type PostingEventV2,
   type PostingRuleInput,
   type RoleKey,
   type Scope,
@@ -48,19 +46,23 @@ import { LedgerService } from '../../ledger/ledger.service';
 import { JournalBuilder } from '../engine/journal-builder';
 import { PostingLoaderRegistry } from '../engine/posting-loader.registry';
 import { PostingPreviewService } from '../engine/posting-preview.service';
+import {
+  createPosterFixtureHelpers,
+  POSTER_C1 as C1,
+  POSTER_C2 as C2,
+  POSTER_C3 as C3,
+  POSTER_DATE as DATE,
+  POSTER_TEST_EVENT as TEST_EVENT,
+  roleRule,
+  STANDARD_POSTER_RULES as STANDARD_RULES,
+} from '../engine/test/harness';
+import { postingRuleTemplate } from '../templates/default-rules';
 import { GlRuleSetSubject } from './gl-rule-set.subject';
 import { GlRulesController } from './gl-rules.controller';
 import { GL_RULE_SET_WORKFLOW_SPEC } from './gl-rules.rules';
 import { GlRulesService } from './gl-rules.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
-
-/** The first Finance event type that is not as-built and has at least two components. */
-const TEST_EVENT = 'finance.vendor_credit_note.posted';
-const C1 = 'expense';
-const C2 = 'grni_clearing';
-const C3 = 'vat_input';
-const DATE = '2026-08-17';
 
 type RoleKeyOf = NonNullable<PostingRuleInput['roleKey']>;
 
@@ -132,119 +134,8 @@ const directory = {
 
 // ------------------------------------------------------------------------------------------------ fixtures
 
-const seedTx = <T>(w: { scope: TxScope }, fn: Parameters<typeof withTx<T>>[3]): Promise<T> =>
-  withTx(db, w.scope, seed, fn);
-
-async function seedBooks(
-  w: { scope: TxScope },
-  state: 'setup' | 'trial' = 'trial',
-  generation = 1,
-): Promise<void> {
-  await seedTx(w, (tx) =>
-    tx.execute(sql`
-      INSERT INTO app.gl_books (tenant_id, organization_id, state, current_generation)
-      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${state}, ${generation})`),
-  );
-}
-
-async function insertAccount(
-  w: { scope: TxScope },
-  code: string,
-  type: 'asset' | 'income' | 'liability',
-  normalSide: 'debit' | 'credit',
-  isControl = false,
-): Promise<string> {
-  const { rows } = await seedTx(w, (tx) =>
-    tx.execute<{ id: string }>(sql`
-      INSERT INTO app.gl_accounts (tenant_id, organization_id, code, name, type, normal_side, is_control,
-        effective_from)
-      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${code}, ${`Account ${code}`}, ${type},
-        ${normalSide}, ${isControl}, '2000-01-01')
-      RETURNING id`),
-  );
-  return rows[0]!.id;
-}
-
-/** Accounts 1100 AR control, 4000 Revenue, 2200 VAT output and their roles (the rules below name these roles). */
-async function seedAccounts(w: { scope: TxScope }): Promise<void> {
-  const accounts: [string, string, 'asset' | 'income' | 'liability', 'debit' | 'credit'][] = [
-    ['ar_control', '1100', 'asset', 'debit'],
-    ['revenue_services', '4000', 'income', 'credit'],
-    ['vat_output', '2200', 'liability', 'credit'],
-  ];
-  for (const [roleKey, code, type, side] of accounts) {
-    const id = await insertAccount(w, code, type, side, roleKey === 'ar_control');
-    await seedTx(w, (tx) =>
-      tx.execute(sql`
-        INSERT INTO app.gl_account_roles (tenant_id, organization_id, role_key, gl_account_id, effective_from)
-        VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${roleKey}, ${id}, '2000-01-01')`),
-    );
-  }
-}
-
-type RuleSeed = Omit<
-  typeof postingRules.$inferInsert,
-  'tenantId' | 'organizationId' | 'ruleSetId' | 'eventType' | 'accountSource'
-> & { eventType?: string; accountSource?: 'role' | 'link' | 'fixed' };
-
-const roleRule = (
-  componentKey: string,
-  lineNo: number,
-  side: 'debit' | 'credit',
-  roleKey: string,
-): RuleSeed => ({ componentKey, lineNo, side, roleKey });
-
-/** The test event's rules: c1 debit ar_control, c2 credit revenue_services, c3 credit vat_output. */
-const STANDARD_RULES: RuleSeed[] = [
-  { ...roleRule(C1, 1, 'debit', 'ar_control'), carryDimensions: ['party'] },
-  roleRule(C2, 1, 'credit', 'revenue_services'),
-  roleRule(C3, 1, 'credit', 'vat_output'),
-];
-
-/** Inserted as draft with its rules, then moved to `status` (the frozen trigger allows that order). */
-async function seedRuleSet(
-  w: World,
-  rules: RuleSeed[],
-  over: {
-    status?: 'draft' | 'active' | 'retired';
-    effectiveFrom?: string;
-    isExample?: boolean;
-  } = {},
-): Promise<string> {
-  const status = over.status ?? 'active';
-  return seedTx(w, async (tx) => {
-    const { rows } = await tx.execute<{ version: number }>(sql`
-      SELECT coalesce(max(version), 0) + 1 AS version FROM app.posting_rule_sets
-      WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}`);
-    const [set] = await tx
-      .insert(postingRuleSets)
-      .values({
-        ...w.scope,
-        version: rows[0]!.version,
-        isExample: over.isExample ?? false,
-        createdBy: w.user.id,
-      })
-      .returning({ id: postingRuleSets.id });
-    if (rules.length > 0) {
-      await tx.insert(postingRules).values(
-        rules.map((r) => ({
-          ...w.scope,
-          ruleSetId: set!.id,
-          eventType: TEST_EVENT,
-          accountSource: 'role' as const,
-          ...r,
-        })),
-      );
-    }
-    if (status !== 'draft') {
-      await tx
-        .update(postingRuleSets)
-        .set({ status, effectiveFrom: over.effectiveFrom ?? '2000-01-01', activatedAt: new Date() })
-        .where(eq(postingRuleSets.id, set!.id));
-    }
-    return set!.id;
-  });
-}
+const { seedTx, seedBooks, insertAccount, seedAccounts, seedRuleSet, testEvent, recordV2 } =
+  createPosterFixtureHelpers(() => db, seed, ledger);
 
 /** A body rule for the save route. */
 const input = (
@@ -292,6 +183,7 @@ async function newWorld(
       amount: '113.00',
       amountNpr: '113.00',
       fxRate: '1',
+      accountingDate: DATE,
       documentDate: DATE,
     }),
   );
@@ -316,34 +208,6 @@ async function publishWorkflow(w: World): Promise<void> {
   );
 }
 
-function testEvent(w: World): PostingEventV2 {
-  const components: PostingComponent[] = [
-    { key: C1, amount: '113.00', amountNpr: '113.00', dims: { openItemId: w.openItem } },
-    { key: C2, amount: '100.00', amountNpr: '100.00' },
-    { key: C3, amount: '13.00', amountNpr: '13.00' },
-  ];
-  return {
-    eventType: TEST_EVENT,
-    sourceType: 'vendor_credit_note',
-    sourceId: randomUUID(),
-    accountingDate: DATE,
-    documentDate: DATE,
-    documentNumber: `VCN-${randomUUID().slice(0, 6)}`,
-    currency: 'NPR',
-    fxRate: '1',
-    party: { kind: 'customer', id: w.customer },
-    components,
-  };
-}
-
-/** Records the event as a money command does (user actor, committed); returns the posting event id. */
-async function recordV2(w: World, event: PostingEventV2): Promise<string> {
-  const { event: row } = await withTx(db, w.scope, w.user, (tx) =>
-    ledger.recordPosting(tx, w.scope, w.user, event),
-  );
-  return row.id;
-}
-
 async function setRow(w: World, id: string) {
   const [row] = await seedTx(w, (tx) =>
     tx.select().from(postingRuleSets).where(eq(postingRuleSets.id, id)),
@@ -360,6 +224,37 @@ async function rulesOf(w: World, id: string) {
       .orderBy(asc(postingRules.componentKey), asc(postingRules.lineNo)),
   );
 }
+
+interface RuleShapeInput {
+  eventType: string;
+  componentKey: string;
+  lineNo: number;
+  side: string;
+  accountSource: string;
+  roleKey?: string | null | undefined;
+  linkPurpose?: string | null | undefined;
+  glAccountId?: string | null | undefined;
+  condition?: unknown;
+  carryDimensions: readonly string[];
+}
+/** The fields a stored rule and a template input must share; shapes compared after sorting by them. */
+const ruleShape = (r: RuleShapeInput): unknown[] => [
+  r.eventType,
+  r.componentKey,
+  r.lineNo,
+  r.side,
+  r.accountSource,
+  r.roleKey ?? null,
+  r.linkPurpose ?? null,
+  r.glAccountId ?? null,
+  r.condition ?? null,
+  [...r.carryDimensions],
+];
+const byRuleOrder = (a: RuleShapeInput, b: RuleShapeInput): number => {
+  if (a.eventType !== b.eventType) return a.eventType < b.eventType ? -1 : 1;
+  if (a.componentKey !== b.componentKey) return a.componentKey < b.componentKey ? -1 : 1;
+  return a.lineNo - b.lineNo;
+};
 
 async function auditActions(entityId: string): Promise<string[]> {
   const { rows } = await ownerPool.query<{ action: string }>(
@@ -452,11 +347,13 @@ describe('create a draft rule set', () => {
       version: 1,
       status: 'draft',
       isExample: true,
-      ruleCount: 0,
+      ruleCount: postingRuleTemplate().length,
       rowVersion: 1,
       createdBy: w.finance[0],
     });
-    expect(created.rules).toEqual([]);
+    expect([...created.rules].sort(byRuleOrder).map(ruleShape)).toEqual(
+      [...postingRuleTemplate()].sort(byRuleOrder).map(ruleShape),
+    );
     expect(await auditActions(created.id)).toEqual(['gl.rule_set.created']);
 
     const refused = await httpErrorOf(() => controller.create(key(), { from: 'template' }));
@@ -533,6 +430,8 @@ describe('save rules', () => {
     const w = await newWorld();
     as(w, w.finance[0]!, 'finance');
     const draft = await controller.create(key(), { from: 'template' });
+    const before = [...(await rulesOf(w, draft.id))].sort(byRuleOrder).map(ruleShape);
+    expect(before).toHaveLength(postingRuleTemplate().length);
 
     const refused = await httpErrorOf(() =>
       controller.saveRules(draft.id, key(), {
@@ -554,7 +453,7 @@ describe('save rules', () => {
       },
     });
     expect((await setRow(w, draft.id)).rowVersion).toBe(1);
-    expect(await rulesOf(w, draft.id)).toHaveLength(0);
+    expect([...(await rulesOf(w, draft.id))].sort(byRuleOrder).map(ruleShape)).toEqual(before);
   });
 });
 
@@ -805,7 +704,7 @@ describe('preview dates a stored event by its stored accounting date', () => {
     const w = await newWorld();
     const active = await seedRuleSet(w, STANDARD_RULES);
     // From 1 September the VAT role points at a new account, so the date the preview uses shows in the lines.
-    const later = await insertAccount(w, '2201', 'liability', 'credit');
+    const later = await insertAccount(w, '2201', { type: 'liability', normalSide: 'credit' });
     await seedTx(w, (tx) =>
       tx.execute(sql`
         INSERT INTO app.gl_account_roles (tenant_id, organization_id, role_key, gl_account_id, effective_from)

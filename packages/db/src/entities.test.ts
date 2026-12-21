@@ -130,13 +130,29 @@ describe('0013 tables and keys (pg_catalog)', () => {
   it('creates parties with its kind CHECK and both unique keys', async () => {
     const cols = await columnsOf('parties');
     expect(Object.keys(cols).sort()).toEqual(
-      ['code', 'created_at', 'id', 'kind', 'name', 'tenant_id', 'updated_at'].sort(),
+      [
+        'address_city',
+        'address_line',
+        'code',
+        'country',
+        'created_at',
+        'default_currency',
+        'id',
+        'industry',
+        'kind',
+        'legal_name',
+        'pan_vat_no',
+        'tenant_id',
+        'updated_at',
+        'vat_registered',
+        'website',
+      ].sort(),
     );
     expect(cols['organization_id']).toBeUndefined();
     const cons = await constraintsOf('parties');
-    expect(cons['parties_kind_check']).toMatch(/'customer'.*'vendor'/);
+    expect(cons['parties_kind_check']).toMatch(/'company'.*'proprietor'.*'foreign'/);
     expect(cons['parties_tenant_code_unique']).toBe('UNIQUE (tenant_id, code)');
-    expect(cons['parties_tenant_id_kind_unique']).toBe('UNIQUE (tenant_id, id, kind)');
+    expect(cons['parties_tenant_id_unique']).toBe('UNIQUE (tenant_id, id)');
     expect(cons['parties_tenant_id_tenants_id_fk']).toBe(
       'FOREIGN KEY (tenant_id) REFERENCES app.tenants(id)',
     );
@@ -153,10 +169,11 @@ describe('0013 tables and keys (pg_catalog)', () => {
       "CHECK (((kind = 'staff'::text) = (party_id IS NULL)))",
     );
     expect(cons['idp_orgs_zitadel_org_id_unique']).toBe('UNIQUE (zitadel_org_id)');
-    expect(cons['idp_orgs_tenant_party_unique']).toBe('UNIQUE (tenant_id, party_id)');
+    expect(cons['idp_orgs_tenant_party_kind_unique']).toBe('UNIQUE (tenant_id, party_id, kind)');
+    expect(cons['idp_orgs_tenant_party_unique']).toBeUndefined();
     expect(cons['idp_orgs_tenant_id_unique']).toBe('UNIQUE (tenant_id, id)');
     expect(cons['idp_orgs_tenant_party_kind_fk']).toBe(
-      'FOREIGN KEY (tenant_id, party_id, kind) REFERENCES app.parties(tenant_id, id, kind)',
+      'FOREIGN KEY (tenant_id, party_id, kind) REFERENCES app.party_roles(tenant_id, party_id, role)',
     );
     const idx = await indexesOf('idp_orgs');
     expect(idx['idp_orgs_tenant_staff_unique']).toMatch(
@@ -251,8 +268,9 @@ describe('0013 tables and keys (pg_catalog)', () => {
     expect((await constraintsOf('authz_versions'))['authz_versions_tenant_unique']).toBe(
       'UNIQUE (tenant_id)',
     );
-    expect((await constraintsOf('fx_rates'))['fx_rates_tenant_currency_date_unique']).toBe(
-      'UNIQUE (tenant_id, currency, rate_date)',
+    // 0620 (P7 unit F22) replaced the 0013 key with one that includes revision.
+    expect((await constraintsOf('fx_rates'))['fx_rates_tenant_currency_date_revision_unique']).toBe(
+      'UNIQUE (tenant_id, currency, rate_date, revision)',
     );
 
     const memoCols = await columnsOf('test_memos');
@@ -261,7 +279,7 @@ describe('0013 tables and keys (pg_catalog)', () => {
     expect(memoCols['customer_party_kind']).toEqual({ type: 'text', notNull: false });
     const memoCons = await constraintsOf('test_memos');
     expect(memoCons['test_memos_customer_party_fk']).toBe(
-      'FOREIGN KEY (tenant_id, customer_party_id, customer_party_kind) REFERENCES app.parties(tenant_id, id, kind)',
+      'FOREIGN KEY (tenant_id, customer_party_id, customer_party_kind) REFERENCES app.party_roles(tenant_id, party_id, role)',
     );
     expect(memoCons['test_memos_customer_organization_id_organizations_id_fk']).toBeUndefined();
     const memoIdx = await indexesOf('test_memos');
@@ -396,12 +414,19 @@ describe('idp_orgs kind rules', () => {
 
     const [customer, vendor] = await inTx(app, s, async (c) => {
       const { rows } = await c.query<{ id: string }>(
-        `INSERT INTO app.parties (tenant_id, kind, code, name)
-         VALUES ($1, 'customer', 'CUST-1', 'Customer'), ($1, 'vendor', 'VEND-1', 'Vendor')
+        `INSERT INTO app.parties (tenant_id, kind, code, legal_name)
+         VALUES ($1, 'company', 'CUST-1', 'Customer'), ($1, 'company', 'VEND-1', 'Vendor')
          RETURNING id`,
         [tenantId],
       );
-      return [rows[0]?.id, rows[1]?.id];
+      const customerId = rows[0]?.id;
+      const vendorId = rows[1]?.id;
+      await c.query(
+        `INSERT INTO app.party_roles (tenant_id, party_id, role)
+         VALUES ($1, $2, 'customer'), ($1, $3, 'vendor')`,
+        [tenantId, customerId, vendorId],
+      );
+      return [customerId, vendorId];
     });
 
     const idpOrg = (kind: string, partyId: string | null) =>
@@ -477,6 +502,17 @@ describe('organizations backfill on a database that already has rows', () => {
         ),
       );
 
+      await migrateThroughTag(ownerUrl, '0015_crm');
+      // 0981 backfills party_roles from the customer and vendor profiles, so the legacy customer org needs one.
+      await inTx(pool, settingsFor(tenantId, staffId), (c) =>
+        c.query(
+          `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address)
+           VALUES ($1, $2, 'CUS-LEGACY-1', 'Techrida', 'techrida',
+                   '{"line1":"Durbar Marg 1","city":"Kathmandu","country":"NP"}'::jsonb)`,
+          [customerId, tenantId],
+        ),
+      );
+
       await runMigrations(ownerUrl);
 
       const { rows } = await pool.query<{
@@ -532,6 +568,25 @@ async function migrateTo0012(ownerUrl: string): Promise<void> {
     } finally {
       await close();
     }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/** Migrates through one journal entry tag, for upgrade-path tests that seed rows part-way. */
+async function migrateThroughTag(ownerUrl: string, tag: string): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), `bos-${tag}-`));
+  try {
+    cpSync(MIGRATIONS_FOLDER, folder, { recursive: true });
+    const journalPath = join(folder, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
+      entries: { tag: string }[];
+    };
+    const index = journal.entries.findIndex((e) => e.tag === tag);
+    if (index < 0) throw new Error(`${tag} is not in the journal`);
+    journal.entries = journal.entries.slice(0, index + 1);
+    writeFileSync(journalPath, JSON.stringify(journal));
+    await runMigrations(ownerUrl, folder);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

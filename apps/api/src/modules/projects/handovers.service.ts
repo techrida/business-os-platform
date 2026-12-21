@@ -19,6 +19,7 @@ import {
   DecideHandoverBodySchema,
   HANDOVER_CHECKLIST_ITEMS,
   HandoverChecklistEntrySchema,
+  PROJECT_TYPE_BY_SUPPLY,
   SaveHandoverBodySchema,
   handoverNeedsEscalation,
   missingHandoverItems,
@@ -50,6 +51,7 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { NotifyService } from '../../platform/notify/notify.service';
+import { linkProjectToContract, orderContractOf } from '../contracts/links/contract-links.service';
 import { assertLiveCleanDocuments } from '../sales-orders/delivery-billing';
 import { withProjectTx } from './project-lock';
 import { ProjectsCaller } from './projects.caller';
@@ -62,7 +64,7 @@ export const HANDOVERS_CLOCK = Symbol('HANDOVERS_CLOCK');
 export const HANDOVER_ACCEPT_COMMAND = 'project.handover.accept';
 /** The idempotency command of the return. */
 export const HANDOVER_RETURN_COMMAND = 'project.handover.return';
-/** The project type a handover project starts with; the handover carries none, the PM may change it later. */
+/** The type of a handover project whose sales order has no supply type (orders made before 0231). */
 export const HANDOVER_PROJECT_TYPE = 'service';
 
 const AUDIT_ENTITY = 'project_handovers';
@@ -576,14 +578,19 @@ export class HandoversService {
     const checklist = checklistOf(row);
     const customerName = await this.customerNameOf(tx, scope, customerPartyId);
     const label = order.number ?? 'sales order';
+    const contract = await orderContractOf(tx, scope, row.salesOrderId);
     const project = await this.lifecycle.createProjectRows(tx, scope, actor, {
       name: customerName === null ? `Project for ${label}` : `${customerName} - ${label}`,
-      type: HANDOVER_PROJECT_TYPE,
+      type:
+        order.supplyType === null
+          ? HANDOVER_PROJECT_TYPE
+          : PROJECT_TYPE_BY_SUPPLY[order.supplyType],
       origin: 'handover',
       customerPartyId,
       salesOrderId: row.salesOrderId,
       quotationId: row.quotationId,
       handoverId: row.id,
+      contractId: contract?.id ?? null,
       manualReason: null,
       projectManagerUserId: pm,
       scope: checklist.find((e) => e.item === 'scope')?.content ?? '',
@@ -592,6 +599,7 @@ export class HandoversService {
       contractValue: order.total,
       contractValueNpr: order.amountNpr,
     });
+    if (contract !== null) await linkProjectToContract(tx, scope, contract.id, project.id);
     const updated = await updateVersioned(tx, projectHandovers, row.id, row.version, {
       status: 'accepted',
       projectId: project.id,
@@ -605,7 +613,7 @@ export class HandoversService {
       entityId: row.id,
       before: snapshot(row),
       after: snapshot(updated),
-      meta: { projectId: project.id, projectCode: project.code },
+      meta: { projectId: project.id, projectCode: project.code, contractId: contract?.id ?? null },
     });
     if (row.submittedBy !== null) {
       await this.notify?.notifyUser(tx, {
@@ -724,7 +732,7 @@ export class HandoversService {
     customerPartyId: string,
   ): Promise<string | null> {
     const r = await tx.execute<{ legal_name: string }>(
-      sql`SELECT legal_name FROM app.customers WHERE tenant_id = ${scope.tenantId} AND id = ${customerPartyId}`,
+      sql`SELECT legal_name FROM app.parties WHERE tenant_id = ${scope.tenantId} AND id = ${customerPartyId}`,
     );
     const name = r.rows[0]?.legal_name?.trim();
     return name === undefined || name.length === 0 ? null : name;

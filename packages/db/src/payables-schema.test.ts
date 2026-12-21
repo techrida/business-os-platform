@@ -4,7 +4,7 @@
 // columns. tsc cannot see a drift between the two, and the API queries through Drizzle while the database enforces
 // the SQL. No database needed: this reads the migration file.
 // Run with: pnpm --filter @bos/db exec vitest run src/payables-schema.test.ts
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { getTableConfig, getViewConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
@@ -29,11 +29,27 @@ import {
 } from './schema/payables.js';
 
 const BASE_SQL = readFileSync(new URL('../migrations/0035_payables.sql', import.meta.url), 'utf8');
+/** 0981/0982 unify the party tables. They land with W1-DB-MIGRATION; apply them when present. */
+const readWhenPresent = (file: string): string => {
+  const url = new URL(`../migrations/${file}`, import.meta.url);
+  return existsSync(url) ? readFileSync(url, 'utf8') : '';
+};
+const UNIFY_SQL = readWhenPresent('0981_party_unified_schema.sql');
+const CLEANUP_SQL = readWhenPresent('0982_party_unified_cleanup.sql');
+const HAS_UNIFY = UNIFY_SQL !== '' && CLEANUP_SQL !== '';
+/** Drops the tables 0981/0982 create so only their ALTER lines reach the parser. */
+const stripCreateTables = (text: string) =>
+  text.replace(/CREATE TABLE "app"\."\w+" \(\n[\s\S]*?\n\);/g, '');
 const migration = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 /** 0525 creates the payout tables (payouts-schema.test.ts compares them); only its ALTERs touch these tables. */
 const PAYOUTS_ALTERS = migration('../migrations/0525_payouts.sql')
   .split('\n')
   .filter((line) => line.startsWith('ALTER TABLE '))
+  .join('\n');
+/** 0540 (P7 F05): vendor_bills' own statements only; its invoices statements belong to the invoicing group. */
+const TAX_PERIOD_BILLS = migration('../migrations/0540_document_tax_period.sql')
+  .split('\n')
+  .filter((line) => line.includes('"app"."vendor_bills"'))
   .join('\n');
 const SQL_TEXT = [
   BASE_SQL,
@@ -42,6 +58,9 @@ const SQL_TEXT = [
   migration('../migrations/0526_payment_request_paid_statuses.sql'),
   migration('../migrations/0527_payment_request_bank_account_fk.sql'),
   migration('../migrations/0537_vendor_bill_line_account_fk.sql'),
+  TAX_PERIOD_BILLS,
+  migration('../migrations/0566_vendor_credit_note_link.sql'),
+  migration('../migrations/0805_vendor_bill_line_stock_match.sql'),
 ].join('\n');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
@@ -205,7 +224,11 @@ function viewColumns(): string[] {
 }
 
 describe('0035_payables and src/schema/payables.ts', () => {
-  const created = parseCreated(SQL_TEXT);
+  const created = parseCreated(
+    HAS_UNIFY
+      ? `${SQL_TEXT}\n${stripCreateTables(UNIFY_SQL)}\n${stripCreateTables(CLEANUP_SQL)}`
+      : SQL_TEXT,
+  );
   const altered = parseAltered(BASE_SQL);
 
   it('create the same seven tables', () => {
@@ -292,5 +315,20 @@ describe('0035_payables and src/schema/payables.ts', () => {
       expect(shape.columns.filter((c) => /account_number/.test(c))).toEqual([]);
     }
     expect(viewColumns().filter((c) => /paid|balance/.test(c))).toEqual([]);
+  });
+
+  it('0566 and payables.ts declare credits_bill_id with its key, check and index', () => {
+    const sqlShape = created.get('vendor_bills') ?? empty();
+    const tsShape = drizzleShape(vendorBills);
+    expect(sqlShape.columns).toContain('credits_bill_id');
+    expect(tsShape.columns).toContain('credits_bill_id');
+    expect(sqlShape.names.foreignKey).toContain(
+      'vendor_bills_credits_bill_fk (tenant_id,organization_id,vendor_id,credits_bill_id) -> vendor_bills(tenant_id,organization_id,vendor_id,id)',
+    );
+    expect(sqlShape.names.check).toContain('vendor_bills_credits_bill_check');
+    expect(sqlShape.names.index).toContain(
+      'vendor_bills_tenant_org_credits_bill_idx (tenant_id,organization_id,credits_bill_id)',
+    );
+    expect(sorted(tsShape)).toEqual(sorted(sqlShape));
   });
 });

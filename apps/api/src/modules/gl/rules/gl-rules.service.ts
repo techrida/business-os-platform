@@ -43,6 +43,7 @@ import type { PostingEventRow } from '../../ledger/ledger.service';
 import { PostingLoaderRegistry } from '../engine/posting-loader.registry';
 import { PostingPreviewService, type PostingPreview } from '../engine/posting-preview.service';
 import { exceptionReason } from '../engine/rule-evaluator';
+import { postingRuleTemplate } from '../templates/default-rules';
 import { GlRulesCaller } from './gl-rules.caller';
 import {
   postingRuleDto,
@@ -193,8 +194,7 @@ export class GlRulesService {
         inputs = rows.map(ruleInputOf);
         isExample = source.isExample;
       } else {
-        const templateRules: readonly PostingRuleInput[] = [];
-        inputs = templateRules;
+        inputs = postingRuleTemplate();
         isExample = true;
       }
 

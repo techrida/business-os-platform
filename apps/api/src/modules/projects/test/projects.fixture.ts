@@ -133,7 +133,7 @@ export interface ProjectsFixture {
   /** A confirmed sales order; `{ confirmed: false }` leaves it a draft (the confirming UPDATE is skipped). */
   seedConfirmedSalesOrder(
     customerPartyId?: string,
-    options?: { confirmed?: boolean },
+    options?: { confirmed?: boolean; supplyType?: 'goods' | 'service' | 'mixed' },
   ): Promise<ConfirmedSalesOrder>;
   /** An approved NPR 1,000 baseline budget of the project on an approved project_budget request (owner path). */
   seedApprovedBaseline(projectId: string): Promise<{ budgetId: string; approvalRequestId: string }>;
@@ -274,19 +274,21 @@ export async function createProjectsFixture(
 
   const seedCustomer = async (): Promise<string> => {
     const { partyId } = await createParty(ownerPool, { tenantId: t.tenantId, kind: 'customer' });
-    await systemTx((tx) =>
-      tx.execute(sql`INSERT INTO app.customers
-          (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-        VALUES (${partyId}, ${t.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme',
-                'Durbar Marg 1', 'Kathmandu')`),
-    );
+    await systemTx(async (tx) => {
+      await tx.execute(
+        sql`INSERT INTO app.customers (id, tenant_id) VALUES (${partyId}, ${t.tenantId})`,
+      );
+      await tx.execute(sql`UPDATE app.parties
+          SET legal_name = 'Acme Pvt. Ltd.', address_line = 'Durbar Marg 1', address_city = 'Kathmandu'
+          WHERE tenant_id = ${t.tenantId} AND id = ${partyId}`);
+    });
     return partyId;
   };
 
   let salesOrderSeq = 0;
   const seedConfirmedSalesOrder = async (
     customer?: string,
-    options: { confirmed?: boolean } = {},
+    options: { confirmed?: boolean; supplyType?: 'goods' | 'service' | 'mixed' } = {},
   ): Promise<ConfirmedSalesOrder> => {
     const customerPartyId = customer ?? (await seedCustomer());
     const tag = randomUUID().slice(0, 8);
@@ -299,8 +301,10 @@ export async function createProjectsFixture(
       );
       const quotationId = await one(
         tx,
-        sql`INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id)
-            VALUES (${t.tenantId}, ${t.organizationId}, ${`QT-${tag}`}, ${customerPartyId}, ${opportunityId})
+        sql`INSERT INTO app.quotations
+              (tenant_id, organization_id, number, customer_party_id, opportunity_id, supply_type)
+            VALUES (${t.tenantId}, ${t.organizationId}, ${`QT-${tag}`}, ${customerPartyId}, ${opportunityId},
+                    ${options.supplyType ?? null})
             RETURNING id`,
       );
       const versionId = await one(
@@ -314,9 +318,10 @@ export async function createProjectsFixture(
         tx,
         sql`INSERT INTO app.sales_orders
               (tenant_id, organization_id, customer_party_id, quotation_id, quotation_version_id, currency,
-               subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr, credit_days)
+               subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr, credit_days,
+               supply_type)
             VALUES (${t.tenantId}, ${t.organizationId}, ${customerPartyId}, ${quotationId}, ${versionId}, 'NPR',
-                    1000, 0, 1000, 130, 1130, 1, 1130, 30)
+                    1000, 0, 1000, 130, 1130, 1, 1130, 30, ${options.supplyType ?? null})
             RETURNING id`,
       );
       for (const [seq, label, trigger] of [

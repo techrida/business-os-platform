@@ -79,7 +79,11 @@ export function bankAccountCapabilities(
 ): BankAccountCapabilities {
   const decidable = row.status === 'proposed' && mayVerify;
   const isProposer = row.proposedBy === userId;
-  return { verify: decidable && !isProposer, verifyBlockedBySod: decidable && isProposer };
+  return {
+    verify: decidable && !isProposer,
+    verifyBlockedBySod: decidable && isProposer,
+    withdraw: row.status === 'proposed' && isProposer,
+  };
 }
 
 /** What a payment request (A2) copies from the vendor's verified account. No number, no ciphertext. */
@@ -160,4 +164,11 @@ export const proposerCannotVerify = () =>
     code: 'forbidden',
     message: 'The proposer of a bank account cannot verify it',
     reason: 'separation_of_duties',
+  });
+
+export const onlyProposerWithdraws = () =>
+  new ForbiddenException({
+    code: 'forbidden',
+    message: 'Only the person who proposed this bank change can withdraw it.',
+    reason: 'not_proposer',
   });

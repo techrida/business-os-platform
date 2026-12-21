@@ -19,6 +19,11 @@ import { notFound } from 'next/navigation';
 
 import { listVerificationCases, type Listing } from '@/components/p2/customers/api';
 import { isGuid, VERIFICATION_STATUS_LABEL } from '@/components/p2/customers/format';
+import {
+  ContactReadinessBadge,
+  contactReadinessWarnings,
+  PartyReadinessWarning,
+} from '@/components/p2/party-readiness';
 import { Alert } from '@/components/ui/alert';
 import { SuccessNotice } from '@/components/p4/success-notice';
 import { Badge } from '@/components/ui/badge';
@@ -26,9 +31,11 @@ import { LinkButton } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { CappedList } from '@/components/ui/capped-list';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
+import { getPartyReadiness } from '@/lib/api-parties';
 import {
   getVendor,
   getVendorReviewReadiness,
@@ -40,9 +47,12 @@ import {
 import { requireStaffSession } from '@/lib/bff';
 import { when } from '@/lib/kernel-format';
 import { getPermissionCheck } from '@/lib/live-permissions';
+import { getNumberSystems } from '@/lib/display-settings';
+import { listVendorActivity, listVendorHistory } from '@/lib/api-vendor-history';
 
 import {
   BankDecision,
+  BankWithdraw,
   ContactForm,
   LifecycleForm,
   PortalForm,
@@ -62,6 +72,9 @@ import {
 } from '../_lib/model';
 import styles from '../vendors.module.css';
 import layout from './vendor-detail.module.css';
+import { BlockedVendorBanner } from '../../procurement/blocked-vendor-banner';
+import { RecordActivityPanel } from '../../procurement/record-activity-panel';
+import { VendorHistory } from './_components/vendor-history';
 
 export const metadata: Metadata = { title: 'Vendor · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -127,46 +140,79 @@ function ContactTable({
         </tr>
       </thead>
       <tbody>
-        {rows.map((c) => (
-          <tr key={c.id}>
-            <Td>
-              <CellTitle
-                title={<span className={styles.long}>{c.name}</span>}
-                meta={c.isPrimary ? <Badge tone="info">Primary contact</Badge> : null}
-                note={c.role !== null ? <span className={styles.long}>{c.role}</span> : null}
-              />
-              {/* Under the name, in the same cell, so the table keeps its columns at phone width. */}
-              {mayWrite && !c.isPrimary ? (
-                <MakePrimaryForm
-                  vendorId={vendorId}
-                  contactId={c.id}
-                  contactName={c.name}
-                  version={c.version}
-                  idempotencyKey={randomUUID()}
+        {rows.map((c) => {
+          const listed = c.emails ?? [];
+          const emails =
+            listed.length > 0
+              ? listed
+              : c.email !== null
+                ? [{ email: c.email, label: null, isPrimary: true }]
+                : [];
+          const channels = {
+            fullName: c.name,
+            email: c.email,
+            emails: listed,
+            phones: c.phones,
+          };
+          const warnings = contactReadinessWarnings(channels);
+          return (
+            <tr key={c.id}>
+              <Td>
+                <CellTitle
+                  title={<span className={styles.long}>{c.name}</span>}
+                  meta={
+                    c.isPrimary || warnings.missingEmail || warnings.missingPhone ? (
+                      <>
+                        {c.isPrimary ? <Badge tone="info">Primary contact</Badge> : null}
+                        <ContactReadinessBadge contact={channels} />
+                      </>
+                    ) : null
+                  }
+                  note={c.role !== null ? <span className={styles.long}>{c.role}</span> : null}
                 />
-              ) : null}
-            </Td>
-            <Td>
-              {c.email !== null ? (
-                <a href={`mailto:${c.email}`} className={styles.long}>
-                  {c.email}
-                </a>
-              ) : (
-                <span className={styles.quiet}>Not set</span>
-              )}
-            </Td>
-            <Td nowrap>
-              {/* The API lists the primary number first. */}
-              {c.phones[0] !== undefined ? (
-                <a href={`tel:${c.phones[0].e164}`} className={styles.numeric}>
-                  {formatPartyPhoneForPrint(c.phones[0].e164)}
-                </a>
-              ) : (
-                <span className={styles.quiet}>Not set</span>
-              )}
-            </Td>
-          </tr>
-        ))}
+                {/* Under the name, in the same cell, so the table keeps its columns at phone width. */}
+                {mayWrite && !c.isPrimary ? (
+                  <MakePrimaryForm
+                    vendorId={vendorId}
+                    contactId={c.id}
+                    contactName={c.name}
+                    version={c.version}
+                    idempotencyKey={randomUUID()}
+                  />
+                ) : null}
+              </Td>
+              <Td>
+                {emails.length === 0 ? (
+                  <span className={styles.quiet}>Not set</span>
+                ) : (
+                  <div className={styles.emailList}>
+                    {emails.map((email) => (
+                      <span key={email.email} className={styles.emailLine}>
+                        <a href={`mailto:${email.email}`} className={styles.long}>
+                          {email.email}
+                        </a>
+                        {email.isPrimary ? <Badge tone="neutral">Primary email</Badge> : null}
+                        {email.label !== null ? (
+                          <span className={styles.quiet}>{email.label}</span>
+                        ) : null}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </Td>
+              <Td nowrap>
+                {/* The API lists the primary number first. */}
+                {c.phones[0] !== undefined ? (
+                  <a href={`tel:${c.phones[0].e164}`} className={styles.numeric}>
+                    {formatPartyPhoneForPrint(c.phones[0].e164)}
+                  </a>
+                ) : (
+                  <span className={styles.quiet}>Not set</span>
+                )}
+              </Td>
+            </tr>
+          );
+        })}
       </tbody>
     </Table>
   );
@@ -381,12 +427,15 @@ function BankSummary({ account: a }: { account: VendorBankAccountDto }) {
   );
 }
 
-function BankList({ rows }: { rows: readonly VendorBankAccountDto[] }) {
+function BankList({ rows, vendorId }: { rows: readonly VendorBankAccountDto[]; vendorId: string }) {
   return (
     <ul className={styles.stack}>
       {rows.map((a) => (
         <li key={a.id} className={styles.account}>
           <BankSummary account={a} />
+          {a.can?.withdraw ? (
+            <BankWithdraw vendorId={vendorId} accountId={a.id} idempotencyKey={randomUUID()} />
+          ) : null}
         </li>
       ))}
     </ul>
@@ -463,7 +512,7 @@ function Banks({
       ) : (
         <>
           <CappedList items={result.value} limit={LIST_LIMIT} title="Bank accounts">
-            {(shown) => <BankList rows={shown} />}
+            {(shown) => <BankList rows={shown} vendorId={vendor.id} />}
           </CappedList>
         </>
       )}
@@ -482,14 +531,26 @@ export default async function VendorPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string | string[]; saved?: string | string[] }>;
+  searchParams: Promise<{
+    created?: string | string[];
+    contact?: string | string[];
+    saved?: string | string[];
+    historyPage?: string | string[];
+  }>;
 }) {
   const { id } = await params;
   // An id that is not a GUID cannot be a vendor, so it never reaches the API.
   if (!isGuid(id)) notFound();
   const here = `/vendors/${id}`;
   const session = await requireStaffSession(here);
+  const numberSystemsRead = getNumberSystems();
   const flags = await searchParams;
+  const rawContactFlag = Array.isArray(flags.contact) ? flags.contact[0] : flags.contact;
+  const contactFailed = rawContactFlag === 'failed';
+  const rawHistoryPage = Array.isArray(flags.historyPage)
+    ? flags.historyPage[0]
+    : flags.historyPage;
+  const historyPage = Math.max(1, Number(rawHistoryPage) || 1);
 
   let vendor: VendorDto;
   try {
@@ -527,26 +588,33 @@ export default async function VendorPage({
   // "Send for review" needs the KYB case submitted, the state the API checks; asked only when it could show.
   const askReadiness = vendor.status === 'pending_kyc' && lifecycleCan.write;
   // The panels below load on their own: one failing leaves the profile and the other panels usable.
-  const [contacts, accounts, banks, cases, readiness] = await Promise.allSettled([
-    listVendorContacts(session, id),
-    listVendorAccounts(session, id),
-    listBankAccounts(session, id),
-    maySeeKyb ? listVerificationCases(session, { partyId: id }) : Promise.resolve(null),
-    askReadiness ? getVendorReviewReadiness(session, id) : Promise.resolve(null),
-  ]);
+  const [contacts, accounts, banks, cases, reviewReadiness, partyReadiness, history, activity] =
+    await Promise.allSettled([
+      listVendorContacts(session, id),
+      listVendorAccounts(session, id),
+      listBankAccounts(session, id),
+      maySeeKyb ? listVerificationCases(session, { partyId: id }) : Promise.resolve(null),
+      askReadiness ? getVendorReviewReadiness(session, id) : Promise.resolve(null),
+      allowed('partners.read') ? getPartyReadiness(session, id) : Promise.resolve(null),
+      listVendorHistory(session, id, historyPage),
+      listVendorActivity(session, id),
+    ]);
+  const numberSystems = await numberSystemsRead;
   // Unknown (not asked, or the read failed) counts as not submitted: the button stays hidden.
   const kybSubmitted =
-    readiness.status === 'fulfilled' && readiness.value !== null
-      ? readiness.value.kybSubmitted
+    reviewReadiness.status === 'fulfilled' && reviewReadiness.value !== null
+      ? reviewReadiness.value.kybSubmitted
       : undefined;
-
+  const partyReadinessRows =
+    partyReadiness.status === 'fulfilled' && partyReadiness.value !== null
+      ? partyReadiness.value
+      : [];
   const status = VENDOR_STATUS_LABEL[vendor.status];
   const editable = isEditable(vendor.status);
   const options = lifecycleOptions(vendor.status, lifecycleCan, kybSubmitted);
   const reviewHint = sendForReviewHint(vendor.status, lifecycleCan.write, kybSubmitted);
   const canEdit = grants.write && editable;
   const hasPrimaryMove = options.some((o) => o.tone === 'primary');
-  const hasHeaderActions = options.length > 0 || canEdit;
   const contactList = contacts.status === 'fulfilled' ? contacts.value : [];
   const pendingBanks =
     grants.verify && banks.status === 'fulfilled'
@@ -593,6 +661,18 @@ export default async function VendorPage({
   const facts: Fact[] = [
     { key: 'kind', label: 'Kind', value: VENDOR_KIND_LABEL[vendor.kind] },
     {
+      key: 'website',
+      label: 'Website',
+      value: vendor.website ? (
+        <a href={vendor.website} target="_blank" rel="noopener noreferrer" className={styles.long}>
+          {vendor.website}
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      ) : (
+        <span className={styles.quiet}>Not set</span>
+      ),
+    },
+    {
       key: 'pan',
       label: vendor.kind === 'foreign' ? 'Tax ID' : 'PAN',
       value:
@@ -637,41 +717,55 @@ export default async function VendorPage({
         status={<Badge tone={status.tone}>{status.text}</Badge>}
         description={vendor.tradeName ?? undefined}
         actions={
-          hasHeaderActions ? (
-            <>
-              {options.map((o) => (
-                <LifecycleForm
-                  key={o.command}
-                  vendorId={vendor.id}
-                  status={vendor.status}
-                  option={o}
-                  idempotencyKey={randomUUID()}
-                />
-              ))}
-              {canEdit ? (
-                <LinkButton
-                  href={`${here}/edit`}
-                  variant={hasPrimaryMove ? 'secondary' : 'primary'}
-                >
-                  Edit Details
-                </LinkButton>
-              ) : null}
-            </>
-          ) : null
+          <>
+            <LinkButton href={`/parties/${encodeURIComponent(vendor.id)}`} variant="secondary">
+              Organization profile
+            </LinkButton>
+            {options.map((o) => (
+              <LifecycleForm
+                key={o.command}
+                vendorId={vendor.id}
+                status={vendor.status}
+                option={o}
+                idempotencyKey={randomUUID()}
+              />
+            ))}
+            {canEdit ? (
+              <LinkButton href={`${here}/edit`} variant={hasPrimaryMove ? 'secondary' : 'primary'}>
+                Edit Details
+              </LinkButton>
+            ) : null}
+          </>
         }
       />
 
       {flags.created !== undefined ? (
-        <SuccessNotice message="Vendor added. Add a contact and a bank account before starting review." />
+        contactFailed ? (
+          <Alert
+            tone="warning"
+            role="status"
+            title="The vendor was saved, but its first contact was not"
+          >
+            Add a contact below so this vendor has someone to reach.
+          </Alert>
+        ) : (
+          <SuccessNotice message="Vendor added. Its first contact is saved. Add a bank account before starting review." />
+        )
       ) : flags.saved !== undefined ? (
         <SuccessNotice message="Changes saved." />
       ) : null}
+
+      <PartyReadinessWarning
+        readiness={partyReadinessRows}
+        editHref={canEdit ? `${here}/edit` : null}
+      />
 
       {activationBlock !== null ? (
         <Alert tone="info" role="status" title={activationBlock.title}>
           {activationBlock.message}
         </Alert>
       ) : null}
+      {vendor.status === 'blocked' ? <BlockedVendorBanner /> : null}
 
       <div
         className={[styles.columns, pendingBanks.length > 0 ? layout.withPending : undefined]
@@ -712,6 +806,13 @@ export default async function VendorPage({
           />
           <Accounts result={accounts} here={here} />
           <Banks result={banks} here={here} vendor={vendor} grants={grants} />
+          <VendorHistory
+            result={history}
+            page={historyPage}
+            here={here}
+            numberSystems={numberSystems}
+          />
+          <RecordActivityPanel title="Changes" result={activity} what="changes" retry={here} />
         </div>
 
         <div className={styles.sideStack}>
@@ -754,6 +855,7 @@ export default async function VendorPage({
           ) : null}
         </div>
       </div>
+      <RecordComments subjectType="vendor" subjectId={vendor.id} />
     </Page>
   );
 }

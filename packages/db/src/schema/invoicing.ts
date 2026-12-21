@@ -27,12 +27,11 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { approvalRequests } from './approvals.js';
-import { customers } from './crm.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 import { taxCodes } from './quotations.js';
-import { billingScheduleLines, salesOrders } from './sales.js';
+import { billingScheduleLines, salesOrderLines, salesOrders } from './sales.js';
 import { catalogItems } from './supply-catalogue.js';
 
 /** Postgres bytea as a Node Buffer (drizzle-orm 0.45 has no built-in bytea column). */
@@ -89,6 +88,8 @@ export const invoices = appSchema.table(
     issueDate: date('issue_date', { mode: 'string' }),
     /** BS issue date 'YYYY-MM-DD', on an issued document only. */
     issueDateBs: text('issue_date_bs'),
+    /** An AD day inside the BS month whose VAT return counts this document (0540). Set at issue. */
+    taxPeriodDate: date('tax_period_date', { mode: 'string' }),
     dueDate: date('due_date', { mode: 'string' }),
     currency: char('currency', { length: 3, enum: INVOICE_CURRENCIES }).notNull(),
     subtotal: money('subtotal').notNull().default('0'),
@@ -148,12 +149,7 @@ export const invoices = appSchema.table(
     foreignKey({
       name: 'invoices_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
-    }),
-    foreignKey({
-      name: 'invoices_customer_fk',
-      columns: [t.tenantId, t.customerPartyId],
-      foreignColumns: [customers.tenantId, customers.id],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'invoices_sales_order_fk',
@@ -202,6 +198,8 @@ export const invoices = appSchema.table(
     index('invoices_tenant_customer_party_idx').on(t.tenantId, t.customerPartyId),
     index('invoices_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('invoices_tenant_org_original_idx').on(t.tenantId, t.organizationId, t.originalInvoiceId),
+    /** The VAT return and register (0540): documents of one entity by their approved tax period. */
+    index('invoices_tenant_org_tax_period_idx').on(t.tenantId, t.organizationId, t.taxPeriodDate),
     /** The sales VAT register (0177): issued documents of one entity by issue date. */
     index('invoices_issued_date_idx')
       .on(t.tenantId, t.organizationId, t.issueDate)
@@ -307,6 +305,8 @@ export const invoiceLines = appSchema.table(
     originalLineId: uuid('original_line_id'),
     /** The catalogue item the line came from (P7 C27, 0910); null for a free-text or lump line. */
     catalogItemId: uuid('catalog_item_id'),
+    /** The sales order line an itemized schedule invoice line bills (P7 C32, 0950); null on every other line. */
+    salesOrderLineId: uuid('sales_order_line_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -354,6 +354,16 @@ export const invoiceLines = appSchema.table(
       columns: [t.tenantId, t.catalogItemId],
       foreignColumns: [catalogItems.tenantId, catalogItems.id],
     }),
+    foreignKey({
+      name: 'invoice_lines_sales_order_line_fk',
+      columns: [t.tenantId, t.organizationId, t.salesOrderLineId],
+      foreignColumns: [
+        salesOrderLines.tenantId,
+        salesOrderLines.organizationId,
+        salesOrderLines.id,
+      ],
+    }),
+    index('invoice_lines_tenant_sales_order_line_idx').on(t.tenantId, t.salesOrderLineId),
     index('invoice_lines_tenant_tax_code_idx').on(t.tenantId, t.taxCodeId),
     index('invoice_lines_tenant_original_line_idx').on(t.tenantId, t.originalLineId),
     check('invoice_lines_line_no_check', sql`${t.lineNo} >= 1`),

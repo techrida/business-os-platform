@@ -53,6 +53,7 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import { LeadLostReasonsService } from '../../leads/lost-reasons.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { OpportunitiesService } from '../../opportunities/opportunities.service';
+import { PartyReadinessService } from '../../parties/party-readiness.service';
 import { PortalController } from '../../portal/portal.controller';
 import { PortalService } from '../../portal/portal.service';
 import { DrizzlePortalQuotationStore } from '../../portal/portal.store';
@@ -130,11 +131,11 @@ const money = {
   toNprSnapshot: () => Promise.reject(new Error('MoneyService is not used for NPR quotations')),
 } as unknown as MoneyService;
 
-/** A customer contact; `email` must already be lower-cased and trimmed (customer_contacts_email_norm_check). */
+/** A customer contact; `email` must already be lower-cased and trimmed (party_contacts_email_norm_check). */
 async function seedContact(customerId: string, email: string | null): Promise<string> {
   const { rows } = await withTx(db, scopeA, systemActor('test'), (tx) =>
     tx.execute<{ id: string }>(
-      sql`INSERT INTO app.customer_contacts (tenant_id, customer_id, full_name, email_norm)
+      sql`INSERT INTO app.party_contacts (tenant_id, party_id, full_name, email_norm)
           VALUES (${f.tenantId}, ${customerId}, 'Sita Buyer', ${email})
           RETURNING id`,
     ),
@@ -163,13 +164,16 @@ beforeAll(async () => {
     tenantId: f.tenantId,
     kind: 'customer',
   });
-  await withTx(db, scopeA, systemActor('test'), (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-          VALUES (${otherCustomerId}, ${f.tenantId}, ${`CUS-${otherCustomerId.slice(0, 8)}`},
-                  'Other Pvt. Ltd.', 'other', '2 New Road', 'Kathmandu')`,
-    ),
-  );
+  await withTx(db, scopeA, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.parties
+          SET legal_name = 'Other Pvt. Ltd.', address_line = '2 New Road', address_city = 'Kathmandu'
+          WHERE tenant_id = ${f.tenantId} AND id = ${otherCustomerId}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.customers (id, tenant_id) VALUES (${otherCustomerId}, ${f.tenantId})`,
+    );
+  });
   otherCustomerContactId = await seedContact(otherCustomerId, 'someone@other.example');
 
   const audit = new AuditService(db);
@@ -195,12 +199,14 @@ beforeAll(async () => {
     caller,
     new LeadLostReasonsService(db, audit, caller),
   );
+  const readiness = new PartyReadinessService(db, authz as unknown as AuthzService, caller);
   const make = (now: Date) =>
     new QuotationSendService(
       db,
       authz as unknown as AuthzService,
       audit,
       opps,
+      readiness,
       notify,
       new QuotationSendStore(),
       caller,
@@ -568,7 +574,7 @@ describe('QuotationSendService.send', () => {
     // A removed contact keeps its row (C31) but must not receive anything new.
     await withTx(db, scopeA, systemActor('test'), (tx) =>
       tx.execute(
-        sql`UPDATE app.customer_contacts
+        sql`UPDATE app.party_contacts
                SET removed_at = now(),
                    removed_by = (SELECT id FROM app.users WHERE tenant_id = ${f.tenantId} ORDER BY id LIMIT 1)
              WHERE id = ${removed}`,

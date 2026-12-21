@@ -59,6 +59,43 @@ describe('QuotationView markup', () => {
     expect(html).not.toContain('undefined');
   });
 
+  it('shows a party with no address without printing an address block', () => {
+    const view = sampleView({
+      customer: {
+        legalName: 'Acme Inc.',
+        panVatNo: null,
+        country: 'US',
+        address: null,
+      },
+    });
+    const html = renderToStaticMarkup(<QuotationView view={view} today={TODAY} />);
+    expect(html).toContain('Acme Inc.');
+    expect(html.match(/<address/g)).toHaveLength(1);
+    expect(html).not.toContain('null');
+    expect(html).not.toContain('undefined');
+
+    const noAddresses = sampleView({
+      issuer: {
+        legalName: 'Techrida Pvt. Ltd.',
+        panVatNo: '601234567',
+        country: 'NP',
+        address: null,
+      },
+      customer: {
+        legalName: 'Acme Inc.',
+        panVatNo: null,
+        country: 'US',
+        address: null,
+      },
+    });
+    const bare = renderToStaticMarkup(<QuotationView view={noAddresses} today={TODAY} />);
+    expect(bare).toContain('Techrida Pvt. Ltd.');
+    expect(bare).toContain('Acme Inc.');
+    expect(bare).not.toContain('<address');
+    expect(bare).not.toContain('null');
+    expect(bare).not.toContain('undefined');
+  });
+
   it('shows a USD quotation with every field filled and no internal word anywhere', () => {
     const html = renderToStaticMarkup(<QuotationView view={sampleView()} today={TODAY} />);
     expect(forbiddenIn(html)).toEqual([]);
@@ -282,6 +319,25 @@ describe('QuotationList markup', () => {
     expect(html).toContain('USD 2,690,999.99');
     expect(html).toContain('23 Nov 2026');
     expect(html).toContain(`href="/quotations/${sampleListItem().id}"`);
+  });
+});
+
+describe('contract signing link (C17)', () => {
+  it('links to the contract the customer must sign', () => {
+    const contractId = '11111111-1111-4111-8111-111111111111';
+    const linked = renderToStaticMarkup(
+      <QuotationView
+        view={sampleView({ contractToSign: { id: contractId, number: 'CON-2083-0004' } })}
+        today={TODAY}
+      />,
+    );
+    expect(linked).toContain(`href="/contracts/${contractId}/sign"`);
+    expect(linked).toContain('Sign the contract');
+
+    const unlinked = renderToStaticMarkup(
+      <QuotationView view={sampleView({ contractToSign: null })} today={TODAY} />,
+    );
+    expect(unlinked).not.toContain('Sign the contract');
   });
 });
 

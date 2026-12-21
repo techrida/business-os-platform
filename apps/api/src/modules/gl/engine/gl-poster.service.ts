@@ -3,11 +3,15 @@
 // later, in its own transaction, in the worker.
 import {
   AS_BUILT_POSTING_EVENT_TYPES,
+  OPENING_JOURNAL_EVENT_TYPE,
   POSTING_EVENT_TYPES,
   type PostingEventV2,
   PostingEventV2Schema,
   type PostingExceptionCode,
+  dayBefore,
+  postsAsOpening,
   postingEventType,
+  YEAR_CLOSE_EVENT_TYPES,
 } from '@bos/contracts';
 import {
   fiscalPeriods,
@@ -18,7 +22,7 @@ import {
   scoped,
 } from '@bos/db';
 import { Injectable } from '@nestjs/common';
-import { and, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
+import { and, eq, type SQL, sql } from 'drizzle-orm';
 
 import { TenantRunner } from '../../../platform/db/tenant-run';
 import { type DbTransaction, systemActor, type TxScope } from '../../../platform/db/tx';
@@ -26,6 +30,13 @@ import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import type { PostingEventRow } from '../../ledger/ledger.service';
 import { lockBooks } from './books-lock';
+import {
+  findAlreadyPostedOrIgnored,
+  findCoveringPeriodForShare,
+  hasRunningPostingRun,
+  toJournalLineInserts,
+} from './gl-engine.queries';
+import { booksStartFilter, manualJournalKind } from './books-start-filter';
 import { GL_POST_ACTOR_JOB } from './gl-post.constants';
 import { type BooksView, JournalBuilder, readBooks } from './journal-builder';
 import { PostingGateRegistry } from './posting-gate.registry';
@@ -65,6 +76,14 @@ export class GlPosterService {
   }
 
   /**
+   * The business date of an event as SQL over the alias `pe`: the same date the loader's `load` returns, so the
+   * sweep's filters, order and counts agree with the poster. Runs in the caller's transaction.
+   */
+  eventDateSql(scope: TxScope): SQL {
+    return this.loaders.accountingDateSql(scope);
+  }
+
+  /**
    * Events of the entity with no journal in the current generation and no open gate. Used by F08 and F21. Runs in
    * the caller's transaction.
    */
@@ -90,7 +109,7 @@ export class GlPosterService {
       if (from === null) continue;
       const gated = await tx.execute<{ n: number }>(sql`
         SELECT count(*)::int AS n FROM app.posting_events pe
-        WHERE ${this.unpostedWhere(scope, books, range)} AND pe.event = ${event} AND ${EVENT_DATE} >= ${from}`);
+        WHERE ${this.unpostedWhere(scope, books, range)} AND pe.event = ${event} AND ${this.eventDateSql(scope)} >= ${from}`);
       total += gated.rows[0]?.n ?? 0;
     }
     return total;
@@ -121,7 +140,7 @@ export class GlPosterService {
       );
       if (types.length === 0) continue;
       const from = await gate.postsFrom(tx, scope);
-      const held = from === null ? sql`true` : sql`${EVENT_DATE} < ${from}`;
+      const held = from === null ? sql`true` : sql`${this.eventDateSql(scope)} < ${from}`;
       parts.push(sql`NOT (pe.event IN (${sql.join(types, sql`, `)}) AND ${held})`);
     }
     return sql.join(parts, sql` AND `);
@@ -135,8 +154,17 @@ export class GlPosterService {
       AND NOT EXISTS (SELECT 1 FROM app.posting_exceptions x WHERE x.tenant_id = pe.tenant_id
         AND x.organization_id = pe.organization_id AND x.posting_event_id = pe.id
         AND x.generation = ${books.generation} AND x.status = 'ignored_with_reason')
-      AND (${books.booksStartDate}::date IS NULL OR ${EVENT_DATE} >= ${books.booksStartDate}::date)
-      ${range ? sql`AND ${EVENT_DATE} BETWEEN ${range.from}::date AND ${range.to}::date` : sql``}`;
+      AND ${booksStartFilter(
+        {
+          event: sql`pe.event`,
+          sourceId: sql`pe.source_id`,
+          tenantId: sql`pe.tenant_id`,
+          organizationId: sql`pe.organization_id`,
+        },
+        this.eventDateSql(scope),
+        books.booksStartDate,
+      )}
+      ${range ? sql`AND ${this.eventDateSql(scope)} BETWEEN ${range.from}::date AND ${range.to}::date` : sql``}`;
   }
 
   private async postInTx(
@@ -145,12 +173,10 @@ export class GlPosterService {
     postingEventId: string,
   ): Promise<'posted' | 'exception' | 'skipped'> {
     await lockBooks(tx, scope, 'share');
+    if (await hasRunningPostingRun(tx, scope)) return 'skipped';
+
     const books = await readBooks(tx, scope);
     if (books.state === 'setup' || books.generation === 0) return 'skipped';
-
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${'gl-post:' + postingEventId}, 0))`,
-    );
 
     const [row] = await tx
       .select()
@@ -158,33 +184,29 @@ export class GlPosterService {
       .where(scoped(scope).where(postingEvents, eq(postingEvents.id, postingEventId)));
     if (row === undefined) return 'skipped';
 
-    const [posted] = await tx
-      .select({ id: journals.id })
-      .from(journals)
-      .where(
-        scoped(scope).where(
-          journals,
-          and(eq(journals.postingEventId, row.id), eq(journals.generation, books.generation)),
-        ),
-      )
-      .limit(1);
-    if (posted !== undefined) return 'skipped';
+    return this.postIntoGeneration(tx, scope, books, row, {
+      numbered: books.state === 'live',
+      notify: true,
+    });
+  }
 
-    const [ignored] = await tx
-      .select({ id: postingExceptions.id })
-      .from(postingExceptions)
-      .where(
-        scoped(scope).where(
-          postingExceptions,
-          and(
-            eq(postingExceptions.postingEventId, row.id),
-            eq(postingExceptions.generation, books.generation),
-            eq(postingExceptions.status, 'ignored_with_reason'),
-          ),
-        ),
-      )
-      .limit(1);
-    if (ignored !== undefined) return 'skipped';
+  /**
+   * Posts one event into books.generation (which may be a generation reports do not read yet). The caller holds the
+   * books row lock (share or exclusive). numbered: issue a JV number (live posting and the go-live run).
+   * notify: tell Finance about a new exception (false inside a run; the run reports its count).
+   */
+  async postIntoGeneration(
+    tx: DbTransaction,
+    scope: TxScope,
+    books: BooksView,
+    row: PostingEventRow,
+    options: { numbered: boolean; notify: boolean },
+  ): Promise<'posted' | 'exception' | 'skipped'> {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${'gl-post:' + row.id}, 0))`,
+    );
+
+    if (await findAlreadyPostedOrIgnored(tx, scope, row.id, books.generation)) return 'skipped';
     // Taken under the event lock, so a refusal knows whether another poster rewrote the exception since.
     const attemptedAt = new Date();
     const seen = await this.openException(tx, scope, row.id, books.generation);
@@ -197,15 +219,32 @@ export class GlPosterService {
       if (loader === undefined) return 'skipped';
       const loaded = await loader.load(tx, scope, row);
       if (loaded === null) {
-        return this.exception(tx, scope, row, books.generation, null, 'SOURCE_MISSING', {
-          eventType: row.event,
-        });
+        return this.exception(
+          tx,
+          scope,
+          row,
+          books.generation,
+          null,
+          'SOURCE_MISSING',
+          {
+            eventType: row.event,
+          },
+          options.notify,
+        );
       }
       event = loaded;
     }
 
     const accountingDate = row.accountingDate ?? event.accountingDate;
-    if (books.booksStartDate !== null && accountingDate < books.booksStartDate) return 'skipped';
+    if (books.booksStartDate !== null && accountingDate < books.booksStartDate) {
+      const kind =
+        event.eventType === OPENING_JOURNAL_EVENT_TYPE &&
+        accountingDate === dayBefore(books.booksStartDate)
+          ? await manualJournalKind(tx, scope, event.sourceId)
+          : null;
+      if (!postsAsOpening(event.eventType, accountingDate, books.booksStartDate, kind))
+        return 'skipped';
+    }
 
     const owner = postingEventType(event.eventType)?.owner;
     const gate = owner ? this.gates.gateFor(owner) : undefined;
@@ -246,30 +285,39 @@ export class GlPosterService {
       return 'skipped';
     }
     if (!built.ok) {
-      return this.exception(tx, scope, row, books.generation, event, built.code, built.detail);
+      return this.exception(
+        tx,
+        scope,
+        row,
+        books.generation,
+        event,
+        built.code,
+        built.detail,
+        options.notify,
+      );
     }
 
-    // The covering period, share-locked so a hard close waits for this posting (the books row is already locked).
-    const [period] = await tx
-      .select({ id: fiscalPeriods.id, name: fiscalPeriods.name, status: fiscalPeriods.status })
-      .from(fiscalPeriods)
-      .where(
-        scoped(scope).where(
-          fiscalPeriods,
-          and(
-            lte(fiscalPeriods.startDate, accountingDate),
-            gte(fiscalPeriods.endDate, accountingDate),
-          ),
-        ),
-      )
-      .limit(1)
-      .for('share');
-    if (period?.status === 'hard_closed') {
-      return this.exception(tx, scope, row, books.generation, event, 'PERIOD_CLOSED', {
-        eventType: event.eventType,
-        periodName: period.name,
-        accountingDate,
-      });
+    // The covering period, share-locked so a close waits for this posting (the books row is already locked).
+    const period = await findCoveringPeriodForShare(tx, scope, accountingDate);
+    const yearEnd = (YEAR_CLOSE_EVENT_TYPES as readonly string[]).includes(event.eventType);
+    if (
+      period !== undefined &&
+      (period.status === 'soft_closed' || (period.status === 'hard_closed' && !yearEnd))
+    ) {
+      return this.exception(
+        tx,
+        scope,
+        row,
+        books.generation,
+        event,
+        'PERIOD_CLOSED',
+        {
+          eventType: event.eventType,
+          periodName: period.name,
+          accountingDate,
+        },
+        options.notify,
+      );
     }
     if (period === undefined) {
       // R-16, R3B-A08: without any period the entity posts with none; once it has one, an uncovered date is refused,
@@ -281,18 +329,26 @@ export class GlPosterService {
         .limit(1);
       const opening = books.booksStartDate !== null && accountingDate < books.booksStartDate;
       if (anyPeriod !== undefined && !opening) {
-        return this.exception(tx, scope, row, books.generation, event, 'PERIOD_NOT_SET_UP', {
-          eventType: event.eventType,
-          accountingDate,
-        });
+        return this.exception(
+          tx,
+          scope,
+          row,
+          books.generation,
+          event,
+          'PERIOD_NOT_SET_UP',
+          {
+            eventType: event.eventType,
+            accountingDate,
+          },
+          options.notify,
+        );
       }
     }
 
     // The number series is the last row lock (lock-order.ts); never taken on an exception path.
-    const n =
-      books.state === 'live'
-        ? await this.numbering.issue(tx, 'JV', new Date(`${accountingDate}T00:00:00+05:45`))
-        : null;
+    const n = options.numbered
+      ? await this.numbering.issue(tx, 'JV', new Date(`${accountingDate}T00:00:00+05:45`))
+      : null;
 
     try {
       const [journal] = await tx
@@ -308,8 +364,8 @@ export class GlPosterService {
           fiscalPeriodId: period?.id ?? null,
           accountingDate,
           documentDate: event.documentDate,
-          journalType: built.journalType,
-          reversesJournalId: built.reversesJournalId,
+          journalType: yearEnd ? 'closing' : built.journalType,
+          reversesJournalId: yearEnd ? null : built.reversesJournalId,
           ruleSetId: built.ruleSetId,
           sourceType: row.sourceType,
           sourceId: row.sourceId,
@@ -322,24 +378,25 @@ export class GlPosterService {
       if (journal === undefined)
         throw new Error(`journal for posting event ${row.id} was not written`);
 
-      await tx.insert(journalLines).values(
-        built.lines.map((line, i) => ({
-          ...scope,
-          journalId: journal.id,
-          lineNo: i + 1,
-          glAccountId: line.glAccountId,
-          debitNpr: line.side === 'debit' ? line.amountNpr : '0',
-          creditNpr: line.side === 'credit' ? line.amountNpr : '0',
-          currency: line.currency ?? event.currency,
-          amount: line.amount,
-          fxRate: line.fxRate ?? event.fxRate,
-          componentKey: line.componentKey,
-          accountingDate,
-          generation: books.generation,
-          ...line.dims,
-          memo: line.memo,
-        })),
-      );
+      await tx
+        .insert(journalLines)
+        .values(
+          toJournalLineInserts(
+            scope,
+            journal.id,
+            accountingDate,
+            books.generation,
+            event,
+            built.lines,
+          ),
+        );
+      if (event.eventType === 'finance.year.closed') {
+        await tx.execute(sql`UPDATE app.fiscal_years SET closing_journal_id = ${journal.id}, updated_at = now()
+          WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}
+            AND id = (SELECT c.fiscal_year_id FROM app.fiscal_year_closes c
+              WHERE c.tenant_id = ${scope.tenantId} AND c.organization_id = ${scope.organizationId}
+                AND c.id = ${row.sourceId} AND c.reopened_at IS NULL)`);
+      }
     } catch (error) {
       const refusal = refusalOf(error);
       if (refusal === undefined) throw error;
@@ -382,32 +439,7 @@ export class GlPosterService {
       .from(postingEvents)
       .where(scoped(scope).where(postingEvents, eq(postingEvents.id, postingEventId)));
     if (row === undefined) return 'skipped';
-    const [posted] = await tx
-      .select({ id: journals.id })
-      .from(journals)
-      .where(
-        scoped(scope).where(
-          journals,
-          and(eq(journals.postingEventId, row.id), eq(journals.generation, books.generation)),
-        ),
-      )
-      .limit(1);
-    if (posted !== undefined) return 'skipped';
-    const [ignored] = await tx
-      .select({ id: postingExceptions.id })
-      .from(postingExceptions)
-      .where(
-        scoped(scope).where(
-          postingExceptions,
-          and(
-            eq(postingExceptions.postingEventId, row.id),
-            eq(postingExceptions.generation, books.generation),
-            eq(postingExceptions.status, 'ignored_with_reason'),
-          ),
-        ),
-      )
-      .limit(1);
-    if (ignored !== undefined) return 'skipped';
+    if (await findAlreadyPostedOrIgnored(tx, scope, row.id, books.generation)) return 'skipped';
     // Another poster wrote the exception between this attempt's rollback and now: its diagnosis is newer, keep it.
     const open = await this.openException(tx, scope, row.id, books.generation);
     if (open !== undefined && !sameException(open, refused.seen)) return 'exception';
@@ -420,6 +452,7 @@ export class GlPosterService {
       event,
       'POSTING_REFUSED_BY_DATABASE',
       refused.refusal,
+      true,
       // Dated at the attempt, so a rule or account change made since still makes the sweep retry the event.
       refused.attemptedAt,
     );
@@ -460,6 +493,7 @@ export class GlPosterService {
     event: PostingEventV2 | null,
     code: PostingExceptionCode,
     detail: Record<string, string>,
+    notify = true,
     at: Date = new Date(),
   ): Promise<'exception'> {
     const [open] = await tx
@@ -489,12 +523,14 @@ export class GlPosterService {
       .returning({ id: postingExceptions.id });
     if (created === undefined)
       throw new Error(`exception for posting event ${row.id} was not written`);
-    await this.notify.notifyRole(tx, 'finance', {
-      title: 'A document could not be posted',
-      body: `${event?.documentNumber ?? row.sourceType}: ${exceptionReason(code, detail)}`,
-      link: '/accounting/exceptions',
-      dedupeKey: `gl.exception:${created.id}`,
-    });
+    if (notify) {
+      await this.notify.notifyRole(tx, 'finance', {
+        title: 'A document could not be posted',
+        body: `${event?.documentNumber ?? row.sourceType}: ${exceptionReason(code, detail)}`,
+        link: '/accounting/exceptions',
+        dedupeKey: `gl.exception:${created.id}`,
+      });
+    }
     return 'exception';
   }
 }
@@ -534,9 +570,6 @@ function refusalOf(error: unknown): Record<string, string> | undefined {
   }
   return undefined;
 }
-
-/** The day an event belongs to: its accounting date, or for an as-built event its creation day in Kathmandu. */
-const EVENT_DATE = sql`coalesce(pe.accounting_date, (pe.created_at AT TIME ZONE 'Asia/Kathmandu')::date)`;
 
 interface SeenException {
   id: string;

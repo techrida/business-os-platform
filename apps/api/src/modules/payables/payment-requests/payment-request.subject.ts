@@ -7,7 +7,7 @@
 // - approved again on a request that is already approved (a replayed decision): nothing to do, so it returns.
 // A request that is not waiting for this decision is refused (409), never silently skipped.
 import type { ApprovalContext, ReferenceName } from '@bos/contracts';
-import { openItems, paymentRequestLines, paymentRequests, scoped, vendors } from '@bos/db';
+import { openItems, parties, paymentRequestLines, paymentRequests, scoped } from '@bos/db';
 import { ConflictException, Logger } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
@@ -88,14 +88,14 @@ export class PaymentRequestSubject implements ApprovalSubject {
         totalAmount: paymentRequests.totalAmount,
         status: paymentRequests.status,
         requestedBy: paymentRequests.requestedBy,
-        vendorName: vendors.legalName,
+        vendorName: parties.legalName,
       })
       .from(paymentRequests)
       .leftJoin(
-        vendors,
+        parties,
         and(
-          eq(vendors.tenantId, paymentRequests.tenantId),
-          eq(vendors.id, paymentRequests.vendorId),
+          eq(parties.tenantId, paymentRequests.tenantId),
+          eq(parties.id, paymentRequests.vendorId),
         ),
       )
       .where(scoped(scope).where(paymentRequests, eq(paymentRequests.id, request.documentId)));

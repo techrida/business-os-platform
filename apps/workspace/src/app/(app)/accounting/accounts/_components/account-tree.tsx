@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { GlAccountDto } from '@bos/contracts';
 import { formatMoney } from '@bos/locale';
 
@@ -36,7 +37,9 @@ export function AccountTree({ accounts, canWrite, keySeed }: AccountTreeProps) {
       <tbody>
         {accounts.map((account, index) => (
           <tr key={account.id}>
-            <Td nowrap>{account.code}</Td>
+            <Td nowrap>
+              <Link href={`/accounting/accounts/${account.id}`}>{account.code}</Link>
+            </Td>
             <Td>
               <div className={styles.inline} style={{ paddingInlineStart: account.depth * 16 }}>
                 {account.isPostable ? account.name : <strong>{account.name}</strong>}

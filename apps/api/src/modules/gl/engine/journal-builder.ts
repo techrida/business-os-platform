@@ -30,7 +30,9 @@ import {
   buildDraftLines,
   type DraftLine,
   type EngineFailure,
+  foldEquivalentLines,
   type RuleRow,
+  sourceFailureOf,
 } from './rule-evaluator';
 
 export interface BooksView {
@@ -53,6 +55,8 @@ export interface BuiltLine {
   currency?: string;
   fxRate?: string;
   componentKey: string | null;
+  /** Internal source facts for as-built lines; never part of the public posting-event schema. */
+  sourceProvenance?: string;
   memo: string | null;
   dims: {
     customerPartyId?: string;
@@ -120,6 +124,9 @@ export class JournalBuilder {
     accountingDate: string,
     options?: { ruleSetId?: string },
   ): Promise<BuiltJournal> {
+    const blocked = sourceFailureOf(event);
+    if (blocked !== undefined) return blocked;
+
     const inScope = <T extends { tenantId: AnyPgColumn; organizationId: AnyPgColumn }>(t: T) => [
       eq(t.tenantId, scope.tenantId),
       eq(t.organizationId, scope.organizationId),
@@ -233,13 +240,24 @@ export class JournalBuilder {
         side: line.side,
         amountNpr: line.amountNpr,
         amount: line.amount,
+        ...(internalMoney(line.component) === undefined
+          ? {}
+          : {
+              currency: internalMoney(line.component)!.currency,
+              fxRate: internalMoney(line.component)!.fxRate,
+              sourceProvenance: internalMoney(line.component)!.provenance,
+            }),
         componentKey: line.componentKey,
         memo: line.memo,
         dims: dimsOf(event, line, account.isControl),
       });
     }
 
-    const bal = balanceLines(lines, books.toleranceNpr);
+    const folded = foldEquivalentLines(lines, event.eventType);
+    if (!folded.ok) return folded;
+    if (folded.lines.length === 0) return { ok: true, nothingToPost: true };
+
+    const bal = balanceLines(folded.lines, books.toleranceNpr);
     if (!bal.ok) {
       return {
         ok: false,
@@ -247,10 +265,11 @@ export class JournalBuilder {
         detail: { eventType: event.eventType, differenceNpr: bal.differenceNpr },
       };
     }
+    const postedLines = folded.lines;
     if (bal.rounding !== null) {
       const account = await resolve({ kind: 'role', roleKey: 'rounding' }, 'rounding');
       if ('ok' in account) return account;
-      lines.push({
+      postedLines.push({
         glAccountId: account.id,
         accountCode: account.code,
         accountName: account.name,
@@ -259,13 +278,15 @@ export class JournalBuilder {
         side: bal.rounding.side,
         amountNpr: bal.rounding.amountNpr,
         amount: '0',
+        currency: 'NPR',
+        fxRate: '1',
         componentKey: 'rounding',
         memo: null,
         dims: {},
       });
     }
 
-    if (books.state === 'live' && (set.isExample || lines.some((l) => l.isExample))) {
+    if (books.state === 'live' && (set.isExample || postedLines.some((l) => l.isExample))) {
       return {
         ok: false,
         code: 'EXAMPLE_CONFIG',
@@ -279,7 +300,7 @@ export class JournalBuilder {
       reversesJournalId: null,
       ruleSetId: set.id,
       ruleSetIsExample: set.isExample,
-      lines,
+      lines: postedLines,
       totalNpr: bal.totalNpr,
     };
   }
@@ -486,6 +507,22 @@ export class JournalBuilder {
     }
     return account;
   }
+}
+
+function internalMoney(
+  component: unknown,
+): { currency: string; fxRate: string; provenance: string } | undefined {
+  if (component === null || typeof component !== 'object') return undefined;
+  const money = (component as { sourceMoney?: unknown }).sourceMoney;
+  if (money === null || typeof money !== 'object') return undefined;
+  const row = money as Record<string, unknown>;
+  if (
+    typeof row.currency !== 'string' ||
+    typeof row.fxRate !== 'string' ||
+    typeof row.provenance !== 'string'
+  )
+    return undefined;
+  return { currency: row.currency, fxRate: row.fxRate, provenance: row.provenance };
 }
 
 const DIM_KEYS = [

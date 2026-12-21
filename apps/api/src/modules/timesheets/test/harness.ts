@@ -289,8 +289,11 @@ export async function newProject(
   });
   const projectId = randomUUID();
   await sys(h, async (tx) => {
-    await tx.execute(sql`INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-      VALUES (${partyId}, ${h.scope.tenantId}, ${`CUS-${partyId.slice(0, 8)}`}, 'Acme Pvt. Ltd.', 'acme', 'Durbar Marg 1', 'Kathmandu')`);
+    await tx.execute(
+      sql`UPDATE app.parties SET legal_name = 'Acme Pvt. Ltd.', address_line = 'Durbar Marg 1', address_city = 'Kathmandu' WHERE id = ${partyId} AND tenant_id = ${h.scope.tenantId}`,
+    );
+    await tx.execute(sql`INSERT INTO app.customers (id, tenant_id)
+      VALUES (${partyId}, ${h.scope.tenantId})`);
     await tx.execute(sql`INSERT INTO app.projects
         (id, tenant_id, organization_id, code, name, origin, type, customer_party_id, project_manager_user_id, manual_reason)
       VALUES (${projectId}, ${h.scope.tenantId}, ${h.scope.organizationId}, ${`PRJ-${projectId.slice(0, 8)}`},

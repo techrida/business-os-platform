@@ -13,7 +13,7 @@ import {
   createTenantWithEntity,
 } from '../../../../packages/db/src/testing/fixtures.js';
 import type { SeedScope } from '../db-seed.js';
-import { DEMO_PAYROLL_GRANTS } from './platform.js';
+import { DEMO_HR_APPROVAL_GRANTS, DEMO_PAYROLL_GRANTS } from './platform.js';
 import { DEMO_VENDOR_PAN } from './personas.js';
 import { demoSeedContext, runDemoSeed, type DemoStaffPerson } from './run.js';
 
@@ -154,6 +154,64 @@ describe('demo seed on Postgres', () => {
   );
 
   it(
+    'links legacy demo employees to their personas before seeding manager lines',
+    async () => {
+      const tenant = await demoTenant();
+      const ctx = await demoSeedContext(
+        owner,
+        tenant.zitadelOrgId,
+        tenant.correlationId,
+        tenant.people,
+      );
+      await asFounder(tenant, (client) =>
+        client.query(
+          `INSERT INTO app.employees
+             (tenant_id, organization_id, employee_no, legal_name, status, employment_type, join_date, record_complete)
+           VALUES
+             ($1, $2, 'D-001', 'Anita Break', 'active', 'permanent', '2025-07-17', true),
+             ($1, $2, 'D-002', 'Tim Sheet', 'active', 'permanent', '2025-07-17', true),
+             ($1, $2, 'D-003', 'Manny Jer', 'active', 'permanent', '2025-07-17', true)`,
+          [tenant.tenantId, tenant.organizationId],
+        ),
+      );
+
+      await runDemoSeed(ctx);
+
+      const { rows } = await owner.query<{
+        employee_no: string;
+        user_id: string | null;
+        manager_user_id: string | null;
+      }>(
+        `SELECT report.employee_no, report.user_id, manager.user_id AS manager_user_id
+         FROM app.employees report
+         LEFT JOIN app.employee_manager_assignments line
+           ON line.tenant_id = report.tenant_id AND line.organization_id = report.organization_id
+             AND line.employee_id = report.id AND line.kind = 'functional'
+         LEFT JOIN app.employees manager
+           ON manager.tenant_id = line.tenant_id AND manager.organization_id = line.organization_id
+             AND manager.id = line.manager_employee_id
+         WHERE report.tenant_id = $1 AND report.organization_id = $2
+           AND report.employee_no IN ('D-001', 'D-002')
+         ORDER BY report.employee_no`,
+        [tenant.tenantId, tenant.organizationId],
+      );
+      expect(rows).toEqual([
+        {
+          employee_no: 'D-001',
+          user_id: ctx.users.get('employee'),
+          manager_user_id: ctx.users.get('linemanager'),
+        },
+        {
+          employee_no: 'D-002',
+          user_id: ctx.users.get('employee2'),
+          manager_user_id: ctx.users.get('linemanager'),
+        },
+      ]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
     'applies the proposed People grid and the payroll demo grants, not seeded, and bumps the authz version',
     async () => {
       const tenant = await demoTenant();
@@ -170,7 +228,7 @@ describe('demo seed on Postgres', () => {
       );
       const row = (role: string, permission: string) =>
         rows.find((r) => r.role_key === role && r.permission === permission);
-      for (const grid of [PEOPLE_PROPOSED_GRANTS, DEMO_PAYROLL_GRANTS]) {
+      for (const grid of [PEOPLE_PROPOSED_GRANTS, DEMO_HR_APPROVAL_GRANTS, DEMO_PAYROLL_GRANTS]) {
         for (const [role, grants] of Object.entries(grid)) {
           for (const permission of Object.keys(grants)) {
             expect(row(role, permission), `${role} ${permission}`).toMatchObject({
@@ -260,7 +318,7 @@ describe('demo seed on Postgres', () => {
       await runDemo(tenant);
 
       const { rows } = await owner.query<{ status: string; pan: string; approved: boolean }>(
-        `SELECT v.status, v.pan, v.approved_by IS NOT NULL AS approved
+        `SELECT v.status, p.pan_vat_no AS pan, v.approved_by IS NOT NULL AS approved
          FROM app.vendors v
          JOIN app.parties p ON p.tenant_id = v.tenant_id AND p.id = v.id
          WHERE v.tenant_id = $1 AND p.code = 'VEND-NUTS'`,

@@ -273,6 +273,58 @@ describe('buildDocumentStyleSnapshot', () => {
       expect(error).toBeInstanceOf(DocumentStyleInvalidError);
     });
   });
+
+  describe('freezes the signature as bytes', () => {
+    const SIG_DOC = '5e4a9c82-6b13-4f07-9f22-0c01b4d39a51';
+    const SIG = 'data:image/png;base64,U0lH';
+    const profileWith = (over: Record<string, unknown>) =>
+      settingsOf({ 'entity.profile': { ...DOCUMENT_SETTING_DEFAULTS['entity.profile'], ...over } });
+
+    it('freezes the bytes the signature resolver returns', async () => {
+      const { settings } = profileWith({ signatureDocumentId: SIG_DOC });
+      const resolveSignature = vi.fn(() => Promise.resolve(SIG));
+      const snapshot = await buildDocumentStyleSnapshot(
+        settings,
+        scope,
+        at,
+        undefined,
+        resolveSignature,
+      );
+      expect(resolveSignature).toHaveBeenCalledOnce();
+      expect(resolveSignature).toHaveBeenCalledWith(SIG_DOC);
+      expect(snapshot.profile.signatureDataUrl).toBe(SIG);
+      expect(snapshot.profile).not.toHaveProperty('signatureDocumentId');
+    });
+
+    it('never asks for a signature when the profile names none', async () => {
+      const { settings } = profileWith({});
+      const resolveSignature = vi.fn(() => Promise.resolve(SIG));
+      const snapshot = await buildDocumentStyleSnapshot(
+        settings,
+        scope,
+        at,
+        undefined,
+        resolveSignature,
+      );
+      expect(resolveSignature).not.toHaveBeenCalled();
+      expect(snapshot.profile).not.toHaveProperty('signatureDataUrl');
+    });
+
+    it('fails with document_logo_unavailable when the signature cannot be read', async () => {
+      const { settings } = profileWith({ signatureDocumentId: SIG_DOC });
+      const resolveSignature = () =>
+        Promise.reject(new Error('disk gone: /srv/files/private/sign.png'));
+      const error = await buildDocumentStyleSnapshot(
+        settings,
+        scope,
+        at,
+        undefined,
+        resolveSignature,
+      ).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(DocumentLogoUnavailableError);
+      expect((error as Error).message).not.toContain('/srv/files');
+    });
+  });
 });
 
 describe('parseStoredDocumentStyle', () => {

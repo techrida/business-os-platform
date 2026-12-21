@@ -11,13 +11,14 @@ minimumReleaseAge: 1440
 
 # Install scripts are blocked unless allowed here. true = may run its install script,
 # false = reviewed and denied. The denied entries are optional native add-ons with a pure-JS
-# fallback (msgpackr-extract via bullmq, ssh2 and cpu-features via testcontainers).
+# fallback (msgpackr-extract via bullmq, ssh2 and cpu-features via testcontainers); protobufjs (via dockerode and @grpc/proto-loader) needs no install step.
 allowBuilds:
   '@swc/core': true
   esbuild: true
   msgpackr-extract: false
   ssh2: false
   cpu-features: false
+  protobufjs: false
 
 # The first install was not run when this file was written, so the full dependency graph was
 # not scanned for other install scripts. With false, an unlisted script is skipped and
@@ -139,6 +140,11 @@ catalog:
   qrcode.react: 4.2.0
   input-otp: 1.5.0
   '@internationalized/date': 3.12.4
+  # Spreadsheet import/export (party import): maintained MIT libraries, no dynamic eval.
+  read-excel-file: ^9.3.28
+  write-excel-file: ^4.1.17
+  fflate: ^0.8.4
+  fast-xml-parser: ^5.12.1
   # Document viewer (packages/pdf-viewer). Exact version, Apache-2.0. 4.5.136 (2024-07-27) is the newest
   # release whose legacy build has no ES2022 static blocks (Safari 16.4+), so iOS Safari 15 can parse the
   # main and worker bundles; it includes the CVE-2024-4367 fix (4.2.67). The worker and API must match.

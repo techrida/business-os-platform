@@ -95,10 +95,15 @@ async function insertCustomer(scope: Scope): Promise<string> {
   const { partyId } = await createParty(app, { tenantId: scope.tenantId, kind: 'customer' });
   await exec(
     scope,
-    `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
-     VALUES ($1, $2, $3, 'Acme Pvt. Ltd.', 'acme', 'Durbar Marg 1', 'Kathmandu')`,
-    [partyId, scope.tenantId, `CUS-${partyId.slice(0, 8)}`],
+    `UPDATE app.parties
+        SET legal_name = 'Acme Pvt. Ltd.', address_line = 'Durbar Marg 1', address_city = 'Kathmandu'
+      WHERE tenant_id = $1 AND id = $2`,
+    [scope.tenantId, partyId],
   );
+  await exec(scope, `INSERT INTO app.customers (id, tenant_id) VALUES ($1, $2)`, [
+    partyId,
+    scope.tenantId,
+  ]);
   return partyId;
 }
 
@@ -388,7 +393,9 @@ describe('0021_invoices on a fresh database', () => {
           -- H11: paid-vs-unpaid leave kind, not invoice payment state.
           AND NOT (table_name = 'leave_types' AND column_name = 'paid')
           -- H14 records when an expense claim was paid, not a stored paid amount or flag (R-98).
-          AND NOT (table_name = 'expense_claims' AND column_name = 'paid_at')`,
+          AND NOT (table_name = 'expense_claims' AND column_name = 'paid_at')
+          -- F32: points at the salary payout that paid the payslip; the payout link is the paid state.
+          AND NOT (table_name = 'payslips' AND column_name = 'paid_payout_id')`,
     );
     expect(rows).toEqual([]);
   });

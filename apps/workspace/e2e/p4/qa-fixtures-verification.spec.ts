@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { signInAs } from '../helpers/memo-flow';
+import { uniquePan } from '../helpers/parties';
 
 test.use({ actionTimeout: 30_000 });
 
@@ -45,8 +46,10 @@ test('qa fixtures: a customer verification case waits for review', async ({ brow
     await page.getByLabel('Organization legal name').fill(`QA fixture review ${Date.now()}`);
     await page.getByLabel('Address', { exact: true }).fill('Fixture road');
     await page.getByLabel('City', { exact: true }).fill('Kathmandu');
+    // Q-5: a domestic party needs a 9-digit PAN/VAT before verification is submitted.
+    await page.getByLabel('PAN or VAT number').fill(uniquePan());
     await page.getByLabel('Full name').fill('Fixture Contact');
-    await page.getByLabel('Email', { exact: true }).fill('fixture.review@example.test');
+    await page.getByLabel('Email 1 address', { exact: true }).fill('fixture.review@example.test');
     await page.getByRole('button', { name: 'Create Organization', exact: true }).click();
     await page.getByRole('button', { name: 'Start verification' }).click();
     await expect(page).toHaveURL(/\/verification\/[0-9a-f-]{36}$/);

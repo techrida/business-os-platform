@@ -15,6 +15,8 @@ vi.mock('../[id]/actions', () => ({
   reviseContractAction: vi.fn(),
   terminateContractAction: vi.fn(),
 }));
+// ContractActions now imports the signing dialogs, whose server actions pull in server-only modules.
+vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 let view: Awaited<ReturnType<typeof mountForm>>;

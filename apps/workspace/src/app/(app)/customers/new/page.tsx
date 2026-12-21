@@ -33,7 +33,7 @@ export default async function NewCustomerPage() {
           idempotencyKey={randomUUID()}
           cancelHref="/customers"
           reloadHref="/customers/new"
-          description="Add a company record and the primary contact for quotations."
+          description="Add an organization and its first contact."
           enabledCurrencies={enabledCurrencies}
         />
       ) : (

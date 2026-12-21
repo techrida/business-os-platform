@@ -20,6 +20,7 @@ import {
 } from './gl-post.constants';
 import { GlPostJobSchema } from './gl-post.nudge';
 import { GlPosterService } from './gl-poster.service';
+import { hasRunningPostingRun } from './gl-engine.queries';
 import { readBooks } from './journal-builder';
 
 @Processor(GL_POST_QUEUE)
@@ -85,7 +86,9 @@ export class GlPostSweeper extends WorkerHost {
   /**
    * The entity's events to post this sweep, oldest first, at most GL_POST_SWEEP_BATCH: no journal and no ignored
    * exception in the current generation, not skipped by postOne (no loader, a closed gate), and either no open
-   * exception or one whose last attempt is older than the latest change to the rules, roles, links or accounts.
+   * exception, one whose last attempt is older than the latest change to the rules, roles, links or accounts, or
+   * a waiting-parent SOURCE_MISSING whose referenced original now has a non-mirror journal in this generation.
+   * That parent check is applied before LIMIT. A missing or foreign-generation parent is not retried.
    */
   async candidates(entity: TxScope, actor: Actor): Promise<string[]> {
     return this.tenants.runInTenant(
@@ -94,10 +97,24 @@ export class GlPostSweeper extends WorkerHost {
       async (tx) => {
         const books = await readBooks(tx, entity);
         if (books.state === 'setup' || books.generation === 0) return [];
+        if (await hasRunningPostingRun(tx, entity)) return [];
         const s = sql`tenant_id = ${entity.tenantId} AND organization_id = ${entity.organizationId}`;
         const openException = sql`SELECT 1 FROM app.posting_exceptions x WHERE x.tenant_id = pe.tenant_id
           AND x.organization_id = pe.organization_id AND x.posting_event_id = pe.id
           AND x.generation = ${books.generation} AND x.status = 'open'`;
+        const parentPosted = sql`SELECT 1 FROM app.posting_exceptions x
+          WHERE x.tenant_id = pe.tenant_id AND x.organization_id = pe.organization_id
+            AND x.posting_event_id = pe.id AND x.generation = ${books.generation} AND x.status = 'open'
+            AND x.code = 'SOURCE_MISSING'
+            AND x.detail->>'originalEventId' IS NOT NULL
+            AND x.detail->>'originalEventId' <> 'missing'
+            AND EXISTS (
+              SELECT 1 FROM app.journals j
+              WHERE j.tenant_id = pe.tenant_id AND j.organization_id = pe.organization_id
+                AND j.generation = ${books.generation}
+                AND j.reverses_journal_id IS NULL
+                AND j.posting_event_id::text = x.detail->>'originalEventId'
+            )`;
         const rows = await tx.execute<{ id: string }>(sql`
           WITH changed AS (
             SELECT greatest(
@@ -110,8 +127,12 @@ export class GlPostSweeper extends WorkerHost {
           SELECT pe.id FROM app.posting_events pe, changed
           WHERE ${this.poster.unpostedWhere(entity, books)}
             AND ${await this.poster.postableFilter(tx, entity)}
-            AND (NOT EXISTS (${openException}) OR EXISTS (${openException} AND x.updated_at < changed.at))
-          ORDER BY coalesce(pe.accounting_date, (pe.created_at AT TIME ZONE 'Asia/Kathmandu')::date), pe.created_at, pe.id
+            AND (
+              NOT EXISTS (${openException})
+              OR EXISTS (${openException} AND x.updated_at < changed.at)
+              OR EXISTS (${parentPosted})
+            )
+          ORDER BY ${this.poster.eventDateSql(entity)}, pe.created_at, pe.id
           LIMIT ${GL_POST_SWEEP_BATCH}`);
         return rows.rows.map((r) => r.id);
       },

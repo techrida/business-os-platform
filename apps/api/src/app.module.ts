@@ -5,12 +5,14 @@ import { ActivitiesModule } from './modules/activities/activities.module';
 import { ApprovalsHttpModule } from './modules/approvals/approvals.module';
 import { CompanyAccountsModule } from './modules/company-accounts/company-accounts.module';
 import { CustomersModule } from './modules/customers/customers.module';
+import { PartiesModule } from './modules/parties/parties.module';
 import { DepartmentsAdminModule } from './modules/departments/departments.module';
 import { EvidenceModule } from './modules/evidence/evidence.module';
 import { ImagesModule } from './modules/images/images.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { InvoiceRenderModule } from './modules/invoices/render/invoice-render.module';
 import { LeadsModule } from './modules/leads/leads.module';
+import { PublicLeadsModule } from './modules/leads/public/public-leads.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { MeModule } from './modules/me/me.module';
 import { OpportunitiesModule } from './modules/opportunities/opportunities.module';
@@ -92,12 +94,15 @@ import { EventsModule } from './platform/events/events.module';
 import { DocumentsModule } from './platform/documents/documents.module';
 import { HealthModule } from './platform/health/health.module';
 import { IntegrationsModule } from './platform/integrations/integrations.module';
+import { OpenApiModule } from './platform/openapi/openapi.module';
 import { NotifyHttpModule } from './platform/notify/notify.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
 import { SettingsHttpModule } from './platform/settings/settings.module';
+import { SetupModule } from './platform/setup/setup.module';
 import { TenancyModule } from './platform/tenancy/tenancy.module';
 import { UsersModule } from './platform/users/users.module';
+import { WebhooksModule } from './platform/webhooks/webhooks.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { EmployeeDocumentsModule } from './modules/employee-documents/employee-documents.module';
 import { WorkCalendarModule } from './modules/work-calendar/work-calendar.module';
@@ -136,12 +141,14 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     QueueModule,
     AuthModule,
     HealthModule,
+    OpenApiModule,
     MeModule,
     TelemetryModule,
     // P1 kernel (stubs until each unit fills its module in).
     AuthzModule,
     AuditHttpModule,
     SettingsHttpModule,
+    SetupModule,
     DocumentsModule,
     NotifyHttpModule,
     AlertsHttpModule,
@@ -149,6 +156,8 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     ApiClientsModule,
     // P7 X-S06: the integrations frame (connections, calls, the inbound hook).
     IntegrationsModule,
+    // P7 X-S04: the webhook routes.
+    WebhooksModule,
     UsersModule,
     AccessSettingsModule,
     DepartmentsAdminModule,
@@ -169,8 +178,10 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     InvoicesModule,
     InvoiceRenderModule,
     CustomersModule,
+    PartiesModule,
     OpportunitiesModule,
     LeadsModule,
+    PublicLeadsModule,
     ActivitiesModule,
     QuotationsModule,
     VerificationModule,

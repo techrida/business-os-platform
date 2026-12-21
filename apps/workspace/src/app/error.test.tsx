@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -19,5 +22,15 @@ describe('root error boundary', () => {
     const html = renderToStaticMarkup(<RootError error={new Error('private')} retry={vi.fn()} />);
     expect(html).toContain('This page did not open');
     expect(html).not.toContain('private');
+  });
+
+  it('reads constants from @bos/contracts/constants without value-importing the zod barrel', () => {
+    for (const file of [
+      join(__dirname, 'error.tsx'),
+      join(__dirname, '../components/page-error-report.ts'),
+    ]) {
+      const source = readFileSync(file, 'utf8');
+      expect(source, file).not.toMatch(/import\s+(?!type\s)[^'"]*from\s+['"]@bos\/contracts['"]/);
+    }
   });
 });

@@ -266,6 +266,13 @@
   align-content: start;
 }
 
+/* "Who can approve today" above the workflow rows (X-C36). */
+.readiness {
+  display: grid;
+  gap: 8px;
+  margin-block-end: 16px;
+}
+
 .disclosureBody {
   display: grid;
   gap: 16px;

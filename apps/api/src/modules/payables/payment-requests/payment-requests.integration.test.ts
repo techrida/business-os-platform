@@ -168,10 +168,6 @@ const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await admin0.end();
-  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
-  await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
@@ -318,11 +314,17 @@ async function vendor(bank: 'active' | 'proposed' | 'none' = 'active'): Promise<
     kind: 'vendor',
     organizationId: scopeA.organizationId,
   });
+  const name = `Vendor ${partyId.slice(0, 6)}`;
+  const pan = String(500_000_000 + (panSeq += 1));
   await exec(
     scopeA,
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
-                ${String(500_000_000 + (panSeq += 1))}, 'approved', ${U.proc}, ${U.mgmt})`,
+    sql`UPDATE app.parties SET legal_name = ${name}, pan_vat_no = ${pan}
+        WHERE tenant_id = ${scopeA.tenantId} AND id = ${partyId}`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, 'approved', ${U.proc}, ${U.mgmt})`,
   );
   for (const s of [scopeA, scopeB]) {
     await exec(
@@ -1161,7 +1163,10 @@ describe('names on the approval (U18 #1)', () => {
     );
     // Only the records the snapshot names, by name: no PAN, no other vendor's or bill's row.
     expect(request.references).toHaveLength(6);
-    const { rows } = await exec(scopeA, sql`SELECT pan FROM app.vendors WHERE id = ${v}`);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT pan_vat_no AS pan FROM app.parties WHERE id = ${v}`,
+    );
     expect(JSON.stringify(request)).not.toContain((rows[0] as { pan: string }).pan);
   });
 });
@@ -1203,7 +1208,10 @@ describe('the request on its approval (U18 #2)', () => {
         expect.objectContaining({ key: 'status', value: 'pending_approval' }),
       ]),
     );
-    const { rows } = await exec(scopeA, sql`SELECT pan FROM app.vendors WHERE id = ${v}`);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT pan_vat_no AS pan FROM app.parties WHERE id = ${v}`,
+    );
     expect(JSON.stringify(context)).not.toContain((rows[0] as { pan: string }).pan);
   });
 });
@@ -1236,13 +1244,34 @@ describe('the vendor on the request page (U18 #15)', () => {
         .filter((key) => /vendor/i.test(key))
         .sort(),
     ).toEqual(['vendorBankAccountId', 'vendorName', 'vendorPartyId']);
-    const { rows } = await exec(scopeA, sql`SELECT pan FROM app.vendors WHERE id = ${v}`);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT pan_vat_no AS pan FROM app.parties WHERE id = ${v}`,
+    );
     const { pan } = rows[0] as { pan: string };
     expect(JSON.stringify(narrow)).not.toContain(pan);
   });
 });
 
 describe('available bill items', () => {
+  it('I21 the items route narrows to the asked bills', async () => {
+    const v = await vendor();
+    const a = await approvedBill(v);
+    const b = await approvedBill(v);
+    const onlyA = await service.listItems({ billId: [a.billId] });
+    expect(onlyA.map((item) => item.vendorBillId)).toEqual([a.billId]);
+    const both = await service.listItems({ billId: [a.billId, b.billId] });
+    expect(new Set(both.map((item) => item.vendorBillId))).toEqual(new Set([a.billId, b.billId]));
+    const all = await service.listItems();
+    expect(
+      new Set(
+        all
+          .filter((item) => [a.billId, b.billId].includes(item.vendorBillId))
+          .map((item) => item.vendorBillId),
+      ),
+    ).toEqual(new Set([a.billId, b.billId]));
+  });
+
   it('excludes vendors without an active entity account or an active verified bank account', async () => {
     const inactiveVendor = await vendor();
     const inactiveBill = await approvedBill(inactiveVendor);
@@ -1321,12 +1350,14 @@ describe('available bill items', () => {
         amount: '100.25',
         amountNpr: '100.25',
         fxRate: '1',
+        accountingDate: '2026-11-09',
         documentDate: '2026-11-09',
       });
       await ledger.allocate(tx, scopeA, systemActor('test'), {
         debitItemId: item.id,
         creditItemId: bill.openItemId,
         amount: '100.25',
+        accountingDate: '2026-04-01',
       });
     });
     await exec(
@@ -1397,12 +1428,14 @@ describe('available bill items', () => {
         amount: settled.payable,
         amountNpr: settled.payable,
         fxRate: '1',
+        accountingDate: '2026-11-09',
         documentDate: '2026-11-09',
       });
       await ledger.allocate(tx, scopeA, systemActor('test'), {
         debitItemId: item.id,
         creditItemId: settled.openItemId,
         amount: settled.payable,
+        accountingDate: '2026-04-01',
       });
     });
     as(U.fin2, 'finance');

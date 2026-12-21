@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation';
 
 import { stageLabel } from '@/components/p2/crm/stages';
 import { getOpportunity, listPaymentTerms } from '@/components/p2/quote-builder/api';
-import { getEvidence, getQuotation } from '@/components/p2/quotations/api';
+import { getEvidence } from '@/components/p2/quotations/api';
 import { AcceptancePanel } from '@/components/p2/quotations/acceptance-panel';
 import { QuotationContents } from '@/components/p2/quotations/contents';
 import styles from '@/components/p2/quotations/detail.module.css';
@@ -31,6 +31,8 @@ import { requireStaffSession } from '@/lib/bff';
 import { getDateFormat, getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
 import { getPermissionCheck } from '@/lib/live-permissions';
+
+import { loadQuotation } from './load-quotation';
 
 export const metadata: Metadata = { title: 'Quotation · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -180,10 +182,7 @@ export default async function QuotationDetailPage({
     getNumberSystems(),
     getDateFormat(),
     getPermissionCheck(session),
-    getQuotation(session, id).then(
-      (value) => ({ ok: true as const, value }),
-      (error: unknown) => ({ ok: false as const, error }),
-    ),
+    loadQuotation(session, id),
   ]);
   let detail: QuotationDetail;
   if (loaded.ok) {
@@ -413,10 +412,17 @@ export default async function QuotationDetailPage({
                 title={earlier ? `Revision ${view.revisionNo}` : 'Current revision'}
                 description={`Last changed ${when(view.updatedAt, 'datetime', dateFormat)}`}
                 actions={
-                  <VersionDrawer
-                    number={quotation.number}
-                    rows={revisionRows(detail, path, numberSystems, mayRetryPdf, dateFormat)}
-                  />
+                  <>
+                    {versions.length >= 2 ? (
+                      <Link href={`${path}/compare`} prefetch={false}>
+                        Compare revisions
+                      </Link>
+                    ) : null}
+                    <VersionDrawer
+                      number={quotation.number}
+                      rows={revisionRows(detail, path, numberSystems, mayRetryPdf, dateFormat)}
+                    />
+                  </>
                 }
               >
                 <FactList facts={facts} className={styles.facts ?? ''} />

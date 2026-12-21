@@ -173,6 +173,7 @@ async function invoice(
         amountNpr,
         fxRate,
         ...(currency === 'NPR' ? {} : { fxSource: 'nrb', fxDate: '2026-11-20' }),
+        accountingDate: '2026-11-20',
         documentDate: '2026-11-20',
       }),
     scope,
@@ -252,6 +253,7 @@ describe('AgingService.report', () => {
         debitItemId: itemOf(debit),
         creditItemId: itemOf(credit),
         amount: '40.00',
+        accountingDate: '2026-04-01',
       });
     });
     const open = async (asOf?: string) =>
@@ -286,7 +288,7 @@ describe('AgingService.report', () => {
     const [p1, p2, p3] = [await customer(), await customer(), await customer()];
     await asSystem((tx) =>
       tx.execute(
-        sql`UPDATE app.parties SET name = ${tag} || ' ' || id::text WHERE id IN (${p1}, ${p2}, ${p3})`,
+        sql`UPDATE app.parties SET legal_name = ${tag} || ' ' || id::text WHERE id IN (${p1}, ${p2}, ${p3})`,
       ),
     );
     const order = await confirmedOrder(p1, '70.00');

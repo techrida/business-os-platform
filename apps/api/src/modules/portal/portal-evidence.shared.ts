@@ -2,7 +2,7 @@
 // for each uploaded file. A file of its own so portal-respond.service.ts and portal-evidence.service.ts never import
 // each other.
 import { type EvidenceKind } from '@bos/contracts';
-import { customers, quotations, scoped } from '@bos/db';
+import { parties, quotations, scoped } from '@bos/db';
 import { ForbiddenException } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 
@@ -71,8 +71,8 @@ async function customerName(
 ): Promise<string> {
   if (customerPartyId === null) return 'The customer';
   const [row] = await tx
-    .select({ legalName: customers.legalName })
-    .from(customers)
-    .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)));
+    .select({ legalName: parties.legalName })
+    .from(parties)
+    .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, customerPartyId)));
   return row?.legalName ?? 'The customer';
 }

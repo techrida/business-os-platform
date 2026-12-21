@@ -26,7 +26,7 @@ import {
 
 import { users } from './identity.js';
 import { adviserSignoffs } from './gl-books.js';
-import { appSchema, organizations, parties, tenants } from './platform.js';
+import { appSchema, organizations, partyRoles, tenants } from './platform.js';
 
 export const LEDGER_SIDES = ['receivable', 'payable'] as const;
 export const LEDGER_DIRECTIONS = ['debit', 'credit'] as const;
@@ -37,9 +37,16 @@ export const RECEIVABLE_SOURCE_TYPES = [
   'debit_note',
   'credit_note',
   'payment',
+  'opening_receivable',
 ] as const;
 /** Source documents of a payable item (P4). */
-export const PAYABLE_SOURCE_TYPES = ['vendor_bill', 'vendor_payment', 'vendor_debit_note'] as const;
+export const PAYABLE_SOURCE_TYPES = [
+  'vendor_bill',
+  'vendor_payment',
+  'vendor_debit_note',
+  'vendor_credit_note',
+  'opening_payable',
+] as const;
 export const OPEN_ITEM_SOURCE_TYPES = [
   ...RECEIVABLE_SOURCE_TYPES,
   ...PAYABLE_SOURCE_TYPES,
@@ -171,12 +178,12 @@ export const openItems = appSchema.table(
     foreignKey({
       name: 'open_items_customer_party_fk',
       columns: [t.tenantId, t.customerPartyId, t.customerPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'open_items_vendor_party_fk',
       columns: [t.tenantId, t.vendorPartyId, t.vendorPartyKind],
-      foreignColumns: [parties.tenantId, parties.id, parties.kind],
+      foreignColumns: [partyRoles.tenantId, partyRoles.partyId, partyRoles.role],
     }),
     foreignKey({
       name: 'open_items_created_by_user_fk',
@@ -193,11 +200,11 @@ export const openItems = appSchema.table(
     ),
     check(
       'open_items_source_type_check',
-      sql`${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment', 'vendor_bill', 'vendor_payment', 'vendor_debit_note')`,
+      sql`${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment', 'vendor_bill', 'vendor_payment', 'vendor_debit_note', 'vendor_credit_note', 'opening_receivable', 'opening_payable')`,
     ),
     check(
       'open_items_source_side_check',
-      sql`(${t.side} = 'receivable') = (${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment'))`,
+      sql`(${t.side} = 'receivable') = (${t.sourceType} in ('tax_invoice', 'debit_note', 'credit_note', 'payment', 'opening_receivable'))`,
     ),
     check('open_items_currency_check', sql`${t.currency} in ('NPR', 'INR', 'USD')`),
     check('open_items_amount_check', sql`${t.amount} > 0`),

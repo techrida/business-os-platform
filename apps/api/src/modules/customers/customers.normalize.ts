@@ -50,7 +50,7 @@ export function panMatchKey(value: string): string | null {
   return cleaned === '' ? null : cleaned;
 }
 
-/** The contact e-mail as stored: lower-case and trimmed (CHECK customer_contacts_email_norm_check). */
+/** The contact e-mail as stored: lower-case and trimmed (CHECK party_contacts_email_norm_check). */
 export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
 }

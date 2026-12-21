@@ -28,3 +28,8 @@ it('names a foreign customer’s country', async () => {
   );
   expect(mounted.container.textContent).toBe('1 Market St, San Francisco, United States');
 });
+
+it('says Not set when the organization has no address on file', async () => {
+  mounted = await mountForm(<CustomerAddress address={null} country="NP" />);
+  expect(mounted.container.textContent).toBe('Not set');
+});
