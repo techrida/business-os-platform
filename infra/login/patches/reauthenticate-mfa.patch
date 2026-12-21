@@ -1,0 +1,97 @@
+diff --git a/apps/login/src/lib/server/reauthenticate.ts b/apps/login/src/lib/server/reauthenticate.ts
+index 1559969..dda87f5 100644
+--- a/apps/login/src/lib/server/reauthenticate.ts
++++ b/apps/login/src/lib/server/reauthenticate.ts
+@@ -1,7 +1,13 @@
+ import "server-only";
+ 
+ import { sendLoginname } from "@/lib/actions/loginname";
++import { checkMFAFactors, shouldEnforceMFA } from "@/lib/server/mfa-helper";
++import { getServiceConfig } from "@/lib/server/service-url";
++import { hasVerifiedSecondFactor, SECOND_FACTOR_METHODS } from "@/lib/server/session";
++import { getLoginSettings, listAuthenticationMethodTypes } from "@/lib/server/zitadel";
++import { timestampDate } from "@zitadel/client";
+ import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
++import { headers } from "next/headers";
+ 
+ /**
+  * Resolves the next authentication step for the user of an invalid session.
+@@ -16,6 +22,13 @@ export async function reauthenticate(
+     return undefined;
+   }
+ 
++  // When the primary factor is still valid and only a second factor is missing, ask for that second factor.
++  // Sending the user back to the password page would ask for a password that is still valid (the double-password loop).
++  const mfaRedirect = await missingSecondFactorRedirect(session, requestId);
++  if (mfaRedirect) {
++    return { redirect: mfaRedirect };
++  }
++
+   // TODO: if the session was authenticated with an IDP intent, send the user directly back to that IDP.
+   // Not possible yet, as the session's intent factor does not expose which IDP was used.
+   const res = await sendLoginname({
+@@ -34,3 +47,64 @@ export async function reauthenticate(
+ 
+   return undefined;
+ }
++
++/**
++ * The step to send the user to when the session already proved its primary factor and only a second factor is
++ * missing, mirroring `isSessionValid`. Everything else falls through to `sendLoginname`: an expired session, a
++ * session without a primary factor, a user-verified passkey sign-in (already multi-factor) or a session whose
++ * MFA is already satisfied. That last case keeps the freshness step-up asking for the primary factor again.
++ */
++async function missingSecondFactorRedirect(session: Session, requestId?: string): Promise<string | undefined> {
++  const user = session.factors?.user;
++  if (!user?.id) {
++    return undefined;
++  }
++
++  const notExpired = !session.expirationDate || timestampDate(session.expirationDate).getTime() > Date.now();
++  const hasPrimaryFactor = !!(
++    session.factors?.password?.verifiedAt ||
++    session.factors?.webAuthN?.verifiedAt ||
++    session.factors?.intent?.verifiedAt
++  );
++  // A user-verified passkey is multi-factor on its own, so it never has a second factor missing.
++  const passkeyVerified = !!(session.factors?.webAuthN?.verifiedAt && session.factors?.webAuthN?.userVerified);
++  if (!notExpired || !hasPrimaryFactor || passkeyVerified) {
++    return undefined;
++  }
++
++  const _headers = await headers();
++  const { serviceConfig } = getServiceConfig(_headers);
++  const loginSettings = await getLoginSettings({ serviceConfig, organization: user.organizationId });
++  const authMethods = (await listAuthenticationMethodTypes({ serviceConfig, userId: user.id })).authMethodTypes ?? [];
++  const mfaMethods = authMethods.filter((method) => SECOND_FACTOR_METHODS.includes(method));
++
++  let mfaMissing: boolean;
++  if (mfaMethods.length > 0) {
++    // Mirrors isSessionValid: a configured MFA factor must be verified.
++    mfaMissing = !hasVerifiedSecondFactor(session, mfaMethods);
++  } else if (shouldEnforceMFA(session, loginSettings)) {
++    // Mirrors isSessionValid: MFA forced by policy with no configured factor needs any verified factor.
++    mfaMissing = !(
++      session.factors?.otpEmail?.verifiedAt ||
++      session.factors?.otpSms?.verifiedAt ||
++      session.factors?.totp?.verifiedAt ||
++      session.factors?.webAuthN?.verifiedAt
++    );
++  } else {
++    mfaMissing = false;
++  }
++
++  if (!mfaMissing) {
++    return undefined;
++  }
++
++  const redirect = await checkMFAFactors(
++    serviceConfig,
++    session,
++    loginSettings,
++    authMethods,
++    user.organizationId,
++    requestId,
++  );
++  return redirect && "redirect" in redirect && redirect.redirect ? redirect.redirect : undefined;
++}

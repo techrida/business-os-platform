@@ -1,0 +1,199 @@
+diff --git a/apps/login/src/lib/server/oidc.test.ts b/apps/login/src/lib/server/oidc.test.ts
+index 8e5729d..99209b5 100644
+--- a/apps/login/src/lib/server/oidc.test.ts
++++ b/apps/login/src/lib/server/oidc.test.ts
+@@ -7,6 +7,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
+ vi.mock("@/lib/server/session");
+ vi.mock("@/lib/server/zitadel");
+ vi.mock("@/lib/actions/loginname");
++// reauthenticate() reads the login settings and MFA methods through these before a re-authentication.
++vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }));
++vi.mock("@/lib/server/service-url", () => ({
++  getServiceConfig: vi.fn(() => ({ serviceConfig: { baseUrl: "https://zitadel.example.com" } })),
++}));
+ vi.mock("@/lib/server/grpc/interceptors/error-classification", () => ({
+   isClassifiedError: (error: unknown): boolean =>
+     typeof error === "object" && error !== null && "code" in error && typeof (error as any).code === "number",
+@@ -36,6 +41,8 @@ describe("loginWithOIDCAndSession", () => {
+     vi.clearAllMocks();
+     vi.spyOn(console, "log").mockImplementation(() => {});
+     vi.spyOn(console, "error").mockImplementation(() => {});
++    // No configured MFA: reauthenticate() falls through to the password page.
++    vi.mocked(zitadelModule.listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes: [] } as any);
+ 
+     mockSessions = [
+       {
+diff --git a/apps/login/src/lib/server/reauthenticate.test.ts b/apps/login/src/lib/server/reauthenticate.test.ts
+new file mode 100644
+index 0000000..ca37e48
+--- /dev/null
++++ b/apps/login/src/lib/server/reauthenticate.test.ts
+@@ -0,0 +1,168 @@
++import { reauthenticate } from "@/lib/server/reauthenticate";
++import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
++import { beforeEach, describe, expect, test, vi } from "vitest";
++
++vi.mock("next/headers", () => ({
++  headers: vi.fn(async () => new Headers()),
++}));
++
++vi.mock("@/lib/server/service-url", () => ({
++  getServiceConfig: vi.fn(() => ({ serviceConfig: { baseUrl: "https://zitadel.example.com" } })),
++}));
++
++vi.mock("@/lib/server/zitadel", () => ({
++  getLoginSettings: vi.fn(),
++  listAuthenticationMethodTypes: vi.fn(),
++}));
++
++vi.mock("@/lib/server/mfa-helper", () => ({
++  checkMFAFactors: vi.fn(),
++  shouldEnforceMFA: vi.fn(() => false),
++}));
++
++vi.mock("@/lib/server/session", async () => {
++  const { AuthenticationMethodType } = await import("@zitadel/proto/zitadel/user/v2/user_service_pb");
++  return {
++    SECOND_FACTOR_METHODS: [
++      AuthenticationMethodType.TOTP,
++      AuthenticationMethodType.OTP_EMAIL,
++      AuthenticationMethodType.OTP_SMS,
++      AuthenticationMethodType.U2F,
++    ],
++    hasVerifiedSecondFactor: (session: any, methods: AuthenticationMethodType[]) =>
++      (methods.includes(AuthenticationMethodType.TOTP) && !!session.factors?.totp?.verifiedAt) ||
++      (methods.includes(AuthenticationMethodType.OTP_EMAIL) && !!session.factors?.otpEmail?.verifiedAt) ||
++      (methods.includes(AuthenticationMethodType.OTP_SMS) && !!session.factors?.otpSms?.verifiedAt) ||
++      (methods.includes(AuthenticationMethodType.U2F) && !!session.factors?.webAuthN?.verifiedAt),
++  };
++});
++
++vi.mock("@/lib/actions/loginname", () => ({
++  sendLoginname: vi.fn(),
++}));
++
++import { sendLoginname } from "@/lib/actions/loginname";
++import { checkMFAFactors, shouldEnforceMFA } from "@/lib/server/mfa-helper";
++import * as zitadel from "@/lib/server/zitadel";
++
++const inSeconds = (seconds: number) => ({ seconds: BigInt(Math.floor(Date.now() / 1000) + seconds), nanos: 0 });
++const agoSeconds = (seconds: number) => ({ seconds: BigInt(Math.floor(Date.now() / 1000) - seconds), nanos: 0 });
++
++function makeSession(
++  factors: Record<string, unknown> = {},
++  expirationDate?: { seconds: bigint; nanos: number },
++) {
++  return {
++    id: "session-1",
++    expirationDate,
++    factors: {
++      user: { id: "user-1", loginName: "staff@example.com", organizationId: "org-1" },
++      ...factors,
++    },
++  } as any;
++}
++
++describe("reauthenticate: only a second factor is missing", () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++    vi.mocked(sendLoginname).mockResolvedValue({ redirect: "/password?loginName=staff%40example.com" } as any);
++    vi.mocked(shouldEnforceMFA).mockReturnValue(false);
++  });
++
++  test("sends a still-valid password with an unverified TOTP to the TOTP page, not the password page", async () => {
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({
++      authMethodTypes: [AuthenticationMethodType.TOTP],
++    } as any);
++    vi.mocked(checkMFAFactors).mockResolvedValue({
++      redirect: "/otp/time-based?loginName=staff%40example.com&organization=org-1&requestId=oidc_1",
++    } as any);
++
++    const result = await reauthenticate(makeSession({ password: { verifiedAt: agoSeconds(10) } }, inSeconds(3600)), "oidc_1");
++
++    expect(result).toEqual({
++      redirect: "/otp/time-based?loginName=staff%40example.com&organization=org-1&requestId=oidc_1",
++    });
++    expect(checkMFAFactors).toHaveBeenCalledWith(
++      { baseUrl: "https://zitadel.example.com" },
++      expect.anything(),
++      undefined,
++      [AuthenticationMethodType.TOTP],
++      "org-1",
++      "oidc_1",
++    );
++    expect(sendLoginname).not.toHaveBeenCalled();
++  });
++
++  test("sends a still-valid password with several unverified MFA methods to the MFA choice page", async () => {
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({
++      authMethodTypes: [AuthenticationMethodType.TOTP, AuthenticationMethodType.U2F],
++    } as any);
++    vi.mocked(checkMFAFactors).mockResolvedValue({
++      redirect: "/mfa?loginName=staff%40example.com&organization=org-1",
++    } as any);
++
++    const result = await reauthenticate(makeSession({ password: { verifiedAt: agoSeconds(10) } }, inSeconds(3600)), "oidc_1");
++
++    expect(result).toEqual({ redirect: "/mfa?loginName=staff%40example.com&organization=org-1" });
++    expect(sendLoginname).not.toHaveBeenCalled();
++  });
++
++  test("stays on the password page when the second factor is already verified (freshness step-up)", async () => {
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({
++      authMethodTypes: [AuthenticationMethodType.TOTP],
++    } as any);
++
++    const result = await reauthenticate(
++      makeSession({ password: { verifiedAt: agoSeconds(600) }, totp: { verifiedAt: agoSeconds(600) } }, inSeconds(3600)),
++      "oidc_1",
++    );
++
++    expect(checkMFAFactors).not.toHaveBeenCalled();
++    expect(sendLoginname).toHaveBeenCalledWith({
++      loginName: "staff@example.com",
++      organization: "org-1",
++      requestId: "oidc_1",
++    });
++    expect(result).toEqual({ redirect: "/password?loginName=staff%40example.com" });
++  });
++
++  test("stays on the password page for an expired session even with a verified password", async () => {
++    await reauthenticate(makeSession({ password: { verifiedAt: agoSeconds(10) } }, agoSeconds(60)), "oidc_1");
++
++    expect(zitadel.listAuthenticationMethodTypes).not.toHaveBeenCalled();
++    expect(zitadel.getLoginSettings).not.toHaveBeenCalled();
++    expect(sendLoginname).toHaveBeenCalled();
++  });
++
++  test("stays on the password page when no primary factor is verified", async () => {
++    await reauthenticate(makeSession({ totp: { verifiedAt: agoSeconds(10) } }, inSeconds(3600)), "oidc_1");
++
++    expect(zitadel.listAuthenticationMethodTypes).not.toHaveBeenCalled();
++    expect(sendLoginname).toHaveBeenCalled();
++  });
++
++  test("stays on the password page when policy forces MFA but a factor is already verified", async () => {
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({ authMethodTypes: [] } as any);
++    vi.mocked(shouldEnforceMFA).mockReturnValue(true);
++
++    await reauthenticate(
++      makeSession({ password: { verifiedAt: agoSeconds(10) }, otpEmail: { verifiedAt: agoSeconds(10) } }, inSeconds(3600)),
++      "oidc_1",
++    );
++
++    expect(checkMFAFactors).not.toHaveBeenCalled();
++    expect(sendLoginname).toHaveBeenCalled();
++  });
++
++  test("stays on the password page when checkMFAFactors cannot resolve a step", async () => {
++    vi.mocked(zitadel.listAuthenticationMethodTypes).mockResolvedValue({
++      authMethodTypes: [AuthenticationMethodType.TOTP],
++    } as any);
++    vi.mocked(checkMFAFactors).mockResolvedValue(undefined as any);
++
++    const result = await reauthenticate(makeSession({ password: { verifiedAt: agoSeconds(10) } }, inSeconds(3600)), "oidc_1");
++
++    expect(sendLoginname).toHaveBeenCalled();
++    expect(result).toEqual({ redirect: "/password?loginName=staff%40example.com" });
++  });
++});

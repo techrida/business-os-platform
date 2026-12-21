@@ -1,14 +1,9 @@
 import { cookies } from 'next/headers';
 
-import {
-  beginLogin,
-  LOGIN_COOKIE,
-  LOGIN_COOKIE_MAX_AGE,
-  SIGNED_IN_COOKIE,
-  SIGNED_OUT_COOKIE,
-} from '@/lib/oidc';
+import { portalCookieName } from '@/lib/cookie-name';
+import { beginLogin, LOGIN_COOKIE, LOGIN_COOKIE_MAX_AGE, SIGNED_OUT_COOKIE } from '@/lib/oidc';
 import { checkLoginRateLimit } from '@/lib/rate-limit';
-import { safeReturnTo, SESSION_COOKIE } from '@/lib/session';
+import { safeReturnTo } from '@/lib/session';
 
 // Copied from apps/workspace (dedupe later).
 export const runtime = 'nodejs';
@@ -41,6 +36,9 @@ function parseLoginHint(raw: string | null): string | undefined {
   return raw !== null && LOGIN_HINT.test(raw) ? raw : undefined;
 }
 
+// Set by /auth/callback during one-time recovery from an expired/unbound state (delayed MFA).
+const RECOVERY_COOKIE = portalCookieName('login_recovery');
+
 export async function GET(req: Request): Promise<Response> {
   // CR-03: before beginLogin, so a blocked request gets no login cookie.
   const limit = await checkLoginRateLimit(req);
@@ -58,15 +56,21 @@ export async function GET(req: Request): Promise<Response> {
   const params = new URL(req.url).searchParams;
   const jar = await cookies();
   const loginHint = parseLoginHint(params.get('login_hint'));
-  // Once this browser has signed in here, or signed out without ending the ZITADEL session (R2-001), every login
-  // asks for the password again whatever the link said. A session that idled out must not come back through the
-  // ZITADEL session that outlived it, by reload, new tab, Back or any plain /auth/login link. The session cookie
-  // counts too: it outlives an idled-out record, and a browser signed in before SIGNED_IN_COOKIE existed has only it.
-  const reauth = [SIGNED_IN_COOKIE, SIGNED_OUT_COOKIE, SESSION_COOKIE].some(
-    (name) => jar.get(name)?.value,
-  );
-  const prompt = reauth ? 'login' : parsePrompt(params.get('prompt'));
-  const maxAge = reauth ? 0 : parseMaxAge(params.get('max_age'));
+  // R2-001: this marker is set only when sign-out could not end the ZITADEL session, and it alone must make the
+  // next login ask for the password again, whatever prompt the link carried.
+  const forceLogin = Boolean(jar.get(SIGNED_OUT_COOKIE)?.value);
+  // During one-time callback recovery (expired state after delayed MFA), omit default select_account so ZITADEL
+  // can finish silently using the session it just created instead of stopping at /accounts.
+  const recovering = Boolean(jar.get(RECOVERY_COOKIE)?.value);
+  // A plain /auth/login asks ZITADEL for its account chooser (/ui/v2/login/accounts): it offers the accounts this
+  // device already knows and falls back to /loginname when there are none. A login_hint leaves nothing to choose,
+  // so ZITADEL resolves the hint directly. A session past IDLE_SECONDS is still caught at callback by
+  // IdleSignInError (X-C06), which sends the browser back with ?prompt=login&max_age=0.
+  const requestedPrompt = parsePrompt(params.get('prompt'));
+  const prompt = forceLogin
+    ? 'login'
+    : (requestedPrompt ?? (loginHint === undefined && !recovering ? 'select_account' : undefined));
+  const maxAge = forceLogin ? 0 : parseMaxAge(params.get('max_age'));
   // A second tab signing in reuses this browser's binding, so neither tab's callback is orphaned.
   const existingBinding = jar.get(LOGIN_COOKIE)?.value;
   // Spread instead of `key: undefined`: the tsconfig has exactOptionalPropertyTypes on.
