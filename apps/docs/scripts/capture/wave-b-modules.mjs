@@ -1,3 +1,4 @@
+/* global document */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -109,6 +110,25 @@ async function ensureAuthState(browser, baseUrl, role, cache) {
   }
   cache.set(key, file);
   return file;
+}
+
+async function hideShadowDevPill(page) {
+  // The floating Dev persona chip lives inside a shadow root host marked data-marker="BOS_DEV_MENU".
+  await page.addInitScript(() => {
+    const install = () => {
+      if (document.getElementById('__bos-docs-hide-dev-host')) return;
+      const style = document.createElement('style');
+      style.id = '__bos-docs-hide-dev-host';
+      style.textContent =
+        '[data-marker="BOS_DEV_MENU"] { display: none !important; visibility: hidden !important; }';
+      (document.head || document.documentElement).appendChild(style);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', install, { once: true });
+    } else {
+      install();
+    }
+  });
 }
 
 async function gotoAndSettle(page, url) {
@@ -1022,6 +1042,7 @@ async function runOne(browser, spec, opts, authCache) {
   const videoT0 = Date.now();
   const page = await context.newPage();
   await injectAmberCursor(page);
+  await hideShadowDevPill(page);
 
   try {
     if (spec.kind === 'overview') {

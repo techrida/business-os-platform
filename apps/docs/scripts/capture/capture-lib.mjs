@@ -1,3 +1,4 @@
+/* global document, window, getComputedStyle, MutationObserver */
 import { execFileSync } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
 import fs from 'node:fs';

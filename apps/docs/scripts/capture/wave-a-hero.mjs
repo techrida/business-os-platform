@@ -1,3 +1,4 @@
+/* global document, HTMLSelectElement */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -325,7 +326,6 @@ async function journeyQuotationsOverview(env) {
   clock.mark(1, 'Open Quotations');
 
   const navLink = await pick(page, [() => page.getByRole('link', { name: /^\s*Quotations\s*$/i })]);
-  const heading = await pick(page, [() => page.getByRole('heading', { level: 1 }).first()]);
   const filter = await pick(page, [
     () => page.getByRole('searchbox'),
     () => page.getByRole('combobox').first(),

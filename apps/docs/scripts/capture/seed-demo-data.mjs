@@ -1,3 +1,4 @@
+/* global document */
 import { launchBrowser, loginDevAccount, settlePage } from './capture-lib.mjs';
 
 const VIEWPORT = { width: 1280, height: 800 };
@@ -323,7 +324,6 @@ async function createCustomer(page, baseUrl, data) {
   await page.getByLabel('PAN or VAT number').fill(data.pan);
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const createBtn = page.getByRole('button', { name: /^(Create Organization|Create anyway)$/ });
     if (
       attempt === 0 ||
       (await page.getByRole('button', { name: 'Create Organization', exact: true }).count()) > 0
@@ -379,7 +379,7 @@ async function createVendor(page, baseUrl, data) {
     timeout: 20_000,
     label: `vendor "${data.legalName}" to be created`,
   });
-  const href = pathFromUrl(page.url());
+  const href = pathFromUrl(page.url()).replace(/[?&]created=1/, '');
   log(`  + vendor created: ${data.legalName} (${href})`);
   return { skipped: false, href };
 }
@@ -403,7 +403,7 @@ async function createLead(page, baseUrl, data) {
     .fill(data.company);
   await page.getByLabel('Contact person').fill(data.contact);
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(data.email);
-  const expected = page.locator('input[name="expectedValue"]');
+  const expected = page.getByLabel('Expected value').first();
   if ((await expected.count()) > 0) await expected.fill(data.expectedValue).catch(() => {});
   const requirement = page.locator('textarea[name="requirement"]');
   if ((await requirement.count()) > 0) await requirement.fill(data.requirement).catch(() => {});
@@ -687,7 +687,6 @@ async function ensurePurchaseRequestAndRfq(procPage, deptPage, baseUrl, data) {
   }
 
   await openPath(procPage, baseUrl, prPath);
-  let detailBody = await mainBody(procPage);
   const hasStart = async () =>
     (await procPage.getByRole('link', { name: 'Start RFQ', exact: true }).count()) > 0 &&
     (await procPage
