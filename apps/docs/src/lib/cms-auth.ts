@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
@@ -32,8 +32,8 @@ function getConfiguredPassword(): string | null {
   return DEFAULT_DEV_PASSWORD;
 }
 
-function sha256Digest(value: string): Buffer {
-  return createHash('sha256').update(value, 'utf8').digest();
+function derivePasswordKey(value: string): Buffer {
+  return scryptSync(value, SESSION_KEY_DOMAIN, 32);
 }
 
 function getSigningKey(): Buffer | null {
@@ -43,7 +43,7 @@ function getSigningKey(): Buffer | null {
       ? explicitSecret
       : getConfiguredPassword();
   if (!baseSecret) return null;
-  return createHmac('sha256', SESSION_KEY_DOMAIN).update(baseSecret, 'utf8').digest();
+  return scryptSync(baseSecret, SESSION_KEY_DOMAIN, 32);
 }
 
 function signPayload(encodedPayload: string): string | null {
@@ -60,8 +60,8 @@ export function verifyCmsPassword(candidate: string): boolean {
   if (!expected) {
     return false;
   }
-  const expectedDigest = sha256Digest(expected);
-  const candidateDigest = sha256Digest(candidate);
+  const expectedDigest = derivePasswordKey(expected);
+  const candidateDigest = derivePasswordKey(candidate);
   return timingSafeEqual(expectedDigest, candidateDigest);
 }
 

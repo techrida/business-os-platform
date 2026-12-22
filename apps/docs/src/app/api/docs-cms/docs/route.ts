@@ -24,7 +24,7 @@ export async function GET() {
     const docs = await listDocs();
     return NextResponse.json({ docs }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
-    console.error('[docs-cms] Failed to list docs:', err instanceof Error ? err.message : err);
+    console.error('[docs-cms] Failed to list docs:', err instanceof Error ? err.name : 'Error');
     return NextResponse.json({ error: 'Failed to load documentation records.' }, { status: 500 });
   }
 }
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     const saved = await saveDoc(normalized);
     return NextResponse.json({ doc: saved }, { status: 201 });
   } catch (err) {
-    console.error('[docs-cms] Failed to create doc:', err instanceof Error ? err.message : err);
+    console.error('[docs-cms] Failed to create doc:', err instanceof Error ? err.name : 'Error');
     return NextResponse.json({ error: 'Failed to save document.' }, { status: 500 });
   }
 }
