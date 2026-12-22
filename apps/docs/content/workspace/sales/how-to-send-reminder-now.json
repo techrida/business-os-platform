@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-send-reminder-now",
+    "title": "How to send a payment reminder now",
+    "shortTitle": "Send a reminder now",
+    "description": "Send one manual payment reminder about an open invoice to its billing contacts and portal users, adding a reason if the invoice is on hold.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["receivables.reminder.send"],
+    "prerequisites": [
+      "The invoice is issued with an open balance.",
+      "The customer has a billing contact or portal users, and reminders are switched on unless the API rules allow otherwise.",
+      "You hold receivables.reminder.send (Accountant or Finance; Founder all)."
+    ],
+    "keywords": [
+      "send reminder",
+      "payment reminder",
+      "manual reminder",
+      "by hand",
+      "on hold",
+      "billing contacts"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 55,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-reminder-history",
+      "title": "Review the Reminders panel",
+      "summary": "On the invoice at /invoices/[id], open the Reminders panel and check existing entries with Date, Step, Result and Sent to, or No reminders yet.",
+      "uiTargets": ["Reminders", "Send reminder now"]
+    },
+    {
+      "id": "open-send-dialog",
+      "title": "Click Send reminder now",
+      "summary": "Select Send reminder now. The Send a payment reminder dialog explains that the customer's billing contacts and portal users get one email about this invoice.",
+      "uiTargets": ["Send reminder now", "Send a payment reminder"]
+    },
+    {
+      "id": "send-reminder",
+      "title": "Click Send",
+      "summary": "Select Send in the footer; the pending label reads Sending….",
+      "uiTargets": ["Send", "Sending…"]
+    },
+    {
+      "id": "handle-hold-reason",
+      "title": "If the invoice is on hold, give a reason and Send again",
+      "summary": "When the invoice is on hold the dialog returns This invoice is on hold. Give a reason to send anyway. and shows a Reason field (up to 1000 characters). Enter the reason and select Send again.",
+      "uiTargets": ["Reason", "Send"],
+      "callout": {
+        "tone": "warning",
+        "title": "Holds stop automatic reminders, not a reasoned manual send",
+        "body": "The hold suppresses scheduled reminders. Sending by hand while held requires a reason that is recorded on the reminder entry."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "New manual reminder entry added to the invoice",
+    "toastCopy": "Reminder sent.",
+    "downstreamEffects": [
+      "The Reminders list refreshes with an entry whose Step is By hand and Result is Sent.",
+      "The entry shows recipients with masked emails, By {your name} and any override reason."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is sending refused for this invoice or my role?",
+      "answer": "Sending needs receivables.reminder.send; the 403 message says Your roles do not let you send reminders on this invoice. Conflicts show the API message when reminders are switched off, the customer opted out, no reminder recipient exists or the invoice is not open."
+    },
+    {
+      "question": "Why does the dialog ask for a reason?",
+      "answer": "The invoice has an open hold (409 invoice_on_hold). Enter a reason up to 1000 characters to send anyway; a longer reason is refused with Keep the reason under 1000 characters."
+    },
+    {
+      "question": "Why does the page say this form is incomplete?",
+      "answer": "The page state was lost or incomplete. Reload the invoice and open the Reminders panel again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-configure-reminder-rules",
+      "title": "How to configure reminder rules",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/how-to-put-invoice-on-hold",
+      "title": "How to put an invoice on hold and resolve it",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-record-promise-to-pay",
+      "title": "How to record a customer's promise to pay",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

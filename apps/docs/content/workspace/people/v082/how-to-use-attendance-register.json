@@ -1,0 +1,123 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-use-attendance-register",
+    "title": "How to use the company attendance register",
+    "shortTitle": "Attendance register",
+    "description": "Filter the register by Bikram Sambat month and employee, read the day status codes, open a day, and queue a recalculation for a date range.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["hr", "founder", "management"],
+    "estimatedMinutes": 2,
+    "appRoute": "/attendance/admin",
+    "sidebarPath": "Work → Attendance → All",
+    "permissions": ["attendance.read", "attendance.config.manage"],
+    "prerequisites": [
+      "You hold attendance.read at scope all.",
+      "Shifts and the work calendar are set up in Settings → People.",
+      "Recalculating also needs attendance.config.manage."
+    ],
+    "keywords": [
+      "attendance register",
+      "All tab",
+      "BS month",
+      "register",
+      "recalculate",
+      "present",
+      "absent",
+      "half day",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-register",
+      "title": "Open All from Attendance",
+      "summary": "Select All at /attendance/admin, or choose Register in the admin sub-tabs. Without attendance.read at scope all the page returns not found.",
+      "uiTargets": ["Work → Attendance", "All", "Register"]
+    },
+    {
+      "id": "filter-month-employee",
+      "title": "Choose the month and optionally an employee",
+      "summary": "Pick a Bikram Sambat (BS: Nepali calendar) month from the last 12 months and optionally an employee, then click Show. The month stays in the URL as ?month=YYYY-MM.",
+      "uiTargets": ["Month", "Employee", "Show"],
+      "callout": {
+        "tone": "info",
+        "title": "Large months are capped",
+        "body": "If the register exceeds 5,000 days, a warning says it is showing the first 5,000; choose an employee to see the rest."
+      }
+    },
+    {
+      "id": "read-cells",
+      "title": "Read the register codes",
+      "summary": "Rows are employees ordered by employee number. Each cell shows a short code: P Present, HD Half day, A Absent, L On leave, H Holiday, W Weekend, I Incomplete, or a dash when no day is recorded. Click any cell to open that day.",
+      "uiTargets": ["Employee", "P Present", "A Absent", "I Incomplete"]
+    },
+    {
+      "id": "recalculate-range",
+      "title": "Recalculate a date range when records change",
+      "summary": "With attendance.config.manage, click Recalculate in the header. Choose From and To dates (no later than today) and click Recalculate. Days are recalculated in the background and the toast reports how many days were queued.",
+      "uiTargets": ["Recalculate", "From", "To"],
+      "callout": {
+        "tone": "warning",
+        "title": "Locked periods",
+        "body": "A range that touches a locked period is refused. Ask to reopen the period on the Periods page first."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "A recalculation job is queued for the chosen days",
+    "toastCopy": "Recalculation queued for N days.",
+    "redirectPath": "/attendance/admin?month=YYYY-MM&employeeId=...",
+    "downstreamEffects": [
+      "Day rows are recalculated with the current shift, calendar, punches, leave, and approved corrections.",
+      "The register cells and day detail update after the background job finishes.",
+      "Payroll inputs that read attendance pick up the recalculated days."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /attendance/admin return not found?",
+      "answer": "The register requires attendance.read at scope all. A narrower grant gets a 404; ask an administrator to raise the scope in Settings → Access."
+    },
+    {
+      "question": "Why is Recalculate refused with a locked period message?",
+      "answer": "Part of the chosen range falls in a locked period. Open Periods, send an Ask to reopen request for that period, and wait for approval before recalculating."
+    },
+    {
+      "question": "Why do some cells show a dash?",
+      "answer": "No attendance day row exists for that employee and date yet. It appears after punches are imported, web check-in is recorded, or a recalculation runs for that range."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/attendance-overview",
+      "title": "Attendance",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-an-attendance-day",
+      "title": "How to open an attendance day and read its punches",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-lock-and-reopen-an-attendance-period",
+      "title": "How to lock and reopen an attendance period",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-attendance-exceptions",
+      "title": "How to review attendance exceptions",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

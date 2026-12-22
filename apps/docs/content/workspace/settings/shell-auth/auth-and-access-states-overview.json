@@ -1,0 +1,144 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/shell-auth/auth-and-access-states-overview",
+    "title": "Signing in, sign-out, and access states",
+    "shortTitle": "Sign in & access states",
+    "description": "Understand how Business OS signs you in through the identity provider, signs you out, and handles no-access, staff-only, offline, and error screens.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 3,
+    "appRoute": "/auth/login",
+    "sidebarPath": "Sign-in and access pages",
+    "permissions": [],
+    "prerequisites": ["You are using the Business OS Workspace address in a browser."],
+    "keywords": [
+      "sign in",
+      "sign out",
+      "identity provider",
+      "ZITADEL",
+      "no access",
+      "staff only",
+      "offline",
+      "session unavailable",
+      "error code"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 466,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## How authentication works\n\nBusiness OS uses an external identity provider (ZITADEL) for sign-in through OpenID Connect (OIDC: the standard protocol that proves who you are and returns you to the app). The Workspace only accepts accounts that belong to the staff organisation and have at least one role; other states lead to dedicated access notices.\n\n## Signing out safely\n\nSigning out from the header sends a POST request that ends the local session, clears the cookie, asks the identity provider to end its session, and clears browser site data. Opening the logout URL directly only shows a confirmation page and does nothing until you click Sign out.",
+  "atAGlance": {
+    "where": "Workspace sign-in, sign-out, and edge pages such as /no-access, /staff-only, /offline, and /settings/denied",
+    "who": "Anyone signing in to or out of the staff Workspace.",
+    "connectsTo": "The identity provider, Staff Workspace roles and permissions, and the offline page served by the service worker."
+  },
+  "stateFlow": [
+    {
+      "label": "No session",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Redirected to /auth/login with the requested path preserved."
+    },
+    {
+      "label": "Signing in",
+      "tone": "info",
+      "branch": "main",
+      "note": "Sent to the identity provider and returned to the requested page."
+    },
+    {
+      "label": "Signed in",
+      "tone": "success",
+      "branch": "main",
+      "note": "Staff account with roles enters the Workspace."
+    },
+    {
+      "label": "No roles",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "/no-access explains an administrator must grant a role."
+    },
+    {
+      "label": "Non-staff account",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "/staff-only explains the staff Workspace is for the team."
+    },
+    {
+      "label": "Offline or unavailable",
+      "tone": "error",
+      "branch": "exception",
+      "note": "/offline retries on reconnect; Session check temporarily unavailable offers Retry."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Signed-in staff with at least one role enter the Workspace."
+    },
+    {
+      "role": "customer_admin",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Customer accounts are routed to /staff-only if they open the staff Workspace."
+    },
+    {
+      "role": "vendor_user",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Vendor accounts are routed to /staff-only if they open the staff Workspace."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Protected shell redirects",
+      "body": "Without a session, the requested path is preserved and you are redirected to sign in. A non-staff organisation goes to /staff-only, and a staff account with zero roles goes to /no-access."
+    },
+    {
+      "title": "Sign-in requests and rate limit",
+      "body": "The sign-in route is rate-limited and answers 429 with Too many sign-in attempts. Try again shortly. and a Retry-After header. It accepts only a same-origin relative returnTo path, and once the browser has signed in or signed out it forces a fresh password with prompt=login and max_age=0."
+    },
+    {
+      "title": "Callback and session-store failures",
+      "body": "A failed sign-in callback lands on /auth/error?code=callback_failed. If the session store is temporarily unavailable, the callback returns 503 with Retry-After: 1, and in-app session checks show Session check temporarily unavailable with Retry."
+    },
+    {
+      "title": "Sign-out mechanics",
+      "body": "POST /auth/logout checks the Origin header, ends the local session, clears its cookie, calls the identity provider end-session, and sends Clear-Site-Data for cache and storage. GET /auth/logout only renders a static Sign out? confirmation page."
+    },
+    {
+      "title": "Edge page copy",
+      "body": "/auth/error says We could not sign you in with an error code badge and Try again. /no-access says You don't have access yet. /staff-only says This is the staff workspace. /settings/denied says You don't have access to Settings. /offline says You are offline and retries when the connection returns."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/shell-auth/how-to-sign-in-and-sign-out",
+      "title": "How to sign in and sign out",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Walk through signing in, returning to your page, and signing out."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/how-to-understand-access-offline-and-error-screens",
+      "title": "What the access, offline, and error screens mean",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Decode each access, offline, session, and error notice."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/workspace-shell-overview",
+      "title": "Workspace shell overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Navigation, search, counts, notifications, and sign out."
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/submit-or-decide-a-change-request",
+    "title": "How do I submit a change request or approve or reject one?",
+    "shortTitle": "Change requests",
+    "description": "Raise a project change request with a title, description, justification, and files, or approve or reject one that needs your decision.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects -> Change requests",
+    "permissions": [],
+    "prerequisites": [
+      "Submitting needs an account enabled to submit change requests and an open project.",
+      "Deciding needs an account enabled to approve change requests and a request marked Needs approval."
+    ],
+    "keywords": [
+      "change request",
+      "scope change",
+      "approve",
+      "reject",
+      "signed addendum",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 270,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-change-requests",
+      "title": "Open the Change requests tab",
+      "summary": "Select Projects in the top bar, open your project, and choose the Change requests tab.",
+      "uiTargets": ["Projects", "Change requests"]
+    },
+    {
+      "id": "start-request",
+      "title": "Select Submit change request",
+      "summary": "Select Submit change request to open the request form.",
+      "uiTargets": ["Submit change request"]
+    },
+    {
+      "id": "describe-request",
+      "title": "Fill Title, Description, and Business justification",
+      "summary": "Enter a clear Title (up to 200 characters), a detailed Description (up to 20,000 characters), and a Business justification (up to 5,000 characters).",
+      "uiTargets": ["Title", "Description", "Business justification"]
+    },
+    {
+      "id": "add-supporting-files",
+      "title": "Add supporting files if needed",
+      "summary": "Optionally attach documents such as drawings or specifications. You can add up to 20 files.",
+      "uiTargets": ["Supporting files"]
+    },
+    {
+      "id": "submit-request",
+      "title": "Select Submit request",
+      "summary": "Select Submit request. A toast says Change request submitted. and the card shows Submitted.",
+      "uiTargets": ["Submit request", "Change request submitted.", "Submitted"],
+      "callout": {
+        "tone": "info",
+        "title": "Deciding a request instead?",
+        "body": "When a card shows Needs approval and your account is enabled to decide, select Approve or reject to record your decision."
+      }
+    },
+    {
+      "id": "open-decision",
+      "title": "Open the request that needs approval",
+      "summary": "From the Home to-do list or the Change requests tab, open the request marked Needs approval and select Approve or reject.",
+      "uiTargets": ["Needs approval", "Approve or reject"]
+    },
+    {
+      "id": "choose-decision",
+      "title": "Approve or reject with a reason",
+      "summary": "Choose Approve or Reject. Enter an optional Comment when approving, or a required Rejection reason when rejecting (up to 5,000 characters).",
+      "uiTargets": ["Approve", "Reject", "Comment", "Rejection reason"]
+    },
+    {
+      "id": "record-decision",
+      "title": "Record the decision",
+      "summary": "If the request shows Signed addendum required, upload the Signed PO or addendum, which is required when the price change is above NPR 1,00,000 equivalent. Select Record decision.",
+      "uiTargets": ["Signed addendum required", "Signed PO or addendum", "Record decision"]
+    },
+    {
+      "id": "check-decision",
+      "title": "Check the updated badge",
+      "summary": "A toast says Change request decision recorded. The card badge becomes Approved or Rejected.",
+      "uiTargets": ["Change request decision recorded.", "Approved", "Rejected"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Submitted -> Under review -> Approved / Rejected",
+    "toastCopy": "Change request submitted. / Change request decision recorded.",
+    "redirectPath": "/projects/[id]",
+    "downstreamEffects": [
+      "A new request enters the company review queue and shows Submitted.",
+      "An approved request is recorded for both sides and is reflected in the project.",
+      "A rejected request keeps your rejection reason visible to the company."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit request not responding?",
+      "answer": "Add a title, description, and business justification, and wait for any supporting file to finish checking before submitting."
+    },
+    {
+      "question": "Why do I need a signed PO or addendum?",
+      "answer": "The request shows Signed addendum required because the price change is above NPR 1,00,000 equivalent. Upload the signed document to approve it."
+    },
+    {
+      "question": "Why can I not approve a request as a viewer?",
+      "answer": "Deciding needs an account enabled to approve change requests. Ask your company portal administrator if you need that access."
+    },
+    {
+      "question": "Why was my change request not saved?",
+      "answer": "Check that the required fields and any files are complete, then try again. If it still fails, reload the project page."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Submit a change request with a title, description, business justification, and supporting files.",
+      "Review requests that need your decision, including price impact and timeline impact.",
+      "Approve or reject a request, adding a comment or rejection reason and a signed PO or addendum when required."
+    ],
+    "staysInternal": [
+      "How the company reviews the requested change and updates the delivery plan.",
+      "Internal notes behind the request."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/projects-detail",
+      "title": "Project Detail and Tabs",
+      "type": "portal",
+      "estimatedMinutes": 5,
+      "description": "Understand the project tabs and actions."
+    },
+    {
+      "slug": "portal/customer/quotation-to-sales-order-handoff",
+      "title": "From quotation to confirmed order",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See how approved changes relate to project orders."
+    }
+  ]
+}

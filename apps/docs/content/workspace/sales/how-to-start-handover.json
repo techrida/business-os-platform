@@ -1,0 +1,102 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-start-handover",
+    "title": "How to start a Sales to delivery handover",
+    "shortTitle": "Start a handover",
+    "description": "Create a draft handover from a confirmed sales order in Projects → Handovers by pasting the order ID.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["sales", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/handovers",
+    "sidebarPath": "Projects → Handovers",
+    "permissions": ["project.handover.write"],
+    "prerequisites": [
+      "A sales order exists in Confirmed status.",
+      "You hold project.handover.write (Sales over its own deals, PMO across all deals, Founder all).",
+      "You have the confirmed order's ID from its page URL /sales-orders/{id}."
+    ],
+    "keywords": [
+      "handover",
+      "clean handover",
+      "sales to delivery",
+      "sales order ID",
+      "project",
+      "PMO"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 19,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-handovers",
+      "title": "Open Projects → Handovers",
+      "summary": "From the left sidebar go to Projects → Handovers. The page Sales handovers describes preparing sales orders for delivery and reviewing handovers. There is no handover control on the sales order page itself.",
+      "uiTargets": ["Projects → Handovers", "New handover"]
+    },
+    {
+      "id": "open-new-handover",
+      "title": "Click New handover",
+      "summary": "Select New handover in the page header. The New handover dialog explains that it creates a draft from a confirmed sales order.",
+      "uiTargets": ["New handover", "New handover"]
+    },
+    {
+      "id": "paste-sales-order-id",
+      "title": "Paste the Sales order ID",
+      "summary": "Copy the confirmed order's ID from /sales-orders/{id} in the address bar and paste it into Sales order ID.",
+      "uiTargets": ["Sales order ID"],
+      "callout": {
+        "tone": "info",
+        "title": "Paste the raw order ID",
+        "body": "The field expects the order's identifier from the URL, not the order number. Copy it from the sales order detail page."
+      }
+    },
+    {
+      "id": "create-draft",
+      "title": "Click Create draft",
+      "summary": "Select Create draft. On success the handover opens at /handovers/{id} with its checklist, proposed project manager, submit and decision actions.",
+      "uiTargets": ["Create draft"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No handover → Draft handover created from the confirmed sales order",
+    "toastCopy": "Handover created",
+    "redirectPath": "/handovers/[id]",
+    "downstreamEffects": [
+      "You land on /handovers/[id], where the checklist, proposed project manager, Submit and Accept handover / Return handover actions run.",
+      "The PMO or Project Manager reviews the handover and can accept it to start delivery."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Create draft say to enter a confirmed sales order ID?",
+      "answer": "The Sales order ID field was empty or invalid. Copy the ID from /sales-orders/{id} on a confirmed order and paste it again."
+    },
+    {
+      "question": "Why did handover creation fail?",
+      "answer": "If the order is not confirmed, does not exist or is outside your access scope, the API returns the reason in the field error or as Could not create handover. Check the order status and your project.handover.write scope."
+    },
+    {
+      "question": "Why can't I find a handover button on the sales order?",
+      "answer": "The sales order page has no handover control. Handovers always start from Projects → Handovers → New handover."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-release-delivery-hold",
+      "title": "How to release a delivery hold before the advance is paid",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/sales-orders",
+      "title": "Sales orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/close-project",
+    "title": "How do I verify the closure checklist and complete a project?",
+    "shortTitle": "Close a project",
+    "description": "As the assigned Project Manager, verify all five closure checklist items and complete a UAT project so it becomes terminal and read-only.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/closure",
+    "sidebarPath": "Projects → Project → Closure",
+    "permissions": ["project.close"],
+    "prerequisites": [
+      "The project is in UAT status.",
+      "You are the assigned Project Manager and hold project.close access.",
+      "All five closure items are Done or validly Waived (UAT signed off only, through an approved UAT waiver)."
+    ],
+    "keywords": [
+      "close project",
+      "complete project",
+      "closure checklist",
+      "mark done",
+      "verification note",
+      "UAT signed off",
+      "billing reconciled",
+      "profitability reviewed",
+      "support handover"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 400,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-closure-tab",
+      "title": "Open the Closure tab",
+      "summary": "Open Projects → Projects → project → Closure, or use the Overview Complete Project link. The Closure checklist panel shows \"x of 5 items verified\" and the Mandatory closure checklist table.",
+      "uiTargets": ["Closure tab", "Closure checklist"]
+    },
+    {
+      "id": "verify-open-item",
+      "title": "Click Mark done on an Open checklist item",
+      "summary": "In the Action column click Mark done on an open row. The Verify dialog is titled \"Verify {label}\" and asks \"Confirm this requirement has been met.\" Add an optional Verification note (maximum 2,000 characters) and click Mark done.",
+      "uiTargets": ["Mark done", "Verification note"],
+      "callout": {
+        "tone": "info",
+        "title": "Five required items",
+        "body": "Deliverables accepted, UAT signed off, Billing reconciled, Support handover completed and Profitability reviewed must each be Done or validly Waived."
+      }
+    },
+    {
+      "id": "verify-remaining-items",
+      "title": "Verify all five checklist items",
+      "summary": "Repeat for each item. Every success shows the toast \"Closure item verified\" and the row becomes Done with its note and time. UAT signed off may already show Waived with \"Waiver approval: {id}\" when an approved UAT waiver covers it.",
+      "uiTargets": [
+        "Deliverables accepted",
+        "UAT signed off",
+        "Billing reconciled",
+        "Support handover completed",
+        "Profitability reviewed",
+        "Waived"
+      ]
+    },
+    {
+      "id": "click-complete-project",
+      "title": "Click Complete Project",
+      "summary": "Once all items are resolved and the project is in UAT, the Complete Project header action becomes available. Until then it is disabled with the missing reason shown.",
+      "uiTargets": ["Complete Project"]
+    },
+    {
+      "id": "confirm-complete-project",
+      "title": "Confirm Complete project?",
+      "summary": "The confirm dialog says \"All closure requirements are verified. Completing the project closes it to further changes.\" Confirm Complete Project. The toast says \"Project completed\" and the project becomes Completed.",
+      "uiTargets": ["Complete Project"],
+      "callout": {
+        "tone": "warning",
+        "title": "Completed is terminal",
+        "body": "The checklist turns read-only (\"This project is closed. The checklist is read-only.\") and the project subpages block further writes."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Closure items Open → Done; project UAT → Completed (terminal)",
+    "toastCopy": "Closure item verified / Project completed",
+    "downstreamEffects": [
+      "The project becomes Completed and leaves active work views.",
+      "The closure checklist and the project's budget, change requests, UAT and board pages become read-only."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Complete Project disabled?",
+      "answer": "Hover for the missing reason: \"You do not have permission to complete this project.\", \"Complete all 5 closure checklist items before marking the project Completed.\" or \"Project must be in UAT before it can be completed.\""
+    },
+    {
+      "question": "Why can I not verify checklist items?",
+      "answer": "Verification needs you to be the assigned Project Manager and hold project.close on a non-terminal project. Others see \"Only the assigned Project Manager can verify closure items.\" or \"You do not have permission to verify closure items.\""
+    },
+    {
+      "question": "Why is UAT signed off already Waived?",
+      "answer": "An approved UAT waiver satisfies that item, and the row shows Waiver approval with the approval id. Only UAT signed off can be waived."
+    },
+    {
+      "question": "Why did completion show \"Could not update project\"?",
+      "answer": "The API returned an error, such as a stale version or validation failure. The dialog stays open and shows the message; reload if needed and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-closure",
+      "title": "Project Closure",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/uat",
+      "title": "UAT & Waiver",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/request-uat-waiver",
+      "title": "How do I request a Management waiver for critical UAT observations?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

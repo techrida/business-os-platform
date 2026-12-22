@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/how-to-set-closed-period-policy-and-close-reminders",
+    "title": "How to set the closed-period policy and close reminders",
+    "shortTitle": "Closed-period defaults",
+    "description": "Choose whether documents dated in a closed month move to the first open month or are refused, and set how many days after month end close reminders begin.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/books-defaults",
+    "sidebarPath": "Settings → Finance → Chart and periods defaults",
+    "permissions": ["gl.period.close"],
+    "prerequisites": [
+      "You are signed in with permission to close accounting periods.",
+      "You know whether your team prefers to move late-dated documents forward or refuse them."
+    ],
+    "keywords": [
+      "closed period policy",
+      "late date policy",
+      "close reminder",
+      "days after month ends",
+      "chart and periods defaults",
+      "period close"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 471,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-books-defaults",
+      "title": "Open Chart and periods defaults",
+      "summary": "In the sidebar go to Settings → Finance → Chart and periods defaults. The page shows a Documents dated in a closed month panel and a Close reminders panel.",
+      "uiTargets": [
+        "Settings → Finance → Chart and periods defaults",
+        "Documents dated in a closed month",
+        "Close reminders"
+      ]
+    },
+    {
+      "id": "choose-closed-month-policy",
+      "title": "Choose a closed-month policy and click Save",
+      "summary": "Under When a document is dated in a closed month, select either Move it to the first day of the earliest open month or Refuse it, and ask for a date in an open month. Click Save in that panel and wait for Saved to appear.",
+      "uiTargets": [
+        "When a document is dated in a closed month",
+        "Move it to the first day of the earliest open month",
+        "Refuse it, and ask for a date in an open month",
+        "Save",
+        "Saved"
+      ]
+    },
+    {
+      "id": "set-close-reminder-days",
+      "title": "Enter the close reminder days and click Save",
+      "summary": "In Days after the month ends enter a whole number from 0 to 60 and click Save. Entering 0 turns the daily reminder off. When saved, Saved appears beside the button.",
+      "uiTargets": ["Days after the month ends", "Save", "Saved"],
+      "callout": {
+        "tone": "info",
+        "title": "What the reminder does",
+        "body": "Finance gets a daily reminder for a month that is not hard closed this many days after it ends. 0 turns the reminder off."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Closed-month policy and close reminder updated",
+    "toastCopy": "Saved",
+    "redirectPath": "/settings/books-defaults",
+    "downstreamEffects": [
+      "New documents dated in a closed month follow the chosen move-or-refuse policy.",
+      "Finance receives daily close reminders after the chosen number of days unless the reminder is off.",
+      "Both changes are recorded in the audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does saving say my roles do not include changing period settings?",
+      "answer": "Changing these defaults needs period-close access. Ask an administrator to grant it if you should maintain these settings."
+    },
+    {
+      "question": "Why does the reminder field reject my value?",
+      "answer": "Enter a whole number of days from 0 to 60. Decimals, negative numbers, and values above 60 are refused with Enter a whole number of days from 0 to 60."
+    },
+    {
+      "question": "What happens when I set the close reminder to 0?",
+      "answer": "The daily reminder is turned off. Finance will not receive the reminder for months that are not hard closed."
+    },
+    {
+      "question": "Why do I need to choose a closed-month option before saving?",
+      "answer": "One of the two radio choices must be selected. Otherwise the page asks you to choose how documents dated in a closed month are handled."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/v082/books-defaults-overview",
+      "title": "Chart and periods defaults",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Understand the closed-month policy and close reminders."
+    },
+    {
+      "slug": "workspace/settings/v082/posting-rules-overview",
+      "title": "Posting rules",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Control which accounts each document posts to."
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/attendance-corrections-overview",
+    "title": "Attendance corrections",
+    "shortTitle": "Attendance corrections",
+    "description": "Request fixes to missed or wrong punches, track manager and HR approval, and see how locked-period corrections reach payroll.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["all-staff", "management", "hr", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/attendance/corrections",
+    "sidebarPath": "Work → Attendance → Corrections",
+    "permissions": ["attendance.read", "attendance.correct"],
+    "prerequisites": [
+      "You are signed in with attendance.read and hold attendance.correct to create or cancel your own corrections.",
+      "Your employee record exists when you request a correction for yourself."
+    ],
+    "keywords": [
+      "attendance correction",
+      "missed punch",
+      "wrong time",
+      "remote work",
+      "on duty",
+      "approval",
+      "locked period",
+      "payroll adjustment"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Corrections list\n\n**/attendance/corrections** lists correction requests with Number, Employee (when not showing My corrections), Day, Kind, Check-in, Check-out, and Status. Use the **Show** selector to switch views: **My corrections** for your own requests, **My team** when you have direct reports, and **Everyone** when your attendance.read grant has scope all. Click a number to open the request.\n\n## What a correction records\n\nA correction can be a Missed punch, Wrong time, Worked remotely, or On duty elsewhere, with a Kathmandu-time check-in and check-out plus a required reason. Evidence files (JPEG, PNG, WebP, or PDF) can be attached. The day is never silently edited: the request keeps its own record, approval route, and files, and the day detail shows linked corrections.\n\n## Approval and locked periods\n\nSubmitting a correction starts an approval request: Waiting for manager, then Waiting for HR, then Approved. A returned request goes back to the requester to edit and submit again; a rejected request ends. If the day sits in a locked attendance period, the detail adds that Management approves it too and payroll receives it as an adjustment.",
+  "atAGlance": {
+    "where": "Work → Attendance → Corrections (/attendance/corrections), with the request form at /attendance/corrections/new and each record at /attendance/corrections/[id]",
+    "who": "Staff request corrections for their own days; managers and HR decide steps assigned to them; holders of attendance.correct with scope all can request for another employee",
+    "connectsTo": "Attendance day details, attendance periods and locks, payroll inputs, the Inbox approval queue, and evidence documents"
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable by the requester; not sent for approval yet."
+    },
+    {
+      "label": "Waiting for manager",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted; the manager step decides first."
+    },
+    {
+      "label": "Waiting for HR",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Manager approved; HR decides next."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "The correction applies to the day; locked periods also go to payroll as an adjustment."
+    },
+    {
+      "label": "Returned",
+      "tone": "info",
+      "branch": "exception",
+      "note": "Back with the requester to change and submit again."
+    },
+    {
+      "label": "Rejected or cancelled",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Ends the request; rejected is a decision, cancelled is withdrawn by the requester."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope attendance.read and attendance.correct by default; sees My corrections and submits own requests."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Approves manager steps when assigned on the route and can see team corrections."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves the HR step; with sensitive grants also views Everyone and requests for other employees."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every attendance permission at scope all by default."
+    }
+  ],
+  "makerCheckerNote": "Separation of duties is enforced through the approval route: the person who submits a correction cannot decide its approval step. Locked-period corrections add a Management approval and a payroll adjustment.",
+  "keyRules": [
+    {
+      "title": "Corrections never overwrite punches",
+      "body": "A correction is a separate record with its own evidence and approval route. The day detail and timeline link to it."
+    },
+    {
+      "title": "Only draft, returned, or waiting requests can be cancelled",
+      "body": "The Cancel button shows on draft, returned, submitted, and manager-approved requests. Approved, rejected, and cancelled requests cannot be cancelled."
+    },
+    {
+      "title": "Days cannot be in the future",
+      "body": "The Day picker caps at today in Kathmandu time. Check-in and check-out times are entered and displayed in Kathmandu time."
+    },
+    {
+      "title": "Evidence files are optional",
+      "body": "Files (JPEG, PNG, WebP, PDF) attach to the draft as soon as you pick them; they are listed as File 1, File 2 on the request."
+    },
+    {
+      "title": "Locked period adds a step",
+      "body": "If the day's period is locked, Management must approve too and payroll receives the change as an adjustment."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/how-to-request-an-attendance-correction",
+      "title": "How to request an attendance correction",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Save a draft, attach evidence, and submit the request for approval."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-review-an-attendance-correction",
+      "title": "How to review and decide an attendance correction",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open the record, read the facts and approval route, and approve, return, or reject it."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-an-attendance-day",
+      "title": "How to open an attendance day and read its punches",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

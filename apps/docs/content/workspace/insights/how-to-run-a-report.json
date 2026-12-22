@@ -1,0 +1,99 @@
+{
+  "frontmatter": {
+    "slug": "workspace/insights/how-to-run-a-report",
+    "title": "How to browse and run a report",
+    "shortTitle": "Run a report",
+    "description": "Browse the Reports hub cards you can see and open a built-in report runner or one of the dedicated report pages.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "insights",
+    "roles": ["management", "finance", "accountant", "sales", "marketing", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/reports",
+    "sidebarPath": "Insights → Reports",
+    "permissions": [],
+    "prerequisites": [
+      "You can read at least one report card returned by the hub, for example reports.commercial.read for Pipeline and Quotations, crm.opportunity.read for Lost deals, or ar.read for Receivables aging."
+    ],
+    "keywords": [
+      "reports",
+      "report runner",
+      "pipeline",
+      "quotations",
+      "lost deals",
+      "commercial dashboard",
+      "filters"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 11,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "find-report-card",
+      "title": "Open Insights → Reports and find a card",
+      "summary": "Go to Sidebar → Insights → Reports (/reports). Cards are grouped: Commercial has Commercial dashboard, Pipeline, Quotations and Lost deals; Billing has Receivables aging. Only cards you can read are shown.",
+      "uiTargets": ["Insights → Reports", "Commercial", "Billing"]
+    },
+    {
+      "id": "open-built-in-report",
+      "title": "Open a built-in report",
+      "summary": "Click Pipeline or Quotations to open /reports/[key]. The page shows the report title and definition, one bar chart per currency above the full table. Optionally add URL query filters from, to, currency and groupBy.",
+      "uiTargets": ["Pipeline", "Quotations", "from", "to", "currency", "groupBy"],
+      "callout": {
+        "tone": "info",
+        "title": "Currencies never share an axis",
+        "body": "Each currency series gets its own bar chart and amounts are never combined across currencies."
+      }
+    },
+    {
+      "id": "open-dedicated-report",
+      "title": "Or open a dedicated report page",
+      "summary": "Click Commercial dashboard or Lost deals under Commercial, or Receivables aging under Billing, to open their own pages with their own filters. There is no export or CSV button on any of these report pages.",
+      "uiTargets": ["Commercial dashboard", "Lost deals", "Receivables aging"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only — opening a report does not change data",
+    "downstreamEffects": [
+      "Built-in reports render charts and a full table; empty results show Nothing to show for these filters.",
+      "Dedicated cards open the Commercial dashboard, Lost deals or Receivables aging pages."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the hub say I have no reports yet?",
+      "answer": "None of your roles can read any report card. Ask an administrator for access such as reports.commercial.read, crm.opportunity.read or ar.read."
+    },
+    {
+      "question": "Why does a report say I do not have access?",
+      "answer": "A 403 notice means your role lacks the report's permission or your scope does not include the data. Ask an administrator if you need access."
+    },
+    {
+      "question": "Why did the report fail to load or show a blank page?",
+      "answer": "A load failure shows The report could not be loaded with a Reload the report button. An invalid or unknown report key returns a 404 page. If the hub fails, use Reload reports."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/insights/reports",
+      "title": "Reports & insights",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/insights/how-to-use-commercial-dashboard",
+      "title": "How to use the Commercial dashboard",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/insights/how-to-view-lost-deals",
+      "title": "How to view the Lost deals report",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

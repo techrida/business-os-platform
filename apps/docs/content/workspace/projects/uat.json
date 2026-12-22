@@ -1,0 +1,207 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/uat",
+    "title": "UAT & Waiver",
+    "shortTitle": "UAT & waiver",
+    "description": "Prepare acceptance test packages, send them for customer sign-off, resolve observations and request a Management waiver for critical blocking findings.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "management", "finance", "accountant", "pmo", "operations_head"],
+    "estimatedMinutes": 6,
+    "appRoute": "/projects/[id]/uat",
+    "sidebarPath": "Projects → Project → UAT",
+    "permissions": [
+      "uat.read",
+      "uat.write",
+      "uat.submit",
+      "uat.waiver.request",
+      "project.milestone.write"
+    ],
+    "prerequisites": [
+      "You can reach the project and hold UAT read access.",
+      "Writes need an open project (not Completed or Cancelled) and UAT grants; attachments need milestone write access."
+    ],
+    "keywords": [
+      "UAT",
+      "user acceptance testing",
+      "acceptance test",
+      "test package",
+      "observation",
+      "critical",
+      "waiver",
+      "sign-off",
+      "closure blocker",
+      "billing block"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 90,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Working with UAT packages\n\nThe UAT tab shows \"Prepare acceptance tests, review customer decisions and resolve observations.\" Each package is a panel with its title, status badge, Send to customer or Request Management waiver actions, blocking badge when needed, facts for Linked milestone, Sent date, Sign-off date and Signed off by, package attachments, a Test cases table and an Observations table.\n\n## Observations and waiver excerpt\n\nThe Observations table lists Severity (Critical, Major, Minor, Cosmetic), Description, Status with blocking and waiver badges plus approval timeline, Attachments, and an Actions column for users with UAT write access: Mark fixed on open rows and Close observation on open or fixed rows. The waiver dialog lets you tick open critical observations, enter a reason (maximum 2,000) and submit the request for approval.\n\n## Permissions and errors\n\nWrites require an open project and the matching UAT grant (all scope, or own or department scope only when you are the assigned Project Manager). Uploading attachments needs milestone write access and otherwise shows \"Document upload permission is required to attach files.\" Errors distinguish no access, not found and reload-required conflicts.",
+  "atAGlance": {
+    "where": "Projects → Projects → project → UAT tab (/projects/[id]/uat).",
+    "who": "Default readers are Founder, Management, Finance, Accountant, PMO and Operations Head. Founder, PMO and Operations Head create, send, resolve and request waivers. Customers sign off in the Customer Portal.",
+    "connectsTo": "Milestones, Sales Orders billing schedule, Project Closure, Customer Portal and approvals workflow."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Package prepared with test cases and optional clean attachments."
+    },
+    {
+      "label": "Sent",
+      "tone": "info",
+      "branch": "main",
+      "note": "Status sent_to_customer; the project moves to UAT and the customer admin can sign off."
+    },
+    {
+      "label": "Accepted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Customer accepted with no observations."
+    },
+    {
+      "label": "Accepted with observations",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Customer accepted but recorded at least one observation."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "main",
+      "note": "Customer rejected the package and recorded at least one observation."
+    },
+    {
+      "label": "Observation open / fixed",
+      "tone": "info",
+      "branch": "main",
+      "note": "Open observations are marked fixed by the project team, then closed."
+    },
+    {
+      "label": "Waiver requested",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "uat_waiver approval routes to Management, plus Founder above NPR 10,00,000.00 contract value."
+    },
+    {
+      "label": "Waived",
+      "tone": "success",
+      "branch": "exception",
+      "note": "An approved waiver clears the block and can satisfy the UAT signed off closure item."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full UAT access, including waivers."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates packages, sends them, resolves observations and requests waivers."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates packages, sends them, resolves observations and requests waivers."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads UAT and approves waiver requests in the workflow."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads UAT and sees blocking and billing impact."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads UAT and sees blocking and billing impact."
+    }
+  ],
+  "makerCheckerNote": "The delivery team prepares the package and resolves observations, but acceptance is signed by the customer: a customer admin holding portal UAT sign-off accepts, accepts with observations or rejects in the Customer Portal. Critical open observations can only be bypassed through a Management waiver (plus Founder when contract value is above NPR 10,00,000.00).",
+  "keyRules": [
+    {
+      "title": "Packages need real test cases",
+      "body": "Create UAT package requires a Package title and at least one titled test case (up to 500 test cases). Attachments must finish uploading and pass their security scan before the draft can be created."
+    },
+    {
+      "title": "Sending moves the project to UAT",
+      "body": "Send to customer confirms that the package is sent for acceptance and the project moves to UAT. The package status changes from Draft to Sent; the customer admin then signs off in the portal."
+    },
+    {
+      "title": "Critical open observations block",
+      "body": "An observation blocks closure and UAT billing when severity is Critical and status is Open, or Waived without an approval request. The package and row show \"Blocks closure and UAT billing\" until the block clears."
+    },
+    {
+      "title": "Observation lifecycle",
+      "body": "Open observations can be marked fixed; open or fixed observations can be closed with confirmation. Waived comes only from an approved UAT waiver. Actions are hidden without UAT write access."
+    },
+    {
+      "title": "Waiver routing and effects",
+      "body": "Request Management waiver lists open critical observations (all selected by default) and requires a reason. Approval marks selected observations waived and unblocks closure and UAT billing; it can also stand in for the UAT signed off closure item and mark linked billing lines billable."
+    },
+    {
+      "title": "Customer sign-off rules",
+      "body": "Accepting requires no observations; accepting with observations or rejecting requires at least one observation. Sign-off records who signed and when, and a plain accept marks linked sales-order schedule lines billable."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-milestones",
+      "title": "Milestones, Portal Sharing & Comments",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/project-closure",
+      "title": "Project Closure",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/create-uat-package",
+      "title": "How do I create a UAT package?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/send-uat-package",
+      "title": "How do I send a UAT package to the customer?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/resolve-uat-observations",
+      "title": "How do I mark a UAT observation fixed or close it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/request-uat-waiver",
+      "title": "How do I request a Management waiver for critical UAT observations?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

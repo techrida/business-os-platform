@@ -1,0 +1,146 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/send-or-withdraw-a-delivery-notice",
+    "title": "How do I send or withdraw a delivery notice?",
+    "shortTitle": "Send or withdraw delivery notice",
+    "description": "Tell the company about goods you have dispatched against an open purchase order, attach the challan and photos, enter quantities, or withdraw a sent notice.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/deliveries/new",
+    "sidebarPath": "Deliveries",
+    "permissions": [],
+    "prerequisites": [
+      "Your vendor account is fully approved.",
+      "You have an open purchase order in Issued or Partly received status.",
+      "The challan file, and optional goods photos, are ready."
+    ],
+    "keywords": [
+      "delivery notice",
+      "challan",
+      "dispatch",
+      "quantities sent",
+      "withdraw",
+      "vendor portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 260,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-deliveries",
+      "title": "Select Deliveries in the top bar",
+      "summary": "Open the Deliveries list.",
+      "uiTargets": ["Deliveries"]
+    },
+    {
+      "id": "start-notice",
+      "title": "Select Tell us about a delivery",
+      "summary": "Select Tell us about a delivery to open the new notice page.",
+      "uiTargets": ["Tell us about a delivery"]
+    },
+    {
+      "id": "choose-order",
+      "title": "Choose the Purchase order",
+      "summary": "Choose an open purchase order from Choose an order. Wait for Loading the order lines... and the What is on the way table to appear.",
+      "uiTargets": ["Purchase order", "Choose an order", "What is on the way"]
+    },
+    {
+      "id": "fill-dispatch-details",
+      "title": "Enter challan and dispatch details",
+      "summary": "Enter Challan number (required, up to 100 characters), confirm Dispatch date (today or earlier), and optionally set Expected arrival.",
+      "uiTargets": ["Challan number", "Dispatch date", "Expected arrival"]
+    },
+    {
+      "id": "upload-files",
+      "title": "Upload the challan and optional photos",
+      "summary": "Upload the required Challan as a PDF or picture, then optionally add Photo 1 and more with Add another file, up to 10 files in total.",
+      "uiTargets": ["Challan", "Photo 1", "Add another file"]
+    },
+    {
+      "id": "enter-quantities",
+      "title": "Enter Quantity sent for each line",
+      "summary": "In the What is on the way table, enter Quantity sent for each item line you are dispatching.",
+      "uiTargets": ["Quantity sent"]
+    },
+    {
+      "id": "send-notice",
+      "title": "Select Send delivery notice",
+      "summary": "Select Send delivery notice. The button shows Sending... while the notice is sent. The list shows Delivery notice sent. and the row appears with status Sent.",
+      "uiTargets": ["Send delivery notice", "Delivery notice sent.", "Sent"]
+    },
+    {
+      "id": "withdraw-notice",
+      "title": "Withdraw a notice while it is still Sent",
+      "summary": "On the Deliveries list, open Withdraw on a Sent row, read Withdraw this delivery notice?, and select Withdraw. The alert says Delivery notice withdrawn. and the badge becomes Withdrawn.",
+      "uiTargets": ["Withdraw", "Withdraw this delivery notice?", "Withdrawn"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New notice: Sent; Sent -> Withdrawn when withdrawn",
+    "toastCopy": "Delivery notice sent. / Delivery notice withdrawn.",
+    "redirectPath": "/vendor/deliveries?sent=1",
+    "downstreamEffects": [
+      "The company team sees the delivery notice against your purchase order.",
+      "Once the company starts a goods receipt, your notice shows Received and can no longer be withdrawn.",
+      "Received quantities on the purchase order update as the company records the receipt."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say I have no open purchase orders to deliver against?",
+      "answer": "A delivery notice needs an order in Issued or Partly received status. Check Purchase orders for an open order."
+    },
+    {
+      "question": "Why was my delivery notice not sent?",
+      "answer": "Check the challan file, challan number, dispatch date, and quantities. The dispatch date cannot be in the future, and the expected date cannot be before dispatch."
+    },
+    {
+      "question": "Why can my notice no longer be withdrawn?",
+      "answer": "The company has already started a goods receipt from it. The notice shows Received or the page says it can no longer be withdrawn."
+    },
+    {
+      "question": "Why was a file or line refused?",
+      "answer": "Each file can be added once and each order line can appear once. Remove a repeated file, and make sure each quantity sent is a number above zero or left empty."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Send a delivery notice with challan number, dispatch dates, files, and quantities sent.",
+      "Attach the challan and optional goods photos, up to 10 files.",
+      "Withdraw a delivery notice while it still shows Sent."
+    ],
+    "staysInternal": [
+      "How the company checks the delivery and records a goods receipt.",
+      "Internal receiving and stock updates."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/deliveries",
+      "title": "Delivery Notices",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Overview of the deliveries list and rules."
+    },
+    {
+      "slug": "portal/vendor/acknowledge-or-decline-a-purchase-order",
+      "title": "Acknowledge or decline a purchase order",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Answer the order before delivering."
+    },
+    {
+      "slug": "portal/vendor/purchase-order-to-delivery-and-receipt",
+      "title": "From purchase order to delivery and receipt",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See what happens after you send a notice."
+    }
+  ]
+}

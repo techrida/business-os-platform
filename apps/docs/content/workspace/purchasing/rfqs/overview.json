@@ -1,0 +1,254 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/rfqs/overview",
+    "title": "RFQs & Sourcing Comparison",
+    "shortTitle": "RFQs & sourcing",
+    "description": "Open RFQs for approved purchase requests, capture quotations, compare lines, score vendors and recommend a winner.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "screenshots",
+    "roles": ["procurement", "founder", "finance", "management"],
+    "estimatedMinutes": 5,
+    "appRoute": "/procurement/rfqs",
+    "sidebarPath": "Purchasing → RFQs",
+    "permissions": ["procurement.sourcing", "approvals.requests.act"],
+    "prerequisites": [],
+    "keywords": [
+      "RFQ",
+      "request for quotation",
+      "sourcing",
+      "quotation",
+      "compare",
+      "score",
+      "recommendation",
+      "commitment"
+    ],
+    "order": 40
+  },
+  "atAGlance": {
+    "where": "Purchasing → RFQs, with commitment decisions in Work → Inbox.",
+    "who": "Everyone who works in this hub needs one live grant, procurement.sourcing (Procurement default, Founder). Approved vendors may submit quotations through the Vendor Portal.",
+    "connectsTo": "Purchase Requests, approved Vendors, Purchase Orders created after commitment approval and the Vendor Portal."
+  },
+  "stateFlow": [
+    {
+      "label": "Open",
+      "tone": "info",
+      "branch": "main",
+      "note": "Takes quotations until the Kathmandu deadline; quotation staff can enter or convert while before the deadline."
+    },
+    {
+      "label": "Closed",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Exists in labels and API only; the workspace exposes no Close or Cancel button."
+    },
+    {
+      "label": "Recommended",
+      "tone": "success",
+      "branch": "main",
+      "note": "One quotation is recommended; no further quotations or revisions are accepted."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "error",
+      "branch": "exception",
+      "note": "API/label state only; no workspace Cancel action."
+    },
+    {
+      "label": "Back to Open",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "If commitment approval returns the recommendation, the RFQ reopens to open while keeping its commitment link."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Default holder of procurement.sourcing for the whole hub."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds procurement.sourcing and highest commitment band."
+    },
+    {
+      "role": "finance",
+      "view": false,
+      "create": false,
+      "approve": true,
+      "note": "Decides commitment approval in Inbox."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": true,
+      "note": "Decides commitment approval in Inbox for higher bands."
+    }
+  ],
+  "makerCheckerNote": "Commitment approval is decided by approvers in Work → Inbox, not on the RFQ page: Accountant, then Finance, then Management or the Founder when the amount is high. Creating or recommending a quotation never lets you approve your own commitment.",
+  "keyRules": [
+    {
+      "title": "Deadline runs on Kathmandu time (+05:45)",
+      "body": "A deadline must be in the future to open. Quotations can only be entered, converted or revised while the RFQ is Open and the deadline has not passed. Late portal uploads show Arrived late and cannot be converted. Extend deadline only works on an open RFQ and the new time must be later than now and than the current deadline."
+    },
+    {
+      "title": "Minimum quotations and the low-value exemption",
+      "body": "Settings procurement.min_quotes sets the company minimum and procurement.min_quotes.exempt_below_npr exempts low totals (\"One quote is enough: the total is at or below …\"). Fewer quotations need the optional field If fewer quotations than required, otherwise the API returns 409 FEWER_THAN_MIN_QUOTES."
+    },
+    {
+      "title": "Emergency recommendations need a vendor rationale",
+      "body": "When the purchase request is an emergency, recommending a quotation requires Why this vendor (emergency purchase); the recommendation carries the hidden emergency flag into approval."
+    },
+    {
+      "title": "Revisions keep earlier quotations read-only",
+      "body": "Non-recommended quotations can be revised while the RFQ is open before the deadline. Earlier versions stay read-only with a Revision N badge. A recommended quotation cannot be revised (quotation_recommended) or replaced."
+    },
+    {
+      "title": "Only clean, on-time portal submissions convert",
+      "body": "A vendor portal submission is convertible only when its file scan is clean and it arrived before the deadline (Checks passed). Other badges explain blockers: Scanning, Waiting for upload, Virus found, File rejected, No file yet, Scan failed, Arrived late."
+    },
+    {
+      "title": "Commitment approval bands and approvers",
+      "body": "The commitment panel says \"Accountant, then Finance, then Management or the Founder when the amount is high.\" Settings → Purchasing holds procurement.band.management_npr and procurement.band.founder_npr. If nobody can approve, 422 NO_ELIGIBLE_APPROVER says nothing was submitted."
+    },
+    {
+      "title": "Scores are 0 to 100 with up to 2 decimals",
+      "body": "Up to MAX_SCORE_ROWS criteria per quotation, the same criterion replaces its earlier mark, and the server computes the average shown in the Quotations table and compare view. Files can be shared with vendors only while the RFQ is open; PR files marked Share with vendors appear as From the purchase request."
+    }
+  ],
+  "bodyMarkdown": "## What an RFQ is\n\nA Request for Quotation (RFQ) asks approved vendors to price a department-approved purchase request. Procurement captures quotations (typed in by staff or uploaded through the Vendor Portal), compares them line by line, scores them, recommends the winning quotation and submits it for commitment approval.\n\n## Screen map\n\n- `/procurement/rfqs` — Requests for quotation list with stat cards Total RFQs, Open for quotations, Waiting for a recommendation and Recommended, plus search by RFQ or request number and a New RFQ button.\n- `/procurement/rfqs/new` — New RFQ form: choose a department-approved PR without an RFQ, set the quotation deadline and tick approved vendors to invite (up to 50).\n- `/procurement/rfqs/[id]` — RFQ detail with Request details, Linked records, Commitment approval, Score the quotations, Recommend a quotation, Quotations, Files for vendors, What each vendor quoted and Vendor submissions.\n- `/procurement/rfqs/[id]/quotations/new` — Enter a quotation, Record a revised quotation or Convert a vendor submission.\n- `/procurement/rfqs/[id]/compare` — Compare lines matrix and mobile vendor cards.\n\n## What happens after recommendation\n\nSubmitting a recommendation for commitment approval moves the purchase request to Commitment pending. Once every approver approves, the purchase request becomes Approved and the platform creates a draft PO automatically (there is no separate PO creation form to fill in).",
+  "related": [
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/open-rfq",
+      "title": "How do I open an RFQ from an approved purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Start an RFQ from a department-approved purchase request, set the Kathmandu deadline and invite approved vendors."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/record-quotation",
+      "title": "How do I enter or revise a vendor's quotation?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a vendor quotation with its document and line items, or revise a non-recommended quotation while the RFQ is open."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/convert-vendor-submission",
+      "title": "How do I convert a vendor portal submission into a quotation?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Convert a clean, on-time Vendor Portal submission from the Vendor submissions panel into a quotation."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/compare-quotations",
+      "title": "How do I compare quotations line by line?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read the Compare lines matrix of unit prices, line totals in NPR, variances against estimate and lowest price."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/score-and-recommend",
+      "title": "How do I score quotations and recommend one?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Score quotations from 0 to 100 and recommend a winner with a reason, emergency rationale or fewer-quotes exception."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/commit-and-extend-deadline",
+      "title": "How do I submit a recommendation for commitment approval or extend the deadline?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a recommended quotation for commitment approval or extend an open RFQ deadline in Kathmandu time."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/overview",
+      "title": "Purchase Requests",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Raise purchase requests with lines, budgets and files, then route them through department-head and Management approval."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/overview",
+      "title": "Purchase Orders",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Track purchase orders raised automatically on commitment approval: issue, versions, PDFs, vendor change, amendments and close-outs."
+    }
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/purchasing/rfqs/overview/overview.webp",
+    "alt": "Business OS Requests for quotation overview showing status filters, summary cards, the seeded RFQ, and New RFQ action",
+    "caption": "Open an RFQ to record vendor quotations, compare them and recommend a winner.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 18.44,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 60.12,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "record-row",
+        "stepNumber": 4,
+        "label": "Seeded list rows",
+        "xPct": 19.77,
+        "yPct": 59,
+        "wPct": 77.66,
+        "hPct": 9.25,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 89.87,
+        "yPct": 13.38,
+        "wPct": 7.32,
+        "hPct": 5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
+}

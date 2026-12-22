@@ -1,0 +1,151 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-create-expense-claim",
+    "title": "How to create and submit an expense claim with receipts",
+    "description": "Enter a claim purpose and cost centre, add expense lines with NPR or foreign currency, attach receipt photos, check policy flags, and submit.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff"],
+    "lastVerified": "2026-12-21",
+    "order": 210,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Create an expense claim",
+    "estimatedMinutes": 4,
+    "appRoute": "/expenses/claims/new",
+    "sidebarPath": "Work → Expenses",
+    "permissions": ["expense.read", "expense.claim"],
+    "prerequisites": [
+      "Your role grants expense.read and expense.claim.",
+      "You have an employee record; otherwise ask HR to create one.",
+      "Finance has configured at least one active expense category."
+    ],
+    "keywords": [
+      "expense",
+      "claim",
+      "receipt",
+      "NPR",
+      "INR",
+      "USD",
+      "cost centre",
+      "policy",
+      "Per diem",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-new-claim",
+      "title": "Open New claim",
+      "summary": "On Work → Expenses, click New claim in the header to open /expenses/claims/new (page title \"New expense\"). The empty state also offers New claim.",
+      "uiTargets": ["Work → Expenses", "New claim", "New expense"]
+    },
+    {
+      "id": "fill-header",
+      "title": "Enter Purpose, Cost centre, and optional Project",
+      "summary": "Type a Purpose (required, up to 500 characters), choose a Cost centre (defaults to GENERAL when present), and optionally pick a Project.",
+      "uiTargets": ["Purpose", "Cost centre", "Project"]
+    },
+    {
+      "id": "fill-line-one",
+      "title": "Fill Line 1",
+      "summary": "Choose Category, keep or change Date, enter Amount, choose Currency (NPR, INR, or USD), choose Paid by (Cash, My card, Bank transfer, Wallet, or Company paid), and optionally add a Merchant.",
+      "uiTargets": ["Line 1", "Category", "Date", "Amount", "Currency", "Paid by", "Merchant"]
+    },
+    {
+      "id": "attach-receipt",
+      "title": "Add a Receipt photo",
+      "summary": "Under Receipt, take a photo or choose a JPEG, PNG, or WebP file up to 25 MB. The first upload creates the draft and changes the address to /expenses/claims/{id}. Wait for \"Receipt added\".",
+      "uiTargets": ["Receipt", "Receipt added"],
+      "callout": {
+        "tone": "info",
+        "title": "Save the header before the first receipt",
+        "body": "If Purpose or Cost centre is empty when a receipt uploads, the form answers \"Enter the purpose and the cost centre first.\""
+      }
+    },
+    {
+      "id": "add-more-lines",
+      "title": "Add more lines if needed",
+      "summary": "Click Add line to add more lines (up to 100), repeat the fields and receipts, and use Remove on any unneeded line.",
+      "uiTargets": ["Add line", "Remove"]
+    },
+    {
+      "id": "check-totals",
+      "title": "Optional: Save draft and review flags and totals",
+      "summary": "Click Save draft (toast \"Draft saved.\") to save without submitting. Review policy badges (Receipt missing, Over the limit, Over the limit: needs Management), converted NPR amounts, and totals: Total (NPR), Paid by the company, Advance applied, and Payable to you.",
+      "uiTargets": [
+        "Save draft",
+        "Total (NPR)",
+        "Paid by the company",
+        "Advance applied",
+        "Payable to you"
+      ]
+    },
+    {
+      "id": "submit-claim",
+      "title": "Click Submit claim",
+      "summary": "Click Submit claim (or Submit on an edited claim). Business OS saves header and lines, refreshes FX, re-evaluates policy, and sets the status to Submitted.",
+      "uiTargets": ["Submit claim"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Submitted.",
+    "toastCopy": "None on submit; Save draft shows \"Draft saved.\"",
+    "redirectPath": "/expenses/claims/{id}",
+    "downstreamEffects": [
+      "submittedAt is set and the status badge shows Submitted.",
+      "Receipts are linked to their lines and totals are stored.",
+      "No approval request is created in this build; the claim stays Submitted with no Inbox item."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"No expense categories yet\" and disable Submit claim?",
+      "answer": "Finance has not configured an active expense category. The body says \"Ask Finance to set up the expense categories.\" Categories live under Settings → People → Expenses."
+    },
+    {
+      "question": "Why does it say \"You need an employee record to file expenses. Ask HR.\"?",
+      "answer": "Claims must belong to an employee record. Ask HR to create or link yours, then reopen New expense."
+    },
+    {
+      "question": "Why does Submit claim name a line for a missing receipt or limit breach?",
+      "answer": "The category requires a receipt that passed the check, or the amount breaches a spending limit. The message names the line, such as \"Line 2 needs a receipt that has passed the file check.\" or \"Line 2 is over the spending limit.\""
+    },
+    {
+      "question": "Why does a foreign-currency line block submit?",
+      "answer": "The exchange rate for that line is stale. The message says \"The exchange rate for a line is out of date. Ask Finance to add a current rate.\" Once Finance adds a current rate, submit again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-edit-cancel-expense-claim",
+      "title": "How to save, edit or cancel an expense claim",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Change a draft or returned claim or stop it."
+    },
+    {
+      "slug": "workspace/work/how-to-view-expense-claim",
+      "title": "How to view an expense claim and payout status",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read claim lines, totals, and statuses."
+    },
+    {
+      "slug": "workspace/work/expenses",
+      "title": "Expenses overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read the claim lifecycle and rules."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See how the Expenses tile summarizes your claims."
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/create-a-quotation-from-an-opportunity",
+    "title": "How to start a quotation from an opportunity",
+    "shortTitle": "Start a quotation",
+    "description": "Open an opportunity and start a quotation draft that carries the customer, contact, and deal context into the builder.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "pmo", "founder", "management"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/new",
+    "sidebarPath": "CRM → Opportunities",
+    "permissions": ["quotation.draft", "quotation.read"],
+    "prerequisites": [
+      "You are signed in to Workspace with a role that can draft quotations (for example Sales, PMO, Finance, Accountant, or Founder).",
+      "You can reach the deal: you are its owner, in the owner's department, or you created its lead.",
+      "The opportunity is open (not Won or Lost) and has a customer."
+    ],
+    "keywords": [
+      "quotation",
+      "quote",
+      "opportunity",
+      "draft",
+      "New quotation",
+      "Edit quotation",
+      "another"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-opportunity-header",
+      "title": "Open the opportunity and check the header action",
+      "summary": "Go to CRM → Opportunities and open the deal. The header shows New quotation when no editable draft exists, Edit quotation when exactly one draft exists, or Choose a draft (n) when several drafts exist. If you cannot draft for this deal, the header shows View quotations instead.",
+      "uiTargets": ["CRM → Opportunities", "New quotation", "Edit quotation", "Choose a draft (n)"],
+      "callout": {
+        "tone": "info",
+        "title": "Deal reach required",
+        "body": "Only the deal's owner, their department, or the person who created its lead can start a quotation."
+      }
+    },
+    {
+      "id": "start-new-quotation",
+      "title": "Click New quotation",
+      "summary": "Click New quotation to open the builder at /quotations/new?opportunityId=…. If an editable draft already exists, Business OS redirects you to that draft's editor or the draft list so you do not create a duplicate.",
+      "uiTargets": ["New quotation"]
+    },
+    {
+      "id": "handle-existing-draft",
+      "title": "Choose how to handle an existing draft",
+      "summary": "To continue an existing draft, open Edit quotation. To deliberately start another quotation on the same opportunity, open the opportunity's quotations list and use its New quotation button, which adds another=1 to the link.",
+      "uiTargets": ["This opportunity already has a draft", "Edit its draft", "New quotation"],
+      "callout": {
+        "tone": "info",
+        "title": "No accidental duplicates",
+        "body": "Without another=1, /quotations/new redirects to the live editable draft instead of creating a second one."
+      }
+    },
+    {
+      "id": "continue-in-builder",
+      "title": "Continue in the New quotation builder",
+      "summary": "The builder opens with the title New quotation and the description Prepare and save a draft to calculate totals and see the approval route. Nothing is created until you click Save draft in the next workflow.",
+      "uiTargets": ["New quotation builder", "Context card", "Save draft"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → draft (created only when you click Save draft)",
+    "toastCopy": "Draft saved.",
+    "redirectPath": "/quotations/{id}/edit?saved=1",
+    "downstreamEffects": [
+      "The saved draft opens in the quotation editor with the customer and opportunity context filled in.",
+      "The server preview calculates totals and the Approval requirements panel shows the planned route.",
+      "The quotation appears in CRM → Quotations and on the opportunity's Quotations panel."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the opportunity show View quotations instead of New quotation?",
+      "answer": "You either lack quotation.draft or do not have deal reach. The tooltip reads: Only the deal's owner, their department or the person who created its lead can start a quotation."
+    },
+    {
+      "question": "What happens if I open /quotations/new without an opportunity?",
+      "answer": "You see the empty state Start from an opportunity with a Go to opportunities button. A quotation is always written for an opportunity so the customer and contact come with it."
+    },
+    {
+      "question": "Why was I sent to an existing draft instead of a new form?",
+      "answer": "An editable draft (Draft or Returned) already exists for this opportunity. Continue it, or use the opportunity's quotations list and its New quotation button (which adds another=1) to deliberately start an additional quotation."
+    },
+    {
+      "question": "Why is editing blocked with a reload prompt?",
+      "answer": "The opportunity's current quotation revision could not be loaded. Reload the page to restore the current revision before editing."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/create-and-save-a-quotation-draft",
+      "title": "How to complete and save a quotation draft",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Fill dates, currency, lines, and options, then save the draft."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See states, approval bands, and rules for quotations."
+    },
+    {
+      "slug": "workspace/crm/quotations/submit-a-quotation-for-approval",
+      "title": "How to submit a quotation for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a saved draft to its approval route."
+    }
+  ]
+}

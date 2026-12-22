@@ -1,0 +1,122 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-create-a-stock-count",
+    "title": "How do I create a stock count?",
+    "shortTitle": "Create a stock count",
+    "description": "Set up a stock count for a warehouse by choosing everything, specific locations or categories and deciding whether to hide system quantities.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "accountant", "operations_head"],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/counts/new",
+    "sidebarPath": "Inventory → Stock tasks → Counts",
+    "permissions": ["inventory.count.manage"],
+    "prerequisites": [
+      "You hold inventory.count.manage.",
+      "At least one active warehouse with storage or quarantine locations holds stock.",
+      "Categories exist if you plan to count by category."
+    ],
+    "keywords": [
+      "new count",
+      "cycle count",
+      "stock count",
+      "scope",
+      "blind count",
+      "locations",
+      "categories"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 250,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Draft first, lines on Start\n\n**Create count** saves the count as a Draft with the warehouse, scope and blind setting fixed. It does not snapshot stock yet. Open the new count and click **Start** to turn current stock balances in the chosen scope into count lines, issue the CNT number and move the count to Counting.",
+  "steps": [
+    {
+      "id": "open-new-count",
+      "title": "Open Stock tasks → Counts and click New count",
+      "summary": "In the left sidebar choose Inventory → Stock tasks → Counts, then select New count. Staff without inventory.count.manage see \"Your roles do not include stock counts.\"",
+      "uiTargets": ["Inventory → Stock tasks → Counts", "New count"]
+    },
+    {
+      "id": "choose-warehouse",
+      "title": "Pick the warehouse to count",
+      "summary": "Use the Warehouse picker to choose the active warehouse whose shelf stock you are counting. All lines snapshot from this warehouse's storage and quarantine locations.",
+      "uiTargets": ["Warehouse"]
+    },
+    {
+      "id": "choose-scope",
+      "title": "Choose the scope: Everything, Chosen locations or Chosen categories",
+      "summary": "Select one Scope radio. Chosen locations shows a Location repeater for up to 200 storage or quarantine locations with Add location and Remove; Chosen categories shows a Categories multi-select.",
+      "uiTargets": [
+        "Scope",
+        "Everything",
+        "Chosen locations",
+        "Chosen categories",
+        "Add location",
+        "Categories"
+      ]
+    },
+    {
+      "id": "set-blind-count",
+      "title": "Decide whether to hide system quantities",
+      "summary": "The checkbox \"Hide the system quantity while counting\" starts from the default in Settings → Inventory → Stock rules. Leave it checked for a blind count, or uncheck it so counters can see expected quantities.",
+      "uiTargets": ["Hide the system quantity while counting"],
+      "callout": {
+        "tone": "info",
+        "title": "The reviewer always sees both",
+        "body": "Blind counting only hides expected quantities during counting. The reviewer sees counted and system quantities when reviewing."
+      }
+    },
+    {
+      "id": "create-count",
+      "title": "Click Create count",
+      "summary": "Select Create count and wait through Creating…. The count is saved as a Draft and the page redirects to its detail view, where a count manager can click Start.",
+      "uiTargets": ["Create count", "Creating…"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft",
+    "redirectPath": "/inventory/counts/[id]",
+    "downstreamEffects": [
+      "A Draft count appears in Inventory → Stock tasks → Counts with its warehouse and scope.",
+      "No count lines exist and no stock changes until someone with inventory.count.manage clicks Start.",
+      "When started, Start creates the lines and assigns the CNT number."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"Your roles do not include stock counts.\"?",
+      "answer": "Your roles lack inventory.count.manage, which is required to create a count. Ask an administrator, or open the page from an account that manages counts."
+    },
+    {
+      "question": "Why does Create count say \"Choose a warehouse and a valid count scope.\"?",
+      "answer": "The Warehouse is empty or the scope has no valid selection (for example Chosen locations or Chosen categories with nothing picked). Pick a warehouse and at least one location or category."
+    },
+    {
+      "question": "Why does Start say \"Nothing to count: the chosen places hold no stock records.\"?",
+      "answer": "The chosen warehouse scope has no stock balance rows in storage or quarantine locations. Widen the scope or choose a warehouse that holds stock."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-counts",
+      "title": "Stock Counts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-enter-and-save-count-lines",
+      "title": "How do I enter and save counted quantities?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-submit-and-review-a-stock-count",
+      "title": "How do I submit and review a stock count?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

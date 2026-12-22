@@ -1,0 +1,104 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-requests/how-to/attach-files",
+    "title": "How do I attach files to a purchase request?",
+    "shortTitle": "Attach request files",
+    "description": "Attach supporting files to a draft or returned request and mark which files vendors or emergency reviewers can see.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["operations_officer", "procurement", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/procurement/requests/[id]",
+    "sidebarPath": "Purchasing → Purchase requests → Files",
+    "permissions": ["procurement.pr.create"],
+    "prerequisites": [
+      "You hold procurement.pr.create.",
+      "The request is in Draft or Returned status."
+    ],
+    "keywords": [
+      "attach file",
+      "purchase request file",
+      "Share with vendors",
+      "Emergency evidence",
+      "virus scan",
+      "specification"
+    ],
+    "order": 35
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "attach-file",
+      "title": "Click Attach file and choose a file",
+      "summary": "Open the request, go to the Files panel and click Attach file. The button shows \"Uploading…\" while the file is stored and scanned.",
+      "uiTargets": ["Files", "Attach file"]
+    },
+    {
+      "id": "check-scan-and-open",
+      "title": "Wait for a clean scan, then open the file",
+      "summary": "Once the scan status badge is clean, click the filename button to preview or download it. An infected file is refused at upload.",
+      "uiTargets": ["scan status", "filename"]
+    },
+    {
+      "id": "set-sharing-flags",
+      "title": "Mark Share with vendors or Emergency evidence",
+      "summary": "Tick Share with vendors to expose the file to invited vendors in RFQs. On emergency requests tick Emergency evidence instead where relevant (a file cannot be both). Remove deletes the file.",
+      "uiTargets": ["Share with vendors", "Emergency evidence", "Remove"],
+      "callout": {
+        "tone": "info",
+        "title": "Shared files flow into the RFQ",
+        "body": "Files marked Share with vendors appear in the RFQ Files for vendors panel labelled \"From the purchase request\" and reach vendors only after the scan passes."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "File attached with kind specification, emergency_evidence or other",
+    "redirectPath": "/procurement/requests/[id]",
+    "downstreamEffects": [
+      "The file appears under Files with its scan status badge.",
+      "Files marked Share with vendors appear in the RFQ Files for vendors panel as \"From the purchase request\".",
+      "Emergency evidence files are visible to emergency reviewers and cannot also be shared with vendors."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Attach file unavailable?",
+      "answer": "Files can only be attached while the request is Draft or Returned. Submitted and approved requests are read-only, and approvers cannot upload files from the request page."
+    },
+    {
+      "question": "Why did a file show infected or fail to open?",
+      "answer": "An infected file is refused at upload, and a file opens only after its scan status is clean. Remove the failed file and upload a clean copy."
+    },
+    {
+      "question": "Why can I not tick both Share with vendors and Emergency evidence?",
+      "answer": "Emergency evidence is restricted to emergency reviewers, so a file cannot also be shared with vendors. Choose the flag that matches the file's purpose."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/create-and-submit",
+      "title": "How do I create and submit a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Fill request details and line items, save the draft, attach supporting files and submit it for approval."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/open-rfq",
+      "title": "How do I open an RFQ from an approved purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Start an RFQ from a department-approved purchase request, set the Kathmandu deadline and invite approved vendors."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/overview",
+      "title": "Purchase Requests",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Raise purchase requests with lines, budgets and files, then route them through department-head and Management approval."
+    }
+  ]
+}

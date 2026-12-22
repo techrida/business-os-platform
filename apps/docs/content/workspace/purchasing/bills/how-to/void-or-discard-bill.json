@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/bills/how-to/void-or-discard-bill",
+    "title": "How do I void an approved bill or discard a draft bill?",
+    "shortTitle": "Void or discard a bill",
+    "description": "Void an approved bill with a vendor debit note when no payment blocks it, or discard a draft and free its invoice number.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/payables/bills/[id]",
+    "sidebarPath": "Purchasing → Bills → Void bill / Discard draft",
+    "permissions": ["payables.bill.enter"],
+    "prerequisites": [
+      "You hold payables.bill.enter.",
+      "Void: the bill is Approved with no allocated payment and no open payment request and has a posted payable item.",
+      "Discard: the bill is Draft."
+    ],
+    "keywords": [
+      "void bill",
+      "discard draft",
+      "vendor debit note",
+      "audit trail",
+      "invoice number reuse",
+      "approved bill"
+    ],
+    "order": 77
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "void-approved-bill",
+      "title": "Void an approved bill with a reason",
+      "summary": "On an Approved bill click Void bill. The \"Void {bill}\" dialog explains it cancels the bill with a vendor debit note in the payables ledger and cannot be undone. Enter the required Reason and click Void bill. Done: \"The bill was voided. A vendor debit note now cancels it in the payables ledger, and the reason is on the audit trail.\"",
+      "uiTargets": ["Void bill", "Reason", "Void {bill}"]
+    },
+    {
+      "id": "discard-draft-bill",
+      "title": "Discard a draft bill",
+      "summary": "On a Draft bill click Discard draft. In \"Discard {bill}\" (\"Discarding keeps this draft in the audit trail and releases its invoice number for a replacement bill. This cannot be undone.\") click Discard draft. Done: \"The draft bill was discarded. Its invoice number can be used again.\"",
+      "uiTargets": ["Discard draft", "Discard {bill}"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Approved → Voided (vendor debit note); Draft → Discarded",
+    "toastCopy": "The bill was voided. A vendor debit note now cancels it in the payables ledger, and the reason is on the audit trail. / The draft bill was discarded. Its invoice number can be used again.",
+    "redirectPath": "/payables/bills/[id]",
+    "downstreamEffects": [
+      "A voided bill is excluded from the Purchase VAT Register and shows the reason on the audit trail.",
+      "A discarded draft is kept in the audit trail and its invoice number can be used for a replacement bill.",
+      "A voided bill cannot be paid; re-enter a new bill if needed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Void bill refused because of a payment?",
+      "answer": "Void is refused when a payment is allocated (BILL_HAS_ALLOCATIONS: \"A payment is already allocated to this bill, so it cannot be voided. Cancel the payment first.\") or a payment request is open (BILL_HAS_PAYMENT_REQUEST: \"A payment request is open on this bill, so it cannot be voided. Cancel the payment request first.\")."
+    },
+    {
+      "question": "Why can only an approved bill be voided or only a draft be discarded?",
+      "answer": "Void applies to Approved bills (\"This bill can no longer be voided. Only an approved bill can be…\") and Discard applies to Drafts (\"This bill can no longer be discarded. Only a draft can be…\"). Submitted or unapproved bills follow their approval flow instead."
+    },
+    {
+      "question": "Why does it say the bill has no payable item?",
+      "answer": "The bill has not posted its payable item yet (\"This bill has no payable item yet, so there is nothing to void. Reload.\"). Reload; if it persists, the approval may not have finished posting."
+    },
+    {
+      "question": "Why is a reason required?",
+      "answer": "Voiding requires a reason kept on the audit trail. Without it the dialog refuses to submit."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/bills/how-to/enter-vendor-bill",
+      "title": "How do I enter a vendor bill for a PO or without an order?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Key in a vendor bill for a purchase order or with no order, upload the invoice file, and set VAT, TDS and expense accounts."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/submit-bill-approval",
+      "title": "How do I submit a bill for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a matched or exception-approved bill for approval and have a different person decide it in Work Inbox."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-vat/how-to/view-export-register",
+      "title": "How do I view and export the Purchase VAT register?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Choose an AD date period, show the Purchase VAT register with BS dates and totals, and download the CSV export."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

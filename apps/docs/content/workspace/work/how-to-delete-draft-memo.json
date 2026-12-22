@@ -1,0 +1,96 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-delete-draft-memo",
+    "title": "How to delete a draft memo",
+    "description": "Discard an unsubmitted draft memo you created, removing it from all reads while keeping its audit evidence.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff", "management", "founder", "hr"],
+    "lastVerified": "2026-12-21",
+    "order": 120,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Delete a draft memo",
+    "estimatedMinutes": 1,
+    "appRoute": "/memos/[id]",
+    "sidebarPath": "Work → Memos",
+    "permissions": ["memo.update"],
+    "prerequisites": [
+      "You are the creator of the draft memo.",
+      "The memo status is draft or returned, not submitted, approved, or rejected."
+    ],
+    "keywords": ["memo", "delete", "discard", "draft", "trash", "Nepal"]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-draft",
+      "title": "Open the draft memo",
+      "summary": "Open the draft at /memos/[id] or the new memo form at /memos/new. The header badge reads Draft.",
+      "uiTargets": ["Draft"]
+    },
+    {
+      "id": "click-delete-draft",
+      "title": "Click the trash icon",
+      "summary": "In the footer, click the trash icon labelled Delete draft.",
+      "uiTargets": ["Delete draft"]
+    },
+    {
+      "id": "confirm-delete",
+      "title": "Confirm Delete draft",
+      "summary": "In the \"Delete this draft?\" dialog, read \"The draft is removed. This cannot be undone.\" (or \"What you typed here is removed. This cannot be undone.\" on a new memo) and click Delete draft.",
+      "uiTargets": ["Delete this draft?", "Delete draft"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Discarded (soft delete; hidden from all reads).",
+    "toastCopy": "Draft deleted",
+    "redirectPath": "/memos",
+    "downstreamEffects": [
+      "The memo gets a discarded timestamp; its number, audit trail, and attachment evidence are kept.",
+      "The working copy is tombstoned and the browser returns to /memos."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I get \"Only the person who created a memo can discard it\"?",
+      "answer": "Discard is limited to the creator (ownerUserId), even if someone else has memo.update scope. Ask the creator or an administrator to discard it."
+    },
+    {
+      "question": "Why is Delete draft refused on a submitted or decided memo?",
+      "answer": "Only draft and returned memos can be discarded. A submitted, approved, or rejected memo returns 409 and stays in your list."
+    },
+    {
+      "question": "Why does it say \"The signed-in account changed. Reopen this memo to continue.\"?",
+      "answer": "A stale tab is signed in as a different account. Reopen the memo from the current session before discarding."
+    },
+    {
+      "question": "Why does \"The draft could not be deleted. Check your connection and try again.\" appear?",
+      "answer": "The working-draft delete call failed, likely because the connection dropped. Check your connection and click Delete draft again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-create-memo",
+      "title": "How to create and submit a memo",
+      "type": "how-to",
+      "estimatedMinutes": 5,
+      "description": "Create a memo or start a new draft."
+    },
+    {
+      "slug": "workspace/work/how-to-search-memos",
+      "title": "How to search and filter memos",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Find a draft by status."
+    },
+    {
+      "slug": "workspace/work/memos",
+      "title": "Memos overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the discard and lifecycle rules."
+    }
+  ]
+}

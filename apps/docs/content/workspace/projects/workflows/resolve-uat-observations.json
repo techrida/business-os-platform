@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/resolve-uat-observations",
+    "title": "How do I mark a UAT observation fixed or close it?",
+    "shortTitle": "Resolve UAT observations",
+    "description": "Mark open UAT observations fixed after fixing the issue, close open or fixed observations, and check whether any critical observation still blocks closure.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 2,
+    "appRoute": "/projects/[id]/uat",
+    "sidebarPath": "Projects → Project → UAT",
+    "permissions": ["uat.write"],
+    "prerequisites": [
+      "The package has observations recorded by the customer sign-off (accept with observations or reject).",
+      "You hold UAT write access on an open project."
+    ],
+    "keywords": [
+      "UAT observation",
+      "mark fixed",
+      "close observation",
+      "critical",
+      "blocking",
+      "blocks closure and UAT billing",
+      "waived"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 380,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "find-open-observation",
+      "title": "Find an open observation in the Observations table",
+      "summary": "On the package panel review the Observations table. Rows show Severity, Description, Status with an Open or blocking badge, Attachments and an Actions column for users with UAT write access.",
+      "uiTargets": ["Observations", "Open", "Blocks closure and UAT billing"]
+    },
+    {
+      "id": "mark-fixed",
+      "title": "Click Mark fixed on an open observation",
+      "summary": "After fixing the issue click Mark fixed. The toast says \"Observation marked fixed.\" and the status moves from Open to Fixed. The action is available only on open rows.",
+      "uiTargets": ["Mark fixed"]
+    },
+    {
+      "id": "close-observation",
+      "title": "Click Close observation and confirm",
+      "summary": "On an open or fixed row click Close observation. Confirm the Close observation? dialog (\"This observation will be marked closed.\") with Close observation. The toast says \"Observation closed.\" and the status becomes Closed.",
+      "uiTargets": ["Close observation", "Close observation?"],
+      "callout": {
+        "tone": "warning",
+        "title": "Critical open findings block",
+        "body": "A Critical observation that is Open, or Waived without an approval request, shows \"Blocks closure and UAT billing\". Closure and UAT billing stay blocked until none remain."
+      }
+    },
+    {
+      "id": "review-waived-status",
+      "title": "Review waived observations and the approval timeline",
+      "summary": "A waived observation shows the Waiver badge and approval timeline in the Status column. Once no observation blocks, the blocking badge disappears from the row and package.",
+      "uiTargets": ["Waiver", "Status"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Observation Open → Fixed → Closed",
+    "toastCopy": "Observation marked fixed. / Observation closed.",
+    "downstreamEffects": [
+      "Blocking badges clear when no critical observation remains open or unapproved.",
+      "Cleared blocks allow project closure and UAT billing to proceed, subject to the other closure items."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Mark fixed disabled?",
+      "answer": "Only open observations can be marked fixed. The tooltip reads \"Only open observations can be marked fixed.\" on other statuses."
+    },
+    {
+      "question": "Why is Close observation disabled?",
+      "answer": "Only open or fixed observations can be closed. Fixed rows can be closed; waived or already closed rows show \"Only open or fixed observations can be closed.\""
+    },
+    {
+      "question": "Why is the Actions column missing?",
+      "answer": "Resolving observations needs UAT write access on an open project. Without it the Actions column is hidden."
+    },
+    {
+      "question": "Why did the action return an error toast?",
+      "answer": "The server rejected the change, for example a stale version (409 asks you to reload) or the record no longer exists. Reload the UAT tab and check the latest status."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/uat",
+      "title": "UAT & Waiver",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/request-uat-waiver",
+      "title": "How do I request a Management waiver for critical UAT observations?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/send-uat-package",
+      "title": "How do I send a UAT package to the customer?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/close-project",
+      "title": "How do I verify the closure checklist and complete a project?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

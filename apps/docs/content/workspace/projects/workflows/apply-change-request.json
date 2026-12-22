@@ -1,0 +1,125 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/apply-change-request",
+    "title": "How do I apply an approved change request?",
+    "shortTitle": "Apply a change request",
+    "description": "As Finance or Accountant, apply an approved and customer-approved change request to the project plan, budget and sales order.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]/change-requests/[crId]",
+    "sidebarPath": "Projects → Project → Change Requests → Request detail",
+    "permissions": ["change_request.apply", "sales_order.read", "project.budget.read"],
+    "prerequisites": [
+      "The request status is Approved and the customer decision is Approved.",
+      "You hold apply access (default Founder, Finance, Accountant, not the Project Manager).",
+      "For priced changes the project has a sales order; for descopes you know how to bill it."
+    ],
+    "keywords": [
+      "apply change request",
+      "confirm application",
+      "sales order tax code",
+      "descope billing",
+      "reduce planned lines",
+      "credit note",
+      "applied changes",
+      "sales order amendment"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 350,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-apply",
+      "title": "Click Apply in the change request header",
+      "summary": "Open the approved request. Apply appears only when you can apply, the status is Approved and the customer decision is Approved.",
+      "uiTargets": ["Apply"]
+    },
+    {
+      "id": "choose-tax-code",
+      "title": "Choose the Sales order tax code if asked",
+      "summary": "When the linked sales order has multiple tax codes, the dialog shows a required Sales order tax code select. Choose the code for the amended order.",
+      "uiTargets": ["Sales order tax code"]
+    },
+    {
+      "id": "choose-descope-billing",
+      "title": "Choose Descope billing for a descope",
+      "summary": "When the priced amount is negative (a descope), choose Reduce planned billing lines or Issue a credit note.",
+      "uiTargets": ["Descope billing", "Reduce planned billing lines", "Issue a credit note"],
+      "callout": {
+        "tone": "info",
+        "title": "What apply changes",
+        "body": "The dialog asks \"Apply the approved change to the project plan, budget and sales order, where applicable?\" Applying may bump the plan version and update the budget and order."
+      }
+    },
+    {
+      "id": "confirm-application",
+      "title": "Click Confirm application",
+      "summary": "Confirm with Confirm application (disabled if a required tax code is missing). The toast says \"Change request applied.\" and the status becomes Applied.",
+      "uiTargets": ["Confirm application", "Cancel"]
+    },
+    {
+      "id": "open-applied-links",
+      "title": "Open the Applied changes links",
+      "summary": "In the Applied changes section use View budget revision (with budget read access) and View sales order amendment (with sales order read access and a linked sales order).",
+      "uiTargets": ["Applied changes", "View budget revision", "View sales order amendment"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Approved → Applied",
+    "toastCopy": "Change request applied.",
+    "downstreamEffects": [
+      "The controlled amendment updates the project plan, budget and sales order where applicable.",
+      "Applied changes links open the resulting budget revision and sales order amendment."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Apply hidden?",
+      "answer": "Apply needs apply access, status Approved and customer decision Approved on an open project. A request still in Internal approval or Customer approval cannot be applied."
+    },
+    {
+      "question": "Why is Confirm application disabled?",
+      "answer": "The sales order has multiple tax codes and none is selected in Sales order tax code. Pick one to continue."
+    },
+    {
+      "question": "Why does it say \"You do not have permission to make this change.\"?",
+      "answer": "Your roles lack apply access. By default only Founder, Finance and Accountant apply; the Project Manager cannot apply."
+    },
+    {
+      "question": "Why did apply fail with a conflict or not found?",
+      "answer": "A 409 means the request or order changed and asks you to reload; a 404 says the change request was not found. Reload the page and check the request status."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/change-requests",
+      "title": "Change Requests",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/project-budget",
+      "title": "Project Budget & Approvals",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/assess-change-request",
+      "title": "How do I record the impact assessment of a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/revise-project-budget",
+      "title": "How do I create and submit a budget revision?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

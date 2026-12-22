@@ -1,5 +1,6 @@
 'use client';
 
+import type { VerificationPartyKind } from '@bos/contracts';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 import { Alert } from '@/components/ui/alert';
@@ -21,6 +22,7 @@ export function ReviewForm({
   canReject,
   approvalProblems,
   reloadHref,
+  partyKind,
 }: {
   caseId: string;
   version: number;
@@ -28,7 +30,11 @@ export function ReviewForm({
   canReject: boolean;
   approvalProblems: string[];
   reloadHref: string;
+  /** A vendor KYB case is approved by Procurement, so the copy names the vendor, not the customer. */
+  partyKind?: VerificationPartyKind | undefined;
 }) {
+  const vendor = partyKind === 'vendor';
+  const approveLabel = vendor ? 'Approve vendor' : 'Approve customer';
   const [state, setState] = useState<ReviewState>({ key: idempotencyKey });
   const [choice, setChoice] = useState<{ intent: Intent; version: number } | null>(null);
   const [comment, setComment] = useState('');
@@ -80,7 +86,7 @@ export function ReviewForm({
       setRetryUnconfirmed(Boolean(result.error && result.key === state.key && !result.reload));
       if (result.error || result.commentError) return;
       setChoice(null);
-      toast.success(rejecting ? 'Case rejected' : 'Customer approved');
+      toast.success(rejecting ? 'Case rejected' : vendor ? 'Vendor approved' : 'Customer approved');
     } catch {
       setRetryUnconfirmed(true);
       setState({ key: state.key, error: 'The decision could not be confirmed. Try again.' });
@@ -103,15 +109,23 @@ export function ReviewForm({
         missingLabel="Approval blocked"
         onClick={(event) => open('approve', event.currentTarget)}
       >
-        Approve customer
+        {approveLabel}
       </HeaderAction>
       <Dialog
         size="small"
-        title={rejecting ? 'Reject this case?' : 'Approve this customer?'}
+        title={
+          rejecting
+            ? 'Reject this case?'
+            : vendor
+              ? 'Approve this vendor?'
+              : 'Approve this customer?'
+        }
         description={
           rejecting
             ? 'The case will be returned for changes.'
-            : 'This marks the customer as verified.'
+            : vendor
+              ? 'This marks the vendor as verified.'
+              : 'This marks the customer as verified.'
         }
         tone={rejecting ? 'destructive' : 'default'}
         open={choice !== null}
@@ -134,7 +148,7 @@ export function ReviewForm({
               disabled={pending || state.reload || (rejecting ? !canReject : !canApprove)}
               aria-busy={pending || undefined}
             >
-              {rejecting ? 'Reject case' : 'Approve customer'}
+              {rejecting ? 'Reject case' : approveLabel}
             </Button>
           </>
         }
@@ -147,7 +161,9 @@ export function ReviewForm({
         >
           <Alert tone={rejecting ? 'error' : 'info'}>
             {rejecting
-              ? 'Sales will see your reason and can update the documents.'
+              ? vendor
+                ? 'Procurement will see your reason and can update the documents.'
+                : 'Sales will see your reason and can update the documents.'
               : 'The reason is kept with the verification decision.'}
           </Alert>
           {state.error ? (

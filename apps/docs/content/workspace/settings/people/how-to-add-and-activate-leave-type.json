@@ -1,0 +1,138 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/how-to-add-and-activate-leave-type",
+    "title": "How to add and activate a leave type with its rule",
+    "shortTitle": "Add & activate leave type",
+    "description": "Create a leave type with its key, paid and private flags, add an accrual rule, confirm the rule, and activate the type for requests.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/people/leave-types",
+    "sidebarPath": "Settings → People → Leave types",
+    "permissions": ["leave.config.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage leave configuration.",
+      "The leave year is open or ready to open so balances have a year to belong to."
+    ],
+    "keywords": [
+      "leave type",
+      "accrual rule",
+      "confirm rule",
+      "activate leave",
+      "paid leave",
+      "BS month",
+      "carry forward"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 423,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-leave-types",
+      "title": "Open Leave types",
+      "summary": "In the sidebar, go to Settings → People → Leave types. The page lists existing leave types with their rule in force and status, above the Leave year panel.",
+      "uiTargets": ["Settings → People → Leave types"]
+    },
+    {
+      "id": "create-leave-type",
+      "title": "Add the leave type",
+      "summary": "Click Add leave type. Enter a unique Key and a Name, tick Paid leave if the type is paid, and tick Private: hide the type from colleagues if colleagues should not see it. Click Save.",
+      "uiTargets": [
+        "Add leave type",
+        "Key",
+        "Name",
+        "Paid leave",
+        "Private: hide the type from colleagues",
+        "Save"
+      ]
+    },
+    {
+      "id": "open-leave-type-detail",
+      "title": "Open the leave type and review details",
+      "summary": "Open the leave type by its name. The Details panel lets you edit Name, Paid leave, and Private, and shows the current status badge with Retire or Activate actions.",
+      "uiTargets": ["Leave types", "Details", "Retire", "Activate"]
+    },
+    {
+      "id": "add-leave-rule",
+      "title": "Add the accrual rule",
+      "summary": "In the Rules panel click Add rule. Fill From and optional To, choose How days are earned (No accrual, All at the start of the year, or Each BS month), and enter the days and caps. Set Only for and employment types if needed, tick the relevant flags, then click Save.",
+      "uiTargets": [
+        "Rules",
+        "Add rule",
+        "From",
+        "To",
+        "How days are earned",
+        "Half days allowed",
+        "Allow a negative balance",
+        "Count weekends and holidays",
+        "Unpaid: deduct from pay",
+        "Save"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Open-ended rules",
+        "body": "Leave To empty when the rule should stay open. The rules table shows Open in the To column for open-ended rules."
+      }
+    },
+    {
+      "id": "confirm-rule",
+      "title": "Confirm the rule",
+      "summary": "In the rule row, check the Confirmed column. If it shows Not confirmed, click Confirm. Confirming clears the Not confirmed badge so the rule is treated as reviewed.",
+      "uiTargets": ["Confirmed", "Not confirmed", "Confirm"]
+    },
+    {
+      "id": "activate-leave-type",
+      "title": "Activate the leave type",
+      "summary": "Click Activate in the page header. The status badge changes to Active and people can request the leave type. To stop offering it later, click Retire and confirm.",
+      "uiTargets": ["Activate", "Active", "Retire"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft leave type → Active leave type",
+    "redirectPath": "/settings/people/leave-types",
+    "downstreamEffects": [
+      "The leave type appears as requestable for eligible people.",
+      "Leave balances calculate from the confirmed rule and the open leave year.",
+      "Retiring later leaves balances and past leave unchanged."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Add leave type reject my key?",
+      "answer": "Leave type keys must be unique. A leave type already has this key means another type uses it; choose a different key."
+    },
+    {
+      "question": "Why can't people request the leave type yet?",
+      "answer": "Check the status badge and the Rules panel. A new type is Draft until you click Activate, and its rule should be added and confirmed first. The empty rules hint says No rule yet. Add one with the days it earns, then activate the type."
+    },
+    {
+      "question": "What does Not confirmed mean on a rule?",
+      "answer": "It marks a rule, or seeded default values, that nobody has reviewed yet. Use the Confirm button in the rule row to confirm it. Unconfirmed defaults also show Default, please confirm."
+    },
+    {
+      "question": "What happens when I retire a leave type?",
+      "answer": "People can no longer request it, but existing balances and past leave stay. You can reactivate it later with Activate."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/leave-types-overview",
+      "title": "Leave types overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See every leave type state, rule option, and leave year rule."
+    },
+    {
+      "slug": "workspace/settings/people/how-to-set-leave-year-basis-and-open-close-year",
+      "title": "How to set the leave year basis and open or close a year",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open the leave year that balances belong to."
+    }
+  ]
+}

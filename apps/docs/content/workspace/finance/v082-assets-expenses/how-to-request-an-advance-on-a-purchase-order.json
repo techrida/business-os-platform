@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-request-an-advance-on-a-purchase-order",
+    "title": "How to request an advance on a purchase order",
+    "shortTitle": "Request a PO advance",
+    "description": "Create an advance payment request against an issued purchase order, submit it for approval and later set it against vendor bills.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "procurement", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payables/payment-requests/new-advance",
+    "sidebarPath": "Finance → Payments → Payment requests → New advance",
+    "permissions": ["payables.payment.request"],
+    "prerequisites": [
+      "You hold the live payables payment request grant.",
+      "An issued purchase order has an advance share above zero that is not yet used up.",
+      "An active company bank account exists in the purchase order's currency."
+    ],
+    "keywords": [
+      "advance",
+      "purchase order",
+      "payment request",
+      "draft advance",
+      "advance share",
+      "vendor",
+      "bank account",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 636,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Advance payment requests\n\nAn advance request pays a vendor before the bill, against an issued purchase order. The order sets how much may be advanced. Like other payment requests, approval records the instruction to pay and does not send money; recording and confirming the payment happens on the request's payment page and in Payments made.\n\n## Existing payment requests\n\nThe Payment requests page lists every request in **Draft**, **Awaiting approval**, **Approved**, **Rejected**, **Cancelled**, **Partly paid** and **Paid** status, with count cards for All requests, Drafts, Awaiting approval, Approved and Rejected. It offers **New payment request** for bill settlements and **Request an advance** for purchase order advances.",
+  "steps": [
+    {
+      "id": "open-payment-requests",
+      "title": "Open Finance → Payments → Payment requests",
+      "summary": "Click Request an advance next to New payment request. Without the payables payment request grant the button and page actions are hidden or refused.",
+      "uiTargets": ["Finance → Payments → Payment requests", "Request an advance"]
+    },
+    {
+      "id": "choose-the-order-and-amount",
+      "title": "Fill in New advance request",
+      "summary": "Choose an eligible Purchase order. The hint shows the advance percentage, the approved total and how much is left to advance. Enter the Amount and choose the Pay from bank account in the order's currency, then click Create draft advance.",
+      "uiTargets": ["Purchase order", "Amount", "Pay from", "Create draft advance"],
+      "callout": {
+        "tone": "info",
+        "title": "Eligible orders only",
+        "body": "When no issued order has advance left, the page says \"No issued purchase order allows an advance right now. An order allows one when its advance share is above zero and not yet used up.\""
+      }
+    },
+    {
+      "id": "submit-the-draft",
+      "title": "Submit the draft for approval",
+      "summary": "Creating the advance opens its payment request page at /payables/payment-requests/{id} in Draft status. The page explains \"This is an advance on a purchase order. After it is paid it can be set against the vendor's bills from the payment's page.\" Click Submit for approval; the request goes to its approvers. Cancel draft is also available while it is a draft.",
+      "uiTargets": ["Submit for approval", "Cancel draft", "Advance"]
+    },
+    {
+      "id": "record-and-confirm-payment",
+      "title": "Record and confirm the payment after approval",
+      "summary": "Once the request is Approved or Partly paid, Record payment appears for staff with payables payout record. Record the payment and let a second person confirm it. Only confirmed money settles the request.",
+      "uiTargets": ["Record payment", "Payments"]
+    },
+    {
+      "id": "set-against-bills",
+      "title": "Set the paid advance against vendor bills",
+      "summary": "Open the confirmed payment from Payments made. Its Advance panel shows the amount, still open amount and purchase order. With record access, choose a Bill, enter the Amount up to the outstanding advance and click Set against bill; the done message reads \"The advance was set against the bill.\"",
+      "uiTargets": ["Payments made", "Advance", "Bill", "Amount", "Set against bill"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No request → Draft advance request → Awaiting approval → Approved → Partly paid or Paid; advance balance reduced as bills are set against it",
+    "toastCopy": "The advance was set against the bill.",
+    "redirectPath": "/payables/payment-requests/[id]",
+    "downstreamEffects": [
+      "The request appears on Payment requests with its amount and status.",
+      "Approvers see it in their approvals inbox; the requester and bill enterers cannot approve it.",
+      "A confirmed payment for an advance shows the Advance panel so the open advance can be applied to the vendor's approved bills.",
+      "The paid amount reduces the open amount shown in Due for payment and the vendor's advance balance in Payables aging."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does New advance request say \"No issued purchase order allows an advance right now.\"?",
+      "answer": "An order allows an advance only when it is issued, its advance share is above zero and some advance is still unused. Choose another order or check the purchase order settings."
+    },
+    {
+      "question": "Why does saving say \"This is more than the order allows in advance.\"?",
+      "answer": "The amount exceeds the remaining advance left on the purchase order. Enter an amount at or below the left amount shown under Purchase order."
+    },
+    {
+      "question": "Why does saving say \"This purchase order cannot take an advance now.\" or \"The advance must be in the order's currency.\"?",
+      "answer": "The order is no longer eligible for an advance, or the selected paying bank account and amount do not match the order currency. Reload the page and choose a bank account in the order's currency."
+    },
+    {
+      "question": "Why does the Advance panel say \"No approved bill of this vendor in <currency> has an amount left to settle.\"?",
+      "answer": "There is no approved bill of that vendor in the advance currency with an open balance. The advance stays open until such a bill exists or another settlement is recorded."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/payments-made-overview",
+      "title": "Payments made",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/due-for-payment-overview",
+      "title": "Due for payment",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/overview",
+      "title": "Payment Requests & Vendor Payouts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/create-payment-request",
+      "title": "How do I create a payment request for approved bills?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

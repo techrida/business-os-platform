@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/edit-vendor",
+    "title": "How do I edit a vendor's details?",
+    "shortTitle": "Edit a vendor",
+    "description": "Update vendor details while respecting identity locks on approved or suspended vendors and re-verification rules.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["procurement"],
+    "estimatedMinutes": 2,
+    "appRoute": "/vendors/[id]/edit",
+    "sidebarPath": "Purchasing → Vendors → Edit Details",
+    "permissions": ["vendor.write"],
+    "prerequisites": [
+      "You hold vendor.write and can edit this vendor record.",
+      "The vendor is not Blocked or Archived."
+    ],
+    "keywords": [
+      "edit vendor",
+      "identity lock",
+      "approved vendor",
+      "PAN",
+      "re-upload documents",
+      "vendor details"
+    ],
+    "order": 14
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-edit",
+      "title": "Open the vendor and click Edit Details",
+      "summary": "From Purchasing → Vendors open the vendor and click Edit Details in the vendor header.",
+      "uiTargets": ["Edit Details"]
+    },
+    {
+      "id": "change-allowed-fields",
+      "title": "Change the allowed fields",
+      "summary": "You can edit Legal name, Kind, PAN or Tax ID, Registered for VAT and Address depending on status. On Approved or Suspended vendors the identity fields are read-only with the hint \"Locked once the vendor is approved.\" or \"Locked while the vendor is approved.\"",
+      "uiTargets": [
+        "Legal name",
+        "Kind",
+        "PAN",
+        "Tax ID",
+        "Registered for VAT",
+        "Address",
+        "Save changes"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Identity changes restart KYB",
+        "body": "Changing legal name, PAN or Tax ID, kind or country while the vendor is KYC pending or Under review sends it back to pending KYB, and its documents must be uploaded again."
+      }
+    },
+    {
+      "id": "save-changes",
+      "title": "Click Save changes",
+      "summary": "Save changes redirects to the vendor profile with a \"Changes saved.\" notice. If nothing changed an info alert says \"Nothing changed\" / \"Nothing changed, so there is nothing to save.\"",
+      "uiTargets": ["Save changes"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Vendor details updated (or back to KYC pending if identity changed during review)",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/vendors/{id}?saved=1",
+    "downstreamEffects": [
+      "Updated details appear on the vendor profile and in RFQs, POs and bills that read the vendor.",
+      "If identity fields changed while KYC pending or Under review, the vendor returns to pending KYB and documents must be re-uploaded."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are legal name, PAN, kind and country read-only?",
+      "answer": "Once a vendor is Approved or Suspended its identity is locked (\"Locked once the vendor is approved.\"). The API refuses the change with 409 vendor_identity_locked. Contact details, address and other non-identity fields remain editable as allowed."
+    },
+    {
+      "question": "Why does the page say \"This vendor can no longer be edited.\"?",
+      "answer": "Blocked and Archived vendors are read-only (vendor_not_editable). Only review or archive states can be changed from the vendor header lifecycle actions."
+    },
+    {
+      "question": "Why is Save changes disabled or refused?",
+      "answer": "The record may be outside your access scope (\"You cannot edit this vendor\") or your roles lack vendor.write (\"Your roles do not include editing vendors\"). Another vendor may already own the PAN (\"Another vendor already has this PAN.\")."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-domestic-vendor",
+      "title": "How do I add a vendor in Nepal?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a domestic Nepal vendor in Draft with a 9-digit PAN, optional VAT registration, address and duplicate-name check."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+      "title": "How do I start and submit a vendor's KYB review?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/approve-suspend-vendor",
+      "title": "How do I approve, suspend, block, archive or discard a vendor?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Use the vendor lifecycle actions with required reasons, separation of duties and KYB or tax-clearance checks."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

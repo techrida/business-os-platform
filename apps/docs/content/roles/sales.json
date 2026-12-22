@@ -1,0 +1,115 @@
+{
+  "frontmatter": {
+    "slug": "roles/sales",
+    "title": "Sales role quickstart",
+    "shortTitle": "Sales",
+    "description": "Your first-day guide to Business OS CRM — visible sidebar groups, interactive setup checklist, team handoffs, and essential Nepal VAT rules.",
+    "type": "quickstart",
+    "app": "workspace",
+    "module": "getting-started",
+    "roles": ["sales"],
+    "estimatedMinutes": 5,
+    "appRoute": "/leads",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["leads.view", "quotations.view"],
+    "prerequisites": [],
+    "keywords": ["sales", "quickstart", "onboarding", "CRM", "checklist", "handoff"],
+    "lastVerified": "2026-12-21",
+    "order": 1,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Overview, Work (Inbox, Memos), CRM (Customers, Leads, Opportunities, Quotations, Activities), and Sales (Orders, Invoices).",
+    "who": "Qualifies inbound inquiries, prepares VAT-ready quotations, and tracks customer acceptances through to order handover.",
+    "connectsTo": "Marketing (inbound leads), Management (NPR 10 lakh+ approvals), and Finance (credit & invoicing)."
+  },
+  "checklist": [
+    {
+      "id": "verify-profile",
+      "title": "Check your profile and branch scope",
+      "href": "/docs/workspace/crm/leads/create-a-lead",
+      "summary": "Confirm your Kathmandu HQ or regional branch assignment in the top bar before creating records."
+    },
+    {
+      "id": "create-first-lead",
+      "title": "Create your first lead",
+      "href": "/docs/workspace/crm/leads/create-a-lead",
+      "summary": "Add an inquiry with pre-VAT NPR estimate, BS follow-up date, and +977 contact phone."
+    },
+    {
+      "id": "learn-quotations",
+      "title": "Review how Quotations and 13% VAT work",
+      "href": "/docs/workspace/crm/quotations",
+      "summary": "Understand Draft → Pending Approval → Approved → Sent → Accepted and locked FX rules."
+    },
+    {
+      "id": "preview-customer-portal",
+      "title": "See what customers see in the portal",
+      "href": "/docs/portal/customer/quotes-and-approvals",
+      "summary": "Walk through the clean Customer Portal quote approval screen so you can guide buyers smoothly."
+    }
+  ],
+  "handoffs": {
+    "from": [
+      "Marketing sends campaign & trade-show leads with source tags.",
+      "Customer Portal forwards inbound change requests on sent quotes."
+    ],
+    "to": [
+      "Management reviews quotations above NPR 10,00,000 before sending.",
+      "Finance issues tax invoices and tracks receivables once a quote is accepted."
+    ]
+  },
+  "roleMatrix": [
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Owns leads, opportunities, and draft quotations."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves high-value quotes and exception discounts."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Confirms customer PAN, VAT, and payment terms."
+    }
+  ],
+  "makerCheckerNote": "Sales users cannot approve their own quotations above the approval threshold. Always assign an authorized checker in Management before promising same-day delivery.",
+  "keyRules": [
+    {
+      "title": "Always verify 9-digit PAN",
+      "body": "Confirm the customer's 9-digit PAN/VAT number early so Finance does not have to delay tax invoice issuance after acceptance."
+    },
+    {
+      "title": "Use BS dates consistently",
+      "body": "Follow-ups, quote validity, and expected close dates align with the active Bikram Sambat fiscal year (FY 2083/84)."
+    },
+    {
+      "title": "Revise instead of overwriting",
+      "body": "Once a quotation is sent, create a new revision (Rev 2) for any price or quantity change to preserve the audit trail."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/leads/create-a-lead",
+      "title": "How to create a new lead",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-add-and-approve-manual-payroll-inputs",
+    "title": "How to add, approve, or cancel manual payroll inputs",
+    "shortTitle": "Manual payroll inputs",
+    "description": "Enter an HR payroll deduction or addition for an open attendance period, have a second person approve it, or cancel it before it is included in the monthly register.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["founder", "hr", "finance"],
+    "estimatedMinutes": 2,
+    "appRoute": "/payroll-inputs/manual",
+    "sidebarPath": "People → Payroll → Inputs → Manual inputs",
+    "permissions": ["payroll_input.read", "payroll_input.prepare", "payroll_input.manual.approve"],
+    "prerequisites": [
+      "Your account holds payroll_input.read; adding and cancelling need payroll_input.prepare; approving needs payroll_input.manual.approve.",
+      "The attendance period is open and has no locked payroll-input register yet."
+    ],
+    "keywords": [
+      "manual input",
+      "payroll deduction",
+      "payroll addition",
+      "advance deduction",
+      "allowance",
+      "approval",
+      "register",
+      "NPR",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 162,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-manual-inputs",
+      "title": "Open Manual inputs",
+      "summary": "From People → Payroll → Inputs click Manual inputs, or open /payroll-inputs/manual directly. The page title is Manual inputs and lists every entry with Employee, Type, Amount (NPR), Reason, Status (Draft, Approved, or Cancelled), and any available actions.",
+      "uiTargets": ["Manual inputs", "Employee", "Type", "Amount (NPR)", "Reason", "Status"]
+    },
+    {
+      "id": "add-a-manual-input",
+      "title": "Click Add input, choose the employee and period, enter the amount and reason",
+      "summary": "With payroll_input.prepare click Add input. The Add manual input dialog asks for Employee (pick from active and suspended employees), Attendance period (open periods only), Type (Deduction or Addition), Amount in NPR (must be above zero), and a required Reason of up to 2000 characters. Click Add input. The new row starts as Draft and a toast says Done.",
+      "uiTargets": [
+        "Add input",
+        "Add manual input",
+        "Employee",
+        "Attendance period",
+        "Type",
+        "Deduction",
+        "Addition",
+        "Amount",
+        "Reason"
+      ]
+    },
+    {
+      "id": "approve-with-another-person",
+      "title": "Have someone else click Approve on the draft row",
+      "summary": "A person with payroll_input.manual.approve sees Approve on a Draft row only when they did not enter it. Click Approve and confirm. The row becomes Approved and the next build or rebuild of that month's payroll-input register includes it as Manual deduction or Manual addition.",
+      "uiTargets": ["Approve", "Approve this manual input?", "Draft", "Approved"]
+    },
+    {
+      "id": "cancel-an-input",
+      "title": "Click Cancel to withdraw a draft or approved input",
+      "summary": "A person with payroll_input.prepare can click Cancel on any row that is not already Cancelled. Confirm Cancel this manual input?. Business OS marks the row Cancelled and clears any approval; it is ignored by future builds. Entries in a period with a locked register cannot be created, approved, or cancelled.",
+      "uiTargets": ["Cancel", "Cancel this manual input?", "Cancelled"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New manual input → Draft → Approved (or Cancelled); only Approved rows enter the register.",
+    "toastCopy": "Done",
+    "redirectPath": "/payroll-inputs/manual",
+    "downstreamEffects": [
+      "Rebuilding or building the month's payroll-input register adds approved rows as manual_deduction or manual_addition lines for that employee.",
+      "Approved rows appear in the register's Lines table and snapshot the kind, amount, reason, and approver; deleting or cancelling afterwards does not change an already locked register."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Approve button missing on my Draft input?",
+      "answer": "The person who entered a manual input cannot approve it, and you also need payroll_input.manual.approve. Ask another approver to approve the row."
+    },
+    {
+      "question": "Why does adding say \"This register is locked. Ask to reopen it to change it.\"?",
+      "answer": "The month already has a locked payroll-input register. Manual inputs for that period are frozen; request a reopen of the register if the change is essential."
+    },
+    {
+      "question": "Why does it say \"Enter an amount above zero.\"?",
+      "answer": "The amount must be a positive NPR value. For a deduction enter a positive figure and choose Type Deduction; do not enter a negative amount."
+    },
+    {
+      "question": "Why does it say \"Only a draft manual input can be changed.\" or \"Someone other than the person who entered it must approve it.\"?",
+      "answer": "Only Draft rows can be approved or edited; cancel and re-add an input if details were wrong. Approval is always a second-person action."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-build-and-lock-payroll-inputs",
+      "title": "How to build, waive, lock or reopen payroll inputs",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Pick up approved manual inputs in the register."
+    },
+    {
+      "slug": "workspace/people/payroll/payroll-inputs-overview",
+      "title": "Payroll Inputs & Registers Overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read how manual inputs fit into the monthly register."
+    },
+    {
+      "slug": "workspace/people/payroll/overview",
+      "title": "Payroll Overview",
+      "type": "overview",
+      "estimatedMinutes": 6,
+      "description": "Read the full payroll lifecycle."
+    }
+  ]
+}

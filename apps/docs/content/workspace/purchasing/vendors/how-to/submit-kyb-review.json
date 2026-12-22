@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+    "title": "How do I start and submit a vendor's KYB review?",
+    "shortTitle": "Submit a vendor KYB",
+    "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["procurement"],
+    "estimatedMinutes": 3,
+    "appRoute": "/vendors/[id]",
+    "sidebarPath": "Purchasing → Vendors → KYB review",
+    "permissions": ["vendor.write"],
+    "prerequisites": [
+      "You hold vendor.write.",
+      "The vendor is in Draft to start KYB, or in KYC pending to send it for review."
+    ],
+    "keywords": [
+      "KYB",
+      "Know Your Business",
+      "KYC pending",
+      "vendor documents",
+      "submit for review",
+      "tax clearance",
+      "verification case"
+    ],
+    "order": 16
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "start-kyb-review",
+      "title": "Click Start KYB review and confirm",
+      "summary": "On the vendor page click Start KYB review. In the \"Start KYB review?\" dialog (\"Opens the KYB case, where the vendor documents are collected.\") click Start KYB review again. Toast: \"KYB review started.\" The vendor becomes KYC pending.",
+      "uiTargets": ["Start KYB review", "Start KYB review?"]
+    },
+    {
+      "id": "open-kyb-case",
+      "title": "Open the KYB case from the KYB review panel",
+      "summary": "In the KYB review panel click Open the KYB case to open /verification/[id] with the Documents checklist.",
+      "uiTargets": ["KYB review", "Open the KYB case"]
+    },
+    {
+      "id": "attach-documents",
+      "title": "Attach the required documents",
+      "summary": "On the Documents checklist attach every required document. Required items must be present and previously rejected items must be replaced before submitting.",
+      "uiTargets": ["Documents", "Upload"]
+    },
+    {
+      "id": "submit-case-for-review",
+      "title": "Click Submit for review and confirm",
+      "summary": "Click Submit for review. The dialog \"Submit for review?\" warns \"The documents will be locked while the case is under review. You can edit them again if the case is rejected.\" Confirm to get the toast \"Submitted for review\".",
+      "uiTargets": ["Submit for review", "Submit for review?"]
+    },
+    {
+      "id": "send-vendor-for-review",
+      "title": "Return to the vendor and click Send for review",
+      "summary": "Back on the vendor page click Send for review and confirm \"Send for review?\". Toast: \"The vendor was sent for review.\" The vendor status becomes Under review.",
+      "uiTargets": ["Send for review", "Send for review?"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → KYC pending → Under review",
+    "toastCopy": "KYB review started. / Submitted for review / The vendor was sent for review.",
+    "redirectPath": "/vendors/{id}",
+    "downstreamEffects": [
+      "The KYB case moves from checklist to submitted, then the vendor becomes Under review.",
+      "Documents are locked while the case is under review until a reviewer decides it."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit for review disabled?",
+      "answer": "The checklist lists \"Required before submitting: …\" for missing or rejected items. Upload every required document (and replace rejected ones), then submit again."
+    },
+    {
+      "question": "Why is Send for review missing?",
+      "answer": "Send for review only appears once the KYB case is submitted. The panel shows \"The vendor can be sent for review once its KYB case is submitted…\" or \"We could not check the KYB case…\". If the API returns 409 kyb_not_submitted, submit the case first."
+    },
+    {
+      "question": "Why can I no longer edit the documents?",
+      "answer": "Documents are locked while the case is under review. If the reviewer rejects the case, the owner can replace the documents and resubmit."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/review-vendor-kyb",
+      "title": "How do I review and approve a vendor's KYB case?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Open a submitted vendor KYB case, decide each document and record the final approved or rejected decision."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/approve-suspend-vendor",
+      "title": "How do I approve, suspend, block, archive or discard a vendor?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Use the vendor lifecycle actions with required reasons, separation of duties and KYB or tax-clearance checks."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/edit-vendor",
+      "title": "How do I edit a vendor's details?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Update vendor details while respecting identity locks on approved or suspended vendors and re-verification rules."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

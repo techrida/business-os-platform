@@ -1,0 +1,116 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-view-the-trial-balance",
+    "title": "How to view the trial balance",
+    "shortTitle": "View the trial balance",
+    "description": "Choose a fiscal period, read opening, debit, credit and closing balances by account, check the debit-credit total row, export CSV and drill into an account ledger.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/trial-balance",
+    "sidebarPath": "Finance → Ledger → Trial balance",
+    "permissions": ["gl.report.read"],
+    "prerequisites": [
+      "Your roles include report read permission.",
+      "A fiscal year with periods exists and journals have been posted."
+    ],
+    "keywords": [
+      "trial balance",
+      "TB",
+      "opening",
+      "debit",
+      "credit",
+      "closing",
+      "export CSV",
+      "account ledger",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 181,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-trial-balance",
+      "title": "Open Finance → Ledger → Trial balance",
+      "summary": "Go to /accounting/trial-balance. If no fiscal year exists the page says \"Create a fiscal year before viewing the trial balance.\" Otherwise it loads the period containing today, or the latest period.",
+      "uiTargets": ["Finance → Ledger → Trial balance"]
+    },
+    {
+      "id": "pick-period",
+      "title": "Choose the period",
+      "summary": "Use the Period picker to select the fiscal period to report. The trial balance is cumulative from the books start to the period end; the table caption reads from [from or the beginning] through [asOf].",
+      "uiTargets": ["Period"]
+    },
+    {
+      "id": "check-banners",
+      "title": "Read the books banners above the table",
+      "summary": "If the books are in trial, a warning says \"The books are in trial. Figures can still change.\" If documents are unposted, a warning gives the count and links to Posting exceptions. If configuration has not been reviewed, \"Not reviewed by an accountant\" appears.",
+      "uiTargets": [
+        "The books are in trial. Figures can still change.",
+        "Posting exceptions",
+        "Not reviewed by an accountant"
+      ]
+    },
+    {
+      "id": "read-table",
+      "title": "Read Account, Type, Opening, Debit, Credit and Closing",
+      "summary": "Each account row shows its code and name, type, opening balance, debit movement, credit movement and closing balance in NPR. The Total row shows total Debit NPR and total Credit NPR, which must agree.",
+      "uiTargets": ["Account", "Type", "Opening", "Debit", "Credit", "Closing", "Total"]
+    },
+    {
+      "id": "drill-or-export",
+      "title": "Click an account to open its ledger, or click Export CSV",
+      "summary": "Click an account code · name to open /accounting/accounts/[id] with the same period range and view its opening, journal lines and closing balance. Click Export CSV to download the trial balance for the selected period.",
+      "uiTargets": ["Export CSV", "Opening balance", "Journal", "Closing balance"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Report filtered by the selected period; drill-down opens the account ledger",
+    "toastCopy": "No toast; the report and CSV download directly",
+    "redirectPath": "/accounting/trial-balance",
+    "downstreamEffects": [
+      "The account ledger opens pre-filtered to the trial balance range.",
+      "Exported CSV reflects the same account rows and totals as the screen.",
+      "Unposted documents, posting exceptions and unreviewed warnings point you to the Books workflow to fix the cause."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"Create a fiscal year before viewing the trial balance.\"?",
+      "answer": "No fiscal year has been created yet. Go to Finance → Period close → Periods and create the first fiscal year, then reload the trial balance."
+    },
+    {
+      "question": "Why does the page say \"The trial balance could not be loaded. Reload this page to try again.\"?",
+      "answer": "The report request failed or returned an error. Reload the page; if it persists, check that your session and report read permission are still valid."
+    },
+    {
+      "question": "Why do total Debit and total Credit differ or the banner warn about unposted documents?",
+      "answer": "Some posting events have not reached the ledger. Open Posting exceptions from the warning link, resolve or retry them, rebuild the books if needed, and reload the trial balance."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/financial-statements-overview",
+      "title": "Financial statements",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-review-the-ledger-and-repost-a-journal",
+      "title": "How to review the ledger and repost a journal",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-profit-and-loss",
+      "title": "How to read the profit and loss",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

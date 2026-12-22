@@ -1,0 +1,130 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/manage-company-portal-users",
+    "title": "How do I invite or manage users in my company portal?",
+    "shortTitle": "Manage company users",
+    "description": "Invite colleagues, change a role, deactivate or reactivate access, and cancel pending invitations as a company portal administrator.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin"],
+    "estimatedMinutes": 4,
+    "appRoute": "/users",
+    "sidebarPath": "Users",
+    "permissions": [],
+    "prerequisites": ["You are a company portal administrator for your customer account."],
+    "keywords": [
+      "invite user",
+      "change role",
+      "deactivate user",
+      "cancel invitation",
+      "company users"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 330,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-users",
+      "title": "Open Users in the top bar",
+      "summary": "Select Users to open the Company users page.",
+      "uiTargets": ["Users", "Company users"]
+    },
+    {
+      "id": "start-invite",
+      "title": "Select Invite user",
+      "summary": "Select Invite user to open the invitation dialog.",
+      "uiTargets": ["Invite user"]
+    },
+    {
+      "id": "fill-invite",
+      "title": "Fill the new user details",
+      "summary": "Enter First name, Last name, Email, and choose Role (Customer user or Customer admin). Select Send invitation. A toast says Invitation sent. and the new row shows Invited.",
+      "uiTargets": ["First name", "Last name", "Email", "Role", "Send invitation", "Invited"]
+    },
+    {
+      "id": "change-role",
+      "title": "Change a user role if needed",
+      "summary": "On the user row select Change role, choose the new role in the Change role dialog, and select Save role. A toast says Role updated.",
+      "uiTargets": ["Change role", "Save role", "Role updated."]
+    },
+    {
+      "id": "toggle-access",
+      "title": "Deactivate or reactivate a user",
+      "summary": "Select Deactivate, or Reactivate on a disabled user, then confirm in the Deactivate user or Reactivate user dialog. The toast says User deactivated. or User reactivated.",
+      "uiTargets": ["Deactivate", "Reactivate", "User deactivated.", "User reactivated."]
+    },
+    {
+      "id": "cancel-invite",
+      "title": "Cancel a pending invitation",
+      "summary": "On an Invited row select Cancel invitation, then confirm in Cancel invitation? with Cancel invitation. A toast says Invitation cancelled and the row is removed.",
+      "uiTargets": ["Cancel invitation", "Cancel invitation?", "Keep invitation"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Company user added, updated, or disabled",
+    "toastCopy": "Invitation sent. / Role updated. / User deactivated. / User reactivated. / Invitation cancelled",
+    "redirectPath": "/users",
+    "downstreamEffects": [
+      "The invited colleague receives an invitation email and can sign in to the Customer Portal.",
+      "Role or status changes take effect the next time the user opens the portal.",
+      "A cancelled invitation link can no longer be used; you can invite the person again later."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Change role disabled on my own row?",
+      "answer": "You cannot change your own role. Ask another active company portal administrator to update it."
+    },
+    {
+      "question": "Why can I not deactivate an account?",
+      "answer": "You cannot deactivate your own account, and your company must keep at least one active administrator."
+    },
+    {
+      "question": "Why can I not cancel an invitation?",
+      "answer": "Only invitations that have not been accepted can be cancelled. Once the person signs in, use Deactivate instead."
+    },
+    {
+      "question": "Why did the user list reload when I saved?",
+      "answer": "The list was out of date because it changed elsewhere. It reloads with the latest users; check the row and try again if needed."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Invite a colleague as a Customer user or Customer admin.",
+      "Change another user role, deactivate access, or reactivate a disabled user.",
+      "Cancel an invitation that has not been accepted.",
+      "Review each user status, invitation date, and last sign-in."
+    ],
+    "staysInternal": [
+      "How your own company portal administrator account was created by the company.",
+      "Internal staff notes about customer portal access."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/users",
+      "title": "Company Portal Users",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Overview of roles, statuses, and protections."
+    },
+    {
+      "slug": "portal/customer/portal-user-provisioning",
+      "title": "From invitation to managing colleagues",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "See how the first administrator gets access."
+    },
+    {
+      "slug": "portal/customer/access-and-session-states",
+      "title": "Portal sign-in and access states",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Understand access notices and sign-in behavior."
+    }
+  ]
+}

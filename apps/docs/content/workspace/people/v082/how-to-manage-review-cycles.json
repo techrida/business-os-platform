@@ -1,0 +1,133 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-manage-review-cycles",
+    "title": "How to create and run a review cycle",
+    "shortTitle": "Manage review cycles",
+    "description": "Create a review cycle from a published template, choose participants, edit the draft, and open, advance, release, close, or discard the cycle.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["hr", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/performance/cycles",
+    "sidebarPath": "People → Performance → Cycles",
+    "permissions": ["performance.manage"],
+    "prerequisites": [
+      "You hold performance.manage; otherwise every /performance/cycles route returns not found.",
+      "At least one active performance template has a published version in Settings → People → Performance templates.",
+      "Employees who should take part are Onboarding or Active in the employee directory."
+    ],
+    "keywords": [
+      "review cycle",
+      "performance cycle",
+      "template version",
+      "participants",
+      "self-review",
+      "manager review",
+      "moderation",
+      "release",
+      "close cycle"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 190,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Cycles list\n\n**/performance/cycles** lists cycles with Cycle, Period, Phase, Reviews, and Due. Due shows the self-review due date, manager review due date, or release date for the current phase. Click a cycle name to open it, or **New cycle** to create one.\n\n## Cycle phases\n\nA cycle starts Draft. **Open cycle** creates a review for each participant and asks them to write their self-review, moving it to Self-review. **Next phase** moves Self-review → Manager review → Moderation; on leaving moderation it releases all moderated reviews so employees can read them. A Released cycle can be closed once every review is final. A draft can also be Discarded.",
+  "steps": [
+    {
+      "id": "create-cycle",
+      "title": "Create a new cycle",
+      "summary": "From /performance/cycles click New cycle. Fill in Name, Period start, Period end, and Template version (published versions of active templates only). Optionally set Self-review due, Manager review due, and Release on, then click Save.",
+      "uiTargets": [
+        "New cycle",
+        "Name",
+        "Period start",
+        "Period end",
+        "Template version",
+        "Self-review due",
+        "Manager review due",
+        "Release on",
+        "Save"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "No published template",
+        "body": "If no active template has a published version, the form says Publish a template in Settings → People → Performance templates first."
+      }
+    },
+    {
+      "id": "edit-draft-details",
+      "title": "Edit the cycle while it is still a draft",
+      "summary": "On the cycle page, the Details panel holds the same fields. Change them and click Save. Details are only editable while the cycle is Draft; after opening, the summary shows the phase, period, template, and due dates.",
+      "uiTargets": ["Details", "Save"]
+    },
+    {
+      "id": "manage-participants",
+      "title": "Add or remove participants",
+      "summary": "In the Participants panel while the cycle is Draft, pick an employee and click Add participant, or click Add everyone to add every Onboarding and Active employee across all pages. Remove takes a participant out again. Once the cycle opens, the participant list is fixed and the add or remove controls disappear.",
+      "uiTargets": ["Participants", "Participant", "Add participant", "Add everyone", "Remove"]
+    },
+    {
+      "id": "open-and-advance",
+      "title": "Open the cycle and move it through phases",
+      "summary": "In the header for a Draft, click Open cycle and confirm; each participant gets a review and is told to write their self-review. For Self-review, Manager review, or Moderation, click Next phase and confirm the phase-specific prompt. On Released, click Close cycle, which requires every review to be final.",
+      "uiTargets": ["Open cycle", "Next phase", "Close cycle"]
+    },
+    {
+      "id": "discard-draft",
+      "title": "Discard a draft cycle that should not run",
+      "summary": "A Draft cycle also offers Discard. Confirm Discard to end the cycle before any reviews exist.",
+      "uiTargets": ["Discard"]
+    },
+    {
+      "id": "open-reviews",
+      "title": "Open a review from the cycle table",
+      "summary": "Once reviews exist, the Reviews panel shows progress and a table with Employee, Manager, Status, Due, and an Open link to /performance/reviews/[id]. Click Open to work in the review.",
+      "uiTargets": ["Reviews", "Employee", "Manager", "Status", "Due", "Open"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Self-review → Manager review → Moderation → Released → Closed; Draft → Discarded",
+    "toastCopy": "Saved.",
+    "redirectPath": "/performance/cycles/[id]",
+    "downstreamEffects": [
+      "Opening a cycle creates one review per participant and assigns the manager from the reporting line.",
+      "Participants are notified to write their self-review; managers are told when manager review opens.",
+      "Moving from Moderation releases moderated reviews to employees.",
+      "Closing is allowed only after every review is Final."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do /performance/cycles pages return not found?",
+      "answer": "Every cycle route requires performance.manage. Ask an administrator to grant it in Settings → Access."
+    },
+    {
+      "question": "Why does New cycle say No published template?",
+      "answer": "No active template has a published version. Open Settings → People → Performance templates, publish a version, then return to New cycle."
+    },
+    {
+      "question": "Why can I no longer add or remove participants?",
+      "answer": "Participants can only change while the cycle is Draft. After Open cycle the participant list is fixed; use a new cycle for later changes."
+    },
+    {
+      "question": "Why does Close cycle refuse?",
+      "answer": "Every review in the cycle must be Final first. Moderate, release, acknowledge or finalise the remaining reviews before closing."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/performance-overview",
+      "title": "Performance",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/people/v082/how-to-complete-a-performance-review",
+      "title": "How to complete, moderate, and release a performance review",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

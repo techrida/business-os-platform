@@ -1,0 +1,192 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/sales-handovers",
+    "title": "Sales-to-Delivery Handovers",
+    "shortTitle": "Handovers",
+    "description": "Move a confirmed sales order into delivery: Sales completes an 8-point checklist and proposes a Project Manager, who accepts or returns it.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "management", "finance", "accountant", "sales", "pmo", "operations_head"],
+    "estimatedMinutes": 5,
+    "appRoute": "/handovers",
+    "sidebarPath": "Projects → Handovers",
+    "permissions": [
+      "project.handover.read",
+      "project.handover.write",
+      "project.handover.submit",
+      "project.handover.decide",
+      "project.reassign_pm",
+      "sales_order.mark_billable"
+    ],
+    "prerequisites": ["The sales order is confirmed before a handover draft can be created."],
+    "keywords": [
+      "handover",
+      "sales to delivery",
+      "checklist",
+      "proposed PM",
+      "accept handover",
+      "return handover",
+      "escalated",
+      "commercial evidence"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Queue and detail\n\nThe Sales handovers queue filters by status (All, Draft, Submitted, Returned, Accepted) and shows Sales order, Status, Proposed PM, Checklist progress out of 8, Returns, Submitted or decided date, and View or Project actions. New handover accepts a confirmed Sales order ID and opens the detail page. A returned handover shows its return reason; an accepted handover links to the draft project.\n\n## Checklist and review\n\nThe detail page holds the Proposed Project Manager picker, the eight checklist textareas (20,000 characters each) and the Supporting documents list inside Commercial terms. Draft and returned handovers are editable with Save Draft. The proposed PM sees Return Handover and Accept Handover on submitted handovers; Reassign PM is available with permission on submitted or returned handovers.",
+  "atAGlance": {
+    "where": "Projects → Handovers (/handovers). Each handover opens at /handovers/[id].",
+    "who": "Read access by default for Founder, Management, Finance, Accountant, PMO, Operations Head and Sales. Sales and PMO prepare drafts; the proposed Project Manager accepts or returns it.",
+    "connectsTo": "Sales Orders, Projects, staff directory and evidence documents."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Sales or PMO prepares the 8 checklist items and proposes a Project Manager."
+    },
+    {
+      "label": "Submitted",
+      "tone": "info",
+      "branch": "main",
+      "note": "The proposed Project Manager can review, accept or return."
+    },
+    {
+      "label": "Accepted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Creates a draft delivery project linked as the handover origin."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Needs a reason; returnCount increases; Sales can edit and resubmit."
+    },
+    {
+      "label": "Escalated",
+      "tone": "error",
+      "branch": "exception",
+      "note": "After 2 returns, PMO and Operations Head are alerted and the queue shows \"N × Escalated\"."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full handover access, including preparing, deciding and reassigning the proposed PM."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares and submits handovers for its own deals (own scope)."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Prepares handovers for every deal; decides when proposed as Project Manager."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Decides handovers when named as the proposed Project Manager."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads handovers; can reassign the proposed PM with project.reassign_pm."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads handovers; can upload new commercial evidence with sales order billing access."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads handovers; can upload new commercial evidence with sales order billing access."
+    }
+  ],
+  "makerCheckerNote": "The person who prepares the handover does not approve it: the proposed Project Manager must hold project.handover.decide and be that proposed PM to accept or return. At 2 returns the handover escalates to PMO and the Operations Head.",
+  "keyRules": [
+    {
+      "title": "Submitting needs all 8 answers",
+      "body": "Scope, Exclusions, Commercial terms, Payment plan, Milestones, Customer access, Risks and Dependencies must all have content, commercial evidence must be attached and saved, and a proposed Project Manager chosen."
+    },
+    {
+      "title": "Evidence upload has its own gate",
+      "body": "Any editor can attach an existing sales-order document. Uploading new commercial evidence needs sales order billing access (sales_order.mark_billable); others see the hint to attach an existing document instead."
+    },
+    {
+      "title": "Accept or return needs two checks",
+      "body": "The reviewer must be the handover's proposed Project Manager AND hold project.handover.decide. Accepting creates the draft project; returning needs a reason."
+    },
+    {
+      "title": "Two returns escalate",
+      "body": "Each return increments returnCount. At 2 returns, PMO and the Operations Head are alerted and the queue shows a warning badge \"N × Escalated\"."
+    },
+    {
+      "title": "Reassigning does not change status",
+      "body": "A user with project.reassign_pm (default Founder, Management, PMO) can change the proposed PM while the handover is submitted or returned and must give a reason."
+    },
+    {
+      "title": "Evidence must scan clean",
+      "body": "Attached evidence must pass its security scan before preview. Non-clean files show a status badge and unavailable previews show \"Preview unavailable\"."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/workflows/create-handover",
+      "title": "How do I create a handover draft from a confirmed sales order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/prepare-handover-checklist",
+      "title": "How do I complete and submit a handover for PM review?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/accept-handover",
+      "title": "How do I accept a handover and create the draft project?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/return-handover",
+      "title": "How do I return a handover to Sales for revision?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/reassign-proposed-pm",
+      "title": "How do I reassign the proposed Project Manager on a handover?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

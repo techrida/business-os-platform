@@ -1,0 +1,132 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-publish-and-unpublish-payslips",
+    "title": "How to publish and unpublish payslips",
+    "shortTitle": "Publish payslips",
+    "description": "Release a locked run's payslips to employees under My record → Payslips with optional email, withdraw them with a reason, and review all payslips on the staff Payslips page.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["founder", "hr", "finance"],
+    "estimatedMinutes": 2,
+    "appRoute": "/payroll/runs/[id]",
+    "sidebarPath": "People → Payroll → Runs",
+    "permissions": ["payroll.payslip.publish", "payroll.run.read"],
+    "prerequisites": [
+      "The payroll run is Locked, is not a trial run, relies on live books, and has no example settings in force.",
+      "You hold payroll.payslip.publish and you did not prepare the run."
+    ],
+    "keywords": [
+      "publish payslips",
+      "unpublish payslips",
+      "payslip",
+      "email",
+      "My payslips",
+      "PDF",
+      "separation of duties"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 173,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-locked-run",
+      "title": "Open the locked payroll run and find Payslips to employees",
+      "summary": "Open /payroll/runs/[id]. The Payslips to employees panel shows how many are published, for example 0 of 12 published. A trial run says Trial run. Its payslips cannot be published. With a non-trial lock and payroll.payslip.publish, Publish payslips appears while not all are published.",
+      "uiTargets": [
+        "Payslips to employees",
+        "Publish payslips",
+        "Trial run. Its payslips cannot be published."
+      ]
+    },
+    {
+      "id": "publish-payslips",
+      "title": "Click Publish payslips, choose email notification, and confirm Publish",
+      "summary": "Click Publish payslips. Read Each employee sees their own payslip under My record > Payslips and gets a notice. No amount is sent in the notice. Leave Also send an email ticked to email each employee as well as writing the bell notice, then click Publish. A toast says Payslips published. Each final or previously unpublished payslip becomes Published and its PDF is queued for rendering.",
+      "uiTargets": ["Publish payslips", "Also send an email", "Publish", "Payslips published"],
+      "callout": {
+        "tone": "info",
+        "title": "What the employee receives",
+        "body": "Each employee user gets a notification titled Your payslip is ready with body Payslip for {periodName} linking to /me/payslips; with Also send an email ticked, the payroll.payslip_ready email carries the same period name and link. No amount appears in either notice. Employees with no linked user account only get their payslip row published."
+      }
+    },
+    {
+      "id": "unpublish-payslips",
+      "title": "Click Unpublish, give a reason, and confirm",
+      "summary": "If any payslip of the run is published, Unpublish appears. Click Unpublish, read Employees stop seeing these payslips at once., enter a Reason of up to 500 characters, and click Unpublish. A toast says Payslips unpublished. The payslips become Unpublished and disappear from employee My record → Payslips at once; they can be published again later.",
+      "uiTargets": ["Unpublish", "Unpublish payslips", "Reason", "Payslips unpublished"]
+    },
+    {
+      "id": "review-all-payslips",
+      "title": "Review payslips on People → Payroll → Payslips",
+      "summary": "Open /payroll/payslips (or click Payslips in the Payroll hub). Search by employee name or code, filter Status by All, Draft, Final, Published, or Unpublished, and click Filter. The table shows Month (linked to the run), Employee, Code, Net pay, Status, and Published on in Kathmandu date form. Access needs payroll.payslip.publish or payroll.run.read.",
+      "uiTargets": [
+        "Payslips",
+        "Search",
+        "Employee name or code",
+        "Status",
+        "Draft",
+        "Final",
+        "Published",
+        "Unpublished",
+        "Filter",
+        "Published on"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Final → Published; Publishing → Unpublished; Unpublished can be published again.",
+    "toastCopy": "Payslips published / Payslips unpublished",
+    "redirectPath": "/payroll/runs/[id]",
+    "downstreamEffects": [
+      "Published payslips appear on each employee's My record → Payslips page with gross, deductions, net, and a Paid or Not paid yet badge.",
+      "A bell notice and optional email are queued; no amount is included.",
+      "The run's published count updates and publishing is audited per payslip (payroll.payslip.published).",
+      "Unpublished payslips are hidden from the employee immediately and keep the unpublish reason for audit."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"You prepared this run, so someone else must publish its payslips.\"?",
+      "answer": "Separation of duties blocks the preparer from publishing their own run's payslips. Ask another holder of payroll.payslip.publish to publish them."
+    },
+    {
+      "question": "Why does it say \"This is a trial run. Its payslips cannot be published.\" or \"Only a locked run can be published.\"?",
+      "answer": "Publishing needs a locked, non-trial run on live books with no example settings. Trial runs and unlocked runs can be calculated and reviewed but never published."
+    },
+    {
+      "question": "Why does it say \"Every payslip of this run is already published.\" or \"No payslip of this run is published.\"?",
+      "answer": "Publish only changes Final or Unpublished payslips, and Unpublish needs at least one Published payslip. Reload the run to see the current state before trying again."
+    },
+    {
+      "question": "Why can't an employee open their payslip, or why do they see Preparing PDF?",
+      "answer": "The PDF is rendered asynchronously after publishing. Until a clean document version exists the button is disabled with Preparing PDF and Ready in a minute. Reload the page. Opening the file also needs a fresh sign-in and only works for the employee who owns the payslip."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-submit-approve-and-replace-a-payroll-run",
+      "title": "How to submit, approve, cancel, or replace a payroll run",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Lock the run before publishing payslips."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-view-my-payslips",
+      "title": "How to view and open your payslips",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "See what employees see under My record → Payslips."
+    },
+    {
+      "slug": "workspace/people/payroll/payroll-runs-overview",
+      "title": "Payroll Runs & Approvals Overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read payslip publication and run rules."
+    }
+  ]
+}

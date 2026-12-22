@@ -1,0 +1,148 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/quotations-detail",
+    "title": "Quotation Detail and Response Panel",
+    "shortTitle": "Quotation detail",
+    "description": "Understand the quotation page: document sections, PDF preview, acceptance and rejection forms, documents we need, and what happens after you accept.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "Quotations -> Quotation detail",
+    "permissions": [],
+    "prerequisites": [
+      "A quotation has been sent to your company.",
+      "You are signed in to the Customer Portal."
+    ],
+    "keywords": [
+      "quotation detail",
+      "response panel",
+      "accept quotation",
+      "reject quotation",
+      "evidence",
+      "PDF"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Quotation page sections\n\nThe page header shows the quotation number, revision, supply type, status badge, issued date, valid-until date, and total. Use **View PDF** to open the in-page preview or **Download** to save a copy. When the PDF is not ready, the page says **The PDF copy is being prepared.** or **This PDF is delayed. Our team has been told.**\n\n### Document details\n\nBelow the header you see **Parties** (From, To, and Attention when present), **Items** (description, optional HS code, quantity, unit price, amount), **Totals** (subtotal, optional discount, taxable amount, tax lines, total), **Terms** (scope, assumptions, exclusions, terms and conditions, delivery timeline, payment terms), and **Payment schedule**.\n\n### Your response panel\n\nWhen the quotation is open, the **Your response** panel contains the acceptance form and a **Reject this quotation** section. When it is not open, an alert explains why, with one of these messages:\n\n- Expired: **This quotation expired on {date}, so it can no longer be accepted. Contact the person who sent it to ask for a new one.**\n- Accepted: **You have accepted this quotation. No further response is needed.**\n- Rejected: **You have rejected this quotation. No further response is needed.**\n- Replaced: **A newer revision of this quotation replaces this one. Open your quotations to find it.**\n\nTo accept, type your full name, tick **I accept {number} Rev {revision} for {amount} on the terms shown on this page.**, and select **Accept quotation** or **Accept and send** when documents are attached. To reject, open **Reject this quotation**, enter why you are rejecting it, and select **Reject quotation**.\n\n### Documents we need\n\nIf the company needs documents, the acceptance form shows **Documents we need** with one block per document type: **Purchase order**, **Signed contract**, or **Signed quotation**. Each block accepts PDF, PNG, or JPEG files, up to five files, with an optional number and date.\n\n### After acceptance\n\nThe next-step banner says **What happens next** while the company is checking your acceptance, or **Acceptance confirmed** once everything is complete. If documents are still needed, the **Send the documents we need** panel appears on accepted quotations.\n\n### Closed and missing quotations\n\nA withdrawn quotation shows **Quotation no longer open** with a link back to **Your quotations**. An unknown or unavailable quotation shows **We could not find that quotation**.",
+  "atAGlance": {
+    "where": "Customer Portal -> Quotations -> open a quotation",
+    "who": "Any customer portal user can view. Responding requires an account enabled to accept or reject quotations.",
+    "connectsTo": "Quotation list, Home to-do list, payment schedule milestones, and the company team handling your order."
+  },
+  "stateFlow": [
+    {
+      "label": "Awaiting your response",
+      "tone": "info",
+      "branch": "main",
+      "note": "Accept or reject while the quotation is valid."
+    },
+    {
+      "label": "Accepted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Acceptance recorded; documents may still be needed."
+    },
+    {
+      "label": "Acceptance confirmed",
+      "tone": "success",
+      "branch": "main",
+      "note": "The company has everything needed to proceed."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Declined with a comment for the company."
+    },
+    {
+      "label": "Expired",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Validity date passed; a new quotation is needed."
+    },
+    {
+      "label": "No longer open",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The company withdrew the quotation."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Typing your name is your signature",
+      "body": "Acceptance requires your full name and a ticked confirmation box. The name field accepts up to 200 characters."
+    },
+    {
+      "title": "Documents can be added later",
+      "body": "If the company needs a purchase order, signed contract, or signed quotation, you can upload it during acceptance or from the Send the documents we need panel afterwards."
+    },
+    {
+      "title": "Read-only accounts",
+      "body": "If your account is not enabled to respond, the quotation is read-only and a notice explains why."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why is the Accept quotation button disabled?",
+      "answer": "The quotation may be expired, already answered, replaced by a newer revision, or withdrawn. The alert above the button explains which situation applies."
+    },
+    {
+      "question": "Why did my acceptance say the quotation changed?",
+      "answer": "The quotation was updated or answered in another tab. Select Reload this quotation to see its current state before trying again."
+    },
+    {
+      "question": "What should I do if a document upload is rejected?",
+      "answer": "Remove the file and upload a clean copy in PDF, PNG, or JPEG format. A file that fails the virus check must be replaced before you can continue."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review the quotation document: parties, items, totals, terms, and payment schedule.",
+      "Preview or download the frozen PDF copy of the quotation.",
+      "Accept the quotation by typing your full name and ticking the confirmation box, or reject it with a reason.",
+      "Upload documents the company needs, such as a purchase order, signed contract, or signed quotation, during or after acceptance."
+    ],
+    "staysInternal": [
+      "How the company checks your acceptance and confirms your documents.",
+      "Internal review notes and draft revisions that are not part of the sent quotation."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/accept-a-quotation",
+      "title": "Accept a quotation",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Step-by-step acceptance with optional documents."
+    },
+    {
+      "slug": "portal/customer/reject-a-quotation",
+      "title": "Reject a quotation",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Decline a quotation with a clear reason."
+    },
+    {
+      "slug": "portal/customer/send-quotation-documents-after-acceptance",
+      "title": "Send documents after acceptance",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Upload the documents the company still needs."
+    },
+    {
+      "slug": "portal/customer/preview-or-download-a-quotation-pdf",
+      "title": "Preview or download a quotation PDF",
+      "type": "portal",
+      "estimatedMinutes": 1,
+      "description": "Open the in-page preview or save the PDF."
+    }
+  ]
+}

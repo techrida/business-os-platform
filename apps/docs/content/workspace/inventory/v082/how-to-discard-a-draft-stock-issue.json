@@ -1,0 +1,82 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-discard-a-draft-stock-issue",
+    "title": "How do I discard a draft stock issue?",
+    "shortTitle": "Discard draft issue",
+    "description": "Discard an unposted stock issue draft without moving stock, keeping the record in the list as discarded history.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse"],
+    "estimatedMinutes": 1,
+    "appRoute": "/inventory/issues/[id]",
+    "sidebarPath": "Inventory → Stock tasks → Issues",
+    "permissions": ["inventory.stock.move"],
+    "prerequisites": ["You hold inventory.stock.move.", "The issue is in Draft status."],
+    "keywords": ["discard issue", "delete draft issue", "draft", "stock issue"],
+    "lastVerified": "2026-12-22",
+    "order": 350,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-draft-issue",
+      "title": "Open the Draft issue",
+      "summary": "In Inventory → Stock tasks → Issues click the row marked Draft. The header shows the Draft status badge and the Discard action when you hold inventory.stock.move.",
+      "uiTargets": ["Inventory → Stock tasks → Issues", "Draft", "Discard"]
+    },
+    {
+      "id": "confirm-discard",
+      "title": "Click Discard and confirm",
+      "summary": "Select Discard. The dialog asks \"Discard this draft?\" and explains \"Nothing has left the shelf. The draft is kept in the list as discarded.\" Choose Discard. On success the toast reads \"Draft discarded.\"",
+      "uiTargets": ["Discard", "Discard this draft?"],
+      "callout": {
+        "tone": "warning",
+        "title": "Discard ends the draft",
+        "body": "A discarded issue cannot be posted or restored. Start a new issue if stock still needs to leave."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Discarded",
+    "toastCopy": "Draft discarded.",
+    "redirectPath": "/inventory/issues/[id]",
+    "downstreamEffects": [
+      "The issue shows the Discarded status badge and the Post issue and Discard buttons disappear.",
+      "No stock moves and no cost posts.",
+      "The discarded issue stays in the Issues list as history."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Discard unavailable?",
+      "answer": "Discard appears only on Draft issues and requires inventory.stock.move. Posted or already discarded issues cannot be discarded."
+    },
+    {
+      "question": "Why did discarding fail with \"Only a draft issue can be changed.\"?",
+      "answer": "The issue was posted or discarded after you opened it. Reload the page or return to the Issues list."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-issues",
+      "title": "Stock Issues",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-create-and-post-a-stock-issue",
+      "title": "How do I create and post a stock issue?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-undo-a-stock-issue",
+      "title": "How do I undo a posted stock issue?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

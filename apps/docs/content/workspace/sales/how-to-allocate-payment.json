@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-allocate-payment",
+    "title": "How to allocate a verified payment across invoices",
+    "shortTitle": "Allocate a payment",
+    "description": "Spread a verified customer payment over open invoices and debit notes of the same customer and currency, up to each open amount.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payments/[id]",
+    "sidebarPath": "Finance → Payments → Customer receipts",
+    "permissions": ["payment.allocate"],
+    "prerequisites": [
+      "The payment is Verified with Left to allocate above zero.",
+      "The customer has open invoices or debit notes in the payment's currency.",
+      "You hold payment.allocate (Accountant or Finance; Founder all)."
+    ],
+    "keywords": [
+      "allocate payment",
+      "allocation",
+      "open invoices",
+      "part payment",
+      "advance",
+      "settlement",
+      "over-allocation"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 44,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-payment-and-intent",
+      "title": "Read Left on this payment and any customer intent",
+      "summary": "In Allocate this payment read Left on this payment and Customer advance in {currency}. If the customer named invoices when paying, a blue alert says The customer said this pays: and the matching rows are prefilled in that order.",
+      "uiTargets": ["Allocate this payment", "Left on this payment", "Customer advance"]
+    },
+    {
+      "id": "enter-allocation-amounts",
+      "title": "Enter an amount per invoice",
+      "summary": "In the table (Invoice, Due, Open amount, Amount to allocate) type or edit amounts of at least 0.01. Each row shows days overdue where relevant, and a per-row error appears if the amount exceeds the open amount on that invoice.",
+      "uiTargets": ["Amount to allocate", "Open amount", "Due"],
+      "callout": {
+        "tone": "warning",
+        "title": "Watch the running total",
+        "body": "The running line Allocated {x} of {y} remaining must not exceed what is left on the payment. Rows over open or a total over remaining disable Allocate payment."
+      }
+    },
+    {
+      "id": "allocate-payment",
+      "title": "Click Allocate payment",
+      "summary": "Select Allocate payment; the pending line reads Allocating the payment. A fresh Idempotency-Key is handed back for the next allocation.",
+      "uiTargets": ["Allocate payment", "Allocating the payment"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Verified payment allocated; invoice open amounts reduced",
+    "toastCopy": "Payment allocated",
+    "downstreamEffects": [
+      "The Allocations table gains rows with the allocated date and amount, and Left to allocate decreases.",
+      "Invoice open amounts drop and settlement updates to Partly paid, Paid or Overdue as derived.",
+      "The allocation inputs clear so the remaining amount can be allocated to more invoices."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are there no invoices to allocate to?",
+      "answer": "This customer has no open invoices in the payment's currency. Allocations only match the same customer and currency; if the open invoices failed to load, use Reload this payment."
+    },
+    {
+      "question": "Why is Allocate payment refused with OVER_ALLOCATION or MISMATCHED_ITEMS?",
+      "answer": "OVER_ALLOCATION means the amounts exceed what the payment has left or what an invoice has open; nothing was allocated. MISMATCHED_ITEMS means an invoice belongs to another customer or currency or is no longer open; reload to see what is open."
+    },
+    {
+      "question": "Why are 50 invoices or amount entry refused?",
+      "answer": "Enter an amount for at least one invoice, allocate to at most 50 invoices at a time, and use a positive number with up to 2 decimals such as 1500.00."
+    },
+    {
+      "question": "Why does the page say the payment changed after it was opened?",
+      "answer": "Someone else may have changed the payment. Reload to see where it stands; Still saving means wait a moment and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-deallocate-allocation",
+      "title": "How to deallocate (reverse) an allocation",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-verify-or-reject-payment",
+      "title": "How to verify or reject a submitted payment",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/how-to-read-aging",
+      "title": "How to read the receivables aging report",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

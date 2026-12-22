@@ -1,0 +1,121 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/retention-overview",
+    "title": "Retention",
+    "shortTitle": "Retention",
+    "description": "Set how many months each class of private people data is kept, or leave a period empty to keep everything.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/people/retention",
+    "sidebarPath": "Settings → People → Retention",
+    "permissions": ["people.retention.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage people retention settings (Founder or HR)."
+    ],
+    "keywords": [
+      "retention",
+      "private data",
+      "check-in photos",
+      "check-in locations",
+      "device punches",
+      "employee files",
+      "performance reviews"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 431,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Retention per data class\n\nThe page has one form row for each class of private people data. Each row stores a retention period in months and shows the last cleanup run result.\n\n## Empty means keep everything\n\nLeaving a period empty keeps all data in that class and stops the system from collecting photos, locations, and medical papers for it.",
+  "atAGlance": {
+    "where": "Settings → People → Retention",
+    "who": "Founders or HR staff with people retention permission set retention periods.",
+    "connectsTo": "Attendance check-ins, employee files, performance reviews, and privacy cleanup runs."
+  },
+  "stateFlow": [
+    {
+      "label": "Retention not set",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Nothing is removed and collection is paused for that class."
+    },
+    {
+      "label": "Retention set",
+      "tone": "success",
+      "branch": "main",
+      "note": "Data older than the configured months is removed by cleanup."
+    },
+    {
+      "label": "Cleared",
+      "tone": "info",
+      "branch": "main",
+      "note": "Period removed; nothing will be removed."
+    },
+    {
+      "label": "Invalid period",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Rejects anything outside whole months 1 to 600."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can view and set retention for every data class."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages retention with people retention permission."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Retention is restricted to people retention managers."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Data classes",
+      "body": "Retention is configured separately for Check-in photos, Check-in locations, Device punches, Leave evidence, Employee files, and Performance reviews."
+    },
+    {
+      "title": "Whole months from 1 to 600",
+      "body": "Each period accepts a whole number of months from 1 to 600, or an empty value. Anything else is rejected with a clear validation message."
+    },
+    {
+      "title": "Last run status",
+      "body": "Each row shows last-run text such as Last run: {date}, {n} removed or Last run: nothing due, or Retention not set when no period is saved."
+    },
+    {
+      "title": "Outcome messages",
+      "body": "Saving a period shows Retention period saved. Clearing a period shows Retention cleared. Nothing will be removed."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/how-to-set-retention-period",
+      "title": "How to set a retention period for private data",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Set or clear retention months for a data class."
+    },
+    {
+      "slug": "workspace/settings/people/performance-templates-overview",
+      "title": "Performance templates",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Build review templates used by performance reviews."
+    }
+  ]
+}

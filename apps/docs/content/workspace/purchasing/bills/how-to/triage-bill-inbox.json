@@ -1,0 +1,133 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/bills/how-to/triage-bill-inbox",
+    "title": "How do I turn a bill inbox submission into a bill (or reject it)?",
+    "shortTitle": "Triage the Bill inbox",
+    "description": "Check a Vendor Portal invoice submission in Bill inbox, then create a bill from it or reject it with a reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payables/inbox",
+    "sidebarPath": "Purchasing → Bills → Bill inbox",
+    "permissions": ["payables.bill.enter"],
+    "prerequisites": [
+      "You hold payables.bill.enter.",
+      "The submission file scan is clean and the vendor, vendor invoice number and invoice date are present.",
+      "Expense accounts and VAT codes are configured."
+    ],
+    "keywords": [
+      "bill inbox",
+      "vendor submission",
+      "create bill",
+      "reject submission",
+      "duplicate invoice",
+      "VAT",
+      "TDS",
+      "invoice lines"
+    ],
+    "order": 71
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "check-inbox-row",
+      "title": "Open Bill inbox and check the File and Duplicate badges",
+      "summary": "Go to Purchasing → Bills → Bill inbox tab. Rows are oldest first. Check the File badge (Checks passed is required) and any Duplicate invoice number badge.",
+      "uiTargets": ["Bill inbox", "File", "Checks passed", "Duplicate invoice number"]
+    },
+    {
+      "id": "create-or-reject",
+      "title": "Click Create bill, or reject the submission",
+      "summary": "Click Create bill on a ready row. To reject instead, click Reject, fill the required Reason in the \"Reject {invoice}\" dialog and click Reject submission. Done: \"The submission was rejected. The reason is kept with it.\"",
+      "uiTargets": ["Create bill", "Reject", "Reject submission"]
+    },
+    {
+      "id": "review-submission-facts",
+      "title": "Review the From the submission facts",
+      "summary": "On New bill check Vendor, Vendor invoice, Invoice date, Amount the vendor claimed, Purchase order and Invoice file, plus any Duplicate invoice number alert.",
+      "uiTargets": ["New bill", "From the submission", "Duplicate invoice number"]
+    },
+    {
+      "id": "enter-invoice-lines",
+      "title": "Enter the invoice lines with VAT, expense account and withholding",
+      "summary": "Under Invoice lines type what the invoice charges per line. On a PO bill rows match PO lines (\"Still open on the order: n uom\"); leave a line empty to skip. Pick VAT, Expense account and optional Withholding (TDS) per line. Use Add a line or Remove line N on a no-PO submission.",
+      "uiTargets": [
+        "Invoice lines",
+        "VAT",
+        "Expense account",
+        "Withholding",
+        "Add a line",
+        "Remove line N"
+      ]
+    },
+    {
+      "id": "create-bill",
+      "title": "Click Create bill",
+      "summary": "Click Create bill once it is enabled. Redirect to /payables/bills/{id}?created=1 with the banner \"The bill was created.\" The submission leaves the inbox.",
+      "uiTargets": ["Create bill"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Vendor submission consumed → new Draft bill (or submission rejected)",
+    "toastCopy": "The bill was created. / The submission was rejected. The reason is kept with it.",
+    "redirectPath": "/payables/bills/{id}?created=1",
+    "downstreamEffects": [
+      "The submission leaves the Bill inbox; the new bill is Draft, or already matching/matched when linked to a PO.",
+      "Totals for Net, VAT, TDS and Payable are calculated by the platform on the bill page.",
+      "If the bill is PO-backed, match it and submit it for approval next."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not click Create bill for a row?",
+      "answer": "A submission becomes a bill only when its file scan is clean and vendor, vendor invoice number and invoice date exist. Blockers read \"The file failed its scan. Reject this submission\", \"Waiting for the file scan to pass\", \"The vendor is not named\" or \"The invoice details are missing\". Reject failed-scan rows."
+    },
+    {
+      "question": "Why is there a duplicate invoice number warning?",
+      "answer": "It is advisory — \"A warning, not a block: staff decide whether a repeated invoice number is a resend or a new bill.\" Creating the same vendor and invoice number in the same fiscal year is refused with DUPLICATE_BILL; check whether it was keyed in before."
+    },
+    {
+      "question": "Why does New bill refuse a line?",
+      "answer": "Each line needs quantity above zero (up to 4 decimal places), a price of 0 or more with up to 2 decimals, an expense account and a VAT treatment. Messages: \"The quantity must be above zero.\", \"Use an amount such as 1250.50, with up to 2 decimal places.\", \"Choose the expense account this line is booked to.\", \"Choose the VAT treatment of this line.\", \"Add at least one line with a quantity and a price.\""
+    },
+    {
+      "question": "Why did the page say the submission changed or is not waiting?",
+      "answer": "Another user converted or rejected it, or it changed since the inbox loaded (\"That submission is not waiting any more\" / \"This submission changed since you opened it. Reload the inbox and try again.\")."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/bills/how-to/enter-vendor-bill",
+      "title": "How do I enter a vendor bill for a PO or without an order?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Key in a vendor bill for a purchase order or with no order, upload the invoice file, and set VAT, TDS and expense accounts."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/match-bill",
+      "title": "How do I match a bill against its purchase order and receipts?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Run Match again to compare a PO-linked bill with its order and confirmed receipts and read the tolerance result."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/submit-bill-approval",
+      "title": "How do I submit a bill for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a matched or exception-approved bill for approval and have a different person decide it in Work Inbox."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

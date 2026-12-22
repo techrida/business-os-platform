@@ -1,0 +1,146 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/prepare-handover-checklist",
+    "title": "How do I complete and submit a handover for PM review?",
+    "shortTitle": "Submit a handover",
+    "description": "Complete all eight checklist items, attach commercial evidence, choose the proposed Project Manager and submit the handover for review.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "sales", "pmo"],
+    "estimatedMinutes": 4,
+    "appRoute": "/handovers/[id]",
+    "sidebarPath": "Projects → Handovers → Handover",
+    "permissions": [
+      "project.handover.write",
+      "project.handover.submit",
+      "sales_order.mark_billable"
+    ],
+    "prerequisites": [
+      "The handover is in Draft or Returned status.",
+      "All eight checklist answers, commercial evidence and a proposed Project Manager are ready.",
+      "New evidence upload also needs sales order billing access."
+    ],
+    "keywords": [
+      "handover checklist",
+      "scope",
+      "exclusions",
+      "commercial terms",
+      "payment plan",
+      "milestones",
+      "customer access",
+      "risks",
+      "dependencies",
+      "commercial evidence",
+      "submit for PM review"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 120,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "choose-proposed-pm",
+      "title": "Choose the Proposed Project Manager",
+      "summary": "In the Proposed Project Manager panel, use the MemberPicker to select the staff member who will review and own delivery.",
+      "uiTargets": ["Proposed Project Manager"]
+    },
+    {
+      "id": "fill-checklist",
+      "title": "Complete all eight checklist textareas",
+      "summary": "Fill Scope, Exclusions, Commercial terms, Payment plan, Milestones, Customer access, Risks and Dependencies. Each accepts up to 20,000 characters; the panel counter tracks x / 8 complete.",
+      "uiTargets": [
+        "Scope",
+        "Exclusions",
+        "Commercial terms",
+        "Payment plan",
+        "Milestones",
+        "Customer access",
+        "Risks",
+        "Dependencies"
+      ]
+    },
+    {
+      "id": "attach-commercial-evidence",
+      "title": "Attach or upload supporting commercial evidence",
+      "summary": "Under Supporting documents inside Commercial terms, click Attach beside an existing sales-order document or click Upload commercial evidence to add a contract, purchase order or signed quotation. Wait for the upload to finish; Remove removes a file.",
+      "uiTargets": ["Supporting documents", "Attach", "Upload commercial evidence", "Remove"],
+      "callout": {
+        "tone": "warning",
+        "title": "Upload permission is separate",
+        "body": "Uploading new evidence needs sales order billing access. Without it the upload control is disabled with the hint to attach an existing sales order document instead."
+      }
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save Draft to keep your progress",
+      "summary": "Save Draft sends the expected version and confirms \"Draft saved\". If it fails the toast shows the API message. Unsaved edits are tracked against the saved record.",
+      "uiTargets": ["Save Draft"]
+    },
+    {
+      "id": "submit-for-review",
+      "title": "Click Submit for PM Review",
+      "summary": "Submit for PM Review enables only when the checklist is complete, commercial evidence is attached and saved, a proposed PM is chosen, there are no unsaved edits and no upload is still running. The toast confirms \"Handover submitted\".",
+      "uiTargets": ["Submit for PM Review"],
+      "callout": {
+        "tone": "success",
+        "title": "What happens next",
+        "body": "The handover moves to Submitted. The proposed Project Manager now sees Accept Handover and Return Handover. If this was a resubmission, the earlier return count is kept."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft or Returned → Submitted",
+    "toastCopy": "Draft saved / Handover submitted",
+    "downstreamEffects": [
+      "The page refreshes with the Submitted badge and the proposed PM can review.",
+      "Returned handovers keep their return count when resubmitted."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit for PM Review disabled?",
+      "answer": "Hover the button to read the blocker: \"Complete every checklist item before submitting.\", \"Attach and save commercial evidence before submitting.\", \"Choose a proposed Project Manager.\", \"Save your changes before submitting.\" or \"Wait for the evidence upload to finish.\""
+    },
+    {
+      "question": "Why can I not upload commercial evidence?",
+      "answer": "Uploading new evidence needs sales order billing access. Editors without it can still attach existing sales-order documents under Supporting documents."
+    },
+    {
+      "question": "Why do Save Draft or Submit for PM Review show a failure toast?",
+      "answer": "The action returned an API error, such as a stale version after another user saved. Reload the handover, check the latest values and try again."
+    },
+    {
+      "question": "Why can I not edit the checklist?",
+      "answer": "Checklist editing is available only in Draft or Returned status. Once submitted, wait for the proposed PM to accept or return it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/sales-handovers",
+      "title": "Sales-to-Delivery Handovers",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-handover",
+      "title": "How do I create a handover draft from a confirmed sales order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/accept-handover",
+      "title": "How do I accept a handover and create the draft project?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/return-handover",
+      "title": "How do I return a handover to Sales for revision?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

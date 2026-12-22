@@ -1,0 +1,136 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/acknowledge-or-decline-a-purchase-order",
+    "title": "How do I acknowledge or decline a purchase order?",
+    "shortTitle": "Acknowledge or decline a PO",
+    "description": "Open a purchase order from Home or Purchase orders, review its items and PDF, then acknowledge with a promised delivery date or decline with a reason.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 3,
+    "appRoute": "/vendor/purchase-orders/[id]",
+    "sidebarPath": "Purchase orders",
+    "permissions": [],
+    "prerequisites": [
+      "Your vendor account is fully approved to answer purchase orders.",
+      "The purchase order is Issued or Partly received and its latest version is awaiting your answer."
+    ],
+    "keywords": [
+      "purchase order",
+      "acknowledge",
+      "cannot fulfil",
+      "promised delivery",
+      "vendor portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 230,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-orders",
+      "title": "Open Purchase orders",
+      "summary": "Select Purchase orders in the top bar, or select Answer on the Home to-do item Purchase order PO-... needs your answer.",
+      "uiTargets": ["Purchase orders", "Answer"]
+    },
+    {
+      "id": "open-po",
+      "title": "Select the purchase order",
+      "summary": "Select the order number and version, for example PO-2083-0012 Version 1.",
+      "uiTargets": ["Purchase order number"]
+    },
+    {
+      "id": "review-order",
+      "title": "Review the order details",
+      "summary": "Check Issued, Payment terms, and Total, optionally preview View PDF or Download, and review Items with Ordered and Received quantities.",
+      "uiTargets": ["Issued", "Payment terms", "Total", "View PDF", "Items"]
+    },
+    {
+      "id": "set-delivery-date",
+      "title": "Optionally set Promised delivery date",
+      "summary": "Under Your answer, choose a Promised delivery date if you can confirm one.",
+      "uiTargets": ["Your answer", "Promised delivery date"]
+    },
+    {
+      "id": "accept-or-decline",
+      "title": "Acknowledge or enter a reason to decline",
+      "summary": "Select Acknowledge to accept the order. To decline, enter the reason in Note (required if you cannot fulfil the order) and select Cannot fulfil.",
+      "uiTargets": ["Acknowledge", "Note", "Cannot fulfil"]
+    },
+    {
+      "id": "check-answer",
+      "title": "Check the recorded answer",
+      "summary": "The page shows Thank you. Your answer was sent. The Your answer section shows that you acknowledged the version and any promised delivery date, or that you cannot fulfil it.",
+      "uiTargets": [
+        "Thank you. Your answer was sent.",
+        "You acknowledged version",
+        "You answered that you cannot fulfil version"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Awaiting your answer -> Acknowledged or Cannot fulfil",
+    "toastCopy": "Thank you. Your answer was sent.",
+    "redirectPath": "/vendor/purchase-orders/[id]?answered=1",
+    "downstreamEffects": [
+      "The company team sees your acknowledgement, promised delivery date, or decline reason.",
+      "Once acknowledged, you can send a delivery notice when goods are dispatched.",
+      "On a billable order, Submit a bill becomes available if your account is fully approved."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Cannot fulfil ask me to say why?",
+      "answer": "A reason is required when declining. Enter it in Note (up to 1,000 characters) and select Cannot fulfil again."
+    },
+    {
+      "question": "Why does it say This order changed. Please answer again?",
+      "answer": "The company issued a newer version of the order. Review the new version and submit a fresh answer using Reload this order if needed."
+    },
+    {
+      "question": "Why does it say this order can no longer be answered?",
+      "answer": "The order may be closed, cancelled, fully received, or already answered on this version. The page shows the current status of your answer."
+    },
+    {
+      "question": "Why is there no answer form on the order?",
+      "answer": "Your account may be read-only rather than fully approved, or the order may not be waiting for an answer."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review the latest order version, payment terms, PDF, and items.",
+      "Acknowledge an order with an optional promised delivery date.",
+      "Decline an order by entering a reason and selecting Cannot fulfil."
+    ],
+    "staysInternal": [
+      "How the company prepares or amends the order.",
+      "Internal order review and receiving plans."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/purchase-orders",
+      "title": "Purchase Orders and Acknowledgement",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Overview of the order list, detail, and answer rules."
+    },
+    {
+      "slug": "portal/vendor/send-or-withdraw-a-delivery-notice",
+      "title": "Send or withdraw a delivery notice",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Tell the company about goods you dispatch."
+    },
+    {
+      "slug": "portal/vendor/purchase-order-to-delivery-and-receipt",
+      "title": "From purchase order to delivery and receipt",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See the full journey after you answer."
+    }
+  ]
+}

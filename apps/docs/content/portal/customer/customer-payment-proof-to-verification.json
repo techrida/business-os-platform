@@ -1,0 +1,124 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/customer-payment-proof-to-verification",
+    "title": "From your payment proof to Finance verification",
+    "shortTitle": "Payment proof to verification",
+    "description": "See what happens after you submit a payment and proof: how the finance team checks it, updates the status, and changes your invoice balance.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/payments",
+    "sidebarPath": "Billing -> Payments",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "Your account is enabled to submit payments."
+    ],
+    "keywords": ["payment proof", "verification", "finance team", "invoice status", "receipt"],
+    "lastVerified": "2026-12-21",
+    "order": 360,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "submit-payment",
+      "title": "Submit the payment and proof",
+      "summary": "From an invoice select Submit a payment, or go to Billing -> Payments -> Submit a payment. Fill the amount, method, date, optional bank reference, optional TDS, tick the invoices it covers, upload Proof of payment, and select Submit payment.",
+      "uiTargets": ["Submit a payment", "Proof of payment"]
+    },
+    {
+      "id": "waiting-for-review",
+      "title": "Payment shows Awaiting verification",
+      "summary": "After the success alert, the payment appears in Your payments as Awaiting verification. The invoice still shows its previous balance until the payment is checked.",
+      "uiTargets": ["Awaiting verification"]
+    },
+    {
+      "id": "finance-checks",
+      "title": "The finance team checks the payment and proof",
+      "summary": "The finance team reviews the payment details and attached proof files inside the company system.",
+      "uiTargets": ["Payments"]
+    },
+    {
+      "id": "verification-and-allocation",
+      "title": "Payment is verified and applied to invoices",
+      "summary": "Once verified, the payment is matched to the invoice or invoices it pays.",
+      "uiTargets": ["Verified"]
+    },
+    {
+      "id": "check-updated-status",
+      "title": "Check the updated payment and invoice",
+      "summary": "In Your payments the status becomes Verified and a Receipt number appears. The invoice badge becomes Paid or Partly paid and Amount open drops. If the payment is not accepted, the status shows Not accepted with Rejection reason when one is shared.",
+      "uiTargets": [
+        "Verified",
+        "Receipt",
+        "Paid",
+        "Partly paid",
+        "Amount open",
+        "Not accepted",
+        "Rejection reason"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Awaiting verification -> Verified or Not accepted",
+    "toastCopy": "Thank you. We have your payment and proof.",
+    "redirectPath": "/payments?submitted=1",
+    "downstreamEffects": [
+      "A verified payment shows a receipt number in Your payments.",
+      "The linked invoice shows Paid or Partly paid with a lower Amount open.",
+      "If a payment is not accepted, the reason appears when the company shares one."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "How long does verification take?",
+      "answer": "The finance team checks each payment and its proof individually. The status changes as soon as it is reviewed."
+    },
+    {
+      "question": "Why did my invoice balance not change right away?",
+      "answer": "The payment must be verified and matched to the invoice first. Invoice balances update after that step."
+    },
+    {
+      "question": "Why was my payment not accepted?",
+      "answer": "The proof or payment details could not be matched. Read any rejection reason under the status, correct the details, and submit a new payment if needed."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Submit a payment with proof and tick the invoices it covers.",
+      "Track the payment as it moves from Awaiting verification to Verified or Not accepted.",
+      "See the receipt number and the updated invoice balance after verification."
+    ],
+    "staysInternal": [
+      "How the finance team checks proof files and allocates payments.",
+      "Internal finance review notes and controls."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/submit-a-payment-with-proof",
+      "title": "Submit a payment with proof",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Complete the payment form."
+    },
+    {
+      "slug": "portal/customer/track-payment-verification-status",
+      "title": "Track payment verification status",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Check statuses and rejection reasons."
+    },
+    {
+      "slug": "portal/customer/view-an-invoice-and-download-its-pdf",
+      "title": "View an invoice and download its PDF",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Check the updated invoice balance."
+    }
+  ]
+}

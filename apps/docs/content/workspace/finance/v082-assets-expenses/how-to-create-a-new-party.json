@@ -1,0 +1,142 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-create-a-new-party",
+    "title": "How to create a new party",
+    "shortTitle": "Create a new party",
+    "description": "Add a customer, vendor or partner organization with its roles and first contact, using country-based legal form and currency defaults.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["sales", "procurement", "finance", "founder", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/parties/new",
+    "sidebarPath": "CRM → Parties → New party",
+    "permissions": ["customer.write", "vendor.write", "partners.write"],
+    "prerequisites": [
+      "You hold at least one live write grant: customer write, vendor write or partners write, matching a role you select.",
+      "The organization's legal name and the first contact's full name are known."
+    ],
+    "keywords": [
+      "new party",
+      "create party",
+      "customer",
+      "vendor",
+      "partner",
+      "PAN",
+      "VAT",
+      "legal form",
+      "default currency",
+      "first contact"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 641,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Country defaults\n\nWhen you choose the organization's country, Business OS fills in the legal form and default currency unless you have already changed them: Nepal gives Legal form Company and currency NPR; India gives INR; other countries give Foreign and USD. The contact's country follows the organization's country until changed.",
+  "steps": [
+    {
+      "id": "open-new-party",
+      "title": "Click New party on the Parties directory",
+      "summary": "Go to CRM → Parties and click New party. Without a write grant the page says \"Your roles do not include adding parties\" and shows no form.",
+      "uiTargets": ["CRM → Parties", "New party"]
+    },
+    {
+      "id": "fill-in-organization-details",
+      "title": "Enter the organization details",
+      "summary": "Enter Legal name (required), optional Website (https link), PAN/VAT (9 digits for a Nepal party, for example 301234567), Industry, Legal form, Default currency, the address line, city and country, and tick VAT registered when applicable.",
+      "uiTargets": [
+        "Legal name",
+        "Website",
+        "PAN/VAT",
+        "Industry",
+        "Legal form",
+        "Default currency",
+        "Address",
+        "VAT registered"
+      ]
+    },
+    {
+      "id": "choose-roles",
+      "title": "Tick at least one role",
+      "summary": "Under Roles tick Customer, Vendor or Partner. At least one role is required, and you need the matching write grant for at least one selected role.",
+      "uiTargets": ["Roles", "Customer", "Vendor", "Partner"]
+    },
+    {
+      "id": "add-first-contact",
+      "title": "Add the first contact",
+      "summary": "Under First contact enter Full name (required), optional Job title, Contact country, Email addresses and Phone numbers. Tick Receives billing, Receives procurement or Portal contact as needed.",
+      "uiTargets": [
+        "First contact",
+        "Full name",
+        "Job title",
+        "Contact country",
+        "Email addresses",
+        "Phone numbers",
+        "Receives billing",
+        "Receives procurement",
+        "Portal contact"
+      ]
+    },
+    {
+      "id": "create-the-party",
+      "title": "Click Create party",
+      "summary": "Click Create party (it shows Saving while submitting). On success the new party page opens with the success alert \"Party created.\" and the party code shown under the title.",
+      "uiTargets": ["Create party", "Party created."]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No party → Party organization with roles and first shared contact",
+    "toastCopy": "Party created.",
+    "redirectPath": "/parties/[id]?created=1",
+    "downstreamEffects": [
+      "The party appears in CRM → Parties with its role badges, PAN/VAT, location and legal form.",
+      "The organization page shows its roles, shared contacts and readiness warnings, with Open customer record or Open vendor record when the role applies.",
+      "The first contact receives the Main contact badge and any billing, procurement or portal flags you ticked."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see \"Choose at least one role.\"?",
+      "answer": "No role checkbox is ticked. Tick Customer, Vendor or Partner and submit again."
+    },
+    {
+      "question": "Why do I see \"A Nepal PAN is 9 digits, for example 301234567.\" or \"Use 5 to 20 letters, digits or hyphens, for example 301234567.\"?",
+      "answer": "The PAN/VAT value does not match the country rule. For Nepal enter exactly 9 digits; for other countries use 5 to 20 letters, digits or hyphens."
+    },
+    {
+      "question": "Why does the page say \"Your roles do not include changing this party. Ask an administrator if you need to.\"?",
+      "answer": "None of the roles you selected has a matching write grant on your account. Select a role you may create or ask for the write grant."
+    },
+    {
+      "question": "Why does creating fail with an error under \"The party was not created\"?",
+      "answer": "The API refused the save, for example because the PAN/VAT already belongs to another party. Check the existing party or PAN/VAT and try again; reload the page if the message asks for it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/parties-overview",
+      "title": "Parties",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-manage-party-roles-and-contacts",
+      "title": "How to manage party roles and contacts",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-create-a-customer-organization",
+      "title": "How to create a customer organization",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-domestic-vendor",
+      "title": "How to add a domestic vendor",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/tds-registers-overview",
+    "title": "TDS registers",
+    "shortTitle": "TDS registers",
+    "description": "Review TDS (Tax Deducted at Source: tax withheld on payments) deducted from vendor bills and withheld from customer receipts, then export CSV.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/tax/tds",
+    "sidebarPath": "Finance → Tax → TDS",
+    "permissions": ["tax.register.read"],
+    "prerequisites": [],
+    "keywords": [
+      "TDS",
+      "tax deducted at source",
+      "withholding",
+      "register",
+      "vendor bills",
+      "customer receipts",
+      "PAN",
+      "CSV",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Finance → Tax → TDS (/tax/tds)",
+    "who": "Staff whose live grants include the TDS register read permission; Finance and Accountants review and export the registers.",
+    "connectsTo": "Approved vendor bills (Deducted from vendors), verified customer receipts (Withheld by customers) and withholding codes under Finance settings."
+  },
+  "stateFlow": [
+    {
+      "label": "Choose a period",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Enter From (AD) and To (AD), then click Show register."
+    },
+    {
+      "label": "Register loaded",
+      "tone": "info",
+      "branch": "main",
+      "note": "Table and totals load from the server."
+    },
+    {
+      "label": "Unreviewed data banner",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Shown when the underlying data has not been reviewed."
+    },
+    {
+      "label": "No TDS in this period",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The period has no matching rows."
+    },
+    {
+      "label": "Invalid date range",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Missing dates or an end before the start refuse the register."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reviews both registers and exports CSV."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reconciles TDS totals and deposits."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Full read access for oversight."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Two registers, one period filter",
+      "body": "Deducted from vendors lists TDS on approved vendor bills with links to /payables/bills/{id}. Withheld by customers lists TDS on verified receipts with links to /payments/{id}."
+    },
+    {
+      "title": "Document date and NPR",
+      "body": "Rows are grouped by document date and amounts are always in NPR. Each Code cell shows the withholding code with its rate, such as code (rate%)."
+    },
+    {
+      "title": "Screen matches CSV",
+      "body": "The register and its CSV export use the same server totals, so the file matches what you see on screen."
+    },
+    {
+      "title": "Live permission required",
+      "body": "Access checks the live TDS register grant rather than role defaults. Without it the page shows \"Your roles do not include the TDS registers.\""
+    },
+    {
+      "title": "Both dates required",
+      "body": "Entering only one date shows \"Choose the start date.\" or \"Choose the end date.\" An end date before the start shows a warning and no register."
+    }
+  ],
+  "bodyMarkdown": "## Reading the register\n\nThe **Deducted from vendors** table shows Vendor, PAN (Permanent Account Number), Bill, Code, Base, TDS and Deposited. The **Withheld by customers** table shows Customer, PAN, Receipt, Code, Base, TDS and Deposited. Before choosing dates, the page shows the empty state **Choose a period.**\n\n## Exporting\n\nClick **Export CSV** in the register panel header to download `tds-{register}-{from}-{to}.csv`. Export uses the same permission check and date validation as the page, and both screens report the same totals.",
+  "related": [
+    {
+      "slug": "workspace/finance/how-to-review-and-export-a-tds-register",
+      "title": "How to review and export a TDS register",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Choose a tab and period, then review and export the register."
+    },
+    {
+      "slug": "workspace/settings/finance/tax-settings-overview",
+      "title": "Tax settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage the VAT and withholding codes documents can use."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-add-edit-or-retire-a-withholding-code",
+      "title": "How to add, edit or retire a withholding code",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Set up the TDS codes that appear on this register."
+    }
+  ]
+}

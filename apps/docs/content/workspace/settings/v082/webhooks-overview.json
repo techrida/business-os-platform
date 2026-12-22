@@ -1,0 +1,139 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/webhooks-overview",
+    "title": "Webhooks",
+    "shortTitle": "Webhooks",
+    "description": "Send signed HTTPS callbacks to another system when something happens in Business OS, with event subscriptions, test deliveries, delivery logs and replay.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/integrations/webhooks",
+    "sidebarPath": "Settings → Integrations → Webhooks",
+    "permissions": [
+      "integrations.webhooks.read",
+      "integrations.webhooks.write",
+      "integrations.webhooks.replay"
+    ],
+    "prerequisites": ["You are signed in with permission to read or manage webhooks."],
+    "keywords": [
+      "webhooks",
+      "signing secret",
+      "events",
+      "delivery log",
+      "replay",
+      "ping",
+      "send test",
+      "pause",
+      "resume"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 484,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Integrations → Webhooks (/settings/integrations/webhooks)",
+    "who": "Founder staff with webhook permission manage webhooks; holders of replay permission can send a delivery again.",
+    "connectsTo": "Events in Business OS, outside HTTPS endpoints, the audit trail, and webhook delivery logs."
+  },
+  "stateFlow": [
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Business OS sends matching events to the address."
+    },
+    {
+      "label": "Paused",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Resume sends a test delivery first and turns it on only when answered."
+    },
+    {
+      "label": "Switched off",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Business OS disabled the webhook; read the reason and resume after fixing it."
+    },
+    {
+      "label": "Delivery Delivered",
+      "tone": "success",
+      "branch": "main",
+      "note": "The endpoint answered successfully."
+    },
+    {
+      "label": "Delivery Failed",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Tried after 1, 5, 10 and 20 minutes, then marked failed; can be replayed."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can add, test, pause, resume and delete webhooks; replay needs replay permission."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Requires webhook permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Webhooks table",
+      "body": "The table lists Webhook (name and address), Events, Status, and Last delivery. With none the page says No webhooks yet and Nothing is sent to other systems until a webhook is added. Each request is signed so the other system can check it came from Business OS."
+    },
+    {
+      "title": "Adding a webhook",
+      "body": "Click Add webhook. Enter a Name, an Address that starts with https://, and tick at least one event under Events to send (up to 50). Click Add. The dialog then shows the signing secret once: This signing secret is shown once. Copy it now. Click Done."
+    },
+    {
+      "title": "Testing, pausing and resuming",
+      "body": "Send test sends a signed test without changing anything. Pause stops deliveries. Resume asks Resume {name}?, sends a test delivery first, and turns the webhook on only when the test is answered; matching events from the last seven days not yet queued can then be sent."
+    },
+    {
+      "title": "Delivery log and retries",
+      "body": "Open a webhook to see its delivery log, newest first, with All deliveries and Failed tabs. Columns show Event, Status (Waiting, Sending, Delivered or Failed), Tries, Answer (response status and last error), and When. A failed delivery is tried again after 1, 5, 10 and 20 minutes, then marked failed."
+    },
+    {
+      "title": "Replaying a delivery",
+      "body": "On the delivery log, a delivered or failed delivery shows Replay when you hold replay permission. Confirm Send this delivery again? with Replay delivery. A new delivery of the same event is sent with fresh tries, and the audit log records who sent it."
+    },
+    {
+      "title": "Deleting a webhook",
+      "body": "Delete asks Delete {name}? and explains that Business OS stops sending to the address, waiting deliveries are cancelled, and this cannot be undone. Confirm Delete webhook."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe page title is **Webhooks** with the description \"Business OS calls these addresses when something happens here, for example when an approval is decided. Each request is signed, so the other system can check it came from Business OS.\" Each webhook's detail page shows its name, status badge, address, delivery log tabs and Replay buttons.",
+  "related": [
+    {
+      "slug": "workspace/settings/v082/how-to-add-test-pause-or-delete-a-webhook",
+      "title": "How to add, test, pause or delete a webhook",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a webhook, copy its secret and manage deliveries."
+    },
+    {
+      "slug": "workspace/settings/v082/connections-overview",
+      "title": "Connections",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Link Business OS to outside services and read call logs."
+    },
+    {
+      "slug": "workspace/settings/integrations/api-clients-overview",
+      "title": "API clients",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Give other systems token access to send data."
+    }
+  ]
+}

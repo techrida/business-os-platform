@@ -1,0 +1,100 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-edit-due-date",
+    "title": "How to edit an invoice's due date",
+    "shortTitle": "Edit due date",
+    "description": "Change the due date of a manual tax invoice in Draft or Returned status to today or a later date.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["invoice.draft"],
+    "prerequisites": [
+      "The invoice is a manual tax invoice (no sales order, not a credit or debit note) in Draft or Returned status.",
+      "The invoice allows due-date editing for your role (can.editDueDate.allowed is true)."
+    ],
+    "keywords": [
+      "due date",
+      "invoice due date",
+      "edit due date",
+      "draft invoice",
+      "returned invoice",
+      "manual invoice"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 25,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-edit-due-date",
+      "title": "Click Edit due date",
+      "summary": "On /invoices/[id] select Edit due date in the header. If the button is disabled, read its tooltip: order invoices and notes take their due date at issue and cannot be changed here.",
+      "uiTargets": ["Edit due date"]
+    },
+    {
+      "id": "pick-new-date",
+      "title": "Pick the new due date",
+      "summary": "The Edit the due date of {name} dialog shows the current due date or says the invoice has none yet. In New due date pick today or a later date.",
+      "uiTargets": ["Edit the due date of {name}", "New due date"],
+      "callout": {
+        "tone": "info",
+        "title": "Today or later only",
+        "body": "An invoice cannot be issued with a due date before today, so the picker refuses past dates."
+      }
+    },
+    {
+      "id": "save-due-date",
+      "title": "Click Save due date",
+      "summary": "Select Save due date; the pending label reads Saving. The result stays in the dialog until you click Done, then the page refreshes with the new date on the printable document.",
+      "uiTargets": ["Save due date", "Saving", "Done"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Due date updated on the Draft or Returned manual invoice",
+    "toastCopy": "Due date changed to {date}.",
+    "downstreamEffects": [
+      "The new due date appears in the printable invoice document after Done refreshes the page.",
+      "The invoice stays in its current status; submit or issue it with the corrected due date."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Edit due date disabled?",
+      "answer": "Only manual invoices in Draft or Returned allow changing the due date. An order's invoice or a note takes its due date at issue, and the button shows the API reason or says This invoice's due date cannot be changed."
+    },
+    {
+      "question": "Why is my new date refused?",
+      "answer": "Pick the new due date, and pick today or a later date. An invoice cannot be issued with a due date before today."
+    },
+    {
+      "question": "Why does saving say to reload the invoice?",
+      "answer": "Someone changed the invoice since you opened it. Reload the invoice, open Edit due date again and pick the date."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-submit-invoice",
+      "title": "How to submit an invoice for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-move-back-to-draft",
+      "title": "How to move an approved invoice back to draft",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

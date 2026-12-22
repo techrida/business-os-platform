@@ -1,0 +1,153 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-requests/how-to/create-and-submit",
+    "title": "How do I create and submit a purchase request?",
+    "shortTitle": "Create a purchase request",
+    "description": "Fill request details and line items, save the draft, attach supporting files and submit it for approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["operations_officer", "procurement", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/procurement/requests/new",
+    "sidebarPath": "Purchasing → Purchase requests → New purchase request",
+    "permissions": ["procurement.pr.create"],
+    "prerequisites": [
+      "You hold procurement.pr.create.",
+      "At least one active cost centre and configured departments exist in Settings."
+    ],
+    "keywords": [
+      "purchase request",
+      "PR",
+      "new request",
+      "emergency purchase",
+      "line items",
+      "serial numbers",
+      "submit for approval",
+      "budget code"
+    ],
+    "order": 31
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "fill-request-details",
+      "title": "Fill 01 · The basics — Request details",
+      "summary": "Choose Type (Goods, Service or Goods and service), Needed by, Department, Cost centre (code · name), Budget code, Currency, optional Delivery location, optional Project and Why is this needed?. For example, 50 office chairs for Himalayan Traders Pvt. Ltd. under a budget code.",
+      "uiTargets": [
+        "Request details",
+        "Type",
+        "Department",
+        "Cost centre",
+        "Budget code",
+        "Currency",
+        "Why is this needed?"
+      ]
+    },
+    {
+      "id": "emergency-flag",
+      "title": "Optionally mark it as an emergency purchase",
+      "summary": "Tick This is an emergency purchase and fill the required Why is it an emergency?. An emergency request also needs Management approval after the department head.",
+      "uiTargets": ["This is an emergency purchase", "Why is it an emergency?"]
+    },
+    {
+      "id": "add-line-items",
+      "title": "Add line items in 02 · The items",
+      "summary": "For each row enter Description, optional Specification, Unit (placeholder \"pcs, hrs, lot\"), Quantity and Estimated unit price. For Goods lines tick Record serial numbers at receipt when each unit has a serial. Use + Add items up to 200 lines and remove with X.",
+      "uiTargets": [
+        "Line items",
+        "Description",
+        "Unit",
+        "Quantity",
+        "Estimated unit price",
+        "+ Add items"
+      ]
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save draft",
+      "summary": "Save draft stores the request and opens /procurement/requests/{id}?created=1 with the notice \"The draft was saved.\"",
+      "uiTargets": ["Save draft"]
+    },
+    {
+      "id": "submit-for-approval",
+      "title": "Click Submit for approval and confirm",
+      "summary": "On the request page click Submit for approval, confirm in the \"Submit for approval?\" dialog and click Submit for approval. Toast: \"Submitted. The request was sent to the department head for a decision.\" For an emergency the dialog explains it goes to the department head, then Management.",
+      "uiTargets": ["Submit for approval", "Submit for approval?"]
+    },
+    {
+      "id": "attach-files",
+      "title": "Optionally attach supporting files",
+      "summary": "Under Files click Attach file. Tick Share with vendors on files vendors should see in RFQs, and Emergency evidence on emergency requests where relevant. Remove deletes a file.",
+      "uiTargets": ["Files", "Attach file", "Share with vendors", "Emergency evidence", "Remove"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft → Awaiting approval",
+    "toastCopy": "The draft was saved. / Submitted. The request was sent to the department head for a decision.",
+    "redirectPath": "/procurement/requests/{id}?created=1",
+    "downstreamEffects": [
+      "An approval request appears in approvers' Work → Inbox.",
+      "The request becomes read-only while awaiting approval, with the Approval timeline recording who acted.",
+      "Once department approved (and Management approved for emergencies), Procurement can start an RFQ from the request."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Save draft refusing a quantity or price?",
+      "answer": "Quantities must be above zero with up to 4 decimal places and prices 0 or more with up to 2 decimal places. Spaces inside numbers such as \"10 50\" are refused (NO_SPACES)."
+    },
+    {
+      "question": "Why does submit fail with NO_ELIGIBLE_APPROVER?",
+      "answer": "No approver is eligible for the request's department or emergency step. Nothing was submitted — ask an administrator to fix the approvers, then try again. A missing emergency workflow returns 409 approval_workflow_missing (\"The emergency review workflow is not set up. Ask an administrator.\")."
+    },
+    {
+      "question": "Why can I not choose a cost centre?",
+      "answer": "The form disables submit when no active cost centre exists (\"No active cost centres. Ask an administrator to configure one.\"). Choose a cost centre from the list (\"Choose a cost centre from the list.\")."
+    },
+    {
+      "question": "Why did the form show \"This page is out of date\"?",
+      "answer": "The request changed while you were editing. Click Reload this request and re-enter your changes. A whole-form failure reads \"Nothing was saved\" for 403, 409 or server errors."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/edit-and-resubmit",
+      "title": "How do I edit and resubmit a returned purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit a purchase request returned for changes, save the edits and resubmit it for a fresh approval cycle."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/approve-or-return",
+      "title": "How do I approve, return or reject a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Decide a purchase request in Work Inbox by approving, returning it for changes or rejecting it with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/attach-files",
+      "title": "How do I attach files to a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Attach supporting files to a draft or returned request and mark which files vendors or emergency reviewers can see."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/open-rfq",
+      "title": "How do I open an RFQ from an approved purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Start an RFQ from a department-approved purchase request, set the Kathmandu deadline and invite approved vendors."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/overview",
+      "title": "Purchase Requests",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Raise purchase requests with lines, budgets and files, then route them through department-head and Management approval."
+    }
+  ]
+}

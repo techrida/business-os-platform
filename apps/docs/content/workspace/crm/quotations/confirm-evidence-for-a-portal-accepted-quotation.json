@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/confirm-evidence-for-a-portal-accepted-quotation",
+    "title": "How to confirm the evidence of a portal-accepted quotation",
+    "shortTitle": "Confirm acceptance evidence",
+    "description": "Review the evidence a customer claimed when accepting in the portal and confirm what your company holds before a sales order can proceed.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "accountant", "founder", "management"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.record_acceptance"],
+    "prerequisites": [
+      "You have quotation.record_acceptance and evidence.can.confirm.",
+      "The quotation is Accepted in the Customer Portal with evidence status pending (Awaiting confirmation)."
+    ],
+    "keywords": ["quotation", "portal acceptance", "evidence", "confirm", "sales order", "policy"],
+    "lastVerified": "2026-12-21",
+    "order": 42,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Why confirmation matters\n\nPortal acceptances start as **pending** until a staff member confirms the evidence the company actually holds and checked. Accounts can confirm the draft sales order only after this confirmation. Your company's evidence policy decides what must be ticked, for example a signed contract plus a purchase order.",
+  "steps": [
+    {
+      "id": "open-acceptance-panel",
+      "title": "Open the After acceptance panel",
+      "summary": "Open the accepted quotation and find the After acceptance panel in the right rail. The Customer evidence row shows the Awaiting confirmation badge and says Accepted in the portal. A staff member confirms a … before the sales order. Click Confirm evidence.",
+      "uiTargets": ["After acceptance", "Awaiting confirmation", "Confirm evidence"]
+    },
+    {
+      "id": "tick-evidence",
+      "title": "Tick everything you hold and checked",
+      "summary": "In Confirm acceptance evidence for revision N, under Evidence you checked tick each kind you actually hold: Signed quotation, Purchase order, Contract. The customer's claimed kinds start ticked; the hint states your company's evidence policy, for example Your company asks for a contract and a purchase order.",
+      "uiTargets": ["Evidence you checked", "Signed quotation", "Purchase order", "Contract"]
+    },
+    {
+      "id": "add-note-confirm",
+      "title": "Add an optional note and confirm",
+      "summary": "Add an optional Note (up to 2,000 characters), click Confirm evidence, and wait through Confirming the evidence. Close the done dialog Evidence confirmed. Close this to see it on the quotation. to see the Confirmed badge with evidence kinds, your name, and date.",
+      "uiTargets": ["Note", "Confirm evidence", "Done", "Confirmed"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Evidence: pending → Confirmed on an Accepted quotation",
+    "toastCopy": "Evidence confirmed.",
+    "redirectPath": "/quotations/{id}",
+    "downstreamEffects": [
+      "Accounts can now confirm the draft sales order.",
+      "The Sales order row shows the order link or badge when you have sales_order.read, or Not created yet.",
+      "The Confirmed badge lists evidence kinds, your name, and date."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my confirmation refused with evidence_policy_unmet?",
+      "answer": "The evidence you ticked does not meet your company's evidence policy. Tick everything the policy asks for that you hold, then confirm again. Nothing was confirmed."
+    },
+    {
+      "question": "Why does it say Someone has already confirmed this evidence?",
+      "answer": "Another staff member confirmed the evidence first (evidence_already_confirmed). Reload the page to see who confirmed it."
+    },
+    {
+      "question": "Why does it say This revision is no longer accepted?",
+      "answer": "The revision changed after acceptance, so there is no evidence to confirm (quotation_not_accepted). Reload the page to see the current status."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/record-a-customer-outcome-on-a-quotation",
+      "title": "How to record the customer's acceptance or rejection of a quotation",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a staff-confirmed acceptance or rejection with evidence."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See acceptance evidence rules and the quotation lifecycle."
+    },
+    {
+      "slug": "portal/customer/quotes-and-approvals",
+      "title": "Reviewing and approving quotes (Customer Portal)",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "See how customers accept a quote and claim evidence in the portal."
+    }
+  ]
+}

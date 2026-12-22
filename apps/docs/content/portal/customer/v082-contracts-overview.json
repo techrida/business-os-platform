@@ -1,0 +1,181 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/v082-contracts-overview",
+    "title": "Your Contracts",
+    "shortTitle": "Contracts",
+    "description": "Review every contract sent to your company, understand each status badge, and open a contract to read it, download its PDF or sign it.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/contracts",
+    "sidebarPath": "Contracts",
+    "permissions": [],
+    "prerequisites": ["You are signed in to the Customer Portal."],
+    "keywords": [
+      "contracts",
+      "customer portal",
+      "status",
+      "sign contract",
+      "waiting for signature",
+      "signed",
+      "declined",
+      "PDF"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 400,
+    "status": "published",
+    "mediaStatus": "screenshots"
+  },
+  "bodyMarkdown": "## Reading the contract list\n\nThe page title is **Contracts** with the line \"Contracts we send you to sign, and the ones you have signed.\" The table has these columns:\n\n- **Number** - the contract number, linked to the contract detail page.\n- **Title** - the contract title.\n- **Status** - one of the badges described below.\n- **Sent** - the date the contract was sent; a dash when empty.\n- **Signed** - the date it was signed; a dash until signed.\n\n### Status badges\n\n- **Waiting for signature** - the contract is open for signing by the next signer.\n- **Signed** - the contract has been signed.\n- **Declined** - a signer declined the contract with a reason.\n- **Expired** - the signing window ended before it was signed.\n- **Ended** - the contract is no longer in force.\n\n### Empty state and pages\n\nIf no contracts have been sent yet, the page says **No contracts yet.** and explains that contracts sent for signing will be listed here. When there are more contracts than fit on one page, page links appear under the table with a **Showing first–last of total** summary.",
+  "atAGlance": {
+    "where": "Customer Portal → Contracts",
+    "who": "Any signed-in customer portal user.",
+    "connectsTo": "Contract detail, contract signing, your contract PDF copies, and Home to-do items."
+  },
+  "stateFlow": [
+    {
+      "label": "Waiting for signature",
+      "tone": "info",
+      "branch": "main",
+      "note": "Sent to your company and waiting for a signer to act."
+    },
+    {
+      "label": "Signed",
+      "tone": "success",
+      "branch": "main",
+      "note": "The contract has been signed."
+    },
+    {
+      "label": "Declined",
+      "tone": "error",
+      "branch": "exception",
+      "note": "A signer declined it and gave a reason."
+    },
+    {
+      "label": "Expired",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "The signing window ended."
+    },
+    {
+      "label": "Ended",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The contract is no longer in force."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Only contracts sent to you",
+      "body": "The list shows contracts shared with your company. Drafts and internal working versions do not appear."
+    },
+    {
+      "title": "Status shows where signing stands",
+      "body": "Waiting for signature means action is still needed by the next signer. Signed, Declined, Expired and Ended are final or closed states."
+    },
+    {
+      "title": "Open a contract for details",
+      "body": "Select the contract number in the Number column to open its detail page, where the PDF and signers are shown."
+    },
+    {
+      "title": "Dates use Nepal time",
+      "body": "Sent and Signed dates are shown the same way the rest of the portal shows dates, based on Nepal (Kathmandu) dates."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why do I not see the Sign contract button on a contract?",
+      "answer": "Signing is offered only when the contract is waiting and it is your turn to sign. If another signer goes first, the page says it is not your turn yet and that you will be emailed when it is."
+    },
+    {
+      "question": "Why is a contract I expected missing from the list?",
+      "answer": "Only contracts sent to your company appear here. Drafts or contracts for another company do not appear."
+    },
+    {
+      "question": "What does Waiting for signature mean when I already signed?",
+      "answer": "Other signers may still need to sign. Open the contract and check the Signers list to see each signer's status."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See every contract sent to your company with its title, status, sent date and signed date.",
+      "Open a contract to read its details, signers and PDF copy.",
+      "Sign or decline a contract when it is your turn."
+    ],
+    "staysInternal": [
+      "Draft contracts and internal working versions before they are sent to you.",
+      "Internal notes and preparation work behind each contract."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/v082-contract-detail",
+      "title": "Contract detail",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Read the facts, signers, PDF and signing controls on a contract."
+    },
+    {
+      "slug": "portal/customer/v082-sign-a-contract",
+      "title": "How do I sign a contract in the Customer Portal?",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Sign with your name or a drawn signature and an email code."
+    },
+    {
+      "slug": "portal/customer/v082-decline-a-contract",
+      "title": "How do I decline a contract in the Customer Portal?",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Decline a contract and share your reason."
+    }
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/portal/customer/v082-contracts-overview/overview.webp",
+    "alt": "Customer Portal Contracts page showing the contracts table or empty state and portal navigation",
+    "caption": "Contracts sent to your company for signature appear here with status and sent and signed dates.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 6.09,
+        "yPct": 12.63,
+        "wPct": 87.81,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Portal navigation",
+        "xPct": 36.14,
+        "yPct": 1.75,
+        "wPct": 6.78,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 3,
+        "label": "List or empty state",
+        "xPct": 44.61,
+        "yPct": 37.75,
+        "wPct": 10.78,
+        "hPct": 3.25,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
+}

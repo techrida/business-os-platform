@@ -1,0 +1,82 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/how-to-hand-over-a-lead-to-another-owner",
+    "title": "How do I hand a lead over to another owner?",
+    "shortTitle": "Hand over a lead",
+    "description": "Reassign a lead's owner from the Lead overview panel so another staff member takes over follow-up.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/leads/[id]",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write"],
+    "prerequisites": [
+      "You can edit the lead and it has not been converted.",
+      "More than one person is offered in the owners list, and the API ownership rule allows the handover."
+    ],
+    "keywords": ["lead owner", "handover", "reassign", "change owner", "follow-up"],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-lead-overview-owner",
+      "title": "Open the Lead overview panel",
+      "summary": "Go to CRM → Leads, open the lead, and find **Lead owner** in the **Lead overview** panel. Click **Change owner**.",
+      "uiTargets": ["CRM → Leads", "Lead overview", "Lead owner", "Change owner"]
+    },
+    {
+      "id": "pick-new-owner",
+      "title": "Search for and choose the new owner",
+      "summary": "Search by name in the **Change owner** picker and select the person who should take over. **Save owner** enables once someone different is chosen.",
+      "uiTargets": ["Change owner", "Search by name", "Save owner"]
+    },
+    {
+      "id": "save-owner",
+      "title": "Click Save owner",
+      "summary": "Click **Save owner** and wait for Saving. The owner changes on the lead, the list refreshes, and the new owner becomes the default assignee for new follow-ups.",
+      "uiTargets": ["Save owner"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Lead owner reassigned",
+    "toastCopy": "Lead owner changed to `<name>`.",
+    "redirectPath": "/leads/[id]",
+    "downstreamEffects": [
+      "The audit trail and stage history record the change.",
+      "New follow-ups assigned automatically default to the new owner."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Change owner control missing?",
+      "answer": "If the owners list only contains you, or the lead is Converted or read-only for you, the owner editor is hidden."
+    },
+    {
+      "question": "Why does the field say 'The new owner …'?",
+      "answer": "The API ownership assignment rule refused that person for this lead (for example, they are outside the allowed team). The message under the field explains the reason; pick someone else."
+    },
+    {
+      "question": "Why did saving fail with a Reload action?",
+      "answer": "Someone else changed the lead while you were editing (stale version). Reload to see the latest owner and try again if needed."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/activities/how-to-schedule-a-follow-up",
+      "title": "How do I schedule a follow-up on a lead or opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-convert-a-lead-to-an-opportunity",
+      "title": "How do I convert a qualified lead to an opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

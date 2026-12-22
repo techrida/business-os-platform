@@ -1,0 +1,92 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-review-team-expenses",
+    "title": "How to review team expenses",
+    "shortTitle": "Review team expenses",
+    "description": "Open the Team tab of Expenses to see the expense claims of your direct reports and open any claim.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["management", "finance", "operations_head", "hr"],
+    "estimatedMinutes": 2,
+    "appRoute": "/expenses/team",
+    "sidebarPath": "Work → Expenses → Team",
+    "permissions": ["expense.read"],
+    "prerequisites": [
+      "You hold the live expense read grant.",
+      "At least one employee reports to you directly, otherwise the Team tab is not found."
+    ],
+    "keywords": [
+      "team expenses",
+      "expense claims",
+      "direct reports",
+      "reports",
+      "review",
+      "NPR",
+      "status"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 623,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-team-expenses",
+      "title": "Open Work → Expenses → Team",
+      "summary": "The Expenses hub shows its scope tabs, with Team active, and lists the expense claims of your direct reports. If you lack expense read or have no direct reports the page returns not found.",
+      "uiTargets": ["Work → Expenses", "Team"]
+    },
+    {
+      "id": "read-the-team-claim-list",
+      "title": "Scan the claims table",
+      "summary": "The table shows Number, Employee, Date, Purpose, Total in NPR and Status for each claim of your team. Date shows the submitted date or Not submitted for drafts. The tab is review-only, so there is no New claim button.",
+      "uiTargets": ["Number", "Employee", "Date", "Purpose", "Total (NPR)", "Status"]
+    },
+    {
+      "id": "open-a-claim",
+      "title": "Open a claim or use All for wider oversight",
+      "summary": "Click a claim number to open its detail page at /expenses/claims/{id}. For every employee across the company, use Work → Expenses → All when your expense read grant covers all.",
+      "uiTargets": ["Number"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No records changed; read-only view of your team's expense claims",
+    "redirectPath": "/expenses/claims/[id]",
+    "downstreamEffects": [
+      "Claim review and approval actions happen on the claim detail page or in the approvals inbox according to live grants and the approval workflow.",
+      "Finance sees team and company-wide payment handoffs in Work → Expenses → All."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /expenses/team return not found?",
+      "answer": "The Team tab requires the expense read grant and at least one direct report. Ask an administrator to check your grant and reporting line."
+    },
+    {
+      "question": "Why is there no New claim button on the Team tab?",
+      "answer": "The Team tab is for reviewing claims of your direct reports. Create your own claims from My claims (/expenses)."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/all-expenses-overview",
+      "title": "All expenses",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/expense-advances-overview",
+      "title": "Travel advances",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/work/how-to-view-expense-claim",
+      "title": "How to view an expense claim",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

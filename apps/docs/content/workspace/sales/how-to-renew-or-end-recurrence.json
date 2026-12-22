@@ -1,0 +1,114 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-renew-or-end-recurrence",
+    "title": "How to renew or end a recurring sales order",
+    "shortTitle": "Renew or end recurrence",
+    "description": "Add billing periods to a recurring sales order or end its recurrence permanently from the Recurring billing card.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "management", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/sales-orders/[id]",
+    "sidebarPath": "Sales → Sales orders",
+    "permissions": [],
+    "prerequisites": [
+      "The sales order has a recurrence and the Recurring billing card is shown.",
+      "The recurrence has not been ended.",
+      "Your role is granted can.renewRecurrence or can.endRecurrence on the order detail."
+    ],
+    "keywords": [
+      "recurring billing",
+      "renew recurrence",
+      "end recurrence",
+      "billing periods",
+      "BS date",
+      "sales order"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 17,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "read-recurring-card",
+      "title": "Review the Recurring billing card and periods",
+      "summary": "Open the sales order and find the Recurring billing card. Read the cadence and amount sentence and the Billing periods table with Period, Bills on (in BS date), Amount and Status.",
+      "uiTargets": ["Recurring billing", "Billing periods", "Renew", "End recurrence"]
+    },
+    {
+      "id": "renew-recurrence",
+      "title": "Renew: choose how many periods to add",
+      "summary": "Select Renew to open the Renew this recurrence? dialog. Enter Number of periods (default 12, allowed 1 to 60). New periods are added after the last one at the same amount, so the order total grows by the new periods.",
+      "uiTargets": ["Renew", "Renew this recurrence?", "Number of periods"],
+      "callout": {
+        "tone": "info",
+        "title": "Renewing never changes the existing schedule",
+        "body": "Existing periods keep their dates, amounts and statuses. Renewing only appends new periods after the last one at the same amount."
+      }
+    },
+    {
+      "id": "confirm-renew",
+      "title": "Confirmation: click Renew in the footer",
+      "summary": "Select Renew in the dialog footer. New period rows appear in the periods table and the toast confirms the renewal.",
+      "uiTargets": ["Renew"]
+    },
+    {
+      "id": "end-recurrence",
+      "title": "End: click End recurrence and give a reason",
+      "summary": "Select End recurrence (a destructive action) to open End this recurrence?. Enter Reason for ending (required, up to 1000 characters). Ending is final: unbilled periods are cancelled and no more are added, while periods already invoiced stay.",
+      "uiTargets": ["End recurrence", "End this recurrence?", "Reason for ending"]
+    },
+    {
+      "id": "confirm-end",
+      "title": "Confirmation: click End recurrence in the footer",
+      "summary": "Confirm End recurrence. The card shows Ended: {reason}, the Renew and End buttons disappear, and any unbilled periods show Cancelled.",
+      "uiTargets": ["End recurrence"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Recurrence active → Extended with new periods (Renew) or Ended (End recurrence)",
+    "toastCopy": "Recurrence renewed / Recurrence ended",
+    "downstreamEffects": [
+      "Renew adds the chosen number of periods at the same amount and grows the order total; new rows appear in the Billing periods table.",
+      "End recurrence cancels unbilled periods, keeps invoiced periods, and the card shows Ended with the reason.",
+      "After ending, Renew and End recurrence are no longer available on the card."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the number of periods refused?",
+      "answer": "Enter a whole number of periods from 1 to 60. Values outside that range or non-whole numbers are refused before saving."
+    },
+    {
+      "question": "Why does ending the recurrence need a reason?",
+      "answer": "The reason is kept on the order and shown on the card as Ended: {reason}. An empty reason gives Say why the recurrence is ending and a reason over 1000 characters is refused."
+    },
+    {
+      "question": "Why does it say the recurrence has ended or the page is out of date?",
+      "answer": "recurrence_ended means someone already ended it; reload the page to see it. A stale version conflict means someone changed the order since you loaded it; reload it and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-mark-step-billable",
+      "title": "How to mark a billing milestone as billable",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-draft-invoice-from-schedule",
+      "title": "How to draft an invoice from a billable billing step",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/sales-orders",
+      "title": "Sales orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

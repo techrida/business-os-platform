@@ -1,0 +1,133 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/payments",
+    "title": "Payments and Proof Submission",
+    "shortTitle": "Payments",
+    "description": "Track payments sent to the company, understand each verification status, and submit a new payment with proof such as a bank slip or receipt.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/payments",
+    "sidebarPath": "Billing -> Payments",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "Submitting a payment requires an account enabled to submit payments."
+    ],
+    "keywords": ["payments", "proof of payment", "bank slip", "TDS", "verification", "receipt"],
+    "lastVerified": "2026-12-21",
+    "order": 90,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Payments list\n\nThe page title is **Your payments**. The table shows **Received**, **Receipt** (once verified), **Method**, **Reference**, **Amount**, and **Status**. If a payment was not accepted and the company shared a reason, it appears as **Rejection reason: {text}**.\n\nUse **Search payments** and the **Status** filter (**Awaiting verification**, **Verified**, **Not accepted**, **Withdrawn**, **Reversed**) to narrow the list. After a successful submission, the page shows **Thank you. We have your payment and proof. Our finance team will check it, and its status will change here from \"Awaiting verification\".**\n\n### Submitting a payment\n\nSelect **Submit a payment** from the payments list or from an open invoice. Confirm the currency and amount, choose how you paid (Bank transfer, QR payment, Wire transfer, Cheque, or Cash), set the date you paid, and add a bank reference if you have one. If you withheld tax at source, open **You withheld tax at source (TDS)** and fill **Tax withheld** and **Withholding code**. Tick any open invoices under **This payment is for**, then upload your **Proof of payment** and select **Submit payment**.\n\nIf your account cannot submit payments, the new payment page explains that your account can view payments but cannot submit one, and asks you to contact your company portal administrator.",
+  "atAGlance": {
+    "where": "Customer Portal -> Billing -> Payments",
+    "who": "Any signed-in customer portal user can view payments. Submitting a payment needs an account enabled for it.",
+    "connectsTo": "Invoices, Home to-do items, and the finance team who verify payments."
+  },
+  "stateFlow": [
+    {
+      "label": "Awaiting verification",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted with proof and waiting for finance review."
+    },
+    {
+      "label": "Verified",
+      "tone": "success",
+      "branch": "main",
+      "note": "Accepted and matched to invoices; receipt number shown."
+    },
+    {
+      "label": "Not accepted",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Rejected with a shared reason when provided."
+    },
+    {
+      "label": "Withdrawn",
+      "tone": "neutral",
+      "branch": "exception"
+    },
+    {
+      "label": "Reversed",
+      "tone": "neutral",
+      "branch": "exception"
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Proof is required",
+      "body": "Add at least one bank slip or receipt as proof. Up to 10 files are allowed, each 25 MB or less, in PDF, PNG, JPEG, or WebP format."
+    },
+    {
+      "title": "Status changes after verification",
+      "body": "A new payment starts as Awaiting verification. Invoice balances change only after the finance team verifies and allocates the payment."
+    },
+    {
+      "title": "TDS is optional",
+      "body": "If tax was withheld at source, open the TDS section and enter the tax withheld and the withholding code."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why does my payment still show Awaiting verification?",
+      "answer": "The finance team checks each payment and its proof before changing the status. You will see Verified and a receipt number once it is checked."
+    },
+    {
+      "question": "Why was my proof file rejected?",
+      "answer": "Each file must be a PDF or a picture (PNG, JPEG, or WebP), not empty, and 25 MB or less. You can attach up to 10 files."
+    },
+    {
+      "question": "Why can I not submit a payment?",
+      "answer": "Your account may be view-only for payments. Ask your company portal administrator to enable payment submission if you need it."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See every payment your company has sent and where it stands with the finance team.",
+      "Submit a payment with currency, amount, method, date, optional bank reference, and optional tax withheld at source.",
+      "Tick the open invoices a payment covers to help the finance team match it.",
+      "Upload up to 10 proof files, such as a bank slip or receipt in PDF or image format."
+    ],
+    "staysInternal": [
+      "How the finance team checks, verifies, and allocates payments to invoices.",
+      "Internal finance notes and controls."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/submit-a-payment-with-proof",
+      "title": "Submit a payment with proof",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Complete the payment form and attach proof."
+    },
+    {
+      "slug": "portal/customer/track-payment-verification-status",
+      "title": "Track payment verification status",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Understand each payment status and rejection reason."
+    },
+    {
+      "slug": "portal/customer/invoices",
+      "title": "Your Invoices",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Start a payment from an open invoice."
+    },
+    {
+      "slug": "portal/customer/customer-payment-proof-to-verification",
+      "title": "From payment proof to verification",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See what happens after you submit a payment."
+    }
+  ]
+}

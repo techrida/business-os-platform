@@ -335,6 +335,14 @@ services:
         required: false
     volumes:
       - *prod-ca-mount
+  docs:
+    <<: *restart
+    image: bos/docs:${BOS_IMAGE_TAG:-dev}
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 256M
   workspace:
     <<: *restart
     image: bos/workspace:${BOS_IMAGE_TAG:-dev}
@@ -391,6 +399,7 @@ services:
       WORKSPACE_UPSTREAM: workspace:3000
       API_UPSTREAM: api:3001
       PORTAL_UPSTREAM: portal:3000
+      DOCS_UPSTREAM: docs:3005
       # No mailpit in prod: mail-disabled.caddy answers 404 on the mail host before this upstream is reached, so it
       # is never dialled. A loopback discard port, so even without that snippet nothing outside Caddy is contacted.
       MAIL_UPSTREAM: 127.0.0.1:9

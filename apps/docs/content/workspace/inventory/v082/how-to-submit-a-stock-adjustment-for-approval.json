@@ -1,0 +1,113 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-submit-a-stock-adjustment-for-approval",
+    "title": "How do I submit a stock adjustment for approval?",
+    "shortTitle": "Submit an adjustment",
+    "description": "Attach at least one clean evidence file, submit a draft adjustment, and send it to the Finance and Management approval steps.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/adjustments/[id]",
+    "sidebarPath": "Inventory → Stock tasks → Adjustments",
+    "permissions": ["inventory.adjustment.request", "approvals.requests.act"],
+    "prerequisites": [
+      "The adjustment is still a Draft and you hold inventory.adjustment.request.",
+      "The Stock adjustment approval workflow is published for the company.",
+      "At least one evidence file is attached and has passed its scan."
+    ],
+    "keywords": [
+      "submit adjustment",
+      "approval",
+      "evidence",
+      "file upload",
+      "workflow",
+      "separation of duties",
+      "Inbox"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 230,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Who approves\n\nThe default Stock adjustment workflow routes the request to Finance and adds a Management step when the adjustment value is greater than the Management limit in Settings → Inventory → Stock rules, or when no limit is set. The person who requested or submitted the adjustment (and any counter named on a linked stock count) cannot approve it. Eligible approvers and the waiting route appear on the adjustment's Approval panel and in Work → Inbox under the Stock chip.",
+  "steps": [
+    {
+      "id": "open-draft-adjustment",
+      "title": "Open the draft adjustment",
+      "summary": "In Inventory → Stock tasks → Adjustments, click the Draft row to open its detail page. The header shows the Draft status badge and the actions Edit, Submit for approval and Discard.",
+      "uiTargets": ["Inventory → Stock tasks → Adjustments", "Draft", "Submit for approval"]
+    },
+    {
+      "id": "attach-evidence",
+      "title": "Attach at least one evidence file",
+      "summary": "In the Evidence panel upload or drop a file at the evidence drop zone. Submit for approval stays disabled with \"Add at least one file before you submit\" until a file is listed. Wait for the file's scan to finish.",
+      "uiTargets": ["Evidence", "Add at least one file before you submit"],
+      "callout": {
+        "tone": "warning",
+        "title": "Files must be clean",
+        "body": "If a file is still being checked the API refuses with \"Wait until every file has been checked, then submit.\""
+      }
+    },
+    {
+      "id": "submit-for-approval",
+      "title": "Click Submit for approval",
+      "summary": "Select Submit for approval. The adjustment is numbered and moves from Draft to Waiting for approval, and the approval request is created for Finance (and Management when the limit rule applies). If the API finds no eligible approver it refuses the submission and shows the reason.",
+      "uiTargets": ["Submit for approval", "Waiting for approval"]
+    },
+    {
+      "id": "check-approval-panel",
+      "title": "Track the request on the Approval panel",
+      "summary": "The page refreshes with the Approval panel showing the route and people who can decide. Approvers act from that panel or from Work → Inbox. Once approved, stock movements appear and any linked count closes; a rejection leaves stock unchanged.",
+      "uiTargets": ["Approval", "Work → Inbox", "Stock chip"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Waiting for approval",
+    "redirectPath": "/inventory/adjustments/[id]",
+    "downstreamEffects": [
+      "The adjustment receives its ADJ number and can no longer be edited or discarded.",
+      "Finance (and Management above the limit) receive the request in Work → Inbox under the Stock chip.",
+      "Stock quantities and ledger values change only when an approver approves the request."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit for approval disabled?",
+      "answer": "The draft has no evidence file yet. The button's reason reads \"Add at least one file before you submit\". Attach at least one file in the Evidence panel, then submit."
+    },
+    {
+      "question": "Why does submitting say files are still being checked?",
+      "answer": "The API requires every attached file to finish its scan before submission. Wait for the scan status to clear and click Submit for approval again; the message is \"Wait until every file has been checked, then submit.\""
+    },
+    {
+      "question": "Why does submission refuse the date or the workflow?",
+      "answer": "The Date cannot be in the future (\"The adjustment date cannot be in the future.\") and the company needs a published Stock adjustment workflow (\"Stock adjustments cannot be submitted yet: the stock adjustment workflow is not set up for this company. Ask an administrator to publish it.\")."
+    },
+    {
+      "question": "Why does the submission say nobody can approve this adjustment?",
+      "answer": "The engine found no eligible approver for a step after excluding the requester, submitter and any linked counter. Ask an administrator to check that Finance and Management users exist and can access approvals."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-adjustments",
+      "title": "Stock Adjustments",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-edit-or-discard-a-draft-stock-adjustment",
+      "title": "How do I edit or discard a draft stock adjustment?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-create-a-stock-adjustment",
+      "title": "How do I create a stock adjustment?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

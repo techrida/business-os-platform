@@ -1,0 +1,104 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-download-print-memo-pdf",
+    "title": "How to download or print a memo as PDF",
+    "description": "Export a memo on company letterhead as a PDF or open the A4 print dialog from the saved memo or the new and edit forms.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff", "management", "founder", "hr"],
+    "lastVerified": "2026-12-21",
+    "order": 130,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Download or print a memo",
+    "estimatedMinutes": 2,
+    "appRoute": "/memos/[id]",
+    "sidebarPath": "Work → Memos",
+    "permissions": ["memo.read"],
+    "prerequisites": [
+      "You can open the memo with your memo.read scope, or you have a staff session on the memo form."
+    ],
+    "keywords": ["memo", "PDF", "download", "print", "letterhead", "A4", "Nepal"]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-memo-paper",
+      "title": "Open the memo or memo form",
+      "summary": "Open a saved memo at /memos/[id], or the new/edit memo form. Confirm the paper shows the letterhead, title, body, and signers.",
+      "uiTargets": ["Memo", "Live preview"]
+    },
+    {
+      "id": "choose-download-or-print",
+      "title": "Click the download or print icon",
+      "summary": "On a saved memo, use the Memo panel toolbar: Download memo as PDF or Print memo. On the form, use the footer icons Download preview as PDF or Print preview.",
+      "uiTargets": [
+        "Download memo as PDF",
+        "Print memo",
+        "Download preview as PDF",
+        "Print preview"
+      ]
+    },
+    {
+      "id": "read-result",
+      "title": "Check the saved PDF or print dialog",
+      "summary": "Download saves a PDF named from the memo number and title and shows the toast \"PDF downloaded\". Print opens the browser print dialog showing only the memo paper on A4.",
+      "uiTargets": ["PDF downloaded"],
+      "callout": {
+        "tone": "info",
+        "title": "Substituted characters",
+        "body": "If the PDF fonts cannot draw characters such as CJK or emoji, the toast adds a note that those characters were replaced with \"?\"."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (read-only export).",
+    "toastCopy": "PDF downloaded",
+    "downstreamEffects": [
+      "Draft PDFs are generated from current form values; saved PDFs use the saved letterhead values.",
+      "Nothing is stored server-side by downloading or printing."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does a legacy memo say \"This memo has no letterhead to export as a PDF.\"?",
+      "answer": "Legacy Phase 1 memos without a template cannot be exported as a letterhead PDF. The error is a 409 and the memo itself stays readable."
+    },
+    {
+      "question": "Why does the draft PDF say \"Your session ended. Sign in again in another tab, then retry.\"?",
+      "answer": "The draft PDF route needs a live staff session. Sign in again in another tab and click Download preview as PDF again."
+    },
+    {
+      "question": "Why does the toast say \"The PDF could not be made. Try again.\"?",
+      "answer": "PDF generation failed. Try again, and if the memo is very large check that it is under the 1 MiB draft limit, otherwise use Print preview."
+    },
+    {
+      "question": "Why does printing say \"The memo could not be printed. Try again.\"?",
+      "answer": "The print preparation failed. Close any blocked print dialog, allow pop-ups if needed, and click Print again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-create-memo",
+      "title": "How to create and submit a memo",
+      "type": "how-to",
+      "estimatedMinutes": 5,
+      "description": "Prepare the memo before exporting it."
+    },
+    {
+      "slug": "workspace/work/how-to-edit-returned-memo",
+      "title": "How to edit a returned memo and resubmit",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Update a memo and export the new version."
+    },
+    {
+      "slug": "workspace/work/memos",
+      "title": "Memos overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the PDF and letterhead rules."
+    }
+  ]
+}

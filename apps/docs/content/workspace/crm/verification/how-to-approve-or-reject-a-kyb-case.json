@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/verification/how-to-approve-or-reject-a-kyb-case",
+    "title": "How do I approve or reject a KYB verification case?",
+    "shortTitle": "Approve or reject a KYB case",
+    "description": "Decide a submitted KYB (Know Your Business) verification case by approving the customer or vendor, or rejecting the case with a reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/verification/[id]",
+    "sidebarPath": "CRM → Customers → Verification",
+    "permissions": ["verification.review"],
+    "prerequisites": [
+      "You have verification review access and the case is Awaiting review with no review block.",
+      "Approval requires every required document to be present, clean, accepted under document review, and unexpired.",
+      "Both approving and rejecting require a reason of up to 2,000 characters."
+    ],
+    "keywords": [
+      "KYB",
+      "approve customer",
+      "approve vendor",
+      "reject case",
+      "verification decision",
+      "reason"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 74,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "check-approval-requirements",
+      "title": "Open the case and check what approval needs",
+      "summary": "Open /verification/{id}. In the header, click **Approve customer** (customer cases) or **Approve vendor** (vendor cases). If something is missing, the popover **Approval requirements** lists it, for example 'Company registration certificate: needs approval.'",
+      "uiTargets": ["Approve customer", "Approve vendor", "Approval requirements"]
+    },
+    {
+      "id": "approve-with-reason",
+      "title": "Confirm approval and enter a reason",
+      "summary": "In the dialog **Approve this customer?** (or **Approve this vendor?**), read the note that the reason is kept with the verification decision, fill **Reason** (required, up to 2,000 characters), and click **Approve customer** (or **Approve vendor**).",
+      "uiTargets": ["Approve this customer?", "Reason", "Approve customer", "Approve vendor"]
+    },
+    {
+      "id": "reject-with-reason",
+      "title": "Or reject the case for changes",
+      "summary": "Click **Reject**, review the destructive dialog **Reject this case?**, fill **Reason** (required), and click **Reject case**. Sales (or Procurement for vendor cases) will see your reason and can update the documents.",
+      "uiTargets": ["Reject", "Reject this case?", "Reason", "Reject case"],
+      "callout": {
+        "tone": "warning",
+        "title": "Rejection returns the case for edits",
+        "body": "A rejected case reopens as Draft when the submitter attaches or replaces a document. It leaves the default queue until submitted again."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Awaiting review → Verified (approved) or Rejected",
+    "toastCopy": "Customer approved",
+    "redirectPath": "/verification/[id]",
+    "downstreamEffects": [
+      "Approved: the badge becomes Verified, the decision alert says This customer is verified. (or This vendor is verified.), Customer Portal invites unlock, and verified identity fields lock on the customer form.",
+      "Rejected: the badge becomes Rejected and the decision alert says This case was rejected.; submitting staff can replace files to reopen it as Draft.",
+      "Review history gains a Case decision entry with the reviewer, time, and reason."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is approval blocked?",
+      "answer": "Open Approval requirements to see the blocker: a required document is missing or rejected, needs approval, has a pending or failed scan, or the case is not awaiting review. Reject the case if a replacement is needed."
+    },
+    {
+      "question": "Why does the dialog refuse to approve or reject?",
+      "answer": "A reason is required for both outcomes. The Reason field is focused with a prompt; keep the reason to 2,000 characters or fewer."
+    },
+    {
+      "question": "Why does the page show a Reload this case link?",
+      "answer": "Someone else changed the case after you opened it (stale version). Reload to see the latest state, then decide the case again. After an unknown outcome, Business OS keeps the same request key and keeps your reason read-only for a safe retry."
+    },
+    {
+      "question": "Why does the button say Approve vendor instead of Approve customer?",
+      "answer": "Vendor cases use vendor wording: the button is Approve vendor, the dialog is Approve this vendor?, the toast is Vendor approved, and the decision alert says This vendor is verified."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/verification/how-to-review-individual-kyb-documents",
+      "title": "How do I approve or reject an individual KYB document?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-invite-a-customer-portal-admin",
+      "title": "How do I invite a customer contact to the customer portal?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-reopen-an-expired-verification",
+      "title": "How do I reopen an expired customer verification?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    }
+  ]
+}

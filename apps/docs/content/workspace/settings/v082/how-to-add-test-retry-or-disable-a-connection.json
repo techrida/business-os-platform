@@ -1,0 +1,116 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/how-to-add-test-retry-or-disable-a-connection",
+    "title": "How to add, test, retry or disable a connection",
+    "shortTitle": "Manage connections",
+    "description": "Add an outside service connection with JSON settings and credentials, test it to switch it on, retry a failed call from its call log, or disable the connection.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/integrations/connections",
+    "sidebarPath": "Settings → Integrations → Connections",
+    "permissions": ["integrations.connections.write"],
+    "prerequisites": [
+      "You are signed in with permission to manage integration connections.",
+      "You know the service key, its settings JSON object, and its credentials JSON if it needs credentials."
+    ],
+    "keywords": [
+      "add connection",
+      "test connection",
+      "call log",
+      "retry call",
+      "disable connection",
+      "credentials json",
+      "settings json"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 483,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-connections",
+      "title": "Open Settings → Integrations → Connections",
+      "summary": "In the sidebar go to Settings → Integrations → Connections. Each existing connection appears as a card with its state; with none the page says No connections yet.",
+      "uiTargets": ["Settings → Integrations → Connections", "No connections yet"]
+    },
+    {
+      "id": "add-connection",
+      "title": "Click Add connection and fill the dialog",
+      "summary": "Click Add connection. Choose Service, enter a Name such as E-signature provider, enter Settings as a JSON object ({} when the service needs none), and if Credentials are shown enter them as a JSON object. Click Add. The toast reads Added {name}. Press Test connection to switch it on.",
+      "uiTargets": ["Add connection", "Service", "Name", "Settings", "Credentials", "Add"],
+      "callout": {
+        "tone": "warning",
+        "title": "Credentials are never shown again",
+        "body": "Credentials are stored encrypted and never shown again, not even to you. Enter them carefully when adding the connection."
+      }
+    },
+    {
+      "id": "test-connection",
+      "title": "Click Test connection",
+      "summary": "On the connection card click Test connection. A successful test reports The connection works. It is active. A failure reports The test failed: ...; read Last error and Failed in a row on the card.",
+      "uiTargets": ["Test connection"]
+    },
+    {
+      "id": "retry-a-failed-call",
+      "title": "Open the call log and retry a failed call",
+      "summary": "Select the connection name to open its call log. Open the Failed tab, click Retry on the failed call, confirm Retry this call? and click Retry call. The toast reads Queued again. It runs within a few seconds.",
+      "uiTargets": ["Failed", "Retry", "Retry this call?", "Retry call"]
+    },
+    {
+      "id": "disable-connection",
+      "title": "Disable a connection you no longer need",
+      "summary": "On the connection card click Disable, confirm Disable {name}? and click Disable connection. Business OS stops using the connection and keeps its call log; to use the service again, add a new connection.",
+      "uiTargets": ["Disable", "Disable connection"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No connection → Not tested yet → Active; or Active → Disabled",
+    "toastCopy": "Added {name}. Press Test connection to switch it on.; The connection works. It is active.; Disabled {name}.",
+    "redirectPath": "/settings/integrations/connections",
+    "downstreamEffects": [
+      "The connection appears as a card with its state, last success, last error, failures and credentials stored.",
+      "A working test switches the connection to Active so Business OS can use the service.",
+      "A retried call is queued again with fresh tries and recorded in the audit trail.",
+      "A disabled connection stops being used while its call log remains available."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Settings say enter the settings as a JSON object?",
+      "answer": "Settings must be a JSON object such as {\"region\": \"np\"} or {}. Arrays, plain text and malformed JSON are refused."
+    },
+    {
+      "question": "Why does the Credentials field say enter the credentials as a JSON object?",
+      "answer": "Credentials must be a valid JSON object. If they are malformed the save is refused and the box is cleared, so type them again."
+    },
+    {
+      "question": "Why is there no service to choose?",
+      "answer": "The dialog shows No outside service can be connected yet. when no adapter is available, and Add stays disabled."
+    },
+    {
+      "question": "Why can't I add, test, disable or retry?",
+      "answer": "Those buttons require integration connection write permission. Readers can still see the cards and call logs."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/v082/connections-overview",
+      "title": "Connections",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand connection states and the call log."
+    },
+    {
+      "slug": "workspace/settings/v082/webhooks-overview",
+      "title": "Webhooks",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Send signed events to another system."
+    }
+  ]
+}

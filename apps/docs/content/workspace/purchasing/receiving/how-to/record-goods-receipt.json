@@ -1,0 +1,140 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/receiving/how-to/record-goods-receipt",
+    "title": "How do I record a goods receipt (full or partial)?",
+    "shortTitle": "Record a goods receipt",
+    "description": "Save a draft goods receipt for a purchase order with quantities, inspection notes and serial numbers where required.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["warehouse"],
+    "estimatedMinutes": 3,
+    "appRoute": "/procurement/receipts/new?po=",
+    "sidebarPath": "Inventory → Receiving → New receipt",
+    "permissions": ["procurement.receipt.confirm"],
+    "prerequisites": [
+      "You hold procurement.receipt.confirm (Warehouse by default).",
+      "The PO is Issued or Partly received with goods lines that still have open quantity."
+    ],
+    "keywords": [
+      "goods receipt",
+      "GRN",
+      "partial receipt",
+      "serial numbers",
+      "receiving",
+      "inspection",
+      "draft receipt"
+    ],
+    "order": 61
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-new-receipt",
+      "title": "Open New receipt for the purchase order",
+      "summary": "Go to Inventory → Receiving → Waiting to be received and click New receipt on the order, or open the PO and click Receive goods.",
+      "uiTargets": [
+        "Inventory → Receiving",
+        "Waiting to be received",
+        "New receipt",
+        "Receive goods"
+      ]
+    },
+    {
+      "id": "fill-receipt-details",
+      "title": "Fill Receipt details",
+      "summary": "If both kinds are possible choose Goods (items delivered to the warehouse). Set Received on (defaults to today, maximum today) and optional Location (placeholder \"Main store, rack B2\").",
+      "uiTargets": [
+        "Receipt details",
+        "Goods (items delivered to the warehouse)",
+        "Received on",
+        "Location"
+      ]
+    },
+    {
+      "id": "enter-line-quantities",
+      "title": "Enter quantities, inspection notes and serial numbers",
+      "summary": "Under Line items type Quantity received for each arriving line (leave a line empty to skip it for a partial receipt). Each line shows ordered, received, draft-held and room. Fill optional Inspection and Discrepancy note. For serial-tracked lines enter Serial numbers one per line — the counter shows \"n of m serial numbers entered\".",
+      "uiTargets": [
+        "Line items",
+        "Quantity received",
+        "Inspection",
+        "Discrepancy note",
+        "Serial numbers"
+      ]
+    },
+    {
+      "id": "save-draft-receipt",
+      "title": "Click Save draft receipt",
+      "summary": "Click Save draft receipt. You are redirected to /procurement/receipts/{id}?created=1 with the notice \"The draft receipt was saved.\"",
+      "uiTargets": ["Save draft receipt"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft receipt (quantities reserved as Waiting in drafts)",
+    "toastCopy": "The draft receipt was saved.",
+    "redirectPath": "/procurement/receipts/{id}?created=1",
+    "downstreamEffects": [
+      "Reserved quantities appear as Waiting in drafts on the PO; nothing counts as received until the receipt is confirmed.",
+      "A new receipt saves to the Receipts list for the PO; confirm it or discard the draft if wrong."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my quantity over the line limit?",
+      "answer": "Each line caps at the open quantity minus quantities already held by draft receipts: \"Only {cap} {uom} can still be received on this line…\". Confirm or discard competing drafts, or reduce the quantity. Over-receipt returns 422 over_receipt."
+    },
+    {
+      "question": "Why are serial numbers refused?",
+      "answer": "Serial-tracked lines need whole units and one unique serial per unit (\"Enter {units} serial numbers, one per line. You entered {n}.\"). Duplicates show \"Serial numbers must all be different. \\\"{x}\\\" is there twice.\" (serial_duplicate). Non-serial lines refuse serials with \"This item does not take serial numbers. Clear them.\""
+    },
+    {
+      "question": "Why is my receipt date refused?",
+      "answer": "The date defaults to today in Kathmandu time and cannot be in the future: \"The receipt date is after today. Choose today or an earlier date.\" / \"Use a real date, such as 2026-11-09.\""
+    },
+    {
+      "question": "Why does the form say there is nothing to receive or a role is missing?",
+      "answer": "When all lines are full it says \"Nothing is left to receive.\" A PO that is not Issued or Partly received \"takes no new receipts\". If only service lines remain and you lack the service right, it says \"Your roles do not include receiving goods\"."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/receiving/how-to/confirm-receipt",
+      "title": "How do I confirm a draft receipt?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Confirm a draft receipt so its quantities count as received on the purchase order and become final."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/reverse-or-discard-receipt",
+      "title": "How do I reverse a confirmed receipt or discard a draft?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Discard a draft receipt to release reserved quantities or reverse a confirmed receipt with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/record-service-receipt",
+      "title": "How do I record and confirm a service receipt?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Record performed service lines against a purchase order and confirm them as the requester or Warehouse."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/issue-po",
+      "title": "How do I issue a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Issue a draft PO raised from an approved commitment, optionally edit its terms and generate version 1 with its PDF."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/overview",
+      "title": "Receiving (Goods & Service Receipts)",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Record goods and service receipts against issued purchase orders, confirm them to count and reverse mistakes instead of editing."
+    }
+  ]
+}

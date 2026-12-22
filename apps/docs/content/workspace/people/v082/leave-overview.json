@@ -1,0 +1,161 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/leave-overview",
+    "title": "Leave",
+    "shortTitle": "Leave overview",
+    "description": "See your leave balances and requests, request leave, review team leave overlaps, and manage company balances and accrual runs.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["all-staff", "management", "hr", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/leave",
+    "permissions": ["leave.read", "leave.request", "leave.balance.adjust", "leave.config.manage"],
+    "prerequisites": [
+      "You are signed in with leave.read.",
+      "HR has created your employee record to see your own balances and request leave.",
+      "The Leave sidebar entry is hidden in this build; open /leave directly."
+    ],
+    "keywords": [
+      "leave",
+      "leave request",
+      "leave balance",
+      "team calendar",
+      "BS month",
+      "accrual",
+      "half day",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 130,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Tabs\n\nThe Leave hub draws the tabs your grants and reporting line allow: **Mine** at /leave, **Team calendar** at /leave/team when you have direct reports, **Requests** at /leave/requests with leave.read at scope all, and **Balances** at /leave/admin with leave.read at scope all. With fewer than two visible tabs, no tab bar is drawn.\n\nIn this build the Leave sidebar entry is still hidden (phase later). Open /leave, /leave/team, /leave/requests, or /leave/admin directly by URL.\n\n## Mine\n\n**/leave** shows a balance card per leave type with the current balance, Earned, and Taken, followed by your leave requests table with Number, Type, From, To, Days, and Status. Click **Request leave** to open /leave/new. Without an employee record the page says HR has not created your employee record yet, so you cannot request leave.\n\n## Team calendar, Requests, and Balances\n\n**Team calendar** shows who in your team is away in a Bikram Sambat (BS: Nepali calendar) month and highlights leave that overlaps project work. **Requests** lists everyone's requests with a status filter. **Balances** is HR's matrix of every employee's balance per active leave type for the chosen leave year, with an adjust dialog, employee balance ledgers, and accrual runs.",
+  "atAGlance": {
+    "where": "Direct URLs /leave, /leave/new, /leave/[id], /leave/team, /leave/requests, /leave/admin, /leave/admin/[employeeId], and /leave/admin/accrual-runs (Leave sidebar entry hidden in this build)",
+    "who": "Any staff member for own leave; managers for direct reports; HR and admins with scope all for requests, balances, and accrual runs",
+    "connectsTo": "Employee records, leave types and leave years in Settings → People → Leave types, the work calendar and holidays, project work, and the Inbox approval queue"
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable by the requester; no approval yet."
+    },
+    {
+      "label": "Waiting for manager",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted to the approval route."
+    },
+    {
+      "label": "Waiting for HR",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Manager approved; HR decides next."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Days are taken from the balance; past or started leave needs a cancellation request."
+    },
+    {
+      "label": "Returned",
+      "tone": "info",
+      "branch": "exception",
+      "note": "Back with the requester to edit and resubmit."
+    },
+    {
+      "label": "Cancellation asked",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "HR decides whether the leave is cancelled and days return to the balance."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope leave.read and leave.request by default; sees Mine and requests own leave."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Sees direct reports through the reporting line, opens Team calendar, and approves manager steps when assigned."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds leave.config.manage by default; Requests, Balances, balance adjustment, and leave.sensitive.read all are added through Settings → Access."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every leave permission at scope all by default."
+    }
+  ],
+  "makerCheckerNote": "Leave requests move through manager and HR approval steps. A person cannot approve their own request; starting a request or leave that has already begun needs a cancellation request that HR decides.",
+  "keyRules": [
+    {
+      "title": "Leave navigation is hidden",
+      "body": "The Leave entry is phase later in this build, so the sidebar does not show it. Open /leave or its tabs directly by URL."
+    },
+    {
+      "title": "Active leave types only",
+      "body": "Only leave types with status Active appear in the request form and as columns in the balances matrix. Draft or retired types are hidden."
+    },
+    {
+      "title": "Balance steps follow the approval route",
+      "body": "Pending leave usually does not reduce the balance until approval; approved leave adds Leave taken entries to the append-only ledger."
+    },
+    {
+      "title": "Scope all controls admin tabs",
+      "body": "Requests and Balances need leave.read at scope all, and accrual runs need leave.config.manage. Narrower grants get not found."
+    },
+    {
+      "title": "Kathmandu dates and BS months",
+      "body": "Dates use Nepal time (UTC+05:45). Team calendar months, date facts, and accrual periods use Bikram Sambat (BS: Nepali calendar) months and years."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/how-to-request-leave",
+      "title": "How to request leave",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Choose a leave type and dates, check the live working-day preview, attach paper when needed, and submit."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-leave-requests",
+      "title": "How to review leave requests and handle cancellations",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Filter all requests, decide approval steps, cancel early leave, and handle cancellations."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-the-team-leave-calendar",
+      "title": "How to view the team leave calendar",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Browse a BS month of team leave and spot overlaps with project work."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-leave-balances-and-accruals",
+      "title": "How to manage leave balances and run accrual",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Read the balances matrix and ledger, adjust a balance, and run monthly or yearly accrual."
+    }
+  ]
+}

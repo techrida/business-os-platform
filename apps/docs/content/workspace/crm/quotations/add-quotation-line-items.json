@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/add-quotation-line-items",
+    "title": "How to add or edit line items on a quotation",
+    "shortTitle": "Add line items",
+    "description": "Add, edit, or remove quotation lines with descriptions, units, quantities, rates, tax codes, and goods HS codes.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "finance", "accountant", "pmo", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/quotations/[id]/edit",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.draft", "quotation.cost.read"],
+    "prerequisites": [
+      "You can edit the quotation (quotation.draft or the record capability canEdit).",
+      "At least one tax code is configured.",
+      "If you need to add, remove, or reorder lines, you must be allowed to see internal costs (quotation.cost.read)."
+    ],
+    "keywords": [
+      "quotation",
+      "line items",
+      "HS code",
+      "tax code",
+      "quantity",
+      "rate",
+      "unit",
+      "cost"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 32,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-line-items",
+      "title": "Open Line items and click + Add line",
+      "summary": "In the quotation editor, go to the Line items card and click + Add line. If no tax code exists yet, the button is disabled with the warning Set up a tax code before adding a line.",
+      "uiTargets": ["Line items", "+ Add line"]
+    },
+    {
+      "id": "fill-line-dialog",
+      "title": "Fill in the Add line dialog",
+      "summary": "Enter Title (description combobox, up to 500 characters), Type only when Supply type is Goods and services (Goods or Service), HS code (4–10 digits) for goods when HS mode is on, Unit (for example pcs), Quantity above zero (up to 4 decimal places), Rate in the quotation currency (zero or more, 2 decimals), and a required Tax code.",
+      "uiTargets": ["Title", "Type", "HS code", "Unit", "Quantity", "Rate", "Tax code"]
+    },
+    {
+      "id": "save-line",
+      "title": "Click Add line or Save line",
+      "summary": "Click Add line in the dialog footer to append the line. To change an existing line, click Edit in its Actions column (accessible name Edit line N: description), update the fields, and click Save line.",
+      "uiTargets": ["Add line", "Edit", "Save line"]
+    },
+    {
+      "id": "remove-line",
+      "title": "Remove a line when needed",
+      "summary": "Click the trash icon (Remove line N: description) and confirm Remove line? — This line will be removed from the draft. — with Remove line. A quotation can hold up to 500 lines.",
+      "uiTargets": ["Remove line", "Remove line?"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft line items updated; persisted when you click Save draft",
+    "redirectPath": "/quotations/{id}/edit",
+    "downstreamEffects": [
+      "In edit mode the Totals panel automatically requests pricing (showing Updating totals) and then shows Subtotal, Discount, Taxable amount, Tax, Grand total, Tax summary, and the In NPR snapshot.",
+      "Line Before discount amounts come from the server preview.",
+      "With quotation.cost.read, the Line items table shows Unit cost and Internal cost and Margin figures."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I add, remove, or reorder lines?",
+      "answer": "Your role can edit the quotation but cannot see internal costs. The refusal reads: You cannot add, remove or reorder lines on this quotation, because its cost figures are hidden from you. Nothing was saved. You can still change quantities, prices and tax codes, or ask someone who can see costs to change the lines."
+    },
+    {
+      "question": "Why is + Add line disabled?",
+      "answer": "No tax code is set up yet. The warning reads Set up a tax code before adding a line. Ask an administrator to configure tax codes under Settings before adding lines."
+    },
+    {
+      "question": "Why is the HS code or quantity rejected?",
+      "answer": "Goods lines in HS mode need an HS code of 4 to 10 digits. Quantity must be above zero with up to 14 whole digits and 4 decimal places, and Rate must be zero or more with up to 16 whole digits and 2 decimal places."
+    },
+    {
+      "question": "Why did the Totals panel show an error?",
+      "answer": "The pricing preview call failed or timed out. Use Try again or reload the link in the error alert. Up to 500 lines are allowed; a further line is refused with Up to 500 lines."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/apply-a-quotation-discount",
+      "title": "How to apply a discount to a quotation",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Set a whole-quotation percentage or amount discount."
+    },
+    {
+      "slug": "workspace/crm/quotations/set-up-quotation-payment-terms-and-schedule",
+      "title": "How to set payment terms, a schedule, or a billing mode",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Configure fixed milestones, time-and-materials, or recurring billing."
+    },
+    {
+      "slug": "workspace/crm/quotations/submit-a-quotation-for-approval",
+      "title": "How to submit a quotation for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send the completed draft to approvers."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See line validation, cost visibility, and lifecycle rules."
+    }
+  ]
+}

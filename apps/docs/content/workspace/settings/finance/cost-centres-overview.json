@@ -1,0 +1,124 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/cost-centres-overview",
+    "title": "Cost centres",
+    "shortTitle": "Cost centres",
+    "description": "Maintain the cost centres purchase requests are charged to, rename or deactivate them, and reactivate inactive ones when needed.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management", "procurement", "finance"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/cost-centres",
+    "sidebarPath": "Settings → Finance → Cost centres",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [],
+    "keywords": [
+      "cost centres",
+      "purchase requests",
+      "deactivate",
+      "activate",
+      "code fixed",
+      "inactive",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 70,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Cost centres (/settings/cost-centres)",
+    "who": "The Founder or another holder of the settings write permission.",
+    "connectsTo": "Purchase requests and the procurement approval and reporting flow that charges spend to a cost centre."
+  },
+  "stateFlow": [
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Offered on new purchase requests."
+    },
+    {
+      "label": "Inactive",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Not offered on new requests; existing requests keep its name."
+    },
+    {
+      "label": "Reactivated",
+      "tone": "info",
+      "branch": "main",
+      "note": "An inactive cost centre becomes Active again."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full access through the settings write permission."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Uses cost centres on purchase requests; settings edits need the Founder grant."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Charges purchase requests to active cost centres."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reviews cost centres used in purchasing."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "New cost centre",
+      "body": "Click New cost centre in the header to open the New cost centre dialog. Enter Code (hint: fixed once added) and Name, then submit. A duplicate code returns \"That code is already used\"."
+    },
+    {
+      "title": "Active and Inactive tables",
+      "body": "Active rows show Code, Name, Status Active, inline rename and Deactivate. Inactive rows sit under the Inactive heading with a Status badge Inactive and an Activate action."
+    },
+    {
+      "title": "Deactivating keeps history",
+      "body": "Confirm Deactivate {label}? explains \"It is no longer offered on new purchase requests. Requests that already use it keep showing its name. You can activate it again later.\" Confirm with Deactivate cost centre."
+    },
+    {
+      "title": "Empty states",
+      "body": "With no cost centres: \"No cost centres yet — Purchase requests need a cost centre. Add the first one with New cost centre.\" With none active: \"No active cost centres — Purchase requests need an active cost centre. Activate one below or add a new one.\""
+    },
+    {
+      "title": "Why cost centres matter",
+      "body": "Purchase requests need an active cost centre, so keep at least one active before procurement staff raise new requests."
+    }
+  ],
+  "bodyMarkdown": "",
+  "related": [
+    {
+      "slug": "workspace/settings/finance/how-to-add-or-deactivate-a-cost-centre",
+      "title": "How to add or deactivate a cost centre",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a cost centre, rename it and deactivate or activate it."
+    },
+    {
+      "slug": "workspace/settings/finance/company-accounts-overview",
+      "title": "Bank and expense accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage payment bank accounts and bill expense accounts."
+    }
+  ]
+}

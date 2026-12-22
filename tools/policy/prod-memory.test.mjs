@@ -173,7 +173,7 @@ const RUNNING_PROFILES = ['core', 'files', 'app'];
 /** Runs once per deploy, then exits: outside the running sum. */
 const ONE_SHOT = new Set(['migrate']);
 const CLAMAV_MIN_MIB = 1792;
-const TAGGED_IMAGES = ['migrate', 'api', 'worker', 'workspace', 'portal', 'zitadel-login'];
+const TAGGED_IMAGES = ['migrate', 'api', 'worker', 'workspace', 'portal', 'docs', 'zitadel-login'];
 
 const raw = (name) => readFileSync(new URL(name, composeDir), 'utf8');
 const base = parseYaml(raw('compose.yaml'));
@@ -498,6 +498,7 @@ const HARDENED_SERVICES = [
   'worker',
   'workspace',
   'portal',
+  'docs',
   'gotenberg',
   'restore-drill',
   'prometheus',
@@ -520,7 +521,7 @@ const CAP_ADD = {
 const CADDY_IMAGE = 'bos/caddy:2.11-rl-5625512f';
 
 test('H1 every compose.yaml service drops all capabilities, cannot gain privileges and has a process cap', () => {
-  assert.equal(Object.keys(base.services).length, 15, 'a new service needs the hardening too');
+  assert.equal(Object.keys(base.services).length, 16, 'a new service needs the hardening too');
   for (const name of HARDENED_SERVICES) {
     const svc = base.services[name];
     assert.ok(svc, `service ${name}`);

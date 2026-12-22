@@ -1,0 +1,120 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-manage-line-item-titles-hs-codes-units-and-defaults",
+    "title": "How to manage line-item titles, HS codes, units and defaults",
+    "shortTitle": "Manage line items",
+    "description": "Add, edit or delete curated line-item titles, HS codes, units and defaults, promote suggestions, and require HS codes on goods lines.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/line-items",
+    "sidebarPath": "Settings → Finance → Line items",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [
+      "Your roles include finance settings write or the Founder settings write permission.",
+      "You opened Settings → Finance → Line items."
+    ],
+    "keywords": [
+      "line items",
+      "add title",
+      "HS code",
+      "unit",
+      "defaults",
+      "suggestions",
+      "require HS code",
+      "delete entry"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 21,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-line-items",
+      "title": "Open Settings → Finance → Line items",
+      "summary": "In the Finance settings group choose Line items. The page lists the HS requirement panel, the curated lists and the Suggestions panel.",
+      "uiTargets": ["Settings → Finance → Line items", "Line items"]
+    },
+    {
+      "id": "set-hs-requirement",
+      "title": "Optionally require HS codes on goods lines",
+      "summary": "In the HS requirement panel tick \"Require an HS code (4+ digits) on goods lines at issue (imported goods)\" and save.",
+      "uiTargets": [
+        "HS requirement",
+        "Require an HS code (4+ digits) on goods lines at issue (imported goods)"
+      ]
+    },
+    {
+      "id": "add-list-entries",
+      "title": "Add entries under Titles, HS codes, Units or Line-item defaults",
+      "summary": "In the panel you need, fill the entry fields (Title; HS code and Description; Unit; or Title, HS code and Unit) and click Add. Each panel's table lists entries with pinned Actions.",
+      "uiTargets": ["Titles", "HS codes", "Units", "Line-item defaults", "Add"],
+      "callout": {
+        "tone": "info",
+        "title": "Duplicates are refused",
+        "body": "Using a name that already exists shows a conflict message on that field rather than creating a duplicate entry."
+      }
+    },
+    {
+      "id": "edit-delete-promote",
+      "title": "Edit, delete or promote entries",
+      "summary": "Use the edit pencil on a row to open Edit {name} and click Save, or the delete icon and confirm Delete {name}? (existing documents keep their saved values). In Suggestions click Add to promote a suggestion into the lists, or Clear and confirm to remove it. A stale save closes the dialog and shows a toast.",
+      "uiTargets": [
+        "Edit {name}",
+        "Save",
+        "Delete {name}?",
+        "Delete",
+        "Suggestions",
+        "Add",
+        "Clear"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Line-item lists, defaults or HS requirement updated",
+    "redirectPath": "/settings/line-items",
+    "downstreamEffects": [
+      "New suggestions and entries are offered on sales document lines.",
+      "Existing documents keep the titles, HS codes and units they already saved.",
+      "If HS requirement is on, issuing imported goods lines needs a 4+ digit HS code."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"You don't have access to Line items\"?",
+      "answer": "Your roles lack finance settings write and settings write. Unlike other settings pages this one shows an in-page empty state instead of redirecting; ask a finance settings editor for access."
+    },
+    {
+      "question": "Why was my new entry rejected?",
+      "answer": "A duplicate name was entered. The conflict message appears on the field; change the name or edit the existing entry."
+    },
+    {
+      "question": "Why did my delete dialog close with a toast?",
+      "answer": "The entry changed while you had the dialog open (a stale save), so the dialog closes with a toast. Reopen the list to see the latest entries."
+    },
+    {
+      "question": "Does deleting a title or unit break old invoices?",
+      "answer": "No. Existing documents keep their saved values; the entry is only removed from the pick lists for future lines."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/line-items-overview",
+      "title": "Line items",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand the lists, HS requirement and suggestions."
+    },
+    {
+      "slug": "workspace/settings/finance/tax-settings-overview",
+      "title": "Tax settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage VAT and withholding codes."
+    }
+  ]
+}

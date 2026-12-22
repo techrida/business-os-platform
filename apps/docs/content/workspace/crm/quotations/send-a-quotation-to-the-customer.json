@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/send-a-quotation-to-the-customer",
+    "title": "How to send a quotation to the customer",
+    "shortTitle": "Send a quotation",
+    "description": "Email an approved quotation's secure portal link to a customer contact so they can review and respond online.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder", "management"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.send"],
+    "prerequisites": [
+      "You have quotation.send or the record capability canSend.",
+      "The current version is Approved, not expired (Valid until is not before today in Kathmandu), and the customer PDF scan is clean.",
+      "The opportunity stage allows sending and at least one customer contact has an email address."
+    ],
+    "keywords": ["quotation", "send", "email", "Customer Portal", "portal link", "PDF", "contact"],
+    "lastVerified": "2026-12-21",
+    "order": 39,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Portal link, not an attachment\n\nThe customer receives an email with a link to their Customer Portal, where they read the quotation and accept or reject it. The PDF is never attached and never sent as a file. Sending moves the opportunity to **Quotation Sent** when it is earlier in the pipeline, or keeps it at **Negotiation**.",
+  "steps": [
+    {
+      "id": "check-send-button",
+      "title": "Open the approved quotation and check Send to customer",
+      "summary": "In CRM → Quotations open the quotation. The header Send to customer button is primary when every gate passes; when blocked it is aria-disabled with a tooltip naming the reason. Opportunity-stage blockers hide the button and show an info alert instead.",
+      "uiTargets": ["CRM → Quotations", "Send to customer"],
+      "callout": {
+        "tone": "info",
+        "title": "Look for the tooltip when Send is greyed",
+        "body": "Hover or focus the disabled button to see whether the quotation is unapproved, expired, waiting on the PDF, or missing a customer contact email."
+      }
+    },
+    {
+      "id": "choose-recipient",
+      "title": "Choose the recipient in the Send dialog",
+      "summary": "In Send `<number>`, read the notice The customer gets an email with a link to their portal, where they can read the quotation. The PDF is never attached and never sent as a file. Under Send to, pick a contact with an email; the version's contact is preselected when it can receive email. Contacts without email show No email address, and Create \"<typed>\" opens Add Contact when you have customer.write.",
+      "uiTargets": ["Send to", "No email address", "Create \"<typed>\""]
+    },
+    {
+      "id": "add-message-and-send",
+      "title": "Add an optional message and send",
+      "summary": "Add an optional Message (up to 2,000 characters), click Send to customer, and wait through the Sending the quotation status. The done dialog confirms Sent to <name> (<email>). Close this to see the new status. with a Done button.",
+      "uiTargets": ["Message", "Send to customer", "Done"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Approved → Sent; opportunity moves to Quotation Sent (or stays Negotiation)",
+    "toastCopy": "Sent to <name> (<email>).",
+    "redirectPath": "/quotations/{id}",
+    "downstreamEffects": [
+      "The customer receives a portal email link where they can accept or reject the quotation.",
+      "Status history records Sent to the customer.",
+      "The customer PDF remains available through a single-use signed link."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Send to customer blocked with a tooltip?",
+      "answer": "The gate reasons are: This quotation has expired. Revise it to send an updated one.; Only an approved quotation can be sent.; The customer PDF is still being prepared. Send is available once it is ready.; The customer PDF is still being scanned. Send is available once the scan is clean.; The customer PDF is not available, so this quotation cannot be sent.; or No contact for this customer has an email address. Add one, then reload."
+    },
+    {
+      "question": "Why does an alert say the opportunity stage blocks sending?",
+      "answer": "The opportunity must be at Quotation Sent or Negotiation, or reach it through a system edge. Alerts explain when the deal is On Hold (Resume the opportunity first.), Lost (A manager can reopen the opportunity first.), already won with another quotation, or has not reached Quotation sent or Negotiation yet."
+    },
+    {
+      "question": "Why does the dialog show a refusal or the page ask to reload?",
+      "answer": "The API refused the send (the dialog displays its message), or someone changed the quotation after you opened it. Stale pages show Reload this quotation."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/preview-or-download-a-quotation-pdf",
+      "title": "How to preview or download a quotation's customer PDF",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open the approved customer PDF through its signed link."
+    },
+    {
+      "slug": "workspace/crm/quotations/record-a-customer-outcome-on-a-quotation",
+      "title": "How to record the customer's acceptance or rejection of a quotation",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record the customer's answer with evidence or a comment."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See send gates and the full quotation lifecycle."
+    },
+    {
+      "slug": "portal/customer/quotes-and-approvals",
+      "title": "Reviewing and approving quotes (Customer Portal)",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "See what the customer sees when the portal link is opened."
+    }
+  ]
+}

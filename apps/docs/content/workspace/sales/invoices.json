@@ -1,0 +1,249 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/invoices",
+    "title": "Invoices, credit notes & debit notes",
+    "shortTitle": "Invoices",
+    "description": "Draft, submit, approve, issue and correct customer tax invoices, credit notes and debit notes in Business OS.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "management", "founder"],
+    "estimatedMinutes": 6,
+    "appRoute": "/invoices",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": [
+      "invoice.read",
+      "invoice.draft",
+      "invoice.submit",
+      "invoice.issue",
+      "invoice.credit_note",
+      "approvals.requests.act"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "invoice",
+      "tax invoice",
+      "proforma",
+      "credit note",
+      "debit note",
+      "submit",
+      "approve",
+      "issue",
+      "PDF",
+      "INV",
+      "CN",
+      "DN"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "full-media"
+  },
+  "atAGlance": {
+    "where": "Sales → Invoices (/invoices, /invoices/new and /invoices/[id])",
+    "who": "Accountant and Finance draft, submit and correct invoices; Finance issues them; approvers act on approval requests in the Inbox.",
+    "connectsTo": "Sales order billing schedules, Customer records, Inbox approvals, Customer payments, and the Sales VAT register."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable, unnumbered, no PDF or open item yet. Can be discarded or submitted."
+    },
+    {
+      "label": "Awaiting approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Line items are locked during review; an approval request appears in approvers' Inbox."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Sent back for changes; editable and resubmittable, or discardable."
+    },
+    {
+      "label": "Approved",
+      "tone": "info",
+      "branch": "main",
+      "note": "Ready to issue by Finance, or movable back to draft with a reason."
+    },
+    {
+      "label": "Issued",
+      "tone": "success",
+      "branch": "main",
+      "note": "Numbered (INV, DN, CN or PI series), dated, PDF available except proforma, open item posted. Terminal."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Terminal; reason kept in history; a schedule line held by this draft becomes available again."
+    },
+    {
+      "label": "Proforma shortcut",
+      "tone": "info",
+      "branch": "exception",
+      "note": "Proforma moves Draft → Issued or Discarded only: no approval, no PDF here, no open item."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Drafts manual invoices and schedule invoices, submits them, edits due dates and discards drafts."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares invoices, issues approved ones, moves approved invoices back to draft, and creates or issues credit and debit notes."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Approves, returns or rejects invoice approval requests assigned in the Inbox."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission at all scopes and can act as approver or issuer."
+    }
+  ],
+  "makerCheckerNote": "Preparation and issuance are split: Accountant and Finance draft and submit, Finance issues, and approvers act on the request in the Inbox. A credit or debit note must be issued by someone other than its creator (403 separation_of_duties).",
+  "keyRules": [
+    {
+      "title": "Status and payment state are separate",
+      "body": "Approval status is Draft, Awaiting approval, Returned, Approved, Issued or Discarded. Settlement is derived, never stored: Unpaid, Partly paid, Paid, Overdue or Credited, and only issued tax invoices and debit notes carry one."
+    },
+    {
+      "title": "A manual invoice needs a reason",
+      "body": "When there is no sales order, the Why is there no sales order? answer is required (up to 1000 characters) and stays on the invoice."
+    },
+    {
+      "title": "Issue is one-way",
+      "body": "Issuing assigns the number, issue date, BS issue date, fiscal year, seller and buyer snapshots, FX snapshot and posts the receivable. Neither number nor date can change afterwards."
+    },
+    {
+      "title": "Due date cannot be in the past at issue",
+      "body": "An invoice is issued with a due date of today or later. Only manual invoices in Draft or Returned allow editing the due date; order invoices and notes take their due date at issue."
+    },
+    {
+      "title": "Credit and debit notes need an issued tax invoice",
+      "body": "Both use the same permission and require a reason. A credit note can only credit quantities left from the original lines and the server prices it; a debit note adds new undercharge lines."
+    },
+    {
+      "title": "No proforma creation form yet",
+      "body": "Proforma rules (PI number series, no approval, no PDF here, no open item) exist in the contract and viewer, but /invoices/new does not offer a proforma creation path."
+    }
+  ],
+  "bodyMarkdown": "## Invoice workflow at a glance\n\nInvoices move through five checkpoints: **Draft → Awaiting approval → Approved → Issued**. Drafts come either from a sales order's billable schedule line or from a manual tax invoice with a reason. Approvers act in the Inbox, and Finance issues the document.\n\n### What issue creates\n\nIssuing assigns the next number in the document's series (INV for tax invoices, DN for debit notes, PI for proformas, CN for credit notes), stamps today's AD and BS dates, freezes the NPR exchange rate for foreign currency, posts the receivable in the ledger and nudges the PDF render.\n\n### Correcting an issued invoice\n\nIssued tax invoices are corrected with credit notes (negative quantities from original lines) or debit notes (new undercharge lines). Both need a reason, go through approval, and must be issued by someone other than their creator.",
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-create-manual-tax-invoice",
+      "title": "How to create a manual tax invoice without a sales order",
+      "type": "how-to",
+      "estimatedMinutes": 5,
+      "description": "Draft a tax invoice directly for a customer with a mandatory reason."
+    },
+    {
+      "slug": "workspace/sales/how-to-submit-invoice",
+      "title": "How to submit an invoice for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a draft or returned invoice to the approvers."
+    },
+    {
+      "slug": "workspace/sales/how-to-approve-or-return-invoice",
+      "title": "How to approve or return an invoice in the Inbox",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record an approver decision on an invoice request."
+    },
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Assign the number, date and posting to an approved invoice."
+    },
+    {
+      "slug": "workspace/sales/sales-vat-register",
+      "title": "Sales VAT register",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See issued tax invoices and notes in the VAT book."
+    }
+  ],
+  "anatomyShot": {
+    "id": "invoices-anatomy",
+    "src": "/api/docs-media/workspace/sales/invoices/invoices-anatomy.webp",
+    "alt": "Business OS Invoices overview showing sidebar, filters, aging summary, and invoice list",
+    "caption": "Draft, approve, and issue tax invoices with 13% VAT in NPR.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "invoices-nav",
+        "stepNumber": 1,
+        "label": "Invoices in sidebar",
+        "xPct": 0.94,
+        "yPct": 60.12,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "invoices-heading",
+        "stepNumber": 2,
+        "label": "Invoices page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 6.51,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "invoices-filters",
+        "stepNumber": 3,
+        "label": "Status, customer, and date filters",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  },
+  "demo": {
+    "webmSrc": "/api/docs-media/workspace/sales/invoices/invoices-0a2000bd.webm",
+    "mp4Src": "/api/docs-media/workspace/sales/invoices/invoices-0a2000bd.mp4",
+    "posterSrc": "/api/docs-media/workspace/sales/invoices/invoices-0a2000bd-poster.webp",
+    "durationSec": 1.53,
+    "caption": "Invoices overview in the Himalayan Traders Pvt. Ltd. demo tenant — no audio.",
+    "chapters": [
+      {
+        "step": 1,
+        "label": "Open Invoices",
+        "startSec": 0
+      },
+      {
+        "step": 2,
+        "label": "Open a record",
+        "startSec": 0.66
+      }
+    ]
+  }
+}

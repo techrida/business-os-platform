@@ -1,0 +1,105 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/outbound-messages-overview",
+    "title": "Messages to customers and vendors",
+    "shortTitle": "Outbound messages",
+    "description": "Turn automatic customer and vendor messages, portal notices, reminders and signing requests on or off, with every change recorded in the audit trail.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/outbound-messages",
+    "sidebarPath": "Settings → Organisation → Messages to customers and vendors",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [],
+    "keywords": [
+      "outbound messages",
+      "payment reminders",
+      "customer portal",
+      "contract signing requests",
+      "vendor portal",
+      "payment notices",
+      "settings switches"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 80,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Organisation → Messages to customers and vendors (/settings/outbound-messages)",
+    "who": "Only a person who administers settings can change these switches; every change is recorded in the audit trail.",
+    "connectsTo": "Customer emails and portal features, contract signing requests, vendor emails and vendor portal payment status."
+  },
+  "stateFlow": [
+    {
+      "label": "Off by default",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Every switch is off in a new company."
+    },
+    {
+      "label": "Edited, unsaved",
+      "tone": "info",
+      "branch": "main",
+      "note": "The sticky bar counts unsaved changes and enables Save."
+    },
+    {
+      "label": "Saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Automatic emails and portal features follow the new switches."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Discard asks Discard unsaved changes? before reverting."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Holds the settings write permission and can change each switch."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Two cards",
+      "body": "Messages to customers holds toggles for Payment reminders to customers, Payment notices and the rejection reason, Statement in the customer portal and Contract signing requests. Messages to vendors holds Emails to vendors and Payment status in the vendor portal."
+    },
+    {
+      "title": "Off in a new company",
+      "body": "The page description reads \"Every switch is off in a new company. Only a person who administers settings can change one. Every change is recorded in the audit trail.\""
+    },
+    {
+      "title": "Some switches depend on setup",
+      "body": "Help text explains prerequisites; for example Contract signing requests needs at least one signatory and a contract template with confirmed wording."
+    },
+    {
+      "title": "Sticky save bar",
+      "body": "The generic settings form counts unsaved changes, offers Save and Discard (confirm \"Discard unsaved changes?\"), per-field Undo and reset to default. Saving reports \"Changes saved.\""
+    }
+  ],
+  "bodyMarkdown": "## What switches control\n\nTurning a switch on lets Business OS send or show that message automatically for customers or vendors; turning it off stops that automatic email or portal feature as described in its help text. Changes take effect for future automatic sends, not for messages already delivered.",
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/how-to-turn-customer-and-vendor-messages-on-or-off",
+      "title": "How to turn customer and vendor messages on or off",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Toggle each message switch and save the changes."
+    },
+    {
+      "slug": "workspace/settings/organisation/email-delivery-overview",
+      "title": "Email delivery",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Review sent emails and resend failed ones."
+    }
+  ]
+}

@@ -1,0 +1,228 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/serials-and-batches",
+    "title": "Serials & Batches",
+    "shortTitle": "Serials & batches",
+    "description": "Track each serial-numbered unit from receipt to customer, review its history and warranty dates, and monitor batch quantities and expiry.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/inventory/serials",
+    "sidebarPath": "Inventory → Stock → Serials and batches",
+    "permissions": ["inventory.stock.read", "inventory.cost.read", "catalogue.read"],
+    "prerequisites": [
+      "Serial-tracked or batch-tracked stock has been received.",
+      "The item's Tracking field is set to Serial numbers or Batches."
+    ],
+    "keywords": [
+      "serial number",
+      "batch",
+      "expiry",
+      "warranty",
+      "serial history",
+      "quarantine",
+      "scrapped",
+      "delivered"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Serials tab\n\nSearch by serial number, item code or name, then filter Status, Item or Warranty ending within. The table shows Serial, Item, Status badge, Location with optional batch note, Customer, Order, Project, Vendor warranty ends, Customer warranty ends and Cost for cost readers. The serial number links to the detail page.\n\n## Batches tab\n\nSwitch to Batches with the tab or with /inventory/serials?view=batches. Search by batch number, item code or name, then filter Item or Expiring within. The table shows Batch, Item, Location, Quantity and Expiry.\n\n## Serial detail\n\nThe Details panel lists Item, Status, Location (or Not in stock), Batch, Receipt, Vendor, Vendor warranty ends, Customer, Order, Project, Delivery order, Customer warranty ends and optional Cost. Receipt, Order, Project and Delivery order are links. The History panel is a status timeline; each step names the source document and number, the status transition and the date and person. When nothing is recorded it shows \"Nothing recorded yet.\"",
+  "atAGlance": {
+    "where": "Inventory → Stock → Serials and batches (/inventory/serials). Serial detail opens at /inventory/serials/[id].",
+    "who": "Staff with stock read access. The serial Cost column and detail Cost fact need cost read access.",
+    "connectsTo": "Items Catalogue tracking flags, Stock Movements, Procurement receiving, delivery order documents, Sales orders, Projects and Stock on Hand."
+  },
+  "stateFlow": [
+    {
+      "label": "In stock",
+      "tone": "success",
+      "branch": "main",
+      "note": "The unit is on hand at a warehouse location."
+    },
+    {
+      "label": "Reserved",
+      "tone": "info",
+      "branch": "main",
+      "note": "The unit is allocated to a sales order or delivery."
+    },
+    {
+      "label": "Delivered / Issued",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "The unit left stock to a customer or internal use."
+    },
+    {
+      "label": "Quarantine",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Held in a quarantine location pending inspection."
+    },
+    {
+      "label": "Returned to vendor / Scrapped / Removed",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Terminal outcomes driven by return, adjustment or issue documents."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Full access, including cost columns."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost when cost access is granted (default)."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost by default."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost by default."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Checks availability before promising stock. No cost column by default."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads stock for delivery planning."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost by default."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads stock for replenishment. No cost column by default."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Works from warehouse stock daily. No cost column by default."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads stock for field and delivery work."
+    },
+    {
+      "role": "marketing",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock access by default; catalogue read only."
+    },
+    {
+      "role": "hr",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock access by default; catalogue read only."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Has catalogue read access only; no serial or batch lists unless stock access is granted."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Statuses move through documents",
+      "body": "Serial statuses are In stock, Reserved, Delivered, Issued, Quarantine, Scrapped, Returned to vendor and Removed. Receipts, delivery order documents, issues, returns and adjustments drive every transition; nothing is edited on this page."
+    },
+    {
+      "title": "Warranty windows use Kathmandu today",
+      "body": "The warranty filters and dates use today in Asia/Kathmandu plus 30, 60 or 90 days. Customer warranty is checked first; when none is set, vendor warranty is used."
+    },
+    {
+      "title": "Batches have no status",
+      "body": "A batch records quantity, manufacture and expiry dates plus its location. Expiry shows No expiry when no expiry date is set, and Location shows \"From {vendor}\" when the vendor is known."
+    },
+    {
+      "title": "Cost is cost-gated",
+      "body": "The Cost column and the Cost detail fact appear only with inventory cost read access. The item label for a filtered list needs catalogue read access when no rows return; otherwise it shows Chosen item."
+    },
+    {
+      "title": "Empty and not-found states",
+      "body": "Each tab has separate match and first-use empty states with Clear filters where relevant. An unknown serial URL shows Serial number not found with Back to serial numbers; a 403 or other error bubbles as an error."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/stock-movements",
+      "title": "Stock Movements",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See the ledger rows behind each serial step."
+    },
+    {
+      "slug": "workspace/inventory/items-catalogue",
+      "title": "Items Catalogue",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Enable Serial numbers or Batches tracking on an item."
+    },
+    {
+      "slug": "workspace/inventory/stock-on-hand",
+      "title": "Stock on Hand",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Check batch quantities by location."
+    },
+    {
+      "slug": "workspace/inventory/workflows/look-up-serial-or-batch",
+      "title": "How do I look up a serial number's history or a batch's expiry?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Find a unit history or batch expiry step by step."
+    }
+  ]
+}

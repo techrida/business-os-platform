@@ -1,0 +1,151 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-create-and-publish-an-approval-workflow",
+    "title": "How to create and publish an approval workflow",
+    "shortTitle": "Create an approval workflow",
+    "description": "Create a draft approval workflow with ordered steps, rules and escalation times, then have a second Management member publish it for new requests.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/workflows",
+    "sidebarPath": "Settings → Organisation → Approval workflows",
+    "permissions": ["approvals.definitions.write", "approvals.definitions.publish"],
+    "prerequisites": [
+      "You hold the approval definition write permission to create the draft.",
+      "A second Management member other than the editor holds the publish permission."
+    ],
+    "keywords": [
+      "new workflow",
+      "create as draft",
+      "publish workflow",
+      "approval steps",
+      "rules",
+      "document type",
+      "second person publish"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 41,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-approval-workflows",
+      "title": "Open Settings → Organisation → Approval workflows",
+      "summary": "In the Organisation settings group choose Approval workflows. The page shows the Approval policy and Reminder times cards, then the Workflows section.",
+      "uiTargets": ["Settings → Organisation → Approval workflows", "Approval workflows"]
+    },
+    {
+      "id": "expand-new-workflow",
+      "title": "Expand New workflow",
+      "summary": "Open the New workflow disclosure under the Workflows section to start a draft definition.",
+      "uiTargets": ["New workflow"]
+    },
+    {
+      "id": "fill-basics",
+      "title": "Fill Workflow name, Key and Document type",
+      "summary": "In 01 · The basics enter a Workflow name, choose a Key (for example invoice-approval; it cannot be changed later) and select the Document type. Changing the document type when rules already exist asks you to confirm Change and remove rules.",
+      "uiTargets": ["Workflow name", "Key", "Document type"],
+      "callout": {
+        "tone": "info",
+        "title": "Key is permanent",
+        "body": "The Key is used by the workflow and cannot be changed after it is saved, so choose a clear lowercase key such as invoice-approval."
+      }
+    },
+    {
+      "id": "add-steps-and-rules",
+      "title": "Add steps and rules",
+      "summary": "Under Steps, in order add each step with Step id, Approved by (A role, A group, One person, Department head or A person named on the request), the target picker, fallback roles and Reason shown to the approver. Use Add step, Move up, Move down and Remove. Optionally add rules with a rule id, condition, Then add this step, Placement and Why this rule exists. With no rules, every request follows the steps above.",
+      "uiTargets": [
+        "Steps, in order",
+        "Step id",
+        "Approved by",
+        "FallbackRoles",
+        "Reason shown to the approver",
+        "Add step",
+        "Add rule"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Validation before saving",
+        "body": "If any field is wrong, the editor lists the problems under \"Fix these before saving:\" above the submit button."
+      }
+    },
+    {
+      "id": "set-timing-and-create-draft",
+      "title": "Set reminder and escalation timing and click Create as draft",
+      "summary": "Under The timing set Remind after (hours), Escalate after (hours) and Escalate to, then click Create as draft. The toast reports \"Created \"{name}\" as draft version 1. Publish it from the list below.\" and the workflow shows a Draft waiting badge.",
+      "uiTargets": [
+        "Remind after (hours)",
+        "Escalate after (hours)",
+        "Escalate to",
+        "Create as draft"
+      ]
+    },
+    {
+      "id": "second-person-publishes",
+      "title": "Have a second Management member publish version 1",
+      "summary": "Another person holding the publish permission opens the workflow, finds Version 1 in Version history and clicks Publish, then confirms Publish. New requests then use version 1 and any previous version retires.",
+      "uiTargets": ["Version history", "Publish"],
+      "callout": {
+        "tone": "warning",
+        "title": "You cannot publish your own draft",
+        "body": "If you saved the draft, Publish explains \"You saved this draft, so another Management member publishes it.\" If you are the only eligible publisher, you must enter a Reason for publishing (up to 500 characters)."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft version 1 → Published (in use: version 1)",
+    "toastCopy": "Created \"{name}\" as draft version 1. Publish it from the list below. / Version 1 is published.",
+    "redirectPath": "/settings/workflows",
+    "downstreamEffects": [
+      "Once published, the workflow is \"In use: version 1\" for the chosen document type and routes new approval requests.",
+      "Publishing a new version retires the version that was in use; submitted requests keep the version they started with.",
+      "Approval policy and Reminder times settings apply to workflows in every company in the organization."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I publish the draft I just saved?",
+      "answer": "A workflow takes two people: one saves the draft, and a Management member other than that person publishes it. The Publish action says \"You saved this draft, so another Management member publishes it.\""
+    },
+    {
+      "question": "Why does Publish ask for a Reason for publishing?",
+      "answer": "You are the only person eligible to publish the draft, so the app requires a reason (up to 500 characters). Without it, publishing fails with \"You are the only person who can publish this, so give a reason for publishing your own draft.\""
+    },
+    {
+      "question": "Why is Publish missing on an older draft?",
+      "answer": "Drafts saved before publishing needed a second person cannot be published directly. The message reads \"Saved before publishing needed a second person. Save it again as a new draft to publish it.\""
+    },
+    {
+      "question": "Why did Create as draft refuse to save?",
+      "answer": "Check the \"Fix these before saving:\" alert above the button for missing step fields, invalid conditions or missing timing values, fix them, and submit again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/approval-workflows-overview",
+      "title": "Approval workflows",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Understand workflows, versions, groups, delegations and Try it."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-edit-a-workflow-without-changing-what-is-live",
+      "title": "How to edit a workflow without changing what is live",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Save a new draft version, compare with Try it and restore retired versions."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-manage-approval-groups",
+      "title": "How to manage approval groups",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create groups and manage member windows."
+    }
+  ]
+}

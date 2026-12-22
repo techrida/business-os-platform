@@ -1,0 +1,110 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-review-an-attendance-correction",
+    "title": "How to review and decide an attendance correction",
+    "shortTitle": "Review a correction",
+    "description": "Open a correction request, check the day, times, reason, evidence, and approval route, and approve, return, or reject it when it is your turn.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["management", "hr", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/attendance/corrections/[id]",
+    "sidebarPath": "Work → Attendance → Corrections",
+    "permissions": ["attendance.read", "attendance.correct"],
+    "prerequisites": [
+      "You hold attendance.read for the employee or approve through an assigned approval step.",
+      "The correction is submitted and waiting for your step."
+    ],
+    "keywords": [
+      "approve correction",
+      "return correction",
+      "reject correction",
+      "approval route",
+      "locked period",
+      "management",
+      "HR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 80,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-correction",
+      "title": "Open the correction from the list or Inbox",
+      "summary": "Open the correction number at /attendance/corrections/[id], or open the approval request from Inbox. The page shows a status badge: Waiting for manager, Waiting for HR, Approved, Returned, Rejected, Cancelled, or Draft.",
+      "uiTargets": ["Number", "Status badge"]
+    },
+    {
+      "id": "read-facts-files",
+      "title": "Check the facts and attached files",
+      "summary": "Review Employee, Day, Kind, Check-in, Check-out, Reason, Files, and the Locked period note when shown. Click File 1, File 2, and so on to open the evidence.",
+      "uiTargets": ["Employee", "Day", "Kind", "Reason", "Files", "Locked period"]
+    },
+    {
+      "id": "read-approval-route",
+      "title": "Read the approval route",
+      "summary": "The Approval panel shows the waiting sentence, each planned step, who acted, and any routed people. When it is your turn, the decision buttons appear in that panel.",
+      "uiTargets": ["Approval", "Approval route"]
+    },
+    {
+      "id": "decide",
+      "title": "Approve, return, or reject the request",
+      "summary": "Click Approve to accept the step (the next step moves to HR, or the correction becomes Approved on the final step). Click Return for changes with a required reason so the requester can edit and resubmit. Click Reject with a required reason to end the request.",
+      "uiTargets": ["Approve", "Return for changes", "Reject"],
+      "callout": {
+        "tone": "warning",
+        "title": "Locked-period days",
+        "body": "If the facts show a Locked period, Management approves as well and payroll receives the approved change as an adjustment."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Waiting for manager → Waiting for HR → Approved, or → Returned / Rejected",
+    "toastCopy": "Your approval was recorded.",
+    "redirectPath": "/attendance/corrections/[id]",
+    "downstreamEffects": [
+      "An approved correction updates the day's attendance and feeds the attendance register and payroll inputs.",
+      "A returned request becomes editable again for the requester; a rejected request is final.",
+      "The requester and later approvers are notified through the approval route.",
+      "Locked-period approvals are sent to payroll as adjustments."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is there no Approve button on the correction?",
+      "answer": "The request is not at your step, is already decided, or your account is not an eligible approver. Check the Approval panel's waiting sentence; the person whose step is active decides it."
+    },
+    {
+      "question": "Why does Return for changes or Reject ask for a reason?",
+      "answer": "A return or rejection must carry a comment so the requester knows what to fix or why it was refused. Enter a reason before confirming."
+    },
+    {
+      "question": "Why does Cancel appear on my own request but not on someone else's?",
+      "answer": "Cancel is shown only to a holder of attendance.correct on a draft, returned, submitted, or waiting-for-HR request. Approved, rejected, and cancelled requests cannot be cancelled."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/attendance-corrections-overview",
+      "title": "Attendance corrections",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-request-an-attendance-correction",
+      "title": "How to request an attendance correction",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-lock-and-reopen-an-attendance-period",
+      "title": "How to lock and reopen an attendance period",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

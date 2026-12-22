@@ -1,0 +1,137 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/manage-cycles",
+    "title": "How do I create, edit, archive or delete a cycle?",
+    "shortTitle": "Manage cycles",
+    "description": "Create time-boxed cycles with dates, edit their details, archive them to keep history, or delete them when no work item uses them, and open them on the board.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]/cycles",
+    "sidebarPath": "Projects → Project → Cycles",
+    "permissions": ["pm.cycle.write"],
+    "prerequisites": [
+      "The project is not Completed or Cancelled.",
+      "You hold cycle write access (default Founder, PMO, Operations Head)."
+    ],
+    "keywords": [
+      "cycle",
+      "sprint",
+      "new cycle",
+      "edit cycle",
+      "archive cycle",
+      "delete cycle",
+      "view on board",
+      "start date",
+      "end date"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 250,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-new-cycle",
+      "title": "Click + New cycle",
+      "summary": "Open the Cycles tab and click + New cycle in the header. The button is disabled with a reason if you lack write access or the project is read-only.",
+      "uiTargets": ["Cycles tab", "+ New cycle"]
+    },
+    {
+      "id": "fill-cycle-details",
+      "title": "Enter Name, Start date and End date",
+      "summary": "Name is required (maximum 200 characters). Start date and End date are optional; when both are given, End date must be on or after Start date.",
+      "uiTargets": ["Name", "Start date", "End date"]
+    },
+    {
+      "id": "create-cycle",
+      "title": "Click Create cycle",
+      "summary": "Create cycle confirms \"Cycle created.\" and adds a card with a derived status badge: Unscheduled, Upcoming, Active or Ended.",
+      "uiTargets": ["Create cycle", "Cancel"]
+    },
+    {
+      "id": "edit-cycle",
+      "title": "Click Edit to change a cycle",
+      "summary": "Edit opens the same fields in the Edit cycle dialog. Click Save changes for the toast \"Cycle updated.\"",
+      "uiTargets": ["Edit", "Save changes"]
+    },
+    {
+      "id": "archive-cycle",
+      "title": "Archive a cycle to keep its history",
+      "summary": "Click Archive and confirm \"Archive cycle?\" with \"Archive {name} and keep its work item history.\" Confirm Archive cycle for \"Cycle archived.\" The cycle leaves the list.",
+      "uiTargets": ["Archive", "Archive cycle"]
+    },
+    {
+      "id": "delete-cycle",
+      "title": "Delete an unused cycle",
+      "summary": "Click Delete and confirm \"Delete cycle?\" with \"Permanently delete {name}.\" Confirm Delete cycle for \"Cycle deleted.\" Delete is disabled when any work item, including archived items, references the cycle.",
+      "uiTargets": ["Delete", "Delete cycle"],
+      "callout": {
+        "tone": "warning",
+        "title": "Occupied cycles cannot be deleted",
+        "body": "The disabled tooltip reads \"Archive cycles that still contain work items\". Archive instead to keep the work item history."
+      }
+    },
+    {
+      "id": "view-on-board",
+      "title": "Click View on board",
+      "summary": "View on board opens /projects/{id}/board?cycle={id}, showing the cycle filter applied on the project board.",
+      "uiTargets": ["View on board"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Cycle created, updated, archived or deleted",
+    "toastCopy": "Cycle created. / Cycle updated. / Cycle archived. / Cycle deleted.",
+    "downstreamEffects": [
+      "Active cycle cards update progress and Backlog, Unstarted, Started and Completed counts from their work items.",
+      "Work items join a cycle through the Cycle field on the work item."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is + New cycle, Edit or Archive disabled?",
+      "answer": "Hover to read the reason: \"Cycle write permission is required.\" when you lack pm.cycle.write, or \"This project is {status} and is read-only.\" on Completed or Cancelled projects."
+    },
+    {
+      "question": "Why does the cycle dialog say \"End date must be on or after the start date.\"?",
+      "answer": "Set the End date to the same day or later than the Start date, or clear the dates."
+    },
+    {
+      "question": "Why is Delete disabled?",
+      "answer": "Work items, including archived ones, still reference this cycle. Use Archive to remove it from the list while keeping its history."
+    },
+    {
+      "question": "Why did a toast appear with a Reload action?",
+      "answer": "The server reported a reload-required conflict. Click Reload in the toast to fetch the latest cycles before retrying."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-cycles",
+      "title": "Project Cycles (Sprints)",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/project-board",
+      "title": "Project Board & Work Items",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-work-item",
+      "title": "How do I create a work item on the project board?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/move-and-edit-work-item",
+      "title": "How do I move or update a work item on the board?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/alerts-overview",
+    "title": "Alerts",
+    "shortTitle": "Alerts",
+    "description": "Send server problem alerts to one Discord channel through a webhook, choose which alerts are on, and send a test alert.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/alerts",
+    "sidebarPath": "Settings → Organisation → Alerts",
+    "permissions": ["admin.alerts.write"],
+    "prerequisites": [],
+    "keywords": [
+      "alerts",
+      "Discord",
+      "webhook",
+      "bot name",
+      "bot picture",
+      "test alert",
+      "server problems",
+      "main company"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 70,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Organisation → Alerts (/settings/alerts)",
+    "who": "The Founder or administrators holding the alerts write permission; the settings API accepts changes only in the main company.",
+    "connectsTo": "A single Discord channel webhook and the server alert rules that report problems."
+  },
+  "stateFlow": [
+    {
+      "label": "No webhook",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Alerts go nowhere until a Discord webhook is saved."
+    },
+    {
+      "label": "Webhook saved",
+      "tone": "info",
+      "branch": "main",
+      "note": "The saved URL is write-only; a hint says a webhook is saved."
+    },
+    {
+      "label": "Alerts enabled",
+      "tone": "success",
+      "branch": "main",
+      "note": "Ticked rules send problems to that channel."
+    },
+    {
+      "label": "Test sent or failed",
+      "tone": "success",
+      "branch": "exception",
+      "note": "Send test alert reports Test alert sent or Test alert not sent."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can set the webhook, bot details, enabled rules and send test alerts."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "One Discord channel webhook",
+      "body": "The Discord panel shows where alerts go (from settings, environment or none). Paste the channel webhook URL into Discord webhook. It is write-only: a saved hint reads \"A webhook is saved. Enter a new one to replace it.\""
+    },
+    {
+      "title": "Replacing or removing the webhook",
+      "body": "Tick Remove the saved webhook to clear it. Entering a new webhook and ticking remove at the same time is refused (WEBHOOK_BOTH). Webhook text must be a valid webhook URL (WEBHOOK_FORMAT)."
+    },
+    {
+      "title": "Bot identity",
+      "body": "Set Bot name (required, up to 80 characters) and optionally Bot picture as an https URL. Missing or overlong names fail with BOT_NAME_REQUIRED or BOT_NAME_TOO_LONG; a non-https picture fails AVATAR_FORMAT."
+    },
+    {
+      "title": "Choose which alerts are on",
+      "body": "The Which alerts are on legend holds one checkbox per alert rule. Only ticked rules are sent. Click Save and the toast reports \"Alert settings saved.\""
+    },
+    {
+      "title": "Test alert needs a saved webhook",
+      "body": "The Test alert panel sends one message to the saved webhook so you can confirm alerts arrive. Without a webhook it says \"Save a webhook first, then send a test alert.\" Success reports \"Test alert sent.\"; failure shows \"Test alert not sent\"."
+    }
+  ],
+  "bodyMarkdown": "## Main company only\n\nThe Alerts API accepts settings changes only in the main company. If you are working in another company you will see the message \"Change this setting while working in the main company.\" The page description reads \"Where problems with the server are reported. Alerts go to one Discord channel through its webhook.\"",
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/how-to-connect-discord-alerts",
+      "title": "How to connect Discord alerts",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Copy a Discord webhook, save bot settings and send a test alert."
+    },
+    {
+      "slug": "workspace/settings/organisation/audit-log-overview",
+      "title": "Audit log",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Review recorded settings changes."
+    }
+  ]
+}

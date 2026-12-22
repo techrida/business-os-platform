@@ -1,0 +1,135 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/document-templates-overview",
+    "title": "Templates",
+    "shortTitle": "Templates",
+    "description": "Create, edit, publish and retire quotation and contract wording templates with blocks, merge fields and signature options.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management", "sales"],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/documents/templates",
+    "sidebarPath": "Settings → Company → Templates",
+    "permissions": ["templates.manage"],
+    "prerequisites": [],
+    "keywords": [
+      "templates",
+      "quotation template",
+      "contract template",
+      "blocks",
+      "merge fields",
+      "publish",
+      "signature block",
+      "NDA",
+      "SLA"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 25,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Company → Templates (/settings/documents/templates)",
+    "who": "Staff holding the templates manage permission; Founders and Management usually keep it, and Sales uses published templates.",
+    "connectsTo": "Quotations and contracts, including their PDF wording, merge fields, line-table and signature blocks."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable; can be saved, previewed, published, set as default or discarded."
+    },
+    {
+      "label": "Published",
+      "tone": "success",
+      "branch": "main",
+      "note": "Read-only wording available to new documents; can be set as default or retired."
+    },
+    {
+      "label": "Default",
+      "tone": "info",
+      "branch": "main",
+      "note": "Copied for new templates and used by default; cannot be retired while default."
+    },
+    {
+      "label": "Retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Can no longer be set as default; documents already printed keep it."
+    },
+    {
+      "label": "Draft discarded",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Deleted permanently after confirmation."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full create, edit, publish, default and retire access."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains published wording when granted the templates permission."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Uses published templates on quotations."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Published and retired are read-only",
+      "body": "\"Published templates cannot be changed. Start a new template to change the wording.\" New templates start as drafts copied from the default published template or from built-in blocks."
+    },
+    {
+      "title": "Quotation and contract tabs",
+      "body": "The list has Quotation and Contract tabs. Contract templates also choose a Type: Fixed price, Time and materials, Retainer / AMC, Subscription, Hardware sale, NDA (Non-Disclosure Agreement), SLA (Service Level Agreement) or Partnership."
+    },
+    {
+      "title": "Blocks and fixed blocks",
+      "body": "Each block has a Title and Body with an Insert field menu for merge fields. Fixed blocks line_table, totals and signature show notes and cannot be removed; other blocks can be reordered or removed."
+    },
+    {
+      "title": "Save draft before publish",
+      "body": "Publish is disabled with \"Save the draft before publishing.\" while the template has unsaved changes. Save draft reports \"Draft saved.\""
+    },
+    {
+      "title": "Default and retire guards",
+      "body": "Retire asks \"Retire this template?\" and is blocked while the template is default: \"Set another template as default before retiring this one.\" Set as default reports \"This template is now the default.\""
+    },
+    {
+      "title": "Merge fields must exist",
+      "body": "Unknown placeholders fail with \"These fields do not exist: {{x}}.\" Conflicting edits return \"Someone else changed this template. Reload to see their changes.\""
+    }
+  ],
+  "bodyMarkdown": "## List and editor\n\nThe **Templates** list shows Name, Document, Type, Status (Draft, Published or Retired), Default and Last changed. The editor offers **Preview**, **Save draft**, **Publish**, **Set as default**, **Retire** and **Discard draft**. Discarding a draft asks \"Discard this draft?\" and explains the draft template is deleted and cannot be undone.",
+  "related": [
+    {
+      "slug": "workspace/settings/company/how-to-create-and-publish-a-template",
+      "title": "How to create and publish a template",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Build a quotation or contract template from blocks and publish it."
+    },
+    {
+      "slug": "workspace/settings/company/document-style-overview",
+      "title": "Document style and virus scanning",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Choose quotation layout and colour on the separate Document templates page."
+    }
+  ]
+}

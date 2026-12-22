@@ -1,0 +1,91 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/how-to-load-the-default-chart-of-accounts",
+    "title": "How to load the default chart of accounts",
+    "shortTitle": "Load default chart",
+    "description": "Populate an empty chart of accounts with example accounts, account roles and bank and expense links in one step.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/accounting/accounts",
+    "sidebarPath": "Finance → Ledger → Chart of accounts",
+    "permissions": ["gl.account.write"],
+    "prerequisites": [
+      "You have chart write access.",
+      "The chart of accounts has no accounts yet; Load default chart appears only when the chart is empty."
+    ],
+    "keywords": [
+      "default chart",
+      "example accounts",
+      "chart of accounts",
+      "load chart",
+      "setup",
+      "account roles"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 12,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-empty-chart",
+      "title": "Open an empty Chart of accounts",
+      "summary": "Go to Finance → Ledger → Chart of accounts. When no accounts exist, the page header shows Load default chart next to Add account.",
+      "uiTargets": ["Finance → Ledger → Chart of accounts", "Load default chart"]
+    },
+    {
+      "id": "confirm-load-default",
+      "title": "Confirm Load the default chart",
+      "summary": "Click Load default chart. In the dialog titled Load the default chart, review the explanation that it adds example accounts, links each bank and expense account and sets account roles, with every row marked Example until an accountant signs it off. Click Load default chart to confirm.",
+      "uiTargets": ["Load the default chart", "Load default chart"],
+      "callout": {
+        "tone": "info",
+        "title": "Review before real postings",
+        "body": "Every default row stays marked Example until an accountant signs it off. Check codes, roles and links against your own books."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Empty chart → default example chart loaded",
+    "toastCopy": "Default chart loaded",
+    "redirectPath": "/accounting/accounts",
+    "downstreamEffects": [
+      "Example accounts appear in the tree with Example badges, and account roles plus bank and expense links are filled.",
+      "If the books require approval, the load is sent for approval instead of applying immediately."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Load default chart missing?",
+      "answer": "The button appears only while the chart has no accounts. If rows already exist, add accounts individually or edit the existing ones."
+    },
+    {
+      "question": "Why did I get \"The chart already has accounts.\"?",
+      "answer": "Another user added an account before your load completed. Reload the page to see the current chart."
+    },
+    {
+      "question": "Do I need to review the example accounts?",
+      "answer": "Yes. Every row is marked Example until an accountant signs it off, so check codes, postable and control settings, roles and links against your own books."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Learn how the account tree, roles, links and approvals work."
+    },
+    {
+      "slug": "workspace/finance/how-to-link-account-roles-and-links",
+      "title": "How to link account roles and links",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Review or change the mapped roles and links after loading."
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-enable-currencies-and-set-rate-age",
+    "title": "How to enable currencies and set rate age",
+    "shortTitle": "Enable currencies",
+    "description": "As a Founder, choose which currencies documents may use and the maximum age of an exchange rate before foreign-currency documents are refused.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/settings/currencies",
+    "sidebarPath": "Settings → Finance → Currencies and exchange rates",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [
+      "You are signed in as Founder or another holder of the settings write permission; Finance users with only the exchange-rate permission do not see this card."
+    ],
+    "keywords": [
+      "enable currencies",
+      "Currencies in use",
+      "oldest exchange rate",
+      "rate age",
+      "NPR",
+      "INR",
+      "USD"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 11,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-currencies",
+      "title": "Open Settings → Finance → Currencies and exchange rates",
+      "summary": "In the Finance settings group choose Currencies and exchange rates. As a Founder you see the Currencies card above the Exchange rates panel.",
+      "uiTargets": ["Settings → Finance → Currencies and exchange rates", "Currencies"]
+    },
+    {
+      "id": "choose-currencies-and-age",
+      "title": "Tick Currencies in use, set the rate age and click Save",
+      "summary": "Under Currencies in use, NPR stays ticked and disabled while INR and USD can be turned on or off. Set Oldest exchange rate allowed (days) to a whole number from 1 to 365, then click Save on the sticky bar. The toast reports \"Changes saved.\"",
+      "uiTargets": [
+        "Currencies in use",
+        "NPR (always on)",
+        "INR",
+        "USD",
+        "Oldest exchange rate allowed (days)",
+        "Save"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "What the day limit does",
+        "body": "A document in USD or INR is refused when the newest rate is older than this limit. Keep rates current before raising the limit's effect in daily work."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Enabled currencies and maximum rate age updated",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/currencies",
+    "downstreamEffects": [
+      "Ticked currencies are offered on new documents; unticked ones are not.",
+      "Documents in USD or INR are refused when the newest exchange rate is older than the allowed days.",
+      "Every change is recorded in the audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I see the Currencies card?",
+      "answer": "The card loads only for holders of admin.settings.write (the Founder). Finance staff with only the exchange-rate permission see the Exchange rates panel alone."
+    },
+    {
+      "question": "Why is my day value rejected?",
+      "answer": "Oldest exchange rate allowed (days) must be a whole number from 1 to 365."
+    },
+    {
+      "question": "Why was a USD or INR document refused?",
+      "answer": "The newest rate is older than the allowed number of days. Add a newer exchange rate, or as Founder review the day limit."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/currencies-overview",
+      "title": "Currencies and exchange rates",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand the Currencies card, rate age and recent rates."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-add-an-exchange-rate",
+      "title": "How to add an exchange rate",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Add an effective-dated NPR rate for a currency."
+    }
+  ]
+}

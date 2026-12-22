@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-configure-reminder-rules",
+    "title": "How to configure reminder rules",
+    "shortTitle": "Configure reminder rules",
+    "description": "Set the reminder steps relative to the due date, optional call tasks, send hour in Kathmandu time, and Skip Saturday on the Reminders page.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/receivables/reminders",
+    "sidebarPath": "Sales → Receivables → Reminders",
+    "permissions": ["settings.finance.write"],
+    "prerequisites": [
+      "You hold settings.finance.write (Accountant, Finance) or admin.settings.write (Founder).",
+      "The receivables.reminders setting is readable."
+    ],
+    "keywords": [
+      "reminder rules",
+      "steps",
+      "days from due date",
+      "send hour",
+      "skip Saturday",
+      "call task",
+      "Kathmandu time"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 56,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "edit-steps",
+      "title": "Edit the reminder steps",
+      "summary": "Open Sales → Receivables → Reminders (/receivables/reminders). In Reminder rules under Steps, set each row's Days from the due date (whole number -60 to 365; use a minus sign for days before the due date) and tick Create a task where a collection call task should be created.",
+      "uiTargets": ["Reminder rules", "Steps", "Days from the due date", "Create a task"]
+    },
+    {
+      "id": "add-or-remove-steps",
+      "title": "Add or remove steps",
+      "summary": "Click Add step to add a row, up to 8 steps; a new row defaults to the latest day plus one. Click Remove to drop a row; Remove is disabled when only one step remains.",
+      "uiTargets": ["Add step", "Remove"],
+      "callout": {
+        "tone": "info",
+        "title": "Each step needs its own day",
+        "body": "Steps run from 1 to 8 and every step must use a different day from -60 to 365."
+      }
+    },
+    {
+      "id": "set-send-hour-and-saturday",
+      "title": "Choose the send hour and Skip Saturday",
+      "summary": "Pick Send hour from 00:00 to 23:00; reminder emails go out at or after this hour in Kathmandu time. Tick Skip Saturday if weekend emails should wait.",
+      "uiTargets": ["Send hour", "Skip Saturday"]
+    },
+    {
+      "id": "check-preview-and-save",
+      "title": "Check the Email preview and click Save",
+      "summary": "Review the Email preview on the right with its Subject and body, noting that real emails list the customer's own invoices. Select Save; the pending label reads Saving….",
+      "uiTargets": ["Email preview", "Save", "Saving…"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Reminder rules setting updated",
+    "toastCopy": "Saved.",
+    "downstreamEffects": [
+      "The setting is saved with an optimistic version check and the page revalidates with the saved rules.",
+      "Future scheduled reminders follow the new steps, send hour and Skip Saturday setting."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say my roles do not include reminder settings?",
+      "answer": "Reminder rules are for the finance team: Accountant and Finance hold settings.finance.write and the Founder holds admin.settings.write through the access console. Ask an administrator if you need access."
+    },
+    {
+      "question": "Why are the steps refused?",
+      "answer": "Each step needs a whole number of days from -60 to 365 and its own day. An inline error marks the row, and the server message says Check the steps: each needs a whole number of days from -60 to 365, and its own day."
+    },
+    {
+      "question": "Why is the save refused as stale or forbidden?",
+      "answer": "A stale version means someone else saved the rules after you loaded them; reload and reapply your changes. A 403 says Your roles do not let you change reminder rules; other failures say The rules could not be saved. Try again."
+    },
+    {
+      "question": "What if the reminder switch is off or rules fail to load?",
+      "answer": "If the outbound reminder switch is off an alert notes that emails are switched off, tasks are still created, and an administrator can turn on Payment reminders to customers in Settings. If rules fail to load, use Reload."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-send-reminder-now",
+      "title": "How to send a payment reminder now",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/receivables-reminders",
+      "title": "Payment reminders, holds & promises to pay",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/sales/how-to-put-invoice-on-hold",
+      "title": "How to put an invoice on hold and resolve it",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

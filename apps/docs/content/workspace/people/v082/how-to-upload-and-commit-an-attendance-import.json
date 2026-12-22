@@ -1,0 +1,124 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-upload-and-commit-an-attendance-import",
+    "title": "How to upload, commit, and clean up an attendance import",
+    "shortTitle": "Upload and commit import",
+    "description": "Upload a ZKTeco .dat or CSV device file, check the parsed preview, commit new punches, and resolve or ignore invalid lines with a note.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["hr", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/attendance/imports",
+    "sidebarPath": "Work → Attendance → All → Imports",
+    "permissions": ["attendance.raw.read", "attendance.import"],
+    "prerequisites": [
+      "You hold attendance.raw.read and attendance.import.",
+      "An active device and its device-user mappings are set up in Settings → People → Attendance.",
+      "The device export file is no larger than 2 MB and matches one of the two supported formats."
+    ],
+    "keywords": [
+      "upload attendance",
+      "ZKTeco",
+      "attlog",
+      "CSV",
+      "preview",
+      "commit import",
+      "discard import",
+      "error queue",
+      "resolve",
+      "ignore"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 110,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "choose-device-format",
+      "title": "Open Imports and choose the device and file format",
+      "summary": "Go to Work → Attendance → All → Imports. In the Upload file panel pick the Device and the File format: ZKTeco attendance log (.dat) or CSV (device_user_id, punched_at).",
+      "uiTargets": ["Work → Attendance", "All", "Imports", "Device", "File format"]
+    },
+    {
+      "id": "upload-file",
+      "title": "Choose or drop the file",
+      "summary": "Pick the device export file or drop it onto the File area. The upload starts automatically once device, format, and file are present. Files over 2 MB are refused with a split-and-upload message.",
+      "uiTargets": ["File", "or drop the file here", "Uploading…"]
+    },
+    {
+      "id": "review-preview",
+      "title": "Review the preview counts and lines",
+      "summary": "The import page opens at /attendance/imports/[id]. Check New, Duplicate, and Invalid counts, then scan the Preview table (first 200 punches) and the Invalid lines table for bad timestamp, future time, unknown device, or bad format problems.",
+      "uiTargets": ["New", "Duplicate", "Invalid", "Preview", "Invalid lines"]
+    },
+    {
+      "id": "commit-or-discard",
+      "title": "Commit the new punches or discard the preview",
+      "summary": "Click Commit to add the new punches; duplicates are skipped and invalid lines go to the error queue. Click Discard instead to clear the preview without adding anything. After commit the page shows Committed on and the rows Digest, or says no new punches were added.",
+      "uiTargets": ["Commit", "Discard", "Digest"],
+      "callout": {
+        "tone": "info",
+        "title": "Only new rows are added",
+        "body": "A punch already stored from an earlier import is marked Duplicate and skipped, so re-uploading the same file is harmless."
+      }
+    },
+    {
+      "id": "handle-error-lines",
+      "title": "Resolve or ignore unreadable lines",
+      "summary": "After commit, the Error queue lists each open line with its problem. Click Resolve (a corrected file will carry the punch) or Ignore, write a note up to 1,000 characters, and click Save. The handled line becomes final and shows the note.",
+      "uiTargets": ["Error queue", "Resolve", "Ignore", "Note", "Save"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Previewed → Committed (or Discarded); open error lines → Resolved or Ignored",
+    "toastCopy": "Saved.",
+    "redirectPath": "/attendance/imports/[id]",
+    "downstreamEffects": [
+      "Committed punches appear in day details, raw punch panels, and attendance recalculation.",
+      "Unreadable lines wait in the error queue until someone with attendance.import handles them.",
+      "Unmapped device users surface as exceptions until device user mappings are added.",
+      "Attendance days for the imported dates can be recalculated from the register."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the Upload file panel say No active device?",
+      "answer": "No device is Active in Settings → People → Attendance. Add or reactivate a device there, then reload the imports page."
+    },
+    {
+      "question": "Why is the file refused before preview?",
+      "answer": "The upload must be multipart form data with a chosen device, a supported format, and a non-empty file under 2 MB. A larger file shows The file is larger than 2 MB. Split it and upload the parts one by one."
+    },
+    {
+      "question": "Why can I see Resolve and Ignore but the dialog will not save without a note?",
+      "answer": "Each error-queue decision requires a note of up to 1,000 characters explaining what was done or why the line was ignored. Enter a note and click Save."
+    },
+    {
+      "question": "Why does a preview say expired or discarded?",
+      "answer": "Expired previews timed out and discarded previews were cleared. Upload the file again to create a fresh preview."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/attendance-imports-overview",
+      "title": "Attendance imports",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-attendance-exceptions",
+      "title": "How to review attendance exceptions",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-use-attendance-register",
+      "title": "How to use the company attendance register",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

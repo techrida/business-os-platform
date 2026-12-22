@@ -1,0 +1,233 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/stock-on-hand",
+    "title": "Stock on Hand",
+    "shortTitle": "Stock on hand",
+    "description": "See what is on hand in each warehouse and location, how much is reserved and available, and the stock value when you can read costs.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/stock",
+    "sidebarPath": "Inventory → Stock → On hand",
+    "permissions": ["inventory.stock.read", "catalogue.read", "inventory.cost.read"],
+    "prerequisites": [
+      "At least one warehouse with active storage locations exists.",
+      "Stock has been posted through receipts, deliveries, issues, transfers, returns or adjustments."
+    ],
+    "keywords": [
+      "stock on hand",
+      "available stock",
+      "reserved",
+      "warehouse",
+      "location",
+      "inventory value",
+      "batch",
+      "stock register"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Reading the stock table\n\nThe table lists one row per item and location, with an item code link into the movement ledger. The Location column marks Storage, Quarantine and In transit kinds, and adds a batch note such as \"Batch B-204 — expires 2083-11-30\" when the stock is batch-tracked. The pager offers rows-per-page options from the shared table settings.\n\n## Who sees what\n\nWithout stock read access the page shows \"Your roles do not include stock.\" with a Back to the start page button. The Category filter loads only when you also hold catalogue read access; otherwise it stays hidden. Cost readers see the Value column alongside On hand, Reserved and Available.",
+  "atAGlance": {
+    "where": "Inventory → Stock → On hand (/inventory/stock)",
+    "who": "Staff with stock read access: Founder, Management, Finance, Accountant, Sales, PMO, Operations Head, Procurement, Warehouse and Operations Officer by default. Value needs cost read access; the Category filter needs catalogue read access.",
+    "connectsTo": "Stock Movements, Items Catalogue, Warehouses & Locations and Serials & Batches."
+  },
+  "stateFlow": [
+    {
+      "label": "Posted movement",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Receipts, deliveries, issues, transfers, returns and adjustments set the balance."
+    },
+    {
+      "label": "On hand",
+      "tone": "info",
+      "branch": "main",
+      "note": "Total quantity in each warehouse and location."
+    },
+    {
+      "label": "Reserved",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Units already promised to orders or deliveries."
+    },
+    {
+      "label": "Available",
+      "tone": "success",
+      "branch": "main",
+      "note": "On hand minus reserved, counted in storage locations only."
+    },
+    {
+      "label": "Cost value",
+      "tone": "info",
+      "branch": "main",
+      "note": "Shown only with inventory cost read access."
+    },
+    {
+      "label": "Quarantine / In transit",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Non-storage locations hold stock but do not count toward Available."
+    },
+    {
+      "label": "Zero-stock line",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Hidden while Only items with stock is checked; uncheck it to include zero rows."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Full access, including cost columns."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost when cost access is granted (default)."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost by default."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost by default."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Checks availability before promising stock. No cost column by default."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads stock for delivery planning."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost by default."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads stock for replenishment. No cost column by default."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Works from warehouse stock daily. No cost column by default."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads stock for field and delivery work."
+    },
+    {
+      "role": "marketing",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock access by default; catalogue read only."
+    },
+    {
+      "role": "hr",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock access by default; catalogue read only."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Available excludes reserved",
+      "body": "Available is on hand minus reserved, and counts storage locations only. Quarantine and in-transit locations keep their own on-hand rows but do not add to Available."
+    },
+    {
+      "title": "Value is cost-gated",
+      "body": "The Value column appears only when your roles include inventory cost read access. Quantity trimming shows 4.0000 as 4 and 2.5000 as 2.5."
+    },
+    {
+      "title": "Every filter lives in the URL",
+      "body": "Search, Warehouse, Location, Category and Only items with stock update address-bar query parameters immediately; there is no Apply button. The onlyAvailable=false parameter appears when the checkbox is unchecked."
+    },
+    {
+      "title": "Empty and error states",
+      "body": "With filters on, an empty table shows No stock matches with Clear filters. With no filters it shows No stock yet. A load failure shows the Stock did not load alert."
+    },
+    {
+      "title": "Stale page numbers clamp",
+      "body": "If filters shrink the result set, a page number beyond the last page is clamped to the last page instead of showing an empty table."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/stock-movements",
+      "title": "Stock Movements",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Audit every stock change and open its source document."
+    },
+    {
+      "slug": "workspace/inventory/items-catalogue",
+      "title": "Items Catalogue",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Set up the items that appear in stock."
+    },
+    {
+      "slug": "workspace/inventory/warehouses",
+      "title": "Warehouses & Locations",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage warehouses and the locations stock sits in."
+    },
+    {
+      "slug": "workspace/inventory/workflows/check-stock-on-hand",
+      "title": "How do I check stock on hand by warehouse or location?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Filter the on-hand register step by step."
+    }
+  ]
+}

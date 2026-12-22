@@ -1,0 +1,130 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/bills",
+    "title": "Vendor Bills and Payment Tracking",
+    "shortTitle": "Bills",
+    "description": "Submit a bill with its invoice file and details, track each bill status, and see payments recorded against a bill including TDS withheld.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/bills",
+    "sidebarPath": "Bills",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Vendor Portal.",
+      "Submitting a bill needs a fully approved vendor account."
+    ],
+    "keywords": ["vendor bill", "submit bill", "payment tracking", "TDS withheld", "vendor portal"],
+    "lastVerified": "2026-12-21",
+    "order": 80,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Your bills\n\nThe page title is **Your bills**. The table shows **Bill**, **Your invoice**, **Invoice date**, **Status**, and **Payable**. Statuses are **Received**, **Being checked**, **Approved for payment**, and **Rejected**. Use **Search bills** and the **Status** filter to find a bill. Fully approved accounts see **Submit a bill**.\n\n### Submitting a bill\n\nThe Submit a bill page asks for **Your bill** (one PDF or picture up to 25 MB), **Your invoice number**, **Invoice date**, **Currency**, **Total on your invoice**, and an optional **Purchase order**. Select **Submit bill**. A success alert says **We received your bill. Our team will check it, and it will appear in your bills once we have entered it.**\n\n### Bill detail\n\nA bill page shows the bill number, status badge, **Your invoice**, **Invoice date**, **TDS withheld**, and **Payable**. The **Payments** section lists **Paid on**, **Bank reference**, and **Amount**, or says **No payments have been made against this bill yet.**",
+  "atAGlance": {
+    "where": "Vendor Portal -> Bills",
+    "who": "Vendor accounts that can view bills. Submitting needs full approval.",
+    "connectsTo": "Purchase orders, Deliveries, Home to-do items, and the company billing team."
+  },
+  "stateFlow": [
+    {
+      "label": "Received",
+      "tone": "info",
+      "branch": "main",
+      "note": "The company has entered the bill."
+    },
+    {
+      "label": "Being checked",
+      "tone": "warning",
+      "branch": "main",
+      "note": "The company is checking the bill against its records."
+    },
+    {
+      "label": "Approved for payment",
+      "tone": "success",
+      "branch": "main"
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception"
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Submission then entry",
+      "body": "A submitted bill first goes to the company for checking and entry. It appears in Your bills once the company has entered it."
+    },
+    {
+      "title": "Invoice date cannot be in the future",
+      "body": "Enter the date printed on your invoice, today or earlier."
+    },
+    {
+      "title": "Linking a purchase order is optional",
+      "body": "You can link one of your purchase orders or leave the bill not linked to an order."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why does my bill not appear in Your bills yet?",
+      "answer": "A submitted bill appears only after the company has checked and entered it. Wait for it to show in the list, or check Home for updates."
+    },
+    {
+      "question": "Why can I not submit a bill?",
+      "answer": "Submitting a bill needs a fully approved vendor account. Other accounts can view bills but not send a new one."
+    },
+    {
+      "question": "Why was my invoice date refused?",
+      "answer": "The invoice date cannot be after today. Enter the date printed on your invoice."
+    },
+    {
+      "question": "Why can I not see a bill I saw in the Bill inbox?",
+      "answer": "Bill inbox submissions are checked by the company first. They appear in Your bills after the company enters them."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See bills the company has received from you and each bill status.",
+      "Submit a bill with the invoice file, your invoice number, invoice date, currency, total, and optional purchase order link.",
+      "Open a bill to see your invoice details, TDS withheld, payable amount, and payments made."
+    ],
+    "staysInternal": [
+      "How the company checks your bill and enters it into its accounts.",
+      "Internal payment scheduling and approval steps."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/submit-a-bill-against-a-po",
+      "title": "Submit a bill against a purchase order",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Step-by-step bill submission."
+    },
+    {
+      "slug": "portal/vendor/track-a-vendor-bill-and-payments",
+      "title": "Track a vendor bill and payments",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Check bill status and payment rows."
+    },
+    {
+      "slug": "portal/vendor/vendor-bill-to-payables-inbox",
+      "title": "From bill submission to payment",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See what happens after you submit a bill."
+    },
+    {
+      "slug": "portal/vendor/rfq-and-bids",
+      "title": "Respond to RFQs and submit bids",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Overview guide for vendor submissions."
+    }
+  ]
+}

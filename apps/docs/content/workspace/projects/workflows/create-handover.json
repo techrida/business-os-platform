@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/create-handover",
+    "title": "How do I create a handover draft from a confirmed sales order?",
+    "shortTitle": "Create a handover",
+    "description": "Start a Sales-to-Delivery handover in Draft status from a confirmed sales order so the checklist and proposed PM can be prepared.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "sales", "pmo"],
+    "estimatedMinutes": 2,
+    "appRoute": "/handovers",
+    "sidebarPath": "Projects → Handovers → New handover",
+    "permissions": ["project.handover.write"],
+    "prerequisites": [
+      "A confirmed sales order exists and you know its Sales Order ID.",
+      "You hold handover write access (Sales own scope, PMO all scope, Founder)."
+    ],
+    "keywords": [
+      "handover",
+      "new handover",
+      "handover draft",
+      "confirmed sales order",
+      "sales to delivery",
+      "projects"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 110,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-handovers",
+      "title": "Open Handovers under Projects",
+      "summary": "In the sidebar under the Projects group, select Handovers. The queue lists existing handovers and shows the New handover action when you have write access.",
+      "uiTargets": ["Projects → Handovers", "New handover"]
+    },
+    {
+      "id": "open-new-handover",
+      "title": "Click New handover",
+      "summary": "Click New handover at the top right. The dialog is titled New handover and explains \"Create a draft from a confirmed sales order.\"",
+      "uiTargets": ["New handover"]
+    },
+    {
+      "id": "enter-sales-order-id",
+      "title": "Enter the Sales order ID",
+      "summary": "Paste the Sales Order ID of a confirmed sales order into the Sales order ID field. The API checks that the order is confirmed and has no existing handover.",
+      "uiTargets": ["Sales order ID"],
+      "callout": {
+        "tone": "info",
+        "title": "Confirmed orders only",
+        "body": "Draft or unconfirmed sales orders cannot start a handover. Confirm the sales order first, then return here."
+      }
+    },
+    {
+      "id": "create-draft",
+      "title": "Click Create draft",
+      "summary": "Click Create draft. On success the toast says \"Handover created\" and the browser opens /handovers/{id}. Click Cancel to close the dialog without creating anything.",
+      "uiTargets": ["Create draft", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft handover",
+    "toastCopy": "Handover created",
+    "redirectPath": "/handovers/[id]",
+    "downstreamEffects": [
+      "The queue row shows Draft, Checklist 0 / 8 complete, Returns 0 and Proposed PM Unassigned.",
+      "The handover detail page opens so you can choose the proposed PM and fill the checklist."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Create draft say \"Enter a confirmed sales order ID.\"?",
+      "answer": "The Sales order ID field was blank. Paste the ID of a confirmed sales order and try again."
+    },
+    {
+      "question": "Why is there an error under the field after I click Create draft?",
+      "answer": "The API rejected the order, for example because it is not confirmed or already has a handover. The API message appears under the field or as a toast."
+    },
+    {
+      "question": "Why can I not see New handover?",
+      "answer": "Your roles lack handover write access. Ask an administrator for the grant; the API rejects creation without it even if the button is reached."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/sales-handovers",
+      "title": "Sales-to-Delivery Handovers",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/prepare-handover-checklist",
+      "title": "How do I complete and submit a handover for PM review?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/accept-handover",
+      "title": "How do I accept a handover and create the draft project?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

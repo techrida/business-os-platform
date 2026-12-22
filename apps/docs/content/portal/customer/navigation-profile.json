@@ -1,0 +1,94 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/navigation-profile",
+    "title": "Portal Navigation and Account Menu",
+    "shortTitle": "Navigation & profile",
+    "description": "Find your way around the Customer Portal top bar, switch between sections, open your profile, sign out, and install the portal as an app.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/",
+    "sidebarPath": "Top bar",
+    "permissions": [],
+    "prerequisites": ["You are signed in to the Customer Portal."],
+    "keywords": ["navigation", "top bar", "profile", "sign out", "install app", "PWA"],
+    "lastVerified": "2026-12-21",
+    "order": 110,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Top bar\n\nThe top bar shows your company name or logo and the label **Customer portal**. The main links are **Home**, **Quotations**, **Projects**, **Billing**, and, for company portal administrators, **Users**.\n\nOn the right you can find **Install Business OS** when your browser offers installation, your account button with your picture or initials and name, and **Sign out**. Selecting your account opens **Your profile**, where you can update your profile picture, name, and security details.\n\n### Footer\n\nThe footer includes a **Source code (AGPL-3.0)** link.",
+  "atAGlance": {
+    "where": "Customer Portal top bar on every page",
+    "who": "Any signed-in customer portal user. The Users link appears only for company portal administrators.",
+    "connectsTo": "Every Customer Portal section plus your profile and sign-out controls."
+  },
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Projects tab covers Milestones",
+      "body": "Projects stays highlighted while you are in the Projects section, including the Milestones tab."
+    },
+    {
+      "title": "Billing tab covers Payments",
+      "body": "Billing stays highlighted on Invoices, Payments, and statement pages."
+    },
+    {
+      "title": "Only live links appear",
+      "body": "Links for features that are not yet available, such as Contracts, are not shown in the navigation."
+    }
+  ],
+  "stateFlow": [],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why do I not see the Users link?",
+      "answer": "The Users section is available only to company portal administrators. Ask your administrator if you need access."
+    },
+    {
+      "question": "Why is the Install Business OS button missing?",
+      "answer": "The install option appears only when your browser supports it and offers installation on a wide screen."
+    },
+    {
+      "question": "What should I do if a page fails to load?",
+      "answer": "Select Try again. If the problem keeps happening, contact the person who sent you the quotation or shared your portal access."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Move between Home, Quotations, Projects, Billing, and Users from the top bar.",
+      "Open your profile to update your picture, name, and security settings.",
+      "Sign out of the portal.",
+      "Install the portal as an app when your browser offers the option."
+    ],
+    "staysInternal": [
+      "Internal staff navigation and screens.",
+      "Company billing and user data that your account is not enabled to see."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/home",
+      "title": "Customer Portal Home and to-do list",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "See what needs your attention first."
+    },
+    {
+      "slug": "portal/customer/access-and-session-states",
+      "title": "Portal sign-in and access states",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Understand sign-in, offline, and access notices."
+    },
+    {
+      "slug": "portal/customer/users",
+      "title": "Company Portal Users",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Manage colleagues if you are a company portal administrator."
+    }
+  ]
+}

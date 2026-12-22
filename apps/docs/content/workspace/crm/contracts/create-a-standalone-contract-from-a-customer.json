@@ -1,0 +1,113 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/contracts/create-a-standalone-contract-from-a-customer",
+    "title": "How to create an NDA, SLA, or partnership contract",
+    "shortTitle": "Standalone contract",
+    "description": "Draft a non-commercial contract for a customer — NDA, SLA, or Partnership — with an optional published template.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/contracts",
+    "sidebarPath": "CRM → Contracts",
+    "permissions": ["contract.draft"],
+    "prerequisites": [
+      "You have contract.draft.",
+      "The customer exists in CRM → Customers.",
+      "Optional: a published template for the chosen type."
+    ],
+    "keywords": ["contract", "NDA", "SLA", "partnership", "standalone", "customer", "template"],
+    "lastVerified": "2026-12-21",
+    "order": 52,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-new-contract",
+      "title": "Open New contract",
+      "summary": "Go to CRM → Contracts and click New contract in the header.",
+      "uiTargets": ["CRM → Contracts", "New contract"]
+    },
+    {
+      "id": "choose-noncommercial-type",
+      "title": "Choose NDA, SLA, or Partnership",
+      "summary": "In Type pick NDA, SLA, or Partnership. The second field changes its label from Accepted quotation to Customer.",
+      "uiTargets": ["Type", "NDA", "SLA", "Partnership", "Customer"]
+    },
+    {
+      "id": "pick-customer",
+      "title": "Pick the customer",
+      "summary": "Choose the Customer from the combobox (required). If no customers are available, the dialog is disabled with There is no customer to contract with.",
+      "uiTargets": ["Customer"]
+    },
+    {
+      "id": "template-title",
+      "title": "Optionally choose a template and enter a title",
+      "summary": "Optionally select a Template published for that type and fill Title (required, up to 200 characters).",
+      "uiTargets": ["Template", "Title"]
+    },
+    {
+      "id": "create-draft",
+      "title": "Click Create draft",
+      "summary": "Click Create draft and wait through Creating…. Business OS redirects to /contracts/{id}?created=1 with the new draft.",
+      "uiTargets": ["Create draft"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft contract with a Draft version",
+    "toastCopy": "Contract created.",
+    "redirectPath": "/contracts/{id}?created=1",
+    "downstreamEffects": [
+      "The contract page shows the Contract created. alert and Draft status badges.",
+      "Clauses start from the chosen template or the default template.",
+      "Next, edit the clauses and submit the contract for approval."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say There is no customer to contract with?",
+      "answer": "No customers are available to choose. Create or check the customer in CRM → Customers first. If the list failed, the dialog shows The list could not be loaded. Reload the page to try again."
+    },
+    {
+      "question": "Why does the form refuse to create the draft?",
+      "answer": "Required fields show Choose a customer., Enter a title., or template errors such as The template is not published. or This template is for another kind of document."
+    },
+    {
+      "question": "Why is New contract missing or creation refused?",
+      "answer": "The New contract button needs contract.draft. Without it the page shows Your roles do not include drafting contracts."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/contracts/create-a-contract-from-an-accepted-quotation",
+      "title": "How to create a contract from an accepted quotation",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a commercial contract from an accepted quotation instead."
+    },
+    {
+      "slug": "workspace/crm/contracts/edit-contract-clauses",
+      "title": "How to edit and save a contract's clauses",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Adjust clause text before submitting the contract."
+    },
+    {
+      "slug": "workspace/crm/contracts/submit-a-contract-for-approval",
+      "title": "How to submit a contract for approval",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Route the draft to approvers or auto-approve it."
+    },
+    {
+      "slug": "workspace/crm/contracts/overview",
+      "title": "Contracts overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See contract types, statuses, and key rules."
+    }
+  ]
+}

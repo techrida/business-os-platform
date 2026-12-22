@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/bills/how-to/submit-bill-approval",
+    "title": "How do I submit a bill for approval?",
+    "shortTitle": "Submit a bill for approval",
+    "description": "Send a matched or exception-approved bill for approval and have a different person decide it in Work Inbox.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["accountant", "founder", "management", "finance"],
+    "estimatedMinutes": 2,
+    "appRoute": "/payables/bills/[id]",
+    "sidebarPath": "Purchasing → Bills → Submit for approval",
+    "permissions": ["payables.bill.enter", "approvals.requests.act"],
+    "prerequisites": [
+      "You hold payables.bill.enter to submit.",
+      "The bill is submittable: Matched in matching, or Exception pending with Exception approved, or No order in draft/matching.",
+      "The invoice file has scanned clean and a different approver is available."
+    ],
+    "keywords": [
+      "submit bill",
+      "bill approval",
+      "approvals inbox",
+      "Awaiting approval",
+      "separation of duties",
+      "keyer cannot approve"
+    ],
+    "order": 75
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "check-and-open-submit",
+      "title": "Check Totals, Lines and Match, then click Submit for approval",
+      "summary": "Review the bill, then click Submit for approval. The \"Submit {bill}\" dialog explains \"Sends the bill to its approvers. You cannot approve a bill you keyed in. Once submitted, the bill can no longer be matched or changed.\"",
+      "uiTargets": ["Totals", "Lines", "Match", "Submit for approval", "Submit {bill}"]
+    },
+    {
+      "id": "confirm-submit",
+      "title": "Confirm Submit for approval",
+      "summary": "Click Submit for approval in the dialog. The done message reads \"The bill was sent for approval. It is approved in the approvals inbox, by someone other than the person who keyed it in.\" Close the dialog.",
+      "uiTargets": ["Submit for approval", "Done"]
+    },
+    {
+      "id": "approver-decides-in-inbox",
+      "title": "Approver decides in Work → Inbox",
+      "summary": "The approver opens Work → Inbox, finds the approval request and uses Approve (with an optional comment), Return for changes or Reject in /inbox/[id].",
+      "uiTargets": ["Work → Inbox", "Approve", "Return for changes", "Reject"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft/Matching/Exception pending → Awaiting approval → Approved on approval",
+    "toastCopy": "The bill was sent for approval. It is approved in the approvals inbox, by someone other than the person who keyed it in.",
+    "redirectPath": "/payables/bills/[id]",
+    "downstreamEffects": [
+      "The bill becomes Awaiting approval and shows a \"See the approval request\" link under Bill facts; decisions are recorded in Approval history.",
+      "On approval the bill becomes Approved, creates a payable item and becomes eligible for a payment request.",
+      "Once submitted the bill can no longer be matched or edited."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does submit say the invoice has not scanned clean?",
+      "answer": "BILL_DOCUMENT_NOT_CLEAN: \"The invoice file has not scanned clean. Reload the draft bill to check its scan status…\". If the scan failed, replace the invoice file on the draft first."
+    },
+    {
+      "question": "Why does submit say the bill is not matched?",
+      "answer": "BILL_NOT_MATCHED: \"This bill is not matched to its purchase order and receipt yet, so it cannot be submitted…\". Run Match again, receive missing goods, or request and obtain a match exception."
+    },
+    {
+      "question": "Why can nobody approve or why can I not approve it myself?",
+      "answer": "NO_ELIGIBLE_APPROVER says \"This bill needs approval, but nobody can approve it right now. Nothing was changed…\". The keyer of a bill can never approve it; a different person with approval access must decide it in Inbox."
+    },
+    {
+      "question": "Why is Submit for approval no longer shown?",
+      "answer": "The bill left a submittable status (for example already Awaiting approval or Approved): \"This bill can no longer be submitted. Reload to see where it stands.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/bills/how-to/match-bill",
+      "title": "How do I match a bill against its purchase order and receipts?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Run Match again to compare a PO-linked bill with its order and confirmed receipts and read the tolerance result."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/request-match-exception",
+      "title": "How do I request a match exception for an out-of-tolerance bill?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Explain an out-of-tolerance variance and optionally upload evidence so Finance can approve or reject a match exception."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/create-payment-request",
+      "title": "How do I create a payment request for approved bills?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build a draft payment request for one vendor and currency from approved bills with a verified bank account, then review it."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/void-or-discard-bill",
+      "title": "How do I void an approved bill or discard a draft bill?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Void an approved bill with a vendor debit note when no payment blocks it, or discard a draft and free its invoice number."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

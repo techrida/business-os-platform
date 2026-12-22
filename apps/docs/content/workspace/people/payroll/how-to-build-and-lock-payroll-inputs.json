@@ -1,0 +1,170 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-build-and-lock-payroll-inputs",
+    "title": "How to build, waive, lock or reopen payroll inputs",
+    "shortTitle": "Build & lock inputs",
+    "description": "Build a monthly payroll-input register from a locked attendance period, review lines and exceptions, waive blockers with a reason, lock the register, request a reopen, and download the CSV.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["founder", "hr", "finance"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payroll-inputs",
+    "sidebarPath": "People → Payroll → Inputs",
+    "permissions": [
+      "payroll_input.read",
+      "payroll_input.prepare",
+      "payroll_input.lock",
+      "attendance.period.lock"
+    ],
+    "prerequisites": [
+      "The attendance period for the month is locked.",
+      "Your account holds payroll_input.read; Build, Rebuild, and Waive need payroll_input.prepare; Lock and Ask to reopen need payroll_input.lock."
+    ],
+    "keywords": [
+      "payroll inputs",
+      "register",
+      "build",
+      "lock",
+      "waive",
+      "blocker",
+      "reopen",
+      "attendance period",
+      "CSV",
+      "BS month"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 161,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-payroll-inputs",
+      "title": "Open People → Payroll → Inputs",
+      "summary": "Go to /payroll-inputs. The page title is Payroll. The register table lists Period, Version, Status, Built by, Locked by, and Used by payroll. Click a Period link to open a register; buttons Build (prepare grant), Manual inputs, and Download sit on this page or the register page.",
+      "uiTargets": [
+        "People → Payroll → Inputs",
+        "Build",
+        "Manual inputs",
+        "Period",
+        "Version",
+        "Status",
+        "Built by",
+        "Locked by",
+        "Used by payroll"
+      ]
+    },
+    {
+      "id": "build-a-register",
+      "title": "Click Build, choose a locked attendance period, and click Build",
+      "summary": "Click Build to open Build payroll inputs. The Attendance period list offers locked attendance periods that have no draft or locked register yet. If none are offered it says No locked period is waiting for a register. Choose the period and click Build; Business OS reads attendance, approved leave, approved manual inputs, advance recovery handoffs, and earlier-period corrections, then opens the new register at /payroll-inputs/[id].",
+      "uiTargets": [
+        "Build",
+        "Build payroll inputs",
+        "Attendance period",
+        "No locked period is waiting for a register."
+      ]
+    },
+    {
+      "id": "review-lines-and-exceptions",
+      "title": "Review exceptions and grouped lines",
+      "summary": "The register title reads Payroll inputs: {periodLabel}, version {versionNo}, with Status, Built by, Locked by, Used by payroll, and for a replaced register its reopen reason. The Exceptions table lists Severity (Blocker or Warning), Employee or Whole register, Exception, Detail, and Waived. Below, Lines groups items by employee number and name with Quantity (days or minutes) and Amount (NPR).",
+      "uiTargets": [
+        "Exceptions",
+        "Severity",
+        "Blocker",
+        "Warning",
+        "Exception",
+        "Detail",
+        "Waived",
+        "Lines",
+        "Quantity",
+        "Amount (NPR)"
+      ]
+    },
+    {
+      "id": "waive-or-rebuild-a-blocker",
+      "title": "Waive each blocker with a reason, or fix the source and Rebuild",
+      "summary": "On a Draft register a person with payroll_input.prepare sees Waive on unwaived blockers. Click Waive, enter a Reason, and click Waive. Fixing the underlying attendance, leave, or correction and clicking Rebuild re-reads everything; waivers stay on exceptions that come back; a confirmation explains that lines and exceptions are read again. Warnings never need a waiver.",
+      "uiTargets": ["Waive", "Reason", "Rebuild"]
+    },
+    {
+      "id": "lock-the-register",
+      "title": "Click Lock once no blockers remain",
+      "summary": "Click Lock and confirm. The dialog says Payroll can use a locked register. It can only change again through an approved reopen. Locking requires no open blockers and, when another payroll_input.lock holder exists, someone other than the person who built it. Payroll readers are notified that the inputs are locked.",
+      "uiTargets": ["Lock", "Lock this register?", "Payroll inputs locked"]
+    },
+    {
+      "id": "request-a-reopen",
+      "title": "On a locked register click Ask to reopen and choose the scope",
+      "summary": "On a locked register with payroll_input.lock, click Ask to reopen. Choose Only the payroll inputs, or The attendance period and the payroll inputs when you also hold attendance.period.lock, and give a reason. Click Send request. The request goes to Inbox as Payroll period reopening; once approved the register is replaced by a new version and, for the wider scope, the attendance period reopens too.",
+      "uiTargets": [
+        "Ask to reopen",
+        "Only the payroll inputs",
+        "The attendance period and the payroll inputs",
+        "Reason",
+        "Send request"
+      ]
+    },
+    {
+      "id": "download-the-register",
+      "title": "Click Download for a CSV copy",
+      "summary": "Click Download on the register page to download payroll-inputs.csv with all lines and exceptions for that register.",
+      "uiTargets": ["Download"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Locked (or Replaced after an approved reopen).",
+    "toastCopy": "Done / Reopen request sent for approval",
+    "redirectPath": "/payroll-inputs/[id]",
+    "downstreamEffects": [
+      "A locked register satisfies the payroll run requirement for its month.",
+      "Locking notifies every role holding payroll_input.read.",
+      "Approved manual inputs and advance recoveries are included on the next build or rebuild.",
+      "Once a locked payroll run consumes the register, no reopen request is accepted."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Build say \"Lock the attendance period first, then build.\"?",
+      "answer": "The register only reads a locked attendance period. Ask HR to lock the period in Attendance → Periods, then build or rebuild."
+    },
+    {
+      "question": "Why does Lock say \"Clear or waive the 2 blockers before locking.\" or \"Someone else must lock this register.\"?",
+      "answer": "Clear or waive every blocker first. If another person holds payroll_input.lock, the builder cannot lock the register; ask them to click Lock."
+    },
+    {
+      "question": "Why does Ask to reopen say \"Payroll has already used this register, so it cannot be reopened.\"?",
+      "answer": "A locked payroll run consumed the register. Create the next month's register, or if this month's run must change, replace the locked run through payroll approval instead of reopening inputs."
+    },
+    {
+      "question": "Why is Rebuild or Waive refused with \"This register is locked. Ask to reopen it to change it.\"?",
+      "answer": "Locked registers and their lines are frozen. Submit Ask to reopen and wait for approval; after approval a new draft version is created for the month."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-add-and-approve-manual-payroll-inputs",
+      "title": "How to add, approve, or cancel manual payroll inputs",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Enter deductions or additions that the register picks up."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-create-and-calculate-a-payroll-run",
+      "title": "How to create and calculate a payroll run",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a run from this locked register."
+    },
+    {
+      "slug": "workspace/people/payroll/payroll-inputs-overview",
+      "title": "Payroll Inputs & Registers Overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read every exception code and rule in one place."
+    }
+  ]
+}

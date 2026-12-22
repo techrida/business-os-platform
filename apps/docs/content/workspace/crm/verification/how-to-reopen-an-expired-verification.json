@@ -1,0 +1,89 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/verification/how-to-reopen-an-expired-verification",
+    "title": "How do I reopen an expired customer verification?",
+    "shortTitle": "Reopen expired verification",
+    "description": "Start a fresh Draft from an expired customer KYB (Know Your Business) verification and upload current documents for review.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/customers/[id]",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.write", "verification.read"],
+    "prerequisites": [
+      "You can edit the customer and read verification records, and the customer is not merged.",
+      "The customer's latest verification case is Expired, so the Verification card or banner offers Reopen verification."
+    ],
+    "keywords": [
+      "KYB",
+      "expired verification",
+      "reopen verification",
+      "customer verification",
+      "portal invites"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 76,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-expired-banner",
+      "title": "Open the customer's Verification card",
+      "summary": "Go to CRM → Customers, open the customer, and find the warning banner **This customer isn't verified yet** with text that the last verification expired, or open the **Verification** card on the page.",
+      "uiTargets": ["CRM → Customers", "This customer isn't verified yet", "Verification"]
+    },
+    {
+      "id": "click-reopen-verification",
+      "title": "Click Reopen verification",
+      "summary": "Click **Reopen verification** in the banner or the **Verification** card and wait for the button label **Starting**. Business OS creates or reopens the case as a Draft and opens /verification/{caseId}.",
+      "uiTargets": ["Reopen verification", "Starting", "Draft"]
+    },
+    {
+      "id": "upload-and-resubmit",
+      "title": "Upload fresh documents and submit for review",
+      "summary": "Upload current, unexpired documents on the case page, wait for clean scans, and click **Submit for review** to send the reopened case back to the review queue.",
+      "uiTargets": ["Upload", "Submit for review"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Expired → Draft reopened (or new Draft case created)",
+    "toastCopy": "Starting",
+    "redirectPath": "/verification/[caseId]",
+    "downstreamEffects": [
+      "The customer's Verification card shows the new Draft case.",
+      "After review and approval the Verified state returns and Customer Portal invites unlock again.",
+      "The banner stays until a new case is approved."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I see Reopen verification?",
+      "answer": "Reopening needs customer edit access plus verification read access, and the customer must not be merged. Without verification read you may only see Open the case if you are allowed to read it."
+    },
+    {
+      "question": "Why is there no banner at all?",
+      "answer": "If the current case is already approved, the customer is verified and the banner does not appear. Nothing needs reopening."
+    },
+    {
+      "question": "Why did opening the case fail?",
+      "answer": "The customer or case may have changed on the server. The alert offers Reload; if the problem repeats, confirm the customer is not merged or removed."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/verification/how-to-upload-kyb-documents-and-submit-for-review",
+      "title": "How do I upload KYB documents and submit the case for review?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-approve-or-reject-a-kyb-case",
+      "title": "How do I approve or reject a KYB verification case?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/import-vendors-csv",
+    "title": "How do I import vendors from a CSV file?",
+    "shortTitle": "Import vendors CSV",
+    "description": "Download the vendor CSV template, check the rows first and import only ready rows into the vendor register.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["procurement"],
+    "estimatedMinutes": 3,
+    "appRoute": "/imports/vendors",
+    "sidebarPath": "Purchasing → Vendors → Import from CSV",
+    "permissions": ["vendor.write"],
+    "prerequisites": [
+      "You hold vendor.write.",
+      "You have a CSV (Comma-Separated Values) file that matches the vendor template."
+    ],
+    "keywords": [
+      "import vendors",
+      "CSV",
+      "bulk import",
+      "template",
+      "idempotent",
+      "PAN",
+      "ISO country code"
+    ],
+    "order": 13
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "download-template",
+      "title": "Download the template and fill one row per vendor",
+      "summary": "On Import vendors from CSV click Download the template and complete one row per vendor. Country is a two-letter ISO code (empty means Nepal); phones use +countrycode number and are separated with semicolons.",
+      "uiTargets": ["Download the template", "CSV file", "Check the file"]
+    },
+    {
+      "id": "upload-and-check",
+      "title": "Choose the CSV file and click Check the file",
+      "summary": "Under Upload a file choose your CSV file and click Check the file. The platform checks rows before importing anything.",
+      "uiTargets": ["Upload a file", "CSV file", "Check the file"]
+    },
+    {
+      "id": "review-and-import",
+      "title": "Review checked rows and import only ready rows",
+      "summary": "On the result page import the ready rows. Rows needing fixes or already matching an existing vendor (by PAN, or by company name for a foreign vendor with no PAN) are skipped, so re-uploading the same file is idempotent.",
+      "uiTargets": ["Import", "Recent imports"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft vendors imported",
+    "redirectPath": "/imports/vendors",
+    "downstreamEffects": [
+      "Each imported row creates one unverified Draft vendor in the register.",
+      "The import appears under Recent imports with statuses such as Imported or expired.",
+      "Skipped rows can be corrected and re-uploaded without duplicating earlier rows."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the import page refusing me?",
+      "answer": "Without vendor.write the page states \"Your roles do not include importing vendors. Ask an administrator if you need to.\" Ask for the grant or have Procurement run the import."
+    },
+    {
+      "question": "What happens to rows that need fixes?",
+      "answer": "They are skipped rather than partially imported. Fix the row (for example the PAN or two-letter country code), re-upload, and only ready rows import. Existing matches are skipped by PAN or, for a foreign vendor with no PAN, by company name."
+    },
+    {
+      "question": "Why is my upload rejected as \"The file was not accepted\"?",
+      "answer": "The file is not a valid CSV or does not match the template. Download the template again, keep the header row and column order, and save as UTF-8 CSV before checking it again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-domestic-vendor",
+      "title": "How do I add a vendor in Nepal?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a domestic Nepal vendor in Draft with a 9-digit PAN, optional VAT registration, address and duplicate-name check."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/edit-vendor",
+      "title": "How do I edit a vendor's details?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Update vendor details while respecting identity locks on approved or suspended vendors and re-verification rules."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-vendor-contact",
+      "title": "How do I add a vendor contact or change the primary contact?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Add a contact to a vendor, validate its phone numbers and promote a contact to primary contact."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+      "title": "How do I start and submit a vendor's KYB review?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

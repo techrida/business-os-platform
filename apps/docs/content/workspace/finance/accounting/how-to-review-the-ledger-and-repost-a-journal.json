@@ -1,0 +1,132 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-review-the-ledger-and-repost-a-journal",
+    "title": "How to review the ledger and repost a journal",
+    "shortTitle": "Review ledger and repost",
+    "description": "Open an account ledger for a period, trace a line to its journal, and repost an eligible posted journal with a reason when books management permission allows.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/journals",
+    "sidebarPath": "Finance → Ledger → Journals",
+    "permissions": ["gl.journal.read", "gl.books.manage"],
+    "prerequisites": [
+      "Your roles include journal read access; reposting also needs books management permission.",
+      "A fiscal year with periods exists and journals have been posted."
+    ],
+    "keywords": [
+      "account ledger",
+      "general ledger",
+      "drill down",
+      "journal detail",
+      "repost",
+      "revision",
+      "export CSV",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 131,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-journals",
+      "title": "Open Finance → Ledger → Journals and filter",
+      "summary": "Go to /accounting/journals. Set optional From and To dates and Number starts with, then click Filter. The table shows Date, Journal, Type, Source, Memo and NPR; a superseded journal is marked \"· superseded\". Click Export CSV to download the filtered range.",
+      "uiTargets": [
+        "Finance → Ledger → Journals",
+        "From",
+        "To",
+        "Number starts with",
+        "Filter",
+        "Export CSV"
+      ]
+    },
+    {
+      "id": "open-journal-detail",
+      "title": "Click a journal number to open its detail",
+      "summary": "The Journal page shows Date, Period, Type, Source, Memo and Total NPR, plus Open source when a source document exists. The lines table shows Account, Memo, Debit NPR, Credit NPR, Party, Project and Cost centre. Employee details are hidden when a line carries an employee id.",
+      "uiTargets": [
+        "Journal",
+        "Open source",
+        "Account",
+        "Debit NPR",
+        "Credit NPR",
+        "Party",
+        "Project",
+        "Cost centre"
+      ]
+    },
+    {
+      "id": "open-account-ledger",
+      "title": "Open an account ledger from a statement or the trial balance",
+      "summary": "Click an account in a statement's Accounts list or a trial balance row to open /accounting/accounts/[id]. Choose Period or Custom range in the date picker. The ledger shows Opening balance, Date, Journal, Source, Memo, Debit, Credit, Closing balance and paging links through the journal.",
+      "uiTargets": ["Period", "Custom range", "Opening balance", "Closing balance", "Journal"]
+    },
+    {
+      "id": "export-or-drill",
+      "title": "Export CSV or drill into a journal line",
+      "summary": "Click Export CSV to download the account activity for the selected range, or click a Journal link in the ledger row to open that journal's detail.",
+      "uiTargets": ["Export CSV", "Journal"]
+    },
+    {
+      "id": "repost-journal",
+      "title": "Repost an eligible journal with a reason",
+      "summary": "On a posted journal, a person with books management permission sees Reason for repost and Repost journal when the type is not reversal or closing and the journal is not superseded. Enter a required reason up to 500 characters and click Repost journal; the page moves to the updated journal.",
+      "uiTargets": ["Reason for repost", "Repost journal"],
+      "callout": {
+        "tone": "warning",
+        "title": "Why repost",
+        "body": "Reposting replaces the ledger effect of the journal using current rules and accounts. Use it only when asked to fix a posting, and record the reason."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Journal reposted with a new revision; superseded link replaced by the updated journal",
+    "toastCopy": "No toast on repost; the page redirects to the updated journal",
+    "redirectPath": "/accounting/journals/[id]",
+    "downstreamEffects": [
+      "The reposted journal and the account ledgers reflect the updated posting.",
+      "Balances on the trial balance and statements include the reposted amounts.",
+      "The journal revision advances so stale forms cannot overwrite the change."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I not see the Repost journal form?",
+      "answer": "Repost appears only with gl.books.manage permission, and only when the journal type is not reversal or closing and the journal is not superseded."
+    },
+    {
+      "question": "Why does repost say \"Enter a reason of up to 500 characters.\"?",
+      "answer": "A repost needs a non-empty reason of at most 500 characters. Type why the journal is being reposted and click Repost journal again."
+    },
+    {
+      "question": "Why does the account ledger say \"No ledger activity in this range.\"?",
+      "answer": "The account has no posted journal lines inside the chosen period or custom date range. Widen the Period picker or choose a Custom range that covers the posting date."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/journals-and-manual-journals-overview",
+      "title": "Journals and manual journals",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-view-the-trial-balance",
+      "title": "How to view the trial balance",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-create-a-manual-journal",
+      "title": "How to create a manual journal",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

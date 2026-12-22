@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-set-working-hours-and-cost-rates",
+    "title": "How to set working hours and a person's cost or billable rates",
+    "shortTitle": "Set working hours and rates",
+    "description": "Set the full working day length, pick a person, add an effective-dated cost or billable rate in a currency, and end a rate with a reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management", "finance"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/cost-rates",
+    "sidebarPath": "Settings → Finance → Cost rates",
+    "permissions": ["cost_rate.write"],
+    "prerequisites": [
+      "You hold the live cost rate write grant; read-only users cannot save.",
+      "You opened Settings → Finance → Cost rates."
+    ],
+    "keywords": [
+      "workday hours",
+      "cost rate",
+      "billable rate",
+      "add rate",
+      "end rate",
+      "effective from",
+      "working day"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 61,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-cost-rates",
+      "title": "Open Settings → Finance → Cost rates",
+      "summary": "In the Finance settings group choose Cost rates. The Working day card sits above the Rate card.",
+      "uiTargets": ["Settings → Finance → Cost rates", "Working day", "Rate card"]
+    },
+    {
+      "id": "save-workday-hours",
+      "title": "Set Workday hours and click Save workday",
+      "summary": "In the Working day card enter Workday hours (hint: a half day is {half} h; default is 8.00 h) and click Save workday.",
+      "uiTargets": ["Workday hours", "Save workday"]
+    },
+    {
+      "id": "pick-person",
+      "title": "Pick a person under Rate card",
+      "summary": "Use the Person filter to select a colleague. Until you pick someone the card prompts \"Choose a person to view their rates.\"",
+      "uiTargets": ["Rate card", "Person", "Choose a person to view their rates."]
+    },
+    {
+      "id": "add-rate",
+      "title": "Click Add rate and fill the dialog",
+      "summary": "Click Add rate to open Add rate for {person.name}. Choose Effective from, pick a Currency, optionally enter a Note, then click Add rate. Adding a rate ends the person's open earlier row the day before the new rate starts.",
+      "uiTargets": ["Add rate", "Effective from", "Currency", "Note"],
+      "callout": {
+        "tone": "info",
+        "title": "Effective dating",
+        "body": "Rates apply from their effective date. The new row shows a Current badge while the earlier row's Effective to becomes the day before."
+      }
+    },
+    {
+      "id": "end-rate",
+      "title": "End a rate with a reason when needed",
+      "summary": "Use the row action on the current rate, choose End rate, enter a Reason in the End this rate? dialog and confirm End rate.",
+      "uiTargets": ["End rate", "End this rate?", "Reason", "Current"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Workday hours saved; rate added or current rate ended",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/cost-rates",
+    "downstreamEffects": [
+      "New time entries use the updated working day length.",
+      "The new rate applies from its effective date and the earlier open row ends the day before.",
+      "The rate history and audit trail are updated."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"You do not have access to cost rates.\"?",
+      "answer": "Your account lacks the live cost rate read or cost rate write grant. Ask a Founder to grant access; editing also needs cost rate write."
+    },
+    {
+      "question": "Why did my earlier rate's Effective to date change automatically?",
+      "answer": "Adding a new rate ends the person's open earlier row the day before the new rate starts, so only one rate is current at a time."
+    },
+    {
+      "question": "Why can't I edit an old rate row directly?",
+      "answer": "Rates are effective-dated. Add a new rate for future changes or use End rate with a Reason to close the current rate."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/cost-rates-overview",
+      "title": "Cost rates",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand working day hours, effective-dated rates and permissions."
+    },
+    {
+      "slug": "workspace/settings/finance/company-accounts-overview",
+      "title": "Bank and expense accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage payment bank accounts and bill expense accounts."
+    }
+  ]
+}

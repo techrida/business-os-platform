@@ -1,0 +1,108 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-mark-step-billable",
+    "title": "How to mark a billing milestone as billable",
+    "shortTitle": "Mark a step billable",
+    "description": "Attach evidence that a milestone, acceptance or delivery step is complete so its billing line becomes Ready to bill and can be drafted into an invoice.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/sales-orders/[id]",
+    "sidebarPath": "Sales → Sales orders",
+    "permissions": ["sales_order.mark_billable"],
+    "prerequisites": [
+      "The sales order is confirmed.",
+      "A billing schedule line is in Planned status with a trigger other than advance or time.",
+      "An evidence document is already attached to the order or ready to upload."
+    ],
+    "keywords": [
+      "billing milestone",
+      "mark billable",
+      "billing schedule",
+      "evidence",
+      "supporting document",
+      "ready to bill"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 14,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "find-planned-step",
+      "title": "Find the Planned step in Billing schedule",
+      "summary": "Open the confirmed order and go to the Billing schedule panel. Check the row's status badge says Planned and read its trigger such as When a milestone is reached.",
+      "uiTargets": ["Billing schedule", "Planned", "Next"]
+    },
+    {
+      "id": "open-mark-billable-dialog",
+      "title": "Click Mark billable in the Next column",
+      "summary": "The dialog is titled Mark \"{line}\" billable and explains that you attach evidence the milestone or acceptance step is complete so an invoice can then be drafted.",
+      "uiTargets": ["Mark billable"]
+    },
+    {
+      "id": "choose-or-upload-evidence",
+      "title": "Choose or upload the evidence document",
+      "summary": "Pick an existing order document from Evidence document, or upload a new file under Or upload another document. When the order has no evidence list, the upload field is simply labelled Evidence document. An uploaded file wins over a listed document.",
+      "uiTargets": ["Evidence document", "Or upload another document"],
+      "callout": {
+        "tone": "info",
+        "title": "Evidence is required",
+        "body": "The order cannot move to Ready to bill without a supporting document. If the order carries no evidence yet, the dialog asks you to upload the file that shows the step was done."
+      }
+    },
+    {
+      "id": "confirm-mark-billable",
+      "title": "Click Mark billable in the footer",
+      "summary": "Select Mark billable once any upload has finished. Cancel closes the dialog without changing the step.",
+      "uiTargets": ["Mark billable", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Planned → Ready to bill",
+    "toastCopy": "Step marked billable",
+    "downstreamEffects": [
+      "The Evidence column shows Supporting document with Marked and the date.",
+      "The row's Next action now reads Draft invoice.",
+      "The page refreshes with the updated billing milestone timeline."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Mark billable refused with a message about evidence?",
+      "answer": "Choose a document from the list, or upload the one that shows this step was done. If a file was uploaded but could not be used, upload it again; infected files are refused by the security scan."
+    },
+    {
+      "question": "Why does the page mention it is out of date?",
+      "answer": "Marking a step sends the order version you loaded. If someone changed the order meanwhile, the save returns a conflict; reload the order and check the schedule again."
+    },
+    {
+      "question": "Can I mark the advance or time line billable?",
+      "answer": "No. The advance line becomes billable as soon as the order is confirmed, and time steps are billed from approved hours with the Bill time dialog rather than marked billable here."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-draft-invoice-from-schedule",
+      "title": "How to draft an invoice from a billable billing step",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-confirm-draft-order",
+      "title": "How to confirm a draft sales order from its page",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/sales-orders",
+      "title": "Sales orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-import-opening-stock-from-csv",
+    "title": "How do I import opening stock from a CSV file?",
+    "shortTitle": "Import opening stock",
+    "description": "Upload opening stock rows for a warehouse, review the preview and create one draft opening balance adjustment to submit and approve.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "accountant"],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/items/import?kind=opening_stock",
+    "sidebarPath": "Inventory → Items → Import items",
+    "permissions": ["inventory.adjustment.request"],
+    "prerequisites": [
+      "You hold inventory.adjustment.request (Founder or Accountant by default).",
+      "At least one active warehouse with locations exists, and the item codes already exist in Items.",
+      "Your file is UTF-8 CSV (Comma-Separated Values), up to 2 MB and 2,000 rows, with headers item_code, location_code and unit_value_npr."
+    ],
+    "keywords": [
+      "opening stock import",
+      "opening balance",
+      "CSV",
+      "batch",
+      "serial",
+      "draft adjustment",
+      "warehouse"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 380,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Columns and rows\n\nThe opening stock template header is `item_code, location_code, batch_no, expiry_on, serial_no, quantity, unit_value_npr, opening_case`.\n\n- Required headers: `item_code, location_code, unit_value_npr`.\n- Put one row per batch, or one row per serial number.\n- `location_code` must be a location in the chosen warehouse.\n- `unit_value_npr` is the unit value in NPR (Nepalese Rupee).\n- `opening_case` is one of `billed_expensed`, `billed_before_books`, `unbilled`, `unbilled_used`.\n- Example rows from the template:\n  `CAB-01,MAIN,,,,10,300.00,billed_before_books`\n  `PHN-01,MAIN,,,SN-0001,,25000.00,unbilled`\n\nSome cases need an expense account that the CSV cannot supply; those rows show Needs fixing with a message such as \"Enter this case on the adjustment form: it needs an expense account\". Complete them on the draft adjustment after import.\n\n## Approval is still required\n\nCommitting creates one draft opening balance adjustment with source \"Opening stock import\" and links it from the preview with **Open the adjustment**. Nothing changes in stock until you submit that adjustment for approval and an approver approves it.",
+  "steps": [
+    {
+      "id": "open-opening-stock-tab",
+      "title": "Open Import items and switch to the Opening stock tab",
+      "summary": "From Inventory → Items choose Import items, then select the Opening stock tab. The tab appears only with inventory.adjustment.request. If no active warehouse exists the page warns \"No active warehouses are available. Add a warehouse before importing opening stock.\"",
+      "uiTargets": ["Inventory → Items", "Import items", "Opening stock"]
+    },
+    {
+      "id": "choose-warehouse",
+      "title": "Choose the warehouse and download the template",
+      "summary": "Pick the Warehouse for the imported stock (the field is required). Select Download the template to get opening-stock-template.csv with the exact columns and sample rows.",
+      "uiTargets": ["Warehouse", "Download the template"]
+    },
+    {
+      "id": "upload-csv",
+      "title": "Drop or choose the CSV file",
+      "summary": "Drop your file on the drop zone or select it; uploading starts immediately. The page opens the preview with a summary such as \"3 rows: 2 ready, 0 already exist, 1 need fixing\" and the row messages.",
+      "uiTargets": ["CSV file", "Check file"]
+    },
+    {
+      "id": "review-preview",
+      "title": "Review valid rows and fix skipped ones",
+      "summary": "Check the Rows table for needs-fixing messages such as an unknown item code, location not in the warehouse, missing batch or serial, or an opening case that needs an expense account. Fix the CSV and re-upload, or continue with the valid rows.",
+      "uiTargets": ["Rows", "Result", "Message"]
+    },
+    {
+      "id": "commit-import",
+      "title": "Click Import N rows",
+      "summary": "Select Import N rows to commit the valid rows. The batch becomes Imported, the summary shows \"N created\", and an info alert appears: \"Submit it for approval there; stock changes after approval.\" with Open the adjustment.",
+      "uiTargets": ["Import N rows", "Open the adjustment"],
+      "callout": {
+        "tone": "warning",
+        "title": "Draft adjustment only",
+        "body": "Committing creates a draft. Stock moves only after you submit the opening balance adjustment for approval and it is approved."
+      }
+    },
+    {
+      "id": "submit-adjustment",
+      "title": "Open the adjustment, attach evidence and submit it",
+      "summary": "Click Open the adjustment to reach the draft adjustment. Attach at least one evidence file and click Submit for approval, then let Finance (and Management above the limit) approve it.",
+      "uiTargets": ["Open the adjustment", "Evidence", "Submit for approval"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Checked → Imported (one Draft opening balance adjustment created); stock changes only after approval",
+    "redirectPath": "/inventory/items/import?kind=opening_stock&batch=[id]",
+    "downstreamEffects": [
+      "One draft stock adjustment is created with reason Opening balance and source \"Opening stock import\".",
+      "The import preview links to the adjustment and rows show Created against it.",
+      "After the adjustment is submitted and approved, the quantities, serials and opening values appear in Stock on Hand and Stock Movements."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Warehouse field empty or disabled?",
+      "answer": "The page could not load active warehouses, or none exist. The alert reads \"No active warehouses are available. Add a warehouse before importing opening stock.\" or \"Active warehouses could not be loaded. Try again.\" Add a warehouse or reload."
+    },
+    {
+      "question": "Why were rows skipped with an item, location or opening case message?",
+      "answer": "Rows need an existing item code, a location in the chosen warehouse, valid quantity/serial/batch details and an allowed opening case. Opening cases that need an expense account must be finished on the draft adjustment; the preview message says so."
+    },
+    {
+      "question": "Why does stock not change after Import N rows?",
+      "answer": "The opening stock import creates a draft opening balance adjustment instead of posting stock directly. Open the adjustment, attach evidence, submit it for approval, and wait for approval."
+    },
+    {
+      "question": "Why does the page say \"This import was not found.\"?",
+      "answer": "The batch link is stale or belongs to another company, for example after a hard refresh to an outdated batch. Return to Inventory → Items → Import items and use Recent imports to pick a live batch."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/item-import-overview",
+      "title": "Import Items and Opening Stock",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-record-an-opening-balance-adjustment",
+      "title": "How do I record an opening balance adjustment?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-submit-a-stock-adjustment-for-approval",
+      "title": "How do I submit a stock adjustment for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

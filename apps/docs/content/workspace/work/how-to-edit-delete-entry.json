@@ -1,0 +1,109 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-edit-delete-entry",
+    "title": "How to edit or delete a timesheet entry",
+    "description": "Update a draft or returned time entry, or delete it permanently after confirming the entry line in the dialog.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff"],
+    "lastVerified": "2026-12-21",
+    "order": 170,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Edit or delete time",
+    "estimatedMinutes": 2,
+    "appRoute": "/timesheets",
+    "sidebarPath": "Work → Timesheets",
+    "permissions": ["timesheet.read", "timesheet.write"],
+    "prerequisites": [
+      "Your role grants timesheet.write.",
+      "The entry status is Draft or Returned; submitted and approved entries are locked."
+    ],
+    "keywords": ["timesheet", "edit entry", "delete entry", "returned", "draft", "locked", "Nepal"]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "find-editable-row",
+      "title": "Find a Draft or Returned row in My entries",
+      "summary": "Open Work → Timesheets → My time and locate a row with Edit and Delete enabled. For a returned entry, read the approver's reason under the Returned badge.",
+      "uiTargets": ["My time", "My entries", "Edit", "Delete", "Returned"]
+    },
+    {
+      "id": "click-edit",
+      "title": "Click Edit",
+      "summary": "Click Edit on the row. The top panel changes to Edit entry and the page scrolls to it.",
+      "uiTargets": ["Edit", "Edit entry"]
+    },
+    {
+      "id": "change-fields",
+      "title": "Change the fields you need",
+      "summary": "Project cannot be changed on edit. Update Work item, Date, Unit, Quantity, Billable, or Description as needed.",
+      "uiTargets": ["Work item", "Date", "Unit", "Quantity", "Billable", "Description"]
+    },
+    {
+      "id": "save-or-cancel",
+      "title": "Click Save changes or Cancel",
+      "summary": "Click Save changes to update the entry, or Cancel to abandon the edit and return the panel to Log time.",
+      "uiTargets": ["Save changes", "Cancel"]
+    },
+    {
+      "id": "delete-entry",
+      "title": "Alternatively delete the entry",
+      "summary": "Click Delete on the row, verify the entry line in the \"Delete entry?\" dialog (\"This time entry will be permanently deleted.\"), and click Delete entry. Cancel closes the dialog without deleting.",
+      "uiTargets": ["Delete", "Delete entry?", "Delete entry"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft or Returned entry stays editable and keeps its status; delete removes it permanently.",
+    "toastCopy": "Entry updated / Entry deleted",
+    "redirectPath": "/timesheets",
+    "downstreamEffects": [
+      "Editing increments the entry version and records timesheets.entry.updated.",
+      "Deleting returns 204 and records timesheets.entry.deleted.",
+      "If you delete the entry currently open in the edit panel, the panel resets."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do locked rows show a lock icon instead of Edit and Delete?",
+      "answer": "Submitted and line-manager-approved entries are locked. The tooltip reads \"Submitted entries are locked until they are returned\". Ask the approver to return the entry if it needs a change."
+    },
+    {
+      "question": "Why are Edit and Delete disabled?",
+      "answer": "Your role lacks timesheet.write (\"You do not have access to edit entries\"), another action is in progress, or the entry is not Draft or Returned."
+    },
+    {
+      "question": "Why does saving say \"Reload the page and try again.\"?",
+      "answer": "The entry changed on the server (409). Reload the page, check the latest version, and repeat the edit."
+    },
+    {
+      "question": "Why does the API say an entry is locked?",
+      "answer": "Only draft or returned entries can change. The API refuses others with \"A submitted timesheet entry is locked; only a draft or returned entry can be changed\", and approved entries never change."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-log-time",
+      "title": "How to log time as a draft",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add a new time entry."
+    },
+    {
+      "slug": "workspace/work/how-to-submit-timesheets",
+      "title": "How to submit timesheets for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Submit the finished entries."
+    },
+    {
+      "slug": "workspace/work/timesheets",
+      "title": "Timesheets overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the full timesheet lifecycle."
+    }
+  ]
+}

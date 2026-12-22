@@ -1,0 +1,161 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/how-to-change-profile-and-sign-in",
+    "title": "How to change your profile picture, name and sign-in methods",
+    "description": "Use the Your profile dialog to manage your picture, display name, password, authenticator app, passkeys, and security keys.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["all-staff"],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Profile and sign-in",
+    "estimatedMinutes": 3,
+    "appRoute": "/me/profile",
+    "sidebarPath": "Work → My record → Details",
+    "permissions": ["profile.avatar.write"],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace or a portal account.",
+      "Changing name depends on the organisation setting users.self_profile_edit.",
+      "Some security changes need a recent sign-in."
+    ],
+    "keywords": [
+      "profile",
+      "picture",
+      "name",
+      "password",
+      "authenticator",
+      "passkey",
+      "security key",
+      "step-up",
+      "sign-in",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-profile-dialog",
+      "title": "Open Your profile",
+      "summary": "On /me/profile click Name, picture and sign-in, or click the account card in the sidebar. The Your profile dialog opens.",
+      "uiTargets": ["Name, picture and sign-in", "Your profile"]
+    },
+    {
+      "id": "change-picture",
+      "title": "Upload, replace, or remove your picture",
+      "summary": "Under Your profile picture, click Upload picture or Replace picture and choose a file with Choose picture file. Wait for scanning to finish. Remove and confirm \"Remove the picture of {name}?\" with Remove picture when allowed.",
+      "uiTargets": [
+        "Your profile picture",
+        "Upload picture",
+        "Replace picture",
+        "Choose picture file",
+        "Remove picture"
+      ]
+    },
+    {
+      "id": "edit-name",
+      "title": "Edit your display name",
+      "summary": "Click Edit name, type First name and Last name (each required, up to 200 characters, combined up to 199), and click Save or Cancel.",
+      "uiTargets": ["Edit name", "First name", "Last name", "Save", "Cancel"]
+    },
+    {
+      "id": "change-password",
+      "title": "Change or set your password",
+      "summary": "In Sign-in and security, use Change password with Current password, New password, and Confirm new password, then Save password. If you have no password, click Set a password to receive a link.",
+      "uiTargets": [
+        "Sign-in and security",
+        "Change password",
+        "Current password",
+        "New password",
+        "Confirm new password",
+        "Save password",
+        "Set a password"
+      ]
+    },
+    {
+      "id": "manage-authenticator",
+      "title": "Set up, replace, or remove the authenticator app",
+      "summary": "Click Set up or Replace and confirm Replace app when replacing. To remove, click Remove and confirm Remove app. Your organisation may block removal of your only second step.",
+      "uiTargets": ["Authenticator app", "Set up", "Replace", "Replace app", "Remove app"]
+    },
+    {
+      "id": "manage-passkeys-keys",
+      "title": "Add or remove passkeys and security keys",
+      "summary": "Click Add passkey or Add security key; the sign-in host opens in a new tab, so allow pop-ups if your browser blocks it. Remove one with Remove, confirming Remove passkey or Remove security key.",
+      "uiTargets": [
+        "Passkeys",
+        "Security keys",
+        "Add passkey",
+        "Add security key",
+        "Remove passkey",
+        "Remove security key"
+      ]
+    },
+    {
+      "id": "close-profile",
+      "title": "Click Close",
+      "summary": "Click Close to leave the dialog. If a security change needed a recent sign-in, Business OS returns you here with ?profile=security and reopens the dialog.",
+      "uiTargets": ["Close"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Profile picture, display name, password, or second-step access updated.",
+    "toastCopy": "Picture uploaded / Picture removed / Name saved / Password changed / We emailed you a link to set your password. / Authenticator app removed / Passkey removed / Security key removed",
+    "redirectPath": "/me/profile",
+    "downstreamEffects": [
+      "Picture uploads shrink the image, poll virus scanning, and appear once clean; toasts read \"Picture uploaded\" and later \"Picture removed\".",
+      "Name changes write to the identity provider first, then the user mirror, with the audit event users.name_changed.",
+      "Security changes are audited; changes needing step-up send you to sign in again and back with the dialog reopened."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I change my name?",
+      "answer": "Your organisation turned off users.self_profile_edit, so Edit name is hidden and the API returns 403 \"Your organisation does not let people change their name.\" Ask an administrator to change it."
+    },
+    {
+      "question": "Why are picture controls limited?",
+      "answer": "The picture policy may be fixed (read-only), or add once once you already have a picture. For add once the dialog notes \"You can add a picture once. After that only an admin can change it.\" Your role also needs profile.avatar.write."
+    },
+    {
+      "question": "Why is removing a passkey or authenticator blocked?",
+      "answer": "You cannot remove your only way to sign in (\"This is your only way to sign in. Set a password or add another passkey first.\"), and organisations that require a second step block removing the last method (\"Your organisation requires a second step. Add another before removing this one.\")."
+    },
+    {
+      "question": "Why did a password or passkey action fail?",
+      "answer": "Password errors include a wrong current password, a new password breaching policy, or \"The passwords do not match.\" If your browser blocked the sign-in tab, allow pop-ups and click Add passkey again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-open-my-record",
+      "title": "How to open My record and review your work",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Find the profile button and Details tab."
+    },
+    {
+      "slug": "workspace/people/how-to-edit-personal-details",
+      "title": "How to edit your personal details and emergency contact",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Update address and contact details instead."
+    },
+    {
+      "slug": "workspace/people/how-to-reveal-sensitive-details",
+      "title": "How to reveal your identity numbers and bank accounts",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Use a recent sign-in to reveal masked values."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read the profile and security overview."
+    }
+  ]
+}

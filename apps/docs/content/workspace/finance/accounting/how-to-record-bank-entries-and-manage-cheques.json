@@ -1,0 +1,166 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-record-bank-entries-and-manage-cheques",
+    "title": "How to record bank entries and manage cheques",
+    "shortTitle": "Record bank entries",
+    "description": "Record a transfer, bank charge, interest, cash deposit or withdrawal, confirm or reverse it, and manage open cheques in the register.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/bank",
+    "sidebarPath": "Finance → Bank → Accounts and transactions",
+    "permissions": ["bank.entry.record", "bank.entry.confirm"],
+    "prerequisites": [
+      "Active bank or cash accounts exist under Settings → Bank and expense accounts and are linked to ledger accounts.",
+      "You are signed in to Workspace with permission to record or confirm bank entries."
+    ],
+    "keywords": [
+      "bank entry",
+      "transfer",
+      "bank charge",
+      "interest",
+      "cash deposit",
+      "cash withdrawal",
+      "confirm",
+      "reverse",
+      "cheque",
+      "clear",
+      "bounce"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 111,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-bank",
+      "title": "Open Finance → Bank → Accounts and transactions",
+      "summary": "Go to /accounting/bank. The page shows the bank and cash accounts table, Waiting for confirmation and Recent entries. Empty accounts show \"No bank or cash accounts yet\" with a link to settings.",
+      "uiTargets": [
+        "Finance → Bank → Accounts and transactions",
+        "Waiting for confirmation",
+        "Recent entries"
+      ]
+    },
+    {
+      "id": "record-new-entry",
+      "title": "Click New bank entry and fill in the movement",
+      "summary": "Choose Kind: Transfer, Bank charge, Interest, Cash deposit or Cash withdrawal. Pick From account and To account where shown, enter Amount (for example 25000.00), Currency (NPR by default), Date and optional Reference and Memo.",
+      "uiTargets": [
+        "New bank entry",
+        "Kind",
+        "From account",
+        "To account",
+        "Amount",
+        "Currency",
+        "Date",
+        "Reference",
+        "Memo"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Foreign currency",
+        "body": "If you choose USD or INR, also fill Exchange rate, Rate source and Rate date together, or leave all three blank to use the entry-date rate."
+      }
+    },
+    {
+      "id": "submit-entry",
+      "title": "Click Record entry",
+      "summary": "Select Record entry. The entry is saved as Recorded under Waiting for confirmation. You cannot confirm your own entry.",
+      "uiTargets": ["Record entry"]
+    },
+    {
+      "id": "confirm-or-reverse",
+      "title": "Have a second person confirm, or reverse later",
+      "summary": "Another person with confirm permission clicks Confirm on the waiting entry, optionally giving a reason only when nobody else can confirm, and clicks Confirm entry. A confirmed entry is numbered and posted. On Recent entries, Reverse needs a reason and posts a reversing journal dated today.",
+      "uiTargets": ["Confirm", "Confirm entry", "Reverse", "Reverse entry", "Reason"]
+    },
+    {
+      "id": "open-cheque-register",
+      "title": "Open a bank account and switch to Cheque register",
+      "summary": "Click the account name, then choose the Cheque register tab (available for bank accounts). The table lists Cheque number, Date, Direction, Party, Amount, Status and Actions for Open cheques.",
+      "uiTargets": ["Cheque register", "Register cheque"]
+    },
+    {
+      "id": "register-cheque",
+      "title": "Click Register cheque and save the cheque",
+      "summary": "Choose Direction Issued or Received, then enter Cheque number, Cheque date, Amount and Party. Select Register cheque to add it as Open.",
+      "uiTargets": [
+        "Direction",
+        "Issued",
+        "Received",
+        "Cheque number",
+        "Cheque date",
+        "Amount",
+        "Party",
+        "Register cheque"
+      ]
+    },
+    {
+      "id": "clear-cancel-or-bounce",
+      "title": "Clear, cancel or bounce an open cheque",
+      "summary": "Clear asks for Cleared on and uses Mark cleared. Cancel asks for Status Cancelled or Stale plus a required Reason and uses Save. Bounce needs confirm permission, a required Reason, and Mark bounced; a linked payment or receipt is reversed.",
+      "uiTargets": [
+        "Clear",
+        "Mark cleared",
+        "Cancel",
+        "Cancelled",
+        "Stale",
+        "Bounce",
+        "Mark bounced"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Recorded → Confirmed (or Reversed); cheque Open → Cleared / Cancelled / Stale / Bounced",
+    "toastCopy": "The entry was recorded. A second person must confirm it. / The entry was confirmed and numbered.",
+    "redirectPath": "/accounting/bank",
+    "downstreamEffects": [
+      "A confirmed entry appears in the numbered recent entries and posts to the ledger account behind the bank or cash account.",
+      "The account's Book tab updates its running balance, and statement reconciliation can match the book line.",
+      "A bounced cheque reverses its linked payment or receipt so the books no longer show the cleared money."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Confirm say \"You recorded this entry, so someone else must confirm it.\"?",
+      "answer": "The maker cannot also be the checker. Ask another Finance person with bank entry confirm permission to confirm it, or provide the sole-eligible reason only when nobody else can confirm."
+    },
+    {
+      "question": "Why is From account or To account rejected?",
+      "answer": "The two accounts must be different active accounts in the entry's currency. The form replies \"Choose two different active accounts in the entry's currency.\""
+    },
+    {
+      "question": "Why does recording fail with \"The accounting period of this date is closed.\"?",
+      "answer": "The Date falls in a closed period. Choose an open-period date or ask Finance to reopen the period if policy allows."
+    },
+    {
+      "question": "Why can I not clear or bounce a cheque?",
+      "answer": "Clear and Cancel need bank entry record permission; Bounce needs bank entry confirm permission. A bounced cheque with a payment whose source cannot be reversed shows \"The payment of this cheque cannot be reversed now.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/bank-and-cash-overview",
+      "title": "Bank and cash",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-reconcile-a-bank-account",
+      "title": "How to reconcile a bank account",
+      "type": "how-to",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-import-a-bank-statement",
+      "title": "How to import a bank statement",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-edit-returned-memo",
+    "title": "How to edit a returned memo and resubmit",
+    "description": "Read the approver's reason, update a returned or draft memo, save your changes, and resubmit it with a recalculated route.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff", "management", "founder", "hr"],
+    "lastVerified": "2026-12-21",
+    "order": 110,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Edit a returned memo",
+    "estimatedMinutes": 3,
+    "appRoute": "/memos/[id]",
+    "sidebarPath": "Work → Memos",
+    "permissions": ["memo.update", "memo.read"],
+    "prerequisites": [
+      "The memo is in status draft or returned and your grant allows updating it.",
+      "You have read the approver's return reason in Inbox History."
+    ],
+    "keywords": [
+      "memo",
+      "returned",
+      "edit",
+      "resubmit",
+      "approval route",
+      "recalculate",
+      "BS date",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-returned-memo",
+      "title": "Open the returned memo",
+      "summary": "From Work → Inbox, open the returned request and read the reason in History, then follow the link to /memos/[id]. Or open Work → Memos, filter Status Returned, and open the memo. The header badge reads Returned.",
+      "uiTargets": ["Work → Inbox", "History", "Work → Memos", "Returned"]
+    },
+    {
+      "id": "edit-fields",
+      "title": "Change fields or signers as needed",
+      "summary": "In the edit form, update Subject, Body, Closing, Department, Date, or signers. For example, replace a recommender or approver named in the return reason, or fix a typo in the body.",
+      "uiTargets": [
+        "Edit memo",
+        "Subject",
+        "Body",
+        "Closing",
+        "Department",
+        "Date",
+        "Recommended by",
+        "Approved by"
+      ]
+    },
+    {
+      "id": "click-done",
+      "title": "Click Done and wait for Saved",
+      "summary": "Click Done. Wait for the autosave state to show Saved and the toast \"Your changes were saved.\" The URL adds ?saved=1.",
+      "uiTargets": ["Done", "Saved"]
+    },
+    {
+      "id": "check-route",
+      "title": "Check the recalculated Approval route",
+      "summary": "If the route was blocked, confirm the Approval route panel now shows steps without a Blocked badge and the context sentence \"This memo was returned for changes.\" changes appropriately.",
+      "uiTargets": ["Approval route", "Blocked"]
+    },
+    {
+      "id": "resubmit",
+      "title": "Submit for approval again",
+      "summary": "Click Submit for approval and confirm in the \"Submit for approval?\" dialog. A new approval request is created from the current signers.",
+      "uiTargets": ["Submit for approval", "Submit for approval?"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Returned → Submitted with a new approval request and a recalculated route.",
+    "toastCopy": "Your changes were saved. / Submitted for approval. You will get a notification when it is decided.",
+    "redirectPath": "/memos/[id]?submitted=pending",
+    "downstreamEffects": [
+      "The memo version increments and the route is recalculated from the current signers.",
+      "Approvers receive fresh Inbox items for the new request.",
+      "The earlier returned request stays in Inbox history with its reason."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the edit form missing on a submitted or approved memo?",
+      "answer": "Only draft and returned memos can change. Any other status returns 409 with \"A memo in status … cannot be changed or submitted\", and the page hides the editor."
+    },
+    {
+      "question": "Why does saving say \"This memo changed. Reload it and review your changes before saving.\"?",
+      "answer": "Another tab or person saved a newer version (409). Reload the memo, compare your edits, and save again on the fresh version."
+    },
+    {
+      "question": "Why does Submit say \"Your edits are not saved yet. Press Done, then submit.\"?",
+      "answer": "Submit refuses while a working copy has unsaved typing. Click Done, wait for Saved, then click Submit for approval again."
+    },
+    {
+      "question": "Why does a \"Draft changed elsewhere\" dialog appear?",
+      "answer": "Your autosaved working copy conflicts with a saved version or was deleted elsewhere. Choose Use saved version or Start over to resolve it, or Keep this page to continue editing."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-create-memo",
+      "title": "How to create and submit a memo",
+      "type": "how-to",
+      "estimatedMinutes": 5,
+      "description": "Review the full create and submit flow."
+    },
+    {
+      "slug": "workspace/work/how-to-approve-request",
+      "title": "How to approve a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "See the approver side of the route."
+    },
+    {
+      "slug": "workspace/work/how-to-return-request",
+      "title": "How to return a request for changes",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Understand how return reasons are recorded."
+    },
+    {
+      "slug": "workspace/work/how-to-download-print-memo-pdf",
+      "title": "How to download or print a memo as PDF",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Export the updated memo paper."
+    }
+  ]
+}

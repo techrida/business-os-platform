@@ -1,0 +1,148 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/v082-sign-a-contract",
+    "title": "How do I sign a contract in the Customer Portal?",
+    "shortTitle": "Sign a contract",
+    "description": "Open a contract waiting for your signature, review the PDF, choose a typed or drawn signature, accept the consent text and confirm with an emailed six-digit code.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/contracts/[id]/sign",
+    "sidebarPath": "Contracts",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "The contract is waiting for signature and it is your turn to sign.",
+      "You can receive the six-digit code at the email address on your portal account."
+    ],
+    "keywords": [
+      "sign contract",
+      "electronic signature",
+      "draw signature",
+      "type your name",
+      "signing code",
+      "consent text",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 420,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-signing-page",
+      "title": "Open the contract and select Sign contract",
+      "summary": "In Contracts, open the contract marked Waiting for signature and select Sign contract on its detail page. The signing page shows the contract number and title, and the line Signing as {your name}, {your title}, {your company}.",
+      "uiTargets": ["Contracts", "Waiting for signature", "Sign contract", "Signing as"]
+    },
+    {
+      "id": "review-contract-pdf",
+      "title": "Review the contract PDF",
+      "summary": "Select View PDF to preview the contract document. You can also download the PDF from the viewer before signing. The page notes that signed copies are stored with the time and a fingerprint of this file.",
+      "uiTargets": ["View PDF", "Download PDF"]
+    },
+    {
+      "id": "choose-signature-method",
+      "title": "Choose how to sign",
+      "summary": "Under Signature method choose Type your name or Draw your signature. For Type your name, enter your full name (up to 200 characters). For Draw your signature, draw your signature in the Signature pad.",
+      "uiTargets": ["Type your name", "Draw your signature", "Type your name", "Signature"]
+    },
+    {
+      "id": "accept-consent",
+      "title": "Tick the consent checkbox",
+      "summary": "Read the consent text shown beside the checkbox and tick the box to agree to sign electronically.",
+      "uiTargets": ["consent checkbox"]
+    },
+    {
+      "id": "request-code",
+      "title": "Select Send code and enter the six-digit code",
+      "summary": "Select Send code. The page shows Code sent to {your email}. Enter the six-digit code from the email in the Code field. If no code arrived, wait for the countdown and select Send a new code.",
+      "uiTargets": ["Send code", "Code sent to", "Code", "Send a new code in", "Send a new code"],
+      "callout": {
+        "tone": "info",
+        "title": "Resend wait",
+        "body": "A new code can be requested after one minute. The button shows Send a new code in {seconds}s until then."
+      }
+    },
+    {
+      "id": "submit-signature",
+      "title": "Select Sign contract",
+      "summary": "When the consent box is ticked, a signature is entered or drawn, and the six-digit code is filled, select Sign contract. The button shows Signing… while the signature is saved.",
+      "uiTargets": ["Sign contract", "Signing…"]
+    },
+    {
+      "id": "check-result",
+      "title": "Confirm your signature was recorded",
+      "summary": "After signing, the page shows You signed this contract. and offers Download PDF. Your row in the Signers list shows Signed with the date.",
+      "uiTargets": ["You signed this contract.", "Download PDF", "Signed"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Waiting for signature → your signer status Signed",
+    "toastCopy": "You signed this contract.",
+    "redirectPath": "/contracts/[id]/sign",
+    "downstreamEffects": [
+      "Your signer row shows Signed with the date and time recorded.",
+      "The signed copy is stored with the time and a fingerprint of the file.",
+      "If other signers are still waiting, the contract continues with the next signer.",
+      "When signing is complete, the contract shows Signed and you can download the PDF."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say it is not your turn to sign yet?",
+      "answer": "Another signer signs before you. The page says It is not your turn to sign yet. We will email you when it is. Wait for that email and return to the contract then."
+    },
+    {
+      "question": "Why was my signing code refused?",
+      "answer": "The code may be wrong (The code is wrong. Check the email and try again.), expired (The code has expired. Send a new code.), or locked after too many wrong tries (Too many wrong codes. Send a new code.). Request a new code after the one-minute wait."
+    },
+    {
+      "question": "Why does it say the contract changed after I opened it?",
+      "answer": "The document no longer matches the copy you reviewed. Reload the page, read the contract again and sign the current version."
+    },
+    {
+      "question": "Why was my drawn signature refused?",
+      "answer": "The image could not be read. Clear the pad, draw the signature again and select Sign contract."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review the contract PDF before signing.",
+      "Sign by typing your name or drawing your signature.",
+      "Confirm the signature with a six-digit code emailed to you.",
+      "Download the contract PDF before or after signing."
+    ],
+    "staysInternal": [
+      "How the company prepared and approved the contract.",
+      "Internal notes about the contract's business terms."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/v082-contract-detail",
+      "title": "Contract detail",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Read the contract facts, signers and file fingerprint."
+    },
+    {
+      "slug": "portal/customer/v082-contracts-overview",
+      "title": "Your Contracts",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Find contracts and read their status badges."
+    },
+    {
+      "slug": "portal/customer/v082-decline-a-contract",
+      "title": "How do I decline a contract in the Customer Portal?",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Decline instead of signing and share your reason."
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/accounting-periods-overview",
+    "title": "Periods and period close",
+    "shortTitle": "Periods and close",
+    "description": "Create Nepali fiscal years, soft and hard close months, sign or waive the close checklist, request Founder-approved reopen and close the year.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/periods",
+    "sidebarPath": "Finance → Period close → Periods",
+    "permissions": ["gl.period.close", "gl.account.read", "gl.report.read"],
+    "prerequisites": [],
+    "keywords": [
+      "accounting periods",
+      "fiscal year",
+      "BS",
+      "2083/84",
+      "soft close",
+      "hard close",
+      "close checklist",
+      "year end",
+      "retained earnings",
+      "reopen",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 150,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Periods is at Finance → Period close → Periods (/accounting/periods). The close checklist opens from a period's Close checklist link at /accounting/periods/[id]/close; /accounting/close redirects to the earliest month that is not hard closed.",
+    "who": "Finance, Accountant and Founder staff with period close permission create years, close months and sign the checklist. The person who soft closes a month cannot hard close it; the Founder approves reopening a hard-closed month.",
+    "connectsTo": "Period status controls every posting date: documents dated in a soft-closed month are refused or moved unless the person may post into it, and a hard-closed month takes no documents at all. Year close moves income and expenses to retained earnings."
+  },
+  "stateFlow": [
+    {
+      "label": "Open",
+      "tone": "success",
+      "branch": "main",
+      "note": "Documents post normally; you can Soft close the month."
+    },
+    {
+      "label": "Soft closed",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Normal postings are refused or moved. Reopen it or Hard close it after the checklist."
+    },
+    {
+      "label": "Hard closed",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Takes no documents at all. Reopening needs a Founder-approved request."
+    },
+    {
+      "label": "Reopen request",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Waiting for Founder approval; the month stays hard closed until approved."
+    },
+    {
+      "label": "Year closed",
+      "tone": "success",
+      "branch": "main",
+      "note": "After all 12 months are hard closed, a closing journal moves income and expenses to retained earnings."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Creates fiscal years, closes and reopens periods, signs or waives checklist items and closes the year."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Works on the checklist and period maintenance where granted gl.period.close."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves reopen requests for hard-closed months."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Can read periods when granted report or account read access."
+    }
+  ],
+  "makerCheckerNote": "Hard closing a month must be done by a different person than the one who soft closed it: \"Another person must hard close a month you soft closed.\" If nobody else may close periods, the hard-close dialog asks for a reason you are closing it alone. Reopening a hard-closed month sends a Founder approval request; until then the month stays hard closed.",
+  "keyRules": [
+    {
+      "title": "Fiscal years follow BS",
+      "body": "Click Create next fiscal year to add the 12 months of the next BS (Bikram Sambat: Nepali calendar) year, such as FY 2083/84 from Shrawan to Asar, with their AD (Anno Domini: Gregorian) dates. You can only create the year right after the newest one."
+    },
+    {
+      "title": "Close only when books are live",
+      "body": "Periods can be closed once the books are Live. The periods table shows each month's Not posted count while the books are in trial."
+    },
+    {
+      "title": "Soft close vs hard close",
+      "body": "Soft close refuses or moves new documents dated in the month unless the person may post into a soft-closed month. Hard close takes no documents at all and requires the checklist to be complete; earlier months must be hard closed first."
+    },
+    {
+      "title": "Checklist signatures and waivers",
+      "body": "Sign confirms an item is done for the month. Waive is allowed only on waivable items, needs a reason, and keeps your name and reason. Unposted events and posting exceptions can never be waived."
+    },
+    {
+      "title": "Year end",
+      "body": "The Year end panel appears on month 12. When all twelve months are hard closed, Close the year posts a closing journal moving every income and expense balance to retained earnings; an approved reopen of a month in that year reverses it."
+    }
+  ],
+  "bodyMarkdown": "## Periods table\n\nEach fiscal year panel shows **Period**, **Dates (AD)**, **Status** (Open, Soft closed, Hard closed), **Not posted** and actions when you hold period close permission. A non-open month shows **Close checklist**; a hard-closed month with a pending request shows **Reopen request**.\n\n## Example\n\nFor Himalayan Traders Pvt. Ltd. in FY 2083/84, Shrawan 2083 is soft closed after bank reconciliations are done, then hard closed by a second Finance person after the checklist is signed. The VAT (Value Added Tax) return for the month is prepared against 13% output and input VAT before closing.",
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/how-to-manage-fiscal-years-and-periods",
+      "title": "How to manage fiscal years and periods",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-complete-the-period-close-checklist",
+      "title": "How to complete the period close checklist",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/fx-revaluation-overview",
+      "title": "FX revaluation",
+      "type": "overview",
+      "estimatedMinutes": 3
+    }
+  ]
+}

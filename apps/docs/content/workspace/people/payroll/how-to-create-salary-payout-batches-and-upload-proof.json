@@ -1,0 +1,147 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-create-salary-payout-batches-and-upload-proof",
+    "title": "How to create salary payout batches and upload bank proof",
+    "shortTitle": "Pay salaries & upload proof",
+    "description": "From a locked run's Outputs page, create a salary payout batch from an NPR payroll bank account, then attach the bank's confirmation to payments still awaiting proof.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["founder", "finance", "hr"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payroll/runs/[id]/outputs",
+    "sidebarPath": "People → Payroll → Runs → Outputs",
+    "permissions": [
+      "payroll.payout.read",
+      "payroll.report.read",
+      "payroll.run.prepare",
+      "payables.payout.record"
+    ],
+    "prerequisites": [
+      "The payroll run is Locked and is not a trial run.",
+      "At least one active NPR company bank account is marked as a payroll account in Settings → Bank and expense accounts.",
+      "Every payable employee has an active primary bank account on their employee record."
+    ],
+    "keywords": [
+      "salary payment",
+      "payout batch",
+      "bank proof",
+      "bank confirmation",
+      "payroll account",
+      "NPR",
+      "net pay",
+      "payroll outputs",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 174,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-outputs",
+      "title": "Open Payroll outputs for the locked run",
+      "summary": "On a locked run click Outputs in the header, or open /payroll/runs/[id]/outputs. The page title is Payroll outputs: {periodName} with Back to the run and a record history link. It needs payroll.report.read or payroll.payout.read. A non-locked run shows This run is not locked, so it has no outputs yet.; a trial run shows Trial run. It cannot be paid or published.",
+      "uiTargets": ["Outputs", "Back to the run", "Payroll outputs: {periodName}"]
+    },
+    {
+      "id": "read-salary-payments",
+      "title": "Read Salary payments counts",
+      "summary": "The Salary payments panel shows Payslips, To pay (count and NPR total of final or published/unpublished payslips with net above zero not already in a live payout), Waiting for confirmation (recorded payouts), and Paid (payslips with a linked paid payout). Only this payroll.payout.read holder sees the panel.",
+      "uiTargets": ["Salary payments", "Payslips", "To pay", "Waiting for confirmation", "Paid"]
+    },
+    {
+      "id": "create-payout-batch",
+      "title": "Choose Pay from and Payment date, then click Create payout batch",
+      "summary": "With payroll.run.prepare and payables.payout.record, the form lists active NPR bank accounts marked as payroll accounts in Pay from and defaults Payment date to today in Kathmandu. Click Create payout batch. Business OS records one bank-transfer payout per payable payslip against the employee's primary bank account last4 and groups them in a Draft batch containing salary. A success alert gives Batch {number} created and asks you to export the bank file from the batch page; the batch is linked under /payables/batches/[id]. If no account qualifies the panel points to Settings > Bank and expense accounts (/settings/company-accounts).",
+      "uiTargets": [
+        "Pay from",
+        "Payment date",
+        "Create payout batch",
+        "Settings > Bank and expense accounts"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Payroll bank account is required",
+        "body": "Salaries can be paid only from an active bank account marked as a payroll account and holding NPR. A USD or other currency account is refused with Salaries are paid in NPR. Choose an NPR account. Only a payroll.payout.read holder can mark an account as a payroll account in Settings."
+      }
+    },
+    {
+      "id": "upload-bank-confirmation",
+      "title": "When proofs are missing, click Upload bank confirmation and pick the file",
+      "summary": "While any recorded payout of the run has no proof, the page explains Attach the bank's confirmation once the bank has paid. It is added to every payment of this run that is still waiting. Click Upload bank confirmation and choose a PDF or picture (PNG, JPEG, or WebP) up to 25 MB. The page shows Uploading the bank confirmation… and then Confirmation attached to {count} payments. Each upload is stored as a scanned document owned by the run and linked to every recorded payout still waiting.",
+      "uiTargets": [
+        "Upload bank confirmation",
+        "Bank confirmation file",
+        "Confirmation attached to {count} payments."
+      ]
+    },
+    {
+      "id": "confirm-payouts-and-check-paid",
+      "title": "Confirm payouts from the payout batch page",
+      "summary": "Open the batch link (/payables/batches/[id]), export its bank file, and confirm the payouts as the bank pays them. As payouts confirm, the run's Waiting for confirmation count falls, Paid rises, and each affected employee sees Paid on their payslip under My record → Payslips.",
+      "uiTargets": ["Batch number", "Export the bank file", "Not paid yet", "Paid"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Locked run unpaid → payout batch Draft with recorded salary payouts → payouts confirmed on the batch page → payslips Paid.",
+    "toastCopy": "Batch {number} created. Export the bank file from the batch page. / Confirmation attached to {count} payments.",
+    "redirectPath": "/payroll/runs/[id]/outputs",
+    "downstreamEffects": [
+      "Each payable payslip with net above zero gets a recorded bank-transfer payout for its employee and is no longer offered in a new batch.",
+      "The payout batch behaves like other payout batches under Payables; its contains_salary flag is set and cannot be changed later.",
+      "Bank confirmation proofs are linked to all recorded payouts of the run that still lack proof.",
+      "Paid payslips show Paid in My record → Payslips and the payout number appears in Net pay bank list."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"No bank account is marked as a payroll account. Mark one in Settings > Bank and expense accounts.\"?",
+      "answer": "No active NPR bank account has the payroll account flag. A holder of payroll.payout.read must mark an account in Settings → Bank and expense accounts; the form only lists active, NPR, payroll-marked accounts."
+    },
+    {
+      "question": "Why does Create payout batch say \"Some employees have no bank account. Add one on their record first.\" or \"Choose an active bank account marked as a payroll account.\"?",
+      "answer": "Every payable employee needs an active primary bank account with an account number ending on their record. Add it through the employee record and recalculate the run if that employee was warned NO_BANK_ACCOUNT. For the paying account, choose an active NPR payroll account."
+    },
+    {
+      "question": "Why does it say \"A trial run cannot be paid.\", \"This run is not locked yet.\", or \"Every payslip of this run already has a payment.\"?",
+      "answer": "Salary payments need a Locked, non-trial run. Trial runs and unlocked runs have no payable outputs. If every payable payslip already has a live payout, nothing is left to batch; confirm existing payouts on their batch page."
+    },
+    {
+      "question": "Why was my bank confirmation file refused?",
+      "answer": "Proof files must be PDF, PNG, JPEG, or WebP, have a usable file name, be non-empty, and be at most 25 MB. The page shows the specific problem, for example is not a PDF or a picture or is larger than 25 MB. Rename or convert the file and upload again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-submit-approve-and-replace-a-payroll-run",
+      "title": "How to submit, approve, cancel, or replace a payroll run",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Lock the run and see when replacement is still allowed."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-run-and-export-statutory-reports",
+      "title": "How to run and export statutory payroll reports",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Check the net pay bank list and payout numbers."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-view-my-payslips",
+      "title": "How to view and open your payslips",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "See the Paid badge on an employee's own payslip."
+    },
+    {
+      "slug": "workspace/people/payroll/payroll-runs-overview",
+      "title": "Payroll Runs & Approvals Overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read outputs, trial, and lock rules."
+    }
+  ]
+}

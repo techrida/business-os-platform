@@ -1,0 +1,167 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/performance-cycles",
+    "title": "Performance Review Cycles (Admin)",
+    "description": "Admin screens to create review cycles from published templates, manage participants, move phases, and close finalised reviews.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["founder", "hr", "management"],
+    "lastVerified": "2026-12-21",
+    "order": 100,
+    "status": "draft",
+    "mediaStatus": "text-only",
+    "shortTitle": "Review cycles",
+    "estimatedMinutes": 5,
+    "appRoute": "/performance/cycles",
+    "permissions": ["performance.manage"],
+    "prerequisites": [
+      "Your account holds performance.manage; only Founder has it by default.",
+      "At least one active performance template with a published version exists."
+    ],
+    "keywords": [
+      "performance",
+      "review cycle",
+      "self-review",
+      "manager review",
+      "moderation",
+      "release",
+      "participants",
+      "draft",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "## Cycle list and creation\n\n**/performance/cycles** lists cycles with Cycle name, Period, Phase badge, Reviews count, and the next due date for the current phase. **New cycle** opens a form with Name, Period start, Period end, Template version, and optional Self-review due, Manager review due, and Release on dates. A new cycle starts as Draft.\n\n## Phases and reviews\n\nOpening a Draft cycle creates one review per participant with manager set to that employee's functional manager today, then notifies participants to write self-reviews. Moving phase advances Self-review → Manager review → Moderation → Released. Releasing changes moderated reviews to Released, and closing sets the closed date once every review is Final. Draft cycles can be discarded.\n\n## Notifications and links\n\nParticipants receive \"Review cycle open: {name}\" and managers receive \"Manager reviews open: {name}\". Their links point to /performance/ and /performance/team, which are not shipped workspace pages in this build. Every cycles route requires performance.manage (404 on pages, 403 on API) and is hidden from the sidebar; open /performance/cycles directly or from Settings → People → Performance templates.",
+  "atAGlance": {
+    "where": "Direct URLs /performance/cycles, /performance/cycles/new, and /performance/cycles/[id] (hidden from sidebar in this build)",
+    "who": "Staff with performance.manage (Founder by default; grant via Settings → Access). All cycle routes return 404 without it.",
+    "connectsTo": "Performance templates in Settings → People, employee records and functional managers, and notifications to participants and managers."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable details and participants; can be discarded."
+    },
+    {
+      "label": "Self-review",
+      "tone": "info",
+      "branch": "main",
+      "note": "Opening creates one review per participant and notifies them; due date selfDue."
+    },
+    {
+      "label": "Manager review",
+      "tone": "info",
+      "branch": "main",
+      "note": "Managers are notified to write evaluations; due date managerDue."
+    },
+    {
+      "label": "Moderation",
+      "tone": "info",
+      "branch": "main",
+      "note": "Mirrors releaseOn; managers can no longer be reminded by this cycle."
+    },
+    {
+      "label": "Released",
+      "tone": "success",
+      "branch": "main",
+      "note": "Moderated reviews become Released so employees can read them."
+    },
+    {
+      "label": "Closed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Only allowed once every review is Final; starts the retention clock."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Participants kept for audit; no actions remain."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds performance.manage by default."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "No default performance.manage grant; grant it via Settings → Access."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "No default grant; same rule as HR."
+    },
+    {
+      "role": "all-staff",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Reviewer and employee screens are not in this workspace yet."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Every route needs performance.manage",
+      "body": "Cycles pages return 404 and API routes return 403 without the grant. Default role permissions give it only to Founder."
+    },
+    {
+      "title": "Hidden with direct URLs",
+      "body": "The Performance sidebar entry is phase later. Open /performance/cycles directly or from Settings → People → Performance templates."
+    },
+    {
+      "title": "Only published templates are offered",
+      "body": "A cycle links one published version of an active template. A draft template or unpublished version cannot be used."
+    },
+    {
+      "title": "Phases move in one direction",
+      "body": "Self-review → Manager review → Moderation → Released → Closed. Any other change returns 409 with This cycle cannot do that in its current phase."
+    },
+    {
+      "title": "Participants change only in Draft",
+      "body": "Once opened, the add controls and Remove column disappear and reviews are created for each participant."
+    },
+    {
+      "title": "Close needs every review Final",
+      "body": "Closing is refused with Every review must be final before the cycle closes until all reviews reach finalised."
+    },
+    {
+      "title": "Reviewer screens are not built yet",
+      "body": "Notification links point to /performance/ and /performance/team, which are not shipped workspace pages in this build."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-create-review-cycle",
+      "title": "How to create a performance review cycle",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a Draft cycle from a published template version."
+    },
+    {
+      "slug": "workspace/people/how-to-manage-cycle-participants",
+      "title": "How to manage participants of a draft review cycle",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Add one person, everyone, or remove participants."
+    },
+    {
+      "slug": "workspace/people/how-to-run-cycle-phases",
+      "title": "How to open a cycle and move it through phases or close it",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Open, advance, release, close, or discard a cycle."
+    }
+  ]
+}

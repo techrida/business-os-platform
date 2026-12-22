@@ -1,0 +1,132 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/revise-project-budget",
+    "title": "How do I create and submit a budget revision?",
+    "shortTitle": "Revise project budget",
+    "description": "Create a numbered budget revision from an approved baseline, explain the reason, save the draft and submit it for Management approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/budget",
+    "sidebarPath": "Projects → Project → Budget",
+    "permissions": ["project.budget.write", "project.budget.submit"],
+    "prerequisites": [
+      "A baseline budget is approved or superseded.",
+      "No editable draft or pending approval exists, and the project is not Completed or Cancelled.",
+      "You hold budget write and submit access and know the reason for the revision."
+    ],
+    "keywords": [
+      "budget revision",
+      "revision history",
+      "variance",
+      "reason for revision",
+      "superseded",
+      "revise budget",
+      "new budget revision"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 290,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "start-new-revision",
+      "title": "Click New budget revision",
+      "summary": "On the Budget tab in the Revision history panel click New budget revision. It appears only when you have write access, a baseline is approved or superseded, there is no editable draft and no pending approval.",
+      "uiTargets": ["Revision history", "New budget revision"]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter the Reason for revision",
+      "summary": "In the New budget revision form, type the Reason for revision. It is required (up to 2,000 characters); missing it shows the toast \"Enter a reason for the revision.\"",
+      "uiTargets": ["Reason for revision"]
+    },
+    {
+      "id": "edit-revision-lines",
+      "title": "Adjust Currency, lines and totals",
+      "summary": "Update Currency and the budget lines with the same fields as the baseline, use Add line or Remove, and check the live Total, NPR total and Approval band.",
+      "uiTargets": [
+        "Currency",
+        "Category",
+        "Description",
+        "Amount",
+        "NPR equivalent",
+        "Add line",
+        "Approval band"
+      ]
+    },
+    {
+      "id": "save-revision-draft",
+      "title": "Click Save draft",
+      "summary": "Save draft creates Revision #{n} with the toast \"Budget draft created\". Fix any \"Check budget lines\" validation issue and save again.",
+      "uiTargets": ["Save draft"]
+    },
+    {
+      "id": "submit-revision",
+      "title": "Submit the revision for approval",
+      "summary": "In the Submit revision panel click Submit for approval, confirm \"Submit budget for approval?\" showing the approver band, and confirm again. The toast says \"Budget submitted for approval\".",
+      "uiTargets": ["Submit for approval"],
+      "callout": {
+        "tone": "info",
+        "title": "History is preserved",
+        "body": "The previous approved version stays immutable and becomes Superseded when this revision is approved. Revision history shows signed variance against the prior approved version."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Approved baseline or revision → new Draft revision #{n} → Pending approval",
+    "toastCopy": "Budget draft created / Budget submitted for approval",
+    "downstreamEffects": [
+      "Revision history shows the new version and its variance against the prior approved version.",
+      "If approved, the prior approved version becomes Superseded and remains in history."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is New budget revision missing?",
+      "answer": "It needs write access, an approved or superseded baseline, no existing editable draft and no pending approval, on an open project."
+    },
+    {
+      "question": "Why does the form say \"Enter a reason for the revision.\"?",
+      "answer": "A revision must explain why it exists. Fill Reason for revision and save again."
+    },
+    {
+      "question": "Why did submission fail?",
+      "answer": "Check \"Check budget lines\" for validation issues, save the draft first if it has unsaved changes, and read the failure toast or 403 page alert for API errors."
+    },
+    {
+      "question": "Can I edit the old approved version instead?",
+      "answer": "No. Approved amounts are immutable. Create a revision; the old version remains in history for audit and variance comparison."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-budget",
+      "title": "Project Budget & Approvals",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-baseline-budget",
+      "title": "How do I create and submit the baseline project budget?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/apply-change-request",
+      "title": "How do I apply an approved change request?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/activate-project",
+      "title": "How do I activate a planned project?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

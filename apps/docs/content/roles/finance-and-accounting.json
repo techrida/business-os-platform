@@ -1,0 +1,197 @@
+{
+  "frontmatter": {
+    "slug": "roles/finance-and-accounting",
+    "title": "Finance and accounting role quickstart",
+    "shortTitle": "Finance & accounting",
+    "description": "First-day guide for Finance and Accountant users: visible modules, maker-checker duties, Inbox approvals, VAT/TDS/FX rules, and handoffs across sales and procurement.",
+    "type": "quickstart",
+    "app": "workspace",
+    "module": "getting-started",
+    "roles": ["finance", "accountant"],
+    "estimatedMinutes": 6,
+    "appRoute": "/payments",
+    "sidebarPath": "Finance → Payments",
+    "permissions": ["payment.read", "invoice.read", "payables.bill.read", "vat.sales.read"],
+    "prerequisites": [],
+    "keywords": [
+      "finance",
+      "accountant",
+      "quickstart",
+      "onboarding",
+      "invoices",
+      "payments",
+      "VAT",
+      "TDS",
+      "FX",
+      "receipts",
+      "payouts",
+      "checklist"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 2,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Overview, Work (Inbox, Memos, Timesheets, Expenses, My record), Sales (Sales orders, Invoices, Receivables), Purchasing (Bills: Bill inbox and Bills; Vendors read), Finance (Payments: Customer receipts, Payment requests, Vendor payments; Tax: Sales VAT, Purchase VAT, TDS; Ledger: Chart of accounts), Insights (Reports), Projects and Settings sections your grants open. The visible menu follows live grants, so a combined role can see more.",
+    "who": "The Accountant prepares money documents: confirms sales orders, drafts and submits invoices, enters bills and records and allocates customer payments. Finance is the checker: issues invoices and credit/debit notes, verifies payments and vendor bank accounts, records and confirms vendor payouts, manages FX rates and credit limits. Both approve routed documents when assigned a step in Inbox.",
+    "connectsTo": "Sales (accepted quotations and confirmed orders), Procurement and Warehouse (issued POs, confirmed receipts and vendor bills), Management and Founder (higher approval bands), and customers and vendors through their portal submissions."
+  },
+  "checklist": [
+    {
+      "id": "find-your-way",
+      "title": "Learn the sidebar and header search",
+      "href": "/docs/getting-started/navigation-and-search",
+      "summary": "Open Finance → Payments, search for a customer invoice with Ctrl/Cmd+K, and check the Inbox badge in Work."
+    },
+    {
+      "id": "learn-maker-checker",
+      "title": "Memorise maker-checker in Finance",
+      "href": "/docs/getting-started/maker-checker-approvals-explained",
+      "summary": "Recorders cannot verify their own payments; Accountant prepares and submits, Finance issues and verifies; confirm the second Finance person on your team."
+    },
+    {
+      "id": "review-nepal-rules",
+      "title": "Review VAT, TDS, PAN and FX rules",
+      "href": "/docs/getting-started/nepal-fiscal-year-pan-vat-guide",
+      "summary": "Check 13% default VAT, TDS_SERVICE and TDS_GOODS codes, 9-digit PAN, BS fiscal year and the 7-day FX rate age limit."
+    },
+    {
+      "id": "check-quotation-handoff",
+      "title": "See how Sales hands you an accepted quotation",
+      "href": "/docs/workspace/crm/quotations",
+      "summary": "Read the quotation lifecycle so you know when a sales order becomes confirmable and when a credit override or delivery hold applies."
+    },
+    {
+      "id": "walk-the-bill-route",
+      "title": "Walk the purchase order and bill approval path",
+      "href": "/docs/workspace/purchasing/po-approval",
+      "summary": "Check the NPR 1,00,000 Management band and NPR 10,00,000 Founder band, then trace PO → Receiving → Bill inbox → three-way match → bill approval."
+    },
+    {
+      "id": "see-portal-evidence",
+      "title": "Know what customers can submit in the portal",
+      "href": "/docs/portal/customer/quotes-and-approvals",
+      "summary": "Portal acceptance and payment proof are evidence only: Finance still verifies the payment and allocates it to invoices before the balance moves."
+    }
+  ],
+  "handoffs": {
+    "from": [
+      "Sales sends accepted quotations and confirmed sales orders, including delivery holds for unpaid advances and credit overrides on the deal.",
+      "Procurement and Warehouse send issued purchase orders, confirmed goods receipts and Vendor Portal submissions in Bill inbox.",
+      "Customers upload payment proof in the Customer Portal; vendors submit bills and bank account proposals in the Vendor Portal.",
+      "Management and Founder decide higher approval bands before documents reach their final state."
+    ],
+    "to": [
+      "Accountant and Finance hand documents to each other for maker-checker checks (invoice submission to issue, payment record to verify, payout record to confirm).",
+      "Management and Founder receive routed approvals above NPR 1,00,000 and NPR 10,00,000 respectively.",
+      "Sales and Customers receive issued invoices, payment status and statements of open items.",
+      "Vendors receive verified bank account status and payout confirmations through the Vendor Portal.",
+      "Procurement and Warehouse receive match exceptions, bill return reasons and payment status for their POs."
+    ]
+  },
+  "roleMatrix": [
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Maker: confirms sales orders, drafts and submits invoices, enters vendor bills, records and allocates payments; approves routed steps when assigned."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Checker: issues invoices and credit/debit notes, verifies payments, verifies vendor bank accounts, records and confirms vendor payouts; manages FX rates and credit limits."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves above NPR 1,00,000, credit overrides, delivery hold releases above the threshold and project budgets; can publish workflow drafts."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission, approves above NPR 10,00,000, controls currencies and max FX rate age and all settings."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates quotations and records customer acceptance with evidence; does not issue invoices or verify payments."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Issues POs and proposes vendor bank accounts; Finance verifies the proposal."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Confirms receipts that bills are matched against; no payment or approval rights."
+    }
+  ],
+  "makerCheckerNote": "Finance is a maker-checker discipline. A staff member who records a payment cannot verify it, a Finance user who records a vendor payout cannot confirm it, and the creator of an invoice, credit note, debit note or vendor bill cannot approve it. Keep a second eligible Finance person available; in a small team, a sole-eligible Founder exception requires a recorded reason.",
+  "keyRules": [
+    {
+      "title": "Issued invoices are never voided",
+      "body": "Only a draft can be discarded, with a reason. Once issued, correct a tax invoice with a credit note or debit note that links to the original, reduces or adds to its open amount, and follows the fiscal numbering series."
+    },
+    {
+      "title": "Apply the strict approval bands",
+      "body": "Approval compares gross including 13% VAT, in NPR equivalent, before TDS, using strict greater-than. Management is above NPR 1,00,000; Founder above NPR 10,00,000; a quotation discount strictly above 12% adds Management. Equality at a threshold does not trigger the higher band."
+    },
+    {
+      "title": "Freeze FX and check rate age",
+      "body": "Finance enters manual mid-rates. A rate older than 7 days (default fx.max_rate_age_days) blocks issue with fx_rate_stale. Every issued document freezes its NPR equivalent, rate, source and date."
+    },
+    {
+      "title": "Allocation needs a verified payment",
+      "body": "Payment proof from the portal is evidence, not a receipt. Record or verify the payment first, then allocate it. Over-allocation is refused; verified money not yet allocated sits as a customer advance until you allocate it or deallocate and reallocate."
+    },
+    {
+      "title": "TDS codes must exist",
+      "body": "Enter effective-dated codes such as TDS_SERVICE or TDS_GOODS on vendor bills; a made-up code is refused. Approved bill payable is net + VAT − TDS. Check the TDS register before closing a payables question."
+    }
+  ],
+  "bodyMarkdown": "## Your first day in Finance and Accountant roles\n\n### Know which hat you are wearing\n\nBoth roles see much of the same workspace, but the safe pattern is:\n\n- **Accountant (maker):** confirms sales orders, marks schedule lines billable, drafts and submits invoices, enters vendor bills, records customer payments and allocates verified payments, prepares VAT data. The Accountant also holds approval steps when the route assigns them.\n- **Finance (checker and controller):** issues tax invoices, issues credit and debit notes, verifies customer payments, verifies vendor bank accounts with callback evidence, records and confirms vendor payouts, manages exchange rates and credit limits, and administers payment reminders and receivable holds.\n\nA person can hold both roles, but separation-of-duties rules still stop that person approving their own record, and a payment recorder can never verify their own payment.\n\n### Daily rhythm\n\n1. Start with **Work → Inbox**. If you hold a Finance approver role or a step assignment, approve, return or reject with a clear comment. Return and Reject require a reason.\n2. Check **Sales → Sales orders** for accepted quotations waiting for confirmation. Watch for over-limit orders that need an audited credit override and for delivery holds waiting for an advance or a release.\n3. Work **Sales → Invoices** from draft to issue. The Accountant drafts and submits; Finance issues. Check BS issue date and due date (a due date before issue date is refused), and wait for the PDF render and clean scan before sending.\n4. Work **Purchasing → Bills → Bill inbox** for vendor submissions. Convert each to a vendor bill, link PO and receipt lines, pick the TDS code and let three-way match run. Variances need a match exception decided by Finance.\n5. Work **Finance → Payments**. Customer receipts tab: verify recorded payments or review portal proofs, then allocate to invoices. Payment requests tab: route requests through approval. Vendor payments tab: record payouts and have a different Finance user confirm them.\n6. Check **Finance → Tax** registers and **Sales → Receivables** aging and reminders before the day ends.\n\n### Where the money numbers live\n\n| Need | Open |\n| --- | --- |\n| Verify and allocate customer money | Finance → Payments → Customer receipts |\n| Review or approve payout requests | Finance → Payments → Payment requests |\n| Record or confirm vendor payouts | Finance → Payments → Vendor payments |\n| Sales VAT register (issued invoices, credit/debit notes, CSV) | Finance → Tax → Sales VAT |\n| Purchase VAT register (approved vendor bills, vendor credit notes, CSV) | Finance → Tax → Purchase VAT |\n| TDS register | Finance → Tax → TDS |\n| Chart of accounts | Finance → Ledger → Chart of accounts |\n| Receivables aging and reminders | Sales → Receivables |\n| Commercial and billing reports | Insights → Reports |\n| Exchange rates, tax codes, numbering, cost rates | Settings → Finance |\n\n### Payment maker-checker in practice\n\n1. A customer payment is recorded (bank transfer, QR, wire, cheque or cash) or a portal proof is accepted for review.\n2. A **different** Finance user verifies it. A recorder cannot verify their own payment. Rejecting a payment requires a reason.\n3. The Accountant allocates the verified payment to one or more issued invoices. Over-allocation is refused with the state unchanged; deallocation writes a reversal row and lets you reallocate.\n4. Unallocated verified money shows as a customer advance. Reversal of a verified payment needs a reason (for example, a bounced cheque).\n\nFor vendor bills, approval only makes the bill payable. A payment request needs approval, then Finance records the vendor payout, and a different Finance user confirms it. No bank money moves inside Business OS.\n\n### Common blocks and why they happen\n\n- **\"This request is waiting for a different approver\"** — you opened an approval before it reached your step, or the recorder/checker rule requires someone else.\n- **\"You prepared this document, so you cannot approve it\"** — SoD blocked self-approval. Ask another eligible approver.\n- **Match exception** — bill quantity, price or tax is outside tolerance. Finance decides the exception; the bill returns to matching if rejected.\n- **Over-receipt refused** — the PO quantity cannot be exceeded. Amend the PO first.\n- **Stale FX rate** — ask Finance to add a current rate, then retry issue.\n- **Overdue or stale edit** — reload the page; Business OS rejects saves made against an old version.\n\n### Settings you may own\n\n- **Finance or Founder:** Settings → Finance → Currencies and exchange rates; Founder alone controls enabled currencies and maximum rate age.\n- **Finance or Accountant:** Settings → Finance → Tax, Document numbering, Bank and expense accounts, Cost centres, Line items; Settings → Company → Saved terms.\n- **Finance:** cost rates under Settings → Finance → Cost rates; expense categories and limits under Settings → People → Expenses.\n\n## Related guides\n\n- [Nepal fiscal year, PAN, VAT and TDS guide](/docs/getting-started/nepal-fiscal-year-pan-vat-guide)\n- [Maker-checker and approvals explained](/docs/getting-started/maker-checker-approvals-explained)\n- [Procurement and warehouse role quickstart](/docs/roles/procurement-and-warehouse)\n- [Founder and admin role quickstart](/docs/roles/founder-and-admin)",
+  "related": [
+    {
+      "slug": "getting-started/maker-checker-approvals-explained",
+      "title": "Maker-checker and approvals explained",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "SoD rules, Inbox actions and approval routes."
+    },
+    {
+      "slug": "getting-started/nepal-fiscal-year-pan-vat-guide",
+      "title": "Nepal fiscal year, PAN, VAT and TDS guide",
+      "type": "reference",
+      "estimatedMinutes": 6,
+      "description": "13% VAT, TDS codes, BS dates, FX freeze and thresholds."
+    },
+    {
+      "slug": "roles/procurement-and-warehouse",
+      "title": "Procurement and warehouse role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 6,
+      "description": "Where bills, receipts and bank account proposals come from."
+    },
+    {
+      "slug": "workspace/purchasing/po-approval",
+      "title": "How to review and approve a purchase order",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

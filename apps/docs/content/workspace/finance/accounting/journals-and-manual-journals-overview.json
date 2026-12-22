@@ -1,0 +1,157 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/journals-and-manual-journals-overview",
+    "title": "Journals and manual journals",
+    "shortTitle": "Journals and manual journals",
+    "description": "Read the posted journals and account ledger, repost a journal with a reason, and move manual journals from draft through approval to posting or reversal.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/manual-journals",
+    "sidebarPath": "Finance → Ledger → Manual journals",
+    "permissions": ["gl.journal.read", "gl.journal.prepare", "gl.books.manage"],
+    "prerequisites": [],
+    "keywords": [
+      "journals",
+      "general ledger",
+      "account ledger",
+      "manual journal",
+      "adjustment",
+      "accrual",
+      "reclassification",
+      "repost",
+      "approval",
+      "reversal",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 130,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Journals are at Finance → Ledger → Journals (/accounting/journals); Manual journals are at Finance → Ledger → Manual journals (/accounting/manual-journals). Account ledgers open from statement rows or trial balance at /accounting/accounts/[id].",
+    "who": "Finance and Accountant staff with journal read view journals. Preparing and editing manual journals needs gl.journal.prepare; approving is done by another Finance person. Reposting a journal needs gl.books.manage.",
+    "connectsTo": "Every posted invoice, bill, payment, payroll, stock or manual journal creates a numbered journal and updates account ledgers, the trial balance and statements."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable while in draft; only postable active accounts can be chosen."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted for checking and routed to the required Finance approvers."
+    },
+    {
+      "label": "Posted",
+      "tone": "success",
+      "branch": "main",
+      "note": "The journal is numbered, posted to the ledger and visible in Journals."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "An approver rejected the submission; the journal is read-only."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The preparer discarded the draft; it can no longer be edited."
+    },
+    {
+      "label": "Reversed",
+      "tone": "info",
+      "branch": "main",
+      "note": "A reversal swaps every debit and credit and is itself sent for approval."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Prepares journals and approves another person's submission; can also repost with reason."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares journals, views posted entries and exports ledgers."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access for resolving approver gaps."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only where journal or report read access is granted."
+    }
+  ],
+  "makerCheckerNote": "Manual journals are prepared by one person and approved by another Finance person. The preparer cannot approve their own journal, and submitting needs a second eligible approver; opening balances and reversals follow the same route. Reposting a posted journal requires gl.books.manage and a written reason.",
+  "keyRules": [
+    {
+      "title": "Balanced double entry",
+      "body": "Debits and credits must be equal in NPR. The form shows Debit, Credit and Difference as you type, and the server refuses unbalanced journals with \"Debits and credits must be equal.\""
+    },
+    {
+      "title": "Active postable accounts only",
+      "body": "Line accounts must be active and postable. Control accounts (such as trade receivables or trade payables) need a Party type (Customer or Vendor) and the customer or vendor id."
+    },
+    {
+      "title": "Kinds and automatic reversal date",
+      "body": "Manual journals are Adjustment, Accrual or Reclassification (manual entry also supports Opening balances from the opening page). Reverse automatically on is stored on the journal; you still reverse it from its page on that day."
+    },
+    {
+      "title": "Numbering and ledger link",
+      "body": "Drafts show as Draft until posted; posted journals get a number, show the BS date beside the AD date on the detail page and link with Open in the ledger. Reversal links show Reverses a journal and Reversed by."
+    },
+    {
+      "title": "Journals list and account ledger",
+      "body": "Journals filters by From, To and Number starts with, and exports CSV. The account ledger shows Opening balance, Date, Journal, Source, Memo, Debit, Credit, Closing balance and exports CSV over the chosen period or custom range."
+    }
+  ],
+  "bodyMarkdown": "## Manual journal page\n\nThe list filters by Status and Kind, shows Number, Date, Kind, Memo, Amount (NPR), Status and Prepared by, and offers **New manual journal**. A draft opens in an editable form with **Save draft**, **Submit** and **Discard**. A posted journal is read-only with **Reverse** and **Open in the ledger**.\n\n## Example\n\nAn accountant records a Nepal office rent accrual for Himalayan Traders Pvt. Ltd.: debit Rent Expense NPR 1,25,000.00 and credit Accrued Expenses NPR 1,25,000.00, both in NPR, dated 15 Shrawan 2083. After approval the journal posts and appears in both account ledgers.",
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/how-to-review-the-ledger-and-repost-a-journal",
+      "title": "How to review the ledger and repost a journal",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-create-a-manual-journal",
+      "title": "How to create a manual journal",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-submit-and-reverse-a-manual-journal",
+      "title": "How to submit and reverse a manual journal",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

@@ -54,12 +54,14 @@ jobs:
       api: ${{ steps.affected.outputs.api }}
       workspace: ${{ steps.affected.outputs.workspace }}
       portal: ${{ steps.affected.outputs.portal }}
+      docs: ${{ steps.affected.outputs.docs }}
       db: ${{ steps.affected.outputs.db }}
       web: ${{ steps.affected.outputs.web }}
       docker: ${{ steps.affected.outputs.docker }}
       docker-api: ${{ steps.affected.outputs.docker-api }}
       docker-workspace: ${{ steps.affected.outputs.docker-workspace }}
       docker-portal: ${{ steps.affected.outputs.docker-portal }}
+      docker-docs: ${{ steps.affected.outputs.docker-docs }}
       docker-login: ${{ steps.affected.outputs.docker-login }}
       docs-only: ${{ steps.affected.outputs.docs-only }}
       packages: ${{ steps.affected.outputs.packages }}
@@ -322,7 +324,8 @@ jobs:
           path: |
             apps/workspace/.next/cache
             apps/portal/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/workspace/src/**', 'apps/portal/src/**', 'packages/*/src/**') }}
+            apps/docs/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/workspace/src/**', 'apps/portal/src/**', 'apps/docs/src/**', 'packages/*/src/**') }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             next-${{ runner.os }}-
@@ -343,6 +346,12 @@ jobs:
 
       - name: Check no dev tooling in the portal production build
         run: node apps/workspace/scripts/check-no-dev-routes.mjs apps/portal/.next
+
+      - name: Build the docs app (production)
+        run: pnpm --filter '@bos/docs...' build
+
+      - name: Check no dev tooling in the docs production build
+        run: node apps/workspace/scripts/check-no-dev-routes.mjs apps/docs/.next
 
   # Proves the production images still build. Nothing is pushed anywhere.
   docker:
@@ -406,6 +415,16 @@ jobs:
           push: false
           cache-from: type=gha,scope=portal
           cache-to: type=gha,scope=portal,mode=max
+
+      - name: Build docs image
+        if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.docker-docs == 'true' }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/docs/Dockerfile
+          push: false
+          cache-from: type=gha,scope=docs
+          cache-to: type=gha,scope=docs,mode=max
 
       - name: Test Login V2 forms
         if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.docker-login == 'true' }}

@@ -1,0 +1,140 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/payables-aging-overview",
+    "title": "Payables aging",
+    "shortTitle": "Payables aging",
+    "description": "See what is owed to vendors by aging bucket as of a date, with open bills, advances and NPR totals, and export CSV.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payables/aging",
+    "sidebarPath": "Finance → Payments → Payables aging",
+    "permissions": ["ap.read"],
+    "prerequisites": [],
+    "keywords": [
+      "payables aging",
+      "accounts payable",
+      "aging buckets",
+      "vendor statement",
+      "NPR",
+      "CSV",
+      "advances"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 630,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Reading the table\n\nEach row is one vendor and currency. Columns are **Current**, **1-15 days**, **16-30 days**, **31-60 days**, **61-90 days**, **Over 90 days**, **Total open**, **Advances** and **Total open in NPR**. The footer shows the **Total in NPR** for each aging bucket. Clicking a vendor opens its vendor statement.\n\n## Exporting\n\n**Export CSV** downloads `payables-aging-{asOf}.csv` with the same columns and the Total in NPR row. It uses the same permission check and filters as the page.",
+  "atAGlance": {
+    "where": "Finance → Payments → Payables aging (/payables/aging)",
+    "who": "Finance and Accountants with the live payables aging (ap.read) grant; management and Founders review with the same grant.",
+    "connectsTo": "Approved vendor bills, vendor advances, vendor statements and the Due for payment list."
+  },
+  "stateFlow": [
+    {
+      "label": "Aging loaded",
+      "tone": "info",
+      "branch": "main",
+      "note": "Rows load as of the chosen date and currency filter."
+    },
+    {
+      "label": "Nothing is owed to vendors.",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Nothing was open on the as-of date; a bill appears once approved and not fully paid."
+    },
+    {
+      "label": "Your roles do not include payables aging",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Shown without the live ap.read grant, from the page or a 403 from the API."
+    },
+    {
+      "label": "The aging report did not load",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Other load errors show a Reload the aging report link."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reviews vendor balances and exports the report."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reconciles open bills and vendor statements."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Oversight when hold of the ap.read grant."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access depends on live grants."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Who appears in the report",
+      "body": "A bill appears once it is approved and not fully paid. Each row is a vendor in one currency, with its open amounts split across the aging buckets as of the report date."
+    },
+    {
+      "title": "Filters",
+      "body": "The page offers As of (AD) and Currency filters. The report defaults to today and all currencies, and keeps a vendorId or projectId already in the URL."
+    },
+    {
+      "title": "Two currency columns",
+      "body": "Open amounts are shown in the row's currency. Total open in NPR converts the row total to NPR, and the footer totals the buckets in NPR."
+    },
+    {
+      "title": "Vendor statement link",
+      "body": "Click a vendor name to open its vendor statement at /payables/vendors/{id} for a date range, debit/credit lines and CSV export."
+    },
+    {
+      "title": "Live permission required",
+      "body": "Page, statement and CSV checks all use the live ap.read grant. Without it the page says \"Your roles do not include payables aging\" and the export returns 403."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-read-payables-aging-and-vendor-statements",
+      "title": "How to read payables aging and vendor statements",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/due-for-payment-overview",
+      "title": "Due for payment",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/payments-made-overview",
+      "title": "Payments made",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

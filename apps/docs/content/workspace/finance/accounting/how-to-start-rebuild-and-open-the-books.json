@@ -1,0 +1,157 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-start-rebuild-and-open-the-books",
+    "title": "How to start, rebuild and open the books",
+    "shortTitle": "Start and open the books",
+    "description": "Set the books start date and rounding tolerance, record accountant sign-offs, start trial, rebuild and review tie-outs, then type OPEN THE BOOKS to go live.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/books",
+    "sidebarPath": "Finance → Ledger → Books",
+    "permissions": ["gl.books.manage", "gl.books.open", "gl.account.read"],
+    "prerequisites": [
+      "The chart of accounts is loaded, active postable accounts exist and required account roles are linked.",
+      "Opening balances and open receivables and payables are prepared.",
+      "An adviser letter (PDF, PNG or JPEG) is ready for any sign-off you need to record."
+    ],
+    "keywords": [
+      "books",
+      "start trial",
+      "rebuild",
+      "open the books",
+      "OPEN THE BOOKS",
+      "sign-off",
+      "tie-out",
+      "rounding tolerance",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 161,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-books",
+      "title": "Open Finance → Ledger → Books",
+      "summary": "Go to /accounting/books. The Books panel shows a badge for Setup, Trial or Live and facts for Generation, Books start date, Rounding tolerance, Documents not yet in the books and Examples still to sign off.",
+      "uiTargets": ["Finance → Ledger → Books", "Setup", "Trial", "Live"]
+    },
+    {
+      "id": "set-books-settings",
+      "title": "Click Settings and set the start date and rounding tolerance",
+      "summary": "Choose the Books start date, for example 2026-07-17 for 1 Shrawan 2083, and enter the Rounding tolerance (NPR), for example 1.00. Click Save. The start date is disabled once the books are Live.",
+      "uiTargets": ["Settings", "Books start date", "Rounding tolerance (NPR)", "Save"]
+    },
+    {
+      "id": "clear-missing-roles",
+      "title": "Link every required account role",
+      "summary": "In Setup, any missing roles are listed under \"Set an account for these roles before you start the trial\". Link them through Chart of accounts → Roles and links, including roles such as Trade receivables, Trade payables, VAT on sales, VAT on purchases, TDS payable and TDS receivable.",
+      "uiTargets": ["Roles and links", "VAT on sales", "TDS payable"]
+    },
+    {
+      "id": "record-signoff",
+      "title": "Record accountant sign-offs",
+      "summary": "In the Sign-offs panel click Record sign-off. Choose Area (Chart of accounts or Posting rules), enter Adviser name, optional Firm and Signed on date, attach the Signed letter and optional Note, then click Record. It clears the Example mark on every row of that list still marked Example.",
+      "uiTargets": [
+        "Sign-offs",
+        "Record sign-off",
+        "Area",
+        "Adviser name",
+        "Firm",
+        "Signed on",
+        "Signed letter",
+        "Note",
+        "Record"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Letter scanning",
+        "body": "The signed letter must be a PDF, PNG or JPEG file. It is scanned before it can be viewed in the sign-off list."
+      }
+    },
+    {
+      "id": "start-trial",
+      "title": "Click Start trial",
+      "summary": "In Setup click Start trial, confirm Start trial, and the books move to Trial. A generation is built from the accounting documents. You can rebuild while the books remain in trial.",
+      "uiTargets": ["Start trial", "Trial"]
+    },
+    {
+      "id": "rebuild-and-review-tieouts",
+      "title": "Rebuild and review the last run tie-outs",
+      "summary": "In Trial click Rebuild, confirm Rebuild and wait for it to finish. The Last run panel shows the generation, status (Running, Clean, Not clean or Failed), counts and a tie-out table with Check, Ledger, Records and Difference. Use Download CSV to export the run. Clear any posting exceptions linked from Books.",
+      "uiTargets": [
+        "Rebuild",
+        "Last run",
+        "Clean",
+        "Not clean",
+        "Download CSV",
+        "Posting exceptions"
+      ]
+    },
+    {
+      "id": "open-the-books",
+      "title": "Click Open the books and type OPEN THE BOOKS",
+      "summary": "When the latest rebuild is clean, examples are signed off and no examples with balances remain, click Open the books. Type OPEN THE BOOKS in the Confirm field and click Open the books. After this, a correction is a reversal.",
+      "uiTargets": ["Open the books", "Confirm", "OPEN THE BOOKS"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Setup → Trial → Live",
+    "toastCopy": "Saved. Close this dialog to see the updated books.",
+    "redirectPath": "/accounting/books",
+    "downstreamEffects": [
+      "The Books badge changes to Live, the books start date locks and opening balances can no longer change.",
+      "Trial balance and statements stop showing the trial-books warning once live, posted and reviewed.",
+      "Manual journals, periods and bank entries now post against frozen opening balances and period rules apply."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Open the books say \"Some settings are still examples\"?",
+      "answer": "The message lists missing sign-offs, example accounts with a balance or an active example posting rule set. Record the missing sign-offs and replace example accounts or rules before opening."
+    },
+    {
+      "question": "Why does Start trial say \"Set an account for every required role first.\" or \"Set the books start date first.\"?",
+      "answer": "Link the required account roles in Chart of accounts → Roles and links and choose a Books start date in Settings, then start the trial again."
+    },
+    {
+      "question": "Why does Open the books say \"The last rebuild did not finish clean.\"?",
+      "answer": "The latest posting run has status Not clean or Failed. Review its tie-outs and posting exceptions, fix the cause, rebuild until the run is Clean, then open the books."
+    },
+    {
+      "question": "Why can a different person not open the books?",
+      "answer": "Opening the books needs the books open grant, separate from books management. Ask an administrator for gl.books.open access."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/books-overview",
+      "title": "Books and posting exceptions",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-resolve-posting-exceptions",
+      "title": "How to resolve posting exceptions",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-set-up-opening-balances",
+      "title": "How to set up opening balances",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/how-to-link-account-roles-and-links",
+      "title": "How to link account roles and links",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

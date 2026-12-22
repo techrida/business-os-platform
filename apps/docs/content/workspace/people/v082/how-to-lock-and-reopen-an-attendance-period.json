@@ -1,0 +1,109 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-lock-and-reopen-an-attendance-period",
+    "title": "How to lock and reopen an attendance period",
+    "shortTitle": "Lock and reopen periods",
+    "description": "Open the Periods page for a Bikram Sambat year, lock an ended month so attendance stops changing, or ask Finance and Management to reopen a locked period.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["hr", "founder", "management"],
+    "estimatedMinutes": 2,
+    "appRoute": "/attendance/periods",
+    "sidebarPath": "Work → Attendance → All → Periods",
+    "permissions": ["attendance.read", "attendance.period.lock", "payroll_input.lock"],
+    "prerequisites": [
+      "You hold attendance.read at scope all; otherwise /attendance/periods returns not found.",
+      "The period has ended before it can be locked.",
+      "Reopening needs attendance.period.lock or payroll_input.lock to choose a scope."
+    ],
+    "keywords": [
+      "attendance period",
+      "lock period",
+      "reopen period",
+      "BS year",
+      "payroll lock",
+      "approval",
+      "Finance",
+      "Management"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 120,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-periods",
+      "title": "Open Periods and choose the BS year",
+      "summary": "Go to Work → Attendance → All → Periods. Pick a Year (BS) from the current year and the five years before it (or an older year in the URL), then click Show.",
+      "uiTargets": ["Work → Attendance", "All", "Periods", "Year (BS)", "Show"]
+    },
+    {
+      "id": "lock-period",
+      "title": "Lock an ended open period",
+      "summary": "With attendance.period.lock, an Open period whose end date is before today shows Lock. Click Lock, read the warning, and confirm Lock. Periods marked Days still being recalculated cannot be locked until the queue drains.",
+      "uiTargets": ["Status", "Lock", "Lock [period label]?"],
+      "callout": {
+        "tone": "warning",
+        "title": "What locking changes",
+        "body": "Attendance for the locked days can no longer change. Corrections for those days need Management approval and are passed to payroll as adjustments."
+      }
+    },
+    {
+      "id": "ask-reopen",
+      "title": "Ask to reopen a locked period",
+      "summary": "On a Locked period with no pending request, click Ask to reopen. Choose What to reopen (Attendance period and register with attendance.period.lock, or Register only with payroll_input.lock) and write a Reason, then click Send. The row shows Reopening asked until Finance and Management decide.",
+      "uiTargets": ["Ask to reopen", "What to reopen", "Reason", "Send"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Open → Locked, or Locked → Reopening asked (approval pending)",
+    "toastCopy": "Period locked. / Reopening asked. Finance and Management will decide.",
+    "redirectPath": "/attendance/periods?bsYear=YYYY",
+    "downstreamEffects": [
+      "A locked period refuses recalculation and adds a Management approval step to corrections inside it.",
+      "A reopen request creates an approval for Finance and Management; once approved, the period can be changed again.",
+      "Payroll inputs that read the locked period see the change only after a reopen is accepted."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /attendance/periods return not found?",
+      "answer": "The Periods page requires attendance.read at scope all. Ask an administrator to grant the all scope; a narrower read gets a 404."
+    },
+    {
+      "question": "Why is there no Lock button on an open period?",
+      "answer": "Lock needs attendance.period.lock, the period must still be Open, and its end date must be before today. A future or current period cannot be locked yet."
+    },
+    {
+      "question": "Why does locking say Some days are still being recalculated?",
+      "answer": "Background recalculation is still queued for that period. Wait about 15 minutes and try again."
+    },
+    {
+      "question": "Why is Ask to reopen missing on a locked period?",
+      "answer": "Either a reopen request is already waiting (the row shows Reopening asked), or you hold neither attendance.period.lock nor payroll_input.lock to choose a reopen scope."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/how-to-use-attendance-register",
+      "title": "How to use the company attendance register",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/attendance-corrections-overview",
+      "title": "Attendance corrections",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/attendance-overview",
+      "title": "Attendance",
+      "type": "overview",
+      "estimatedMinutes": 3
+    }
+  ]
+}

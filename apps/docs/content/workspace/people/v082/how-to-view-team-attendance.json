@@ -1,0 +1,85 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-view-team-attendance",
+    "title": "How to view your team's attendance for a day",
+    "shortTitle": "Team attendance",
+    "description": "Pick a day and read the status, first-in, last-out, late, and early minutes for each person who reports to you.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["all-staff", "management", "hr", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/attendance/team",
+    "sidebarPath": "Work → Attendance → Team",
+    "permissions": ["attendance.read"],
+    "prerequisites": [
+      "You hold attendance.read and have at least one direct report in the reporting structure.",
+      "Your team's days have been recorded by punches or web check-in."
+    ],
+    "keywords": ["team attendance", "direct reports", "late", "early", "day", "status", "manager"],
+    "lastVerified": "2026-12-22",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-team-tab",
+      "title": "Open the Team tab",
+      "summary": "From Work → Attendance, select Team at /attendance/team. The tab is shown only when you hold attendance.read and have at least one direct report.",
+      "uiTargets": ["Work → Attendance", "Team"]
+    },
+    {
+      "id": "pick-day",
+      "title": "Choose a day and click Show",
+      "summary": "Use the Day date picker (default is today in Kathmandu time) and click Show. Future dates are not selectable.",
+      "uiTargets": ["Day", "Show"]
+    },
+    {
+      "id": "read-table",
+      "title": "Read the team table",
+      "summary": "The My team panel lists each direct report with Status, In, Out, Late (min), and Early (min). Click an employee name to open that day's detail.",
+      "uiTargets": ["My team", "Status", "In", "Out", "Late (min)", "Early (min)"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only view filtered to the chosen date",
+    "toastCopy": "",
+    "redirectPath": "/attendance/team?date=YYYY-MM-DD",
+    "downstreamEffects": [
+      "The table lists only your direct reports for that date.",
+      "Opening a name shows the employee's day detail and, with attendance.correct, a Request correction link."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Team tab missing from Attendance?",
+      "answer": "The tab appears only when attendance.read is granted and you have at least one direct report. Ask HR to check your reporting line or ask an administrator to confirm your grants."
+    },
+    {
+      "question": "Why does the table say No attendance recorded yet?",
+      "answer": "No days exist for that date yet. Days appear after device punches are imported, uploaded, or people check in on the web."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/attendance-overview",
+      "title": "Attendance",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-an-attendance-day",
+      "title": "How to open an attendance day and read its punches",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-request-an-attendance-correction",
+      "title": "How to request an attendance correction",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

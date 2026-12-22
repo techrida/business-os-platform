@@ -1,0 +1,123 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-submit-and-reverse-a-manual-journal",
+    "title": "How to submit and reverse a manual journal",
+    "shortTitle": "Submit and reverse a journal",
+    "description": "Submit a draft manual journal for second-person approval, discard a draft, approve or reject it, and reverse a posted journal with a date and reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/manual-journals",
+    "sidebarPath": "Finance → Ledger → Manual journals",
+    "permissions": ["gl.journal.prepare", "gl.journal.read"],
+    "prerequisites": [
+      "A draft manual journal exists and is balanced.",
+      "Another Finance person is available to approve the submission.",
+      "The accounting period of the journal and reversal dates is open."
+    ],
+    "keywords": [
+      "submit manual journal",
+      "discard draft",
+      "approve",
+      "reject",
+      "reverse",
+      "reversal",
+      "Waiting for approval",
+      "Posted",
+      "Reversed",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 133,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-draft",
+      "title": "Open the draft manual journal",
+      "summary": "From Finance → Ledger → Manual journals, click the journal's Draft row. The editable form appears with Submit and Discard buttons beneath it.",
+      "uiTargets": ["Finance → Ledger → Manual journals", "Draft", "Submit", "Discard"]
+    },
+    {
+      "id": "submit-or-discard",
+      "title": "Click Submit or Discard",
+      "summary": "Submit opens \"Submit this journal for approval\" and sends it to the required approvers; the toast says \"Sent for approval\" and the status becomes Waiting for approval. Discard opens \"Discard this draft\"; confirming marks it Discarded and it can no longer be edited.",
+      "uiTargets": ["Submit", "Discard", "Submit", "Discard"],
+      "callout": {
+        "tone": "warning",
+        "title": "No second approver",
+        "body": "If nobody else may approve the journal, submission fails with \"Nobody else may approve this journal. Ask an administrator to add a Finance approver.\""
+      }
+    },
+    {
+      "id": "approve-or-reject",
+      "title": "Have another Finance person decide the Approval panel",
+      "summary": "When the journal is Waiting for approval, the detail page shows an Approval panel. The approver decides there; after approval the journal becomes Posted, receives its number and posts to the ledger, while rejection sets Rejected.",
+      "uiTargets": ["Approval", "Waiting for approval", "Posted", "Rejected"]
+    },
+    {
+      "id": "open-posted-journal",
+      "title": "Review the posted journal and ledger link",
+      "summary": "The posted view shows Number, Date with AD and BS dates, Kind, Status, Prepared by, Memo and lines with Debit, Credit, Currency, Amount, Customer or vendor and Memo. Use Open in the ledger to jump to the ledger journal, or Reverses a journal / Reversed by to follow reversal links.",
+      "uiTargets": ["Open in the ledger", "Reverses a journal", "Reversed by", "Attachments"]
+    },
+    {
+      "id": "reverse-posted-journal",
+      "title": "Click Reverse, set the reversal date and reason",
+      "summary": "On a Posted journal that has not already been reversed, a preparer sees Reverse. Enter the Reversal date (defaults to today's Kathmandu date) and a required Reason up to 500 characters, then click Reverse. A reversal copies the journal with every debit and credit swapped and sends it for approval.",
+      "uiTargets": ["Reverse", "Reversal date", "Reason", "Reverse"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Waiting for approval → Posted → (Reversal) Reversed; Draft → Discarded; Waiting for approval → Rejected",
+    "toastCopy": "Sent for approval / Draft discarded / Reversal sent for approval",
+    "redirectPath": "/accounting/manual-journals/[id]",
+    "downstreamEffects": [
+      "Approving a manual journal posts it to the ledger and makes it appear in Journals with its number.",
+      "A posted journal can be opened from its ledger account and appears on statements and the trial balance.",
+      "A reversal creates a new journal that also waits for approval; once posted, both journals link to each other and the original shows Reversed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does submission fail with \"The books have not been started yet. Ask Finance to start the books first.\"?",
+      "answer": "Manual journals cannot post until the books enter trial. Set the books start date and click Start trial under Finance → Ledger → Books first."
+    },
+    {
+      "question": "Why does submission fail with \"Nobody else may approve this journal.\"?",
+      "answer": "Maker-checker needs a second Finance approver. Ask an administrator to add another Finance user with approval rights."
+    },
+    {
+      "question": "Why does Reverse say \"This journal was already reversed.\"?",
+      "answer": "A journal can be reversed only once. Open the Reversed by link to find the existing reversal journal."
+    },
+    {
+      "question": "Why can the draft no longer be edited?",
+      "answer": "Once submitted, rejected or discarded, the journal is read-only. Drafts are editable only while status is Draft and the journal is not itself a reversal."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/journals-and-manual-journals-overview",
+      "title": "Journals and manual journals",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-create-a-manual-journal",
+      "title": "How to create a manual journal",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/books-overview",
+      "title": "Books and posting exceptions",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

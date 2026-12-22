@@ -1,0 +1,130 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/purchase-order-to-delivery-and-receipt",
+    "title": "From purchase order to your delivery and goods receipt",
+    "shortTitle": "PO to delivery & receipt",
+    "description": "Follow the journey from a purchase order the company issues you, through acknowledgement, delivery notice, goods receipt, and submitting a bill.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/purchase-orders/[id]",
+    "sidebarPath": "Purchase orders",
+    "permissions": [],
+    "prerequisites": ["Your vendor account is fully approved."],
+    "keywords": [
+      "purchase order",
+      "acknowledgement",
+      "delivery notice",
+      "goods receipt",
+      "submit bill"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 280,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "receive-order",
+      "title": "The company issues a purchase order",
+      "summary": "A new order appears in Purchase orders with status Issued, and Home shows a to-do asking you to answer it.",
+      "uiTargets": ["Purchase orders", "Issued", "Answer"]
+    },
+    {
+      "id": "answer-order",
+      "title": "Review and answer the order",
+      "summary": "Open the order, optionally preview View PDF, then select Acknowledge with an optional promised delivery date, or enter a Note and select Cannot fulfil.",
+      "uiTargets": ["View PDF", "Acknowledge", "Cannot fulfil"]
+    },
+    {
+      "id": "company-sees-answer",
+      "title": "The company sees your answer",
+      "summary": "Your acknowledgement, promised delivery date, or decline reason appears on the order for the company team.",
+      "uiTargets": ["Your answer"]
+    },
+    {
+      "id": "send-delivery-notice",
+      "title": "Send a delivery notice",
+      "summary": "Open Deliveries -> Tell us about a delivery, choose the order, fill challan number and dates, upload Challan and optional photos, enter Quantity sent for each line, and select Send delivery notice.",
+      "uiTargets": ["Deliveries", "Tell us about a delivery", "Send delivery notice"]
+    },
+    {
+      "id": "receipt-updates-order",
+      "title": "The company records the goods receipt",
+      "summary": "Once the company creates a receipt from your notice, your delivery shows Received and the order Received quantities update. A delivery notice can no longer be withdrawn once a receipt starts.",
+      "uiTargets": ["Received", "Received quantity"]
+    },
+    {
+      "id": "submit-bill",
+      "title": "Submit a bill from the billable order",
+      "summary": "On an Issued, Partly received, or Fully received order, select Submit a bill to open the bill form with the order preselected.",
+      "uiTargets": ["Submit a bill"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Issued -> Acknowledged -> Delivered -> Partly or Fully received -> Bill submitted",
+    "toastCopy": "Thank you. Your answer was sent. / Delivery notice sent.",
+    "redirectPath": "/vendor/purchase-orders/[id]",
+    "downstreamEffects": [
+      "The company team tracks your answer and delivery against the order.",
+      "Received quantities update on the order when the company records the receipt.",
+      "A bill submitted from the order appears in Your bills after the company enters it."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not send a delivery notice before answering the order?",
+      "answer": "Delivery notices need an open order in Issued or Partly received status. Acknowledge the order first if you have not done so."
+    },
+    {
+      "question": "Why did my delivery show Received and no longer allow withdrawal?",
+      "answer": "The company has started a goods receipt from your delivery notice. Withdrawal is allowed only while the notice is still Sent."
+    },
+    {
+      "question": "Why is Submit a bill missing on the order?",
+      "answer": "It appears only on Issued, Partly received, or Fully received orders for fully approved vendor accounts."
+    },
+    {
+      "question": "Why does the order ask me to answer again?",
+      "answer": "The company amended the order to a new version. Review the latest version and submit a fresh answer."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review each version of a purchase order and answer it.",
+      "Send a delivery notice when goods are dispatched.",
+      "See ordered and received quantities update on the order after the company records a receipt.",
+      "Start a bill from a billable order."
+    ],
+    "staysInternal": [
+      "How the company prepares, approves, and issues the order.",
+      "Internal receiving checks and stock updates."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/acknowledge-or-decline-a-purchase-order",
+      "title": "Acknowledge or decline a purchase order",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Step-by-step order answer."
+    },
+    {
+      "slug": "portal/vendor/send-or-withdraw-a-delivery-notice",
+      "title": "Send or withdraw a delivery notice",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Step-by-step delivery notice."
+    },
+    {
+      "slug": "portal/vendor/submit-a-bill-against-a-po",
+      "title": "Submit a bill against a purchase order",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Step-by-step bill submission."
+    }
+  ]
+}

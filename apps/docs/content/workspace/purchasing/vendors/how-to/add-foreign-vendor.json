@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/add-foreign-vendor",
+    "title": "How do I add a foreign vendor?",
+    "shortTitle": "Add a foreign vendor",
+    "description": "Create a vendor outside Nepal with a Foreign kind, country and optional Tax ID instead of a PAN.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["procurement"],
+    "estimatedMinutes": 2,
+    "appRoute": "/vendors/new",
+    "sidebarPath": "Purchasing → Vendors → + Add vendor",
+    "permissions": ["vendor.write"],
+    "prerequisites": [
+      "You hold vendor.write.",
+      "The vendor's country and optional Tax ID are ready."
+    ],
+    "keywords": ["foreign vendor", "international vendor", "Tax ID", "outside Nepal", "vendor"],
+    "order": 12
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "choose-foreign-kind",
+      "title": "Set Kind to Foreign vendor or pick a non-Nepal Country",
+      "summary": "Under 01 · The basics set Kind to Foreign vendor (outside Nepal), or simply choose a non-Nepal Country in the Address card: the form switches Kind to Foreign and swaps the PAN box for Tax ID.",
+      "uiTargets": ["Kind", "Foreign vendor (outside Nepal)", "Country"]
+    },
+    {
+      "id": "enter-tax-id",
+      "title": "Optionally enter the Tax ID in 02 · Tax registration",
+      "summary": "The Tax ID field is optional and accepts 5 to 20 letters, digits or hyphens, for example GB123456789.",
+      "uiTargets": ["Tax ID"],
+      "callout": {
+        "tone": "info",
+        "title": "PAN is not used for foreign vendors",
+        "body": "Nepal PAN is replaced by the optional Tax ID, and the country must be outside Nepal."
+      }
+    },
+    {
+      "id": "fill-address-and-save",
+      "title": "Fill the country and address, then click Add vendor",
+      "summary": "Enter the vendor's own country and optional street or city (both together if filled), then click Add vendor.",
+      "uiTargets": ["Country", "Street address", "City", "Add vendor"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft",
+    "toastCopy": "Vendor added. Add a contact and a bank account before starting review.",
+    "redirectPath": "/vendors/{id}?created=1",
+    "downstreamEffects": [
+      "A Draft foreign vendor is created in the vendor register.",
+      "The profile shows the Tax ID instead of a PAN and displays \"Foreign vendor\" in the VAT register Vendor / PAN column."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the form say \"A foreign vendor is outside Nepal\"?",
+      "answer": "A foreign vendor cannot have Nepal as its country (\"A foreign vendor is outside Nepal. Choose the vendor's own country.\"). Choose the vendor's country or switch Kind back to a Nepal kind."
+    },
+    {
+      "question": "Why does the form reject my Tax ID?",
+      "answer": "A tax ID is 5 to 20 letters, digits or hyphens. Remove spaces or special characters, or leave it empty because it is optional."
+    },
+    {
+      "question": "Why does choosing a non-Nepal country switch my Kind?",
+      "answer": "Kind and country must agree. A vendor outside Nepal must be a foreign vendor (\"A vendor outside Nepal must be a foreign vendor. Change the kind, or choose Nepal.\"). The form switches Kind automatically to keep them consistent."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-domestic-vendor",
+      "title": "How do I add a vendor in Nepal?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a domestic Nepal vendor in Draft with a 9-digit PAN, optional VAT registration, address and duplicate-name check."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-vendor-contact",
+      "title": "How do I add a vendor contact or change the primary contact?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Add a contact to a vendor, validate its phone numbers and promote a contact to primary contact."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/propose-verify-bank-account",
+      "title": "How do I propose and verify a vendor bank account?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Propose a vendor bank account as maker, then have a different verifier attach call-back evidence to activate or reject it."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+      "title": "How do I start and submit a vendor's KYB review?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

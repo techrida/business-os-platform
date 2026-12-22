@@ -1,0 +1,102 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/payment-requests/how-to/reverse-payout",
+    "title": "How do I reverse a confirmed payment?",
+    "shortTitle": "Reverse a payout",
+    "description": "Reverse a confirmed payout with a required reason so its bills become unpaid again and balances restore.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/payables/payouts/[id]",
+    "sidebarPath": "Finance → Payments → Vendor payments → payout",
+    "permissions": ["payables.payout.confirm"],
+    "prerequisites": [
+      "You hold payables.payout.confirm.",
+      "The payout is Confirmed.",
+      "Reversing must not overclaim bill balances already claimed or paid by another payment request."
+    ],
+    "keywords": [
+      "reverse payout",
+      "reverse payment",
+      "bounced cheque",
+      "unpaid bills",
+      "overclaim",
+      "confirmed payment"
+    ],
+    "order": 85
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-reverse-dialog",
+      "title": "Click Reverse on the confirmed payout",
+      "summary": "Open the confirmed payout under Finance → Payments → Vendor payments and click Reverse. The \"Reverse\" dialog says \"Reverse this payment, for example after a bounced cheque. The bills become unpaid again.\"",
+      "uiTargets": ["Reverse", "Vendor payments"]
+    },
+    {
+      "id": "give-reason-and-confirm",
+      "title": "Enter the required Reason and click Reverse",
+      "summary": "Fill Reason and click Reverse. Done: \"The payment was reversed. The bills are unpaid again.\"",
+      "uiTargets": ["Reason", "Reverse"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Confirmed → Reversed; bills unpaid again and open balance restored",
+    "toastCopy": "The payment was reversed. The bills are unpaid again.",
+    "redirectPath": "/payables/payouts/[id]",
+    "downstreamEffects": [
+      "Bills become unpaid again and the request returns toward Approved or Partly paid based on its other confirmed payouts.",
+      "The reversal reason shows on the Payment panel.",
+      "The restored bill balance can be paid by a new payment request if needed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does reversal refuse because another request claimed the amount?",
+      "answer": "PAYOUT_REVERSAL_OVERCLAIMS names the blocking requests: \"Reversing this payment would ask for {restored} on the bill again, but only {free} is free: {request numbers} claimed or paid the rest. Sort out that request first, then reverse this payment.\" Cancel or close short that request first."
+    },
+    {
+      "question": "Why does reversal fail on the accounting period?",
+      "answer": "A closed accounting period blocks reversal (PERIOD_CLOSED). Reversal must post in an open period; ask Finance to check the period for the reversal date."
+    },
+    {
+      "question": "Why is Reverse not shown?",
+      "answer": "Reverse only applies to Confirmed payouts and needs payables.payout.confirm. Without a payments-made grant the page says \"Your roles do not include payments made.\" Reload if the payout changed (\"This payment changed. Reload the page.\")."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/confirm-reject-withdraw-payout",
+      "title": "How do I confirm, reject or withdraw a recorded payment?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Confirm a recorded payout as a second person, reject it with a reason or withdraw it as the recorder."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/create-payment-request",
+      "title": "How do I create a payment request for approved bills?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build a draft payment request for one vendor and currency from approved bills with a verified bank account, then review it."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/close-short-payment-request",
+      "title": "How do I close short a partly paid payment request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Close the unpaid remainder of a partly paid payment request with a reason so no more will be paid on it."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/overview",
+      "title": "Payment Requests & Vendor Payouts",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Create and approve instructions to pay approved vendor bills, record payouts after bank payment and confirm them with maker-checker."
+    }
+  ]
+}

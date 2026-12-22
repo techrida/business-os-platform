@@ -1,0 +1,160 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-manage-salary-structures-and-employee-salaries",
+    "title": "How to manage salary structures and change an employee salary",
+    "shortTitle": "Salaries & structures",
+    "description": "Create and edit named salary structures, browse employees by salary status, review an employee's salary history, and send a salary change through Finance and Founder approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["founder", "finance", "hr", "accountant"],
+    "estimatedMinutes": 4,
+    "appRoute": "/payroll/structures",
+    "sidebarPath": "People → Payroll → Salary setup → Structures",
+    "permissions": [
+      "payroll.salary.read",
+      "payroll.salary.write",
+      "payroll.config.write",
+      "payroll.run.read"
+    ],
+    "prerequisites": [
+      "Active payroll components exist to include in a salary structure.",
+      "payroll.salary.read (and payroll.salary.write to change) are granted; payroll.config.write or payroll.run.read to see component names."
+    ],
+    "keywords": [
+      "salary structure",
+      "salary",
+      "employee salary",
+      "change salary",
+      "salary history",
+      "approval",
+      "effective date",
+      "NPR",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 152,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-structures",
+      "title": "Open Salary setup → Structures",
+      "summary": "Go to People → Payroll → Salary setup → Structures (/payroll/structures). The table lists each structure's Name, Components (component codes), and Status (Active or Retired). Readers see the list; writers with payroll.salary.write also get New structure and an Edit button on every row.",
+      "uiTargets": [
+        "People → Payroll → Salary setup → Structures",
+        "New structure",
+        "Name",
+        "Components",
+        "Status"
+      ]
+    },
+    {
+      "id": "create-a-structure",
+      "title": "Click New structure, tick components, and set optional default amounts",
+      "summary": "Click New structure. Enter a unique Name (up to 120 characters), tick each component the structure includes, and optionally enter a Default amount per component (zero or more; leave blank to have no default). Click Save. Only active components are accepted, and names are unique ignoring case.",
+      "uiTargets": ["New structure", "Name", "Default amount", "Save"]
+    },
+    {
+      "id": "edit-or-retire-a-structure",
+      "title": "Click Edit to change components, defaults, or status",
+      "summary": "Click Edit on a structure to change its Name, ticked components, Default amount values, or Status (Active or Retired). A retired structure stays in history but is no longer offered when changing an employee's salary. If someone saved first, reload the page and try again.",
+      "uiTargets": ["Edit", "Name", "Default amount", "Status", "Active", "Retired", "Save"]
+    },
+    {
+      "id": "browse-employees",
+      "title": "Open Employees and filter by name, number, or salary status",
+      "summary": "Open the Employees tab (/payroll/employees). The list shows Employee, Number, Structure, In force from, and Change waiting (Waiting for approval when a change is pending); it never shows amounts. Search by name or employee number and filter Salary by All employees, Has a salary, or No salary yet. Click a name to open that person's salary page.",
+      "uiTargets": [
+        "Employees",
+        "Name or employee number",
+        "All employees",
+        "Has a salary",
+        "No salary yet",
+        "Structure",
+        "In force from",
+        "Change waiting",
+        "Waiting for approval"
+      ]
+    },
+    {
+      "id": "open-salary-and-change-it",
+      "title": "Click Change salary, choose the structure, enter amounts, and send for approval",
+      "summary": "On /payroll/employees/[id] review Current salary (In force from, Structure, component amounts and Total), any Waiting for approval panel (From, Asked by, amounts), and History with expandable Amounts. Click Change salary. Choose From (the first day the new salary applies), Salary structure, amounts for each component (prefilled from the current salary or structure defaults), and a Reason of up to 500 characters without amounts. Click Send for approval.",
+      "uiTargets": [
+        "Change salary",
+        "From",
+        "Salary structure",
+        "Reason",
+        "Send for approval",
+        "Current salary",
+        "Waiting for approval",
+        "History"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Salary changes wait for approval",
+        "body": "The dialog states that a salary change waits for Finance, then the Founder. The person who requested it cannot approve it. Until approval the change appears under Waiting for approval and the Change salary button is hidden; on approval the previous active salary is superseded from the new date."
+      }
+    },
+    {
+      "id": "decide-in-inbox",
+      "title": "Approve or return the change from Inbox or the employee's Approval panel",
+      "summary": "An approver opens the request from Inbox (Salary change) or directly on the employee page's Approval panel and approves or returns it. Approval makes the new salary Active from its From date and sets the previous salary's To date; rejection keeps it in History as Rejected and leaves the current salary unchanged.",
+      "uiTargets": ["Inbox", "Salary change", "Approval"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No salary → Waiting for approval → Active (previous active salary superseded from the effective date).",
+    "toastCopy": "Salary structure saved / Salary change sent for approval",
+    "redirectPath": "/payroll/employees/[employeeId]",
+    "downstreamEffects": [
+      "Payroll runs whose period end date falls on or after the effective date use the active salary and structure amounts.",
+      "The Employees list shows the new structure and in-force date and clears the Waiting for approval badge.",
+      "Both Finance and Founder approval steps apply according to approval routing; nobody may approve their own request."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"A change is already waiting for approval. Reload the page.\"?",
+      "answer": "Each employee can have only one salary change pending at a time. Wait for the pending request to be approved or returned, or ask an approver to decide it, before submitting another."
+    },
+    {
+      "question": "Why does From say \"A locked payroll run already covers that day. Choose a later day.\"?",
+      "answer": "A salary change cannot take effect on or before a date in a locked payroll run. Pick the first day after the locked period."
+    },
+    {
+      "question": "Why does it say \"Nobody else may approve this change. Ask the Founder who should approve salary changes.\"?",
+      "answer": "Separation of duties needs an eligible approver other than the requester. Ask an administrator to give another person the approver role or adjust the approval workflow."
+    },
+    {
+      "question": "Why is my new salary refused with \"Choose a salary structure that is in use\" or \"Another salary structure is already called that name\"?",
+      "answer": "A retired structure cannot be used for a new salary change; pick an Active structure. Structure names are unique ignoring case, so choose a different name."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-configure-payroll-components",
+      "title": "How to configure payroll components and test a calculation",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Create the components a structure includes."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-create-and-calculate-a-payroll-run",
+      "title": "How to create and calculate a payroll run",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "See how salaries in force feed payslips."
+    },
+    {
+      "slug": "workspace/people/payroll/overview",
+      "title": "Payroll Overview",
+      "type": "overview",
+      "estimatedMinutes": 6,
+      "description": "Read the full payroll lifecycle."
+    }
+  ]
+}

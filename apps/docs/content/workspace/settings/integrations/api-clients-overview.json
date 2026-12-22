@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/integrations/api-clients-overview",
+    "title": "API clients",
+    "shortTitle": "API clients",
+    "description": "Create token-based API (Application Programming Interface) clients for external systems such as your website, limit their actions and expiry, and revoke access.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/integrations/api-clients",
+    "sidebarPath": "Settings → Integrations → API clients",
+    "permissions": ["integrations.api_clients.read", "integrations.api_clients.write"],
+    "prerequisites": ["You are signed in with permission to manage API clients (Founder)."],
+    "keywords": [
+      "API clients",
+      "API token",
+      "integrations",
+      "client id",
+      "scope",
+      "revoke",
+      "expiry",
+      "rate limit"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 450,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## API clients and tokens\n\nOther systems, such as the company website, send data to Business OS with an API client's token. Each client may do only what is ticked for it. The token is shown one time when the client is created, so copy it before closing the creation dialog.\n\n## Limits and revocation\n\nThe table shows each client's allowed actions, last-used time, token expiry, request rate limit, and status. Revoking a client refuses its token immediately and cannot be undone.",
+  "atAGlance": {
+    "where": "Settings → Integrations → API clients",
+    "who": "Founders with integration permission create and revoke API clients.",
+    "connectsTo": "External systems such as the company website, Business OS public actions, and the audit trail."
+  },
+  "stateFlow": [
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Token accepted for the ticked actions until expiry or revocation."
+    },
+    {
+      "label": "Expired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Reached the chosen expiry time; token is refused."
+    },
+    {
+      "label": "Revoked",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Revoked with a timestamp; requests refused from then on."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can create, inspect, and revoke API clients."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "API client settings require integration permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Token shown once",
+      "body": "After creation the dialog switches to API client {name} created with the notice This token is shown once. Copy it now. It also lists Client id, Token address, and Scope; the token cannot be viewed again."
+    },
+    {
+      "title": "Scoped actions and expiry",
+      "body": "May do lists the actions that can be granted to an API client. Expires offers 30 days, 90 days (default), 1 year, or No expiry. The table shows the expiry or No expiry and the rate limit (up to N requests a minute, M a day)."
+    },
+    {
+      "title": "Revoking is immediate and permanent",
+      "body": "Revoking a client refuses requests with its token from then on. The confirmation states this cannot be undone; create a new client if access is needed again. Only active clients offer Revoke."
+    },
+    {
+      "title": "Audit and last used",
+      "body": "The table records when each client was last used (or Never), its status, and any revoked time."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/integrations/how-to-create-api-client",
+      "title": "How to create an API client and copy its token",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a scoped API client and copy its one-time token."
+    },
+    {
+      "slug": "workspace/settings/integrations/how-to-revoke-api-client",
+      "title": "How to revoke an API client",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Permanently stop an API client from sending data."
+    }
+  ]
+}

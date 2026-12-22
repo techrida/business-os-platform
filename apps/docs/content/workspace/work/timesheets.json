@@ -1,0 +1,188 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/timesheets",
+    "title": "Timesheets",
+    "description": "Log hours or half and full days on projects, submit entries for two-stage approval, and let approvers decide waiting time in bulk.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff", "management", "finance", "pmo", "operations_head", "founder"],
+    "lastVerified": "2026-12-21",
+    "order": 150,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Timesheets",
+    "estimatedMinutes": 5,
+    "appRoute": "/timesheets",
+    "sidebarPath": "Work → Timesheets",
+    "permissions": ["timesheet.read", "timesheet.write", "timesheet.submit", "timesheet.cost.read"],
+    "prerequisites": [
+      "Your role grants timesheet.read. timesheet.write lets you log time and timesheet.submit lets you send entries for approval."
+    ],
+    "keywords": [
+      "timesheet",
+      "time entry",
+      "hours",
+      "half day",
+      "full day",
+      "billable",
+      "cost rate",
+      "line manager",
+      "project manager",
+      "approval",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "## My time and Approvals\n\n**My time** is the default tab. The **Log time** panel records work against a project you manage or belong to, and **My entries** lists your week by default, Monday to Sunday in Kathmandu time. The **Approvals** tab appears for line managers and Project Managers, or for anyone holding approvals.requests.act, and shows waiting time entries you can decide.\n\n## Entry fields and units\n\nEach entry stores a project, optional work item, date, unit (Hours, Half day, or Full day), billable flag, and description. Hours entries take a quantity up to 24 with two decimals; half and full days convert using the workday hours setting (default 8.00 h).\n\n## Approval route and cost freeze\n\nEntries move from Draft to Submitted, then Line manager approved, then Approved. Returning or rejecting records the reason under the status badge so you can edit and resubmit. Final approval freezes the hourly rate and billable rate in force on the work date, so Finance must add a cost rate before stage 2 can complete. Approved entries never change.",
+  "atAGlance": {
+    "where": "Work → Timesheets (/timesheets) with My time and Approvals tabs",
+    "who": "Staff log and submit their own time; line managers and Project Managers approve; cost-authorized roles see frozen cost and billable amounts.",
+    "connectsTo": "Projects and work items, the Inbox approval engine, Finance cost rates, and the My day and My work tiles."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable and deletable by you."
+    },
+    {
+      "label": "Submitted",
+      "tone": "info",
+      "branch": "main",
+      "note": "Locked; waiting for line manager approval."
+    },
+    {
+      "label": "Line manager approved",
+      "tone": "info",
+      "branch": "main",
+      "note": "Stage 1 approved; waiting for Project Manager approval."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Final; freezes cost and billable amounts from the work date."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Returned with a reason; you can edit and resubmit."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Approval ended with a reason; you can edit and resubmit."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Logs own time and submits it; no cost columns without timesheet.cost.read."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reads all time entries; decides only steps assigned to them."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Fallback stage approver; reads all entries and sees cost columns."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Maintains cost rates and sees cost and billable amounts."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Fallback approver for either stage."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Deciding Founder steps needs a recent sign-in."
+    }
+  ],
+  "makerCheckerNote": "You never approve your own time, and the submitter cannot decide an entry they submitted. Distinct approvers is on: two different people must decide the line manager and Project Manager stages.",
+  "keyRules": [
+    {
+      "title": "Two stages, two people",
+      "body": "Stage 1 goes to the line manager from the reporting line; stage 2 goes to the Project Manager. Fallback roles are operations_head then management, and the same person cannot decide both stages."
+    },
+    {
+      "title": "Only draft or returned entries change",
+      "body": "Submitted, line-manager-approved, and approved entries are locked. An approved timesheet entry never changes."
+    },
+    {
+      "title": "One day equals the workday setting",
+      "body": "Half day and Full day convert using workday hours, default 8.00 h. Hours entries are capped at 24 per entry."
+    },
+    {
+      "title": "Final approval needs a cost rate",
+      "body": "Approving a Project Manager step freezes the hourly rate and billable rate in force on the work date. With no rate in force the decision rolls back with a 409."
+    },
+    {
+      "title": "Approvers can decide in bulk",
+      "body": "The Approvals tab decides selected requests together, but each request runs in its own transaction so one refusal does not undo the others."
+    },
+    {
+      "title": "Week default is Monday to Sunday",
+      "body": "My entries filters default to Monday to Sunday of the current week in Kathmandu time (UTC+05:45)."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-log-time",
+      "title": "How to log time as a draft",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record hours or day units against a project."
+    },
+    {
+      "slug": "workspace/work/how-to-edit-delete-entry",
+      "title": "How to edit or delete a timesheet entry",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Change or remove a draft or returned entry."
+    },
+    {
+      "slug": "workspace/work/how-to-submit-timesheets",
+      "title": "How to submit timesheets for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send draft and returned entries in one batch."
+    },
+    {
+      "slug": "workspace/work/how-to-approve-timesheets",
+      "title": "How to approve, return or reject timesheets in bulk",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Decide waiting entries in the Approvals tab."
+    },
+    {
+      "slug": "workspace/work/inbox",
+      "title": "Inbox & Approvals overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See how the same requests appear in Inbox."
+    }
+  ]
+}

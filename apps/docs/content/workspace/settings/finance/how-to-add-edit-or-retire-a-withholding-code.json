@@ -1,0 +1,115 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-add-edit-or-retire-a-withholding-code",
+    "title": "How to add, edit or retire a withholding code",
+    "shortTitle": "Manage withholding codes",
+    "description": "Create TDS withholding codes with applies-to and rate details, edit them where the rate is not locked, and retire codes with an end date.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/tax",
+    "sidebarPath": "Settings → Finance → Tax",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [
+      "Your roles include finance settings write or the Founder settings write permission.",
+      "You opened Settings → Finance → Tax and scrolled to the Withholding codes panel."
+    ],
+    "keywords": [
+      "withholding code",
+      "TDS",
+      "add withholding code",
+      "applies to",
+      "rate locked",
+      "retire code",
+      "Example badge",
+      "No end date"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 32,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-withholding-codes",
+      "title": "Open the Withholding codes panel",
+      "summary": "On Settings → Finance → Tax scroll to Withholding codes. The panel explains these are the TDS codes bills and receipts can use and that a code marked Example has not been reviewed by an accountant. If empty it says \"No withholding codes yet — Add the first one.\"",
+      "uiTargets": ["Withholding codes", "Add withholding code"]
+    },
+    {
+      "id": "add-withholding-code",
+      "title": "Click the add button and fill the Add withholding code dialog",
+      "summary": "Click the add button at the panel header. Enter Name, Code, Applies to, Rate and In use from, then submit. The new code appears in the table with Applies to and Until (No end date).",
+      "uiTargets": ["Add withholding code", "Name", "Code", "Applies to", "Rate", "In use from"]
+    },
+    {
+      "id": "edit-or-retire-code",
+      "title": "Edit the code or retire it",
+      "summary": "Use the row edit action to change Name, Applies to, Rate or In use from and click Save. If the code is already on documents, Rate is locked with a hint to retire it and add a new period. To stop using a code click Retire {code}, open Retire {code}?, and confirm Retire code.",
+      "uiTargets": [
+        "Name",
+        "Applies to",
+        "Rate",
+        "In use from",
+        "Save",
+        "Retire {code}",
+        "Retire code"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Example until reviewed",
+        "body": "A new code marked Example shows the badge until an accountant reviews it; the badge clears after review."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Withholding code added, edited, or Active → Retired",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/tax",
+    "downstreamEffects": [
+      "New codes are usable on bills and customer receipts when they are in force.",
+      "Example codes stay flagged until an accountant reviews them.",
+      "Retired codes stop being offered while documents that already use them keep them."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Rate field locked when editing a withholding code?",
+      "answer": "The code is already on documents. Its hint says \"This code is on documents already. To change its rate, retire it and add a new period.\""
+    },
+    {
+      "question": "What does the Example badge on a withholding code mean?",
+      "answer": "The code has not been reviewed by an accountant yet. The badge appears as ExampleBadge unreviewed and clears once reviewed."
+    },
+    {
+      "question": "Why does the Until column say \"No end date\"?",
+      "answer": "The code is still active. Until shows the end date only after the code is retired."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/tax-settings-overview",
+      "title": "Tax settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand VAT and withholding code rules and statuses."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-add-change-or-retire-a-vat-code",
+      "title": "How to add, change or retire a VAT code",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create VAT codes, schedule rate changes and retire codes."
+    },
+    {
+      "slug": "workspace/finance/tds-registers-overview",
+      "title": "TDS registers",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Review TDS deducted from bills and withheld on receipts."
+    }
+  ]
+}

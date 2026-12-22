@@ -1,0 +1,114 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-submit-timesheets",
+    "title": "How to submit timesheets for approval",
+    "description": "Select draft and returned time entries and send them together for line manager and Project Manager approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff"],
+    "lastVerified": "2026-12-21",
+    "order": 180,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Submit timesheets",
+    "estimatedMinutes": 2,
+    "appRoute": "/timesheets",
+    "sidebarPath": "Work → Timesheets",
+    "permissions": ["timesheet.submit"],
+    "prerequisites": [
+      "Your role grants timesheet.submit.",
+      "At least one Draft or Returned entry exists and its project is still open for time.",
+      "You are still on the project team and an eligible approval route exists."
+    ],
+    "keywords": [
+      "timesheet",
+      "submit",
+      "approval",
+      "batch",
+      "draft",
+      "returned",
+      "line manager",
+      "project manager"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "select-entries",
+      "title": "Tick the entries to submit",
+      "summary": "In My entries, tick the checkbox on each Draft or Returned row. The action row shows the count as \"N selected\".",
+      "uiTargets": ["My entries", "N selected"]
+    },
+    {
+      "id": "submit-for-approval",
+      "title": "Click Submit for approval",
+      "summary": "Click Submit for approval. The batch is all-or-none: either every selected entry submits or none does.",
+      "uiTargets": ["Submit for approval"],
+      "callout": {
+        "tone": "warning",
+        "title": "No eligible approver blocks the batch",
+        "body": "If any entry has a stage with nobody who may decide it, nothing submits. The API answers 422 with \"This timesheet entry cannot be submitted: a stage of its approval has nobody who may decide it\"."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft or Returned → Submitted for every selected entry.",
+    "toastCopy": "Entries submitted for approval",
+    "redirectPath": "/timesheets",
+    "downstreamEffects": [
+      "One timesheet_entry approval request is created per entry with the separation-of-duties list set to the employee and submitter.",
+      "Each entry locks, clears any earlier line-manager approval and return reason, and appears under Submitted.",
+      "Line manager and Project Manager approvers are notified with Approval needed: {documentNumber}.",
+      "Entries appear in /timesheets?tab=approvals for approvers and in Inbox."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit for approval disabled with \"Select draft or returned entries first\"?",
+      "answer": "Tick at least one Draft or Returned row. Submitted, line-manager-approved, and approved entries cannot be resubmitted."
+    },
+    {
+      "question": "Why does it say \"You do not have access to submit timesheets.\"?",
+      "answer": "Your role lacks timesheet.submit. Ask an administrator if you should be able to send time for approval."
+    },
+    {
+      "question": "Why does submitting fail with a project or route error?",
+      "answer": "A closed project returns \"Time cannot be submitted on a {status} project\", and a missing approver returns the 422 no-eligible-approver message. Fix the project or ask an administrator to fix the timesheet workflow."
+    },
+    {
+      "question": "Why does a conflict message ask me to reload?",
+      "answer": "Another tab or action changed an entry since you loaded the page. Reload the page and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-log-time",
+      "title": "How to log time as a draft",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add another entry before submitting."
+    },
+    {
+      "slug": "workspace/work/how-to-approve-timesheets",
+      "title": "How to approve, return or reject timesheets in bulk",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "See the approver side of submitted entries."
+    },
+    {
+      "slug": "workspace/work/how-to-return-request",
+      "title": "How to return a request for changes",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Understand what a return reason means."
+    },
+    {
+      "slug": "workspace/work/timesheets",
+      "title": "Timesheets overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the approval stages and rules."
+    }
+  ]
+}

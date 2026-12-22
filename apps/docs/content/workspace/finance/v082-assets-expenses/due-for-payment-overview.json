@@ -1,0 +1,154 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/due-for-payment-overview",
+    "title": "Due for payment",
+    "shortTitle": "Due for payment",
+    "description": "Review approved vendor bills with an open balance, filter by due date, vendor, project or currency, and create payment requests.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "procurement", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payables/due",
+    "sidebarPath": "Finance → Payments → Due for payment",
+    "permissions": ["ap.read", "payables.payment.request"],
+    "prerequisites": [],
+    "keywords": [
+      "due for payment",
+      "open bills",
+      "payment request",
+      "vendor",
+      "bank account",
+      "on hold",
+      "NPR",
+      "due date"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 632,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What the table shows\n\nEach row is an approved bill with an open balance and shows **Bill**, **Vendor**, **Due**, **Outstanding**, **Requested**, **Can be requested** and **Status**. Outstanding, Requested and Can be requested are in the bill currency. **On hold** appears when the vendor lacks an active account in this entity or a verified bank account.\n\n## Creating a request from the list\n\nWhen you hold the payment request grant, tick bills of one vendor in one currency, choose **Pay from**, and click **Create payment request**. The request opens at /payables/payment-requests/{id}; approval records the instruction to pay and does not send money.",
+  "atAGlance": {
+    "where": "Finance → Payments → Due for payment (/payables/due)",
+    "who": "Staff with ap.read see the due list; staff with the payables payment request grant can select bills and create a payment request.",
+    "connectsTo": "Approved vendor bills, payment requests, company bank accounts, projects and payables aging."
+  },
+  "stateFlow": [
+    {
+      "label": "Due list loaded",
+      "tone": "info",
+      "branch": "main",
+      "note": "Approved bills with an open balance match the filters."
+    },
+    {
+      "label": "No bills are due.",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "No approved bill with an open balance matches the filters."
+    },
+    {
+      "label": "On hold",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Vendor needs an active account in this entity and a verified bank account; its bills cannot be requested."
+    },
+    {
+      "label": "Selection refused",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Bills of mixed vendors or currencies, more than 200 bills, or a fully requested bill block the request."
+    },
+    {
+      "label": "Your roles do not include payables",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Shown without ap.read or the payment request grant."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Selects open bills and creates payment requests; approval follows the workflow."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Checks due dates, outstanding and requested amounts."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can start requests when granted payables payment request."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access for oversight unless granted the request permission."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access depends on live grants."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Approved bills with an open balance",
+      "body": "A bill appears only when it is approved and still has an amount left after other payment requests have claimed their share."
+    },
+    {
+      "title": "Filters and paging",
+      "body": "Filter by Due from (AD), Due to (AD), Currency, Vendor and Project. The page shows a result count and lets you change rows per page; the pager keeps the filters in the URL."
+    },
+    {
+      "title": "One vendor and one currency",
+      "body": "Selected bills must belong to the same vendor and currency, and between 1 and 200 bills can be selected. A bill already fully requested cannot be chosen."
+    },
+    {
+      "title": "Pay from is required",
+      "body": "Choose an active company bank account in the selected currency. Without one the button is disabled with \"No company bank account in this currency.\" or a prompt to choose the account."
+    },
+    {
+      "title": "On-hold vendors",
+      "body": "A vendor on hold needs an active vendor account in this entity and a verified bank account before its bills can be requested."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/payables-aging-overview",
+      "title": "Payables aging",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-prepare-and-confirm-a-payment-batch",
+      "title": "How to prepare and confirm a payment batch",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/overview",
+      "title": "Payment Requests & Vendor Payouts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/create-payment-request",
+      "title": "How do I create a payment request for approved bills?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

@@ -1,0 +1,212 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/overview",
+    "title": "Payroll Overview",
+    "shortTitle": "Payroll",
+    "description": "Run Nepal payroll end to end: configure components, band tables and salaries, lock monthly inputs, calculate and approve runs, publish payslips, pay salaries, and export TDS, SSF, PF and CIT reports.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["founder", "finance", "hr", "accountant"],
+    "estimatedMinutes": 6,
+    "appRoute": "/payroll-inputs",
+    "sidebarPath": "People → Payroll",
+    "permissions": [
+      "payroll.config.write",
+      "payroll.salary.read",
+      "payroll.salary.write",
+      "payroll.run.read",
+      "payroll.run.prepare",
+      "payroll.payslip.publish",
+      "payroll.payslip.read",
+      "payroll.report.read",
+      "payroll.payout.read",
+      "payables.payout.record",
+      "payroll_input.read",
+      "payroll_input.prepare",
+      "payroll_input.lock",
+      "payroll_input.manual.approve"
+    ],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with a staff account.",
+      "Payroll roles or grants are assigned. By default only the Founder holds payroll keys; every other staff role holds payroll.payslip.read at own scope for My payslips."
+    ],
+    "keywords": [
+      "payroll",
+      "salary",
+      "payslip",
+      "payroll run",
+      "payroll inputs",
+      "TDS",
+      "SSF",
+      "PF",
+      "CIT",
+      "Nepal",
+      "NPR",
+      "BS month",
+      "approval",
+      "separation of duties"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 140,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Lifecycle at a glance\n\nPeople → Payroll opens **/payroll-inputs**. The payroll hub tabs are **Inputs** (/payroll-inputs), **Runs** (/payroll/runs), **Payslips** (/payroll/payslips), **Salary setup** (/payroll/components), and **Statutory reports** (/payroll/reports). Each month moves through setup, locked inputs, a calculated and approved run, then payments, payslips, and reports.\n\n## Setup and salary structures\n\nPayroll setup defines **components** (earnings, deductions, employer contributions, recoveries), dated **band tables** keyed by name (for example `income_tax`), **salary structures** that group components, and each employee's **salary history**. Components and tables are effective-dated versions, and a new version must start after the previous one and cannot overlap a locked payroll run. A salary change is submitted for approval and waits for Finance, then the Founder, before it becomes active.\n\n## Payroll inputs\n\nHR prepares a monthly payroll-input register from a locked attendance period. The register gathers attendance and leave days, approved manual deductions and additions, travel-advance recoveries, and earlier-period attendance corrections. Blockers must be cleared or waived with a reason before locking. Once locked, payroll runs can use the register; a register already used by a locked run can no longer be reopened unless an approved reopening is requested.\n\n## Runs, approvals and lock\n\nA run is created for one open fiscal period as **Regular** or **Off-cycle**, optionally as a **Trial run**. **Calculate** works out every payslip in the background from the locked register, salaries in force on the period end date, and payroll settings in force. **Submit** sends the run for approval and is refused while blockers remain, while settings are still examples (unless trial), or when inputs or settings changed after calculation. Approval locks the run, marks payslips final, consumes the monthly input register, and posts the payroll to the ledger unless the run is a trial. A locked run with no paid payslips can be replaced through approval; the old posting is reversed and a new draft version starts.\n\n## Payslips and salary payments\n\nOn a locked live run, a person holding `payroll.payslip.publish` (and not the preparer) can publish payslips. Each employee sees only their own published payslips under **My record → Payslips** (/me/payslips) and can open the payslip PDF after a fresh sign-in. The run's **Outputs** page (/payroll/runs/[id]/outputs) turns payable net pay into salary payouts paid from an active NPR bank account marked as a payroll account, groups them in a payout batch, and lets you upload the bank's confirmation for recorded payments still waiting for proof.\n\n## Statutory reports and Nepal tax\n\nStatutory reports read the payslips of a locked run and the tags on your components. **TDS (Tax Deducted at Source)** reports lines tagged `tds`; **SSF (Social Security Fund)** reports the `ssf` tag; **PF (Provident Fund)** reports `pf`; **CIT (Citizens' Investment Trust)** reports `cit`. Employee shares are usually deductions and employer shares are employer contributions. Rates and slabs are not hard-coded: configure them as formulas and `income_tax` band tables, then have the accountant sign them off. Amounts are in **NPR**. Displayed dates follow the Nepal **BS (Bikram Sambat: Nepali calendar)** calendar where the month label is a BS month, with the Kathmandu day boundary (UTC+05:45). Any component version or table still marked **Example** makes a report marked example/not reviewed and blocks submitting a non-trial run.\n\n## Permissions and separation of duties\n\nThe Founder holds every payroll key by default. Grants may be given to Finance, HR, and Accountant through Settings → Access. Separation of duties is enforced in three places: a different person with `payroll_input.lock` must lock a register the preparer built (when another holder exists), the preparer cannot approve their own run or salary change, and the preparer cannot publish its payslips.",
+  "atAGlance": {
+    "where": "People → Payroll (/payroll-inputs), with hub tabs Inputs, Runs (/payroll/runs), Payslips (/payroll/payslips), Salary setup (/payroll/components), and Statutory reports (/payroll/reports). Self-service lives under Work → My record (/me).",
+    "who": "Founder holds all payroll keys by default; Finance, HR, and Accountant need explicit grants. Every staff role holds payroll.payslip.read at own scope for My payslips.",
+    "connectsTo": "Attendance periods and leave requests, travel-advance recovery handoffs, employee records and bank accounts, accounts payable payout batches, the general ledger, and performance review releases."
+  },
+  "stateFlow": [
+    {
+      "label": "Inputs draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Built from a locked attendance period; blockers can be waived."
+    },
+    {
+      "label": "Inputs locked",
+      "tone": "info",
+      "branch": "main",
+      "note": "A second lock holder locks when available; runs can now use it."
+    },
+    {
+      "label": "Run draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Created for a month; not yet calculated."
+    },
+    {
+      "label": "Calculated",
+      "tone": "info",
+      "branch": "main",
+      "note": "Payslips and exceptions exist; recalculate after fixing blockers."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted for approval; a different person decides."
+    },
+    {
+      "label": "Locked",
+      "tone": "success",
+      "branch": "main",
+      "note": "Final payslips, consumed register, ledger posting (non-trial), reports and payments available."
+    },
+    {
+      "label": "Trial run",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Cannot be paid, published, or posted to the ledger."
+    },
+    {
+      "label": "Cancelled or superseded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Kept in history; frees the month for a replacement version."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every payroll key at all scope by default."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Demo proposed grants cover config, salaries, runs, reports, and payouts; grant keys in Settings → Access on production."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Proposed grants cover payroll inputs prepare/lock and payslip publication; payroll input reads need payroll_input.read."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "No default payroll keys; demo grants give run and report read."
+    },
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Own payslips, shared employee documents, and released own reviews under My record only."
+    }
+  ],
+  "makerCheckerNote": "Maker-checker applies across the lifecycle: register locking needs someone other than the builder when another payroll_input.lock holder exists; run and salary-change approvals cannot be decided by the requester; payslip publication is refused to the person who prepared the run.",
+  "keyRules": [
+    {
+      "title": "Runs need locked inputs",
+      "body": "A payroll run cannot be created until the payroll inputs of that fiscal period are locked."
+    },
+    {
+      "title": "Trial runs never pay or publish",
+      "body": "Trial runs (and runs made trial automatically while books are not live) cannot create payout batches, publish payslips, or post to the ledger."
+    },
+    {
+      "title": "Examples block live submission",
+      "body": "If any component version or band table in force is still marked Example, the run gets an EXAMPLE_CONFIG warning and cannot be submitted unless it is a trial run."
+    },
+    {
+      "title": "Locked dates freeze configuration",
+      "body": "New component versions, band tables, and salary changes cannot take effect on or before a date covered by a locked payroll run."
+    },
+    {
+      "title": "Locked register is consumed",
+      "body": "Approving a run marks its input register as used by payroll; that register can no longer be reopened."
+    },
+    {
+      "title": "Amounts stay out of notifications",
+      "body": "Publishing payslips writes a bell notice and optional email with the period name only; no amount is included."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/payroll-inputs-overview",
+      "title": "Payroll Inputs & Registers Overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "How monthly registers are built, waived, locked, and reopened."
+    },
+    {
+      "slug": "workspace/people/payroll/payroll-runs-overview",
+      "title": "Payroll Runs & Approvals Overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Run statuses, calculation exceptions, approvals, lock, and replacement."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-configure-payroll-components",
+      "title": "How to configure payroll components and test a calculation",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Create earnings, deductions, employer contributions, and formulas."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-run-and-export-statutory-reports",
+      "title": "How to run and export statutory payroll reports",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Read the register, bank list, and TDS, SSF, PF, and CIT reports for a locked run."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-view-my-payslips",
+      "title": "How to view and open your payslips",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open published payslips and download the PDF after a fresh sign-in."
+    }
+  ]
+}

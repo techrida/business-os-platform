@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/vendor-bill-to-payables-inbox",
+    "title": "From your bill submission to company review and payment",
+    "shortTitle": "Bill to payment",
+    "description": "Follow a bill from submission in the Vendor Portal, through company checking and entry, to Approved for payment and payments recorded against it.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/bills/new",
+    "sidebarPath": "Bills",
+    "permissions": [],
+    "prerequisites": ["Your vendor account is fully approved.", "You have an invoice to submit."],
+    "keywords": ["bill submission", "bill status", "payment", "TDS withheld", "vendor portal"],
+    "lastVerified": "2026-12-21",
+    "order": 290,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "submit-bill",
+      "title": "Submit your bill",
+      "summary": "Open Bills -> Submit a bill, upload Your bill, fill Your invoice number, Invoice date, Currency, Total on your invoice, and optional Purchase order, then select Submit bill. A success alert says We received your bill. Our team will check it, and it will appear in your bills once we have entered it.",
+      "uiTargets": ["Bills", "Submit a bill", "We received your bill."]
+    },
+    {
+      "id": "company-review",
+      "title": "The company reviews the submission",
+      "summary": "The company checks the uploaded file and invoice details. If something cannot be accepted, the company rejects the submission with a reason.",
+      "uiTargets": ["Your bills"]
+    },
+    {
+      "id": "bill-appears",
+      "title": "The bill appears in Your bills",
+      "summary": "After the company enters the bill, it appears in Your bills with a status such as Received or Being checked and a Payable amount.",
+      "uiTargets": ["Your bills", "Received", "Being checked", "Payable"]
+    },
+    {
+      "id": "bill-detail",
+      "title": "Open the bill detail",
+      "summary": "Select the bill number to see Your invoice, Invoice date, TDS withheld, Payable, and the Payments section.",
+      "uiTargets": ["TDS withheld", "Payments"]
+    },
+    {
+      "id": "payment-recorded",
+      "title": "See the payment recorded",
+      "summary": "Once the company records a payment, the Payments table shows Paid on, Bank reference, and Amount. Home may show a to-do such as Bill ... paid on a date with the action Open.",
+      "uiTargets": ["Paid on", "Bank reference", "Amount", "Home"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Submission received -> Entered bill: Received -> Being checked -> Approved for payment -> Payment recorded",
+    "toastCopy": "We received your bill. Our team will check it, and it will appear in your bills once we have entered it.",
+    "redirectPath": "/vendor/bills/new?sent=1",
+    "downstreamEffects": [
+      "The bill appears in Your bills after the company checks and enters it.",
+      "The bill detail shows TDS withheld and any payments.",
+      "Home shows recent bill status or payment updates."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my submitted bill not in Your bills yet?",
+      "answer": "The company checks and enters submissions first. It appears in Your bills once entered; before that, it is not listed."
+    },
+    {
+      "question": "Why does a bill show Rejected?",
+      "answer": "The company reviewed the bill and could not accept it. Contact the person you work with at the company to ask what to correct and resubmit."
+    },
+    {
+      "question": "Why was my bill submission refused?",
+      "answer": "Check the file (PDF or picture up to 25 MB), invoice number, invoice date (today or earlier), currency, and total. A future invoice date or disabled currency is refused."
+    },
+    {
+      "question": "Why can I not see any payments yet?",
+      "answer": "No payment has been recorded against that bill yet. The Payments section shows No payments have been made against this bill yet."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Submit a bill with your invoice file and details.",
+      "Wait for the company to check and enter the bill so it appears in Your bills.",
+      "Track status, TDS withheld, and payments recorded against the bill."
+    ],
+    "staysInternal": [
+      "How the company checks, keys in, and pays bills.",
+      "Internal payment scheduling and approval steps."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/submit-a-bill-against-a-po",
+      "title": "Submit a bill against a purchase order",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Step-by-step bill submission."
+    },
+    {
+      "slug": "portal/vendor/track-a-vendor-bill-and-payments",
+      "title": "Track a vendor bill and payments",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Check bill status and payments."
+    },
+    {
+      "slug": "portal/vendor/bills",
+      "title": "Vendor Bills and Payment Tracking",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Overview of the bills section."
+    }
+  ]
+}

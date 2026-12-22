@@ -1,0 +1,113 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-dispatch-a-delivery-order",
+    "title": "How do I dispatch a delivery order?",
+    "shortTitle": "Dispatch a delivery order",
+    "description": "Send reserved stock out of the warehouse with a dispatch date and optional carrier note, prepare the delivery note and move the order to Dispatched.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse"],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/deliveries/[id]",
+    "sidebarPath": "Inventory → Delivery orders",
+    "permissions": ["inventory.delivery.dispatch"],
+    "prerequisites": [
+      "The delivery order is Reserved and you hold inventory.delivery.dispatch (Warehouse or Founder by default).",
+      "The sales order is not on delivery hold for an unpaid advance invoice.",
+      "The accounting period for the dispatch date is open."
+    ],
+    "keywords": [
+      "dispatch",
+      "delivery order",
+      "carrier note",
+      "delivery note",
+      "delivery hold",
+      "stock out"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 310,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What dispatch posts\n\nDispatch removes the reserved stock from the warehouse at its cost and records the outbound stock movements against the sales order. Cost readers see line costs after dispatch; before dispatch the cost column reads \"Set at dispatch\". The customer warranty end date is calculated from the dispatch date plus each line's warranty months. The delivery note PDF begins rendering in the background.",
+  "steps": [
+    {
+      "id": "open-reserved-delivery",
+      "title": "Open the Reserved delivery order",
+      "summary": "In Inventory → Delivery orders open the Reserved order. The header shows the Dispatch button when you hold inventory.delivery.dispatch.",
+      "uiTargets": ["Inventory → Delivery orders", "Reserved", "Dispatch"]
+    },
+    {
+      "id": "check-delivery-hold",
+      "title": "Check the Delivery hold panel first",
+      "summary": "If the sales order's advance invoice is not fully paid, the Delivery hold panel shows \"This order is on hold\" with \"The advance invoice is not fully paid. Finance can release it up to the limit; above it Management can.\" Resolve the hold on the sales order before dispatching.",
+      "uiTargets": ["Delivery hold", "This order is on hold"],
+      "callout": {
+        "tone": "warning",
+        "title": "Hold blocks dispatch",
+        "body": "Trying to dispatch a held order returns \"Dispatch is blocked: the order is on hold\"."
+      }
+    },
+    {
+      "id": "open-dispatch-dialog",
+      "title": "Click Dispatch and fill the dispatch date and carrier note",
+      "summary": "The dialog asks \"Dispatch this delivery order?\" and explains \"The reserved stock leaves the warehouse at cost and the delivery note is prepared.\" The Dispatch date defaults to today and cannot be after today. Carrier note is optional (vehicle, driver or courier reference, up to 500 characters).",
+      "uiTargets": ["Dispatch", "Dispatch date", "Carrier note"]
+    },
+    {
+      "id": "confirm-dispatch",
+      "title": "Click Dispatch in the dialog",
+      "summary": "Select Dispatch and wait through Dispatching…. On success the toast reads \"Dispatched. Delivery order {number}.\" The status becomes Dispatched, the stock leaves the shelf, and the Delivery note panel appears while the PDF prepares.",
+      "uiTargets": ["Dispatch", "Dispatching…", "Dispatched"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Reserved → Dispatched",
+    "toastCopy": "Dispatched. Delivery order {number}.",
+    "redirectPath": "/inventory/deliveries/[id]",
+    "downstreamEffects": [
+      "Stock movements post out of the reserved locations at cost, reducing on-hand stock.",
+      "The delivery note PDF starts preparing; when ready the Download delivery note button appears.",
+      "The Dispatched facts show Dispatched on and Carrier note, and the order can now be recorded as delivered or returned."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is dispatch blocked with \"Dispatch is blocked: the order is on hold\"?",
+      "answer": "The sales order's advance invoice is not fully paid and no one has released the delivery hold. Finance can release it up to the limit and Management above it; once released, Dispatch again."
+    },
+    {
+      "question": "Why does dispatch say the books are closed for a date?",
+      "answer": "The accounting period for the dispatch date is closed. Choose a later dispatch date inside an open period or ask Finance."
+    },
+    {
+      "question": "Why does the dialog say \"Only a reserved delivery order can be dispatched. Reload to see where it stands.\"?",
+      "answer": "The order changed status after the page loaded, for example it was released, cancelled or already dispatched. Reload the page."
+    },
+    {
+      "question": "Why is the Dispatch button missing?",
+      "answer": "Dispatch requires the order to be Reserved and your roles to include inventory.delivery.dispatch. Warehouse and Founder hold it by default."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/delivery-orders",
+      "title": "Delivery Orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-record-delivery-and-signed-note",
+      "title": "How do I record a delivery and its signed note?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-reserve-stock-for-a-delivery-order",
+      "title": "How do I reserve stock for a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

@@ -1,0 +1,221 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/overview",
+    "title": "Accounting and general ledger",
+    "shortTitle": "Accounting and GL",
+    "description": "Understand the v0.8.2 accounting workspace: bank and cash, reconciliations, manual journals, opening balances, periods, books, revaluation and statements.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 5,
+    "appRoute": "/accounting/books",
+    "sidebarPath": "Finance → Ledger → Books",
+    "permissions": ["gl.account.read", "gl.journal.read", "gl.report.read"],
+    "prerequisites": [],
+    "keywords": [
+      "accounting",
+      "general ledger",
+      "GL",
+      "double entry",
+      "bank",
+      "reconciliation",
+      "manual journal",
+      "opening balances",
+      "period close",
+      "books",
+      "statements",
+      "NPR",
+      "BS"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 100,
+    "status": "published",
+    "mediaStatus": "screenshots"
+  },
+  "atAGlance": {
+    "where": "Finance sidebar groups Bank, Ledger and Period close; Books is at Finance → Ledger → Books (/accounting/books).",
+    "who": "Finance and Accountant staff record and review entries; a second Finance person approves manual journals, bank entries and reconciliations; the Founder approves hard-close reopen requests.",
+    "connectsTo": "The chart of accounts, posting rules, sales invoices, vendor bills, payments, VAT (Value Added Tax) and TDS (Tax Deducted at Source) registers, payroll, assets, projects and stock movements feed postings into the ledger."
+  },
+  "stateFlow": [
+    {
+      "label": "Setup",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Chart of accounts, roles, books start date and opening balances are prepared."
+    },
+    {
+      "label": "Trial",
+      "tone": "warning",
+      "branch": "main",
+      "note": "The books are rebuilt from source documents; figures can still change."
+    },
+    {
+      "label": "Live",
+      "tone": "success",
+      "branch": "main",
+      "note": "Opening balances freeze and corrections are posted as reversals."
+    },
+    {
+      "label": "Posting exceptions",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Documents the posting rules could not place are listed under Books → Posting exceptions."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Records bank entries, prepares manual journals, reconciles accounts and approves another person's work."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares journals, reconciles and reads statements; approval needs a separate Finance grant."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves hard-close reopen requests and can resolve access or approver gaps."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads statements and reports when granted the report read permission."
+    }
+  ],
+  "makerCheckerNote": "Bank entries, bank reconciliations and manual journals are prepared by one person and approved or confirmed by another Finance person. The preparer cannot confirm their own bank entry, and only the latest approved reconciliation can be reopened.",
+  "keyRules": [
+    {
+      "title": "Three books states",
+      "body": "Books move from Setup to Trial to Live. Start trial needs a books start date and every required account role set; opening the books freezes the start date and makes corrections reversals."
+    },
+    {
+      "title": "Source documents post through rules",
+      "body": "Invoices, bills, payments, payroll and stock movements reach the ledger through posting rules. Manual journals are for adjustments, accruals, reclassifications and opening balances."
+    },
+    {
+      "title": "Periods control dates",
+      "body": "Fiscal years follow the Nepali BS (Bikram Sambat: Nepali calendar) year, such as FY 2083/84. A soft-closed month refuses normal documents; a hard-closed month takes no documents at all."
+    },
+    {
+      "title": "Statements warn before you rely on them",
+      "body": "A trial-books banner, an unposted-documents count and a Not reviewed by an accountant banner stay visible until the books are live, every document is posted and an accountant signs off."
+    }
+  ],
+  "bodyMarkdown": "## What lives under Accounting\n\n**Bank** covers bank and cash accounts, bank entries, the cheque register, statement import and reconciliation. **Ledger** covers journals, the account ledger, trial balance, manual journals, statements and books. **Period close** covers fiscal periods, the close checklist and FX (Foreign Exchange) revaluation.\n\n## Opening order\n\n1. Load or build the chart of accounts and link required roles.\n2. Set the books start date under Books → Settings.\n3. Enter opening balances and import open receivables and payables.\n4. Start the trial, rebuild, review posting exceptions and record sign-offs.\n5. Open the books, then close each month through the checklist.\n\n## Example amounts\n\nExamples use NPR (Nepalese Rupee) with South Asian grouping, for example NPR 1,25,000.00. Dates show the AD (Anno Domini: Gregorian) date alongside BS where the page displays it.",
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/bank-and-cash-overview",
+      "title": "Bank and cash",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/bank-statements-and-reconciliation-overview",
+      "title": "Bank statements and reconciliation",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/journals-and-manual-journals-overview",
+      "title": "Journals and manual journals",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/accounting-periods-overview",
+      "title": "Periods and period close",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/books-overview",
+      "title": "Books and posting exceptions",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/financial-statements-overview",
+      "title": "Financial statements",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/finance/accounting/overview/overview.webp",
+    "alt": "Business OS Accounting Books page showing the ledger hub tabs, books state, start date and sign-off checklist",
+    "caption": "Books move from Setup to Trial to Live; statements warn until live and reviewed by an accountant.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 12.13,
+        "wPct": 4.9,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 89.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 21.64,
+        "yPct": 81.25,
+        "wPct": 73.91,
+        "hPct": 3,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 85.13,
+        "yPct": 74.25,
+        "wPct": 10.42,
+        "hPct": 5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/propose-verify-bank-account",
+    "title": "How do I propose and verify a vendor bank account?",
+    "shortTitle": "Propose/verify bank account",
+    "description": "Propose a vendor bank account as maker, then have a different verifier attach call-back evidence to activate or reject it.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["procurement", "finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/vendors/[id]",
+    "sidebarPath": "Purchasing → Vendors → Bank accounts",
+    "permissions": ["vendor.bank.propose", "vendor.bank.verify"],
+    "prerequisites": [
+      "Maker holds vendor.bank.propose (Procurement by default). Verifier holds vendor.bank.verify (Finance by default) and is a different person.",
+      "The vendor is not archived. Verifying needs a call-back evidence file ready."
+    ],
+    "keywords": [
+      "vendor bank account",
+      "maker-checker",
+      "call-back evidence",
+      "verify account",
+      "propose bank account",
+      "encrypted account number"
+    ],
+    "order": 19
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "propose-bank-account",
+      "title": "Maker: fill Propose a bank account",
+      "summary": "On the vendor page under Bank accounts fill Bank, optional Branch, Account name (\"As held at the bank\"), Account number (placeholder \"0012 3456 7890\") and optional SWIFT code (placeholder NABILNPKA).",
+      "uiTargets": [
+        "Bank accounts",
+        "Propose a bank account",
+        "Bank",
+        "Account name",
+        "Account number",
+        "SWIFT code"
+      ]
+    },
+    {
+      "id": "submit-proposal",
+      "title": "Maker: click Propose bank account",
+      "summary": "Click Propose bank account. Toast: \"The bank account was proposed. A different person must verify it before it can be paid.\" The account shows the badge Awaiting verification and only \"Account ending {last4}\".",
+      "uiTargets": ["Propose bank account", "Awaiting verification"]
+    },
+    {
+      "id": "verify-account-with-evidence",
+      "title": "Checker: attach call-back evidence and click Verify account",
+      "summary": "A different verifier opens the vendor and uses the Bank accounts to verify panel at the top. Attach Call-back evidence (PDF, PNG, JPEG, WebP, Word, Excel, PowerPoint or CSV up to 25 MB — \"A note or scan of the call to the bank…\") and click Verify account. Toast: \"The bank account is verified and active.\" The badge becomes Verified, in use.",
+      "uiTargets": ["Bank accounts to verify", "Call-back evidence", "Verify account"]
+    },
+    {
+      "id": "reject-account",
+      "title": "Checker: reject an account when needed",
+      "summary": "Click Reject account, enter the required Reason for rejecting and click Reject account. Toast: \"The bank account was rejected.\"",
+      "uiTargets": ["Reject account", "Reason for rejecting"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "proposed (Awaiting verification) → active (Verified, in use) or rejected (Rejected)",
+    "toastCopy": "The bank account is verified and active. / The bank account was rejected.",
+    "redirectPath": "/vendors/[id]",
+    "downstreamEffects": [
+      "A verified active account adds a \"verified {date}\" note and can be snapshotted by payment requests and payouts.",
+      "The vendor now satisfies the verified-bank-account check for payout and draft PO vendor changes.",
+      "A rejected account stays shown as Rejected and cannot be used for payments."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not verify this bank account?",
+      "answer": "Maker-checker forbids the proposer from verifying (\"You proposed this bank account, so someone else must verify it. Ask a colleague in finance.\" / inline \"You proposed this account, so another person must verify it.\"). Ask a different person with vendor.bank.verify."
+    },
+    {
+      "question": "Why is my call-back evidence refused?",
+      "answer": "Choose a file first (\"Choose the call-back evidence to attach.\"). It must be an accepted type up to 25 MB and its virus scan must be clean for this account (callback_evidence_not_clean: \"The call-back evidence must be a file for this account whose virus scan came back clean.\")."
+    },
+    {
+      "question": "Why does the account number look shortened?",
+      "answer": "Account numbers are stored encrypted and only the last 4 digits are displayed (\"Account ending {last4}\"). The account number must use 6 to 34 letters, digits or hyphens."
+    },
+    {
+      "question": "Why did the dialog say the account was already decided?",
+      "answer": "Another verifier acted first (\"This bank account has already been decided. Reload…\"). Reload the vendor profile to see the current badge."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-domestic-vendor",
+      "title": "How do I add a vendor in Nepal?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a domestic Nepal vendor in Draft with a 9-digit PAN, optional VAT registration, address and duplicate-name check."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/approve-suspend-vendor",
+      "title": "How do I approve, suspend, block, archive or discard a vendor?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Use the vendor lifecycle actions with required reasons, separation of duties and KYB or tax-clearance checks."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/create-payment-request",
+      "title": "How do I create a payment request for approved bills?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build a draft payment request for one vendor and currency from approved bills with a verified bank account, then review it."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/record-vendor-payout",
+      "title": "How do I record a vendor payment (payout) after paying the bank?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a payout on an approved payment request after paying the bank, with amounts per bill and clean proof files."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

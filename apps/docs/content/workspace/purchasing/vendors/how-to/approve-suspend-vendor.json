@@ -1,0 +1,121 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/approve-suspend-vendor",
+    "title": "How do I approve, suspend, block, archive or discard a vendor?",
+    "shortTitle": "Vendor lifecycle actions",
+    "description": "Use the vendor lifecycle actions with required reasons, separation of duties and KYB or tax-clearance checks.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["founder", "management", "procurement"],
+    "estimatedMinutes": 3,
+    "appRoute": "/vendors/[id]",
+    "sidebarPath": "Purchasing → Vendors → vendor header",
+    "permissions": ["vendor.activate", "vendor.write"],
+    "prerequisites": [
+      "You hold vendor.activate (Founder by default; check Settings → Access). Procurement can start or send KYB with vendor.write.",
+      "To approve or reinstate you are not the creator, the KYB case is approved and KYC documents are unexpired."
+    ],
+    "keywords": [
+      "approve vendor",
+      "suspend vendor",
+      "block vendor",
+      "archive vendor",
+      "discard vendor",
+      "reinstate",
+      "vendor.activate"
+    ],
+    "order": 18
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "approve-vendor",
+      "title": "Approve an Under review vendor",
+      "summary": "Click Approve vendor, confirm in the \"Approve vendor?\" dialog and click Approve vendor. Toast: \"The vendor is approved.\" The banner blocks with \"Approval requires another approver\", \"KYB review must be approved first\" or \"Tax clearance has expired\" when a condition fails.",
+      "uiTargets": ["Approve vendor", "Approve vendor?"]
+    },
+    {
+      "id": "suspend-or-reinstate",
+      "title": "Suspend or reinstate a vendor",
+      "summary": "On an Approved vendor click Suspend vendor, fill the required Reason (up to 500 characters: \"Say why, so the audit trail keeps it.\") and click Suspend vendor. On a Suspended vendor click Reinstate vendor and confirm. Toasts: \"The vendor is suspended.\" / \"The vendor is approved.\"",
+      "uiTargets": ["Suspend vendor", "Reason", "Reinstate vendor"]
+    },
+    {
+      "id": "block-and-archive",
+      "title": "Block and then archive a vendor",
+      "summary": "On Approved or Suspended click Block vendor, give a reason and confirm (toast \"The vendor is blocked.\"). Blocked vendors can only be archived: click Archive vendor, give a reason and confirm (toast \"The vendor is archived.\").",
+      "uiTargets": ["Block vendor", "Archive vendor"]
+    },
+    {
+      "id": "discard-draft",
+      "title": "Discard a Draft or KYC pending vendor",
+      "summary": "On Draft or KYC pending click Discard vendor, give a reason and confirm (toast \"The vendor is discarded.\"). Discard is refused if the vendor already has purchasing or payment records.",
+      "uiTargets": ["Discard vendor"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Under review → Approved; Approved ⇄ Suspended; Approved/Suspended → Blocked → Archived; Draft/KYC pending → Archived (discard)",
+    "toastCopy": "The vendor is approved. / The vendor is suspended. / The vendor is blocked. / The vendor is archived. / The vendor is discarded.",
+    "redirectPath": "/vendors/[id]",
+    "downstreamEffects": [
+      "The status badge changes and the reason is stored in the audit trail.",
+      "Blocked and Archived vendors are read-only; Archived vendors are hidden from the default list until the Archived status filter is chosen.",
+      "An Approved vendor becomes selectable in RFQs and POs once it has an active verified bank account for payments."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Approve vendor blocked for me?",
+      "answer": "Approval requires vendor.activate (Founder by default), a different person from the creator (separation_of_duties: \"You created this vendor, so someone else must activate it…\"), an approved KYB case (\"This vendor has no approved KYB case yet…\") and unexpired KYC (\"A KYC document, such as the tax clearance, has expired…\")."
+    },
+    {
+      "question": "Why can I not discard this vendor?",
+      "answer": "Discard is refused with vendor_has_records when the vendor already has purchasing or payment records (\"This vendor already has purchasing or payment records…, so it cannot be discarded.\"). Block and archive it instead."
+    },
+    {
+      "question": "Why does the dialog ask for a reason?",
+      "answer": "Suspend, Block, Archive and Discard require a reason of up to 500 characters so the audit trail keeps it. If the dialog is stale, reload the page before confirming."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+      "title": "How do I start and submit a vendor's KYB review?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/review-vendor-kyb",
+      "title": "How do I review and approve a vendor's KYB case?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Open a submitted vendor KYB case, decide each document and record the final approved or rejected decision."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/propose-verify-bank-account",
+      "title": "How do I propose and verify a vendor bank account?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Propose a vendor bank account as maker, then have a different verifier attach call-back evidence to activate or reject it."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-domestic-vendor",
+      "title": "How do I add a vendor in Nepal?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a domestic Nepal vendor in Draft with a 9-digit PAN, optional VAT registration, address and duplicate-name check."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

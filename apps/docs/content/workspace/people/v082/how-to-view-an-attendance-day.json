@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-view-an-attendance-day",
+    "title": "How to open an attendance day and read its punches",
+    "shortTitle": "Attendance day detail",
+    "description": "Open one employee's day to see status, worked minutes, late and overtime, the source timeline, check-ins, device punches, and linked corrections.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["all-staff", "management", "hr", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/attendance/days/[employeeId]/[date]",
+    "sidebarPath": "Work → Attendance → Mine / Team / All",
+    "permissions": ["attendance.read", "attendance.correct"],
+    "prerequisites": [
+      "You hold attendance.read for your own day, a direct report's day, or all employees.",
+      "An attendance day exists for that employee and date."
+    ],
+    "keywords": [
+      "attendance day",
+      "punches",
+      "first in",
+      "last out",
+      "worked minutes",
+      "overtime",
+      "late",
+      "exceptions",
+      "correction"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-day",
+      "title": "Open a day from any attendance view",
+      "summary": "Click a date in your month grid, a name in the team table, or a cell in the company register. The day page opens at /attendance/days/[employeeId]/[date] and keeps the tab you came from.",
+      "uiTargets": ["Month grid day", "Team employee name", "Register cell"]
+    },
+    {
+      "id": "read-facts",
+      "title": "Read the day summary",
+      "summary": "The top facts show Status, Day kind (Working day, Weekend, or Holiday), First in, Last out, Worked time in hours and minutes, Late minutes, Early minutes, Overtime minutes, Exceptions, and whether the Period is Open or Locked.",
+      "uiTargets": [
+        "Status",
+        "Day",
+        "First in",
+        "Last out",
+        "Worked",
+        "Late",
+        "Early",
+        "Overtime",
+        "Exceptions",
+        "Period"
+      ]
+    },
+    {
+      "id": "read-timeline-punches",
+      "title": "Review the punches timeline and source tables",
+      "summary": "Punches lists each source newest first, including device punches, web check-ins, leave, and corrections. Check-ins adds time, direction, work mode, location, photo status, and note when web check-ins exist. Device punches lists the raw punch time, device, and punch type. Corrections links any correction requests for the day.",
+      "uiTargets": ["Punches", "Check-ins", "Device punches", "Corrections"]
+    },
+    {
+      "id": "request-correction-from-day",
+      "title": "Start a correction from a wrong day",
+      "summary": "When you hold attendance.correct, click Request correction in the header. The form opens with the day and employee already filled in.",
+      "uiTargets": ["Request correction"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only day detail; opening Request correction prefills a new draft",
+    "toastCopy": "",
+    "redirectPath": "/attendance/days/[employeeId]/[date]",
+    "downstreamEffects": [
+      "Exception links and correction links on the day open their own records.",
+      "Approved corrections update the day facts the next time the day is recalculated."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does a day page return not found?",
+      "answer": "The employee or date does not exist, the date is invalid, or your attendance.read grant does not reach that employee. Open the day from a view you can already see."
+    },
+    {
+      "question": "Why does Punches say No punches recorded?",
+      "answer": "No device punch, web check-in, leave, or correction source exists for that day yet. If the day should have a punch, import the device file or ask for a correction."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/attendance-overview",
+      "title": "Attendance",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-use-attendance-register",
+      "title": "How to use the company attendance register",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-request-an-attendance-correction",
+      "title": "How to request an attendance correction",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

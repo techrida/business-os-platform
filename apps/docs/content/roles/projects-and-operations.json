@@ -1,0 +1,237 @@
+{
+  "frontmatter": {
+    "slug": "roles/projects-and-operations",
+    "title": "Projects and operations role quickstart",
+    "shortTitle": "Projects & operations",
+    "description": "First-day guide for PMO, Operations Head, Operations Officer, Marketing and Customer Portal users: handovers, projects, timesheets, UAT sign-off, lead handoffs and checklists.",
+    "type": "quickstart",
+    "app": "shared",
+    "module": "getting-started",
+    "roles": [
+      "pmo",
+      "operations_head",
+      "operations_officer",
+      "marketing",
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 6,
+    "appRoute": "/projects",
+    "sidebarPath": "Projects → Projects",
+    "permissions": ["project.read", "project.handover.read", "pm.work_item.read"],
+    "prerequisites": [],
+    "keywords": [
+      "projects",
+      "pmo",
+      "operations",
+      "operations head",
+      "operations officer",
+      "marketing",
+      "customer portal",
+      "handover",
+      "UAT",
+      "budget",
+      "change request",
+      "timesheets",
+      "checklist"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 4,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Staff see Overview, Work (Inbox, Memos, Timesheets, Expenses, My record), CRM (read or own according to grants), Projects (Handovers, Projects), Inventory read where granted, Finance read/approval views for approvers, Insights, and Settings sections their grants open. Customer portal users work only in the Customer Portal at / (Home, Quotations, Projects, Billing; Users for a customer admin). Live grants decide the exact menu.",
+    "who": "PMO (project manager role) accepts handovers, sets up projects, plans milestones and budgets, runs the board, change requests, UAT and closure. Operations Heads approve department requests and act as project and timesheet fallback approvers. Operations Officers raise purchase requests and work as project team members. Marketing creates and qualifies leads and hands them to Sales (no opportunity or quotation rights). Customer Admins sign off UAT, approve change requests and manage their company's portal users; Customer Users view projects, comment, upload documents, submit change requests and accept quotations or submit payment proof.",
+    "connectsTo": "Sales (confirmed orders and handover checklists), Finance and Accountant (project budgets, billing rates, billable milestones and change request amendments), Management and Founder (budget, change request and UAT waiver approvals), Procurement and Warehouse (materials and deliveries), and the Customer Portal for sign-offs."
+  },
+  "checklist": [
+    {
+      "id": "learn-navigation",
+      "title": "Find Projects, Handovers and Work → Inbox",
+      "href": "/docs/getting-started/navigation-and-search",
+      "summary": "Open Projects → Handovers, Projects → Projects and Work → Timesheets; use header search to jump to a project or request by name."
+    },
+    {
+      "id": "review-maker-checker",
+      "title": "Review separation of duties for budgets and sign-offs",
+      "href": "/docs/getting-started/maker-checker-approvals-explained",
+      "summary": "Preparers cannot approve their own budget, change request, UAT waiver or timesheet; timesheets need two distinct approvers."
+    },
+    {
+      "id": "check-nepal-amounts",
+      "title": "Check NPR bands for budgets and change requests",
+      "href": "/docs/getting-started/nepal-fiscal-year-pan-vat-guide",
+      "summary": "Management approves project budgets and Founder also above NPR 1,000,000; a change request addendum is needed above NPR 100,000 before VAT; UAT waiver Founder band uses contract value."
+    },
+    {
+      "id": "see-sales-quotation",
+      "title": "See what Sales hands over",
+      "href": "/docs/workspace/crm/quotations",
+      "summary": "Understand quotation VAT, revisions and acceptance so the handover and order details match what the customer agreed."
+    },
+    {
+      "id": "practice-portal-signoff",
+      "title": "Walk the Customer Portal quotation view",
+      "href": "/docs/portal/customer/quotes-and-approvals",
+      "summary": "See how customer admins and users review quotations and where customer-facing evidence begins before project sign-off."
+    },
+    {
+      "id": "know-purchasing-handoff",
+      "title": "Know how Operations Officers request purchases",
+      "href": "/docs/roles/procurement-and-warehouse",
+      "summary": "Operations Officers raise purchase requests; Procurement sources and issues POs; Warehouse confirms Receiving against them."
+    }
+  ],
+  "handoffs": {
+    "from": [
+      "Sales sends a confirmed sales order and a prepared handover checklist from Projects → Handovers → New handover (using the order ID).",
+      "Marketing qualifies and hands off leads to Sales; Marketing does not create opportunities or quotations.",
+      "Customers sign off milestones and UAT, submit change requests and upload payment proof in the Customer Portal.",
+      "Operations Officers and project team members log time in Work → Timesheets and raise purchase requests when materials are needed."
+    ],
+    "to": [
+      "Management and Founder approve budgets, priced change requests and UAT waivers by band.",
+      "Finance and Accountant review billing rates, apply approved change request amendments to the sales order, and draft and issue invoices for billable milestones.",
+      "Procurement and Warehouse act on purchase requests and deliver materials for projects.",
+      "Customers receive project updates, milestone sign-off requests and UAT checklists in the Customer Portal.",
+      "Sales receives returned handovers (with reasons) and the Project Manager is notified after two returned handovers."
+    ]
+  },
+  "roleMatrix": [
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Project Manager: accepts or returns handovers, creates projects, writes scope, milestones, budget, change requests, UAT and closure; verifies customer and vendor KYB cases."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Department-head approver for purchase requests; project manager grants; timesheet fallback approver; manages warehouses and counts where granted."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Raises own purchase requests, prepares deliveries where granted, logs time and updates own assigned work items; no default approvals."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates, reads and qualifies own leads, then hands off to Sales. No opportunity or quotation grants."
+    },
+    {
+      "role": "customer_admin",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Customer Portal only: approves change requests, signs off UAT, manages the company's portal users; can accept quotations and submit payment proof."
+    },
+    {
+      "role": "customer_user",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Customer Portal only: views projects, comments, uploads documents, submits change requests, accepts quotations and submits payment proof."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares handovers at own scope and owns leads, opportunities and quotations; cannot approve budgets or UAT waivers."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves project budgets, change requests and UAT waivers; can waive critical UAT observations."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission; higher band above NPR 1,000,000 for budgets and UAT waiver contract value."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages cost and billing rates and sees project cost and margin; works with Accountant on change request amendments."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Applies approved change request amendments to the sales order and drafts or submits invoices for billable milestones."
+    }
+  ],
+  "makerCheckerNote": "Handovers, budgets, change requests, UAT waivers and timesheets all keep the maker and checker apart. A Project Manager cannot approve their own budget or change request; Management approves project budgets (Founder also above NPR 1,000,000) and may waive critical UAT observations (Founder above NPR 1,000,000 contract value). Timesheets need two distinct approvers: the line manager and the Project Manager, and nobody approves their own time.",
+  "keyRules": [
+    {
+      "title": "Handovers start from Projects, not the Sales Order",
+      "body": "Create a handover from Projects → Handovers → New handover by pasting the confirmed sales order ID. A PMO or Project Manager accepts it to draft the project, or returns it with a reason. After two returned handovers, PMO and Operations Head are alerted."
+    },
+    {
+      "title": "Budget approval comes before Active",
+      "body": "A project moves Planned → Active only after its budget is approved. Management approves the budget; Founder also above NPR 1,000,000. The Project Manager sets scope, milestones and budget, then activates the project."
+    },
+    {
+      "title": "Approved time freezes rates",
+      "body": "Log time against open projects as a team member. Timesheets route to the line manager and then the Project Manager (distinct people). Final approval freezes the cost and billable rates in force on the work date; a missing cost rate blocks approval until Finance adds one."
+    },
+    {
+      "title": "Change requests amend the order under control",
+      "body": "A priced change request shows its margin impact only to people with cost access. Once approved, Accountant or Finance applies the controlled amendment to the sales order. A signed addendum is needed above NPR 100,000 before VAT."
+    },
+    {
+      "title": "Customer portal users are invite-only",
+      "body": "A customer user created in a workflow cannot sign in until the invitee finishes the identity-provider invite and is linked to a verified customer. Customer admins manage their own company's portal users; customer users can view, comment, upload and submit change requests."
+    },
+    {
+      "title": "Some People screens are not live yet",
+      "body": "The visible navigation covers Work, Projects and Settings. Employee directory, leave, attendance, performance and payroll pages are not available in the current version even though some People settings are live; do not promise them to the team."
+    }
+  ],
+  "bodyMarkdown": "## Your first day in projects, operations and customer sign-off\n\n### PMO and Project Managers\n\nPMO is the project manager role in Business OS. A Project Manager:\n\n1. Opens **Projects → Handovers** and accepts a submitted handover (or returns it with a reason) to create a draft project. PMO can also prepare handovers and create a project by hand (audited).\n2. Sets scope, milestones and the **budget** (`Projects → [project] → Budget`) and submits the budget for approval. Management approves; Founder also above NPR 1,000,000.\n3. Moves the project from **Planned** to **Active** after budget approval.\n4. Works the **board** (`Projects → [project] → Board`), work items, labels, cycles and milestones. Only the Project Manager assigns work items; assignees update progress and comment.\n5. Manages **change requests** (`Projects → [project] → Change requests`), **UAT** (`Projects → [project] → UAT`) and **closure** (`Projects → [project] → Closure`).\n6. Reviews **Work → Timesheets → Approvals** as the Project Manager step after the line manager approves.\n7. Reviews customer and vendor verification cases in **Customers → Verification** or **Vendors → Verification** (PMO holds verification review; procurement only prepares vendor cases).\n\n### Operations Head and Operations Officer\n\n- **Operations Officer:** raises purchase requests from **Purchasing → Purchase requests → New**, prepares deliveries where granted, logs time on projects they are on, and updates work items assigned to them. They have no default approval rights.\n- **Operations Head:** approves department purchase requests from **Work → Inbox**, manages warehouses and counts where granted, can prepare delivery work, and acts as a fallback project manager and timesheet approver when the reporting line and Project Manager collide or are missing.\n- Operations Head also sees contracts (read) and project costs where granted; project cost and margin are hidden from people without the cost grant.\n\n### Marketing\n\nMarketing starts and works its own leads: create leads in **CRM → Leads**, log activities, qualify them and hand off to a Sales owner. Marketing does not get opportunities or quotations by default and only reads customers it owns. Use the lead create guide to practise the handoff.\n\n### Customer Portal users\n\nCustomer portal accounts are separate from staff accounts and work at `/`:\n\n- **Home, Quotations, Projects, Billing (Invoices, Payments)** are visible in the portal. Customers can review and accept or reject quotations, download invoices and upload payment proof.\n- **Projects and milestones:** customer users view projects, comment, upload documents and submit change requests. **Customer admins** also approve change requests, sign off UAT and manage their company's portal users under **Users**.\n- Contracts and Statements links are not part of the portal's visible navigation in the current version; do not promise them.\n- A portal account with no linked party or refused invite sees a \"not set up yet\" notice. Invited users must finish the identity-provider invite before signing in.\n\n### Project lifecycle and checkpoints\n\n| Stage | Who acts | What changes |\n| --- | --- | --- |\n| Handover submitted | Sales or PMO | PMO/Project Manager sees it in Projects → Handovers |\n| Handover accepted | Project Manager | Draft project created; returned handovers need a reason |\n| Budget submitted | Project Manager | Routes to Management (Founder also above NPR 1,000,000) |\n| Budget approved | Project Manager activates | Planned → Active |\n| Time logged | Team member | Draft entries; submit for approval |\n| Timesheet approved | Line manager, then Project Manager | Approved time freezes cost and billable rates |\n| Change request approved | Accountant or Finance applies | Controlled sales order amendment; addendum above NPR 100,000 before VAT |\n| Milestone signed off | Customer admin in portal | Signed evidence marks the schedule line billable |\n| Invoice | Accountant drafts, Finance issues | Tax invoice sent to customer; payment tracked in Finance |\n| UAT waiver | Management (Founder above NPR 1,000,000) | Critical observation waived with recorded decision |\n| Closure | Project Manager | Closure checklist completes the project |\n\n### Common blocks and why they happen\n\n- **\"No cost rate is in force for this person on {date}\"**: Finance must add an effective-dated cost rate before final timesheet approval. The decision rolls back until the rate exists.\n- **Returned handover**: read the reason, correct the order details or handover checklist, and resubmit. Two returns alert PMO and Operations Head.\n- **Cannot activate project**: the budget is not approved yet. Submit the budget and wait for Management's decision.\n- **\"This request is waiting for a different approver\"**: you opened an approval before it reached your step, or the line manager and Project Manager are the same person and a fallback is needed.\n- **Missing Customer Portal login**: confirm the invite was completed and linked to a verified customer.\n- **Stale page**: reload before saving; Business OS rejects edits based on an old version.\n\n## Related guides\n\n- [Maker-checker and approvals explained](/docs/getting-started/maker-checker-approvals-explained)\n- [Nepal fiscal year, PAN, VAT and TDS guide](/docs/getting-started/nepal-fiscal-year-pan-vat-guide)\n- [Sales role quickstart](/docs/roles/sales)\n- [Finance and accounting role quickstart](/docs/roles/finance-and-accounting)",
+  "related": [
+    {
+      "slug": "portal/customer/quotes-and-approvals",
+      "title": "Review and approve quotations",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Customer Portal view used by customer users and admins."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "What Sales hands off to delivery."
+    },
+    {
+      "slug": "roles/procurement-and-warehouse",
+      "title": "Procurement and warehouse role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 6,
+      "description": "How Operations Officers raise requests and Warehouse receives goods."
+    },
+    {
+      "slug": "getting-started/maker-checker-approvals-explained",
+      "title": "Maker-checker and approvals explained",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

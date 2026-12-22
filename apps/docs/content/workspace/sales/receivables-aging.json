@@ -1,0 +1,195 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/receivables-aging",
+    "title": "Receivables aging & customer statement",
+    "shortTitle": "Receivables aging",
+    "description": "See what customers owe as of any date, split into days-past-due buckets, and open a customer's statement of open items and advances.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "management", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/receivables/aging",
+    "sidebarPath": "Sales → Receivables → Aging",
+    "permissions": ["ar.read"],
+    "prerequisites": [],
+    "keywords": [
+      "receivables",
+      "aging",
+      "overdue",
+      "days past due",
+      "customer statement",
+      "open items",
+      "advance",
+      "collections"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "screenshots"
+  },
+  "atAGlance": {
+    "where": "Sales → Receivables → Aging (/receivables/aging) and /receivables/customers/[id]",
+    "who": "Accountant, Finance, Management and the Founder (ar.read) can read open balances and customer statements.",
+    "connectsTo": "Issued invoices and debit notes, verified customer payments and unallocated advances, holds and promises to pay."
+  },
+  "stateFlow": [
+    {
+      "label": "Choose filters",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Group by Customer, Project or Currency; set As of, Customer, Currency or search. URL updates instantly with no Apply button."
+    },
+    {
+      "label": "Open balances load",
+      "tone": "info",
+      "branch": "main",
+      "note": "Per-currency cards show Total open and six buckets: Current, 1-15, 16-30, 31-60, 61-90 and Over 90 days."
+    },
+    {
+      "label": "No open receivables",
+      "tone": "success",
+      "branch": "main",
+      "note": "Shown when nothing was owed as of the chosen date."
+    },
+    {
+      "label": "Customer statement",
+      "tone": "info",
+      "branch": "main",
+      "note": "Click a customer name to open open items, overdue counts, longest overdue and unallocated advances."
+    },
+    {
+      "label": "Load or access failure",
+      "tone": "error",
+      "branch": "exception",
+      "note": "No ar.read shows an info notice; failures show The aging report did not load or The statement did not load with a reload action."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads aging and statements; can jump to invoices and record payments when granted."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads aging and statements for collections, cash forecasting and credit checks."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads aging and statements across all customers."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Holds every permission at all scopes."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Server totals per currency",
+      "body": "Aging totals come from the server and are never added across currencies. Each currency shows its own cards and table footer."
+    },
+    {
+      "title": "As of cannot be in the future",
+      "body": "The As of date picker caps at today in Kathmandu time, and the API refuses a later date with as_of_in_future."
+    },
+    {
+      "title": "Holds and promise notes appear on rows",
+      "body": "Customers with an open hold show a Disputed / on hold badge. Promise notes read Missed promise to pay or Promised to pay by with the date and invoice."
+    },
+    {
+      "title": "Statements open from a customer row",
+      "body": "The Receivables hub currently shows Aging and Reminders tabs; the Statements tab is not ready yet, so customer statements are opened by clicking a customer on the aging table."
+    }
+  ],
+  "bodyMarkdown": "## Reading the aging report\n\nSet **Group by** to Customer, Project or Currency, optionally change **As of**, then narrow by customer, currency or search text. The cards at the top summarize total open and the six days-past-due buckets for each currency.\n\n### Customer statement\n\nClick a customer name to open the statement at `/receivables/customers/[id]`. It lists open items with status, due date, overdue days, invoice total and open amount, plus any unallocated customer advance.\n\n### Query parameters\n\nFilters update the URL immediately and survive back and forward navigation. Invalid URL values are silently dropped.",
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-read-aging",
+      "title": "How to read the receivables aging report",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Group, filter and read the days-past-due buckets."
+    },
+    {
+      "slug": "workspace/sales/how-to-open-customer-statement",
+      "title": "How to open a customer's statement of open items",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "See open invoices, overdue counts and unallocated advances for one customer."
+    },
+    {
+      "slug": "workspace/sales/receivables-reminders",
+      "title": "Payment reminders, holds & promises to pay",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Configure reminders and record holds and payment promises that show up here."
+    }
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/sales/receivables-aging/overview.webp",
+    "alt": "Business OS Receivables aging page showing aging tabs, customer and currency filters, and open balances",
+    "caption": "Receivables aging groups open invoices by customer and days past due as of today.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 14.53,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 64.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 19.69,
+        "yPct": 42.63,
+        "wPct": 77.81,
+        "hPct": 25,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
+}

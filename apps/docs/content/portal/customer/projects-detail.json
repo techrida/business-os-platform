@@ -1,0 +1,135 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/projects-detail",
+    "title": "Project Detail and Tabs",
+    "shortTitle": "Project detail",
+    "description": "Use the five project tabs: sign off milestones, share files, submit or decide change requests, review UAT packages, and join the project discussion.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 5,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects -> Project detail",
+    "permissions": [],
+    "prerequisites": [
+      "A project has been shared with your company.",
+      "You are signed in to the Customer Portal."
+    ],
+    "keywords": [
+      "project detail",
+      "milestones",
+      "files",
+      "change requests",
+      "UAT",
+      "discussion",
+      "sign off"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Project header\n\nThe header shows a **Your projects** back link, the project code and status badge, the project name, and facts for project manager, start date, target end date, and progress. Progress recalculates after a milestone sign-off.\n\n### Tabs\n\nThe five tabs are **Milestones**, **Files**, **Change requests**, **UAT**, and **Discussion**. The left and right arrow keys move between tabs.\n\n**Milestones** lists milestone cards with status badges, due dates, deliverables, and a **Sign off** button when your account can sign off and the milestone is ready. Signing off asks you to attach sign-off evidence and confirm.\n\n**Files** shows files shared by your company or the team, with category badges such as Purchase order, Acceptance, Change request, UAT feedback, Deliverable, and Other. Use **Share file** to send a file, and **Preview** to view one.\n\n**Change requests** lists requests with status badges (Submitted, Under review, Needs approval, Approved, Rejected, Withdrawn), price impact, timeline impact, and a note when a signed addendum is required. Use **Submit change request** to raise a new request, or **Approve or reject** when a request needs your decision.\n\n**UAT** lists user acceptance testing packages with test cases, observations, and package files. When a package is sent to you, you can **Add observation** or **Record UAT decision**.\n\n**Discussion** shows comments from your company and the team in date order. Add a comment with **Post comment**.",
+  "atAGlance": {
+    "where": "Customer Portal -> Projects -> open a project",
+    "who": "Any signed-in customer portal user. Available actions depend on what your portal account is enabled to do.",
+    "connectsTo": "Milestones, Files, Change requests, UAT, Discussion, and the Home to-do list."
+  },
+  "stateFlow": [
+    {
+      "label": "Planned",
+      "tone": "neutral",
+      "branch": "main"
+    },
+    {
+      "label": "In progress",
+      "tone": "info",
+      "branch": "main"
+    },
+    {
+      "label": "On hold",
+      "tone": "warning",
+      "branch": "main"
+    },
+    {
+      "label": "Completed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Sharing and new requests are closed."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Completed projects are read-only",
+      "body": "On a completed project, actions such as sharing files, submitting change requests, signing off milestones, and posting comments are hidden."
+    },
+    {
+      "title": "Permissions load first",
+      "body": "If your account permissions cannot be loaded, the page becomes read-only and shows a warning asking you to reload."
+    },
+    {
+      "title": "Files are scanned",
+      "body": "Uploaded files are checked before they can be used. Wait for a clean status before confirming a dialog."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why does the page say it is read-only?",
+      "answer": "Your account permissions could not be loaded, or your account is not enabled for that action. Reload the page to try again, and ask your portal administrator if an action is still missing."
+    },
+    {
+      "question": "Why can I not sign off a milestone?",
+      "answer": "The Sign off button appears only on milestones that require your sign-off, are not already accepted or cancelled, and when your account is enabled for sign-off on an open project."
+    },
+    {
+      "question": "Why was my file not accepted?",
+      "answer": "Files must pass the virus scan and use an accepted type and size. Remove a rejected file and upload a clean copy."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Track milestone status and sign off milestones when your account is enabled for sign-off.",
+      "Share files and preview files shared by either side.",
+      "Submit change requests, and approve or reject change requests that need your decision.",
+      "Review UAT packages, add observations, and record a UAT decision.",
+      "Post comments in the project discussion."
+    ],
+    "staysInternal": [
+      "Internal project planning, task boards, and staff working notes.",
+      "How the company prepares deliverables and reviews your feedback before responding."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/sign-off-a-project-milestone",
+      "title": "Sign off a project milestone",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Confirm a milestone with sign-off evidence."
+    },
+    {
+      "slug": "portal/customer/review-a-uat-package",
+      "title": "Review a UAT package and record a decision",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Accept, accept with observations, or reject a UAT package."
+    },
+    {
+      "slug": "portal/customer/submit-or-decide-a-change-request",
+      "title": "Submit or decide a change request",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Raise a change request or answer one awaiting your decision."
+    },
+    {
+      "slug": "portal/customer/share-a-project-file-or-comment",
+      "title": "Share a file or post a comment",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Send a project file or join the discussion."
+    }
+  ]
+}

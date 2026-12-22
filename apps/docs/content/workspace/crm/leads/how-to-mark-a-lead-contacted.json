@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/how-to-mark-a-lead-contacted",
+    "title": "How do I mark a lead as contacted?",
+    "shortTitle": "Mark a lead contacted",
+    "description": "Log a call, email, or meeting and move a New lead to Contacted in one action.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/leads/[id]",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write"],
+    "prerequisites": [
+      "You can edit the lead and it is at the New stage (or is resuming or reopening with a contact step)."
+    ],
+    "keywords": ["lead", "contacted", "log call", "log email", "meeting", "stage move"],
+    "lastVerified": "2026-12-21",
+    "order": 35,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-mark-contacted",
+      "title": "Open the lead and click Mark contacted",
+      "summary": "Go to CRM → Leads, open the lead, and click **Mark contacted** in the header. You can also use the table **Quick action** if shown, or drag the card to **Contacted** on the Board. The dialog is titled **Mark this lead contacted?**.",
+      "uiTargets": ["CRM → Leads", "Mark contacted", "Mark this lead contacted?"]
+    },
+    {
+      "id": "choose-contact-type",
+      "title": "Choose the contact type",
+      "summary": "Pick **Call** (default), **Email**, or **Meeting** in the **Contact type** selector.",
+      "uiTargets": ["Contact type", "Call", "Email", "Meeting"]
+    },
+    {
+      "id": "add-subject-and-note",
+      "title": "Add an optional subject and a required note",
+      "summary": "Optionally fill **Subject** (up to 200 characters) and fill **Note** (required, up to 10,000 characters) describing what was discussed for example a call confirming Himalayan Traders Pvt. Ltd. needs a quotation for dispatch automation.",
+      "uiTargets": ["Subject", "Note"],
+      "callout": {
+        "tone": "info",
+        "title": "One request",
+        "body": "Marking contacted saves the activity and moves the lead to Contacted together, so the stage never advances without a logged contact."
+      }
+    },
+    {
+      "id": "confirm-mark-contacted",
+      "title": "Click Mark contacted",
+      "summary": "Click **Mark contacted** in the dialog footer and wait for Saving. The dialog closes and the lead moves to Contacted.",
+      "uiTargets": ["Mark contacted", "Saving"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New → Contacted (activity logged)",
+    "toastCopy": "Moved to Contacted.",
+    "redirectPath": "/leads/[id]",
+    "downstreamEffects": [
+      "The call, email, or meeting appears in the lead's History and on the Activities page under Logged.",
+      "The lead header now offers Qualify, Put on hold, and Mark lost.",
+      "Lead progression and the Board column update."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the Note field block submit?",
+      "answer": "A note is required for the contact activity. Add up to 10,000 characters about the call, email, or meeting; an empty note shows 'Add a note about the call, email or meeting, up to 10,000 characters.'"
+    },
+    {
+      "question": "Why did the dialog say the lead changed?",
+      "answer": "Someone else updated the lead after you opened it. The toast offers Reload; your typed text is kept so you can check the latest stage and retry."
+    },
+    {
+      "question": "Why did marking contacted fail?",
+      "answer": "The request can fail if the lead is no longer in an allowed stage or your session lost write access. Business OS shows 'The lead could not be marked contacted.'; reload and check the lead's current stage."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/leads/how-to-qualify-a-lead",
+      "title": "How do I qualify a lead?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/crm/activities/how-to-schedule-a-follow-up",
+      "title": "How do I schedule a follow-up on a lead or opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

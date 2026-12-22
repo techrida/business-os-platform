@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-create-debit-note",
+    "title": "How to create a debit note against an issued tax invoice",
+    "shortTitle": "Create a debit note",
+    "description": "Raise a debit note for undercharged items on an issued tax invoice and send it through approval and issue by another Finance user.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["invoice.credit_note"],
+    "prerequisites": [
+      "The original document is an issued Tax invoice.",
+      "Tax codes and line options are loaded, and you hold invoice.credit_note (Finance; Founder all)."
+    ],
+    "keywords": [
+      "debit note",
+      "DN",
+      "undercharge",
+      "issued invoice",
+      "additional receivable",
+      "adjustments",
+      "separation of duties"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 29,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-debit-note-dialog",
+      "title": "Open the issued tax invoice and click Debit note",
+      "summary": "On the issued tax invoice at /invoices/[id], open Adjustments and select Debit note. The Debit note for {number} dialog explains that you add items that were undercharged; the supply type is shown as a small label.",
+      "uiTargets": ["Adjustments", "Debit note", "Debit note for {number}"]
+    },
+    {
+      "id": "fill-note-lines",
+      "title": "Fill the undercharge lines",
+      "summary": "Use the line editor to enter Title, Unit, Quantity, Unit price and Tax code, plus classification when needed. Select Add line for more lines.",
+      "uiTargets": ["Title", "Unit", "Quantity", "Unit price", "Tax code", "Add line"],
+      "callout": {
+        "tone": "warning",
+        "title": "Create stays disabled until lines and tax codes are valid",
+        "body": "If tax codes did not load, the dialog cannot create the note. Fix the flagged lines and reload if the tax code warning appears."
+      }
+    },
+    {
+      "id": "enter-debit-reason",
+      "title": "Fill the reason",
+      "summary": "Enter Reason (required, up to 1000 characters). The hint notes it is kept on the note and shown to the approvers.",
+      "uiTargets": ["Reason"]
+    },
+    {
+      "id": "create-debit-note",
+      "title": "Click Create debit note",
+      "summary": "Select Create debit note; the pending label reads Creating. The button stays disabled until lines validate and tax codes exist.",
+      "uiTargets": ["Create debit note", "Creating"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None → Draft (Debit note) linked to the original tax invoice",
+    "redirectPath": "/invoices/[id]",
+    "downstreamEffects": [
+      "The draft debit note opens at /invoices/[id] with kind Debit note and a Corrects link to the original invoice.",
+      "It goes through submit, approval, and Issue debit note by someone other than its creator.",
+      "On issue it gets a DN number, posts the additional receivable, opens or extends the open item and can later take payment."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Create debit note disabled?",
+      "answer": "The note needs at least one valid line and loaded tax codes. If the tax codes did not load, a tax code cannot be chosen for a line; reload the page to try again. Line errors use the same validation as a manual invoice."
+    },
+    {
+      "question": "Why is the reason refused?",
+      "answer": "Say why this invoice is being debited. The reason is required and must be under 1000 characters."
+    },
+    {
+      "question": "Why do I not see the Debit note button?",
+      "answer": "Debit notes appear only on an issued Tax invoice when you hold invoice.credit_note. The same permission covers credit and debit notes; Founder holds all permissions."
+    },
+    {
+      "question": "Can I issue the debit note I created?",
+      "answer": "No. Someone else with issue access must issue it; the creator's Issue button stays disabled (separation of duties)."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-view-invoice-pdf",
+      "title": "How to view or download an issued invoice PDF",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-create-credit-note",
+      "title": "How to create a credit note against an issued tax invoice",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

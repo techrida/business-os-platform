@@ -19,6 +19,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 CI=1
 #    (tools/policy/docker-manifests.test.mjs checks the list).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
+COPY apps/docs/package.json apps/docs/package.json
 COPY apps/workspace/package.json apps/workspace/package.json
 COPY apps/portal/package.json apps/portal/package.json
 COPY packages/contracts/package.json packages/contracts/package.json

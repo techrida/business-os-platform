@@ -1,0 +1,87 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/contracts/discard-a-contract-draft",
+    "title": "How to discard a contract draft",
+    "shortTitle": "Discard a contract draft",
+    "description": "Cancel a draft contract that should not proceed; the contract is cancelled and this cannot be undone.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/contracts/[id]",
+    "sidebarPath": "CRM → Contracts",
+    "permissions": ["contract.draft"],
+    "prerequisites": [
+      "You have contract.draft and contract.can.discard.",
+      "All clause edits are saved."
+    ],
+    "keywords": ["contract", "discard", "draft", "cancel", "remove draft"],
+    "lastVerified": "2026-12-21",
+    "order": 57,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-discard",
+      "title": "Click Discard draft in the header",
+      "summary": "Go to CRM → Contracts, open the draft contract, and click Discard draft. While clauses are unsaved the button is disabled with Save the clauses before discarding.",
+      "uiTargets": ["CRM → Contracts", "Discard draft"]
+    },
+    {
+      "id": "confirm-discard",
+      "title": "Confirm in the Discard this draft? dialog",
+      "summary": "The destructive dialog says The contract is cancelled. This cannot be undone. Click Discard draft to proceed, or close the dialog to keep the draft.",
+      "uiTargets": ["Discard this draft?", "Discard draft"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Contract → Cancelled; version → Discarded",
+    "toastCopy": "Contract discarded.",
+    "redirectPath": "/contracts",
+    "downstreamEffects": [
+      "You are returned to /contracts.",
+      "The contract disappears from active draft work but stays listed as Cancelled.",
+      "The cancellation cannot be undone; create a new contract if needed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Discard draft disabled?",
+      "answer": "The clause editor has unsaved changes. Save the clauses first; the disabled reason reads Save the clauses before discarding."
+    },
+    {
+      "question": "Why is discarding refused?",
+      "answer": "A refusal alert appears with a Reload link so you can refresh the contract state. If your role lacks the grant, the message reads Your roles do not include this action on contracts."
+    },
+    {
+      "question": "Can I undo a discard?",
+      "answer": "No. The dialog warns The contract is cancelled. This cannot be undone. Create a new contract if the agreement is needed again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/contracts/create-a-contract-from-an-accepted-quotation",
+      "title": "How to create a contract from an accepted quotation",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Start a fresh contract if the discarded one is needed again."
+    },
+    {
+      "slug": "workspace/crm/contracts/create-a-standalone-contract-from-a-customer",
+      "title": "How to create an NDA, SLA, or partnership contract",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a new standalone contract for a customer."
+    },
+    {
+      "slug": "workspace/crm/contracts/overview",
+      "title": "Contracts overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See discard, revision, and termination rules."
+    }
+  ]
+}

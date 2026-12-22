@@ -1,0 +1,138 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-approve-timesheets",
+    "title": "How to approve, return or reject timesheets in bulk",
+    "description": "Use the Timesheets Approvals tab to approve, return, or reject several waiting time entries and watch each outcome badge.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff", "management", "finance", "operations_head", "founder"],
+    "lastVerified": "2026-12-21",
+    "order": 190,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Decide timesheets",
+    "estimatedMinutes": 3,
+    "appRoute": "/timesheets?tab=approvals",
+    "sidebarPath": "Work → Timesheets",
+    "permissions": ["timesheet.read", "approvals.requests.act"],
+    "prerequisites": [
+      "You are an assigned approver on the active timesheet_entry step: line manager, Project Manager, or fallback approver.",
+      "You are not the employee or submitter, and you have not already decided the other stage."
+    ],
+    "keywords": [
+      "timesheets",
+      "approve",
+      "return",
+      "reject",
+      "bulk",
+      "approvals tab",
+      "cost rate",
+      "line manager",
+      "project manager"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-approvals-tab",
+      "title": "Open the Approvals tab",
+      "summary": "From Work → Timesheets, click Approvals (or open /timesheets?tab=approvals). Read the Waiting for your decision panel and its pending count.",
+      "uiTargets": ["Work → Timesheets", "Approvals", "Waiting for your decision"]
+    },
+    {
+      "id": "select-requests",
+      "title": "Tick one or more requests",
+      "summary": "Tick the checkbox on each request you want to decide, or use the header select-all checkbox to select the whole page.",
+      "uiTargets": ["Select all requests"]
+    },
+    {
+      "id": "choose-action",
+      "title": "Click Approve, Return, or Reject",
+      "summary": "Click Approve to decide as-is; there is no comment dialog. Click Return to send entries back for a change, or Reject to end approval.",
+      "uiTargets": ["Approve", "Return", "Reject"]
+    },
+    {
+      "id": "confirm-return-or-reject",
+      "title": "Write a Reason for Return or Reject",
+      "summary": "In the \"Return entries\" or \"Reject entries\" dialog, read \"Tell the requester why their time entry needs a change.\" and fill Reason (required, placeholder \"Explain the reason\"). Then click Confirm return or Confirm reject.",
+      "uiTargets": [
+        "Return entries",
+        "Reject entries",
+        "Reason",
+        "Confirm return",
+        "Confirm reject"
+      ]
+    },
+    {
+      "id": "check-outcome-badges",
+      "title": "Check each Outcome badge",
+      "summary": "Watch the Outcome column for Done, Changed since you opened it, reload, Not permitted, Refused (message), or Not found, and read the summary toast.",
+      "uiTargets": ["Outcome"]
+    },
+    {
+      "id": "reload-next-batch",
+      "title": "Reload for the next batch",
+      "summary": "If an info alert says \"Showing the first N requests. Reload after deciding these to see the next requests.\", reload the page after finishing the batch.",
+      "uiTargets": ["Waiting for your decision"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Stage 1 approval: Submitted → Line manager approved. Stage 2 approval: → Approved with frozen cost and billable amounts. Return or Reject: → Returned or Rejected with a recorded reason.",
+    "toastCopy": "{done} of {n} decisions completed (success when all done, warning when partial)",
+    "redirectPath": "/timesheets?tab=approvals",
+    "downstreamEffects": [
+      "Each decision runs in its own transaction through the Approvals engine, so one refusal does not undo the others.",
+      "The employee sees the reason under the Returned or Rejected badge and can edit or resubmit returned entries.",
+      "The requester is notified and audit events are recorded."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does a row say Refused with \"You prepared this document, so you cannot approve it\" or \"You already decided an earlier step of this request\"?",
+      "answer": "You cannot approve your own time or time you submitted, and with distinct approvers on you cannot decide both stages. The refusal is per row and leaves other decisions intact."
+    },
+    {
+      "question": "Why does the Outcome say \"Changed since you opened it, reload\"?",
+      "answer": "The request version moved on (stale expectedVersion). Reload the Approvals tab to see the current state before deciding."
+    },
+    {
+      "question": "Why does final approval fail with \"No cost rate is in force for this person on {date}\"?",
+      "answer": "Stage 2 freezes the hourly rate and billable rate in force on the work date. Without a rate the decision rolls back and the entry stays Line manager approved until Finance adds the rate."
+    },
+    {
+      "question": "Why are Founder-step decisions refused without a decision being made?",
+      "answer": "A Founder step needs a recent sign-in. Sign in again to refresh your session and retry the decision."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-submit-timesheets",
+      "title": "How to submit timesheets for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "See how entries enter the queue."
+    },
+    {
+      "slug": "workspace/work/how-to-edit-delete-entry",
+      "title": "How to edit or delete a timesheet entry",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit a returned entry before resubmitting."
+    },
+    {
+      "slug": "workspace/work/how-to-approve-request",
+      "title": "How to approve a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Use the full Inbox request screen."
+    },
+    {
+      "slug": "workspace/work/timesheets",
+      "title": "Timesheets overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the two-stage route and cost freeze rules."
+    }
+  ]
+}

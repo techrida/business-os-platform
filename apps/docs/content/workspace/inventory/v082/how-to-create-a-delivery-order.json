@@ -1,0 +1,130 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-create-a-delivery-order",
+    "title": "How do I create a delivery order?",
+    "shortTitle": "Create a delivery order",
+    "description": "Start a draft delivery order from a confirmed sales order, set the warehouse, address and quantities, and save it for reservation.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse", "pmo", "operations_officer"],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/deliveries/new",
+    "sidebarPath": "Inventory → Delivery orders",
+    "permissions": ["inventory.delivery.prepare"],
+    "prerequisites": [
+      "You hold inventory.delivery.prepare (Warehouse, PMO, Operations Officer or Founder by default).",
+      "A confirmed sales order has at least one goods line with quantity still to deliver.",
+      "An active warehouse exists for the stock."
+    ],
+    "keywords": [
+      "new delivery order",
+      "delivery plan",
+      "confirmed sales order",
+      "ship to",
+      "planned date",
+      "warehouse"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 290,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What the planner shows\n\nAfter you pick a confirmed sales order, the page lists its goods lines with Ordered, Already planned and a default Quantity equal to what remains. Lines whose remaining quantity is zero and service lines are omitted. If nothing remains, the page shows \"Every line of this order is already planned\". The ship-to address starts from the customer address on the sales order and can be edited for this delivery.",
+  "steps": [
+    {
+      "id": "open-delivery-orders",
+      "title": "Open Inventory → Delivery orders and click New delivery order",
+      "summary": "In the left sidebar go to Inventory → Delivery orders and choose New delivery order. Without inventory.delivery.prepare the page shows \"Preparing delivery orders is for the warehouse, PMO and operations. Ask an administrator if you need it.\"",
+      "uiTargets": ["Inventory → Delivery orders", "New delivery order"]
+    },
+    {
+      "id": "find-sales-order",
+      "title": "Enter the confirmed sales order number",
+      "summary": "If no sales order is attached, enter the Sales order number (for example SO-2082-83-0001) and click Continue. An unknown number shows \"No sales order has that number.\" You can also arrive with the order preselected from its sales order page.",
+      "uiTargets": ["Sales order", "Continue"],
+      "callout": {
+        "tone": "info",
+        "title": "Confirmed orders only",
+        "body": "An unconfirmed sales order stops the page with \"Only a confirmed sales order can be delivered.\" Confirm the order first."
+      }
+    },
+    {
+      "id": "fill-delivery-details",
+      "title": "Pick the warehouse and adjust planned date and address",
+      "summary": "The Delivery details panel shows the Sales order read-only as \"{number} · {customer}\". Choose the Warehouse (the default warehouse is preselected and marked \"(default)\"), optionally set a Planned date, and edit Street address, City and Country if this delivery goes elsewhere.",
+      "uiTargets": [
+        "Delivery details",
+        "Warehouse",
+        "Planned date",
+        "Street address",
+        "City",
+        "Country"
+      ]
+    },
+    {
+      "id": "set-line-quantities",
+      "title": "Enter quantities on Lines to deliver",
+      "summary": "The Lines to deliver table lists each line's description, Line number, Ordered and Already planned quantities. Enter a Quantity for each line you are delivering. Leave a line at zero to skip it. At least one line must have a quantity above zero.",
+      "uiTargets": ["Lines to deliver", "Quantity"],
+      "callout": {
+        "tone": "warning",
+        "title": "Over-delivery is refused",
+        "body": "The quantity cannot exceed what is still to deliver. The API refuses with \"The delivery is more than the quantity still to deliver\"."
+      }
+    },
+    {
+      "id": "create-delivery-order",
+      "title": "Click Create delivery order",
+      "summary": "Select Create delivery order and wait through Creating…. The draft is saved and the page redirects to the delivery order detail, where the Reserve stock panel lets you set aside stock.",
+      "uiTargets": ["Create delivery order", "Creating…"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft",
+    "redirectPath": "/inventory/deliveries/[id]",
+    "downstreamEffects": [
+      "The delivery order appears in Inventory → Delivery orders with status Draft and 'Draft' in the Number column.",
+      "No DO number is issued and no stock is reserved yet.",
+      "The order detail shows the Reserve stock panel and the live Delivery hold panel."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"No sales order has that number.\"?",
+      "answer": "The number did not match a sales order in your company. Check the full number including its fiscal-year prefix, or open the confirmed sales order and start the delivery from there."
+    },
+    {
+      "question": "Why can't I deliver a line with no remaining quantity?",
+      "answer": "Lines with nothing left to deliver are hidden from the plan, and if every line is fully planned the page shows \"Every line of this order is already planned\". Create a delivery order only for what remains."
+    },
+    {
+      "question": "Why does Create delivery order ask me to choose an item?",
+      "answer": "A sales order line without a catalogue item link must be matched to a stock item in the Item picker before it can be reserved. Choose an item on that line and submit again."
+    },
+    {
+      "question": "Why did the form say \"Enter a quantity for at least one line.\"?",
+      "answer": "Every quantity was blank or zero. Enter a quantity above zero on at least one goods line."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/delivery-orders",
+      "title": "Delivery Orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-reserve-stock-for-a-delivery-order",
+      "title": "How do I reserve stock for a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-dispatch-a-delivery-order",
+      "title": "How do I dispatch a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

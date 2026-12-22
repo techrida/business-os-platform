@@ -1,0 +1,138 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/create-work-item",
+    "title": "How do I create a work item on the project board?",
+    "shortTitle": "Create a work item",
+    "description": "Add a work item to a project board with state, priority, dates, estimate, milestone, cycle, labels and optional assignees.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]/board",
+    "sidebarPath": "Projects → Project → Board → New work item",
+    "permissions": ["pm.work_item.write", "pm.work_item.assign"],
+    "prerequisites": [
+      "The project is not Completed or Cancelled.",
+      "You hold work item write access; assigning on create also needs assign access."
+    ],
+    "keywords": [
+      "work item",
+      "create work item",
+      "project board",
+      "kanban",
+      "priority",
+      "estimate hours",
+      "milestone",
+      "cycle",
+      "labels",
+      "assignees"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 220,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-new-work-item",
+      "title": "Open the Board and click New work item",
+      "summary": "Open Projects → Projects → project → Board and click New work item. The button is disabled with a reason when the project is read-only or you lack write access.",
+      "uiTargets": ["Board tab", "New work item"]
+    },
+    {
+      "id": "enter-title",
+      "title": "Enter the Title",
+      "summary": "Title is required and accepts up to 500 characters.",
+      "uiTargets": ["Title"]
+    },
+    {
+      "id": "choose-state-priority",
+      "title": "Choose State and Priority",
+      "summary": "State defaults to the project default state or the first state and is required. Priority offers Urgent, High, Medium, Low and No priority.",
+      "uiTargets": ["State", "Priority"]
+    },
+    {
+      "id": "add-description-dates",
+      "title": "Optionally add Description, Start date and Target date",
+      "summary": "Description is rich text up to 200,000 characters. Target date must be on or after Start date; otherwise the dialog shows \"The target date must be on or after the start date.\"",
+      "uiTargets": ["Description", "Start date", "Target date"]
+    },
+    {
+      "id": "set-estimate-links",
+      "title": "Optionally set Estimate hours, Milestone, Cycle and Labels",
+      "summary": "Estimate hours accepts 0 to 99,999.99. Milestone offers No milestone plus milestone titles, Cycle offers No cycle plus cycle names, and Labels is a multi-select with No labels.",
+      "uiTargets": ["Estimate hours", "Milestone", "Cycle", "Labels"]
+    },
+    {
+      "id": "add-assignees",
+      "title": "Optionally add Assignees",
+      "summary": "With assign permission, open the MemberPicker (placeholder \"Find a team member\") and pick up to 20 assignees. Remove a chip with its ×. Without permission the picker is blocked with a reason.",
+      "uiTargets": ["Assignees", "Find a team member"],
+      "callout": {
+        "tone": "info",
+        "title": "Quick-add also works",
+        "body": "Each Kanban column has a quick-add input, and List and Spreadsheet views also add inline. They use the same creation rules and show the same success toast."
+      }
+    },
+    {
+      "id": "create-work-item",
+      "title": "Click Create work item",
+      "summary": "Submit with Create work item (busy label \"Creating…\"). On success the dialog closes, the card appears on the board and the toast says \"Work item created.\"",
+      "uiTargets": ["Create work item", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Work item created in the chosen state",
+    "toastCopy": "Work item created.",
+    "downstreamEffects": [
+      "The new card appears in its state column on the Kanban board and in other layouts.",
+      "If another user changed the board (409), the board refreshes so you can retry against the latest state."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is New work item disabled?",
+      "answer": "Hover it to see the reason. It is disabled when the project is Completed or Cancelled (\"This project is {status} and is read-only.\") or when you lack write access (\"Work item creation requires write access.\")."
+    },
+    {
+      "question": "Why does the dialog say \"The target date must be on or after the start date.\"?",
+      "answer": "Move the Target date on or after the Start date, or clear one of the dates."
+    },
+    {
+      "question": "Why can I not assign work items?",
+      "answer": "Assigning needs the assign grant in addition to write access and, in the drawer, the Project Manager role. The reasons shown are \"You need permission to assign work items.\" or \"A work item can have up to 20 assignees.\""
+    },
+    {
+      "question": "Why did creation fail with a conflict toast?",
+      "answer": "A 409 means the board changed while the dialog was open. The board refreshes; review values and create again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-board",
+      "title": "Project Board & Work Items",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/move-and-edit-work-item",
+      "title": "How do I move or update a work item on the board?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/manage-work-item-details",
+      "title": "How do I manage sub-items, relations, attachments and comments on a work item?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/manage-cycles",
+      "title": "How do I create, edit, archive or delete a cycle?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

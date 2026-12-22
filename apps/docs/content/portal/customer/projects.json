@@ -1,0 +1,94 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/projects",
+    "title": "Your Projects",
+    "shortTitle": "Projects",
+    "description": "Browse projects shared with your company, search and filter by status, and see the project manager, dates, and milestone progress for each project.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/projects",
+    "sidebarPath": "Projects",
+    "permissions": [],
+    "prerequisites": ["You are signed in to the Customer Portal."],
+    "keywords": ["projects", "customer portal", "milestones", "status filter", "progress"],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Project list\n\nThe page title is **Your projects**. Each project card shows the project code, linked project name, status badge, project manager, start date, target end date, and a progress bar with a percentage.\n\n### Tabs and filters\n\nUse the **Projects** and **Milestones** tabs to switch views. The search box is labelled **Search projects** and accepts a code, name, or project manager. The **Status** filter offers **Planned**, **In progress**, **On hold**, and **Completed**.\n\n### Empty states\n\nIf no projects have been shared yet, the page says **No projects yet** and explains that projects shared with your company will appear here. If filters hide every project, clear the filters to see the full list.",
+  "atAGlance": {
+    "where": "Customer Portal -> Projects",
+    "who": "Any signed-in customer portal user.",
+    "connectsTo": "Project detail, Milestones, shared files, change requests, UAT packages, and Discussion."
+  },
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Two tabs",
+      "body": "The Projects tab lists project cards. The Milestones tab shows delivery milestones and payment schedule milestones."
+    },
+    {
+      "title": "Progress is milestone-based",
+      "body": "The progress bar shows the share of milestones signed off for the project."
+    },
+    {
+      "title": "Status filter",
+      "body": "Filter by Planned, In progress, On hold, or Completed. The search matches project code, name, or project manager."
+    }
+  ],
+  "stateFlow": [],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why do I not see a project that the company mentioned?",
+      "answer": "Only projects shared with your company appear here. Ask your company contact to confirm that the project is shared with your portal account."
+    },
+    {
+      "question": "Why is the progress bar not full when all visible milestones look done?",
+      "answer": "Progress counts all milestones on the project, including milestones that may not require your sign-off. Open the project Milestones tab to review each one."
+    },
+    {
+      "question": "Why does the search return no projects?",
+      "answer": "Check the spelling of the project code, name, or project manager, or clear the Status filter."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See projects shared with your company as cards with code, status, project manager, dates, and progress.",
+      "Search by project code, name, or project manager and filter by status.",
+      "Switch to the Milestones tab to see delivery milestones and payment schedule milestones.",
+      "Open a project to view milestones, files, change requests, UAT packages, and discussion."
+    ],
+    "staysInternal": [
+      "Internal project planning, task boards, and delivery notes that are not shared with your company.",
+      "Staff assignments and internal review notes."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/projects-detail",
+      "title": "Project Detail and Tabs",
+      "type": "portal",
+      "estimatedMinutes": 5,
+      "description": "Work with milestones, files, change requests, UAT, and discussion."
+    },
+    {
+      "slug": "portal/customer/milestones",
+      "title": "Delivery Milestones and Payment Schedule",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Track delivery milestones and order payment schedules."
+    },
+    {
+      "slug": "portal/customer/home",
+      "title": "Customer Portal Home and to-do list",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "See open projects and recent documents at a glance."
+    }
+  ]
+}

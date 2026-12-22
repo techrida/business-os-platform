@@ -1,0 +1,123 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/hold-and-resume-project",
+    "title": "How do I put a project on hold, wait for a customer, or resume it?",
+    "shortTitle": "Hold and resume project",
+    "description": "Pause an active project, record why you are awaiting a customer, resume delivery, or move between Active and UAT with a reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects → Project → Overview",
+    "permissions": ["project.hold", "project.write"],
+    "prerequisites": [
+      "Allowed status: Planned or Active for Put on Hold, Active for Await Customer, On Hold for Resume, Awaiting Customer for Resume from Customer, Active for Move to UAT and UAT for Revert to Active."
+    ],
+    "keywords": [
+      "put on hold",
+      "await customer",
+      "resume project",
+      "awaiting customer",
+      "move to UAT",
+      "revert to active",
+      "project status",
+      "reason"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 190,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "put-on-hold",
+      "title": "Put a Planned or Active project on hold",
+      "summary": "From the Overview action bar click Put on Hold. The reason dialog titled Put on Hold explains \"The reason will be recorded.\" Enter a required Reason (up to 2,000 characters) and confirm Put on Hold. The toast says \"Project updated\".",
+      "uiTargets": ["Put on Hold", "Reason"],
+      "callout": {
+        "tone": "info",
+        "title": "Reason dialogs",
+        "body": "Put on Hold, Await Customer and Revert to Active use the same reason dialog: title is the action, description \"The reason will be recorded.\" and Reason is required."
+      }
+    },
+    {
+      "id": "resume-project",
+      "title": "Resume from On Hold",
+      "summary": "On a project in On Hold, click Resume Project and confirm \"Update the project status?\". It returns to Active with the toast \"Project updated\".",
+      "uiTargets": ["Resume Project"]
+    },
+    {
+      "id": "await-customer",
+      "title": "Mark Active as Awaiting Customer",
+      "summary": "On an Active project click Await Customer, enter the required Reason (what you are waiting for) and confirm. The status becomes Awaiting Customer.",
+      "uiTargets": ["Await Customer", "Reason"]
+    },
+    {
+      "id": "resume-from-customer",
+      "title": "Resume from Awaiting Customer",
+      "summary": "On an Awaiting Customer project click Resume from Customer and confirm \"Update the project status?\". It returns to Active.",
+      "uiTargets": ["Resume from Customer"]
+    },
+    {
+      "id": "move-to-uat-or-revert",
+      "title": "Move to UAT, or revert UAT to Active",
+      "summary": "From Active click Move to UAT and confirm. From UAT click Revert to Active, enter the required Reason and confirm; this action needs project.write.",
+      "uiTargets": ["Move to UAT", "Revert to Active", "Reason"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Active ↔ On Hold / Awaiting Customer / UAT; Planned → On Hold; UAT → Active",
+    "toastCopy": "Project updated",
+    "downstreamEffects": [
+      "The status badge and available action buttons update immediately.",
+      "The reason you enter is recorded in the audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say \"Enter a reason.\"?",
+      "answer": "Put on Hold, Await Customer and Revert to Active require a non-blank reason. Describe why so the status change is auditable."
+    },
+    {
+      "question": "Why is Put on Hold missing?",
+      "answer": "The action requires an allowed source status (Planned or Active) and project.hold access. Buttons are rendered only for allowed transitions and permissions."
+    },
+    {
+      "question": "Which actions need a different permission?",
+      "answer": "Hold, await and resume actions use project.hold. Move to UAT and Revert to Active use project.write."
+    },
+    {
+      "question": "Why did the status update fail?",
+      "answer": "The API returned an error, shown as a toast and inline alert. Reload to check the latest status, then retry the allowed transition."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/request-project-cancellation",
+      "title": "How do I request cancellation of a project?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/uat",
+      "title": "UAT & Waiver",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/activate-project",
+      "title": "How do I activate a planned project?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

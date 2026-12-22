@@ -1,0 +1,154 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/manage-work-item-details",
+    "title": "How do I manage sub-items, relations, attachments and comments on a work item?",
+    "shortTitle": "Manage work item details",
+    "description": "Assign people, save a description, add sub-items and relations, upload attachments and keep internal comments, then archive the item.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "marketing",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer",
+      "hr"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/board",
+    "sidebarPath": "Projects → Project → Board → Work item drawer",
+    "permissions": [
+      "pm.work_item.write",
+      "pm.work_item.progress",
+      "pm.work_item.assign",
+      "documents.upload"
+    ],
+    "prerequisites": [
+      "The work item is open in the board drawer.",
+      "Structure actions need write access; assigning needs the Project Manager role with assign access; attachments need upload access."
+    ],
+    "keywords": [
+      "sub-items",
+      "relations",
+      "blocked by",
+      "attachments",
+      "internal comments",
+      "assignees",
+      "archive work item",
+      "description"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 240,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "manage-assignees",
+      "title": "Add or remove assignees",
+      "summary": "In Assignees click Add assignee (Project Manager with assign access) and remove with the × on a chip. Changes save immediately with the toast \"Assignees updated.\"",
+      "uiTargets": ["Assignees", "Add assignee", "Remove {name}"],
+      "callout": {
+        "tone": "info",
+        "title": "Who can assign",
+        "body": "Only the Project Manager with assign access can change assignees. Others see tooltips \"Only the project manager can assign work items.\" or \"You need permission to assign work items.\""
+      }
+    },
+    {
+      "id": "save-description",
+      "title": "Edit and save the Description",
+      "summary": "Rich-text Description is editable with progress capability. Click Save description to confirm \"Description saved.\" Without progress access it renders read-only.",
+      "uiTargets": ["Description", "Save description"]
+    },
+    {
+      "id": "manage-sub-items",
+      "title": "Add and open sub-items",
+      "summary": "In Sub-items enter a Sub-item title and click Add sub-item. The toast says \"Sub-item created.\" Click a sub-item button \"{key} → {name}\" to open it. Adding needs write access.",
+      "uiTargets": ["Sub-items", "Sub-item title", "Add sub-item"]
+    },
+    {
+      "id": "manage-relations",
+      "title": "Add or remove relations",
+      "summary": "In Relations choose a Relation type (blocked by, relates to, duplicate, start before, finish before), pick the Related work item (\"Choose work item\") and click Add relation for \"Relation added.\" Remove via Remove relation and confirm. Relations save straight away and display for this session.",
+      "uiTargets": [
+        "Relations",
+        "Relation type",
+        "Related work item",
+        "Add relation",
+        "Remove relation"
+      ]
+    },
+    {
+      "id": "upload-attachments",
+      "title": "Upload attachments",
+      "summary": "In Attachments use the document upload control. It is gated by document upload access plus progress scope for this item and is disabled if you lack permission.",
+      "uiTargets": ["Attachments"]
+    },
+    {
+      "id": "post-comments",
+      "title": "Post or delete internal comments",
+      "summary": "Under \"Internal staff comments (not visible to customer).\" write a New comment and post it. You can delete your own comment with confirmation \"Delete comment?\" and retry if loading fails.",
+      "uiTargets": ["Internal staff comments (not visible to customer).", "New comment"]
+    },
+    {
+      "id": "archive-work-item",
+      "title": "Archive the work item if it is no longer needed",
+      "summary": "Click Archive in the drawer header and confirm the destructive dialog \"Archive work item?\" with Archive. The toast says \"Work item archived.\" and the item leaves the board.",
+      "uiTargets": ["Archive", "Archive work item?"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Work item details updated; archive removes the item from the board",
+    "toastCopy": "Assignees updated. / Description saved. / Sub-item created. / Relation added. / Work item archived.",
+    "downstreamEffects": [
+      "Each section saves on its own, so other fields stay as they are.",
+      "Archived items leave the board and work item directory while keeping their history."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Add assignee missing or blocked?",
+      "answer": "Assigning in the drawer needs the Project Manager role and assign permission. The tooltip explains whether you lack the role or the grant."
+    },
+    {
+      "question": "Why can I not add sub-items or remove a relation?",
+      "answer": "Structure changes need work item write access. Without it the controls are hidden or disabled."
+    },
+    {
+      "question": "Why did I see a conflict alert while editing?",
+      "answer": "The item was updated elsewhere. Review the latest values and choose Discard unsaved edits or Keep edits against latest version before saving again."
+    },
+    {
+      "question": "Why does the comments section show an error with Retry?",
+      "answer": "Comments failed to load. Click Retry; unrelated sections of the drawer keep working."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-board",
+      "title": "Project Board & Work Items",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-work-item",
+      "title": "How do I create a work item on the project board?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/move-and-edit-work-item",
+      "title": "How do I move or update a work item on the board?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

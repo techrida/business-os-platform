@@ -1,0 +1,211 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/fixed-assets-overview",
+    "title": "Fixed assets",
+    "shortTitle": "Fixed assets",
+    "description": "Track company fixed assets in the register, filter by status, class or holder, and export the filtered list as CSV.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/assets",
+    "sidebarPath": "Finance → Assets",
+    "permissions": ["asset.read"],
+    "prerequisites": [],
+    "keywords": [
+      "assets",
+      "fixed assets",
+      "register",
+      "depreciation",
+      "asset class",
+      "holder",
+      "NPR",
+      "CSV"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 610,
+    "status": "published",
+    "mediaStatus": "screenshots"
+  },
+  "bodyMarkdown": "## Register columns\n\nThe register lists each asset with **Number**, **Name**, **Class**, **Cost**, **Net value**, **Holder** and **Status**. Cost and net value are shown in NPR (Nepalese Rupee). Net value is the cost less depreciation already taken. A dash in the Holder column means the asset is not assigned yet.\n\n## Exporting CSV\n\n**Export CSV** applies the same filters as the table and downloads `fixed-assets-{date}.csv` with the columns Number, Name, Class, Status, Acquired, In use since, Cost, Opening depreciation, Net value, Serial number, Holder and Location.",
+  "atAGlance": {
+    "where": "Finance → Assets (/assets)",
+    "who": "Staff whose live grants include the asset read permission; Finance and Accountants maintain the register, and staff with asset write can add assets.",
+    "connectsTo": "Asset classes, asset depreciation runs, purchase orders, goods receipts and vendor bills that sourced an asset."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Created on Add asset; can still be edited, including cost and acquired date."
+    },
+    {
+      "label": "In use",
+      "tone": "success",
+      "branch": "main",
+      "note": "Set by Put into use with an in-use date; cost, class and acquired date lock."
+    },
+    {
+      "label": "Disposed",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Reached after a disposal request is approved and posted."
+    },
+    {
+      "label": "No assets yet.",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Shown when the register has no matching assets."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Maintains the register, classes and depreciation; approvals depend on the live grants and workflow."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reviews asset values and depreciation runs."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access for oversight unless extra live grants are given."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access depends on live grants."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Live permission required",
+      "body": "Access checks the live asset read grant. Without it the page shows \"Your roles do not include fixed assets.\" Add asset appears only with asset write."
+    },
+    {
+      "title": "Filters and export match",
+      "body": "Search matches number, name or serial. Status filters Draft, In use or Disposed; class and holder filters narrow by asset class and holder kind. Export CSV uses the same filters."
+    },
+    {
+      "title": "Drafts and in-use assets differ",
+      "body": "Only drafts can change cost, class, acquired date and source links. Assets in use lock those fields and remain editable for name, serial and location."
+    },
+    {
+      "title": "Disposal needs approval",
+      "body": "Sending a disposal for approval does not change status immediately. The asset stays in use until the disposal is approved and posted."
+    },
+    {
+      "title": "NPR totals",
+      "body": "Cost and net value are shown in NPR. The list shows 25 assets per page, with Next page when more exist."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-add-a-fixed-asset",
+      "title": "How to add a fixed asset",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a draft asset by hand or from a received serial or bill line."
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-edit-assign-or-dispose-an-asset",
+      "title": "How to edit, assign or dispose of an asset",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Put an asset into use, change details, assign a holder or send a disposal for approval."
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/depreciation-overview",
+      "title": "Depreciation",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand depreciation runs, approvals and reversal."
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-set-up-asset-classes",
+      "title": "How to set up asset classes",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add, edit or retire asset classes and check their account links."
+    }
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/finance/v082-assets-expenses/fixed-assets-overview/overview.webp",
+    "alt": "Business OS Fixed assets overview showing asset classes, depreciation tabs, filters, and Add asset action",
+    "caption": "Track acquired assets, assignment, depreciation runs and disposal from one register.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 12.13,
+        "wPct": 5.32,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 98.63,
+        "wPct": 15.23,
+        "hPct": 1.37,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 54.23,
+        "yPct": 40,
+        "wPct": 8.72,
+        "hPct": 3.25,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 89.65,
+        "yPct": 11.63,
+        "wPct": 7.54,
+        "hPct": 5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
+}

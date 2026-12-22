@@ -1,0 +1,123 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-orders/how-to/change-vendor-draft-po",
+    "title": "How do I change the vendor on a draft purchase order?",
+    "shortTitle": "Change draft PO vendor",
+    "description": "Change the vendor on a draft PO to another RFQ vendor with a quotation, handling VAT warning and approval routing.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["procurement", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/procurement/orders/[id]",
+    "sidebarPath": "Purchasing → Purchase orders → Change vendor",
+    "permissions": ["procurement.po.issue"],
+    "prerequisites": [
+      "You hold procurement.po.issue.",
+      "The PO is a Draft with no pending vendor change, linked to an RFQ where another approved vendor has a quotation."
+    ],
+    "keywords": [
+      "change vendor",
+      "draft PO",
+      "RFQ quotation",
+      "VAT registered",
+      "vendor change approval",
+      "verified bank account"
+    ],
+    "order": 53
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-change-vendor",
+      "title": "Click Change vendor on the draft",
+      "summary": "Click Change vendor. The dialog \"Change the vendor of {number}\" explains: \"The new vendor must have quoted on this order's RFQ. The lines, prices and total become its quotation's, and payment terms come from the new vendor. A different total goes back for approval first.\"",
+      "uiTargets": ["Change vendor", "Change the vendor of {number}"]
+    },
+    {
+      "id": "pick-new-vendor",
+      "title": "Search and pick the new vendor",
+      "summary": "Under New vendor search by vendor name and choose an approved vendor that quoted on the same RFQ, with an active verified bank account.",
+      "uiTargets": ["New vendor"]
+    },
+    {
+      "id": "acknowledge-vat-warning",
+      "title": "Acknowledge the VAT warning if it appears",
+      "summary": "If the order carries VAT (Value Added Tax) and the new vendor is not VAT registered, a warning \"The vendor is not VAT registered\" appears. Tick \"I understand, change the vendor anyway\".",
+      "uiTargets": ["The vendor is not VAT registered", "I understand, change the vendor anyway"]
+    },
+    {
+      "id": "confirm-change",
+      "title": "Click Change vendor",
+      "summary": "If the quotation total matches, the toast reads \"The vendor was changed. The lines, prices and total are the new vendor's quotation, and the payment terms are now the new vendor's.\" If the total differs, the toast says the change was sent for approval and the order cannot be issued until it is decided.",
+      "uiTargets": ["Change vendor"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft vendor replaced immediately, or vendor change pending approval when the total differs",
+    "toastCopy": "The vendor was changed. The lines, prices and total are the new vendor's quotation, and the payment terms are now the new vendor's. / The new vendor's quotation has a different total, so the change was sent for approval. The order stays as it is, and cannot be issued, until it is decided.",
+    "redirectPath": "/procurement/orders/[id]",
+    "downstreamEffects": [
+      "Lines, prices, total and payment terms switch to the new vendor's quotation when the total is the same.",
+      "A different total shows the banner \"A change of vendor is waiting for approval\" and blocks issue until decided in Inbox (PO vendor change)."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the new vendor refused?",
+      "answer": "The vendor must be approved, have an active account in your legal entity, have an active verified bank account (VENDOR_NO_VERIFIED_BANK_ACCOUNT), support the order currency (VENDOR_CURRENCY_NOT_SUPPORTED), differ from the current vendor (VENDOR_UNCHANGED) and have quoted on this order's RFQ (PO_VENDOR_NO_QUOTATION)."
+    },
+    {
+      "question": "Why can I not change the vendor on an issued PO?",
+      "answer": "Change vendor only works on a draft (VENDOR_CHANGE_NOT_DRAFT). On a non-draft order the action says \"Cancel this order and create a new one\": use Cancel and recreate, change the vendor on the new draft, then issue it."
+    },
+    {
+      "question": "Why is the draft's vendor locked while a change is pending?",
+      "answer": "A vendor change awaiting approval blocks issue while pending (PO_VENDOR_CHANGE_PENDING: \"A change of vendor on this order is waiting for approval…\"). Wait for Inbox to approve or reject it, then reload."
+    },
+    {
+      "question": "Why does the platform say bills or payment requests already refer to this order?",
+      "answer": "If a bill or payment request points at the order, the vendor cannot be changed (PO_REFERENCED). Remove or discard the draft bill first; approved bills block the change entirely."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/issue-po",
+      "title": "How do I issue a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Issue a draft PO raised from an approved commitment, optionally edit its terms and generate version 1 with its PDF."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/short-close-cancel-recreate",
+      "title": "How do I short-close, cancel or cancel-and-recreate a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "End open purchase orders with the right action and reason: short-close, cancel or cancel and recreate a draft."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/score-and-recommend",
+      "title": "How do I score quotations and recommend one?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Score quotations from 0 to 100 and recommend a winner with a reason, emergency rationale or fewer-quotes exception."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/propose-verify-bank-account",
+      "title": "How do I propose and verify a vendor bank account?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Propose a vendor bank account as maker, then have a different verifier attach call-back evidence to activate or reject it."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/overview",
+      "title": "Purchase Orders",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Track purchase orders raised automatically on commitment approval: issue, versions, PDFs, vendor change, amendments and close-outs."
+    }
+  ]
+}

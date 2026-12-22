@@ -1,0 +1,108 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/how-to-change-the-look-of-quotations",
+    "title": "How to change the look of quotations",
+    "shortTitle": "Change quotation look",
+    "description": "Choose a quotation layout, set the primary colour from presets or a custom value, and save the style or reset it to default.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/documents",
+    "sidebarPath": "Settings → Company → Document templates",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [
+      "You are signed in as Founder or another holder of the settings write permission.",
+      "You opened Settings → Company → Document templates."
+    ],
+    "keywords": [
+      "quotation style",
+      "quotation layout",
+      "primary colour",
+      "custom colour",
+      "virus scanning",
+      "document templates"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 21,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-quotation-style",
+      "title": "Open the Quotation style panel",
+      "summary": "Go to Settings → Company → Document templates. The Quotation style panel explains that it picks how your quotations are laid out and the colour they use.",
+      "uiTargets": ["Settings → Company → Document templates", "Quotation style"]
+    },
+    {
+      "id": "choose-layout",
+      "title": "Select a layout card",
+      "summary": "Under Layout choose a radio card to see the real renderer preview. Optionally click the expand button (Preview {name} at full size) to inspect it in a dialog and click Use this layout.",
+      "uiTargets": ["Layout", "Preview {name} at full size", "Use this layout"]
+    },
+    {
+      "id": "choose-colour",
+      "title": "Pick a Primary colour",
+      "summary": "Under Primary colour choose a preset swatch or open Custom colour. Check the contrast strip labelled Header text so the colour stays readable.",
+      "uiTargets": ["Primary colour", "Custom colour", "Header text"]
+    },
+    {
+      "id": "save-style",
+      "title": "Click Save",
+      "summary": "Click Save once it is enabled. While previews refresh the page shows Updating previews…; the new style applies to new documents and drafts only, and sent documents keep their original look.",
+      "uiTargets": ["Save"],
+      "callout": {
+        "tone": "warning",
+        "title": "Preview refresh failure",
+        "body": "If the previews cannot refresh, they show the previous colour, but saving still keeps the colour you chose."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Quotation style saved",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/documents",
+    "downstreamEffects": [
+      "New quotations and drafts use the selected layout and primary colour.",
+      "Documents already sent keep the look they were sent with.",
+      "The reset icon restores the default document style; the separate Virus scanning card toggles Scan uploaded files for viruses and saves with its own Save."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Save disabled?",
+      "answer": "The selected layout and colour match the saved style. Make a change first; Save enables only when the style differs."
+    },
+    {
+      "question": "Why don't sent quotations change colour?",
+      "answer": "Style changes apply only to new documents and drafts. Documents already sent keep the look they were sent with."
+    },
+    {
+      "question": "Why do previews show the old colour?",
+      "answer": "The preview refresh failed. The page explains that previews show the previous colour while Save still keeps your chosen colour; saving again or reloading refreshes them."
+    },
+    {
+      "question": "Where is the Scan uploaded files for viruses toggle?",
+      "answer": "It sits in a separate Virus scanning card on the same page and is visible only to holders of the settings write permission."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/company/document-style-overview",
+      "title": "Document style and virus scanning",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand layouts, colours, contrast and virus scanning."
+    },
+    {
+      "slug": "workspace/settings/company/document-templates-overview",
+      "title": "Templates",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Edit the wording blocks of quotations and contracts."
+    }
+  ]
+}

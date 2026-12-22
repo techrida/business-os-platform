@@ -1,0 +1,123 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/company-profile-overview",
+    "title": "Company profile",
+    "shortTitle": "Company profile",
+    "description": "Set the name, PAN, address, contact details, logo and authorised signatory that appear on every Business OS document and letterhead.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/company",
+    "sidebarPath": "Settings → Company → Company profile",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [],
+    "keywords": [
+      "company profile",
+      "letterhead",
+      "PAN",
+      "address",
+      "logo",
+      "signatory",
+      "audit trail",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Company → Company profile (/settings/company)",
+    "who": "The Founder or an administrator holding the settings write permission; every change is recorded in the audit trail.",
+    "connectsTo": "Quotations, invoices, contracts, purchase orders and every PDF rendered from your company letterhead."
+  },
+  "stateFlow": [
+    {
+      "label": "Defaults loaded",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Initial profile values supplied by the app."
+    },
+    {
+      "label": "Edited, not saved",
+      "tone": "info",
+      "branch": "main",
+      "note": "A card's Save button enables only when its fields are dirty."
+    },
+    {
+      "label": "Saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Changes saved and written to the audit trail; the letterhead preview updates."
+    },
+    {
+      "label": "Stale conflict",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Someone changed the same setting first; typed values stay and a Reload notice appears."
+    },
+    {
+      "label": "Reset to default",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Clearing a card removes its values after confirmation."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full edit access through the settings write permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Address is required for PDFs",
+      "body": "Quotations and invoices cannot be made into PDFs until an address is saved. The Address card help states this beside the fields."
+    },
+    {
+      "title": "Each card saves on its own",
+      "body": "Identity, Address, Contact and Authorised signatory each have their own Save button, disabled unless that card has changes. The logo uploads immediately when chosen."
+    },
+    {
+      "title": "Identity writes two settings keys",
+      "body": "Display name and PAN number are stored as entity.profile, entity.address and entity.pan_vat_no. If the PAN or VAT number was changed by someone else meanwhile, the display name may save alone with a partial-save notice."
+    },
+    {
+      "title": "Stale changes are refused",
+      "body": "Every form sends the version it loaded. A 409 stale_setting response refuses the save, keeps what you typed and shows a notice with Reload."
+    },
+    {
+      "title": "Clearing a card is confirmed",
+      "body": "The reset icon on Address, Contact or Authorised signatory opens a confirm dialog (Clear the address?, Clear the contact details?, Clear the authorised signatory?) with its own confirm button."
+    }
+  ],
+  "bodyMarkdown": "## What appears on documents\n\nThe **LetterheadPreview** updates beside the cards and shows your display name, address, contact details, logo and authorised signatory as customers will see them. The panel subtitle reads \"Who you are on every document. Every change is recorded in the audit trail.\"\n\n## PAN and contact details\n\nUse the PAN number field to enter your 9-digit Permanent Account Number (Nepal's tax identifier), for example 601234567 for Himalayan Traders Pvt. Ltd. Contact details allow phone numbers up to the app's limit, an email address and a website, printed under the address.",
+  "related": [
+    {
+      "slug": "workspace/settings/company/how-to-update-the-company-profile-and-logo",
+      "title": "How to update the company profile and logo",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Edit identity, address, contact, signatory and logo cards."
+    },
+    {
+      "slug": "workspace/settings/company/document-style-overview",
+      "title": "Document style and virus scanning",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Choose quotation layout and colour on the Document templates page."
+    },
+    {
+      "slug": "workspace/settings/company/formats-overview",
+      "title": "Number and date format",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Control amount grouping and date formats on documents."
+    }
+  ]
+}

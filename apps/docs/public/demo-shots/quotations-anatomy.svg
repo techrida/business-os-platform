@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" font-family="Outfit, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif">
+  <rect width="1280" height="720" fill="#f1f5f9"/>
+  <!-- Sidebar -->
+  <rect x="0" y="0" width="220" height="720" fill="#ffffff"/>
+  <line x1="220" y1="0" x2="220" y2="720" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="18" y="18" width="28" height="28" rx="8" fill="#2563eb"/>
+  <text x="32" y="37" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">B</text>
+  <text x="56" y="34" fill="#0f172a" font-size="15" font-weight="600">Business OS</text>
+  <text x="56" y="48" fill="#64748b" font-size="10">Himalayan Traders</text>
+  <text x="20" y="156" fill="#64748b" font-size="11" font-weight="600">CRM</text>
+  <text x="20" y="182" fill="#475569" font-size="13" font-weight="500">Customers</text>
+  <text x="20" y="210" fill="#475569" font-size="13" font-weight="500">Leads</text>
+  <text x="20" y="238" fill="#475569" font-size="13" font-weight="500">Opportunities</text>
+  <rect x="12" y="250" width="196" height="34" rx="8" fill="#eff6ff"/>
+  <text x="20" y="272" fill="#2563eb" font-size="13" font-weight="600">Quotations</text>
+
+  <!-- Header -->
+  <rect x="220" y="0" width="1060" height="65" fill="#f8fafc"/>
+  <line x1="220" y1="65" x2="1280" y2="65" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="252" y="38" fill="#475569" font-size="13" font-weight="500">Sales Manager · Kathmandu HQ</text>
+
+  <!-- Breadcrumb & Header Actions -->
+  <text x="252" y="96" fill="#2563eb" font-size="13" font-weight="500">← Quotations</text>
+  <text x="252" y="132" fill="#0f172a" font-size="24" font-weight="600">QT-2083-0142</text>
+  <rect x="424" y="112" width="118" height="26" rx="10" fill="#fffbeb"/>
+  <text x="483" y="129" text-anchor="middle" fill="#b45309" font-size="12" font-weight="600">Pending Review</text>
+  <text x="252" y="154" fill="#475569" font-size="13">Everest Solar Supplies · PAN 601234567 · Issued BS 2083-09-04</text>
+
+  <!-- Header Action Buttons (x=908..1248, y=104, h=40) -->
+  <rect x="908" y="104" width="110" height="40" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="963" y="129" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="500">Download PDF</text>
+  <rect x="1028" y="104" width="96" height="40" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="1076" y="129" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="500">Revise</text>
+  <rect x="1134" y="104" width="114" height="40" rx="8" fill="#2563eb"/>
+  <text x="1191" y="129" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="500">Send to Client</text>
+
+  <!-- StatusTimeline bar (x=252, y=174, w=996, h=58) -->
+  <rect x="252" y="174" width="996" height="58" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <circle cx="304" cy="203" r="10" fill="#16a34a"/>
+  <text x="322" y="208" fill="#0f172a" font-size="13" font-weight="600">Draft</text>
+  <line x1="366" y1="203" x2="462" y2="203" stroke="#16a34a" stroke-width="2"/>
+  <circle cx="480" cy="203" r="10" fill="#d97706"/>
+  <text x="498" y="208" fill="#b45309" font-size="13" font-weight="600">Pending Approval</text>
+  <line x1="622" y1="203" x2="720" y2="203" stroke="#cbd5e1" stroke-width="2"/>
+  <circle cx="738" cy="203" r="10" fill="#e2e8f0"/>
+  <text x="756" y="208" fill="#64748b" font-size="13" font-weight="500">Approved</text>
+  <line x1="830" y1="203" x2="928" y2="203" stroke="#cbd5e1" stroke-width="2"/>
+  <circle cx="946" cy="203" r="10" fill="#e2e8f0"/>
+  <text x="964" y="208" fill="#64748b" font-size="13" font-weight="500">Sent</text>
+  <line x1="1008" y1="203" x2="1104" y2="203" stroke="#cbd5e1" stroke-width="2"/>
+  <circle cx="1122" cy="203" r="10" fill="#e2e8f0"/>
+  <text x="1140" y="208" fill="#64748b" font-size="13" font-weight="500">Accepted</text>
+
+  <!-- Main Column: Line Items (x=252, y=252, w=672, h=420) -->
+  <rect x="252" y="252" width="672" height="420" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="276" y="284" fill="#0f172a" font-size="16" font-weight="600">Line items &amp; VAT breakdown</text>
+  <rect x="276" y="302" width="624" height="36" rx="6" fill="#f8fafc"/>
+  <text x="292" y="325" fill="#475569" font-size="12" font-weight="600">Item Description</text>
+  <text x="610" y="325" text-anchor="end" fill="#475569" font-size="12" font-weight="600">Qty</text>
+  <text x="740" y="325" text-anchor="end" fill="#475569" font-size="12" font-weight="600">Rate (NPR)</text>
+  <text x="884" y="325" text-anchor="end" fill="#475569" font-size="12" font-weight="600">Total (NPR)</text>
+
+  <text x="292" y="368" fill="#0f172a" font-size="14" font-weight="500">10kW Hybrid Solar Inverter</text>
+  <text x="292" y="386" fill="#64748b" font-size="12">HS 8504.40 · 5-year warranty</text>
+  <text x="610" y="374" text-anchor="end" fill="#475569" font-size="13">4</text>
+  <text x="740" y="374" text-anchor="end" fill="#475569" font-size="13">2,25,000</text>
+  <text x="884" y="374" text-anchor="end" fill="#0f172a" font-size="13" font-weight="600">9,00,000</text>
+  <line x1="276" y1="406" x2="900" y2="406" stroke="#e2e8f0" stroke-width="1"/>
+
+  <text x="292" y="438" fill="#0f172a" font-size="14" font-weight="500">Mounting Rail &amp; Wiring Kit</text>
+  <text x="292" y="456" fill="#64748b" font-size="12">Kathmandu warehouse dispatch</text>
+  <text x="610" y="444" text-anchor="end" fill="#475569" font-size="13">2</text>
+  <text x="740" y="444" text-anchor="end" fill="#475569" font-size="13">1,75,000</text>
+  <text x="884" y="444" text-anchor="end" fill="#0f172a" font-size="13" font-weight="600">3,50,000</text>
+  <line x1="276" y1="480" x2="900" y2="480" stroke="#e2e8f0" stroke-width="1"/>
+
+  <!-- Totals -->
+  <text x="680" y="520" text-anchor="end" fill="#475569" font-size="13">Subtotal</text>
+  <text x="884" y="520" text-anchor="end" fill="#0f172a" font-size="13" font-weight="500">NPR 12,50,000.00</text>
+  <text x="680" y="548" text-anchor="end" fill="#475569" font-size="13">VAT (13%)</text>
+  <text x="884" y="548" text-anchor="end" fill="#0f172a" font-size="13" font-weight="500">NPR 1,62,500.00</text>
+  <line x1="590" y1="566" x2="900" y2="566" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="680" y="596" text-anchor="end" fill="#0f172a" font-size="15" font-weight="700">Grand Total</text>
+  <text x="884" y="596" text-anchor="end" fill="#2563eb" font-size="17" font-weight="700">NPR 14,12,500.00</text>
+  <text x="292" y="642" fill="#64748b" font-size="12">Valid until BS 2083-09-20 · Exchange rate locked at issuance (1 USD = NPR 134.50)</text>
+
+  <!-- Right Column: Metadata & Approvals (x=944, y=252, w=304, h=420) -->
+  <rect x="944" y="252" width="304" height="212" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="968" y="284" fill="#0f172a" font-size="15" font-weight="600">Approval check</text>
+  <text x="968" y="312" fill="#475569" font-size="13">Value exceeds NPR 10,00,000</text>
+  <text x="968" y="330" fill="#475569" font-size="13">band. Requires Management</text>
+  <text x="968" y="348" fill="#475569" font-size="13">sign-off before sending.</text>
+  <rect x="968" y="370" width="256" height="38" rx="8" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="1"/>
+  <text x="984" y="394" fill="#15803d" font-size="13" font-weight="600">Checker: Suman Rai (Assigned)</text>
+  <text x="968" y="438" fill="#64748b" font-size="12">Creator cannot self-approve.</text>
+
+  <rect x="944" y="484" width="304" height="188" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="968" y="516" fill="#0f172a" font-size="15" font-weight="600">Document details</text>
+  <text x="968" y="546" fill="#64748b" font-size="12">Fiscal Year</text>
+  <text x="1224" y="546" text-anchor="end" fill="#0f172a" font-size="13" font-weight="500">2083/84</text>
+  <text x="968" y="576" fill="#64748b" font-size="12">Version</text>
+  <text x="1224" y="576" text-anchor="end" fill="#0f172a" font-size="13" font-weight="500">Rev 2 (Locked FX)</text>
+  <text x="968" y="606" fill="#64748b" font-size="12">Linked Opportunity</text>
+  <text x="1224" y="606" text-anchor="end" fill="#2563eb" font-size="13" font-weight="500">OP-2083-0088</text>
+  <text x="968" y="636" fill="#64748b" font-size="12">Portal Share</text>
+  <text x="1224" y="636" text-anchor="end" fill="#475569" font-size="13" font-weight="500">After approval</text>
+</svg>

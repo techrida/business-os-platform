@@ -1,0 +1,202 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/project-cycles",
+    "title": "Project Cycles (Sprints)",
+    "shortTitle": "Project cycles",
+    "description": "Group work items into time-boxed cycles with start and end dates, see completion progress and state counts, then archive or delete safely.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "marketing",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer",
+      "hr"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/cycles",
+    "sidebarPath": "Projects → Project → Cycles",
+    "permissions": ["project.read", "pm.cycle.write"],
+    "prerequisites": [
+      "You can reach the project.",
+      "You hold pm.cycle.write to create, edit, archive or delete cycles by default as Founder, PMO or Operations Head."
+    ],
+    "keywords": [
+      "cycle",
+      "sprint",
+      "iteration",
+      "time-boxed",
+      "active cycle",
+      "upcoming",
+      "ended",
+      "unscheduled",
+      "archive cycle"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Cycle cards and counts\n\nEach cycle card is titled with the cycle name and shows a derived status badge, \"Starts {date}\" and \"Ends {date}\" lines when set, progress such as \"x of y completed\" with a progress bar, and four stat groups: Backlog, Unstarted, Started and Completed. The footer links View on board and offers Edit, Archive and Delete.\n\n## Managing cycles\n\nNew cycle asks for Name (required, maximum 200), optional Start date and End date, and creates with the toast \"Cycle created.\" Edit cycle uses the same fields with Save changes and \"Cycle updated.\" Archive confirms \"Archive {name} and keep its work item history.\" Delete permanently removes an unoccupied cycle after confirmation.\n\n## Permissions and errors\n\nWatching needs only project reach. Writing needs cycle write access and a project that is not completed or cancelled; disabled buttons explain which condition failed. Page errors distinguish no access (\"You do not have access to these project cycles.\") from load failure and a 404 opens the not-found page.",
+  "atAGlance": {
+    "where": "Projects → Projects → project → Cycles tab (/projects/[id]/cycles).",
+    "who": "Anyone who can reach the project can view cycles. Founder, PMO and Operations Head hold cycle write access by default.",
+    "connectsTo": "Project Board (cycle filter), work item Cycle field and Projects Overview."
+  },
+  "stateFlow": [
+    {
+      "label": "Unscheduled",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "No start date and no end date."
+    },
+    {
+      "label": "Upcoming",
+      "tone": "info",
+      "branch": "main",
+      "note": "The start date is after today."
+    },
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Dates span today, or only one date is present and it is not future or ended."
+    },
+    {
+      "label": "Ended",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "The end date is before today."
+    },
+    {
+      "label": "Archived",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Removed from the list and keeps its work item history."
+    },
+    {
+      "label": "Deleted",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Allowed only when no work item, including archived items, references the cycle."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full cycle access."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Creates, edits, archives and deletes cycles on any project."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Creates, edits, archives and deletes cycles on any project."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views cycles on all projects."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views cycles on all projects."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views cycles on all projects."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views cycles on projects it is on the team of."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views cycles on projects it is on the team of."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Status is derived from dates",
+      "body": "Cycle cards compute Active, Upcoming, Ended or Unscheduled from start and end dates relative to today in Asia/Kathmandu. There is no manual status field."
+    },
+    {
+      "title": "Dates are optional and ordered",
+      "body": "A cycle may have no dates, a start only, or both. When both are given, End date must be on or after Start date."
+    },
+    {
+      "title": "Delete is blocked when occupied",
+      "body": "If any work item, including an archived item, references the cycle, Delete is disabled with the tooltip \"Archive cycles that still contain work items\". Archiving keeps history."
+    },
+    {
+      "title": "Read-only projects",
+      "body": "Completed or Cancelled projects show a read-only alert and disable write buttons with the project read-only reason or \"Cycle write permission is required.\""
+    },
+    {
+      "title": "Board filter shortcut",
+      "body": "View on board opens /projects/{id}/board?cycle={cycleId}, applying the cycle filter on the project board."
+    },
+    {
+      "title": "Conflict recovery",
+      "body": "When a write fails with a reload-required conflict, the toast includes a Reload action so you can fetch the latest cycles."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-board",
+      "title": "Project Board & Work Items",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/manage-cycles",
+      "title": "How do I create, edit, archive or delete a cycle?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/create-work-item",
+      "title": "How do I create a work item on the project board?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/move-and-edit-work-item",
+      "title": "How do I move or update a work item on the board?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

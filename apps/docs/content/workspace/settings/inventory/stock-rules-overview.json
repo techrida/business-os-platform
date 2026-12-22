@@ -1,0 +1,115 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/inventory/stock-rules-overview",
+    "title": "Stock rules",
+    "shortTitle": "Stock rules",
+    "description": "Set the amount above which Management approves stock adjustments and choose whether stock counts hide the system quantity while counting.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/inventory/rules",
+    "sidebarPath": "Settings → Inventory → Stock rules",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": ["You are signed in as a Founder with permission to change company settings."],
+    "keywords": [
+      "stock rules",
+      "stock adjustments",
+      "stock counts",
+      "blind count",
+      "system quantity",
+      "approval",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 442,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Stock adjustments and counts\n\nStock rules has two cards. Stock adjustments decides when Management must approve a stock adjustment. Stock counts decides whether a new count starts with the system quantity hidden from the person counting.\n\n## Reviewer visibility\n\nThe person who reviews the count always sees both quantities, regardless of the blind count setting.",
+  "atAGlance": {
+    "where": "Settings → Inventory → Stock rules",
+    "who": "Founders configure the rules; every change is recorded in the audit trail.",
+    "connectsTo": "Stock adjustments, stock counts, Management approvals, and inventory audit history."
+  },
+  "stateFlow": [
+    {
+      "label": "Loaded",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Current versions of both cards are shown."
+    },
+    {
+      "label": "Changed",
+      "tone": "info",
+      "branch": "main",
+      "note": "Unsaved changes appear on the Save bar."
+    },
+    {
+      "label": "Saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Toast confirms Changes saved."
+    },
+    {
+      "label": "Stale conflict",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Reload when someone else saved first."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can view and change stock rules and reset fields to defaults."
+    },
+    {
+      "role": "warehouse",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Works within the rules when recording adjustments and counts."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Approves adjustments according to the configured threshold."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Adjustment approval threshold",
+      "body": "Management also approves above (NPR) sets the amount: Management approves only adjustments worth more than it. Leave it empty and Management approves every adjustment."
+    },
+    {
+      "title": "Blind stock counts",
+      "body": "When Hide the system quantity while counting is on, the person counting enters what they find without seeing what the system expects. The person who reviews the count always sees both quantities."
+    },
+    {
+      "title": "Audit trail",
+      "body": "Every change to stock rules is versioned and recorded in the audit trail."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/inventory/how-to-configure-stock-rules",
+      "title": "How to configure stock adjustment approvals and blind counts",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Set the approval threshold and blind count toggle."
+    },
+    {
+      "slug": "workspace/settings/inventory/item-categories-overview",
+      "title": "Item categories",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Group items for inventory accounting and reporting."
+    }
+  ]
+}

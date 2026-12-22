@@ -1,0 +1,138 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/submit-a-bill-against-a-po",
+    "title": "How do I submit a bill against a purchase order?",
+    "shortTitle": "Submit a bill against a PO",
+    "description": "Send a bill from Bills or from a purchase order with your invoice file, invoice number, date, currency, total, and optional order link.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/bills/new",
+    "sidebarPath": "Bills",
+    "permissions": [],
+    "prerequisites": [
+      "Your vendor account is fully approved.",
+      "Your invoice file is ready as a PDF or picture up to 25 MB."
+    ],
+    "keywords": ["submit bill", "vendor bill", "invoice", "purchase order", "vendor portal"],
+    "lastVerified": "2026-12-21",
+    "order": 240,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-bills",
+      "title": "Open Bills",
+      "summary": "Select Bills in the top bar, or open a billable purchase order and select Submit a bill.",
+      "uiTargets": ["Bills", "Submit a bill"]
+    },
+    {
+      "id": "start-bill",
+      "title": "Select Submit a bill",
+      "summary": "On Your bills, select Submit a bill to open the form.",
+      "uiTargets": ["Submit a bill"]
+    },
+    {
+      "id": "upload-bill",
+      "title": "Upload Your bill",
+      "summary": "Under Your bill, upload the invoice as one PDF or picture (PNG, JPEG, or WebP), up to 25 MB.",
+      "uiTargets": ["Your bill"]
+    },
+    {
+      "id": "fill-invoice-details",
+      "title": "Fill the invoice details",
+      "summary": "Enter Your invoice number (up to 64 characters) and confirm Invoice date (today or earlier).",
+      "uiTargets": ["Your invoice number", "Invoice date"]
+    },
+    {
+      "id": "choose-currency-total",
+      "title": "Choose Currency and enter the total",
+      "summary": "Choose an enabled Currency and enter Total on your invoice. The page notes that the company checks it against its records.",
+      "uiTargets": ["Currency", "Total on your invoice"]
+    },
+    {
+      "id": "link-purchase-order",
+      "title": "Optionally choose a Purchase order",
+      "summary": "Choose one of your purchase orders, for example PO-2083-0012 (NPR ...), or leave Not linked to an order. Select Submit bill.",
+      "uiTargets": ["Purchase order", "Not linked to an order", "Submit bill"]
+    },
+    {
+      "id": "check-submission",
+      "title": "Check the confirmation alert",
+      "summary": "The page shows We received your bill. Our team will check it, and it will appear in your bills once we have entered it.",
+      "uiTargets": ["We received your bill."]
+    },
+    {
+      "id": "wait-for-entry",
+      "title": "Wait for the bill to appear in Your bills",
+      "summary": "Once the company checks and enters the bill, it appears in Your bills with status Received, then Being checked, and later Approved for payment or Rejected.",
+      "uiTargets": ["Your bills", "Received", "Being checked", "Approved for payment"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New bill submission received",
+    "toastCopy": "We received your bill. Our team will check it, and it will appear in your bills once we have entered it.",
+    "redirectPath": "/vendor/bills/new?sent=1",
+    "downstreamEffects": [
+      "The company billing team receives your bill submission with your invoice file.",
+      "Once entered, the bill appears in Your bills with a status and payable amount.",
+      "You can then open the bill to see TDS withheld and any payments."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not open the bill form?",
+      "answer": "Submitting a bill needs a fully approved vendor account. Other accounts can view bills but not submit a new one."
+    },
+    {
+      "question": "Why was my invoice date refused?",
+      "answer": "The invoice date cannot be after today. Enter the date printed on your invoice."
+    },
+    {
+      "question": "Why could the purchase order not be found?",
+      "answer": "The order may no longer be available for your account. Choose it again from the list or leave the bill not linked to an order."
+    },
+    {
+      "question": "Why did my file fail?",
+      "answer": "Upload one PDF or picture up to 25 MB. If a file fails the check, remove it, upload a clean copy, and submit again."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Submit a bill with the invoice file and details.",
+      "Link the bill to one of your purchase orders or leave it not linked.",
+      "Start from a purchase order to preselect it on the bill form."
+    ],
+    "staysInternal": [
+      "How the company checks and enters your bill.",
+      "Internal payment scheduling and approval steps."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/bills",
+      "title": "Vendor Bills and Payment Tracking",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Overview of bills, statuses, and detail."
+    },
+    {
+      "slug": "portal/vendor/track-a-vendor-bill-and-payments",
+      "title": "Track a vendor bill and payments",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Check bill status and payments."
+    },
+    {
+      "slug": "portal/vendor/vendor-bill-to-payables-inbox",
+      "title": "From bill submission to payment",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See what happens after you submit a bill."
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/how-to-add-rename-or-retire-a-payment-term",
+    "title": "How to add, rename or retire a payment term",
+    "shortTitle": "Manage payment terms",
+    "description": "Create a payment term with a code and days to pay, rename it, or retire and restore it without breaking records that already use it.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/terms",
+    "sidebarPath": "Settings → Company → Saved terms",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [
+      "Your roles include the finance settings write permission or the Founder settings write permission.",
+      "You opened Settings → Company → Saved terms and scrolled to the Payment terms panel."
+    ],
+    "keywords": [
+      "payment terms",
+      "add payment term",
+      "due on receipt",
+      "due in N days",
+      "retire",
+      "restore",
+      "rename"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 42,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-payment-terms",
+      "title": "Open the Payment terms panel and click Add payment term",
+      "summary": "On Settings → Company → Saved terms, scroll to the Payment terms panel. It explains that payment terms control when an invoice or bill is due and are offered on quotations and on customer and supplier accounts. Click Add payment term.",
+      "uiTargets": ["Payment terms", "Add payment term"]
+    },
+    {
+      "id": "fill-payment-term",
+      "title": "Fill Name, Code and Days to pay, then add the term",
+      "summary": "In the Add payment term dialog enter Name, Code and Days to pay from 0 to 365 (0 means due on receipt), then click Add payment term. The row shows its due text such as Due on receipt or Due in N days plus its code.",
+      "uiTargets": ["Name", "Code", "Days to pay", "Add payment term"],
+      "callout": {
+        "tone": "info",
+        "title": "Days are fixed once created",
+        "body": "After creation you can rename the term, but Days to pay cannot be changed. Add a new term if you need a different number of days."
+      }
+    },
+    {
+      "id": "rename-retire-restore",
+      "title": "Rename, Retire or Restore the term from its row",
+      "summary": "Click Rename, enter the new Name in the Rename {name} dialog and click Save name. Use Retire to stop offering the term on new records (it gets a Retired badge) and Restore to make it available again. Renaming affects sent quotations that reference the term.",
+      "uiTargets": ["Rename", "Save name", "Retire", "Restore", "Retired"],
+      "callout": {
+        "tone": "warning",
+        "title": "Renaming reaches sent quotations",
+        "body": "A rename updates the term name on sent quotations that reference the term, unlike term sets where a quotation keeps its own text."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Payment term listed, renamed, Active → Retired, or Retired → Active",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/terms",
+    "downstreamEffects": [
+      "Active terms are offered on quotations and on customer and supplier accounts.",
+      "A retired term is no longer offered, while records that already use it keep it.",
+      "Existing invoices and bills keep working; restore brings a retired term back."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I change Days to pay on an existing term?",
+      "answer": "Days are fixed once the term is created so existing payment schedules stay predictable. Only the Name can change; add a new term for a different day count."
+    },
+    {
+      "question": "What happens to records using a retired term?",
+      "answer": "They keep it. Retiring only stops the term being offered on new records, and you can click Restore later to offer it again."
+    },
+    {
+      "question": "Will renaming a term change old quotations?",
+      "answer": "Yes. Renaming affects sent quotations that reference the term, so choose a name that still makes sense for those documents."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/company/saved-terms-overview",
+      "title": "Saved terms and payment terms",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand term sets, default badges and payment terms."
+    },
+    {
+      "slug": "workspace/settings/company/how-to-add-or-edit-a-saved-term-set",
+      "title": "How to add or edit a saved term set",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create or change quotation wording sets."
+    }
+  ]
+}

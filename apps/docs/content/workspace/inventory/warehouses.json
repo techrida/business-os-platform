@@ -1,0 +1,170 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/warehouses",
+    "title": "Warehouses & Locations",
+    "shortTitle": "Warehouses",
+    "description": "Set up the warehouses that receive stock and the storage locations inside them, including the default warehouse and fixed quarantine and transit locations.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "operations_head"],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/warehouses",
+    "sidebarPath": "Inventory → Items → Warehouses",
+    "permissions": ["inventory.warehouse.manage"],
+    "prerequisites": [
+      "inventory.warehouse.manage is granted. Without it /inventory/warehouses redirects to /inventory/items."
+    ],
+    "keywords": [
+      "warehouse",
+      "location",
+      "bin",
+      "zone",
+      "default warehouse",
+      "quarantine",
+      "in transit",
+      "storage location"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Warehouse list\n\nThe Warehouses table shows Code, Name with a Default badge, Address (line and city or Not given), active location count, and Status badge. The empty state says No warehouses yet and prompts you to add the first warehouse, which becomes the default.\n\n## Warehouse detail and dialogs\n\nThe detail page lists the warehouse address or No address and shows Edit, Add location and Retire while active. The Locations table lists Code, Name, Kind (Storage, Quarantine or In transit) and Status. Add warehouse and Edit warehouse collect Code (fixed once added), Name, Address, City and Country; Add warehouse also offers Make this the default warehouse. Add location and Edit location collect Code once and Name. Every server action re-checks inventory warehouse manage access.",
+  "atAGlance": {
+    "where": "Inventory → Items → Warehouses (/inventory/warehouses). Warehouse detail opens at /inventory/warehouses/[id].",
+    "who": "Staff with inventory warehouse manage access: Founder and Operations Head by default. The page guard redirects everyone else to /inventory/items.",
+    "connectsTo": "Items Catalogue, Stock on Hand, Receiving, Transfers and Stock Movements."
+  },
+  "stateFlow": [
+    {
+      "label": "Active warehouse",
+      "tone": "success",
+      "branch": "main",
+      "note": "Receives stock and shows Edit, Add location and Retire."
+    },
+    {
+      "label": "Default warehouse",
+      "tone": "info",
+      "branch": "main",
+      "note": "The first warehouse becomes default; it cannot be retired."
+    },
+    {
+      "label": "Retired warehouse",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "History stays. Header and location actions are hidden; it is never deleted."
+    },
+    {
+      "label": "Active storage location",
+      "tone": "success",
+      "branch": "main",
+      "note": "Added with Add location; can be edited or retired."
+    },
+    {
+      "label": "Retired storage location",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Restored in one press without confirmation."
+    },
+    {
+      "label": "Quarantine / In transit",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Fixed locations created with every warehouse; no Edit, Retire or Restore controls."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full warehouse and location management."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages warehouses and locations by default."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Redirected to /inventory/items unless granted warehouse manage access."
+    },
+    {
+      "role": "warehouse",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Works from stock pages; warehouse setup needs the warehouse manage grant."
+    },
+    {
+      "role": "procurement",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Redirected to /inventory/items unless granted warehouse manage access."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Default warehouse cannot be retired",
+      "body": "The default warehouse shows a disabled-style Retire button with the tooltip \"The default warehouse cannot be retired. Make another warehouse the default first.\" Moving the default is done by editing the other warehouse and ticking Make this the default warehouse."
+    },
+    {
+      "title": "Every warehouse has fixed locations",
+      "body": "A new warehouse automatically includes quarantine and in-transit locations. They cannot be added, edited or retired from the UI, and every warehouse keeps them."
+    },
+    {
+      "title": "Storage locations only from the UI",
+      "body": "Add location always creates a Storage kind location. Only storage rows show Edit and Retire or Restore actions."
+    },
+    {
+      "title": "Address needs both lines",
+      "body": "If Address and City are both blank the address is cleared. If either is given, both are required and Country defaults to NP. Length limits are code 20, name 120, address 500 and city 100."
+    },
+    {
+      "title": "Duplicate and stale guards",
+      "body": "A duplicate warehouse code shows \"That code is already used by another warehouse.\" A duplicate location code in one warehouse shows \"That code is already used in this warehouse.\" Edits use optimistic locking and a stale edit offers a Reload link."
+    },
+    {
+      "title": "Retired is read-only in the UI",
+      "body": "A retired warehouse has no header actions and no location action buttons, but its history and detail page remain visible."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/items-catalogue",
+      "title": "Items Catalogue",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Set up the items stored in warehouses."
+    },
+    {
+      "slug": "workspace/inventory/stock-on-hand",
+      "title": "Stock on Hand",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See quantities by warehouse and location."
+    },
+    {
+      "slug": "workspace/inventory/workflows/manage-warehouses",
+      "title": "How do I add, edit, set default or retire a warehouse?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Manage warehouse records step by step."
+    },
+    {
+      "slug": "workspace/inventory/workflows/manage-warehouse-locations",
+      "title": "How do I add, edit, retire or restore a warehouse location?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Manage storage locations inside a warehouse."
+    }
+  ]
+}

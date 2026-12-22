@@ -1,0 +1,101 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-view-expense-claim",
+    "title": "How to view an expense claim and payout status",
+    "description": "Open a claim from your Expenses list to read its lines, receipts, NPR totals, and current status badge.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff"],
+    "lastVerified": "2026-12-21",
+    "order": 230,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "View an expense claim",
+    "estimatedMinutes": 2,
+    "appRoute": "/expenses/claims/[id]",
+    "sidebarPath": "Work → Expenses",
+    "permissions": ["expense.read"],
+    "prerequisites": ["Your role grants expense.read over the claim; own claims by default."],
+    "keywords": ["expense", "claim", "view", "status", "payout", "NPR", "receipt", "Nepal"]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-expenses-list",
+      "title": "Open Work → Expenses",
+      "summary": "Scan the My expense claims table: Number, Date (\"Not submitted\" or the submitted date), Purpose, Total (NPR), and Status badge.",
+      "uiTargets": ["Work → Expenses", "My expense claims", "Total (NPR)"]
+    },
+    {
+      "id": "open-claim",
+      "title": "Click the claim Number",
+      "summary": "Click the claim Number link to open /expenses/claims/[id].",
+      "uiTargets": ["Number"]
+    },
+    {
+      "id": "read-claim-detail",
+      "title": "Read the facts, Lines table, and totals",
+      "summary": "For a non-editable claim, read Purpose, Employee, and any \"Paid on {date}\" line. Check the Lines table (Date, Category with policy badges, Paid by, Amount, Total (NPR), Receipt Yes or blank) and the totals beneath it.",
+      "uiTargets": [
+        "Purpose",
+        "Employee",
+        "Lines",
+        "Paid on {date}",
+        "Category",
+        "Paid by",
+        "Receipt",
+        "Total (NPR)"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Approval and payout are later units",
+        "body": "Status badges may read Draft, Submitted, Returned, Rejected, Cancelled, Approved, Settled, or Paid, but workspace flows in this build reach only Draft, Submitted, and Cancelled. Submitting creates no approval request."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (read-only).",
+    "downstreamEffects": [
+      "The list and detail show stored totals and status badges.",
+      "Only Draft, Submitted, and Cancelled are reachable from workspace flows in this build; approval and payout statuses come from later units."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"This expense claim does not exist or you cannot see it.\"?",
+      "answer": "The claim id is unknown or outside your expense.read scope. Click Back to expenses to return to your own list."
+    },
+    {
+      "question": "Why does the list fail to load?",
+      "answer": "Your role may lack expense.read or the request failed. The page shows a section error such as \"You do not have access to view your expense claims.\" or a refresh prompt."
+    },
+    {
+      "question": "Why can't I see an Approved, Settled, or Paid status yet?",
+      "answer": "Those statuses exist in the contract for the later approval and payout workflow. This build stops at Submitted and offers no approve or pay screen."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-create-expense-claim",
+      "title": "How to create and submit an expense claim with receipts",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "File a new claim."
+    },
+    {
+      "slug": "workspace/work/how-to-edit-cancel-expense-claim",
+      "title": "How to save, edit or cancel an expense claim",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit or cancel a claim."
+    },
+    {
+      "slug": "workspace/work/expenses",
+      "title": "Expenses overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read the statuses and rules."
+    }
+  ]
+}

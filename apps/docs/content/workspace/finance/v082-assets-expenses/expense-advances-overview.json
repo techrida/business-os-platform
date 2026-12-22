@@ -1,0 +1,172 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/expense-advances-overview",
+    "title": "Travel advances",
+    "shortTitle": "Travel advances",
+    "description": "Track your travel advances, their outstanding balance, settlement due date and status before and after a trip.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["all-staff", "finance", "accountant", "founder", "hr", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/expenses/advances",
+    "sidebarPath": "Work → Expenses → Advances",
+    "permissions": ["expense.read", "expense.claim"],
+    "prerequisites": [],
+    "keywords": [
+      "travel advance",
+      "advance",
+      "settlement",
+      "refund",
+      "payroll recovery",
+      "overdue",
+      "NPR",
+      "expense"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 620,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What the list shows\n\nThe **Advances** tab lists your own travel advances with **Number**, **Trip** (destination, start and end dates), **Amount** in NPR, **Outstanding** in NPR, **Settle by** and **Status**. Rows also show an **Overdue** badge when the settlement date has passed and the advance is still outstanding.\n\n## Settling an advance\n\nAn advance can be settled with an expense claim, by requesting a refund, through payroll recovery, or by a write-off when enabled. Finance and employees with the right grants act on the advance page, and the page keeps a movement ledger and links every claim that settles it.",
+  "atAGlance": {
+    "where": "Work → Expenses → Advances (/expenses/advances)",
+    "who": "Employees with expense read see their own advances and can request one with the expense claim grant; Finance, HR and managers review and recover outstanding advances.",
+    "connectsTo": "Expense claims used for settlement, People expense setup for the settlement period, cost centres, projects and employee records."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Saved but not submitted; can still be edited by the employee."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "info",
+      "branch": "main",
+      "note": "Submitted and waiting for an approver."
+    },
+    {
+      "label": "Approved",
+      "tone": "info",
+      "branch": "main",
+      "note": "Approved and waiting for Finance to pay out."
+    },
+    {
+      "label": "Paid out",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Disbursed to the employee; outstanding amount is tracked until settled."
+    },
+    {
+      "label": "Settled",
+      "tone": "success",
+      "branch": "main",
+      "note": "Fully settled by claims, refund, recovery or write-off."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Sent back to the employee for changes and resubmission."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Refused by the approver."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Cancelled by the employee before approval."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Sees own advances; Request advance needs the expense claim grant and an employee record."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves, pays out and recovers advances according to live grants and the approval workflow."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Checks employee records and advance settlement status."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Oversight and approval when in the workflow."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Approves advances of their team when routed to them."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Settlement period must be set",
+      "body": "Finance sets the settlement period (expense.advance.settlement_days). When it is missing the request form shows \"Advances are not set up yet. Ask Finance to set the settlement period.\""
+    },
+    {
+      "title": "Your own advances",
+      "body": "This tab lists only your own advances. Finance staff who need every employee's advances use Work → Expenses → All, view Advances."
+    },
+    {
+      "title": "Status and warning badges",
+      "body": "Status badges use Draft, Waiting for approval, Returned, Rejected, Cancelled, Approved, Paid out and Settled. Overdue marks an unpaid settlement past its due date; wait badges show Waiting for Finance to pay out, Refund requested and Sent to payroll recovery."
+    },
+    {
+      "title": "Amounts are tracked in NPR",
+      "body": "Requests can be in NPR, INR or USD. The list shows the NPR amount and outstanding balance; a stale exchange rate blocks saving with a message to ask Finance for a current rate."
+    },
+    {
+      "title": "Requesting needs an employee record",
+      "body": "Without an employee record the request is refused: \"You need an employee record to request an advance. Ask HR.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-request-a-travel-advance",
+      "title": "How to request a travel advance",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-manage-a-travel-advance",
+      "title": "How to manage a travel advance",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/all-expenses-overview",
+      "title": "All expenses",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/settings/people/expense-setup-overview",
+      "title": "Expense setup",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

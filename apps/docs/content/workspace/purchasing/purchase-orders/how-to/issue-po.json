@@ -1,0 +1,114 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-orders/how-to/issue-po",
+    "title": "How do I issue a purchase order?",
+    "shortTitle": "Issue a purchase order",
+    "description": "Issue a draft PO raised from an approved commitment, optionally edit its terms and generate version 1 with its PDF.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["procurement", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/procurement/orders/[id]",
+    "sidebarPath": "Purchasing → Purchase orders → Issue purchase order",
+    "permissions": ["procurement.po.issue"],
+    "prerequisites": [
+      "You hold procurement.po.issue.",
+      "A Draft PO exists from an approved commitment; the vendor is approved with an active account in your legal entity and the order has lines."
+    ],
+    "keywords": [
+      "issue PO",
+      "purchase order",
+      "version 1",
+      "terms and conditions",
+      "PDF",
+      "draft PO"
+    ],
+    "order": 51
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-draft",
+      "title": "Open the draft and review its details",
+      "summary": "Open the draft from Drafts to issue or the Purchase orders list. Check Lines (proposed lines from the approved quotation), Order details and Terms and conditions (\"These are the default terms. You can change them when you issue the order.\").",
+      "uiTargets": ["Drafts to issue", "Lines", "Order details", "Terms and conditions"]
+    },
+    {
+      "id": "open-issue-dialog",
+      "title": "Click Issue purchase order and review the dialog",
+      "summary": "Click Issue purchase order. The dialog \"Issue {number}\" opens; optionally edit Terms and conditions (\"Printed on the purchase order PDF.\").",
+      "uiTargets": ["Issue purchase order", "Terms and conditions"]
+    },
+    {
+      "id": "confirm-issue",
+      "title": "Confirm Issue purchase order and click Done",
+      "summary": "Click Issue purchase order in the dialog. It shows \"The purchase order was issued. Version 1 is final and its PDF can be downloaded.\" Click Done.",
+      "uiTargets": ["Issue purchase order", "Done"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Issued",
+    "toastCopy": "The purchase order was issued. Version 1 is final and its PDF can be downloaded.",
+    "redirectPath": "/procurement/orders/[id]",
+    "downstreamEffects": [
+      "The Versions panel shows v1 with the Current badge and View PDF; issuedAt is set.",
+      "The vendor can now be sent the PDF externally, Warehouse can receive against the order and Accountant can enter a bill.",
+      "Issuing cannot be undone; later changes are amendments that create new versions."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does issue say the vendor is not approved or has no entity account?",
+      "answer": "Issuing needs an Approved vendor with an active account in your legal entity (\"This vendor is not approved, so no purchase order can be issued to it…\" / \"This vendor has no active account with your legal entity…\"). Complete vendor approval or ask an administrator to set up its entity account."
+    },
+    {
+      "question": "Why does it say the purchase order has no lines?",
+      "answer": "A draft raised without lines cannot be issued (PO_HAS_NO_LINES: \"This purchase order has no lines…\"). Check that the approved commitment and quotation carried lines."
+    },
+    {
+      "question": "Why is issue blocked by a pending vendor change or stale page?",
+      "answer": "A draft vendor change awaiting approval blocks issue (\"A change of vendor on this order is waiting for approval…\"), and a stale page returns PO_CHANGED (\"This purchase order changed since you opened it. Reload and try again.\"). Decide the vendor change in Inbox or reload first."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/download-po-pdf",
+      "title": "How do I view or download a purchase order PDF?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open the Versions panel to preview or download the PDF of any issued version of a purchase order."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/amend-po",
+      "title": "How do I amend a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Amend quantities, prices, payment terms or terms and conditions on an open PO, either directly or via approval."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/record-goods-receipt",
+      "title": "How do I record a goods receipt (full or partial)?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Save a draft goods receipt for a purchase order with quantities, inspection notes and serial numbers where required."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/enter-vendor-bill",
+      "title": "How do I enter a vendor bill for a PO or without an order?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Key in a vendor bill for a purchase order or with no order, upload the invoice file, and set VAT, TDS and expense accounts."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/overview",
+      "title": "Purchase Orders",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Track purchase orders raised automatically on commitment approval: issue, versions, PDFs, vendor change, amendments and close-outs."
+    }
+  ]
+}

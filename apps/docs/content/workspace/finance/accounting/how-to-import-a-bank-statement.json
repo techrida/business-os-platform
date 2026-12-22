@@ -1,0 +1,135 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-import-a-bank-statement",
+    "title": "How to import a bank statement",
+    "shortTitle": "Import a bank statement",
+    "description": "Map the CSV columns for a bank account, upload the statement, review New, Duplicate and Error rows, then import or discard the preview.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/bank/statements",
+    "sidebarPath": "Finance → Bank → Statement import",
+    "permissions": ["bank.statement.import"],
+    "prerequisites": [
+      "An active bank account exists under Settings → Bank and expense accounts.",
+      "You have a CSV bank statement file no larger than 5 MB.",
+      "Your roles include bank statement import permission."
+    ],
+    "keywords": [
+      "bank statement",
+      "import CSV",
+      "column mapping",
+      "date format",
+      "money out",
+      "money in",
+      "preview",
+      "duplicate",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 121,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "pick-account",
+      "title": "Open Statement import and choose the bank account",
+      "summary": "Go to Finance → Bank → Statement import. Choose the Bank account in the picker and click Import statement. The list below shows earlier statements with Preview, Imported, Discarded or Expired status.",
+      "uiTargets": ["Finance → Bank → Statement import", "Bank account", "Import statement"]
+    },
+    {
+      "id": "map-columns",
+      "title": "Describe how the CSV columns are laid out",
+      "summary": "On first use, fill Header rows (default 1), Date format (YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY or DD-MMM-YYYY) and Amounts: \"Money out and money in in two columns\" or \"One amount column, minus for money out\". Enter column numbers starting at 1 for Date, Value date, Description, Reference, Money out/Money in or Amount, and Balance, then click Save columns.",
+      "uiTargets": [
+        "Header rows",
+        "Date format",
+        "Amounts",
+        "Date column",
+        "Value date column",
+        "Description column",
+        "Reference column",
+        "Money out column",
+        "Money in column",
+        "Amount column",
+        "Balance column",
+        "Save columns"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Saved per account",
+        "body": "Once saved, the import page remembers these columns for the account. Click Change the columns to reopen this form."
+      }
+    },
+    {
+      "id": "upload-statement",
+      "title": "Upload the CSV file",
+      "summary": "Choose the Statement file (CSV) and click Upload. A non-CSV file shows \"Upload a CSV file.\"; a file above 5 MB shows \"The file is larger than 5 MB.\" If the statement preview expires, the page says \"This preview has expired. Upload the statement again.\"",
+      "uiTargets": ["Statement file (CSV)", "Upload"]
+    },
+    {
+      "id": "review-preview",
+      "title": "Review the preview rows",
+      "summary": "Check File, From, To, Opening balance, Closing balance, Lines, Duplicates and Errors, then the line table. Each row is marked New, Duplicate or Error with any problems shown under the description. Duplicate rows are skipped when you import.",
+      "uiTargets": ["New", "Duplicate", "Error", "Opening balance", "Closing balance"]
+    },
+    {
+      "id": "import-or-discard",
+      "title": "Click Import or Discard",
+      "summary": "If Opening balance or Closing balance was missing from the file, enter it beside Import. Click Import to bring in the rows; a success message says \"The statement was imported.\" and the page lists the imported lines. Click Discard to drop the preview and return to upload.",
+      "uiTargets": ["Import", "Discard"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Statement Preview → Imported (or Discarded)",
+    "toastCopy": "The statement was imported.",
+    "redirectPath": "/accounting/bank/statements",
+    "downstreamEffects": [
+      "Imported statement lines are available to the match board when a reconciliation is started for this account.",
+      "The Statement import list shows the file with status Imported and its line and duplicate counts.",
+      "If a reconciliation is already in progress for the account, the new statement lines appear on its Statement lines side."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does saving columns or importing show \"Set up the columns of this bank account first.\"?",
+      "answer": "The account has no saved import profile yet. Open Change the columns or the import page, save the column mapping, then upload again."
+    },
+    {
+      "question": "Why does import say \"Some lines have errors. Fix the file and upload it again.\"?",
+      "answer": "At least one preview row is marked Error. Download or fix that row in the CSV (for example a bad date, amount or currency) and upload the corrected file. Errors cannot be imported."
+    },
+    {
+      "question": "Why does import say \"The balances do not add up. Check the opening and closing balance.\"?",
+      "answer": "The supplied opening balance plus the line movements does not equal the closing balance. Check the two balances on the preview or in the file and try again."
+    },
+    {
+      "question": "Why does the page say \"This preview has expired. Upload the statement again.\"?",
+      "answer": "Previews are temporary. Upload the file again from Statement import to build a fresh preview before importing."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/bank-statements-and-reconciliation-overview",
+      "title": "Bank statements and reconciliation",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-reconcile-a-bank-account",
+      "title": "How to reconcile a bank account",
+      "type": "how-to",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/finance/accounting/bank-and-cash-overview",
+      "title": "Bank and cash",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

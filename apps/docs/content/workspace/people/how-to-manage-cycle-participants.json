@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/how-to-manage-cycle-participants",
+    "title": "How to manage participants of a draft review cycle",
+    "description": "Add one employee, add everyone, or remove people from a Draft review cycle before opening it.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["founder", "hr", "management"],
+    "lastVerified": "2026-12-21",
+    "order": 120,
+    "status": "draft",
+    "mediaStatus": "text-only",
+    "shortTitle": "Manage participants",
+    "estimatedMinutes": 2,
+    "appRoute": "/performance/cycles/[id]",
+    "permissions": ["performance.manage"],
+    "prerequisites": [
+      "Your account holds performance.manage.",
+      "The review cycle is in Draft status.",
+      "Employees being added are onboarding or active, not exited."
+    ],
+    "keywords": [
+      "performance",
+      "review cycle",
+      "participants",
+      "add participant",
+      "add everyone",
+      "remove",
+      "draft",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-draft-cycle",
+      "title": "Open the draft cycle",
+      "summary": "From /performance/cycles click the cycle name, or open /performance/cycles/[id]. Confirm the phase badge reads Draft.",
+      "uiTargets": ["Draft"]
+    },
+    {
+      "id": "add-one-participant",
+      "title": "Add one participant",
+      "summary": "In the Participants panel, use the Participant EmployeePicker to choose an onboarding or active employee and click Add participant.",
+      "uiTargets": ["Participants", "Participant", "Add participant"]
+    },
+    {
+      "id": "add-everyone",
+      "title": "Or add everyone at once",
+      "summary": "Click Add everyone to include all onboarding and active employees in the company.",
+      "uiTargets": ["Add everyone"]
+    },
+    {
+      "id": "remove-participant",
+      "title": "Review or remove participants",
+      "summary": "Check the Participants table columns Employee and Employee number. To remove someone, click Remove on their row while the cycle is still Draft.",
+      "uiTargets": ["Participants", "Employee", "Employee number", "Remove"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft cycle participant list updated; the cycle version increments.",
+    "redirectPath": "/performance/cycles/[id]",
+    "downstreamEffects": [
+      "Each change sends PUT /v1/performance/cycles/:id/participants with expectedVersion and the full deduped employee list (up to 2,000).",
+      "Success refreshes /performance/cycles/{id} silently; failures return with ?error= shown as a red alert line.",
+      "Removed people can be added again while the cycle remains Draft."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are the add controls and Remove column missing?",
+      "answer": "Participants can change only in Draft. Once the cycle is opened (Self-review or later) the Participants table is read-only, and the API answers 409 \"This cycle cannot do that in its current phase.\""
+    },
+    {
+      "question": "Why does adding reject someone with \"Some people cannot be added: they have left or are not in this company.\"?",
+      "answer": "Exited employees and unknown records cannot join a cycle. Pick onboarding or active employees only."
+    },
+    {
+      "question": "Why does the page show a red error line after adding or removing?",
+      "answer": "The action failed, often because the cycle changed since you loaded it (stale expectedVersion). Reload the page and try again."
+    },
+    {
+      "question": "Why does it say \"No participants yet.\"?",
+      "answer": "No one has been added to this Draft cycle yet. Use Add participant or Add everyone before opening the cycle."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-create-review-cycle",
+      "title": "How to create a performance review cycle",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create the Draft cycle first."
+    },
+    {
+      "slug": "workspace/people/how-to-run-cycle-phases",
+      "title": "How to open a cycle and move it through phases or close it",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Open the cycle once participants are added."
+    },
+    {
+      "slug": "workspace/people/performance-cycles",
+      "title": "Performance Review Cycles (Admin) overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the participant and phase rules."
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-invite-a-new-user",
+    "title": "How to invite a new user",
+    "shortTitle": "Invite a user",
+    "description": "Add a colleague with name, work email, optional department and level, choose their roles and send an invitation email.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management", "hr"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/users/new",
+    "sidebarPath": "Settings → Organisation → Users",
+    "permissions": ["admin.users.invite"],
+    "prerequisites": [
+      "Your roles include inviting users.",
+      "You know the colleague's full name and work email address, and which roles they should hold."
+    ],
+    "keywords": [
+      "invite user",
+      "add user",
+      "new colleague",
+      "work email",
+      "roles",
+      "department",
+      "level",
+      "invitation"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 11,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-add-user",
+      "title": "Open Settings → Organisation → Users and click + Add user",
+      "summary": "In the Organisation settings group choose Users, then select + Add user in the header. The Add New User page opens with the breadcrumb Users → Add New User.",
+      "uiTargets": ["Settings → Organisation → Users", "+ Add user"]
+    },
+    {
+      "id": "fill-basics",
+      "title": "Fill in First name, Last name and Work email",
+      "summary": "Complete the 01 · The basics panel with the colleague's First name, Last name and Work email.",
+      "uiTargets": ["First name", "Last name", "Work email"]
+    },
+    {
+      "id": "choose-role-details",
+      "title": "Optionally choose Department and Level, and tick Roles",
+      "summary": "In the 02 · Roles panel you may pick a Department (shown only when your roles allow changing access) and a Level of Staff, Manager or Head, then tick the Roles the person should hold.",
+      "uiTargets": ["Department", "Level", "Roles"],
+      "callout": {
+        "tone": "info",
+        "title": "Department heads need a department",
+        "body": "If you assign the Head level, choose a department as well; a department head needs a department."
+      }
+    },
+    {
+      "id": "send-invitation",
+      "title": "Click Send invitation",
+      "summary": "Review the 03 · Onboarding note that your colleague receives an email to set up their sign-in, then click Send invitation. After success the button changes to Back to users.",
+      "uiTargets": ["Send invitation"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Invited (sign-in account created)",
+    "toastCopy": "Invitation sent to {email}.",
+    "redirectPath": "/settings/users",
+    "downstreamEffects": [
+      "The person appears in the Users list with an Invited status badge and the roles you selected.",
+      "The colleague receives an email invitation to set up their sign-in; the account is created in the identity provider (ZITADEL).",
+      "If they do not accept, you can cancel the invitation and later use Invite again to prefill the form."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I get \"You don't have permission to invite users.\"?",
+      "answer": "Your roles lack the invite grant. Ask a Founder or administrator to grant it."
+    },
+    {
+      "question": "Why is the Department field missing?",
+      "answer": "The Department picker appears only when your roles include the access write permission needed to change a person's department."
+    },
+    {
+      "question": "Why is the invitation rejected for a Head?",
+      "answer": "A person set to the Head level needs a department chosen. Pick a Department or change the Level before sending."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/users-overview",
+      "title": "Users",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand user statuses, actions and grants."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-change-user-roles-or-account-status",
+      "title": "How to change a user's roles or account status",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Edit roles, reset sign-in, lock, deactivate or cancel an invitation."
+    }
+  ]
+}

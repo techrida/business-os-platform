@@ -1,0 +1,121 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/positions-overview",
+    "title": "Positions",
+    "shortTitle": "Positions",
+    "description": "Manage job positions in each department, including title, department and optional grade, and retire positions that are no longer in use.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/people/positions",
+    "sidebarPath": "Settings → People → Positions",
+    "permissions": ["people.structure.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage people structure.",
+      "At least one active department exists."
+    ],
+    "keywords": [
+      "positions",
+      "job positions",
+      "department",
+      "grade",
+      "retire position",
+      "people structure",
+      "add position"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 478,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → People → Positions (/settings/people/positions)",
+    "who": "Founder or HR staff who can manage the people structure.",
+    "connectsTo": "Departments, employee records, and the People → Employees screens."
+  },
+  "stateFlow": [
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Position can be assigned to people and edited."
+    },
+    {
+      "label": "Retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Position is kept in history and no longer editable or retire-able."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can add, edit and retire positions."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains positions with people structure permission."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Requires people structure permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Table and empty state",
+      "body": "The Positions table shows Title, Department, People (the number of holders), and Status. When none exist the page shows No positions yet. The Add position button sits above the table."
+    },
+    {
+      "title": "Adding a position",
+      "body": "Click Add position and complete Title, Department (Choose a department), and optional Grade. Click Save. The toast reads Position added."
+    },
+    {
+      "title": "Editing an active position",
+      "body": "On an Active row click Edit to open Edit position, change Title, Department or Grade, and click Save. The toast reads Position saved."
+    },
+    {
+      "title": "Retiring a position",
+      "body": "On an Active row click Retire. The toast reads Position retired. and the badge changes to Retired. Retired rows have no Edit or Retire buttons."
+    },
+    {
+      "title": "Refused changes",
+      "body": "A position that still has people cannot be retired: This position still has people in it. A duplicate title in the same department is refused: A position with this title already exists in the department."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe page title is **Positions** with the description \"Job positions in each department.\" The table lists positions across departments. Active rows carry **Edit** and **Retire** buttons; Add position opens a dialog with Title, Department and Grade.",
+  "related": [
+    {
+      "slug": "workspace/settings/v082/attendance-settings-overview",
+      "title": "Attendance settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Set up devices, mappings and web check-in rules."
+    },
+    {
+      "slug": "workspace/settings/people/retention-overview",
+      "title": "Retention",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Control how long private people data is kept."
+    },
+    {
+      "slug": "workspace/settings/people/leave-types-overview",
+      "title": "Leave types",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Configure leave types and the leave year."
+    }
+  ]
+}

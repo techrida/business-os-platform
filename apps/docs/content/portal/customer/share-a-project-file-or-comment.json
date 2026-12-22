@@ -1,0 +1,122 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/share-a-project-file-or-comment",
+    "title": "How do I share a file or post a comment on a project?",
+    "shortTitle": "Share a file or comment",
+    "description": "Share a project file with a category or post a comment in the project discussion, so your company and the team stay aligned.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects -> Files and Discussion",
+    "permissions": [],
+    "prerequisites": [
+      "Sharing a file needs an account enabled to upload project documents.",
+      "Commenting needs an account enabled to post project comments. The project must not be completed."
+    ],
+    "keywords": ["share file", "project file", "comment", "discussion", "customer portal"],
+    "lastVerified": "2026-12-21",
+    "order": 280,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-files-tab",
+      "title": "Open the project Files tab",
+      "summary": "Select Projects in the top bar, open your project, and choose the Files tab.",
+      "uiTargets": ["Projects", "Files"]
+    },
+    {
+      "id": "choose-category",
+      "title": "Select Share file and choose a category",
+      "summary": "Select Share file and choose File category: Purchase order, Acceptance, Change request, UAT feedback, Deliverable, or Other.",
+      "uiTargets": ["Share file", "File category"]
+    },
+    {
+      "id": "upload-file",
+      "title": "Upload the file",
+      "summary": "Upload one file and wait for the file check to finish before confirming.",
+      "uiTargets": ["File"]
+    },
+    {
+      "id": "share-file",
+      "title": "Confirm Share file",
+      "summary": "Select Share file. The button shows Sharing... while the file is sent. A toast says File shared. and the file appears marked Shared by Customer.",
+      "uiTargets": ["Share file", "File shared.", "Shared by Customer"]
+    },
+    {
+      "id": "open-discussion",
+      "title": "Open the Discussion tab",
+      "summary": "Switch to the Discussion tab to read existing comments and add your own.",
+      "uiTargets": ["Discussion"]
+    },
+    {
+      "id": "post-comment",
+      "title": "Write and post a comment",
+      "summary": "Enter your message in Comment (up to 10,000 characters) and select Post comment. The button shows Posting... and a toast says Comment posted.",
+      "uiTargets": ["Comment", "Post comment", "Comment posted."]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New file or comment added to the project",
+    "toastCopy": "File shared. / Comment posted.",
+    "redirectPath": "/projects/[id]",
+    "downstreamEffects": [
+      "The company team and your portal colleagues can see the new file or comment.",
+      "A newly shared file can appear in the Recent documents section on Home.",
+      "The project Files or Discussion tab updates immediately."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Share file button missing?",
+      "answer": "Your account may not be enabled to upload files, or the project may be completed. Completed projects are read-only."
+    },
+    {
+      "question": "Why is the comment box missing?",
+      "answer": "Your account may not be enabled to post comments, or the project may be completed."
+    },
+    {
+      "question": "What should I do if posting a comment fails?",
+      "answer": "Copy your text somewhere safe, reload the project page, and try posting again."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Share a file on an open project and choose its category.",
+      "Preview files shared by your company or the team.",
+      "Post comments in the project Discussion timeline."
+    ],
+    "staysInternal": [
+      "Internal project working notes and staff task boards.",
+      "How the company reviews and replies to your files and comments."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/track-delivery-milestones-and-upload-evidence",
+      "title": "Track delivery milestones and upload evidence",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Share delivery evidence from the Milestones tab."
+    },
+    {
+      "slug": "portal/customer/projects-detail",
+      "title": "Project Detail and Tabs",
+      "type": "portal",
+      "estimatedMinutes": 5,
+      "description": "Understand the project tabs."
+    },
+    {
+      "slug": "portal/customer/sign-off-a-project-milestone",
+      "title": "Sign off a project milestone",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Accept a milestone with evidence."
+    }
+  ]
+}

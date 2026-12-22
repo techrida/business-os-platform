@@ -103,11 +103,13 @@ const ALL = {
   api: true,
   workspace: true,
   portal: true,
+  docs: true,
   db: true,
   docker: true,
   'docker-api': true,
   'docker-workspace': true,
   'docker-portal': true,
+  'docker-docs': true,
   'docker-login': true,
   web: true,
   'qa-workspace': true,
@@ -192,6 +194,7 @@ export function affected(files, packages, { event = 'pull_request' } = {}) {
   const api = set.has('@bos/api');
   const workspace = set.has('@bos/workspace');
   const portal = set.has('@bos/portal');
+  const docs = set.has('@bos/docs');
   const db = set.has('@bos/db');
   // Every app image copies every workspace package.json (apps/api/Dockerfile:23-35; the web images copy the whole
   // context), so a manifest change can break an image whose own app did not change.
@@ -204,14 +207,16 @@ export function affected(files, packages, { event = 'pull_request' } = {}) {
     api,
     workspace,
     portal,
+    docs,
     db,
-    web: workspace || portal,
-    docker: api || workspace || portal || manifestChanged,
+    web: workspace || portal || docs,
+    docker: api || workspace || portal || docs || manifestChanged,
     // One flag per production image, so an app-only change does not rebuild the others. The login image is built from
     // infra/, which is a shared root: only a run of everything rebuilds it.
     'docker-api': api || manifestChanged,
     'docker-workspace': workspace || manifestChanged,
     'docker-portal': portal || manifestChanged,
+    'docker-docs': docs || manifestChanged,
     'docker-login': false,
     // Both apps talk to the API, so an API change needs both browser suites; an app change needs its own.
     'qa-workspace': workspace || api,

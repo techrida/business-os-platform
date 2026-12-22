@@ -1,0 +1,213 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/item-import-overview",
+    "title": "Import Items and Opening Stock",
+    "shortTitle": "Item and stock import",
+    "description": "Preview and commit CSV imports that create catalogue items or turn opening stock rows into one draft opening balance adjustment.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "accountant", "finance", "procurement"],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/items/import",
+    "sidebarPath": "Inventory → Items → Import items",
+    "permissions": ["catalogue.write", "inventory.adjustment.request"],
+    "prerequisites": [
+      "You hold catalogue.write for the Items tab or inventory.adjustment.request for the Opening stock tab.",
+      "For opening stock, at least one active warehouse with locations exists.",
+      "Your file is CSV (Comma-Separated Values), UTF-8, up to 2 MB and 2,000 rows."
+    ],
+    "keywords": [
+      "import items",
+      "CSV import",
+      "bulk import",
+      "opening stock import",
+      "template",
+      "preview",
+      "duplicate",
+      "opening balance"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 100,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Screens and routes\n\n- **`/inventory/items/import`** — the Import items and opening stock page, reached from the **Import items** button on Inventory → Items or directly. Tabs switch between **Items** and **Opening stock**, each shown only when you hold its permission.\n- **`?kind=items` or `?kind=opening_stock`** — selects the import tab.\n- **`?kind=…&batch=<id>`** — opens a checked import preview with its row results and Import or Discard actions.\n- **`/inventory/items/import/template?kind=…`** — downloads the CSV template, `items-template.csv` or `opening-stock-template.csv`.\n\n## Two imports, two outcomes\n\n**Items** reads catalogue columns `code, name, item_type, tracking, unit, category_code, hs_code, brand, model, warranty_months, sale_price, sale_currency, standard_cost`. Required headers are `code, name, item_type, unit`. An item whose code already exists is left as it is and marked Already exists. Committing creates every valid item immediately.\n\n**Opening stock** reads `item_code, location_code, batch_no, expiry_on, serial_no, quantity, unit_value_npr, opening_case` with required headers `item_code, location_code, unit_value_npr`. Put one row per batch or one row per serial number, and choose the Warehouse before uploading. Committing creates one **draft** opening balance adjustment with source \"Opening stock import\". Stock changes only after that adjustment is submitted for approval and approved.\n\n## Preview and limits\n\nUploading creates a preview only. The summary reads \"N rows: X ready, Y already exist, Z need fixing\"; the row table lists Row, Result (Ready to import, Created, Already exists, Needs fixing) and Message, showing the first 500 rows. Only valid rows import. Files are limited to 2 MB and 2,000 rows; larger uploads are refused with \"The file is larger than 2 MB. Split it and upload the parts one by one.\" Recent imports lists the latest five batches with their Checked, Imported or Discarded status.",
+  "atAGlance": {
+    "where": "Inventory → Items → Import items (/inventory/items/import)",
+    "who": "Items import needs catalogue.write (Founder, Finance, Accountant, Procurement by default). Opening stock import needs inventory.adjustment.request (Founder, Accountant by default).",
+    "connectsTo": "Items Catalogue, Warehouses & Locations, Stock Adjustments, and the opening balance approval workflow."
+  },
+  "stateFlow": [
+    {
+      "label": "Checked (previewed)",
+      "tone": "info",
+      "branch": "main",
+      "note": "File parsed and validated; nothing created yet. Import N rows and Discard are offered."
+    },
+    {
+      "label": "Imported (committed)",
+      "tone": "success",
+      "branch": "main",
+      "note": "Items import creates items at once; Opening stock creates one draft adjustment."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Preview thrown away; nothing is created."
+    },
+    {
+      "label": "Row: Ready to import",
+      "tone": "info",
+      "branch": "main",
+      "note": "Valid row waiting for commit."
+    },
+    {
+      "label": "Row: Created",
+      "tone": "success",
+      "branch": "main",
+      "note": "Row created on commit (item or adjustment line reference)."
+    },
+    {
+      "label": "Row: Already exists",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Duplicate skipped; existing item codes are left unchanged."
+    },
+    {
+      "label": "Row: Needs fixing",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Invalid row skipped; the Message column names the column and problem."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full access to both Items and Opening stock imports."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Holds catalogue.write and inventory.adjustment.request, so can import both tabs."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Holds catalogue.write for the Items tab; no Opening stock tab by default."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Holds catalogue.write for the Items tab; no Opening stock tab by default."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Reads items but holds neither import permission; the page says \"Your roles do not include importing items or stock.\""
+    },
+    {
+      "role": "warehouse",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No catalogue.write or adjustment request permission; page closed."
+    },
+    {
+      "role": "operations_head",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No import permission by default; page closed."
+    },
+    {
+      "role": "sales",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No import permission by default; page closed."
+    },
+    {
+      "role": "marketing",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No import permission by default; page closed."
+    },
+    {
+      "role": "hr",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No import permission by default; page closed."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Upload checks, commit decides",
+      "body": "Choosing or dropping a CSV file uploads it immediately and opens a preview. Nothing is created until you click Import N rows. Discard throws the preview away."
+    },
+    {
+      "title": "Duplicates are skipped",
+      "body": "Items whose code already exists are marked Already exists and left as they are; valid new rows show Ready to import. Only rows with status Ready to import are created on commit."
+    },
+    {
+      "title": "Opening stock creates a draft adjustment",
+      "body": "Committing an opening stock import does not move stock. It creates one draft opening balance adjustment with source \"Opening stock import\". Submit it for approval on the adjustment page; stock changes after approval."
+    },
+    {
+      "title": "Limits and file size",
+      "body": "Files must be CSV (Comma-Separated Values), UTF-8, up to 2 MB and 2,000 rows. Bigger files are refused with \"The file is larger than 2 MB. Split it and upload the parts one by one.\""
+    },
+    {
+      "title": "Templates and headers",
+      "body": "Use Download the template to get the exact header row. Missing required headers or unreadable files come back as an upload error on the import page. Amounts such as unit_value_npr are in NPR (Nepalese Rupee)."
+    },
+    {
+      "title": "Rows that need a person",
+      "body": "Some opening stock rows cannot be finished in CSV, for example an opening case that needs an expense account. Those rows show Needs fixing with a message such as \"Enter this case on the adjustment form: it needs an expense account\" and are skipped; complete them on the draft adjustment instead."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/how-to-import-items-from-csv",
+      "title": "How do I import items from a CSV file?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Preview item rows and create new catalogue items."
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-import-opening-stock-from-csv",
+      "title": "How do I import opening stock from a CSV file?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Turn stock rows into one draft opening balance adjustment."
+    },
+    {
+      "slug": "workspace/inventory/items-catalogue",
+      "title": "Items Catalogue",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Understand the item columns and tracking options."
+    },
+    {
+      "slug": "workspace/inventory/v082/stock-adjustments",
+      "title": "Stock Adjustments",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Submit and approve the opening balance adjustment."
+    }
+  ]
+}

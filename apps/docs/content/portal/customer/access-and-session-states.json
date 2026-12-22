@@ -1,0 +1,96 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/access-and-session-states",
+    "title": "Portal Sign-In, Access and Edge States",
+    "shortTitle": "Access & edge states",
+    "description": "Understand sign-in redirects, access notices, wrong-portal visits, offline pages, missing records, and session errors in the Customer and Vendor Portals.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 3,
+    "appRoute": "/no-access",
+    "sidebarPath": "Sign-in and access",
+    "permissions": [],
+    "prerequisites": [
+      "You have a portal invitation or account for the Customer Portal or Vendor Portal."
+    ],
+    "keywords": ["sign in", "access", "no access", "offline", "error", "not found", "session"],
+    "lastVerified": "2026-12-21",
+    "order": 120,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Sign-in and access notices\n\n- **Signed out:** you are redirected to sign in and then returned to the page you opened. Vendor links stay within the Vendor Portal.\n- **Staff account on the portal:** the page says **Use the Workspace instead** and explains that the portal is for customers. Use **Sign out** if this is not the account you meant to use.\n- **Account not available:** if your account is neither a customer nor a vendor account, the page says **This portal is not available for your account**.\n- **Vendor account without access to a page:** the page says **Your vendor account cannot use this page** and asks you to contact your company contact to check your access. Use **Sign out** to switch accounts.\n- **Customer account without access:** the page says **You do not have access to this page**, or **Your account is not set up yet** when your account is not linked to a company record. Use the return link to go back to the portal or **Sign out**.\n\n### Offline and errors\n\nWhen your connection drops, the portal shows **You are offline** and retries when the connection returns. If a page cannot load, it shows **Something went wrong** with **Try again** and asks you to contact your company contact if the problem continues.\n\n### Missing records\n\nQuotations, invoices, orders, and vendor records that are unknown or not available for your account show a not-found page with a button back to the relevant list or account page.",
+  "atAGlance": {
+    "where": "Sign-in pages and portal notice pages",
+    "who": "All portal visitors and signed-in customer or vendor users.",
+    "connectsTo": "Customer Portal, Vendor Portal, sign-in, and offline handling."
+  },
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Deep links are remembered",
+      "body": "If you open a portal link while signed out, you are sent to sign in and then returned to that page."
+    },
+    {
+      "title": "Each portal is separate",
+      "body": "A customer account opens the Customer Portal. A vendor account opens the Vendor Portal. Opening the other portal moves you to the right one."
+    },
+    {
+      "title": "Unknown records look missing",
+      "body": "A link to a record your account cannot see shows the same not-found page as an unknown link, so private records stay private."
+    }
+  ],
+  "stateFlow": [],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "I signed in but was returned to a notice page. What now?",
+      "answer": "The notice explains whether your account is not linked yet, does not have access to that page, or is signed in as a different account type. Sign out and sign in with the account your company invited."
+    },
+    {
+      "question": "Why does a link the company sent me say the record was not found?",
+      "answer": "The record may have been replaced, withdrawn, or belong to a different account. Ask your company contact for a current link."
+    },
+    {
+      "question": "Why did my session sign me out while I was working?",
+      "answer": "Your session expired. Sign in again and return to the page you were using; unfinished forms may need to be checked before resubmitting."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Sign in to return to the page you originally opened.",
+      "Return to your portal Home or open the section you need from the top bar.",
+      "Sign out and switch to a different account when prompted.",
+      "Retry a page that failed to load or a connection that dropped."
+    ],
+    "staysInternal": [
+      "Internal staff access screens and staff-only areas.",
+      "Company account setup checks that are handled by your company contact."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/navigation-profile",
+      "title": "Portal Navigation and Account Menu",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Find the top bar links and sign-out button."
+    },
+    {
+      "slug": "portal/vendor/home-navigation",
+      "title": "Vendor Portal Home and Navigation",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "See how vendor navigation changes with account status."
+    },
+    {
+      "slug": "portal/customer/portal-user-provisioning",
+      "title": "From invitation to managing colleagues",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Understand how portal access begins."
+    }
+  ]
+}

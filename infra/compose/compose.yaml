@@ -15,6 +15,7 @@
 #          bos/portal:dev, built by U3/U5/PT1; gotenberg is the PDF renderer, an official image)
 #   tools  restore-drill (+ seed-zitadel and k6, defined in compose.dev.yaml)   (one-shot, `docker compose run --rm`)
 #   obs    prometheus
+#   docs   docs   (the documentation portal, apps/docs; /docs on the entry host answers 502 while it is not running)
 #
 # Running the `app` profile behind Caddy: the dev default for the Caddy upstreams points at host-run dev
 # servers. Override per call (a shell variable beats .env):
@@ -54,6 +55,7 @@
 #   k6              tools      512 MiB  transient, dev file only
 #   restore-drill   tools     1024 MiB  transient
 #   prometheus      obs        256 MiB
+#   docs            docs       256 MiB  started only with --profile docs, so it is outside the sums above
 
 name: bos
 
@@ -102,6 +104,11 @@ volumes:
   files-restic-repo2: {}
   # ClamAV signatures (~300 MB). Kept in a volume so a restart does not download them again.
   clamav-db: {}
+  # The docs portal's content, the JSON records the CMS edits (/docs/edit). A new volume is seeded from the content
+  # baked into the image, so the shipped guides are there on the first start.
+  docs-content: {}
+  # The docs portal's media library (images and videos the guides embed).
+  docs-media: {}
   # login-client.pat: written by zitadel-api, read by zitadel-login. admin.pat is NOT here (see zitadel-admin).
   zitadel-bootstrap: {}
   # admin.pat (the bootstrap service account's token, IAM_OWNER). Mounted in zitadel-api, seed-zitadel (dev file) and (prod)
@@ -483,6 +490,7 @@ services:
       WORKSPACE_UPSTREAM: ${WORKSPACE_UPSTREAM:-workspace:3000}
       API_UPSTREAM: ${API_UPSTREAM:-api:3001}
       PORTAL_UPSTREAM: ${PORTAL_UPSTREAM:-portal:3000}
+      DOCS_UPSTREAM: ${DOCS_UPSTREAM:-docs:3005}
       MAIL_UPSTREAM: mailpit:8025
     volumes:
       - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -872,6 +880,43 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 256
+
+  # Documentation portal (apps/docs, Next.js): the guides at /docs on the entry host and the internal CMS at
+  # /docs/edit. Its own profile, because the product runs without it; Caddy sends only the docs paths here.
+  docs:
+    <<: *hardened
+    profiles: [docs]
+    image: bos/docs:dev
+    environment:
+      PORT: '3005'
+      HOSTNAME: 0.0.0.0
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # The local driver writes uploaded media to DOCS_MEDIA_DIR (the volume below); s3 needs the DOCS_S3_* keys.
+      DOCS_MEDIA_DRIVER: ${DOCS_MEDIA_DRIVER:-local}
+      DOCS_MEDIA_DIR: /data/docs-media
+      # The CMS password. Empty lets the app's development password stand, so a public deployment must set it.
+      DOCS_EDIT_PASSWORD: ${DOCS_EDIT_PASSWORD:-}
+    volumes:
+      - docs-content:/app/apps/docs/content
+      - docs-media:/data/docs-media
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3005/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks: [edge]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
           pids: 256
 
   # PDF rendering (HTML to PDF through headless Chromium). The worker calls it as http://gotenberg:3000.

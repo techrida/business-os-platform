@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-change-who-can-see-an-area",
+    "title": "How to change who can see an area",
+    "shortTitle": "Change area access",
+    "description": "Edit an area card's role reach, level toggles, assignment rules and hand-overs, review the server dry-run and save the change.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/access",
+    "sidebarPath": "Settings → Organisation → Access",
+    "permissions": ["admin.roles.write"],
+    "prerequisites": [
+      "You are signed in as a Founder; only a Founder can change access.",
+      "You opened Settings → Organisation → Access with the By area tab selected."
+    ],
+    "keywords": [
+      "access",
+      "by area",
+      "who can see",
+      "who can assign",
+      "hand-overs",
+      "review changes",
+      "dry-run",
+      "level toggles"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 31,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-area-card",
+      "title": "Open Access and click Edit on an area card",
+      "summary": "Go to Settings → Organisation → Access and stay on the By area tab. Find the area card and click Edit to expand its access rules.",
+      "uiTargets": ["Settings → Organisation → Access", "By area", "Edit"]
+    },
+    {
+      "id": "edit-area-rules",
+      "title": "Change reach, level toggles, assignment rules or hand-overs",
+      "summary": "Under Who can see {area}, adjust each role's reach selects or checkboxes and the Managers and Heads level toggles. Under Who can assign {area}, set Staff can assign to and Managers and heads can assign to, and edit hand-overs. Remember Founders can assign to anyone and nobody can assign above their own level.",
+      "uiTargets": [
+        "Who can see {area}",
+        "Who can assign {area}",
+        "Staff can assign to",
+        "Managers and heads can assign to",
+        "Hand-overs"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "No hand-overs",
+        "body": "When no hand-overs exist the panel reads \"No hand-overs. People assign only within their department.\""
+      }
+    },
+    {
+      "id": "review-changes",
+      "title": "Click Review changes and read the preview",
+      "summary": "Select Review changes to open Review changes to {area}. The dialog runs a server dry-run preview listing what changes, who is affected and any warnings. Tick any required acknowledgement and optionally fill Why are you changing this?.",
+      "uiTargets": ["Review changes", "Review changes to {area}", "Why are you changing this?"]
+    },
+    {
+      "id": "save-area-changes",
+      "title": "Click Save changes",
+      "summary": "When the preview succeeds and any blocking warnings are acknowledged, Save changes enables. Click it to apply the rules; access applies live and an audit event is recorded. Use Back to return to editing or Discard to throw away your edits.",
+      "uiTargets": ["Save changes", "Back", "Discard"],
+      "callout": {
+        "tone": "warning",
+        "title": "Blocking warnings and stale edits",
+        "body": "Blocking warnings keep Save changes disabled until acknowledged. If access changed meanwhile you see \"Access was changed by someone else. Reload to see the latest.\" with a Reload button."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Area access and assignment rules updated",
+    "toastCopy": "Access saved",
+    "redirectPath": "/settings/access",
+    "downstreamEffects": [
+      "The new reach, level toggles, assignment rules and hand-overs apply live across the workspace.",
+      "The area card shows an Edited badge and its Last changed line updates.",
+      "An audit event is recorded and appears in Access history."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I edit an area card?",
+      "answer": "Only a Founder can change access. Non-Founders see the alert \"Only a Founder can change access.\" and the Edit control is replaced by View."
+    },
+    {
+      "question": "Why is Save changes disabled in the review dialog?",
+      "answer": "The server preview must succeed first, and any blocking warnings must be acknowledged. If the preview shows a blocking warning, fix the rule or tick the acknowledgement."
+    },
+    {
+      "question": "Why did saving stop with a stale message?",
+      "answer": "Someone else changed access while you were editing. The alert reads \"Access was changed by someone else. Reload to see the latest.\" Reload and reapply your change."
+    },
+    {
+      "question": "Is the note Why are you changing this? required?",
+      "answer": "It is optional, but it is stored with the change so reviewers can see the reason in history."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/access-overview",
+      "title": "Access",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand the three tabs, review dialog and assignment rules."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-edit-role-permissions",
+      "title": "How to edit a role's permissions",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Change what a role can do and reset it to defaults."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-check-what-a-person-can-access",
+      "title": "How to check what a person can access",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read a person's access report without changing anything."
+    }
+  ]
+}

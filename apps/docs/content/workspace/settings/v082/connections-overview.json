@@ -1,0 +1,136 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/connections-overview",
+    "title": "Connections",
+    "shortTitle": "Connections",
+    "description": "Link Business OS to outside services, test each connection, read its call log, retry failed calls and disable a connection that is no longer needed.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/integrations/connections",
+    "sidebarPath": "Settings → Integrations → Connections",
+    "permissions": ["integrations.connections.read", "integrations.connections.write"],
+    "prerequisites": [
+      "You are signed in with permission to read or manage integration connections."
+    ],
+    "keywords": [
+      "connections",
+      "integrations",
+      "outside services",
+      "test connection",
+      "call log",
+      "retry call",
+      "disable connection",
+      "credentials"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 482,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Integrations → Connections (/settings/integrations/connections)",
+    "who": "Founder staff with integration permission add and manage connections; readers with read permission see cards and call logs.",
+    "connectsTo": "Outside services, their call log, the audit trail, and other Business OS screens that use the service."
+  },
+  "stateFlow": [
+    {
+      "label": "Not tested yet",
+      "tone": "info",
+      "branch": "main",
+      "note": "Connection added but not tested; press Test connection to switch it on."
+    },
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "The last test worked and Business OS uses the service."
+    },
+    {
+      "label": "Needs attention",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Calls are failing; read Last error and the call log."
+    },
+    {
+      "label": "Disabled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Business OS stopped using the connection; its call log is kept."
+    },
+    {
+      "label": "Call Failed",
+      "tone": "error",
+      "branch": "exception",
+      "note": "A call in the call log reached its retry limit and can be retried."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can add, test, disable connections and retry failed calls."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Requires integration connection permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Connection cards",
+      "body": "Each card shows State, Last success (or Never), Last error (or None), Failed in a row, and Credentials (Stored or None). The connection name links to its call log. With no connections the page says No connections yet and Business OS uses no outside service until a connection is added."
+    },
+    {
+      "title": "Adding a connection",
+      "body": "Click Add connection. Choose Service, enter a Name (for example E-signature provider), Settings as a JSON object such as {\"region\": \"np\"} or {}, and Credentials as a JSON object when the service needs them. Credentials are stored encrypted and never shown again, not even to you. Adding shows Added {name}. Press Test connection to switch it on."
+    },
+    {
+      "title": "Testing and disabling",
+      "body": "Test connection reports The connection works. It is active. on success. Disable opens Disable {name}? explaining that Business OS stops using this connection and keeps its call log; to use the service again, add a new connection. Confirm Disable connection."
+    },
+    {
+      "title": "Call log",
+      "body": "Open a connection to see its call log, newest first, with All calls and Failed tabs. Columns show Direction (Outgoing or Incoming), Operation, Status (Queued, Running, Succeeded or Failed), Tries (attempts of maximum), and When. A failed call is tried again until its limit, then marked Failed."
+    },
+    {
+      "title": "Retrying a failed call",
+      "body": "On a Failed call in the Failed tab, click Retry, confirm Retry this call?, and click Retry call. The call is queued again with a fresh set of tries, and the audit log records who retried it."
+    },
+    {
+      "title": "Reader and writer views",
+      "body": "Only people with write permission see Add connection, Test connection, Disable and Retry buttons. Readers see the cards and call logs."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe page title is **Connections** with the description \"Links from Business OS to outside services. Each card shows whether the link works; open it for the log of every call.\" A connection's detail page shows the connection name, status badge, service key, and its call log table with All calls and Failed tabs.",
+  "related": [
+    {
+      "slug": "workspace/settings/v082/how-to-add-test-retry-or-disable-a-connection",
+      "title": "How to add, test, retry or disable a connection",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add a service, test it, retry failed calls and disable it."
+    },
+    {
+      "slug": "workspace/settings/v082/webhooks-overview",
+      "title": "Webhooks",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Send signed events to another system."
+    },
+    {
+      "slug": "workspace/settings/integrations/api-clients-overview",
+      "title": "API clients",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Give other systems token access to send data."
+    }
+  ]
+}

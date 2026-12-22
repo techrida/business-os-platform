@@ -1,0 +1,137 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/plan-project-and-team",
+    "title": "How do I edit a project's scope, dates and team roster?",
+    "shortTitle": "Plan project and team",
+    "description": "Update a Draft or Planned project's name, scope and planned dates, and add, edit or remove team members with roles and joining dates.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects → Project → Overview → Scope & Plan",
+    "permissions": ["project.write"],
+    "prerequisites": [
+      "The project is in Draft or Planned status.",
+      "You hold project.write access (default Founder, PMO, Operations Head)."
+    ],
+    "keywords": [
+      "scope",
+      "planned start",
+      "planned end",
+      "team roster",
+      "add team member",
+      "project role",
+      "joined on",
+      "plan saved",
+      "remove member"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 170,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "edit-scope-dates",
+      "title": "Edit Name, Scope, Planned Start and Planned End",
+      "summary": "On the Overview tab in the Scope & Plan panel, update Name, Scope (up to 20,000 characters), Planned Start and Planned End. The panel is editable only while the project is Draft or Planned and you hold project.write.",
+      "uiTargets": ["Scope & Plan", "Name", "Scope", "Planned Start", "Planned End"],
+      "callout": {
+        "tone": "warning",
+        "title": "Plan editing freezes after Planned",
+        "body": "Once the project leaves Draft or Planned, the panel is read-only with \"Plan changes go through Change Requests.\""
+      }
+    },
+    {
+      "id": "add-team-member",
+      "title": "Add a team member",
+      "summary": "In Team Roster click Add Team Member. Choose Team Member, enter Project Role (maximum 80 characters) and pick Joined On, then click Add Member.",
+      "uiTargets": [
+        "Team Roster",
+        "Add Team Member",
+        "Team Member",
+        "Project Role",
+        "Joined On",
+        "Add Member"
+      ]
+    },
+    {
+      "id": "edit-member",
+      "title": "Edit a team member's role",
+      "summary": "Click Edit on a roster row. Team Member and Joined On are locked, so update Project Role and click Save Member.",
+      "uiTargets": ["Edit", "Project Role", "Save Member"]
+    },
+    {
+      "id": "remove-member",
+      "title": "Remove a non-PM team member",
+      "summary": "Click Remove on a row and confirm the Remove Team Member dialog (\"Remove {name} from the project team?\") with Remove. The Project Manager row cannot be removed.",
+      "uiTargets": ["Remove", "Remove Team Member"],
+      "callout": {
+        "tone": "info",
+        "title": "Project Manager stays on the team",
+        "body": "The Project Manager row has no remove action; its tooltip says \"The Project Manager stays on the team. Reassign the project to change its manager.\""
+      }
+    },
+    {
+      "id": "save-plan-team",
+      "title": "Click Save Plan & Team",
+      "summary": "Save the plan and roster together with Save Plan & Team. The page calls the project plan endpoint with the expected version and confirms \"Plan saved\".",
+      "uiTargets": ["Save Plan & Team"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Project scope, planned dates and team roster updated",
+    "toastCopy": "Plan saved",
+    "downstreamEffects": [
+      "The Overview page refreshes with the saved scope, dates and team.",
+      "Plan edits do not change the plan version; approved change requests do."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Scope & Plan panel read-only?",
+      "answer": "Editing requires Draft or Planned status and project.write. In Draft or Planned without write access the page says \"You can have read-only access to this plan.\"; other statuses say \"Plan changes go through Change Requests.\""
+    },
+    {
+      "question": "Why does the member dialog say \"Choose a member, enter a project role and joined date.\" or \"This person is already on the team.\"?",
+      "answer": "Complete all three member fields, and pick someone not already on the roster. To change an existing member, use Edit on their row instead."
+    },
+    {
+      "question": "Why can I not remove the Project Manager?",
+      "answer": "The Project Manager must stay on the team. Reassign the project to a new Project Manager first, then remove the previous person if needed."
+    },
+    {
+      "question": "Why did Save Plan & Team say \"Could not save plan\"?",
+      "answer": "The API returned validation errors (for example the planned end is before the start, or a duplicate team member) or a stale version. Read the alert, fix the issue and save again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-project",
+      "title": "How do I create a project manually (or quick-add a customer)?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/reassign-project-manager",
+      "title": "How do I reassign a project's Project Manager?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/activate-project",
+      "title": "How do I activate a planned project?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

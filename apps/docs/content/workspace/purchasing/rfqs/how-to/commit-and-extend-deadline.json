@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/rfqs/how-to/commit-and-extend-deadline",
+    "title": "How do I submit a recommendation for commitment approval or extend the deadline?",
+    "shortTitle": "Commit or extend deadline",
+    "description": "Send a recommended quotation for commitment approval or extend an open RFQ deadline in Kathmandu time.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["procurement", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/procurement/rfqs/[id]",
+    "sidebarPath": "Purchasing → RFQs → header actions",
+    "permissions": ["procurement.sourcing"],
+    "prerequisites": [
+      "You hold procurement.sourcing.",
+      "To commit: the RFQ is Recommended with a chosen quotation and the purchase request is Sourcing.",
+      "To extend: the RFQ is Open."
+    ],
+    "keywords": [
+      "commitment approval",
+      "submit for commitment approval",
+      "extend deadline",
+      "Kathmandu time",
+      "commitment pending"
+    ],
+    "order": 46
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "submit-commitment",
+      "title": "Click Submit for commitment approval and confirm",
+      "summary": "Click Submit for commitment approval. The dialog \"Submit for commitment approval?\" explains \"The Accountant, then Finance, then Management or the Founder when the amount is high decide it.\" Click Submit.",
+      "uiTargets": ["Submit for commitment approval", "Submit"]
+    },
+    {
+      "id": "watch-commitment-approval",
+      "title": "Watch the Commitment approval panel",
+      "summary": "Approvers act in Work → Inbox; the Commitment approval panel shows the timeline. If returned, the RFQ reopens to sourcing; if the deadline has passed a warning \"The commitment was returned and the deadline has passed\" offers Extend deadline. Toast on submit: \"Submitted for commitment approval. The purchase request now waits on the approvers.\"",
+      "uiTargets": ["Commitment approval", "Extend deadline"]
+    },
+    {
+      "id": "extend-deadline",
+      "title": "Or extend the quotation deadline",
+      "summary": "On an Open RFQ click Extend deadline. In the \"Extend the quotation deadline?\" dialog set New quotation deadline (Kathmandu time, later than now and the current deadline) and click Extend deadline. Toast: \"Deadline extended to {time}. Invited vendors can send quotations until then.\"",
+      "uiTargets": ["Extend deadline", "New quotation deadline"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "PR: Sourcing → Commitment pending → Approved (draft PO created); or RFQ deadline extended while Open",
+    "toastCopy": "Submitted for commitment approval. The purchase request now waits on the approvers. / Deadline extended to {time}. Invited vendors can send quotations until then.",
+    "redirectPath": "/procurement/rfqs/[id]",
+    "downstreamEffects": [
+      "Commitment approval moves the purchase request to Commitment pending; once fully approved it becomes Approved and a draft PO is created automatically (there is no separate PO creation form to fill in).",
+      "If commitment is returned, the RFQ reopens to Open and keeps its commitment link; extend the deadline if it has passed before taking more quotations.",
+      "Extending keeps the RFQ Open with the new deadline so quotations are accepted again."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"Commitment cannot be submitted yet\"?",
+      "answer": "The purchase request must still be in Sourcing and the RFQ must be Recommended. If an earlier commitment was returned, the RFQ reopens to Open — recommend the quotation again before submitting for commitment approval."
+    },
+    {
+      "question": "Why can nobody approve my commitment?",
+      "answer": "No eligible approver exists for the commitment bands. The API returns 422 NO_ELIGIBLE_APPROVER: \"Nobody is able to approve this commitment. Nothing was submitted. Ask an administrator to fix the approvers, then try again.\""
+    },
+    {
+      "question": "Why is my new deadline refused?",
+      "answer": "The deadline must be later than now and later than the current one in Kathmandu time (DEADLINE_IN_PAST or DEADLINE_NOT_LATER: \"Choose a deadline later than the current one.\")."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/score-and-recommend",
+      "title": "How do I score quotations and recommend one?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Score quotations from 0 to 100 and recommend a winner with a reason, emergency rationale or fewer-quotes exception."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/issue-po",
+      "title": "How do I issue a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Issue a draft PO raised from an approved commitment, optionally edit its terms and generate version 1 with its PDF."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/overview",
+      "title": "RFQs & Sourcing Comparison",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Open RFQs for approved purchase requests, capture quotations, compare lines, score vendors and recommend a winner."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/overview",
+      "title": "Purchase Orders",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Track purchase orders raised automatically on commitment approval: issue, versions, PDFs, vendor change, amendments and close-outs."
+    }
+  ]
+}

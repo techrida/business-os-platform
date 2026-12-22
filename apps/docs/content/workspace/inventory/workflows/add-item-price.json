@@ -1,0 +1,114 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/workflows/add-item-price",
+    "title": "How do I add a dated sale price to an item?",
+    "shortTitle": "Add an item price",
+    "description": "Append a new dated sale price in NPR, INR or USD to an item, keeping earlier prices as history and marking the current price in force.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "management", "finance"],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/items/[id]",
+    "sidebarPath": "Inventory → Items → Add price",
+    "permissions": ["catalogue.price.write"],
+    "prerequisites": [
+      "The item exists.",
+      "You hold catalogue price write access; the Add price button is enabled by the item response."
+    ],
+    "keywords": [
+      "item price",
+      "sale price",
+      "dated price",
+      "price in force",
+      "NPR",
+      "INR",
+      "USD",
+      "catalogue price"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 160,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-add-price",
+      "title": "Open the item and click Add price",
+      "summary": "From Inventory → Items, open the item and click Add price in the header. The dialog opens in small size and locks while saving.",
+      "uiTargets": ["Add price", "Add price dialog"]
+    },
+    {
+      "id": "choose-currency",
+      "title": "Choose the currency",
+      "summary": "Pick Currency from NPR (default), INR or USD.",
+      "uiTargets": ["Currency"]
+    },
+    {
+      "id": "enter-price",
+      "title": "Enter the sale price",
+      "summary": "Price is required and accepts a decimal with at most 2 decimals.",
+      "uiTargets": ["Price"]
+    },
+    {
+      "id": "set-from-date",
+      "title": "Set the From date",
+      "summary": "From defaults to today in Asia/Kathmandu and is required. The price applies from that date onward.",
+      "uiTargets": ["From"]
+    },
+    {
+      "id": "save-price",
+      "title": "Click Save price",
+      "summary": "Save price appends the dated row, closes the dialog and revalidates the Prices panel. The newest started price per currency shows the In force badge.",
+      "uiTargets": ["Save price", "Cancel", "In force"],
+      "callout": {
+        "tone": "info",
+        "title": "Prices are added, never overwritten",
+        "body": "Each save creates a new dated row. Older prices remain as history; to change a price, add a new row with a later From date."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Prices: new dated row appended",
+    "toastCopy": "Added the {currency} price from {date}.",
+    "downstreamEffects": [
+      "The Prices panel revalidates and shows the new row.",
+      "The newest started price for that currency shows In force on new documents."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"A price in this currency already starts on that date.\"?",
+      "answer": "A price for the same currency and From date already exists. Pick a different date; prices are dated rows, not edits."
+    },
+    {
+      "question": "Why is the Add price button missing?",
+      "answer": "The item response can.price flag is false, usually because your roles lack catalogue price write access. Ask an administrator to grant it."
+    },
+    {
+      "question": "Which price validation messages can appear?",
+      "answer": "Enter a price. / Enter an amount with at most 2 decimals. / Choose a date. If the action is rejected for permission the message is \"Your roles do not include setting item prices.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/items-catalogue",
+      "title": "Items Catalogue",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/inventory/workflows/edit-item",
+      "title": "How do I edit an existing item?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/workflows/create-item",
+      "title": "How do I add a stock item, non-stock item or service?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

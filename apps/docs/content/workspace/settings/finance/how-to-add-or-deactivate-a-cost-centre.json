@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-add-or-deactivate-a-cost-centre",
+    "title": "How to add or deactivate a cost centre",
+    "shortTitle": "Manage cost centres",
+    "description": "Create a cost centre with a fixed code and name, rename it inline, deactivate it for new purchase requests and activate it again later.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/cost-centres",
+    "sidebarPath": "Settings → Finance → Cost centres",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [
+      "You are signed in as Founder or another holder of the settings write permission.",
+      "You know the cost centre code (fixed once added) and name."
+    ],
+    "keywords": [
+      "new cost centre",
+      "deactivate cost centre",
+      "activate",
+      "rename cost centre",
+      "fixed code",
+      "purchase requests"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 71,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-cost-centres",
+      "title": "Open Settings → Finance → Cost centres",
+      "summary": "In the Finance settings group choose Cost centres. The header has New cost centre and the tables split Active and Inactive rows.",
+      "uiTargets": ["Settings → Finance → Cost centres", "New cost centre"]
+    },
+    {
+      "id": "create-cost-centre",
+      "title": "Click New cost centre and enter Code and Name",
+      "summary": "In the New cost centre dialog enter Code (hint: fixed once added) and Name, then submit to create the cost centre.",
+      "uiTargets": ["New cost centre", "Code", "Name"]
+    },
+    {
+      "id": "rename-deactivate-activate",
+      "title": "Rename, Deactivate or Activate",
+      "summary": "Use the inline rename control to change the name. Click Deactivate, read Deactivate {label}? and confirm with Deactivate cost centre. Find it under Inactive and click Activate to make it available again.",
+      "uiTargets": ["Deactivate", "Deactivate cost centre", "Inactive", "Activate"],
+      "callout": {
+        "tone": "info",
+        "title": "Existing requests keep it",
+        "body": "Deactivating stops offering the cost centre on new purchase requests, while requests that already use it keep showing its name."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Cost centre created, renamed, Active → Inactive, or Inactive → Active",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/cost-centres",
+    "downstreamEffects": [
+      "Active cost centres are offered on new purchase requests.",
+      "Inactive cost centres are hidden from new requests but existing requests keep them.",
+      "Activating an inactive cost centre offers it again."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say \"That code is already used\"?",
+      "answer": "Cost centre codes must be unique. Choose a different code; codes are fixed once added."
+    },
+    {
+      "question": "Why can't I change a cost centre's code?",
+      "answer": "The Code field is fixed once added so past purchase requests keep a stable reference. Only the name can be renamed."
+    },
+    {
+      "question": "Why can't procurement raise a new purchase request?",
+      "answer": "Purchase requests need an active cost centre. If none is active the page shows \"No active cost centres — Purchase requests need an active cost centre. Activate one below or add a new one.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/cost-centres-overview",
+      "title": "Cost centres",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Understand cost centre statuses, codes and empty states."
+    },
+    {
+      "slug": "workspace/settings/finance/company-accounts-overview",
+      "title": "Bank and expense accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage payment bank accounts and bill expense accounts."
+    }
+  ]
+}

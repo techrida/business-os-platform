@@ -1,0 +1,110 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/how-to-create-shift-and-assign-people",
+    "title": "How to create a shift and assign people to it",
+    "shortTitle": "Create & assign shifts",
+    "description": "Create a working-hour shift with break, grace, half-day, and overtime thresholds, then assign it to people for chosen weekdays and dates.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/people/shifts",
+    "sidebarPath": "Settings → People → Shifts",
+    "permissions": ["attendance.config.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage attendance configuration.",
+      "You know the working hours and thresholds for the shift."
+    ],
+    "keywords": [
+      "shift",
+      "assign shift",
+      "attendance",
+      "grace period",
+      "overtime",
+      "half day",
+      "weekdays",
+      "Kathmandu time"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 426,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-shifts",
+      "title": "Open Shifts",
+      "summary": "In the sidebar, go to Settings → People → Shifts. The page shows the Shifts table and the Who works which shift panel.",
+      "uiTargets": ["Settings → People → Shifts"]
+    },
+    {
+      "id": "create-shift",
+      "title": "Create the shift",
+      "summary": "Click Add shift. In the New shift dialog enter Name, Starts at, and Ends at in 24-hour Kathmandu time (for example, 09:00 and 17:00). Review the break, grace in and out, full day, half day, and overtime-after minute fields, then save.",
+      "uiTargets": ["Add shift", "Name", "Starts at", "Ends at", "Default, please confirm"],
+      "callout": {
+        "tone": "info",
+        "title": "Review default thresholds",
+        "body": "Suggested minutes carry a Default, please confirm badge. Confirm or replace them to match your company policy before relying on attendance calculations."
+      }
+    },
+    {
+      "id": "assign-shift",
+      "title": "Assign people to the shift",
+      "summary": "In Who works which shift click Assign shift. Choose Person (or Everyone) and Shift, tick the weekdays (Sunday to Friday by default, with Saturday as the weekend), set From, and optionally set To. Submit to save. Leave To empty for no end date.",
+      "uiTargets": ["Who works which shift", "Assign shift", "Person", "Shift", "From", "To"]
+    },
+    {
+      "id": "edit-or-retire",
+      "title": "Edit assignments or retire a shift",
+      "summary": "Use Edit assignment to change weekdays or end date; the person and shift stay read-only, so end the current assignment and create a new one to switch shift. To stop offering a shift, click Retire on its row and confirm Retire.",
+      "uiTargets": ["Edit assignment", "Assignment saved.", "Retire", "Retire this shift?"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Shift created → Assigned to people",
+    "toastCopy": "Shift saved.",
+    "redirectPath": "/settings/people/shifts",
+    "downstreamEffects": [
+      "Attendance reads the assigned shift for each person on the chosen weekdays.",
+      "A person with no assignment shows No shift in attendance.",
+      "Assignment changes apply from the From date and stop after the optional To date."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I assign anyone to a shift?",
+      "answer": "You need at least one shift first. When no shifts exist, the Shift field in Assign shift is disabled and says Create a shift first."
+    },
+    {
+      "question": "Why are Person and Shift read-only when editing an assignment?",
+      "answer": "Assignments are effective-dated. To change the person or shift, set a last day on the current assignment and create a new assignment for the new person or shift."
+    },
+    {
+      "question": "Why does attendance show No shift for someone?",
+      "answer": "That person has no active assignment covering their days. Create an assignment in Who works which shift with the right weekdays and date range."
+    },
+    {
+      "question": "What does (next day) beside the hours mean?",
+      "answer": "The shift crosses midnight. For example, an evening shift that ends after 00:00 shows (next day) beside its hours."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/shifts-overview",
+      "title": "Shifts overview",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Review shift fields, assignment rules, and statuses."
+    },
+    {
+      "slug": "workspace/settings/people/people-calendar-overview",
+      "title": "Calendar and holidays",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Set weekend days and holidays that attendance counts around."
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-override-credit-hold",
+    "title": "How to override a credit hold and confirm the order",
+    "shortTitle": "Override a credit hold",
+    "description": "Record an audited credit override for one quotation version at one order value, then confirm the sales order again.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["finance", "management", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/sales-orders",
+    "sidebarPath": "Sales → Sales orders",
+    "permissions": ["credit.override", "sales_order.confirm"],
+    "prerequisites": [
+      "A confirm attempt was refused because the customer is over their credit limit.",
+      "The refused quotation version is still selected in the confirm form.",
+      "You hold Finance or Management (or the Founder), which carries credit.override."
+    ],
+    "keywords": [
+      "credit hold",
+      "override",
+      "credit limit",
+      "receivables",
+      "reason",
+      "audit",
+      "sales order"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 13,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "trigger-refusal",
+      "title": "Click Confirm order and read the credit-hold error",
+      "summary": "The error explains that with its open receivables, confirmed orders not yet invoiced and this order, the customer is over its credit limit, so the sales order is on hold and an override is needed before confirming again.",
+      "uiTargets": ["Confirm order"]
+    },
+    {
+      "id": "open-override-dialog",
+      "title": "Click Override credit hold",
+      "summary": "Under the error, select Override credit hold (the link Open deal appears for people who can read the opportunity). The Override the credit hold? dialog explains that the override covers this quotation version at this order value only.",
+      "uiTargets": ["Override credit hold"]
+    },
+    {
+      "id": "review-credit-position",
+      "title": "Review the credit position",
+      "summary": "The position block lists the customer's credit limit, open receivables, confirmed orders not yet invoiced and this order, so you can see why the hold triggered.",
+      "uiTargets": ["Credit limit", "Receivables", "Orders not yet invoiced", "This order"]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Type a reason for the override",
+      "summary": "Reason is required and limited to 500 characters. The hint notes it is recorded with your name on the deal and in the audit log.",
+      "uiTargets": ["Reason"],
+      "callout": {
+        "tone": "warning",
+        "title": "Changing the quotation cancels the override scope",
+        "body": "An override applies only to the refused quotation version. Choosing a different quotation in the picker hides the override and the confirm will hit the credit check again."
+      }
+    },
+    {
+      "id": "submit-override",
+      "title": "Click Override hold",
+      "summary": "Select Override hold in the dialog footer; the pending label reads Saving. Cancel closes the dialog without recording anything.",
+      "uiTargets": ["Override hold", "Cancel"]
+    },
+    {
+      "id": "confirm-again",
+      "title": "Click Confirm order again",
+      "summary": "After the dialog closes, the confirm form says Credit hold overridden and the override is recorded on the deal. Click Confirm order again to create or promote the order.",
+      "uiTargets": ["Confirm order"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Credit hold open → Overridden for one quotation version and order value, then Draft → Confirmed",
+    "toastCopy": "Credit hold overridden. Confirm the order again.",
+    "downstreamEffects": [
+      "An audited override with your name and reason is stored on the deal for that quotation version and order value.",
+      "Clicking Confirm order again proceeds with the normal confirmation and billing schedule.",
+      "The override does not release the delivery hold; release delivery separately if the advance is unpaid."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why did the Override credit hold button disappear?",
+      "answer": "Changing the selected quotation in the picker hides the override because it only applies to the refused quotation version at that order value. Pick the same quotation and try Confirm order again."
+    },
+    {
+      "question": "Why does the dialog say the credit position could not be read?",
+      "answer": "The order value the override covers is unknown, so the override cannot be recorded. Reload to try again."
+    },
+    {
+      "question": "Why does the dialog say there is no accepted quotation waiting?",
+      "answer": "The opportunity has no accepted quotation waiting to become a sales order, so there is no order to override the hold for. Only Close is available in that case."
+    },
+    {
+      "question": "What reason text is accepted?",
+      "answer": "Say why this deal may go ahead in up to 500 characters. An empty or too-long reason is refused with that message."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-confirm-from-quotation",
+      "title": "How to confirm an accepted quotation into a sales order",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/how-to-release-delivery-hold",
+      "title": "How to release a delivery hold before the advance is paid",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/sales-orders",
+      "title": "Sales orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/verification/how-to-search-and-filter-verification-cases",
+    "title": "How do I search and filter verification cases?",
+    "shortTitle": "Search verification cases",
+    "description": "Search customer and vendor KYB (Know Your Business) verification cases by name or code and filter by status across the verification queues.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "pmo", "finance", "management", "accountant", "procurement", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/verification",
+    "sidebarPath": "CRM → Customers → Verification",
+    "permissions": ["verification.read"],
+    "prerequisites": [
+      "You can read verification cases; your role decides whether you see customer cases, vendor cases, or both."
+    ],
+    "keywords": [
+      "KYB",
+      "verification queue",
+      "search cases",
+      "status filter",
+      "verification",
+      "awaiting review"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 75,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-verification-queue",
+      "title": "Open the verification queue you need",
+      "summary": "Use the **CRM → Customers → Verification** tab (/customers/verification) for customer cases, /verification for all cases your roles allow, or /vendors/verification for vendor cases.",
+      "uiTargets": ["CRM → Customers", "Verification", "/verification"]
+    },
+    {
+      "id": "search-cases",
+      "title": "Search by name or code",
+      "summary": "Type a customer or vendor name or code into **Search cases**. The table shows Organization, Status badge, Required documents (for example X of Y accepted or None required), and Decided time or Not decided.",
+      "uiTargets": ["Search cases", "Organization", "Status", "Required documents", "Decided"]
+    },
+    {
+      "id": "filter-by-status",
+      "title": "Choose statuses or show all cases",
+      "summary": "Use the **Status** filter to pick from Draft, Awaiting review, Verified, Rejected, Expired, and Withdrawn. With no status chosen the queue shows only Awaiting review cases; **Clear filters** resets to all cases (status=all). Change rows per page (10, 25, 50, 100) and page through results.",
+      "uiTargets": ["Status", "All statuses", "Clear filters", "Show all cases"],
+      "callout": {
+        "tone": "info",
+        "title": "Default queue hides drafts",
+        "body": "The default view shows only cases awaiting review. Use Show all cases or pick statuses to find drafts, verified, rejected, or expired cases."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Queue filtered; filters and page kept in the URL",
+    "toastCopy": "",
+    "redirectPath": "/verification",
+    "downstreamEffects": [
+      "Refreshing or sharing the URL keeps the same search, status, and page.",
+      "Clicking an organization's name opens its verification case page."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see 'Your roles do not include verification'?",
+      "answer": "Your live grants do not include verification read access for this queue. Verification is for the people who review customer or vendor documents; ask an administrator if you need it."
+    },
+    {
+      "question": "Why does the default queue say 'Nothing is waiting for review.'?",
+      "answer": "No case is currently Awaiting review. Click Show all cases to see drafts, verified, rejected, expired, or withdrawn cases you can read."
+    },
+    {
+      "question": "Why does the page say 'The verification queue did not load'?",
+      "answer": "The queue request failed. Click Reload the queue; if the problem repeats, check your connection and access."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/verification/how-to-approve-or-reject-a-kyb-case",
+      "title": "How do I approve or reject a KYB verification case?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-upload-kyb-documents-and-submit-for-review",
+      "title": "How do I upload KYB documents and submit the case for review?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

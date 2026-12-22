@@ -1,0 +1,120 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-approve-request",
+    "title": "How to approve a request",
+    "description": "Review the frozen snapshot and approval route, then approve the active step with an optional comment recorded in the History log.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff", "management", "finance", "founder"],
+    "lastVerified": "2026-12-21",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Approve a request",
+    "estimatedMinutes": 2,
+    "appRoute": "/inbox/[id]",
+    "sidebarPath": "Work → Inbox",
+    "permissions": ["approvals.requests.act"],
+    "prerequisites": [
+      "You are the active-step approver, or you hold approvals.requests.act.",
+      "You did not prepare, edit, or submit the document yourself.",
+      "For Founder-role steps, you have a recent sign-in."
+    ],
+    "keywords": [
+      "approve",
+      "inbox",
+      "approval",
+      "comment",
+      "separation of duties",
+      "SoD",
+      "step-up",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-request",
+      "title": "Review the route, snapshot, and history",
+      "summary": "Open the request and read the Approval route timeline, Submitted details snapshot, any Attachments, and History. Confirm amounts in NPR (for example NPR 1,25,000.00) and the document number match what you expect.",
+      "uiTargets": ["Approval route", "Submitted details", "Attachments", "History"]
+    },
+    {
+      "id": "click-approve",
+      "title": "Click Approve in Your decision",
+      "summary": "In the Your decision panel, click Approve. If the request is waiting for someone else, the panel names that other approver and shows no form.",
+      "uiTargets": ["Your decision", "Approve"]
+    },
+    {
+      "id": "add-comment",
+      "title": "Optionally add a comment",
+      "summary": "In the Approve request dialog, read the guidance \"Your approval is recorded. If another step is required, the request goes to the next approver.\" and type a Comment under \"Anything the requester should know\" if helpful (up to 2,000 characters).",
+      "uiTargets": ["Approve request", "Comment"]
+    },
+    {
+      "id": "confirm-approve",
+      "title": "Confirm Approve",
+      "summary": "Click Approve in the dialog footer. The button shows \"Sending…\" while the decision is recorded.",
+      "uiTargets": ["Approve", "Sending…"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Pending → Approved at the active step; the request becomes Approved when the final step approves.",
+    "toastCopy": "Your approval was recorded.",
+    "redirectPath": "/inbox?decided=approve",
+    "downstreamEffects": [
+      "If another step exists, the next step becomes active and its approvers are notified with Approval needed: {documentNumber}.",
+      "On the final step the request is Approved and the subject document updates, such as a memo becoming Approved or a timesheet freezing cost rates.",
+      "The requester is notified \"{documentNumber} was approved\" and the audit event approvals.approve is recorded."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why am I taken to sign in again when approving?",
+      "answer": "Founder-role steps require a recent sign-in. Business OS sends you through fresh sign-in and returns you to /inbox/[id] so the approval can continue."
+    },
+    {
+      "question": "Why do I see \"You prepared this document, so you cannot approve it\"?",
+      "answer": "Separation of Duties (SoD: one person prepares, another approves) blocks anyone listed as preparer, editor, submitter, or attachment uploader. The refusal is shown under Decision not recorded and is audited."
+    },
+    {
+      "question": "Why does the page ask me to reload this request?",
+      "answer": "Your page held an older version of the request (409). Click Reload this request to see the latest step and decide from the fresh view."
+    },
+    {
+      "question": "Why is there no Approve button?",
+      "answer": "The request is waiting for a different approver, has already been decided, or is blocked because the next step has nobody eligible. The aside explains which case applies."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-return-request",
+      "title": "How to return a request for changes",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send the request back for correction instead."
+    },
+    {
+      "slug": "workspace/work/how-to-reject-request",
+      "title": "How to reject a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "End the approval with a recorded reason."
+    },
+    {
+      "slug": "workspace/work/how-to-approve-timesheets",
+      "title": "How to approve, return or reject timesheets in bulk",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Decide several timesheet entries at once."
+    },
+    {
+      "slug": "workspace/work/how-to-review-inbox",
+      "title": "How to review and filter your Inbox",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Find the request in your queue."
+    }
+  ]
+}

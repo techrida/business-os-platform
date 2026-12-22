@@ -1,0 +1,76 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-stop-automatic-payment-reminders",
+    "title": "How do I stop or restart automatic payment reminders for a customer?",
+    "shortTitle": "Pause payment reminders",
+    "description": "Turn automatic payment reminders off with a reason, or turn them back on, from the Terms by legal entity tab.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["finance", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/customers/[id]",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["settings.finance.write", "customers.credit_limit.write"],
+    "prerequisites": [
+      "Your live grants include Finance settings write or the customer credit-limit permission.",
+      "The customer is not merged."
+    ],
+    "keywords": ["reminders", "automatic reminders", "opt out", "overdue", "finance", "reason"],
+    "lastVerified": "2026-12-21",
+    "order": 18,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-terms-by-legal-entity",
+      "title": "Open the Terms by legal entity tab",
+      "summary": "Go to CRM → Customers, open the customer, and select the **Terms by legal entity** tab. Scroll to the bottom to find **Do not send automatic reminders**.",
+      "uiTargets": ["CRM → Customers", "Terms by legal entity", "Do not send automatic reminders"]
+    },
+    {
+      "id": "tick-reminders-off-and-give-reason",
+      "title": "Tick Do not send automatic reminders and give a reason",
+      "summary": "Tick **Do not send automatic reminders** and fill **Reason** (up to 500 characters) explaining why reminders should stop. To restart reminders, clear the checkbox instead.",
+      "uiTargets": ["Do not send automatic reminders", "Reason"]
+    },
+    {
+      "id": "save-reminder-setting",
+      "title": "Click Save",
+      "summary": "Click **Save**. A confirmed opt-out toast says **Automatic reminders are off for this customer.**; turning reminders back on says they are on again.",
+      "uiTargets": ["Save"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Automatic payment reminders turned off (with reason) or back on",
+    "toastCopy": "Automatic reminders are off for this customer.",
+    "redirectPath": "/customers/[id]",
+    "downstreamEffects": [
+      "Finance staff and other readers of the terms card see the recorded reason when reminders are off.",
+      "The reminder preference is saved on the customer for future overdue invoice reminder runs."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does ticking the box ask for a reason?",
+      "answer": "Business OS records why automatic reminders stop. Enter a reason up to 500 characters; an empty reason shows 'Say why reminders should stop.'"
+    },
+    {
+      "question": "Why do I see 'Your roles do not let you change reminders for this customer'?",
+      "answer": "Changing the reminder setting needs Finance settings write or the customer credit-limit permission (Finance or Founder by default)."
+    },
+    {
+      "question": "Why does my save say the customer changed?",
+      "answer": "Someone saved the customer after you opened the page. Reload the page to see the latest value, then tick or clear the reminder setting again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-set-customer-payment-terms-and-credit-limit",
+      "title": "How do I set a customer's payment terms and credit limit?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

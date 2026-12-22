@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "getting-started/nepal-fiscal-year-pan-vat-guide",
+    "title": "Nepal fiscal year, PAN, VAT and TDS guide",
+    "shortTitle": "Nepal fiscal & tax",
+    "description": "Understand Bikram Sambat dates, the Shrawan–Asar fiscal year, 9-digit PAN, 13% VAT and TDS codes, NPR formatting, FX freeze and approval bases in Business OS.",
+    "type": "reference",
+    "app": "workspace",
+    "module": "getting-started",
+    "roles": [
+      "all-staff",
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "procurement",
+      "warehouse",
+      "pmo"
+    ],
+    "estimatedMinutes": 6,
+    "appRoute": "/settings/formats",
+    "sidebarPath": "Settings → Company → Number and date format",
+    "permissions": [],
+    "prerequisites": [],
+    "keywords": [
+      "Nepal",
+      "BS",
+      "Bikram Sambat",
+      "fiscal year",
+      "2083/84",
+      "PAN",
+      "VAT",
+      "13%",
+      "TDS",
+      "NPR",
+      "lakh",
+      "crore",
+      "FX",
+      "exchange rate",
+      "threshold"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 3,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Everywhere money or a date appears: quotations, sales orders, invoices, vendor bills, VAT and TDS registers, generated PDFs, and Settings → Company → Number and date format.",
+    "who": "Everyone who prepares or checks a document, especially Sales, Procurement, Warehouse, Finance and Accountant. Finance and the Founder control rates, tax codes, numbering and formats.",
+    "connectsTo": "Settings → Finance (Currencies and exchange rates, Tax, Document numbering), Settings → Company, and the Sales VAT, Purchase VAT and TDS registers under Finance → Tax."
+  },
+  "keyRules": [
+    {
+      "title": "Bikram Sambat fiscal year: Shrawan–Asar",
+      "body": "Business dates use BS (Bikram Sambat: the Nepali calendar) alongside AD, in the Nepali fiscal year that runs Shrawan to Asar (for example FY 2083/84). Documents freeze their BS issue date and Nepali fiscal year, and fiscal numbers are gap-free."
+    },
+    {
+      "title": "13% default VAT and 9-digit PAN",
+      "body": "Default VAT (Value Added Tax) is 13%, configurable by tax code including exempt, zero-rated and reverse charge. Nepal domestic parties validate a 9-digit PAN (Permanent Account Number), for example 601234567; foreign parties use a foreign tax ID instead."
+    },
+    {
+      "title": "TDS uses real effective-dated codes",
+      "body": "TDS (Tax Deducted at Source) codes such as TDS_SERVICE and TDS_GOODS are effective-dated on payable bills. A made-up code is refused. Approved bill payable = net + VAT − TDS; P7 default rates stay labelled example until an accountant signs off."
+    },
+    {
+      "title": "FX rates freeze and expire after 7 days",
+      "body": "Finance enters manual mid-rates. A rate older than the configured limit (default 7 days) blocks issue with fx_rate_stale. Each document freezes its NPR equivalent, rate, source and date."
+    },
+    {
+      "title": "Approval bands use strict greater-than",
+      "body": "Thresholds compare the gross amount including VAT, in NPR equivalent, before TDS. Management is above NPR 1,00,000, Founder above NPR 10,00,000, and a discount strictly above 12% adds Management. Equality at a threshold does not trigger the higher band."
+    }
+  ],
+  "bodyMarkdown": "## Bikram Sambat dates and the Nepali fiscal year\n\nBusiness OS keeps business dates in BS (Bikram Sambat: the Nepali calendar) alongside AD. The fiscal year runs **Shrawan to Asar** and is written like **2083/84**. A date might read **15 Shrawan 2083** on a document or be picked as BS `2083-09-20` on a validity field.\n\n- Documents freeze the BS issue date and the Nepali fiscal year they were issued in. A quotation created in one fiscal year does not silently change year when printed later.\n- Document numbering follows the fiscal series (for example `QT-2083-0142` for FY 2083/84). Counters are gap-free: a rolled-back transaction does not consume a number.\n- Date pickers show the BS date under the AD date. Some native date inputs still display AD first; check the BS line below.\n- Internals and cut-offs use Kathmandu time, **UTC+05:45 (NPT, no daylight saving)**. Delegation windows, reminder slots and date holds all use Nepal time.\n- Customer-facing date format uses configurable presets in **Settings → Company → Number and date format**; the default is `dd MMM yyyy`.\n\n## Currency, grouping and rounding\n\n- Base currency is **NPR (Nepalese rupee)**. Quotations and invoices can also use **INR** and **USD** when enabled (`NPR`, `INR`, `USD` are enabled by default). Always show the currency code, for example `NPR 1,00,000.00` or `USD 1,250.00`.\n- NPR and INR use South Asian **lakh/crore grouping** (`12,50,000.00`); USD uses western grouping. **Settings → Company → Number and date format** can switch the grouping preference.\n- Amounts use exact decimal arithmetic, stored, computed and displayed to **2 decimals, half-up**. Percentages may carry 4 decimals. Never describe money as integer paisa.\n- Where a percentage split does not divide evenly, the final line or final payment slice absorbs the rounding remainder. Split payment schedules must total 100% before a quotation can be submitted.\n- Cheque-style amount in words is available alongside numeric amounts.\n\n## PAN, tax identity and phones\n\n- A Nepal domestic customer or vendor validates a **9-digit PAN/VAT** number such as `601234567`. Foreign parties use a **foreign tax ID** rather than a 9-digit Nepal PAN.\n- Changing a verified customer's or vendor's legal name, PAN, kind or country resets the verification (KYB: Know Your Business) checklist and requires documents to be uploaded again. Once a vendor is approved, Kind, Country, legal name and PAN are locked until a new KYB review.\n- A discarded vendor's PAN stays taken; restore the vendor instead of recreating it.\n- Phones use E.164 format with one box and a country flag. Nepal defaults to **+977**; mobile and landline numbers are validated. Typing `+44` resolves to the United Kingdom, `+39` to Italy and `+1` to the United States.\n\n## VAT (Value Added Tax)\n\n- Default VAT is **13%** (`tax.vat_rate`). VAT codes can include exempt, zero-rated and reverse charge; do not infer the tax treatment from a label, pick the code the accountant confirmed.\n- VAT is itemized separately from the subtotal on quotations and invoices. VAT rounding is half-up with largest-remainder style allocation where needed.\n- **Sales VAT register** (Finance → Tax → Sales VAT) lists issued tax invoices plus credit and debit notes by issue date. **Purchase VAT register** lists approved vendor bills plus vendor credit notes. Both export CSV with BS dates and NPR amounts.\n- Partial credit notes on a foreign-currency invoice credit VAT in proportion to the original invoice's VAT bucket, not by recomputing VAT. Crediting beyond an invoiced bucket is refused.\n- The VAT return, period close and similar books screens are not part of the visible navigation in the current version. Do not promise them.\n\n## TDS (Tax Deducted at Source)\n\n- TDS applies to payable vendor bills through effective-dated withholding codes. Use real codes such as **`TDS_SERVICE`** and **`TDS_GOODS`**; a made-up code is refused.\n- An approved bill's payable amount is **net + VAT − TDS**.\n- **Finance → Tax → TDS** is the register. P7 default rates are marked as examples until an accountant signs off; confirm rates with your accountant before relying on them.\n- Sales-side withholding is not recalculated on the quotation; any TDS shown on purchasing documents comes from the bill's TDS code.\n\n## FX (foreign exchange) freeze and staleness\n\n- Only Finance enters manual mid-rates (Founder can too by default). The Founder controls which currencies are enabled and the maximum rate age; Finance adds and updates rates.\n- A rate older than `fx.max_rate_age_days` (**default 7 days**) blocks document issue with `fx_rate_stale` (\"Ask Finance to add a current rate\").\n- Each quotation, invoice and credit note **freezes** its NPR equivalent, rate, source and date. Later rate changes never rewrite an issued document.\n- The INR peg of **1.6** is stored as an ordinary rate row, not hard-coded.\n- On a foreign-currency invoice, each partial credit note's NPR value is the original NPR multiplied by total credited so far divided by the original total, rounded half-up, minus the NPR already taken by earlier credit notes. The closing credit absorbs the remainder so cumulative NPR nets exactly at the cap.\n- Approval thresholds compare the **NPR equivalent**, not the foreign amount.\n\n## Approval thresholds and limits\n\nAll bands use the gross amount **including VAT**, in **NPR equivalent**, **before TDS**, and compare with strict `>`.\n\n| Rule | Default threshold | Where it applies |\n| --- | --- | --- |\n| Management approval | Above **NPR 1,00,000** | Quotations, commitments, bills, invoices and other routed documents |\n| Founder approval | Above **NPR 10,00,000** | Higher approval band on routed documents |\n| Discount adds Management | Strictly above **12%** | Quotations; 12% exactly does not add the step, 12.0001% does |\n| Delivery hold release | Finance up to **NPR 1,00,000**; Management above; Founder any amount | Confirmed sales orders waiting for an unpaid required advance |\n| Project budget | Management approves; Founder also above **NPR 1,000,000** | Project budgets |\n| Change request addendum | Above **NPR 100,000** before VAT | Priced change requests that amend a sales order |\n| UAT waiver | Management may waive critical observations; Founder above **NPR 1,000,000** contract value | User acceptance testing sign-off |\n\nThresholds are defaults and can be configured by the Founder. Never release a delivery hold by asking the order's creator: the creator can never release it, even if they are a Founder, except the narrow sole-eligible exception with a recorded reason.\n\n## Where to change formats and rates\n\n- **Settings → Company → Number and date format** — grouping and date presets.\n- **Settings → Finance → Currencies and exchange rates** — enabled currencies, rate entry and maximum rate age.\n- **Settings → Finance → Tax** — VAT codes and TDS codes.\n- **Settings → Finance → Document numbering** — numbering series per document type and fiscal year.\n- **Settings → Company → Saved terms** — reusable quotation and invoice terms.\n\nSettings saves check the version you opened. If someone else saved first, you see a stale message with **Reload**; reload and reapply your change.\n\n## Related reading\n\n- [Maker-checker and approvals explained](/docs/getting-started/maker-checker-approvals-explained)\n- [Finance and accounting role quickstart](/docs/roles/finance-and-accounting)\n- [Procurement and warehouse role quickstart](/docs/roles/procurement-and-warehouse)\n- [Quotations overview](/docs/workspace/crm/quotations)",
+  "related": [
+    {
+      "slug": "getting-started/maker-checker-approvals-explained",
+      "title": "Maker-checker and approvals explained",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "How approval routes, thresholds and separation of duties work."
+    },
+    {
+      "slug": "roles/finance-and-accounting",
+      "title": "Finance and accounting role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 6,
+      "description": "First-day checklist for Finance and Accountant users."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "How quotations handle VAT, BS validity dates and revisions."
+    },
+    {
+      "slug": "workspace/purchasing/po-approval",
+      "title": "How to review and approve a purchase order",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Purchase order approval with PAN, VAT and TDS checks."
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/how-to-update-the-company-profile-and-logo",
+    "title": "How to update the company profile and logo",
+    "shortTitle": "Update company profile",
+    "description": "Edit your company display name, PAN, address, contact details and authorised signatory card by card, and upload the logo that prints on documents.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/company",
+    "sidebarPath": "Settings → Company → Company profile",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [
+      "You are signed in as Founder or another holder of the settings write permission.",
+      "You have your company's 9-digit PAN (Permanent Account Number), registered address and authorised signatory details ready."
+    ],
+    "keywords": [
+      "company profile",
+      "letterhead",
+      "PAN",
+      "logo",
+      "address",
+      "signatory",
+      "stale setting"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 11,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-company-profile",
+      "title": "Open Settings → Company → Company profile",
+      "summary": "In the left sidebar open Settings, choose the Company group and select Company profile. The page shows the editable cards beside a live letterhead preview.",
+      "uiTargets": ["Settings → Company → Company profile", "Company profile"]
+    },
+    {
+      "id": "edit-identity",
+      "title": "Edit Display name or PAN number and save",
+      "summary": "In the Identity card, update Display name (the name printed on your documents) or PAN number, then click that card's Save.",
+      "uiTargets": ["Identity", "Display name", "PAN number", "Save"],
+      "callout": {
+        "tone": "info",
+        "title": "Partial save possible",
+        "body": "If the PAN or VAT number changed while you were editing, you may see \"The display name was saved, but the PAN or VAT number was changed by someone else. Reload to see the latest.\""
+      }
+    },
+    {
+      "id": "edit-address",
+      "title": "Fill in the Address card and save",
+      "summary": "Complete the required address line, city and country fields, then click Save. The letterhead preview updates beside the cards. Quotations and invoices cannot be made into PDFs until an address is saved.",
+      "uiTargets": ["Address", "Address line", "City", "Country", "Save"]
+    },
+    {
+      "id": "edit-contact",
+      "title": "Edit Contact details and save",
+      "summary": "In Contact, add or change phone numbers (up to the allowed limit), Email and Website. These print under the address, so click Save when done.",
+      "uiTargets": ["Contact", "Phone numbers", "Email", "Website", "Save"]
+    },
+    {
+      "id": "edit-signatory",
+      "title": "Set the Authorised signatory and save",
+      "summary": "Enter the Name and Title printed at the signature line, then click Save in that card.",
+      "uiTargets": ["Authorised signatory", "Name", "Title", "Save"]
+    },
+    {
+      "id": "upload-logo",
+      "title": "Upload the logo",
+      "summary": "In the Logo card choose or drop the logo image. The logo uploads and applies immediately without a separate Save button.",
+      "uiTargets": ["Logo"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Company profile updated on the letterhead and audit trail",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/company",
+    "downstreamEffects": [
+      "New documents and PDFs use the updated name, address, contact details, logo and signatory.",
+      "Every saved change is recorded in the audit trail.",
+      "A reset icon on a card clears that card after a confirm dialog and shows \"Reset to default.\""
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't my quotations or invoices be made into PDFs?",
+      "answer": "No address is saved yet. Add the required address fields in the Address card and click Save."
+    },
+    {
+      "question": "Why is Save disabled on a card?",
+      "answer": "That card has no unsaved changes. Each card has its own Save button, enabled only when its fields differ from the saved values."
+    },
+    {
+      "question": "Why did my save stop with a stale notice?",
+      "answer": "Someone else changed the same setting first (a stale_setting conflict). Your typed values stay on screen; reload to see the latest values and apply your change again."
+    },
+    {
+      "question": "How do I clear a card without editing every field?",
+      "answer": "Click the reset icon on Address, Contact or Authorised signatory and confirm the dialog (Clear the address?, Clear the contact details? or Clear the authorised signatory?)."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/company/company-profile-overview",
+      "title": "Company profile",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand the cards, settings keys and stale protection."
+    },
+    {
+      "slug": "workspace/settings/company/document-style-overview",
+      "title": "Document style and virus scanning",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Choose how your quotations look."
+    }
+  ]
+}

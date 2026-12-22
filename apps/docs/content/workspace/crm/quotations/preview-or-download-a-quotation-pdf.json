@@ -1,0 +1,92 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/preview-or-download-a-quotation-pdf",
+    "title": "How to preview or download a quotation's customer PDF",
+    "shortTitle": "View the quotation PDF",
+    "description": "Open the approved quotation's customer PDF through a single-use signed link, or request a retry if PDF preparation failed.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "finance", "accountant", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.read", "quotation.send"],
+    "prerequisites": [
+      "You have quotation.read.",
+      "The version is approved and its PDF render scan is clean. Retry additionally needs quotation.send."
+    ],
+    "keywords": ["quotation", "PDF", "download", "preview", "Customer PDF", "Retry", "revisions"],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "find-customer-pdf",
+      "title": "Find the Customer PDF fact",
+      "summary": "Open the quotation and look at the Customer PDF fact on the current revision panel, or open All revisions (N) and use the PDF column in the revisions table.",
+      "uiTargets": ["Customer PDF", "All revisions (N)", "PDF"]
+    },
+    {
+      "id": "view-pdf",
+      "title": "Click View PDF",
+      "summary": "Click View PDF to open the secure preview through a single-use signed link; use the viewer's download action to save {number}-rev{revisionNo}.pdf. Nothing is fetched until you click.",
+      "uiTargets": ["View PDF"]
+    },
+    {
+      "id": "handle-pending-or-retry",
+      "title": "Handle preparing or failed PDF states",
+      "summary": "While the sweeper renders, the fact reads Preparing PDF and auto-refreshes; if it times out it says Still preparing the PDF with Check again. If the render was given up, use Retry (needs quotation.send; toast Retry requested).",
+      "uiTargets": ["Preparing PDF", "Check again", "Retry"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only; opening or retrying does not change the quotation status",
+    "toastCopy": "Retry requested",
+    "downstreamEffects": [
+      "A single-use signed link is issued by the workspace route when you open the PDF.",
+      "Retry queues a fresh render and refreshes the page; a 409 means someone else already queued it.",
+      "Each revision keeps its own PDF in the All revisions table."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the Customer PDF fact say PDF available after approval?",
+      "answer": "Draft, submitted, and returned versions do not have a customer PDF. Only an approved version renders one."
+    },
+    {
+      "question": "Why does it say Not available instead of explaining what failed?",
+      "answer": "A failed, rejected, or infected scan shows the neutral label Not available and never states the scan reason in the interface."
+    },
+    {
+      "question": "Why is the Retry button missing or failing?",
+      "answer": "Retry requires quotation.send. A failed queue shows Could not request a retry; success shows Retry requested. If the render was given up, the page reads The PDF could not be prepared."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/send-a-quotation-to-the-customer",
+      "title": "How to send a quotation to the customer",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send the portal link once the PDF is approved and clean."
+    },
+    {
+      "slug": "workspace/crm/quotations/revise-a-quotation",
+      "title": "How to revise a quotation into a new version",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a new revision when an expired or rejected quote needs changes."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See the customer PDF lifecycle and states."
+    }
+  ]
+}

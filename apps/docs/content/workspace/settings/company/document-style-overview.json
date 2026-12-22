@@ -1,0 +1,121 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/document-style-overview",
+    "title": "Document style and virus scanning",
+    "shortTitle": "Document style",
+    "description": "Choose the quotation layout and primary colour on the Document templates page, and control virus scanning of uploaded files.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/documents",
+    "sidebarPath": "Settings → Company → Document templates",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [],
+    "keywords": [
+      "document style",
+      "quotation layout",
+      "primary colour",
+      "letterhead",
+      "virus scanning",
+      "document templates"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Company → Document templates (/settings/documents)",
+    "who": "The Founder or another holder of the settings write permission.",
+    "connectsTo": "Quotations and their PDF previews, plus uploaded-file scanning across the workspace."
+  },
+  "stateFlow": [
+    {
+      "label": "Layout selected",
+      "tone": "info",
+      "branch": "main",
+      "note": "Choose a radio card or expand a layout for a full-size preview."
+    },
+    {
+      "label": "Colour changed",
+      "tone": "info",
+      "branch": "main",
+      "note": "Pick a preset swatch or a custom colour; Save enables once something changed."
+    },
+    {
+      "label": "Saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "The style applies to new documents and drafts only."
+    },
+    {
+      "label": "Preview refresh failed",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Previews show the previous colour, but Save still keeps the colour you chose."
+    },
+    {
+      "label": "Reset to default",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Restores the default quotation style after confirmation."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Only holders of the settings write permission see the Virus scanning card and can save the style."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Quotation style only",
+      "body": "The Quotation style panel picks how quotations are laid out and the colour they use. Real renderer previews show each layout; expand one for a full-size dialog with Use this layout or Selected."
+    },
+    {
+      "title": "New documents and drafts only",
+      "body": "Page copy states: \"Changes apply to new documents and drafts. Documents already sent keep the look they were sent with.\""
+    },
+    {
+      "title": "Colour contrast is shown",
+      "body": "Preset swatches and a Custom colour picker sit beside a contrast strip labelled Header text so you can check legibility before saving."
+    },
+    {
+      "title": "Virus scanning is a separate card",
+      "body": "The Virus scanning card toggles \"Scan uploaded files for viruses\" (document.scan_enabled) and only appears for holders of the settings write permission."
+    },
+    {
+      "title": "Preview refresh failure",
+      "body": "While previews refresh, the page shows \"Updating previews…\". If refresh fails it says \"The previews could not be refreshed, so they show the previous colour. Save still keeps the colour you chose.\""
+    }
+  ],
+  "bodyMarkdown": "## Two different template screens\n\nThis page at `/settings/documents` is labelled **Document templates** in Settings but controls quotation **layout and primary colour** (plus virus scanning). The wording and merge-field blocks of quotations and contracts live on the separate **Templates** page at `/settings/documents/templates`.",
+  "related": [
+    {
+      "slug": "workspace/settings/company/how-to-change-the-look-of-quotations",
+      "title": "How to change the look of quotations",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Pick a layout and colour and save the style."
+    },
+    {
+      "slug": "workspace/settings/company/document-templates-overview",
+      "title": "Templates",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Edit the wording blocks of quotations and contracts."
+    },
+    {
+      "slug": "workspace/settings/company/company-profile-overview",
+      "title": "Company profile",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Set the letterhead details that appear on documents."
+    }
+  ]
+}

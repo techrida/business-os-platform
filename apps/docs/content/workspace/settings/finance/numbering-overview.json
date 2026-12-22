@@ -1,0 +1,113 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/numbering-overview",
+    "title": "Document numbering",
+    "shortTitle": "Document numbering",
+    "description": "Understand how the system hands out document numbers from one counter per document kind and fiscal year, and set the memo number prefix.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/numbering",
+    "sidebarPath": "Settings → Finance → Document numbering",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [],
+    "keywords": [
+      "document numbering",
+      "memo number prefix",
+      "counters",
+      "fiscal year",
+      "BS",
+      "MEMO",
+      "numbering sequence"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Document numbering (/settings/numbering)",
+    "who": "Finance and Accountant staff with finance settings write, plus the Founder.",
+    "connectsTo": "Memos, quotations, invoices, bills and other numbered documents across each fiscal year."
+  },
+  "stateFlow": [
+    {
+      "label": "Prefix configured",
+      "tone": "info",
+      "branch": "main",
+      "note": "Memo numbers use the saved prefix for future memos."
+    },
+    {
+      "label": "Counter created",
+      "tone": "success",
+      "branch": "main",
+      "note": "Created automatically when its first document is numbered."
+    },
+    {
+      "label": "Counter read-only",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Next number advances as documents are numbered; it cannot be edited here."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can change the memo number prefix."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains numbering settings when granted finance settings write."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reviews the counters table."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "System hands out numbers",
+      "body": "The page description reads \"Numbers are handed out by the system, one counter per kind of document and fiscal year.\" Numbers are never typed by hand on documents."
+    },
+    {
+      "title": "Memo number prefix",
+      "body": "The Memos card has one field, Memo number prefix (kind prefix). It accepts uppercase characters, up to 10, with the hint \"Two to ten capitals or digits, as in MEMO-2082/83-00001.\""
+    },
+    {
+      "title": "Counters are read-only",
+      "body": "The Counters panel explains \"Read-only. A counter is created when its first document is numbered.\" Its table shows Document, Fiscal year, Prefix and Next number."
+    },
+    {
+      "title": "Empty counters",
+      "body": "Before any document of a kind has been numbered the panel shows \"No counters yet — One appears when its first document is numbered.\""
+    }
+  ],
+  "bodyMarkdown": "## Fiscal years and prefixes\n\nA counter is kept per document kind and per fiscal year, so each Bikram Sambat (BS: Nepal's calendar) fiscal year starts its own sequence. The memo prefix becomes part of future memo numbers such as `MEMO-2082/83-00001`.",
+  "related": [
+    {
+      "slug": "workspace/settings/finance/how-to-change-the-memo-number-prefix",
+      "title": "How to change the memo number prefix",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Update the prefix for future memo numbers."
+    },
+    {
+      "slug": "workspace/settings/finance/company-accounts-overview",
+      "title": "Bank and expense accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage payment bank accounts and bill expense accounts."
+    }
+  ]
+}

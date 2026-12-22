@@ -1,0 +1,97 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/how-to-add-or-edit-a-saved-term-set",
+    "title": "How to add or edit a saved term set",
+    "shortTitle": "Add or edit term sets",
+    "description": "Add or edit ready-made quotation wording in the Saved terms tabs, choose the default set, or remove a set without changing written quotations.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/terms",
+    "sidebarPath": "Settings → Company → Saved terms",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [
+      "Your roles include the finance settings write permission or the Founder settings write permission.",
+      "You opened Settings → Company → Saved terms."
+    ],
+    "keywords": [
+      "saved terms",
+      "add term set",
+      "edit term set",
+      "make default",
+      "remove term set",
+      "quotation wording"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 41,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-saved-terms",
+      "title": "Open Saved terms and choose a term kind tab",
+      "summary": "Go to Settings → Company → Saved terms. Pick the tab for the kind of wording you want to manage, such as scope or payment terms.",
+      "uiTargets": ["Settings → Company → Saved terms", "Add term set"]
+    },
+    {
+      "id": "add-or-edit-term-set",
+      "title": "Click Add term set or the edit pencil",
+      "summary": "Click Add term set to create a new set, or click the pencil named Edit {name} on an existing row. The dialog is titled Add term set or Edit term set.",
+      "uiTargets": ["Add term set", "Edit {name}"]
+    },
+    {
+      "id": "save-term-set",
+      "title": "Enter Name and Text, then save",
+      "summary": "Fill in the set Name and its rich-text Text, then click Add term set or Save changes. The row appears in the list with a preview.",
+      "uiTargets": ["Name", "Text", "Add term set", "Save changes"],
+      "callout": {
+        "tone": "info",
+        "title": "Default choice",
+        "body": "Use Make default or Clear default on a row to choose which set fills that quotation field by default. Payment terms are not marked default here."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Term set added or updated",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/terms",
+    "downstreamEffects": [
+      "The set is listed under its term kind tab and offered to staff filling quotation fields.",
+      "Quotations already written keep their own text and are not changed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Will editing a term set change quotations I already wrote?",
+      "answer": "No. A quotation keeps its own text, so changing or removing a set never changes a quotation already written."
+    },
+    {
+      "question": "Why is there no Make default action on the payment terms tab?",
+      "answer": "Default marks apply to quotation wording sets. Payment terms are managed in the separate Payment terms panel with Add payment term and Rename or Retire actions."
+    },
+    {
+      "question": "What happens if I remove a term set?",
+      "answer": "The confirm dialog asks Remove \"{name}\"? and explains the set leaves the term sets list while written quotations keep their text. Removing does not rewrite any quotation."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/company/saved-terms-overview",
+      "title": "Saved terms and payment terms",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand term sets, default badges and payment terms."
+    },
+    {
+      "slug": "workspace/settings/company/how-to-add-rename-or-retire-a-payment-term",
+      "title": "How to add, rename or retire a payment term",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Manage due-on-receipt and due-in-N-days payment terms."
+    }
+  ]
+}

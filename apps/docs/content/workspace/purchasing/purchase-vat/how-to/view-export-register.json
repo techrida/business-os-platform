@@ -1,0 +1,105 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-vat/how-to/view-export-register",
+    "title": "How do I view and export the Purchase VAT register?",
+    "shortTitle": "View and export Purchase VAT",
+    "description": "Choose an AD date period, show the Purchase VAT register with BS dates and totals, and download the CSV export.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/payables/vat-register",
+    "sidebarPath": "Finance → Tax → Purchase VAT",
+    "permissions": ["payables.vat_register.read"],
+    "prerequisites": [
+      "You hold payables.vat_register.read (Accountant, Finance or Founder by default)."
+    ],
+    "keywords": [
+      "purchase VAT",
+      "VAT register",
+      "Show register",
+      "Export CSV",
+      "BS date",
+      "AD date",
+      "creditable VAT"
+    ],
+    "order": 91
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "choose-period",
+      "title": "Enter From (AD) and To (AD)",
+      "summary": "Open Finance → Tax → Purchase VAT. In the filter enter From (AD) and To (AD) dates in the Gregorian calendar (both required, end on or after start).",
+      "uiTargets": ["From (AD)", "To (AD)"]
+    },
+    {
+      "id": "show-register",
+      "title": "Click Show register",
+      "summary": "Click the Show register submit button to run the register for that period.",
+      "uiTargets": ["Show register"]
+    },
+    {
+      "id": "review-results",
+      "title": "Review the totals and table",
+      "summary": "Check the stat cards Taxable purchases and Creditable VAT, then the Purchase VAT table with Vendor / PAN (or Foreign vendor), Invoice, BS date, Taxable (NPR), VAT (NPR) and Total. Click an invoice link to open its bill.",
+      "uiTargets": ["Taxable purchases", "Creditable VAT", "Purchase VAT", "BS date", "Total"]
+    },
+    {
+      "id": "export-csv",
+      "title": "Click Export CSV",
+      "summary": "Click Export CSV to download purchase-vat-{from}-{to}.csv with the same period and server totals (columns PAN, Vendor, Invoice number, Invoice date (BS), Invoice date (AD), Taxable amount (NPR), VAT (NPR) plus a Total row).",
+      "uiTargets": ["Export CSV"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only query with URL parameters ?from=&to=; CSV downloaded",
+    "redirectPath": "/payables/vat-register?from=&to=",
+    "downstreamEffects": [
+      "Rows and the CSV export use the same server totals; only approved bills are included (draft, voided and discarded are excluded).",
+      "Each row carries its BS (Bikram Sambat) date for the VAT filing.",
+      "Invoice links open the approved bill for review or voiding."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the register refuse my period?",
+      "answer": "Both dates are required and the end must be on or after the start: \"Choose the start date.\" / \"Choose the end date.\" / \"Choose valid start and end dates, with the end on or after the start.\" The export returns 400 with the same message."
+    },
+    {
+      "question": "Why is the register empty for my period?",
+      "answer": "No approved bills with creditable VAT have invoice dates in that range: \"No creditable VAT in this period.\" with the hint \"Choose another period to view approved bills.\" Only approved bills are included; draft and voided bills never appear."
+    },
+    {
+      "question": "Why can I not open the register or download the CSV?",
+      "answer": "Without payables.vat_register.read the page says \"Your roles do not include the purchase VAT register.\" and the export route returns 403 JSON. If the query fails the page says \"The register did not load\"."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-vat/overview",
+      "title": "Purchase VAT Register",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Review creditable input VAT on approved bills by invoice date with BS dates and export the same totals as CSV."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/void-or-discard-bill",
+      "title": "How do I void an approved bill or discard a draft bill?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Void an approved bill with a vendor debit note when no payment blocks it, or discard a draft and free its invoice number."
+    }
+  ]
+}

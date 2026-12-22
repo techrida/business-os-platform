@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-verify-or-reject-payment",
+    "title": "How to verify or reject a submitted payment",
+    "shortTitle": "Verify or reject a payment",
+    "description": "Check a customer payment's proof and either verify it to issue an RCPT receipt or reject it with a reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payments/[id]",
+    "sidebarPath": "Finance → Payments → Customer receipts",
+    "permissions": ["payment.verify"],
+    "prerequisites": [
+      "The payment is in Awaiting verification status and its proof is readable.",
+      "You hold payment.verify (Finance; Founder all) and you did not record this payment yourself."
+    ],
+    "keywords": [
+      "verify payment",
+      "reject payment",
+      "RCPT",
+      "proof",
+      "receipt",
+      "separation of duties",
+      "self verification"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 42,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-payment-and-proof",
+      "title": "Open the payment and inspect Proof of payment",
+      "summary": "From Finance → Payments → Customer receipts open the receipt (or Not yet numbered). In Proof of payment click a clean filename to preview or download the proof and compare it with the payment details. Unscanned or blocked files show only the name and scan badge.",
+      "uiTargets": ["Customer receipts", "Proof of payment", "Payment overview"],
+      "callout": {
+        "tone": "warning",
+        "title": "You cannot verify your own payment",
+        "body": "The page shows Verification requires another reviewer when you recorded the payment. A second Finance user must verify it (403 separation_of_duties)."
+      }
+    },
+    {
+      "id": "verify-payment",
+      "title": "Verify: click Verify payment and confirm",
+      "summary": "Select Verify payment in the header. The Verify this payment dialog confirms that the proof matches the money received and that verification issues a receipt and makes the payment available to allocate. Click Verify payment in the dialog; Cancel leaves it awaiting verification.",
+      "uiTargets": ["Verify payment", "Verify this payment"]
+    },
+    {
+      "id": "reject-payment",
+      "title": "Reject: click Reject and give a reason",
+      "summary": "Select Reject in the header. In Reject this payment type Reason for rejecting (required, up to 1000 characters). If payment notices are switched on, the dialog notes that the customer will see this reason. Then click Reject payment.",
+      "uiTargets": ["Reject", "Reject this payment", "Reason for rejecting", "Reject payment"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Awaiting verification → Verified (verify) or Rejected (reject)",
+    "toastCopy": "Payment verified / Payment rejected",
+    "downstreamEffects": [
+      "Verify assigns an RCPT number with fiscal year, generates the receipt PDF, freezes the NPR snapshot for foreign currency and shows the Allocate this payment panel to allocators.",
+      "Reject keeps the customer's invoices open and stores Reason for rejection in the payment details.",
+      "Rejected is terminal; a corrected payment must be recorded again."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is verification refused for me?",
+      "answer": "You recorded this payment, so someone else in Finance must verify it. Ask a colleague to open it and verify; the API refuses self-verification with 403 separation_of_duties."
+    },
+    {
+      "question": "Why is a rejection reason refused?",
+      "answer": "A reason is required and must be under 1000 characters. Empty gives Say why. The reason is kept with the payment; over 1000 gives Keep the reason under 1,000 characters."
+    },
+    {
+      "question": "Why does the page say the payment changed after it was opened?",
+      "answer": "Someone else may have verified, rejected or reversed it. Reload this page to see where it stands. If an action is still saving, wait a moment and try again."
+    },
+    {
+      "question": "Why does verification fail on the exchange rate?",
+      "answer": "For a foreign-currency payment the verify-day exchange rate can be stale (fx_rate_stale). Finance must enter today's rate, then verify again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-record-customer-payment",
+      "title": "How to record a customer payment with proof",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/sales/how-to-allocate-payment",
+      "title": "How to allocate a verified payment across invoices",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/how-to-reverse-payment",
+      "title": "How to reverse a verified payment",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

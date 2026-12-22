@@ -1,0 +1,169 @@
+{
+  "frontmatter": {
+    "slug": "workspace/insights/reports",
+    "title": "Reports & insights",
+    "shortTitle": "Reports",
+    "description": "Browse the Reports hub, run pipeline and quotation reports, open the Commercial dashboard and Lost deals, and jump to receivables aging.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "insights",
+    "roles": ["management", "finance", "accountant", "sales", "marketing", "founder"],
+    "estimatedMinutes": 5,
+    "appRoute": "/reports",
+    "sidebarPath": "Insights → Reports",
+    "permissions": ["reports.commercial.read", "crm.opportunity.read", "ar.read"],
+    "prerequisites": [],
+    "keywords": [
+      "reports",
+      "insights",
+      "pipeline",
+      "quotations",
+      "commercial dashboard",
+      "lost deals",
+      "receivables aging",
+      "dashboard"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Insights → Reports (/reports, /reports/[key], /reports/commercial and /reports/lost-deals)",
+    "who": "Any staff member sees only the report cards they can read: reports.commercial.read for pipeline and quotations, crm.opportunity.read for Lost deals and ar.read for receivables aging.",
+    "connectsTo": "Opportunities, Quotations, and the Receivables aging report."
+  },
+  "stateFlow": [
+    {
+      "label": "Reports hub",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Grouped cards the caller may see: Commercial first, then Billing and Projects groups returned by the API."
+    },
+    {
+      "label": "Built-in report runner",
+      "tone": "info",
+      "branch": "main",
+      "note": "Pipeline and Quotations run at /reports/[key] with one bar chart per currency above the full table."
+    },
+    {
+      "label": "Dedicated report page",
+      "tone": "info",
+      "branch": "main",
+      "note": "Commercial dashboard, Lost deals and Receivables aging open their own pages with their own filters."
+    },
+    {
+      "label": "No reports available",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The hub shows You have no reports yet. Ask an administrator for access."
+    },
+    {
+      "label": "Report refused or failed",
+      "tone": "error",
+      "branch": "exception",
+      "note": "403 shows You do not have access to this report; load errors offer Reload the report; an invalid key returns 404."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Full access to the Commercial dashboard, Pipeline, Quotations, Lost deals and Receivables aging."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Full access to commercial reports and Receivables aging."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Full access to commercial reports and Receivables aging."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Own scope on the Commercial dashboard, Pipeline and Quotations; Lost deals for deals they can open."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Own scope on the Commercial dashboard, Pipeline and Quotations."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Holds every permission at all scopes."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Data follows your read scope",
+      "body": "Report data is scoped inside the API by the caller's read scope. Sales and Marketing users with own scope see only their own records; group totals never reveal other people's deals."
+    },
+    {
+      "title": "Currencies never share an axis",
+      "body": "The report runner draws one bar chart per currency series, and quotation totals by value are grouped per currency."
+    },
+    {
+      "title": "Pipeline covers open opportunities",
+      "body": "Pipeline counts open opportunities only (not won or lost), filtered by expected close month, owner, source and currency, and grouped by stage or owner. Unowned deals appear as No owner."
+    },
+    {
+      "title": "Quotations follow the current version status",
+      "body": "Quotations are counted by the current version status from Draft through Accepted, Rejected, Expired, Cancelled and Superseded. The source filter does not apply to quotations."
+    },
+    {
+      "title": "Lost deals use the trailing 12 months",
+      "body": "Lost deals counts only deals the caller may open, grouped by lost reason and month over the last 12 months, with retired reasons marked (retired) and missing reasons shown as No reason given."
+    },
+    {
+      "title": "No CSV export on general reports",
+      "body": "Although reports.export exists on Management and Finance, no export or CSV button is present on the report pages. Only the Sales VAT register has a CSV export in this area."
+    }
+  ],
+  "bodyMarkdown": "## What the Reports hub contains\n\n**Commercial** group: Commercial dashboard, Pipeline and Quotations, plus Lost deals. **Billing** group: Receivables aging. **Projects** reports appear when the API returns them and you can read them.\n\n### The built-in report runner\n\nThe runner at `/reports/[key]` takes query filters `from`, `to`, `currency` and `groupBy`, draws one bar chart per currency and shows the full table underneath. Clicking a group value links into the matching Opportunities or Quotations list filter where supported.\n\n### Export note\n\nThere is no export control on general Reports pages. To download sales VAT data, use the Export CSV button on the Sales VAT register.",
+  "related": [
+    {
+      "slug": "workspace/insights/how-to-run-a-report",
+      "title": "How to browse and run a report",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open the Reports hub and read a built-in report or dedicated page."
+    },
+    {
+      "slug": "workspace/insights/how-to-use-commercial-dashboard",
+      "title": "How to use the Commercial dashboard",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Filter pipeline and quotation views on one page."
+    },
+    {
+      "slug": "workspace/insights/how-to-view-lost-deals",
+      "title": "How to view the Lost deals report",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read lost reasons by month for the last 12 months."
+    },
+    {
+      "slug": "workspace/sales/sales-vat-register",
+      "title": "Sales VAT register",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "The one report area with a CSV export button."
+    }
+  ]
+}

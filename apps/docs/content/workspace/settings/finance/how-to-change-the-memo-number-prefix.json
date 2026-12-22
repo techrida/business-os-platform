@@ -1,0 +1,84 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-change-the-memo-number-prefix",
+    "title": "How to change the memo number prefix",
+    "shortTitle": "Change memo prefix",
+    "description": "Update the uppercase memo number prefix used for future memos while the read-only Counters table stays managed by the system.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 1,
+    "appRoute": "/settings/numbering",
+    "sidebarPath": "Settings → Finance → Document numbering",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [
+      "Your roles include finance settings write or the Founder settings write permission.",
+      "You opened Settings → Finance → Document numbering."
+    ],
+    "keywords": ["memo number prefix", "document numbering", "MEMO", "prefix", "counters"],
+    "lastVerified": "2026-12-21",
+    "order": 41,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-numbering",
+      "title": "Open Settings → Finance → Document numbering",
+      "summary": "In the Finance settings group choose Document numbering. The Memos card shows Memo number prefix above the Counters panel.",
+      "uiTargets": ["Settings → Finance → Document numbering", "Memos", "Memo number prefix"]
+    },
+    {
+      "id": "edit-prefix-and-save",
+      "title": "Edit Memo number prefix and click Save",
+      "summary": "Enter the new prefix using two to ten capitals or digits, as in MEMO-2082/83-00001, then click Save. Future memo numbers use the new prefix; the Counters table below remains read-only.",
+      "uiTargets": ["Memo number prefix", "Save", "Counters"],
+      "callout": {
+        "tone": "info",
+        "title": "Counters are read-only",
+        "body": "A counter is created automatically when its first document is numbered. The Counters table shows Document, Fiscal year, Prefix and Next number without edit controls."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Memo number prefix updated for future memos",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/numbering",
+    "downstreamEffects": [
+      "New memos use the new prefix in their system-generated numbers.",
+      "Assembly of counters continues per document kind and fiscal year; the table stays read-only."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I edit the Next number in Counters?",
+      "answer": "Counters are read-only and advance only when documents are numbered. The panel states this above the table."
+    },
+    {
+      "question": "Why is my prefix rejected?",
+      "answer": "The hint requires two to ten capitals or digits, for example MEMO-2082/83-00001. Shorten it or use only uppercase letters and digits."
+    },
+    {
+      "question": "Why is Counters empty?",
+      "answer": "No documents have been numbered yet. A counter appears as soon as its first document is numbered."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/numbering-overview",
+      "title": "Document numbering",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Understand counters, prefixes and fiscal-year sequences."
+    },
+    {
+      "slug": "workspace/settings/finance/company-accounts-overview",
+      "title": "Bank and expense accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage payment bank accounts and bill expense accounts."
+    }
+  ]
+}

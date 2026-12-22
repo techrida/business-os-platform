@@ -1,0 +1,120 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-add-an-employee",
+    "title": "How to add an employee",
+    "shortTitle": "Add an employee",
+    "description": "Create an employee record with employee number, legal name, employment type, dates, and an optional linked login, then open the new record.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["hr", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/people/new",
+    "sidebarPath": "People → Employees → Add employee",
+    "permissions": ["employee.write"],
+    "prerequisites": [
+      "You hold employee.write; otherwise /people/new returns not found.",
+      "The staff login exists already if you want to link one while creating the record."
+    ],
+    "keywords": [
+      "add employee",
+      "new employee",
+      "employee number",
+      "legal name",
+      "employment type",
+      "probation",
+      "join date",
+      "link login"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 220,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-add-employee",
+      "title": "Open Add employee",
+      "summary": "From People → Employees click Add employee, which opens /people/new. The breadcrumb reads Employees > Add employee.",
+      "uiTargets": ["People → Employees", "Add employee"]
+    },
+    {
+      "id": "fill-employment",
+      "title": "Fill the Employment panel",
+      "summary": "Enter Employee number and Legal name (both required), then optional Preferred name, Work email, and Work phone. Choose Employment type: Permanent, Probation, Contract, Part time, Intern, or Consultant. Set optional Join date and Probation ends dates.",
+      "uiTargets": [
+        "Employee number",
+        "Legal name",
+        "Preferred name",
+        "Work email",
+        "Work phone",
+        "Employment type",
+        "Join date",
+        "Probation ends"
+      ]
+    },
+    {
+      "id": "link-login-optional",
+      "title": "Optionally link a login",
+      "summary": "Use the Login picker to choose an active staff member if this employee should sign in immediately. Leave it empty to link a login later from the record.",
+      "uiTargets": ["Login"],
+      "callout": {
+        "tone": "info",
+        "title": "Prefilled login",
+        "body": "Opening /people/new?userId=<id> preselects that login when the id is a valid UUID."
+      }
+    },
+    {
+      "id": "save-employee",
+      "title": "Save the employee",
+      "summary": "Click Save in the header. While saving the button reads Saving. Missing required fields show beside their fields; an API refusal shows at the top of the form.",
+      "uiTargets": ["Save", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New → Onboarding employee record",
+    "toastCopy": "Employee added.",
+    "redirectPath": "/people/[id]?created=1",
+    "downstreamEffects": [
+      "The new employee opens on its record page with an Employee added notice.",
+      "The employee appears in the directory with Onboarding status and is available in employee pickers.",
+      "You can now assign a manager, assign a position, set personal details, identity numbers, and bank accounts.",
+      "The linked login, if chosen, connects the staff sign-in to this employee record."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /people/new return not found?",
+      "answer": "Adding employees requires employee.write. Ask an administrator to grant it in Settings → Access."
+    },
+    {
+      "question": "Why does Save show Your roles do not include this change?",
+      "answer": "The permission check refused employee.write for your account. Reload after an administrator grants it."
+    },
+    {
+      "question": "Why does the form show Check the highlighted fields or a server error?",
+      "answer": "A required field (Employee number or Legal name) is empty or a value is invalid. Fix the highlighted field; if the API refused a duplicate or conflicting value, its message shows at the top of the form."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/people-directory-overview",
+      "title": "Employees",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-an-employee-record",
+      "title": "How to manage an employee record",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-fix-people-gaps",
+      "title": "How to fix people gaps",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

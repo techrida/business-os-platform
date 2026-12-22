@@ -1,0 +1,97 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-use-the-employee-structure",
+    "title": "How to read the employee reporting structure",
+    "shortTitle": "Employee structure",
+    "description": "Read the reporting lines tree of employees by manager, see each person's position, department, and head badge, and open their record.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["all-staff", "management", "hr", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/people/structure",
+    "sidebarPath": "People → Employees → Structure",
+    "permissions": ["employee.directory.read"],
+    "prerequisites": [
+      "You hold employee.directory.read.",
+      "Employees have manager assignments in their Employment tab for the tree to nest under a manager."
+    ],
+    "keywords": [
+      "reporting structure",
+      "reporting lines",
+      "org chart",
+      "manager",
+      "department head",
+      "position",
+      "employee tree"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 240,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-structure",
+      "title": "Open Structure",
+      "summary": "From People → Employees select Structure at /people/structure. The tab appears with employee.directory.read.",
+      "uiTargets": ["People → Employees", "Structure"]
+    },
+    {
+      "id": "read-tree",
+      "title": "Read the reporting lines tree",
+      "summary": "The Reporting lines panel nests each employee under their manager. Each node shows the employee name as a link, then position title and department joined by a dot, and a Head badge when the employee is a department head. Nodes with no manager, or whose manager is not in the structure, appear at the top level; people are sorted by name under each manager.",
+      "uiTargets": ["Reporting lines", "Head"]
+    },
+    {
+      "id": "open-record-from-tree",
+      "title": "Open an employee record from the tree",
+      "summary": "Click any employee name to open /people/[id], where you can view employment and, with people.structure.manage, assign or end manager and position assignments.",
+      "uiTargets": ["Employee name link"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only reporting tree",
+    "toastCopy": "",
+    "redirectPath": "/people/structure",
+    "downstreamEffects": [
+      "Manager assignments changed on an employee record appear in the tree on the next load.",
+      "The same manager links drive Team attendance, the team leave calendar, and Team performance reviews."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say No one is in the structure yet?",
+      "answer": "No employee with a directory record is available to show. Add employees first, or ask HR to complete their records."
+    },
+    {
+      "question": "Why does the page say The structure did not load?",
+      "answer": "The structure read failed. Click Try again later or reload the page after a moment."
+    },
+    {
+      "question": "Why does an employee appear at the top level instead of under a manager?",
+      "answer": "They have no current manager assignment, or the manager is not included among the visible structure nodes. Assign a manager on their Employment tab."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/people-directory-overview",
+      "title": "Employees",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-an-employee-record",
+      "title": "How to manage an employee record",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-fix-people-gaps",
+      "title": "How to fix people gaps",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

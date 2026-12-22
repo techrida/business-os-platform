@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-set-customer-payment-terms-and-credit-limit",
+    "title": "How do I set a customer's payment terms and credit limit?",
+    "shortTitle": "Set terms & credit limit",
+    "description": "Choose payment terms and set or remove a credit limit for a customer, stored per acting legal entity in NPR.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/customers/[id]",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.write", "customers.credit_limit.write"],
+    "prerequisites": [
+      "Payment terms need edit access to the customer; credit limits need the credit-limit permission (Finance or Founder by default).",
+      "The customer is not merged and you are acting for a legal entity (terms are stored per legal entity in NPR)."
+    ],
+    "keywords": [
+      "payment terms",
+      "credit limit",
+      "NPR",
+      "legal entity",
+      "credit hold",
+      "terms by legal entity"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 15,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "change-payment-terms",
+      "title": "Choose payment terms for the acting legal entity",
+      "summary": "Open the customer's **Commercial terms** card, click **Change** on the **Payment terms** row, and in **Payment terms with `<entity>`** select a term from the list (only active terms are offered, plus **No payment terms**). Click **Save**.",
+      "uiTargets": ["Commercial terms", "Payment terms", "Change", "Payment terms with", "Save"]
+    },
+    {
+      "id": "change-credit-limit",
+      "title": "Set or remove the credit limit",
+      "summary": "Click **Change** on the **Credit limit** row. In **Credit limit with `<entity>`** choose **Set a limit** and enter **Credit limit (NPR)**, or choose **No limit (orders are never held for credit)**. Click **Save**.",
+      "uiTargets": [
+        "Credit limit",
+        "Set a limit",
+        "No limit (orders are never held for credit)",
+        "Credit limit (NPR)",
+        "Save"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Zero is a real limit",
+        "body": "0.00 is a real limit that holds any order unless the customer has enough credit on account to cover it. Choose No limit only when orders should never be held for credit."
+      }
+    },
+    {
+      "id": "review-terms-by-entity",
+      "title": "Review all legal entities in the Terms by legal entity tab",
+      "summary": "Switch to the **Terms by legal entity** tab to see every entity's stored terms read-only. Editing always applies to the entity you are currently acting for; if the entity changes while a dialog is open, reload and try again.",
+      "uiTargets": ["Terms by legal entity"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Payment terms or credit limit saved for the acting legal entity",
+    "toastCopy": "Payment terms saved / Payment terms cleared / Credit limit saved / Credit limit removed. Orders are no longer held for credit.",
+    "redirectPath": "/customers/[id]",
+    "downstreamEffects": [
+      "New quotations and sales orders for this legal entity use the saved payment terms and credit limit.",
+      "When a sales order is confirmed, open receivables plus that order are compared with the limit; an over-limit order needs a credit override first.",
+      "Every terms change is recorded in the audit log."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see 'Your roles do not include setting credit limits'?",
+      "answer": "Credit limits need the credit-limit permission, held by Finance and Founder by default. Payment terms can still be changed by anyone with customer edit access."
+    },
+    {
+      "question": "Why is my amount rejected?",
+      "answer": "Enter NPR using up to two decimals, for example 1,00,000.00, with no inner spaces or negative sign. A stray comma is refused; use a decimal point and standard grouping."
+    },
+    {
+      "question": "What does 'Legal entity changed' mean?",
+      "answer": "You switched the acting legal entity while the dialog was open, so saving would write to the wrong entity. Reload the page and reopen the dialog for the correct entity."
+    },
+    {
+      "question": "Why did nothing save?",
+      "answer": "If the value is the same as what is already stored, Business OS shows a Nothing changed notice and posts nothing. A 409 conflict reloads the latest values so you can reapply your change."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-stop-automatic-payment-reminders",
+      "title": "How do I stop or restart automatic payment reminders for a customer?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/crm/opportunities/how-to-override-a-credit-hold-on-an-opportunity",
+      "title": "How do I override a credit hold on an opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-assign-a-customer-account-owner",
+      "title": "How do I change a customer's account owner?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-delegate-approvals-during-leave",
+    "title": "How to delegate approvals during leave",
+    "shortTitle": "Delegate approvals",
+    "description": "Let one person act for another for a chosen period, optionally limited to a document type, with a reason and an audit-safe Revoke action.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/workflows",
+    "sidebarPath": "Settings → Organisation → Approval workflows",
+    "permissions": ["approvals.delegations.write"],
+    "prerequisites": [
+      "You hold the approval delegations write permission.",
+      "You know who is handing over, who is taking over, and the start and end times (Nepal time)."
+    ],
+    "keywords": [
+      "delegation",
+      "leave cover",
+      "handover",
+      "act for another",
+      "revoke delegation",
+      "Nepal time"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 44,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-delegations",
+      "title": "Jump to Delegations",
+      "summary": "On Approval workflows use the On this page jump navigation to Delegations. The section explains that a delegation lets one person act for another for a period, such as during leave, and revoking keeps the record in the audit trail.",
+      "uiTargets": ["Delegations"]
+    },
+    {
+      "id": "choose-people",
+      "title": "Choose Handing over (from) and Taking over (to)",
+      "summary": "In the New delegation panel pick the person handing over and the person taking over. They must be two different people.",
+      "uiTargets": ["Handing over (from)", "Taking over (to)"],
+      "callout": {
+        "tone": "info",
+        "title": "Nepal time",
+        "body": "Times are Nepal time (UTC+05:45). While the delegation runs, the person taking over can act on steps that were meant for the person handing over."
+      }
+    },
+    {
+      "id": "set-window-and-reason",
+      "title": "Set Starts, Ends, optional Document type and Reason, then click Create delegation",
+      "summary": "Choose the Starts and Ends date-times, optionally pick a Document type (placeholder All documents) and enter a Reason (up to 500 characters). Click Create delegation. Success reports \"Delegation created.\".",
+      "uiTargets": [
+        "Starts",
+        "Ends",
+        "Document type",
+        "All documents",
+        "Reason",
+        "Create delegation"
+      ]
+    },
+    {
+      "id": "revoke-delegation",
+      "title": "Revoke a delegation early when needed",
+      "summary": "In the active delegations table find the row and click Revoke, then confirm. The record stays in the audit trail; it just stops counting. Success reports \"Delegation revoked.\".",
+      "uiTargets": ["Revoke"],
+      "callout": {
+        "tone": "warning",
+        "title": "Revoking stops cover immediately",
+        "body": "The confirm explains that the person taking over will no longer be able to act for the other. You can create a new delegation later if needed."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Delegation created (Active), or Active → Revoked",
+    "toastCopy": "Delegation created. / Delegation revoked.",
+    "redirectPath": "/settings/workflows",
+    "downstreamEffects": [
+      "During the window, the person taking over can act on approval steps meant for the person handing over, limited to the chosen document type if set.",
+      "The active delegations table lists From, To, Window (Nepal time), Applies to and Reason.",
+      "Revoking stops the cover immediately while the record stays in the audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Create delegation ask me to choose two different people?",
+      "answer": "The form validates \"Choose who is handing over and who takes over.\" and \"A person cannot delegate to themselves.\" Pick two different colleagues."
+    },
+    {
+      "question": "Why is my time window rejected?",
+      "answer": "Both Ends and Starts are required (\"Enter the start time.\" / \"Enter the end time.\"), and \"The end must be after the start.\" Times are Nepal time (UTC+05:45)."
+    },
+    {
+      "question": "Why must I enter a Reason?",
+      "answer": "The form requires a reason and shows \"Enter why the person is standing in.\" The reason (up to 500 characters) is stored with the delegation and appears in the active table."
+    },
+    {
+      "question": "Does revoking delete the delegation history?",
+      "answer": "No. Revoking keeps the record in the audit trail; it just stops counting for approval cover."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/approval-workflows-overview",
+      "title": "Approval workflows",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Understand workflows, versions, groups, delegations and Try it."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-manage-approval-groups",
+      "title": "How to manage approval groups",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create groups and manage member windows."
+    }
+  ]
+}

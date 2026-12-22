@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-orders/how-to/short-close-cancel-recreate",
+    "title": "How do I short-close, cancel or cancel-and-recreate a purchase order?",
+    "shortTitle": "Short-close / cancel a PO",
+    "description": "End open purchase orders with the right action and reason: short-close, cancel or cancel and recreate a draft.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["procurement", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/procurement/orders/[id]",
+    "sidebarPath": "Purchasing → Purchase orders → header actions",
+    "permissions": ["procurement.po.issue"],
+    "prerequisites": [
+      "You hold procurement.po.issue.",
+      "Short-close needs Partly received; Cancel order and Cancel and recreate need Issued with nothing received.",
+      "No draft receipt is open. Cancel also needs no non-voided bills."
+    ],
+    "keywords": [
+      "short-close",
+      "cancel purchase order",
+      "cancel and recreate",
+      "reason",
+      "PO_HAS_BILLS",
+      "PO_HAS_RECEIPTS"
+    ],
+    "order": 55
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "short-close",
+      "title": "Short-close a partly received order",
+      "summary": "On Partly received click Short-close. In the \"Short-close {number}\" dialog enter Reason (\"The audit trail keeps this.\") and click Short-close order. Done: \"The purchase order was short-closed. What has not arrived is no longer expected.\"",
+      "uiTargets": ["Short-close", "Reason", "Short-close order"]
+    },
+    {
+      "id": "cancel-order",
+      "title": "Cancel an issued order before anything is received",
+      "summary": "On Issued click Cancel order. In \"Cancel {number}\" (\"Cancelling stops the order before anything is received. Discard any draft receipt from its detail page first…\") enter Reason and click Cancel order. Done: \"The purchase order was cancelled.\"",
+      "uiTargets": ["Cancel order", "Reason"]
+    },
+    {
+      "id": "cancel-and-recreate",
+      "title": "Cancel and recreate when a new draft is needed",
+      "summary": "Click Cancel and recreate. In \"Cancel and recreate {number}\" (\"This order is cancelled and a new draft with the same lines and prices opens. Change its vendor there, then issue it…\") enter Reason and click Cancel and recreate. You are redirected to the new draft PO.",
+      "uiTargets": ["Cancel and recreate", "Reason"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Partly received → Short-closed; Issued → Cancelled; Issued → old Cancelled + new Draft",
+    "toastCopy": "The purchase order was short-closed. / The purchase order was cancelled.",
+    "redirectPath": "/procurement/orders/[id]",
+    "downstreamEffects": [
+      "Both linked orders show Replaced by / Replaces facts and the reason under Reason it ended.",
+      "A recreated draft keeps the same lines and prices so you can change its vendor and issue it.",
+      "Short-closed and Cancelled orders stop expecting deliveries; confirmed receipts stay intact."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can the order not be closed right now?",
+      "answer": "A draft receipt may still be open, or the order changed (PO_HAS_RECEIPTS): \"This purchase order can't be closed right now. It may have changed, or a draft receipt may still be open on it. Confirm or discard the draft receipt from its detail page, reload, and try again.\""
+    },
+    {
+      "question": "Why does cancel mention vendor bills?",
+      "answer": "Non-voided bills still refer to the order (PO_HAS_BILLS): \"Vendor bills that are not voided still refer to this order. Void them from their pages, then cancel the order again.\""
+    },
+    {
+      "question": "Why is cancel unavailable after a receipt?",
+      "answer": "Cancel only works on Issued with nothing received. Once a receipt is confirmed, short-close (from Partly received) or amend the order instead; Cancel and recreate also refuses once receipts are confirmed."
+    },
+    {
+      "question": "Why does the dialog refuse to continue without a reason?",
+      "answer": "Short-close, Cancel and Cancel and recreate all require a reason: \"Say why, so the audit trail keeps it.\" Enter it and confirm again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/change-vendor-draft-po",
+      "title": "How do I change the vendor on a draft purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Change the vendor on a draft PO to another RFQ vendor with a quotation, handling VAT warning and approval routing."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/issue-po",
+      "title": "How do I issue a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Issue a draft PO raised from an approved commitment, optionally edit its terms and generate version 1 with its PDF."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/reverse-or-discard-receipt",
+      "title": "How do I reverse a confirmed receipt or discard a draft?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Discard a draft receipt to release reserved quantities or reverse a confirmed receipt with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/void-or-discard-bill",
+      "title": "How do I void an approved bill or discard a draft bill?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Void an approved bill with a vendor debit note when no payment blocks it, or discard a draft and free its invoice number."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/overview",
+      "title": "Purchase Orders",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Track purchase orders raised automatically on commitment approval: issue, versions, PDFs, vendor change, amendments and close-outs."
+    }
+  ]
+}

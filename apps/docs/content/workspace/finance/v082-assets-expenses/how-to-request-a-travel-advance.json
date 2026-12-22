@@ -1,0 +1,120 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-request-a-travel-advance",
+    "title": "How to request a travel advance",
+    "shortTitle": "Request an advance",
+    "description": "Fill in the trip, amount and cost centre, save a draft and submit a travel advance for approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["all-staff", "finance"],
+    "estimatedMinutes": 3,
+    "appRoute": "/expenses/advances/new",
+    "sidebarPath": "Work → Expenses → Advances → Request advance",
+    "permissions": ["expense.claim"],
+    "prerequisites": [
+      "You hold the live expense claim grant.",
+      "You have an employee record in the acting entity.",
+      "Finance has set the advance settlement period and at least one active cost centre exists."
+    ],
+    "keywords": [
+      "request advance",
+      "travel advance",
+      "trip",
+      "destination",
+      "purpose",
+      "cost centre",
+      "project",
+      "settlement",
+      "NPR",
+      "INR",
+      "USD"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 621,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-advances",
+      "title": "Click Request advance on the Advances tab",
+      "summary": "Go to Work → Expenses → Advances and click Request advance. The new advance page opens at /expenses/advances/new. Without the expense claim grant it redirects back to Advances.",
+      "uiTargets": ["Work → Expenses → Advances", "Request advance"]
+    },
+    {
+      "id": "fill-in-trip-and-amount",
+      "title": "Describe the trip and the amount needed",
+      "summary": "Enter a Purpose (up to 500 characters) and Destination (up to 200), pick Trip starts and Trip ends, choose the Currency (NPR, INR or USD), enter the Amount, choose a required Cost centre and optionally a Project.",
+      "uiTargets": [
+        "Purpose",
+        "Destination",
+        "Trip starts",
+        "Trip ends",
+        "Currency",
+        "Amount",
+        "Cost centre",
+        "Project"
+      ]
+    },
+    {
+      "id": "choose-save-or-submit",
+      "title": "Click Save draft or Submit",
+      "summary": "Save draft keeps the advance as a draft and opens its page. Submit saves the draft and sends it for approval. Both return you to /expenses/advances/{id}; when the settlement period is set the form notes that you must settle within that many days after the trip.",
+      "uiTargets": ["Save draft", "Submit"],
+      "callout": {
+        "tone": "info",
+        "title": "Settlement period",
+        "body": "The line under the buttons says \"You will need to settle it within N days after the trip.\" The settlement due date itself is set when the advance is submitted."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "No advance → Draft → Waiting for approval",
+    "redirectPath": "/expenses/advances/[id]",
+    "downstreamEffects": [
+      "The advance appears in Work → Expenses → Advances with its trip, amount and status.",
+      "Submitting sends the advance to approval, and the advance page shows an Approval panel when approval is required.",
+      "After approval and payout, the outstanding balance can be settled with an expense claim or refund."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does saving say \"You need an employee record to request an advance. Ask HR.\"?",
+      "answer": "Advances belong to an employee record. Ask HR to create or link your employee record, then try again."
+    },
+    {
+      "question": "Why does the form say \"Advances are not set up yet. Ask Finance to set the settlement period.\"?",
+      "answer": "Finance has not configured the advance settlement period in People expense settings. Ask Finance to set it before requesting an advance."
+    },
+    {
+      "question": "Why does saving say \"Fill in the purpose, destination, trip dates, amount and cost centre.\"?",
+      "answer": "One of those required fields is empty or invalid. Check the trip dates, the amount and the cost centre, then save again."
+    },
+    {
+      "question": "Why does saving say \"The exchange rate is out of date. Ask Finance to add a current rate.\"?",
+      "answer": "An advance in INR or USD needs a current exchange rate. Ask Finance to add today's rate and submit again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/expense-advances-overview",
+      "title": "Travel advances",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-manage-a-travel-advance",
+      "title": "How to manage a travel advance",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/settings/people/expense-setup-overview",
+      "title": "Expense setup",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

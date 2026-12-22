@@ -161,7 +161,7 @@ test('hub pages show their tabs and the verification tabs list cases', async ({
 
     // 4. Customers hub: the Verification tab lists customer cases.
     await page.goto('/customers');
-    await tabs('Organizations').getByRole('link', { name: 'Verification', exact: true }).click();
+    await tabs('Customers').getByRole('link', { name: 'Verification', exact: true }).click();
     await expect(page).toHaveURL((url) => url.pathname === '/customers/verification');
     await expect(h1('Verification')).toBeVisible();
     await expect(

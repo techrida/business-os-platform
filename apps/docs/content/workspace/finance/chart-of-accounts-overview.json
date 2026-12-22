@@ -1,0 +1,151 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/chart-of-accounts-overview",
+    "title": "Chart of accounts",
+    "shortTitle": "Chart of accounts",
+    "description": "Understand the account tree, account roles and links, the default chart, and two-person approval for ledger changes in Business OS.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/accounts",
+    "sidebarPath": "Finance → Ledger → Chart of accounts",
+    "permissions": ["gl.account.read", "gl.account.write"],
+    "prerequisites": [],
+    "keywords": [
+      "chart of accounts",
+      "ledger",
+      "GL",
+      "account tree",
+      "account roles",
+      "default chart",
+      "maker-checker",
+      "NPR",
+      "PAN"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Finance → Ledger → Chart of accounts (/accounting/accounts)",
+    "who": "Finance and Accountant staff read the chart; writers add, edit, retire and link accounts. A second Finance person approves pending changes once the books are live.",
+    "connectsTo": "Bank and expense accounts, VAT (Value Added Tax) and withholding codes, vendor bills, invoices, payments and every journal entry posted to a ledger account."
+  },
+  "stateFlow": [
+    {
+      "label": "Active account",
+      "tone": "success",
+      "branch": "main",
+      "note": "Available as a parent, role target or link, or for postings when postable."
+    },
+    {
+      "label": "Example account",
+      "tone": "info",
+      "branch": "main",
+      "note": "Default-chart rows marked Example until an accountant reviews them."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Once the books are live, a change waits for another Finance person."
+    },
+    {
+      "label": "Retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Takes no new journal lines; past lines keep the account name."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Maintains the chart and can approve another Finance person's pending change."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains codes, roles and links; approving needs a separate Finance grant."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Has full chart access and can resolve access or approver gaps."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only view of the chart for reporting."
+    }
+  ],
+  "makerCheckerNote": "While the books are in setup, a chart change applies at once. Once the books are live, the change waits for another Finance person to approve it. The requester cannot approve their own request, and only the requester can withdraw it.",
+  "keyRules": [
+    {
+      "title": "Heading vs postable accounts",
+      "body": "Tick Postable to allow journal lines. A heading account is not postable and only groups other accounts; parent choices show only active, non-postable accounts of the same type."
+    },
+    {
+      "title": "Control accounts",
+      "body": "Control account can be ticked only on a postable account. Only the posting engine writes to a control account; never post a manual journal to it."
+    },
+    {
+      "title": "Codes are fixed",
+      "body": "Codes can be up to 20 characters and cannot be changed after creation. Names can be edited up to 160 characters."
+    },
+    {
+      "title": "Default chart starts as Example",
+      "body": "Load default chart adds example accounts, links each bank and expense account and sets account roles. Every row stays marked Example until an accountant signs it off."
+    },
+    {
+      "title": "Retiring an account",
+      "body": "Retiring needs an Ends on date. An account still used by a role, link or child account cannot be retired, and an account with journal lines cannot switch between postable and control."
+    },
+    {
+      "title": "Currency and cash flow",
+      "body": "Each account records a currency (NPR by default, INR or USD) and a cash-flow class: None, Operating, Investing, Financing or Cash."
+    }
+  ],
+  "bodyMarkdown": "## What you can do on this page\n\nUse the **Accounts** view to see the account tree with Code, Name, Type and Balance, or switch to **Roles and links** to map account roles and bank or expense links. The page header offers **Export CSV**, **Add account** in the tree view, and **Load default chart** while the chart is still empty.\n\n## Approval and withdrawal\n\nWhen a change is waiting, the **Waiting for approval** panel lists who asked and when. Select a row to open the **Proposed change** facts and the **Approval** panel, or click **Withdraw** on your own request.",
+  "related": [
+    {
+      "slug": "workspace/finance/how-to-add-an-account-to-the-chart-of-accounts",
+      "title": "How to add an account to the chart of accounts",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a ledger account with code, type, parent, currency and cash-flow settings."
+    },
+    {
+      "slug": "workspace/finance/how-to-load-the-default-chart-of-accounts",
+      "title": "How to load the default chart of accounts",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Populate an empty chart with example accounts, roles and links."
+    },
+    {
+      "slug": "workspace/finance/how-to-edit-or-retire-an-account",
+      "title": "How to edit or retire an account",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Change account details or close an account from a chosen date."
+    },
+    {
+      "slug": "workspace/finance/how-to-link-account-roles-and-links",
+      "title": "How to link account roles and links",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Connect account roles and bank or expense links to the right accounts."
+    }
+  ]
+}

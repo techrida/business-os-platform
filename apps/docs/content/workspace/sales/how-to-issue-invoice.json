@@ -1,0 +1,109 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-issue-invoice",
+    "title": "How to issue a tax invoice, note or proforma",
+    "shortTitle": "Issue an invoice",
+    "description": "Issue an approved tax invoice, credit note or debit note, or a draft proforma, to assign its number, dates, PDF and posting.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["invoice.issue"],
+    "prerequisites": [
+      "The document is Approved (tax invoice, debit note, credit note) or Draft (proforma).",
+      "The due date is today or later, the exchange rate for a foreign currency is current, and the fiscal year setup covers today.",
+      "For a credit or debit note, you are not the note's creator."
+    ],
+    "keywords": [
+      "issue invoice",
+      "tax invoice",
+      "credit note",
+      "debit note",
+      "proforma",
+      "INV number",
+      "PI series",
+      "separation of duties"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 24,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "verify-status",
+      "title": "Open the invoice and verify its status",
+      "summary": "From Sales → Invoices open the document. The status badge must say Approved for a tax invoice, debit note or credit note, or Draft for a proforma. If you created a note, the Issue button is disabled with a tooltip telling you another issuer is required.",
+      "uiTargets": ["Sales → Invoices", "Approved", "Draft", "Issue tax invoice"]
+    },
+    {
+      "id": "open-issue-dialog",
+      "title": "Click Issue {kind}",
+      "summary": "Select the header action Issue tax invoice, Issue proforma, Issue credit note or Issue debit note. The dialog explains that issuing assigns the invoice number and today's date and that neither can be changed afterwards.",
+      "uiTargets": ["Issue tax invoice", "Issue proforma", "Issue credit note", "Issue debit note"],
+      "callout": {
+        "tone": "warning",
+        "title": "Issuing is one-way",
+        "body": "Number, issue date, BS issue date and fiscal year are stamped at issue and cannot be changed. Check the details and due date first."
+      }
+    },
+    {
+      "id": "confirm-issue",
+      "title": "Click Issue {kind} in the footer",
+      "summary": "Confirm with the same-labelled button in the dialog footer; the pending label reads Issuing. Keep the dialog open to read the result, then click Done to see the updated invoice.",
+      "uiTargets": ["Issue", "Issuing", "Done"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Approved → Issued (or Proforma Draft → Issued)",
+    "toastCopy": "Issued as {number}.",
+    "downstreamEffects": [
+      "The document gets its series number (INV, DN, CN or PI) with fiscal year, issue date, BS issue date and fiscal year.",
+      "Seller and buyer snapshots, FX/NPR snapshot, the open item and posting event are set; any schedule line becomes Invoiced.",
+      "View PDF appears for issued tax invoices and notes (not proformas), and Record payment appears when the invoice is open and permitted.",
+      "Replaying an already issued invoice reports Already issued as {number}. Nothing changed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say the invoice is not approved yet?",
+      "answer": "NOT_APPROVED means approvers have not completed all steps. Wait for the approvers, reload and try again; proformas skip approval and can be issued from Draft."
+    },
+    {
+      "question": "Why is the due date or fiscal year refused?",
+      "answer": "DUE_DATE_BEFORE_ISSUE means the due date is before today; an invoice is issued with a due date of today or later. PERIOD_FY_MISMATCH means today falls outside the invoice's fiscal year, so the Founder must check the fiscal year setup."
+    },
+    {
+      "question": "Why is the exchange rate refused?",
+      "answer": "fx_rate_stale names the currency, rate date and age when the rate on file is too old. Ask Finance to enter today's rate, then issue it again."
+    },
+    {
+      "question": "Why is the Issue button disabled on a note I created?",
+      "answer": "Separation of duties: a credit or debit note must be issued by someone other than its creator (403 separation_of_duties: You created this note, so someone else with issue access must issue it)."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-view-invoice-pdf",
+      "title": "How to view or download an issued invoice PDF",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-record-customer-payment",
+      "title": "How to record a customer payment with proof",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/sales/how-to-sales-vat-register-export",
+      "title": "How to view the Sales VAT register and export CSV",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/overview",
+    "title": "Overview Dashboard",
+    "description": "Your landing page after sign-in: a Kathmandu-time greeting, inbox nudge, Quick actions, My day panel, stat cards, and recent activity.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff"],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Overview",
+    "estimatedMinutes": 3,
+    "appRoute": "/",
+    "sidebarPath": "Overview → Overview",
+    "permissions": [],
+    "prerequisites": ["You are signed in to Business OS Workspace."],
+    "keywords": [
+      "dashboard",
+      "overview",
+      "home",
+      "quick actions",
+      "inbox",
+      "My day",
+      "KPI",
+      "Kathmandu",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "## What appears on the page\n\nThe Overview is the first screen after sign-in. It opens with a greeting in Kathmandu time (UTC+05:45), such as Good morning, Aashish, and the line \"Here's what needs your attention today.\" Below it, cards are assembled from reads you are allowed to make.\n\n## Reading the cards\n\nStart with **Your inbox** for approvals, then use **Quick actions** to jump to common tasks. The **My day** panel shows Leave, Timesheets, and Expenses summaries from People when your account has an employee record. Stat cards, **Waiting for your decision**, **Recent quotations**, **Recent activities**, and **Recent notifications** fill out the rest of the page.\n\n## Empty states are normal\n\nWhen nothing waits for you, Your inbox says \"You're caught up\". Tables show \"No quotations yet\", \"No activity yet\", or \"No notifications yet\". There is no \"Finish setting up\" checklist card in this build.",
+  "atAGlance": {
+    "where": "Overview → Overview (route /)",
+    "who": "Any signed-in staff member. Cards and tiles appear only for the live grants you hold.",
+    "connectsTo": "Inbox, Memos, Expenses, Quotations, CRM leads and customers, and the People My day tiles."
+  },
+  "stateFlow": [
+    {
+      "label": "Caught up",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Your inbox card says You're caught up when no approvals wait."
+    },
+    {
+      "label": "Approvals waiting",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Shows N approvals to review with a Review all button."
+    },
+    {
+      "label": "Grant filtered",
+      "tone": "info",
+      "branch": "main",
+      "note": "Each card is permission- and scope-filtered; a refused read hides its card."
+    },
+    {
+      "label": "Empty panels",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "No quotations, activity, or notifications messages are empty states, not errors."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Sees only cards and tiles allowed by live grants."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Six Quick actions tiles show: Record payment, New lead, New customer, Quotation, Memos, New expense."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Pending approvals and recent quotations appear when grants allow."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Payment and quotation cards appear with payables and sales grants."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Greeting uses Kathmandu time",
+      "body": "The heading says Good morning, Good afternoon, or Good evening using Nepal time (UTC+05:45), or Welcome back when no first name is set."
+    },
+    {
+      "title": "Live grants decide what appears",
+      "body": "Each card and read is filtered by your live /v1/me grants. A failed or refused read omits its own card instead of showing zero."
+    },
+    {
+      "title": "Quick actions cap at six",
+      "body": "Only permitted tiles from the fixed Quick actions list appear, up to the first six sorted by order then key. A seventh permitted tile is dropped."
+    },
+    {
+      "title": "My day needs an employee record",
+      "body": "The My day panel appears only when your account is linked to an employee record. Attendance has no live provider yet, so Leave, Timesheets, and Expenses tiles show."
+    },
+    {
+      "title": "No setup checklist card",
+      "body": "This build has no Finish setting up card. Empty states such as No notifications yet are normal, not errors."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-read-dashboard",
+      "title": "How to read your Overview dashboard",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Walk through each card on the landing page."
+    },
+    {
+      "slug": "workspace/work/how-to-use-quick-actions",
+      "title": "How to use Quick actions on the Overview",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Jump straight to common tasks from the Overview."
+    },
+    {
+      "slug": "workspace/work/how-to-review-inbox",
+      "title": "How to review and filter your Inbox",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open and filter the requests assigned to you."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See your work tiles, employee record, and profile security."
+    }
+  ]
+}

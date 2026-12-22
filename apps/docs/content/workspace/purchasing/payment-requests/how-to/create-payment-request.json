@@ -1,0 +1,125 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/payment-requests/how-to/create-payment-request",
+    "title": "How do I create a payment request for approved bills?",
+    "shortTitle": "Create a payment request",
+    "description": "Build a draft payment request for one vendor and currency from approved bills with a verified bank account, then review it.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payables/payment-requests/new",
+    "sidebarPath": "Finance → Payments → Payment requests → New payment request",
+    "permissions": ["payables.payment.request"],
+    "prerequisites": [
+      "You hold payables.payment.request.",
+      "At least one approved bill with a free balance from a vendor with an active verified bank account.",
+      "An active company bank account exists in the request currency."
+    ],
+    "keywords": [
+      "payment request",
+      "new payment request",
+      "approved bills",
+      "verified bank account",
+      "Payable items",
+      "Review request",
+      "NPR"
+    ],
+    "order": 81
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "fill-request-details",
+      "title": "Pick the vendor and Pay from bank account",
+      "summary": "Open New payment request. In Request details choose Vendor (search \"Search a vendor\"; empty text \"No vendor has an approved bill to pay.\"). Currency fills from the vendor's approved bills; pick Pay from bank account (search by bank, name or last four), optional Purchase order (only the vendor's orders) and change Currency if the vendor has bills in several currencies.",
+      "uiTargets": [
+        "Request details",
+        "Vendor",
+        "Pay from bank account",
+        "Purchase order",
+        "Currency"
+      ]
+    },
+    {
+      "id": "add-payable-items",
+      "title": "Add the bills and amounts in Payable items",
+      "summary": "Choose Bill 1 from the approved bills (shown as \"{billNumber} · {vendorInvoiceNo} · {amount} available\") and set Amount 1 or keep it. Click Add a payable item to settle several bills in one request (up to 200) and fill Bill N / Amount N.",
+      "uiTargets": ["Payable items", "Bill 1", "Amount 1", "Add a payable item"]
+    },
+    {
+      "id": "review-and-create",
+      "title": "Click Review request and create the draft",
+      "summary": "Click Review request. The \"Review the payment request\" dialog shows Payee, Pay from, Currency, Request date, Purchase order, Amount in figures and words and the Bill(s). Click Create draft request (or Back to edit).",
+      "uiTargets": ["Review request", "Create draft request", "Back"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft payment request",
+    "redirectPath": "/payables/payment-requests/{id}",
+    "downstreamEffects": [
+      "The request is saved as Draft with the vendor bank account snapshot and paying account; nothing is sent to approvers yet.",
+      "The claimed amounts reduce the bills' available balances while the request is open.",
+      "Submit the draft for approval next, then record a payout after paying the bank."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not pick a vendor or bill?",
+      "answer": "The vendor needs an active, verified bank account before payment can be requested (\"A vendor has no verified bank account\" links to the vendor page; Procurement proposes and Finance verifies). Bills without that or with no free approved balance are excluded (\"No approved bill balances are available for a payment request. Existing requests may have claimed the remaining balances.\")."
+    },
+    {
+      "question": "Why does the API refuse my amount?",
+      "answer": "An amount cannot exceed the open balance after other payment requests claimed their share (OVER_ALLOCATION: \"An amount exceeds what is open after other payment requests have claimed their share. Check the bill and reduce the amount.\"). Each bill can appear once (DUPLICATE_OPEN_ITEM); the currency must match (CURRENCY_MISMATCH)."
+    },
+    {
+      "question": "Why is my company bank account refused?",
+      "answer": "Only active company accounts in the selected currency are offered (\"No active {currency} bank account.\"). Errors: BANK_ACCOUNT_INVALID (\"This bank account is not an active account of your company.\") and BANK_ACCOUNT_CURRENCY_MISMATCH (\"This bank account holds a different currency. Choose an account in the request currency.\")."
+    },
+    {
+      "question": "Why is there no advance payment option?",
+      "answer": "This workspace only supports settlements of approved bills. The UI sends settlement type and the API refuses advances (ADVANCE_NOT_SUPPORTED: \"Only settlements of approved bills are available.\"); there is no advance payment request form."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/submit-or-cancel-payment-request",
+      "title": "How do I submit or cancel a draft payment request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Submit a draft payment request to its approvers or cancel it with a reason kept in the audit trail."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/record-vendor-payout",
+      "title": "How do I record a vendor payment (payout) after paying the bank?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a payout on an approved payment request after paying the bank, with amounts per bill and clean proof files."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/propose-verify-bank-account",
+      "title": "How do I propose and verify a vendor bank account?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Propose a vendor bank account as maker, then have a different verifier attach call-back evidence to activate or reject it."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/overview",
+      "title": "Payment Requests & Vendor Payouts",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Create and approve instructions to pay approved vendor bills, record payouts after bank payment and confirm them with maker-checker."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

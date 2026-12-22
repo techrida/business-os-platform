@@ -1,0 +1,157 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/activities/overview",
+    "title": "Activities & follow-ups overview",
+    "shortTitle": "Activities & follow-ups",
+    "description": "Log calls, meetings, emails, and notes on leads and opportunities, and plan, complete, reschedule, or cancel follow-ups.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "pmo", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/activities",
+    "sidebarPath": "CRM → Activities",
+    "permissions": ["crm.lead.read"],
+    "prerequisites": [],
+    "keywords": [
+      "activities",
+      "follow-ups",
+      "call",
+      "meeting",
+      "email",
+      "note",
+      "schedule",
+      "Kathmandu time"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "CRM → Activities, plus Activities and Follow-ups panels on leads and opportunities",
+    "who": "Anyone who can read leads sees the page; logging and scheduling follow the parent record's write access.",
+    "connectsTo": "Leads, Opportunities, and the Activity panels on those records."
+  },
+  "stateFlow": [
+    {
+      "label": "Planned",
+      "tone": "info",
+      "branch": "main",
+      "note": "Scheduled call, meeting, or email with a due time in Kathmandu time."
+    },
+    {
+      "label": "Overdue",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Planned follow-up whose due time has passed."
+    },
+    {
+      "label": "Done",
+      "tone": "success",
+      "branch": "main",
+      "note": "Completed follow-up becomes a logged activity in History."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Removed from Planned and never shown in History."
+    },
+    {
+      "label": "Logged",
+      "tone": "info",
+      "branch": "main",
+      "note": "Call, meeting, email, or note recorded after it happened."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Logs and schedules activities on leads and opportunities in scope."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Logs and schedules on own-scope leads."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reads the Activities page; logs on own-scope records."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reads the Activities page; logs on own-scope records."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads activities on own-scope leads and assigned follow-ups."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access across all records."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "One subject per activity",
+      "body": "An activity belongs to exactly one record (a lead or an opportunity in these forms). Logged activities go straight to History; planned follow-ups appear on the record and on the Activities page."
+    },
+    {
+      "title": "Follow-ups need a due time",
+      "body": "Only Call, Meeting, and Email can be scheduled. A note with a due time is refused with 'A note records something that happened. Choose call, meeting or email to plan it.' Due times are interpreted as Kathmandu time (UTC+05:45)."
+    },
+    {
+      "title": "Row buttons follow the API",
+      "body": "Complete, Reschedule, and Cancel appear only when each activity's own can flags allow them. Read-only viewers see a static list."
+    },
+    {
+      "title": "Completing versus cancelling",
+      "body": "Complete turns a planned follow-up into a logged activity with a Done badge in History. Cancel removes it from Planned permanently and it never appears in History."
+    }
+  ],
+  "bodyMarkdown": "## Where activities appear\n\n- **CRM → Activities** at /activities shows **Planned** (first 100, earliest due first) and **Logged** (paged) tables, with filters for search text, type, and due date range.\n- On a **lead**, the **Log activity** panel and **Follow-ups** card sit on the lead page.\n- On an **opportunity**, the **Activities** panel has **Schedule follow-up** and **Log activity** buttons with **Planned** and **History** sections.\n- On **new lead**, the **Schedule a follow-up** panel can create a first follow-up together with the lead.\n\n### Nepal time\n\nFollow-up due times are shown and interpreted in Kathmandu time (UTC+05:45). Nepal phone numbers use +977 followed by 10 digits.",
+  "related": [
+    {
+      "slug": "workspace/crm/activities/how-to-log-an-activity-on-a-lead-or-opportunity",
+      "title": "How do I log a call, meeting, email, or note on a lead or opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/activities/how-to-schedule-a-follow-up",
+      "title": "How do I schedule a follow-up on a lead or opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/activities/how-to-complete-reschedule-or-cancel-a-follow-up",
+      "title": "How do I complete, reschedule, or cancel a planned follow-up?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/activities/how-to-browse-and-filter-activities",
+      "title": "How do I browse and filter the Activities page?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    }
+  ]
+}

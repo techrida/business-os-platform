@@ -1,0 +1,233 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/overview",
+    "title": "Leads overview",
+    "shortTitle": "Leads",
+    "description": "Track enquiries from first contact to qualification, log activities, schedule follow-ups, and convert qualified leads into opportunities.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "pmo", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/leads",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.read"],
+    "prerequisites": [],
+    "keywords": [
+      "lead",
+      "leads",
+      "pipeline",
+      "board",
+      "qualify",
+      "convert",
+      "lost reason",
+      "follow-up"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "screenshots"
+  },
+  "atAGlance": {
+    "where": "CRM → Leads",
+    "who": "Sales and Marketing work leads; Finance and Accountants can own-scope leads; PMO reads own-scope leads; Founder has full access.",
+    "connectsTo": "Customers, Contacts, Opportunities, Activities, and Quotations."
+  },
+  "stateFlow": [
+    {
+      "label": "New",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Fresh enquiry; logging a call, email, or meeting moves it on."
+    },
+    {
+      "label": "Contacted",
+      "tone": "info",
+      "branch": "main",
+      "note": "Reached the prospect at least once."
+    },
+    {
+      "label": "Qualified",
+      "tone": "info",
+      "branch": "main",
+      "note": "Ready to convert into a customer/contact and opportunity."
+    },
+    {
+      "label": "Converted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Final state set only by the Convert wizard."
+    },
+    {
+      "label": "On Hold",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Paused with a reason; Resume returns to the stage it was held at."
+    },
+    {
+      "label": "Lost",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Closed with a reason and note; managers can reopen to Contacted."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope leads; creates, moves, converts, and reopens when level allows."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope leads for campaign follow-up."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope read and write; cross-team intake uses the default lead owner."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope read and write; cross-team intake uses the default lead owner."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Own-scope read access for created leads and assigned activities."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access, including reopening lost leads and converting any lead."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Contact required before Contacted",
+      "body": "A lead moves to Contacted only with a logged call, email, or meeting. If none exists, Business OS opens the Mark contacted dialog to log one in the same action."
+    },
+    {
+      "title": "Email or phone is mandatory",
+      "body": "Every lead needs an email address or at least one phone number. Phone numbers use country-aware validation; Nepal numbers use +977 followed by 10 digits."
+    },
+    {
+      "title": "Lost reasons come from Settings",
+      "body": "Marking a lead lost needs a reason from the tenant list plus a note. You can type a new reason (up to 60 characters); duplicate or retired reasons are refused."
+    },
+    {
+      "title": "Conversion creates the deal at Qualified",
+      "body": "The three-step Convert wizard creates or links a customer and contact, then creates an opportunity at Qualified carrying the lead's value, probability, close date, and requirement. A linked lead converts into its existing customer."
+    },
+    {
+      "title": "Ownership and handover",
+      "body": "The lead owner picker defaults to the signed-in user when they can own leads, or to the default lead owner from Settings for roles that cannot. Handing over can be refused by the API ownership rule."
+    }
+  ],
+  "bodyMarkdown": "## Working with leads\n\nThe **Leads** page at /leads offers a **Table** view and a **Board** view (`/leads?view=board`). Filters (search, source, owner, and status in Table) live in the URL, so refreshing or sharing the link keeps your view. The lead detail page shows the progression timeline, **Log activity**, **Follow-ups**, **Stage**, **Lead overview**, and **History** panels.\n\n### Demo data\n\nUse fictional examples such as Himalayan Traders Pvt. Ltd. or Everest Hardware Supply Pvt. Ltd. with a +977 mobile number (for example, +977 9801000012) and 9-digit PAN (Permanent Account Number) when a customer is created on conversion.",
+  "related": [
+    {
+      "slug": "workspace/crm/leads/create-a-lead",
+      "title": "How to create a new lead",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-filter-and-switch-lead-views",
+      "title": "How do I filter leads and switch between Table and Board views?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-convert-a-lead-to-an-opportunity",
+      "title": "How do I convert a qualified lead to an opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/activities/overview",
+      "title": "Activities & follow-ups overview",
+      "type": "overview",
+      "estimatedMinutes": 3
+    }
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/crm/leads/overview/overview.webp",
+    "alt": "Business OS Leads overview showing the sidebar, search and stage filters, seeded leads, and Add lead action",
+    "caption": "Leads list and board show owner, stage, estimated NPR value and next follow-up.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 4.89,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 59.62,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "record-row",
+        "stepNumber": 4,
+        "label": "Seeded list rows",
+        "xPct": 19.77,
+        "yPct": 64.88,
+        "wPct": 80.23,
+        "hPct": 15.44,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 88.88,
+        "yPct": 11.63,
+        "wPct": 8.31,
+        "hPct": 6,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
+}

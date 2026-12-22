@@ -1,0 +1,269 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/create-a-lead",
+    "title": "How to create a new lead",
+    "shortTitle": "Create a lead",
+    "description": "Capture a new customer inquiry with estimated NPR value, BS follow-up date, and optional organization link so your team can qualify it quickly.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "management"],
+    "estimatedMinutes": 2,
+    "appRoute": "/leads/new",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["leads.create"],
+    "prerequisites": [
+      "You are signed in to the Business OS Workspace with Sales, Marketing, or Management access.",
+      "Optional: have the organization's 9-digit PAN and a +977 mobile number ready if linking an existing customer."
+    ],
+    "keywords": ["lead", "create lead", "new inquiry", "CRM", "NPR", "BS date", "PAN", "+977"],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "full-media"
+  },
+  "demo": {
+    "posterSrc": "/api/docs-media/workspace/crm/leads/create-a-lead/create-a-lead-7ad9b58d-poster.webp",
+    "durationSec": 6.67,
+    "caption": "Create a lead in the Himalayan Traders Pvt. Ltd. demo tenant — no audio.",
+    "chapters": [
+      {
+        "step": 1,
+        "label": "Open Leads",
+        "startSec": 0
+      },
+      {
+        "step": 2,
+        "label": "Fill basics",
+        "startSec": 3.08
+      },
+      {
+        "step": 3,
+        "label": "Save lead",
+        "startSec": 3.85
+      }
+    ],
+    "webmSrc": "/api/docs-media/workspace/crm/leads/create-a-lead/create-a-lead-7ad9b58d.webm",
+    "mp4Src": "/api/docs-media/workspace/crm/leads/create-a-lead/create-a-lead-7ad9b58d.mp4"
+  },
+  "steps": [
+    {
+      "id": "open-leads",
+      "title": "Open Leads and click + Add lead",
+      "summary": "From the left sidebar under CRM, select Leads to review incoming inquiries. Use the instant search bar first to avoid duplicates, then click + Add lead in the top-right header.",
+      "uiTargets": ["CRM → Leads", "+ Add lead"],
+      "callout": {
+        "tone": "info",
+        "title": "Tip: check by PAN first",
+        "body": "The search box matches company names, contact people, and 9-digit PAN numbers instantly without pressing Enter or clicking Apply."
+      },
+      "shot": {
+        "id": "open-leads",
+        "src": "/api/docs-media/workspace/crm/leads/create-a-lead/open-leads.webp",
+        "alt": "Business OS Leads page with the sidebar CRM link, search bar, and Add lead action",
+        "caption": "Open CRM → Leads and start a new inquiry from the top-right action.",
+        "width": 1280,
+        "height": 683,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "nav-leads",
+            "label": "CRM → Leads in sidebar",
+            "xPct": 0.94,
+            "yPct": 69.84,
+            "wPct": 15.23,
+            "hPct": 5.27,
+            "arrow": "right",
+            "spotlight": false
+          },
+          {
+            "id": "btn-add-lead",
+            "stepNumber": 2,
+            "label": "Add lead action",
+            "xPct": 88.88,
+            "yPct": 13.62,
+            "wPct": 8.31,
+            "hPct": 7.03,
+            "arrow": "left",
+            "spotlight": false
+          },
+          {
+            "id": "leads-search",
+            "stepNumber": 3,
+            "label": "Instant search and filter bar",
+            "xPct": 68.73,
+            "yPct": 2.05,
+            "wPct": 18,
+            "hPct": 5.27,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "lead-row",
+            "label": "Existing leads list",
+            "xPct": 19.77,
+            "yPct": 75.99,
+            "wPct": 80.23,
+            "hPct": 18.08,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "fill-basics",
+      "title": "Fill in Lead basics, NPR estimate, and BS follow-up date",
+      "summary": "Enter a clear Lead title, choose how the inquiry arrived (Referral, Website, Trade Show, or Phone), type the pre-VAT estimated value in NPR (for example, 12,50,000), and pick the follow-up date in Bikram Sambat (BS).",
+      "uiTargets": ["Lead title *", "Source", "Estimated value (NPR)", "Follow-up date (BS)"],
+      "shot": {
+        "id": "fill-basics",
+        "src": "/api/docs-media/workspace/crm/leads/create-a-lead/fill-basics.webp",
+        "alt": "Business OS New lead form with Lead title, Source, estimated NPR value, and Save lead button",
+        "caption": "Nepal-native fields: estimated value in NPR and a Bikram Sambat follow-up date.",
+        "width": 1076,
+        "height": 671,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "panel-basics",
+            "label": "Lead basics panel",
+            "xPct": 4.46,
+            "yPct": 5.96,
+            "wPct": 92.57,
+            "hPct": 94.04,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "field-title",
+            "stepNumber": 1,
+            "label": "Lead title field",
+            "xPct": 6.78,
+            "yPct": 23.1,
+            "wPct": 87.92,
+            "hPct": 6.26,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "field-followup",
+            "stepNumber": 3,
+            "label": "Follow-up date (BS)",
+            "xPct": 4.46,
+            "yPct": 99.5,
+            "wPct": 92.57,
+            "hPct": 0.5,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "org-lookup",
+            "label": "Link an existing organization",
+            "xPct": 6.78,
+            "yPct": 87.18,
+            "wPct": 42.62,
+            "hPct": 6.26,
+            "arrow": "top",
+            "spotlight": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "link-customer-and-save",
+      "title": "Link an existing organization (optional) and click Save lead",
+      "summary": "Search and attach an existing organization such as Everest Solar Supplies (PAN 601234567) if this is a repeat buyer, confirm the +977 phone number, then click Save lead at the bottom right.",
+      "uiTargets": ["Link existing organization", "Phone (+977)", "Save lead"],
+      "callout": {
+        "tone": "warning",
+        "title": "Required before qualifying",
+        "body": "You can save a lead without an organization link while prospecting, but Business OS requires a verified contact and estimated value before qualifying it into an opportunity."
+      },
+      "shot": {
+        "id": "lead-new-form-shot",
+        "src": "/demo-shots/lead-new-form.svg",
+        "alt": "Business OS New lead form with Lead basics panel, organization lookup, and Save lead button",
+        "caption": "Narrow single-column form matching Himalayan Traders demo data.",
+        "width": 1280,
+        "height": 720,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "panel-basics",
+            "stepNumber": 1,
+            "label": "Lead basics panel (title, NPR value, BS date)",
+            "xPct": 30.5,
+            "yPct": 25,
+            "wPct": 56.3,
+            "hPct": 30.8,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "org-lookup",
+            "stepNumber": 2,
+            "label": "Link existing organization by name or PAN",
+            "xPct": 32.3,
+            "yPct": 67.5,
+            "wPct": 25.5,
+            "hPct": 5.8,
+            "arrow": "top",
+            "spotlight": false
+          },
+          {
+            "id": "btn-save-lead",
+            "stepNumber": 3,
+            "label": "Save lead button",
+            "xPct": 76.1,
+            "yPct": 87.5,
+            "wPct": 10.6,
+            "hPct": 5.6,
+            "arrow": "left",
+            "spotlight": false
+          }
+        ]
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → New",
+    "toastCopy": "Lead created",
+    "redirectPath": "/leads/[id]",
+    "downstreamEffects": [
+      "Assigns the lead to your owner queue and adds it to the BS 2083-09 pipeline summary.",
+      "Logs the creation event in the activity timeline for audit history.",
+      "Schedules a follow-up reminder on the selected BS date."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the + Add lead button missing?",
+      "answer": "Your role may have read-only CRM access (for example, Accountant or Warehouse). Ask your workspace admin if you need lead creation permissions."
+    },
+    {
+      "question": "Why does Save lead show a validation error on the phone number?",
+      "answer": "Nepal phone numbers must use valid E.164 formatting (+977 followed by 10 mobile digits such as +977 9801234567, or a valid area code landline)."
+    },
+    {
+      "question": "Should I enter the estimated value with or without 13% VAT?",
+      "answer": "Always enter pre-VAT revenue estimates on leads. Business OS adds 13% VAT automatically when you generate a quotation or invoice."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand how qualified leads turn into VAT-ready quotations."
+    },
+    {
+      "slug": "roles/sales",
+      "title": "Sales role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 5,
+      "description": "Complete your first-day CRM checklist and learn team handoffs."
+    }
+  ]
+}

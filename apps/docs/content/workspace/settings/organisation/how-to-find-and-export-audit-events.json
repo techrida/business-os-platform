@@ -1,0 +1,115 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-find-and-export-audit-events",
+    "title": "How to find and export audit events",
+    "shortTitle": "Find and export audit events",
+    "description": "Filter the audit log by date, person, action or record type, open an event's before-and-after detail, and export the filtered list as CSV.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management", "accountant", "finance"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/audit",
+    "sidebarPath": "Settings → Organisation → Audit log",
+    "permissions": ["audit.read", "audit.export"],
+    "prerequisites": [
+      "Your account holds the audit read permission.",
+      "Exporting CSV also needs the live audit export grant."
+    ],
+    "keywords": [
+      "audit log",
+      "filter events",
+      "event diff",
+      "export CSV",
+      "show older events",
+      "audit export",
+      "record history"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 61,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-audit-log",
+      "title": "Open Settings → Organisation → Audit log",
+      "summary": "In the Organisation settings group choose Audit log. Events load newest first with columns When, Who, Action, Record and Summary.",
+      "uiTargets": ["Settings → Organisation → Audit log", "Audit log"]
+    },
+    {
+      "id": "filter-events",
+      "title": "Set the filters you need",
+      "summary": "Choose Date range from and Date range to, pick a Person (All people), Action (All actions) or Record type (All record types). Clicking a Who cell filters by that actor. A record history link lists only that record's events with Show all events to clear the record filter.",
+      "uiTargets": [
+        "Date range from",
+        "Date range to",
+        "Person",
+        "Action",
+        "Record type",
+        "Show all events"
+      ]
+    },
+    {
+      "id": "open-event-detail",
+      "title": "Click a When cell to open the event detail",
+      "summary": "Open the event to review facts (Record, Summary, Network address, Request id) and the AuditEventDiff showing before and after values. If a record history link is permitted you can jump to that record's full history.",
+      "uiTargets": ["When", "AuditEventDiff", "Record history"]
+    },
+    {
+      "id": "export-audit-csv",
+      "title": "Click Export CSV to export the filtered events",
+      "summary": "Back on the list click Export CSV. The page posts the filters to /settings/audit/export and downloads the CSV (Comma-Separated Values) file. The export itself is recorded as an audit event. Use Show older events to page back and Back to the newest to return.",
+      "uiTargets": ["Export CSV", "Show older events", "Back to the newest"],
+      "callout": {
+        "tone": "info",
+        "title": "Every export is audited",
+        "body": "Exporting writes an audit export event, so later reviewers can see who exported which filtered range."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "No source events changed; a filtered CSV downloads and an export event is recorded",
+    "redirectPath": "/settings/audit",
+    "downstreamEffects": [
+      "The downloaded file matches the filters currently applied to the list.",
+      "An audit export event is added to the audit log.",
+      "Pagination stays available through Show older events and Back to the newest."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Export CSV say \"Your roles do not include exporting the audit log.\"?",
+      "answer": "Your account lacks the live audit export grant. Ask a Founder to grant it; reading the log does not include export."
+    },
+    {
+      "question": "Why did the export fail with \"The export could not be made. Try again.\"?",
+      "answer": "The export service returned an error (502). Try again shortly; your filters stay on the page."
+    },
+    {
+      "question": "Why does an event link show 404?",
+      "answer": "The event id is invalid, missing or withheld from your view. Withheld events are hidden as 404 so restricted records stay private."
+    },
+    {
+      "question": "Why does the list show no events?",
+      "answer": "Either nothing has been recorded yet, your filters exclude every event, or you may not view events on this page. Clear a filter or use Show all events."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/audit-log-overview",
+      "title": "Audit log",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand filters, event detail, actors and export rules."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-view-who-changed-access",
+      "title": "How to view who changed access",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "See access and department changes in Access history."
+    }
+  ]
+}

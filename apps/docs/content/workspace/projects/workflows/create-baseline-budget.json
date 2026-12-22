@@ -1,0 +1,142 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/create-baseline-budget",
+    "title": "How do I create and submit the baseline project budget?",
+    "shortTitle": "Create baseline budget",
+    "description": "Enter the project baseline budget by line, save it as a draft, check the approval band and submit it for Management approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/budget",
+    "sidebarPath": "Projects → Project → Budget",
+    "permissions": ["project.budget.write", "project.budget.submit"],
+    "prerequisites": [
+      "The project is not Completed or Cancelled.",
+      "You hold budget write and submit access (default Founder, PMO, Operations Head).",
+      "Budget line amounts and NPR equivalents are ready."
+    ],
+    "keywords": [
+      "baseline budget",
+      "project budget",
+      "budget lines",
+      "NPR equivalent",
+      "approval band",
+      "submit for approval",
+      "budget draft"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 280,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-baseline-form",
+      "title": "Open the Budget tab",
+      "summary": "Open the project Budget tab. When no budget exists yet, the Create baseline budget form is shown.",
+      "uiTargets": ["Budget tab", "Create baseline budget"]
+    },
+    {
+      "id": "choose-currency",
+      "title": "Choose the Currency",
+      "summary": "Pick the project currency or NPR. When the currency is NPR the NPR equivalent equals the amount automatically.",
+      "uiTargets": ["Currency"]
+    },
+    {
+      "id": "fill-first-line",
+      "title": "Fill Line 1",
+      "summary": "Choose Category (Labour, Materials, Subcontract, Travel, Contingency, Other), enter a Description (required, maximum 500), a non-negative Amount and the NPR equivalent (auto-filled for NPR, required otherwise).",
+      "uiTargets": ["Category", "Description", "Amount", "NPR equivalent"]
+    },
+    {
+      "id": "add-or-remove-lines",
+      "title": "Add or remove budget lines",
+      "summary": "Click Add line to add Line 2, Line 3 and so on. Remove deletes a line except the last one, which stays disabled. Totals update live.",
+      "uiTargets": ["Add line", "Remove"]
+    },
+    {
+      "id": "check-totals-band",
+      "title": "Check Total, NPR total and Approval band",
+      "summary": "Confirm Total, NPR total and the Approval band badge: Management, or Management + Founder when the NPR total exceeds NPR 10,00,000.00.",
+      "uiTargets": ["Total", "NPR total", "Approval band"],
+      "callout": {
+        "tone": "info",
+        "title": "Approval band threshold",
+        "body": "Budgets up to NPR 10,00,000.00 total need Management approval. Above that, Founder approval is added."
+      }
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save draft",
+      "summary": "Save draft validates the lines and creates the baseline with the toast \"Budget draft created\". A validation problem shows \"Check budget lines\" with the first issue; other failures show \"Could not update budget\".",
+      "uiTargets": ["Save draft"]
+    },
+    {
+      "id": "submit-for-approval",
+      "title": "Click Submit for approval and confirm",
+      "summary": "In the Submit baseline for approval panel click Submit for approval. Confirm \"Submit budget for approval?\" explaining the required band and that it cannot be edited while pending. The toast says \"Budget submitted for approval\".",
+      "uiTargets": ["Submit for approval"],
+      "callout": {
+        "tone": "warning",
+        "title": "Save first, then submit",
+        "body": "Submit is disabled with \"Save draft changes before submitting for approval.\" while the form has unsaved edits."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft baseline v1.0 → Pending approval",
+    "toastCopy": "Budget draft created / Budget submitted for approval",
+    "downstreamEffects": [
+      "The project_budget approval workflow routes the baseline to Management, plus Founder above NPR 10,00,000.00.",
+      "Approval sets the project baseline approval date, which unlocks Activate Project for the assigned Project Manager.",
+      "If rejected, the version becomes editable again for correction and resubmission."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit for approval disabled?",
+      "answer": "The draft has unsaved edits. Click Save draft first; the tooltip says \"Save draft changes before submitting for approval.\""
+    },
+    {
+      "question": "Why does the page show a 403 alert?",
+      "answer": "You lack project budget read access. Ask an administrator for the grant; readers by default are Founder, Management, Finance, Accountant, PMO and Operations Head."
+    },
+    {
+      "question": "What does \"Check budget lines\" mean?",
+      "answer": "A line failed validation, for example a negative amount, missing description or mismatched NPR equivalent. Read the first issue shown with the toast and fix that line."
+    },
+    {
+      "question": "Why did a warning say the budget changed while I was reviewing it?",
+      "answer": "The budget was updated after you opened the submit confirmation. Close it, check the latest amounts and submit again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-budget",
+      "title": "Project Budget & Approvals",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/revise-project-budget",
+      "title": "How do I create and submit a budget revision?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/activate-project",
+      "title": "How do I activate a planned project?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

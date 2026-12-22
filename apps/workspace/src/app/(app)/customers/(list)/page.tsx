@@ -45,7 +45,7 @@ import { companyLogo } from '../_lib/company-logo';
 import { CustomerFilters, RELATIONSHIP_LABEL } from '../customer-filters';
 import styles from '../customers.module.css';
 
-export const metadata: Metadata = { title: 'Organizations · Business OS' };
+export const metadata: Metadata = { title: 'Customers · Business OS' };
 export const dynamic = 'force-dynamic';
 
 const DEFAULT_PAGE_SIZE = 25;
@@ -234,7 +234,7 @@ export default async function CustomersPage({
         <span aria-hidden="true" className={styles.plus}>
           +
         </span>
-        Add Organization
+        Add customer
       </LinkButton>
     </>
   ) : null;
@@ -247,19 +247,17 @@ export default async function CustomersPage({
   return (
     <HubLayout
       entryId="core.customers"
-      title="Organizations"
+      title="Customers"
       activeHref="/customers"
       can={can}
       actions={addButton}
     >
-      <HubDescription>
-        Manage companies and customer relationships across legal entities.
-      </HubDescription>
+      <HubDescription>Manage customer accounts and legal-entity relationships.</HubDescription>
 
       {counts !== null ? (
         <section className={styles.stats} aria-label="Organizations by relationship">
           <StatCard
-            label="Organizations"
+            label="Customers"
             value={counts.prospect + counts.active + counts.inactive}
             icon="building"
           />

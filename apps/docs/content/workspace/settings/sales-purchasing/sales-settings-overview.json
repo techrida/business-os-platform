@@ -1,0 +1,130 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/sales-purchasing/sales-settings-overview",
+    "title": "Sales settings",
+    "shortTitle": "Sales settings",
+    "description": "Configure who owns new leads, quotation validity, deal-won evidence, default billing schedules, delivery hold approvals, and lost reasons.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/sales",
+    "sidebarPath": "Settings → Sales and purchasing → Sales",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": ["You are signed in as a Founder with permission to change company settings."],
+    "keywords": [
+      "sales settings",
+      "lead owner",
+      "quotation validity",
+      "billing schedule",
+      "delivery hold",
+      "lost reasons",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 410,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What this page controls\n\nSales settings holds the defaults that flow into new CRM records, quotations, and sales orders. Every card saves independently on the shared settings action bar, and each change is written to the audit trail.\n\n## Default billing schedules\n\nGoods, Services, and Goods and services can each have their own named billing rows. A schedule must add up to exactly 100% before the page will save it; the running `Total {x}% of 100%` indicator shows how far you have left.",
+  "atAGlance": {
+    "where": "Settings → Sales and purchasing → Sales",
+    "who": "Founders configure the defaults; every change is recorded in the audit trail.",
+    "connectsTo": "CRM leads and opportunities, quotations, sales orders, delivery holds, and commercial reports."
+  },
+  "stateFlow": [
+    {
+      "label": "Loaded",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Current version of each sales setting is shown."
+    },
+    {
+      "label": "Changed",
+      "tone": "info",
+      "branch": "main",
+      "note": "Unsaved changes are counted on the sticky action bar."
+    },
+    {
+      "label": "Saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Toast confirms changes and audit records the new versions."
+    },
+    {
+      "label": "Blocked schedule",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "A billing schedule that does not total 100% blocks saving."
+    },
+    {
+      "label": "Stale conflict",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Someone else saved first; reload to see the latest version."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can view and change every sales setting and reset fields to defaults."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Page requires accounting settings change permission."
+    },
+    {
+      "role": "sales",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Sales defaults apply to them but this settings page is Founder-only."
+    }
+  ],
+  "makerCheckerNote": "Delivery holds separate the order creator from the release authority: the person who created the order never releases its hold, Finance may release up to the configured NPR amount, and Management or the Founder releases above it.",
+  "keyRules": [
+    {
+      "title": "Lead ownership fallback",
+      "body": "The Default owner receives new leads that have no owner of their own, such as website leads. Leave the picker empty to follow the Sales head; clearing it restores that fallback."
+    },
+    {
+      "title": "Quotation validity and deal evidence",
+      "body": "Quotation validity is a whole number from 1 to 365 days and applies to new quotations. The Winning a deal card selects what evidence is required before an opportunity can be marked won."
+    },
+    {
+      "title": "Billing schedules must total 100%",
+      "body": "Goods, Services, and Goods and services each define up to 12 billing rows with Label, Percent, and Billed when. A schedule that does not total exactly 100% blocks saving with a specific message."
+    },
+    {
+      "title": "Delivery hold release threshold",
+      "body": "Finance releases a held delivery worth up to and including Management releases holds above (NPR). Above that amount only Management or the Founder can release it, and the order creator never can."
+    },
+    {
+      "title": "Lost reasons and audit trail",
+      "body": "Lost reasons are the choices offered when a lead or opportunity is marked lost. Every saved change and reset is versioned and recorded in the audit trail."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/sales-purchasing/how-to-configure-sales-defaults",
+      "title": "How to configure sales defaults",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Step through lead owner, quotation validity, billing schedules, delivery holds, and lost reasons."
+    },
+    {
+      "slug": "workspace/settings/sales-purchasing/purchasing-settings-overview",
+      "title": "Purchasing settings",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Configure sourcing, bill matching, PO terms, and approval bands."
+    }
+  ]
+}

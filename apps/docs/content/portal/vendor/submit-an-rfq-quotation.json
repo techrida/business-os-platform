@@ -1,0 +1,142 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/submit-an-rfq-quotation",
+    "title": "How do I submit a quotation for an RFQ?",
+    "shortTitle": "Submit an RFQ quotation",
+    "description": "Open an open RFQ, review items and buyer files, then submit your quotation file, currency, total, reference, validity date, and delivery days.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/rfqs/[id]/quote",
+    "sidebarPath": "RFQs",
+    "permissions": [],
+    "prerequisites": [
+      "Your vendor account is fully approved.",
+      "Your company has been invited to price the RFQ.",
+      "The closing deadline in Nepal time has not passed."
+    ],
+    "keywords": ["RFQ", "submit quotation", "quotation file", "delivery days", "vendor portal"],
+    "lastVerified": "2026-12-21",
+    "order": 220,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-rfqs",
+      "title": "Select RFQs in the top bar",
+      "summary": "Open Requests for quotation from the top bar.",
+      "uiTargets": ["RFQs"]
+    },
+    {
+      "id": "find-open-rfq",
+      "title": "Find a request open for quotations",
+      "summary": "Look for the badge Open for quotations. Use the Status filter if the list is long.",
+      "uiTargets": ["Open for quotations", "Status"]
+    },
+    {
+      "id": "open-rfq-detail",
+      "title": "Select the request number",
+      "summary": "Open the request to see the detail page and closing time in Nepal time.",
+      "uiTargets": ["Request number"]
+    },
+    {
+      "id": "review-items-files",
+      "title": "Review items and buyer files",
+      "summary": "Check Items to quote (No., Description, Unit, Quantity) and use Download for any Files from the buyer.",
+      "uiTargets": ["Items to quote", "Files from the buyer", "Download"]
+    },
+    {
+      "id": "start-quotation",
+      "title": "Select Submit quotation",
+      "summary": "Select Submit quotation to open the quotation form.",
+      "uiTargets": ["Submit quotation"]
+    },
+    {
+      "id": "upload-file",
+      "title": "Upload Your quotation",
+      "summary": "Upload the quotation as one PDF or picture (PNG, JPEG, or WebP), up to 25 MB.",
+      "uiTargets": ["Your quotation"]
+    },
+    {
+      "id": "fill-details",
+      "title": "Fill the quotation details",
+      "summary": "Choose Currency from the enabled currencies, enter Total of your quotation, and optionally add Your reference, Prices valid until, and Delivery time in days (0 to 1000).",
+      "uiTargets": [
+        "Currency",
+        "Total of your quotation",
+        "Your reference",
+        "Prices valid until",
+        "Delivery time in days"
+      ]
+    },
+    {
+      "id": "submit-quotation",
+      "title": "Select Submit quotation",
+      "summary": "Select Submit quotation. The button shows Sending... while the file is sent. A success alert says We received your quotation. Our team will review it against the other quotations for this request.",
+      "uiTargets": ["Submit quotation", "We received your quotation."]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No quotation -> Quotation received",
+    "toastCopy": "We received your quotation. Our team will review it against the other quotations for this request.",
+    "redirectPath": "/vendor/rfqs/[id]/quote?sent=1",
+    "downstreamEffects": [
+      "Your quotation is recorded against the RFQ for the company team to review.",
+      "The request remains listed as Open for quotations until its deadline.",
+      "Home continues to show the RFQ closing reminder until the deadline passes."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit quotation missing on the request?",
+      "answer": "The deadline has passed, your account may not be fully approved, or the request is not open."
+    },
+    {
+      "question": "Why was my quotation file refused?",
+      "answer": "Add your quotation as a PDF or a picture (PNG, JPEG, or WebP), up to 25 MB. Remove a rejected file and upload a clean copy."
+    },
+    {
+      "question": "Why does it say the deadline has passed when I submit?",
+      "answer": "The closing time passed while the form was open. The company can no longer take a quotation unless it extends the deadline."
+    },
+    {
+      "question": "Why is my reference or delivery time refused?",
+      "answer": "Your reference can be up to 64 characters. Delivery time must be a whole number of days from 0 to 1000, or left empty."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Browse invited RFQs and open an open request.",
+      "Review items to quote and download files from the company.",
+      "Submit one quotation file with currency, total, optional reference, validity date, and delivery time in days."
+    ],
+    "staysInternal": ["Other vendors and their prices.", "Company evaluation and award decisions."]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/rfqs-quote",
+      "title": "RFQ Detail and Quotation Submission",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Understand the RFQ detail and quote form."
+    },
+    {
+      "slug": "portal/vendor/rfqs",
+      "title": "RFQ List",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Find open requests."
+    },
+    {
+      "slug": "portal/vendor/rfq-and-bids",
+      "title": "Respond to RFQs and submit bids",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Overview guide for RFQ responses."
+    }
+  ]
+}

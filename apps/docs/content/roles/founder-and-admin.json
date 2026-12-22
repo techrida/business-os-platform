@@ -1,0 +1,207 @@
+{
+  "frontmatter": {
+    "slug": "roles/founder-and-admin",
+    "title": "Founder and admin role quickstart",
+    "shortTitle": "Founder & admin",
+    "description": "First-day guide for Founder, Management and HR users: settings ownership, Access control, approval workflows, audit, email delivery, approvals and People setup rules.",
+    "type": "quickstart",
+    "app": "workspace",
+    "module": "getting-started",
+    "roles": ["founder", "management", "hr"],
+    "estimatedMinutes": 6,
+    "appRoute": "/settings",
+    "sidebarPath": "System → Settings",
+    "permissions": ["admin.settings.write", "admin.roles.read", "approvals.definitions.read"],
+    "prerequisites": [],
+    "keywords": [
+      "founder",
+      "management",
+      "hr",
+      "admin",
+      "quickstart",
+      "settings",
+      "access",
+      "approval workflows",
+      "audit",
+      "users",
+      "departments",
+      "checklist"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 5,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "The Founder can see every shipped sidebar group: Overview, Work, CRM, Sales, Purchasing, Inventory, Projects, Finance, Insights and System → Settings. Management sees Overview, Work (Inbox, Memos, Timesheets, Expenses, My record), broad CRM/Sales/Purchasing/Finance read and approval views, Projects (budget, cost and approvals) and Reports. HR sees Work self-service, People settings sections such as Calendar and holidays, Leave types and Shifts, and read access to catalogue data. The menu always follows live grants.",
+    "who": "The Founder holds every permission by default and administers the company: profile and document templates, formats and terms, users, departments, Access, approval workflows, audit log, alerts, outbound messages, currencies and exchange rates, tax and numbering, integrations. Management is the second pair of eyes: approves high-value documents, publishes workflow drafts saved by someone else, overrides credit holds and releases delivery holds above the threshold. HR configures people settings and keeps staff self-service running; sensitive HR grants are assigned deliberately and are not defaults.",
+    "connectsTo": "Every department and role: Sales, Finance, Accountant, Procurement, Warehouse, Operations, PMO and portal users. Settings → Organisation → Access is the single place where live grants, hand-over rules and assignment levels are decided."
+  },
+  "checklist": [
+    {
+      "id": "read-welcome",
+      "title": "Confirm the three front doors and sign-in rules",
+      "href": "/docs/getting-started/welcome-to-business-os",
+      "summary": "Know the Workspace, Customer Portal and Vendor Portal boundaries, mandatory MFA and the access state screens you may be asked about."
+    },
+    {
+      "id": "learn-navigation",
+      "title": "Check header search and Inbox visibility",
+      "href": "/docs/getting-started/navigation-and-search",
+      "summary": "Use Ctrl/Cmd+K to find records, and confirm the Inbox badge and notifications bell behave as your team expects."
+    },
+    {
+      "id": "review-approvals",
+      "title": "Review approval workflows and thresholds",
+      "href": "/docs/getting-started/maker-checker-approvals-explained",
+      "summary": "Understand the strict NPR 1,00,000 and NPR 10,00,000 bands, workflow drafting and publishing, delegations and blocked-step handling."
+    },
+    {
+      "id": "check-nepal-settings",
+      "title": "Check Nepal tax, FX and formatting ownership",
+      "href": "/docs/getting-started/nepal-fiscal-year-pan-vat-guide",
+      "summary": "Founder controls enabled currencies, max FX rate age, company details and number series; Finance enters rates and tax codes."
+    },
+    {
+      "id": "walk-approval-example",
+      "title": "Walk a purchase order approval example",
+      "href": "/docs/workspace/purchasing/po-approval",
+      "summary": "See how an approval route, PAN/VAT checks and TDS classification look from the approver side."
+    },
+    {
+      "id": "read-finance-quickstart",
+      "title": "Understand the Finance maker-checker duties",
+      "href": "/docs/roles/finance-and-accounting",
+      "summary": "Know which Finance actions need a second Finance person, so your team design keeps at least two eligible checkers where money moves."
+    }
+  ],
+  "handoffs": {
+    "from": [
+      "All departments send access requests, settings changes, workflow changes and blocked approval escalations to the Founder.",
+      "Management receives high-value documents above NPR 1,00,000, workflow drafts to publish, credit override requests and delivery hold release requests above the threshold.",
+      "Finance sends exchange-rate questions, enabled-currency changes and max rate age policy to the Founder, and department requests for People settings to HR.",
+      "HR receives People configuration needs such as holidays, leave types and shifts; sensitive employee-data grants are assigned by the Founder only after a named holder is agreed."
+    ],
+    "to": [
+      "The Founder delegates operational work to department heads, Finance, Accountant, Procurement, Warehouse, PMO and Office administrators through Settings → Organisation → Access.",
+      "Management publishes approval workflow drafts saved by another person, and decides high-value approvals and credit or delivery hold exceptions.",
+      "HR hands configuration outcomes to Finance (expense categories and limits sit with Finance), Operations Head (holiday calendar where granted) and all staff through Work → My record and self-service.",
+      "Founder and Management hand audit evidence and access history to whoever asks why a person can or cannot do something."
+    ]
+  },
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission at full scope by default. Only role that changes Access (admin.roles.write) and owns company profile, templates, formats, terms, users, currencies policy, integrations, audit export and alerts."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves above NPR 1,00,000, publishes approval workflow drafts saved by someone else, overrides credit holds, releases delivery holds above the threshold, approves project budgets and contract drafts."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "People configuration (calendar.manage, leave.config.manage, attendance.config.manage), staff self-service and catalogue read. Sensitive employee grants are not defaults."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Owns exchange rate entry, finance settings, tax codes, numbering, cost rates, receivable holds and reminders; approves finance routes."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Shares finance settings writes (tax, numbering, terms) and prepares money documents; no Access edit rights."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "May manage the holiday calendar and department-level project and approval work."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Project manager grants; verification reviewer; no settings administration by default."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "CRM and quotation maker; no settings or approval administration."
+    }
+  ],
+  "makerCheckerNote": "The Founder holds every permission, but separation of duties still applies: a Founder who prepared, edited or submitted a document cannot approve it, and timesheet steps require distinct approvers. A sole-eligible Founder exception is possible only in defined cases with a recorded reason. Only a Founder can change access (\"Only a Founder can change access.\"), and approval workflow drafts saved by one person must be published by a different Management member or Founder.",
+  "keyRules": [
+    {
+      "title": "Access edits belong to the Founder",
+      "body": "Settings → Organisation → Access has By area, By role, Check a person and History. Edits preview a dry-run first, ask why you are changing access, and are audited. Founders always keep full access. Use Check a person to explain a missing menu or action before guessing."
+    },
+    {
+      "title": "Workflow changes are two-person",
+      "body": "An editor saves a draft; a second Management member or Founder publishes it. The sole-eligible publisher path needs a Reason for publishing (up to 500 characters, audited). Existing requests keep the workflow version they started with; restore creates a new draft."
+    },
+    {
+      "title": "Thresholds are strict and inclusive of VAT",
+      "body": "Management approval starts above NPR 1,00,000, Founder above NPR 10,00,000, and a quotation discount strictly above 12% adds Management. Compare gross including 13% VAT, in NPR equivalent, before TDS. Equality at a threshold does not trigger the higher band."
+    },
+    {
+      "title": "Keep two eligible checkers where money moves",
+      "body": "A payment recorder cannot verify their own payment and a payout recorder cannot confirm their own payout. Plan roles so small teams do not rely on the sole-eligible exception for routine work."
+    },
+    {
+      "title": "Outbound messages default off",
+      "body": "New customer and vendor message switches under Settings → Organisation → Messages to customers and vendors are off by default. Email never carries documents as attachments; recipients open documents after signing in. Check Settings → Organisation → Email delivery for failed sends and resend."
+    },
+    {
+      "title": "Do not promise hidden or planned screens",
+      "body": "Employee directory, leave, attendance, performance and payroll pages are hidden in the current visible navigation. Journals, trial balance, bank, assets and period close are hidden too. Settings → People sections like Calendar and holidays, Leave types, Shifts, Expenses, Performance templates and Retention are live; describe only what the shared navigation shows."
+    }
+  ],
+  "bodyMarkdown": "## Your first day as Founder, Management or HR\n\n### Founder: the settings map\n\nThe Founder is the only role that owns company-wide administration by default. Settings groups and the sections that are live today:\n\n| Group | Live sections | Notes |\n| --- | --- | --- |\n| Company | Company profile, Document templates, Number and date format, Saved terms, Templates | Only the Founder writes company settings. Address must be saved for PDFs to render; logos support main, dark and light slots (PNG, JPEG or WebP). |\n| Organisation | Users, Departments, Access, Approval workflows, Email delivery, Audit log, Alerts, Messages to customers and vendors | Add users by invitation with roles, department and level. Access edits only by Founder. |\n| Finance | Currencies and exchange rates, Line items, Tax, Document numbering, Bank and expense accounts, Cost rates, Cost centres | Finance and Accountant also hold finance settings writes; Founder alone controls enabled currencies and max FX rate age. |\n| Sales and purchasing | Sales, Purchasing | Defaults for quotation, deal, billing schedule and purchasing. |\n| People | Calendar and holidays, Leave types, Shifts, Expenses, Performance templates, Retention | HR configures calendar, leave types and shifts; Finance owns expense categories, limits and bands. |\n| Inventory | Item categories, Stock rules | Stock valuation is not a live section. |\n| Integrations | API clients | Webhooks and Connections are not live sections. |\n\n### Access: answering \"why can't I see this?\"\n\n1. Open **Settings → Organisation → Access**.\n2. Use **Check a person**: pick a name or email and read Area, Can see, Can also, Can assign to, Why and Change. It is read-only and explains the result.\n3. To edit, go to **By area** or **By role**. Review changes shows a server dry-run of who is affected with warnings; tick blocking acknowledgements if shown and add **Why are you changing this?** before **Save changes**.\n4. **History** lists access changes from the audit log. Changing grants usually applies within seconds, but an already-open session may keep an old menu briefly; have the person refresh or sign in again.\n5. Hand-over rules live in By area: staff assign within their department unless a rule allows otherwise; nobody assigns above their own level.\n\n### Approval workflows\n\n**Settings → Organisation → Approval workflows** manages the approval policy, reminder times, workflows, approval groups and delegations. Workflow versions are drafts until a second eligible person publishes. Delegations are date-bound in Nepal time (UTC+05:45), need a reason and can be revoked without losing history. If a route has no eligible approver, the request blocks and administrators are notified.\n\n### Management: the second signature\n\nManagement is not a read-only role. Typical first-day tasks:\n\n- Clear **Work → Inbox** of high-value approvals above NPR 1,00,000 and routed project budgets, change requests and UAT waivers.\n- Approve **project budgets** (Management approves all; Founder also above NPR 1,000,000) and **contract** drafts where granted.\n- Publish approval workflow drafts saved by someone else. Use the sole-eligible publisher path only with a recorded reason.\n- Decide **credit overrides** on a deal (with reason and visibility of amounts only to those with override access) and **delivery hold releases** above the default NPR 1,00,000 threshold. The order's creator can never release a delivery hold.\n- Change a customer's owner where needed; Finance sets credit limits (not Management).\n\n### HR: people configuration without over-promising\n\nHR default grants cover staff self-service (`My record`, leave and attendance requests, expense claims, timesheets), people configuration (calendar and holidays, leave types, shifts/attendance setup where live) and catalogue read. Sensitive People grants are not defaults: the Founder assigns them only after naming the holder.\n\nThe visible navigation on the current version does not expose employee directory, leave, attendance, performance or payroll pages even though several Settings → People sections are ready. Guide staff to **Work → Expenses** (claims stop at Submitted in this version), **Work → Timesheets** and **Work → My record** for what is live today.\n\n### Housekeeping and security\n\n- **Users:** invite colleagues from Settings → Organisation → Users → Add user, choosing roles, department and level. The invitee finishes setup through the identity-provider email.\n- **Audit log:** view events with who, when, record and before/after diffs where allowed. Access history depends on audit read. Export is audited.\n- **Email delivery:** check sent and failed email, and resend failed messages. Outbound customer and vendor message switches start off.\n- **Alerts and outbound switches:** review before enabling customer or vendor notifications; rejection reasons are only visible after the relevant switch is on.\n- **Document templates vs Templates:** Document templates control quotation layout and primary colour plus virus scanning; Templates control quotation and contract wording blocks. They are two different screens.\n- **Settings saves:** every section saves one change set at a time with an unsaved-changes bar, per-field undo and a leave guard. Stale saves return a reload message; never overwrite by refreshing blindly.\n\n## Related guides\n\n- [Maker-checker and approvals explained](/docs/getting-started/maker-checker-approvals-explained)\n- [Nepal fiscal year, PAN, VAT and TDS guide](/docs/getting-started/nepal-fiscal-year-pan-vat-guide)\n- [Finance and accounting role quickstart](/docs/roles/finance-and-accounting)\n- [Procurement and warehouse role quickstart](/docs/roles/procurement-and-warehouse)",
+  "related": [
+    {
+      "slug": "getting-started/maker-checker-approvals-explained",
+      "title": "Maker-checker and approvals explained",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Approval routes, publishing and delegations."
+    },
+    {
+      "slug": "getting-started/nepal-fiscal-year-pan-vat-guide",
+      "title": "Nepal fiscal year, PAN, VAT and TDS guide",
+      "type": "reference",
+      "estimatedMinutes": 6,
+      "description": "Thresholds, tax codes, BS dates and FX rules."
+    },
+    {
+      "slug": "roles/finance-and-accounting",
+      "title": "Finance and accounting role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 6,
+      "description": "Maker-checker duties Finance performs for the company."
+    },
+    {
+      "slug": "workspace/purchasing/po-approval",
+      "title": "How to review and approve a purchase order",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

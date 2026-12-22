@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/review-vendor-kyb",
+    "title": "How do I review and approve a vendor's KYB case?",
+    "shortTitle": "Review a vendor KYB",
+    "description": "Open a submitted vendor KYB case, decide each document and record the final approved or rejected decision.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["pmo", "founder", "management", "procurement"],
+    "estimatedMinutes": 4,
+    "appRoute": "/verification/[id]",
+    "sidebarPath": "Purchasing → Vendors → Verification",
+    "permissions": ["verification.read", "verification.review"],
+    "prerequisites": [
+      "You hold verification.read to open the case and verification.review on the case to decide it.",
+      "The KYB case is Submitted."
+    ],
+    "keywords": [
+      "KYB review",
+      "verification",
+      "Approve customer",
+      "Approve vendor",
+      "document review",
+      "reject case",
+      "verification queue"
+    ],
+    "order": 17
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-vendor-case",
+      "title": "Open the vendor case from the Verification tab",
+      "summary": "On /vendors/verification find the vendor case (columns Organization, Status, Required documents, Decided) and click the vendor name, or open the vendor page and click Open the KYB case.",
+      "uiTargets": ["Verification", "Organization", "Required documents", "Decided"],
+      "callout": {
+        "tone": "warning",
+        "title": "The shared screen says \"customer\"",
+        "body": "This shared review screen is labelled \"Approve customer\" / \"Approve this customer?\" and toasts \"Customer approved\" even for a vendor case. On a vendor KYB case, \"customer\" means the vendor."
+      }
+    },
+    {
+      "id": "decide-documents",
+      "title": "Approve or reject each document",
+      "summary": "In the Documents panel open each clean file to preview it, then click Approve or Reject per item. A rejection requires a reason (\"Enter a rejection reason\"). Toasts: \"Document approved\" / \"Document rejected\".",
+      "uiTargets": ["Documents", "Approve", "Reject"]
+    },
+    {
+      "id": "record-final-decision",
+      "title": "Record the final case decision",
+      "summary": "Once all required documents are accepted, use the header decision: click Approve customer (the shared wording for the vendor) and confirm in \"Approve this customer?\" → Approve customer. The case banner shows \"This vendor is verified.\" To reject, click Reject, add a comment in \"Reject this case?\" and click Reject case.",
+      "uiTargets": ["Approve customer", "Reject", "Reject case"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Submitted → Approved or Rejected",
+    "toastCopy": "Customer approved / Case rejected",
+    "redirectPath": "/verification/[id]",
+    "downstreamEffects": [
+      "The vendor page KYB review panel shows the case badge and decision.",
+      "An approver with vendor.activate can now approve the vendor (provided the creator is not the approver and KYC has not expired).",
+      "If rejected, the vendor owner must replace documents before resubmitting."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not approve a document?",
+      "answer": "Approval requires a clean, unexpired file (\"Approval requires a clean, unexpired file.\"). Wait for the virus scan to pass or have the vendor replace an expired or infected file."
+    },
+    {
+      "question": "Why is the final approval blocked?",
+      "answer": "The page shows Approval blocked and Approval requirements when files are missing, unclean or expired, or when review steps are unfinished (\"Review the documents before recording a decision.\"). The permission line explains \"Can review: …\"."
+    },
+    {
+      "question": "Why do the header buttons say \"Approve customer\" on a vendor case?",
+      "answer": "Vendor KYB cases reuse the shared verification review screen, whose wording says customer. On a vendor case the button approves the vendor's case, not a customer."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+      "title": "How do I start and submit a vendor's KYB review?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/approve-suspend-vendor",
+      "title": "How do I approve, suspend, block, archive or discard a vendor?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Use the vendor lifecycle actions with required reasons, separation of duties and KYB or tax-clearance checks."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

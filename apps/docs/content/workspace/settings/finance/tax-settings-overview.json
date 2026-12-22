@@ -1,0 +1,137 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/tax-settings-overview",
+    "title": "Tax settings",
+    "shortTitle": "Tax",
+    "description": "Manage the VAT codes quotations, orders and bills can use and the TDS withholding codes bills and receipts can use, with effective dates.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/tax",
+    "sidebarPath": "Settings → Finance → Tax",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [],
+    "keywords": [
+      "tax settings",
+      "VAT",
+      "TDS",
+      "withholding",
+      "tax code",
+      "VAT codes",
+      "withholding codes",
+      "13%",
+      "Example badge",
+      "retire code"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Tax (/settings/tax)",
+    "who": "Finance and Accountant staff with finance settings write, plus the Founder; every change is recorded in the audit trail.",
+    "connectsTo": "Quotations, sales orders, invoices, vendor bills, customer receipts and the TDS registers."
+  },
+  "stateFlow": [
+    {
+      "label": "Example code",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Withholding code not yet reviewed by an accountant."
+    },
+    {
+      "label": "Active code",
+      "tone": "success",
+      "branch": "main",
+      "note": "Offered on new documents from its In use from date."
+    },
+    {
+      "label": "Scheduled VAT rate change",
+      "tone": "info",
+      "branch": "main",
+      "note": "Current rate applies up to the day before New rate applies from."
+    },
+    {
+      "label": "Retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Not offered from Not offered from date; existing documents keep it."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can add and change VAT and withholding codes."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains codes and effective dates when granted finance settings write."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reviews Example withholding codes and adjusts rates."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "VAT codes",
+      "body": "VAT (Value Added Tax) codes are \"The codes quotations, orders and bills can use, with the rate in force today.\" Add a code with Name, Code, Kind, Rate and In use from. Exempt and zero-rated codes are always 0%."
+    },
+    {
+      "title": "VAT rate changes are effective-dated",
+      "body": "Changing a rate explains \"The current rate applies up to the day before. Documents already issued keep the rate they were priced with.\" A new rate applies from New rate applies from, no earlier than today, and a scheduled future change can be cancelled."
+    },
+    {
+      "title": "Retiring a VAT code",
+      "body": "Retire {code}? explains \"From the day you choose it is no longer offered on new documents. Documents that already use it keep it.\" Choose Not offered from, then confirm Retire tax code."
+    },
+    {
+      "title": "Withholding codes",
+      "body": "TDS (Tax Deducted at Source: tax withheld on payments) codes are \"TDS codes bills and receipts can use. A code marked Example has not been reviewed by an accountant.\" Columns include Applies to and Until (No end date), with an Example badge until reviewed."
+    },
+    {
+      "title": "Withholding rate locks once used",
+      "body": "If a withholding code is already on documents its Rate is locked with the hint \"This code is on documents already. To change its rate, retire it and add a new period.\" Retiring uses Retire {code}? and confirm Retire code."
+    },
+    {
+      "title": "No separate VAT rate card",
+      "body": "Rates live on the individual VAT codes; there is no separate VAT rate setting card on this page."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe description reads \"The VAT and withholding codes documents can use. Every change is recorded in the audit trail.\" The **VAT codes** panel sits above **Withholding codes**. Each manager has an add button at its header, an empty state, and row actions including Retire {code}.",
+  "related": [
+    {
+      "slug": "workspace/settings/finance/how-to-add-change-or-retire-a-vat-code",
+      "title": "How to add, change or retire a VAT code",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create VAT codes, schedule rate changes and retire codes."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-add-edit-or-retire-a-withholding-code",
+      "title": "How to add, edit or retire a withholding code",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create TDS codes, edit them and retire old periods."
+    },
+    {
+      "slug": "workspace/finance/tds-registers-overview",
+      "title": "TDS registers",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Review TDS deducted from bills and withheld on receipts."
+    }
+  ]
+}

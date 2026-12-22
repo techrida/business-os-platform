@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/formats-overview",
+    "title": "Number and date format",
+    "shortTitle": "Formats",
+    "description": "Set how amounts are grouped per currency and how dates are written on quotations, invoices and other Business OS documents.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/formats",
+    "sidebarPath": "Settings → Company → Number and date format",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [],
+    "keywords": [
+      "number grouping",
+      "lakh",
+      "crore",
+      "date format",
+      "Bikram Sambat",
+      "BS",
+      "Asia/Kathmandu",
+      "rounding"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Company → Number and date format (/settings/formats)",
+    "who": "The Founder or another holder of the settings write permission.",
+    "connectsTo": "Every quotation, invoice, purchase order, memo and PDF that prints amounts or dates."
+  },
+  "stateFlow": [
+    {
+      "label": "Default format",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "App-supplied grouping and date format."
+    },
+    {
+      "label": "Edited",
+      "tone": "info",
+      "branch": "main",
+      "note": "The card's Save enables once a value changes."
+    },
+    {
+      "label": "Saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Documents use the new formats."
+    },
+    {
+      "label": "Stale conflict",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Someone changed the same setting first; reload before saving again."
+    },
+    {
+      "label": "Reset to default",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Per-row or card reset restores the default grouping or date format."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Edits both the Number grouping and Date format cards."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Number grouping per currency",
+      "body": "The Number grouping card has one row per currency with number-system choices and an In words preview. Each row has its own reset icon labelled Reset {currency} number grouping to default."
+    },
+    {
+      "title": "Date format with today's examples",
+      "body": "The Date format card controls how dates are written on quotations, invoices and other documents. The examples show today's date so you can compare formats before saving."
+    },
+    {
+      "title": "Fixed money and time rules",
+      "body": "The Always the same panel lists facts that do not change: Time zone Asia/Kathmandu, and money is shown to 2 decimal places, rounded half up."
+    },
+    {
+      "title": "Versioned saves",
+      "body": "Each card saves with the version it loaded. A stale conflict refuses the save and asks you to reload; resetting to default also writes an audited new version."
+    }
+  ],
+  "bodyMarkdown": "## Nepal-friendly grouping\n\nNepal uses South Asian lakh and crore grouping, so amounts appear as NPR 1,25,000.00 and NPR 10,00,000.00. Number grouping is chosen per currency, so NPR, INR (Indian Rupee) and USD (United States Dollar) can follow the grouping your documents need. Check the **In words** preview while choosing.",
+  "related": [
+    {
+      "slug": "workspace/settings/company/how-to-change-number-grouping-or-date-format",
+      "title": "How to change number grouping or date format",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Pick grouping per currency and choose a date format."
+    },
+    {
+      "slug": "workspace/settings/company/company-profile-overview",
+      "title": "Company profile",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Set the name and address printed on documents."
+    }
+  ]
+}

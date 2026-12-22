@@ -1,0 +1,198 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/v082-statement-overview",
+    "title": "Statement of Account",
+    "shortTitle": "Statement",
+    "description": "Understand the Statement tab under Billing and download your company's statement of account for a chosen period as a PDF.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/statement",
+    "sidebarPath": "Billing → Statement",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "Your company has enabled statements in the Customer Portal."
+    ],
+    "keywords": [
+      "statement",
+      "statement of account",
+      "Billing",
+      "PDF",
+      "period",
+      "from",
+      "to",
+      "download statement"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 440,
+    "status": "published",
+    "mediaStatus": "screenshots"
+  },
+  "bodyMarkdown": "## Where Statement appears\n\nThe **Statement** page sits under **Billing** next to **Invoices** and **Payments**. The Billing tab bar shows **Statement** only when your company offers statements in the Customer Portal. If statements are not offered, the page is not found.\n\n## The statement form\n\nThe page title is **Statement** with the line \"Download your statement of account for a period, as a PDF.\" It has two date fields, **From** and **To**, and a **Download statement** button. From defaults to the start of the current period and To to today, set in Nepal time.\n\n## Period rules\n\nThe period can cover at most one year and **From** must be on or before **To**. Neither date can be after today. When the period is not valid, a message says **From must be on or before To, and the period at most one year.** and the button stays disabled.\n\n## What you download\n\nSelecting **Download statement** saves a PDF named **statement-{from}-{to}.pdf** covering the selected period. The file downloads as an attachment and is not shown in the page.",
+  "atAGlance": {
+    "where": "Customer Portal → Billing → Statement",
+    "who": "Any signed-in customer portal user when the company offers portal statements.",
+    "connectsTo": "Invoices, Payments, and the company team who maintain your account records."
+  },
+  "stateFlow": [
+    {
+      "label": "Period valid",
+      "tone": "success",
+      "branch": "main",
+      "note": "From is on or before To, the span is at most one year, and neither date is in the future."
+    },
+    {
+      "label": "Period invalid",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The form shows From must be on or before To, and the period at most one year. and disables Download statement."
+    },
+    {
+      "label": "Statement not offered",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The Billing tab bar hides Statement and the page is not found."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Tab depends on your company",
+      "body": "Statement appears in Billing only when the company has turned on portal statements for your company's portal."
+    },
+    {
+      "title": "One year at most",
+      "body": "Choose a From date and a To date where From is on or before To and the period spans at most one year. To cannot be later than today in Nepal time."
+    },
+    {
+      "title": "Default period",
+      "body": "The form starts with a sensible default period ending today so you can download straight away or pick your own dates."
+    },
+    {
+      "title": "PDF download only",
+      "body": "The statement is downloaded as a PDF attachment and opens in your downloads. The page itself does not show the statement contents."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why is the Statement tab missing under Billing?",
+      "answer": "Your company has not enabled statements in the Customer Portal. Ask your company contact if you need one."
+    },
+    {
+      "question": "Why is Download statement disabled?",
+      "answer": "The chosen period is not valid or a download is already running. Check that From is on or before To, the period is at most one year, and To is not after today."
+    },
+    {
+      "question": "Why did the download fail with a message?",
+      "answer": "The statement may not be available for the chosen period, a PDF could not be made right now (The statement cannot be made right now. Try again later.), or the link is no longer valid. Try again or choose a shorter period."
+    },
+    {
+      "question": "Why does the page say Statement not found?",
+      "answer": "Statements are not offered for your portal, or the statement for that period could not be found. Check the tab is shown and try another period."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Choose a From and To date for your statement.",
+      "Download your company's statement of account as a PDF for a period of up to one year.",
+      "See the validation message when the chosen period is outside the allowed rules."
+    ],
+    "staysInternal": [
+      "Internal accounting entries and review notes behind the statement figures.",
+      "How the company produces or files its accounting records."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/v082-download-a-statement",
+      "title": "How do I download a statement of account?",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Pick the period and download the statement PDF."
+    },
+    {
+      "slug": "portal/customer/invoices",
+      "title": "Your Invoices",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Review tax invoices, credit notes and debit notes."
+    },
+    {
+      "slug": "portal/customer/payments",
+      "title": "Payments and Proof Submission",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Track payments sent and submit new payment proof."
+    }
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/portal/customer/v082-statement-overview/overview.webp",
+    "alt": "Customer Portal Statement page showing Billing tabs, From and To dates, and Download statement action",
+    "caption": "Download your statement of account for a period; dates show both AD and BS.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "statement-heading",
+        "stepNumber": 1,
+        "label": "Statement page header",
+        "xPct": 6.09,
+        "yPct": 20.13,
+        "wPct": 87.81,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "billing-tabs",
+        "stepNumber": 2,
+        "label": "Billing tabs",
+        "xPct": 6.09,
+        "yPct": 12.63,
+        "wPct": 87.81,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "from-date",
+        "stepNumber": 3,
+        "label": "From date",
+        "xPct": 6.09,
+        "yPct": 34.88,
+        "wPct": 43.28,
+        "hPct": 5.25,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "to-date",
+        "stepNumber": 4,
+        "label": "To date",
+        "xPct": 50.63,
+        "yPct": 34.88,
+        "wPct": 43.28,
+        "hPct": 5.25,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "download-statement",
+        "stepNumber": 5,
+        "label": "Download statement action",
+        "xPct": 6.09,
+        "yPct": 44.88,
+        "wPct": 13.07,
+        "hPct": 5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
+}

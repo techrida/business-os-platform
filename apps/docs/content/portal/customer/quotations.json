@@ -1,0 +1,139 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/quotations",
+    "title": "Your Quotations",
+    "shortTitle": "Quotations",
+    "description": "Review every quotation sent to your company, understand each status badge, and open a quotation to accept, reject, or download its PDF.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations",
+    "sidebarPath": "Quotations",
+    "permissions": [],
+    "prerequisites": ["You are signed in to the Customer Portal."],
+    "keywords": [
+      "quotations",
+      "customer portal",
+      "status",
+      "PDF",
+      "valid until",
+      "accept",
+      "reject"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Reading the quotation list\n\nThe page title is **Your quotations**. The table has these columns:\n\n- **Quotation** - the quotation number and revision, linked to the detail page.\n- **Status** - one of the badges described below.\n- **Issued** - the date the quotation was sent.\n- **Valid until** - the last date you can accept it.\n- **Total** - the quotation total, formatted in its currency.\n\n### Status badges\n\n- **Awaiting your response** - the quotation is open for you to accept or reject.\n- **Accepted** - your acceptance is recorded.\n- **Rejected** - you declined the quotation.\n- **Expired** - the validity date has passed.\n- **Replaced by a newer revision** - a newer revision is available in the list.\n\n### Empty state\n\nIf no quotations have been sent yet, the page says **No quotations yet** and explains that quotations will appear here to review.",
+  "atAGlance": {
+    "where": "Customer Portal -> Quotations",
+    "who": "Any signed-in customer portal user.",
+    "connectsTo": "Quotation detail, the Home to-do list, and the company team who prepared the quotation."
+  },
+  "stateFlow": [
+    {
+      "label": "Awaiting your response",
+      "tone": "info",
+      "branch": "main",
+      "note": "Sent to you and still open for an answer."
+    },
+    {
+      "label": "Accepted",
+      "tone": "success",
+      "branch": "main",
+      "note": "You have accepted the quotation."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "You declined the quotation with a reason."
+    },
+    {
+      "label": "Expired",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "The valid-until date has passed."
+    },
+    {
+      "label": "Replaced by a newer revision",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "A newer revision of the quotation supersedes this one."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Only sent quotations",
+      "body": "The list shows quotations shared with your company. Drafts and internal versions never appear."
+    },
+    {
+      "title": "Automatic expiry",
+      "body": "A quotation still awaiting your response is shown as Expired once its valid-until date has passed in Nepal time."
+    },
+    {
+      "title": "Revision links",
+      "body": "Each row links the quotation number and revision, for example QT-2083-0042 Rev 2, to the full quotation page."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why does my quotation show Expired before I answered?",
+      "answer": "The valid-until date has passed. Ask the person who sent it for a new quotation if you still need the items."
+    },
+    {
+      "question": "Why can I open a quotation but not accept or reject it?",
+      "answer": "Your account can view this quotation but is not enabled to respond. Ask the person who sent it if you need to respond."
+    },
+    {
+      "question": "What does Replaced by a newer revision mean?",
+      "answer": "A newer revision of the same quotation is in your list and replaces this one. Open the newer revision to respond."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See every quotation your company has received, with issue date, validity date, total, and status.",
+      "Open a quotation to review its parties, items, terms, payment schedule, and PDF copy.",
+      "Respond to a quotation that is waiting for your answer, when your account allows it."
+    ],
+    "staysInternal": [
+      "Draft quotations and revisions that have not been sent to you.",
+      "Internal review notes and pricing checks behind each quotation."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/quotes-and-approvals",
+      "title": "Review and approve quotations",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Quick walkthrough for reviewing and responding to a quotation."
+    },
+    {
+      "slug": "portal/customer/quotations-detail",
+      "title": "Quotation Detail and Response Panel",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Understand every section on a quotation page."
+    },
+    {
+      "slug": "portal/customer/accept-a-quotation",
+      "title": "Accept a quotation",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Sign and confirm a quotation online."
+    },
+    {
+      "slug": "portal/customer/reject-a-quotation",
+      "title": "Reject a quotation",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Decline a quotation and tell the company why."
+    }
+  ]
+}

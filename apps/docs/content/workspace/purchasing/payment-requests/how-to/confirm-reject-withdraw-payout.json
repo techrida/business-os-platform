@@ -1,0 +1,114 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/payment-requests/how-to/confirm-reject-withdraw-payout",
+    "title": "How do I confirm, reject or withdraw a recorded payment?",
+    "shortTitle": "Confirm, reject or withdraw",
+    "description": "Confirm a recorded payout as a second person, reject it with a reason or withdraw it as the recorder.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/payables/payouts/[id]",
+    "sidebarPath": "Finance → Payments → Vendor payments → payout",
+    "permissions": ["payables.payout.confirm", "payables.payout.record"],
+    "prerequisites": [
+      "Confirm or Reject needs payables.payout.confirm and a clean proof file for confirm.",
+      "Confirm should be a different person from the recorder unless you are the sole eligible confirmer with a reason.",
+      "Withdraw needs payables.payout.record as the person who recorded it.",
+      "The payout status is Recorded."
+    ],
+    "keywords": [
+      "confirm payment",
+      "reject payout",
+      "withdraw payment",
+      "maker-checker",
+      "sole eligible reason",
+      "separation of duties",
+      "Vendor payments"
+    ],
+    "order": 84
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "confirm-payout",
+      "title": "Confirm the recorded payment",
+      "summary": "On Finance → Payments → Vendor payments open the recorded payout and click Confirm. The \"Confirm\" dialog says \"Confirm that this money left the account. This numbers the payment, settles the bills and cannot be edited afterwards.\" If you recorded it yourself and nobody else can confirm, fill \"Reason (only if you recorded this payment yourself)\". Click Confirm. Done: \"The payment was confirmed and numbered.\"",
+      "uiTargets": ["Confirm", "Reason (only if you recorded this payment yourself)"]
+    },
+    {
+      "id": "reject-payout",
+      "title": "Or reject the payment record",
+      "summary": "Click Reject, fill the required Reason in the \"Reject\" dialog (\"Reject this payment record. Nothing was settled.\") and click Reject. Done: \"The payment was rejected.\"",
+      "uiTargets": ["Reject", "Reason"]
+    },
+    {
+      "id": "withdraw-payout",
+      "title": "Or withdraw it as the recorder",
+      "summary": "The recorder clicks Withdraw, confirms in the \"Withdraw\" dialog (\"Withdraw this payment record. Nothing was settled.\") and clicks Withdraw. Done: \"The payment was withdrawn.\"",
+      "uiTargets": ["Withdraw"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Recorded → Confirmed (numbered, bills settled), Rejected or Withdrawn",
+    "toastCopy": "The payment was confirmed and numbered. / The payment was rejected. / The payment was withdrawn.",
+    "redirectPath": "/payables/payouts/[id]",
+    "downstreamEffects": [
+      "Confirmed payouts are numbered, settle bills (fully or partly) and update the request to Partly paid or Paid.",
+      "Proof files become openable on the payout detail once their scan is clean.",
+      "Rejected and Withdrawn payouts release the amounts reserved for them."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not confirm this payment myself?",
+      "answer": "Maker-checker forbids the recorder from confirming unless they have payables.payout.confirm and no one else is eligible, in which case a reason is required: \"You recorded this payment, so someone else must confirm it.\" / \"Nobody else can confirm this payment. Give a reason to confirm it yourself.\""
+    },
+    {
+      "question": "Why does confirm say a clean proof is missing?",
+      "answer": "Confirmation requires at least one proof file that passed the virus scan: \"Add a proof file that has passed the virus scan before confirming.\" (PAYOUT_PROOF_REQUIRED). Reject or withdraw and re-record with a clean proof if needed."
+    },
+    {
+      "question": "Why can I not withdraw this payment?",
+      "answer": "Only the person who recorded the payment can withdraw it (\"Only the person who recorded this payment can withdraw it.\", not_recorder)."
+    },
+    {
+      "question": "Why is the action unavailable?",
+      "answer": "The payout may already be confirmed, rejected or withdrawn (\"Confirm, reject or withdraw the recorded payment first.\" / \"This payment changed. Reload the page.\"). Reload to see its current state."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/record-vendor-payout",
+      "title": "How do I record a vendor payment (payout) after paying the bank?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a payout on an approved payment request after paying the bank, with amounts per bill and clean proof files."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/reverse-payout",
+      "title": "How do I reverse a confirmed payment?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Reverse a confirmed payout with a required reason so its bills become unpaid again and balances restore."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/close-short-payment-request",
+      "title": "How do I close short a partly paid payment request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Close the unpaid remainder of a partly paid payment request with a reason so no more will be paid on it."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/overview",
+      "title": "Payment Requests & Vendor Payouts",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Create and approve instructions to pay approved vendor bills, record payouts after bank payment and confirm them with maker-checker."
+    }
+  ]
+}

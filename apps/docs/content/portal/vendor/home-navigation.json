@@ -1,0 +1,132 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/home-navigation",
+    "title": "Vendor Portal Home and Navigation",
+    "shortTitle": "Home & navigation",
+    "description": "Understand the Vendor Portal Home page, the to-do list, and how the top bar changes for onboarding, read-only, and fully approved vendor accounts.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/vendor",
+    "sidebarPath": "Home",
+    "permissions": [],
+    "prerequisites": ["You are signed in to the Vendor Portal with your vendor account."],
+    "keywords": ["vendor portal", "home", "navigation", "to do", "onboarding", "purchase orders"],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Vendor Portal Home\n\nWhen your onboarding is complete, Home shows a **To do** list with the count and action rows:\n\n- **RFQ closing soon** - opens the RFQ so you can submit a quotation before the deadline.\n- **Bill status or payment** - opens the bill detail for the latest status or payment update.\n- **Purchase order needs your answer** - appears for fully approved accounts when a purchase order is waiting for your acknowledgement.\n\nIf nothing is waiting, the list says **Nothing needs you right now.**\n\n### Top bar\n\nThe top bar shows your company brand and the label **Vendor portal**, your navigation links, an **Install Business OS** button when available, your profile menu, and **Sign out**.\n\n### Account and page errors\n\nIf your account cannot open a page, the page shows **Your vendor account cannot use this page** and asks you to contact the person you work with at the company. Use **Sign out** to switch accounts. A missing page shows **Page not found** with a **Back to your account** button. If a page fails to load, use **Try again**; if it keeps happening, contact your company contact.",
+  "atAGlance": {
+    "where": "Vendor Portal -> Home",
+    "who": "Signed-in vendor users. The pages you can open depend on your vendor account status.",
+    "connectsTo": "RFQs, Purchase orders, Bills, Deliveries, Account, and Company papers."
+  },
+  "stateFlow": [
+    {
+      "label": "Setting up",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Home shows Your account and the onboarding checklist."
+    },
+    {
+      "label": "Documents being checked",
+      "tone": "info",
+      "branch": "main",
+      "note": "Documents are with the company for review."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Full navigation including RFQs and Deliveries."
+    },
+    {
+      "label": "Suspended",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Can view orders and bills; cannot send new items."
+    },
+    {
+      "label": "Closed / Archived",
+      "tone": "error",
+      "branch": "exception",
+      "note": "No portal pages except sign out."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Onboarding shows Your account first",
+      "body": "While your company is still setting up or waiting for document checks, Home opens on Your account with your status and onboarding checklist."
+    },
+    {
+      "title": "Navigation follows account status",
+      "body": "Onboarding accounts see Home only. Read-only accounts see Home, Purchase orders, Bills, and Account. Fully approved accounts also see RFQs and Deliveries."
+    },
+    {
+      "title": "Account covers papers and bank",
+      "body": "The Account link also covers Company papers and the Bank account tab when your account is fully approved."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why do I only see Home in the top bar?",
+      "answer": "While your company is still onboarding, the portal shows Home only. RFQs, Purchase orders, Bills, Deliveries, and Account appear as your account status allows."
+    },
+    {
+      "question": "Why do I not see RFQs or Deliveries?",
+      "answer": "RFQs and Deliveries are available to fully approved vendor accounts. A read-only account sees Purchase orders, Bills, and Account instead."
+    },
+    {
+      "question": "Why does a page say my vendor account cannot use this page?",
+      "answer": "Your account is signed in but not set up for that part of the Vendor Portal. Contact the person you work with at the company to check your access."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See what needs your attention on Home: RFQs closing soon, purchase orders awaiting your answer, and bill or payment updates.",
+      "Move between Home, RFQs, Purchase orders, Bills, Deliveries, and Account using the links available to your account.",
+      "While onboarding is still in progress, land on Your account to see your checklist and status.",
+      "Sign out or open your profile from the top bar."
+    ],
+    "staysInternal": [
+      "How the company sets up your vendor account and reviews your documents.",
+      "Internal order and payment review steps behind each request."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/onboarding-kyc",
+      "title": "Vendor Onboarding and Document Checklist",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Understand account statuses and the document checklist."
+    },
+    {
+      "slug": "portal/vendor/rfqs",
+      "title": "RFQ List",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Browse requests you have been invited to price."
+    },
+    {
+      "slug": "portal/vendor/purchase-orders",
+      "title": "Purchase Orders and Acknowledgement",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Review purchase orders and answer them."
+    },
+    {
+      "slug": "portal/customer/access-and-session-states",
+      "title": "Portal Sign-In, Access and Edge States",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Understand sign-in and access notices."
+    }
+  ]
+}

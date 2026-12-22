@@ -1,0 +1,84 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/how-to-edit-lead-contact-details-address-and-linked-customer",
+    "title": "How do I edit a lead's phone, country, address, or linked customer?",
+    "shortTitle": "Edit lead contact details",
+    "description": "Update a lead's country and phones, add or edit its address, or unlink its customer from the Lead overview panel.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/leads/[id]",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write"],
+    "prerequisites": ["You can edit the lead and it is not at Converted."],
+    "keywords": ["lead", "phone", "country", "address", "unlink customer", "edit"],
+    "lastVerified": "2026-12-21",
+    "order": 41,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "edit-country-and-phones",
+      "title": "Edit country and phone numbers",
+      "summary": "Open the lead from CRM → Leads and find the **Lead overview** panel. Click **Edit country and phones**, choose **Country**, update the **Phone** list, and click **Save**. Nepal numbers use +977 plus 10 digits.",
+      "uiTargets": ["Lead overview", "Edit country and phones", "Country", "Phone", "Save"]
+    },
+    {
+      "id": "add-or-edit-address",
+      "title": "Add or edit the address",
+      "summary": "Click **Add address** (or **Edit address**), fill **Address** and **City**, and click **Save**. Leave both Address and City empty to remove the address; only changed fields are saved.",
+      "uiTargets": ["Add address", "Edit address", "Address", "City", "Save"]
+    },
+    {
+      "id": "unlink-customer",
+      "title": "Unlink the linked customer if needed",
+      "summary": "If the lead is linked to a customer, click **Unlink customer** next to the organization link. The customer link and its linked contact are cleared while the typed company name is kept, so conversion can create a new customer.",
+      "uiTargets": ["Unlink customer"],
+      "callout": {
+        "tone": "warning",
+        "title": "Email or phone must remain",
+        "body": "Business OS refuses a change that would leave the lead with neither an email nor a phone number. Add the replacement email or phone first."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Selected lead contact details updated",
+    "toastCopy": "Country and phones saved. / Address saved. / Customer unlinked. The company name is kept.",
+    "redirectPath": "/leads/[id]",
+    "downstreamEffects": [
+      "The Lead overview facts refresh with the new values.",
+      "Unlinking clears the customer and contact link so conversion can create a new customer for the lead."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Save blocked on the phone list?",
+      "answer": "A phone row is invalid for the selected country. Invalid rows show an error under the row and must be fixed or removed before saving."
+    },
+    {
+      "question": "Why does Business OS refuse to remove my last phone number?",
+      "answer": "A lead needs an email address or at least one phone number. Enter an email first, or keep at least one valid phone row."
+    },
+    {
+      "question": "Why did my edit show a Reload action?",
+      "answer": "The lead changed on the server after you opened it. Reload the page to get the latest version, then reapply your edit."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/leads/how-to-convert-a-lead-to-an-opportunity",
+      "title": "How do I convert a qualified lead to an opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/leads/create-a-lead",
+      "title": "How to create a new lead",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

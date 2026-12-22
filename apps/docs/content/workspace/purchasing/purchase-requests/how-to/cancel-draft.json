@@ -1,0 +1,79 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-requests/how-to/cancel-draft",
+    "title": "How do I cancel a draft purchase request?",
+    "shortTitle": "Cancel a draft request",
+    "description": "Cancel a draft purchase request before submission; a cancelled draft cannot be reopened.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["operations_officer", "procurement", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/procurement/requests/[id]",
+    "sidebarPath": "Purchasing → Purchase requests → Cancel request",
+    "permissions": ["procurement.pr.create"],
+    "prerequisites": ["You hold procurement.pr.create.", "The request is in Draft status."],
+    "keywords": ["cancel draft", "cancel purchase request", "draft", "cannot be reopened"],
+    "order": 34
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-cancel-dialog",
+      "title": "Open the draft and click Cancel request",
+      "summary": "From Purchasing → Purchase requests open the draft and click Cancel request. The dialog \"Cancel this draft?\" warns \"It cannot be reopened afterwards.\"",
+      "uiTargets": ["Cancel request", "Cancel this draft?"]
+    },
+    {
+      "id": "confirm-cancel",
+      "title": "Click Yes, cancel this request",
+      "summary": "Confirm with Yes, cancel this request (or Keep it to go back). Toast: \"The request was cancelled.\"",
+      "uiTargets": ["Yes, cancel this request", "Keep it"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Cancelled",
+    "toastCopy": "The request was cancelled.",
+    "redirectPath": "/procurement/requests/[id]",
+    "downstreamEffects": [
+      "The request stays visible in the list with status Cancelled for the audit trail.",
+      "Create a new request if the purchase is still needed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Cancel request button missing?",
+      "answer": "Only a draft can be cancelled. The button is hidden on submitted, returned or approved requests; the API refuses with 409 \"Only a draft can be cancelled, and this request is not a draft any more. Reload to see where it stands.\""
+    },
+    {
+      "question": "Can a cancelled request be restored?",
+      "answer": "No. Cancelling a draft cannot be undone. Copy the details into a new purchase request instead."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/create-and-submit",
+      "title": "How do I create and submit a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Fill request details and line items, save the draft, attach supporting files and submit it for approval."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/edit-and-resubmit",
+      "title": "How do I edit and resubmit a returned purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit a purchase request returned for changes, save the edits and resubmit it for a fresh approval cycle."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/overview",
+      "title": "Purchase Requests",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Raise purchase requests with lines, budgets and files, then route them through department-head and Management approval."
+    }
+  ]
+}

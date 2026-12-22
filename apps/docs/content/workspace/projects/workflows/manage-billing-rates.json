@@ -1,0 +1,125 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/manage-billing-rates",
+    "title": "How do I add or end a project billing rate?",
+    "shortTitle": "Manage billing rates",
+    "description": "Add effective-dated hourly rates for a person, role or anyone on a time and material project, and end an open rate with a To date and reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "management", "finance"],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]/billing-rates",
+    "sidebarPath": "Projects → Project → Billing rates",
+    "permissions": ["project.billing_rates.manage"],
+    "prerequisites": [
+      "You hold project billing rate manage access (default Founder, Management, Finance).",
+      "The hourly rate is greater than zero and you know its effective date."
+    ],
+    "keywords": [
+      "billing rate",
+      "add rate",
+      "end rate",
+      "hourly rate",
+      "time and material",
+      "T&M",
+      "rate card",
+      "effective date",
+      "reason"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 300,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-billing-rates",
+      "title": "Open the Billing rates tab",
+      "summary": "Open Projects → Projects → project → Billing rates. With no rates the table says \"No billing rates yet. Time is billed at the rate card.\"",
+      "uiTargets": ["Billing rates tab"]
+    },
+    {
+      "id": "click-add-rate",
+      "title": "Click Add rate",
+      "summary": "Click Add rate in the billing rates panel header to open the Add rate dialog.",
+      "uiTargets": ["Add rate"]
+    },
+    {
+      "id": "choose-person-role",
+      "title": "Optionally choose Person or role and a Role label",
+      "summary": "Pick a project team member in Person or role, leave it empty for \"Anyone on the project\", and optionally enter a Role label (maximum 120 characters).",
+      "uiTargets": ["Person or role", "Anyone on the project", "Role"]
+    },
+    {
+      "id": "set-currency-rate-from",
+      "title": "Choose Currency, Hourly rate and From",
+      "summary": "Pick Currency (NPR, INR or USD; defaults to the project currency), enter Hourly rate above zero and set From (required, defaults to today in Asia/Kathmandu).",
+      "uiTargets": ["Currency", "Hourly rate", "From"]
+    },
+    {
+      "id": "save-rate",
+      "title": "Click Add rate to save",
+      "summary": "Confirm with Add rate. The toast says \"Rate added.\" and the new open row appears in the table.",
+      "uiTargets": ["Add rate", "Cancel"]
+    },
+    {
+      "id": "end-open-rate",
+      "title": "Click End rate on an open rate",
+      "summary": "On a row with no To date click End rate. In the End this rate? dialog set the required To date (default today) and a required Reason (maximum 500 characters), then confirm with End rate. The toast says \"Rate ended.\"",
+      "uiTargets": ["End rate", "To", "Reason"],
+      "callout": {
+        "tone": "info",
+        "title": "Billed time is untouched",
+        "body": "Ending a rate only closes its future effect. The dialog notes that time already billed is not changed, and ended rates stay listed in the table."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Rate added as open, or open rate ended with effectiveTo and reason",
+    "toastCopy": "Rate added. / Rate ended.",
+    "downstreamEffects": [
+      "Open rates show End rate; ended rates show their To date and no action.",
+      "Time and material billing uses the project rate before falling back to the rate card."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Billing rates tab missing?",
+      "answer": "The tab appears only with project billing rate manage access. Navigating directly shows \"Your roles do not include billing rates\" and asks an administrator for the grant."
+    },
+    {
+      "question": "Why does Hourly rate say \"Enter a rate above zero.\"?",
+      "answer": "Zero and negative rates are rejected. Enter a rate greater than zero."
+    },
+    {
+      "question": "Why does End rate say \"Enter a reason for ending the rate.\"?",
+      "answer": "Ending a rate requires a Reason of up to 500 characters. Fill it in and confirm again."
+    },
+    {
+      "question": "Why did the page show \"Billing rates did not load\"?",
+      "answer": "The project or team failed to load. Click Try again; if you lack the permission, the server action returns \"You do not have permission to change billing rates.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-billing-rates",
+      "title": "Project Billing Rates",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/project-budget",
+      "title": "Project Budget & Approvals",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

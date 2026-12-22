@@ -1,0 +1,125 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/currencies-overview",
+    "title": "Currencies and exchange rates",
+    "shortTitle": "Currencies",
+    "description": "Choose which foreign currencies documents may use, set how old an exchange rate may be, and record NPR rates with effective dates.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/currencies",
+    "sidebarPath": "Settings → Finance → Currencies and exchange rates",
+    "permissions": ["settings.fx_rate.write", "admin.settings.write"],
+    "prerequisites": [],
+    "keywords": [
+      "currencies",
+      "exchange rates",
+      "FX",
+      "NPR",
+      "INR",
+      "USD",
+      "rate age",
+      "effective date",
+      "audit trail"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Currencies and exchange rates (/settings/currencies)",
+    "who": "Finance and Accountant staff enter rates with the exchange-rate permission; only a Founder or settings administrator sees the Currencies enable card and rate-age limit.",
+    "connectsTo": "Quotations, invoices, bills, payments and any foreign-currency document that converts to NPR."
+  },
+  "stateFlow": [
+    {
+      "label": "Currency enabled",
+      "tone": "success",
+      "branch": "main",
+      "note": "Offered on documents; NPR is always on and disabled."
+    },
+    {
+      "label": "Rate added",
+      "tone": "info",
+      "branch": "main",
+      "note": "Rate applies from Applies from and appears in Recent rates."
+    },
+    {
+      "label": "Stale rate warning",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "A USD or INR document is refused when the newest rate is older than the allowed days."
+    },
+    {
+      "label": "Old document rate kept",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Existing documents keep the rate in force when they were written."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Sees the Currencies enable card and rate-age limit, and can add rates."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Sees Exchange rates and adds rates; the Currencies card is hidden."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Adds rates when granted the exchange-rate permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Currencies in use is Founder-only",
+      "body": "The Currencies card controls Currencies in use (NPR is always on and disabled; INR and USD can be ticked) and Oldest exchange rate allowed (days). It is loaded and shown only for admin.settings.write, so Finance users do not see it."
+    },
+    {
+      "title": "Rate age limit",
+      "body": "Oldest exchange rate allowed (days) accepts a whole number from 1 to 365. A document in USD or INR is refused when the newest rate is older than this limit."
+    },
+    {
+      "title": "Effective-dated rates",
+      "body": "Each rate entry has Currency, Rate (NPR for 1 unit), Applies from and an optional Source. Adding a rate never changes documents already written; they keep the rate in force when they were written."
+    },
+    {
+      "title": "Recent rates table",
+      "body": "Recent rates lists Applies from, Currency, Rate (NPR) and Source. A blank source displays \"Not recorded\". Before any rate exists the table says \"No exchange rates yet — Add the first one above.\""
+    },
+    {
+      "title": "Audit trail",
+      "body": "The page description reads \"How much NPR each foreign currency is worth, and how old a rate may be. Every change is recorded in the audit trail.\""
+    }
+  ],
+  "bodyMarkdown": "## Exchange rates panel\n\nThe panel explains: \"How much NPR one unit of a foreign currency is worth. A document keeps the rate that was in force when it was written, so adding a rate never changes old documents.\" The inline form has Currency, Rate (NPR for 1 unit) with placeholder 132.45, Applies from and Source with placeholder manual, then an **Add rate** button.",
+  "related": [
+    {
+      "slug": "workspace/settings/finance/how-to-enable-currencies-and-set-rate-age",
+      "title": "How to enable currencies and set rate age",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Choose currencies in use and the oldest allowed exchange rate."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-add-an-exchange-rate",
+      "title": "How to add an exchange rate",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Add an effective-dated NPR rate for a currency."
+    }
+  ]
+}

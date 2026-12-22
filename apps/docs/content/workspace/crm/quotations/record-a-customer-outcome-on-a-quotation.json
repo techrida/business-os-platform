@@ -1,0 +1,122 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/record-a-customer-outcome-on-a-quotation",
+    "title": "How to record the customer's acceptance or rejection of a quotation",
+    "shortTitle": "Record customer outcome",
+    "description": "Record whether the customer accepted or rejected a sent quotation, with evidence or a comment, and update the opportunity stage.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "accountant", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.record_acceptance"],
+    "prerequisites": [
+      "You have quotation.record_acceptance or the record capability canRecordOutcome.",
+      "The current version is Sent.",
+      "For Accepted, the opportunity must allow acceptance (not On Hold or Lost) and at least one evidence kind is required; for Rejected, a comment is required."
+    ],
+    "keywords": [
+      "quotation",
+      "acceptance",
+      "rejection",
+      "outcome",
+      "evidence",
+      "purchase order",
+      "Won",
+      "credit hold"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 41,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What happens after acceptance\n\nAccepting a sent quotation marks the opportunity **Won** for that quotation version and shows the **After acceptance** panel. If the customer is over their credit limit, a credit hold can block sales-order confirmation until a manager with credit override access resolves it. Rejecting never moves the opportunity stage, and the rejected version can be revised.",
+  "steps": [
+    {
+      "id": "open-record-outcome",
+      "title": "Open Record outcome on a Sent quotation",
+      "summary": "In CRM → Quotations open the sent quotation and click Record outcome in the header.",
+      "uiTargets": ["Record outcome"]
+    },
+    {
+      "id": "choose-outcome",
+      "title": "Choose Accepted or Rejected and the answer date",
+      "summary": "In Record outcome for revision N, pick Accepted or Rejected under What did the customer say? When the opportunity blocks acceptance, only Rejected is offered with the reason as a hint. Set Date the customer answered; it defaults to today in Kathmandu and cannot be after today.",
+      "uiTargets": [
+        "Record outcome for revision N",
+        "Accepted",
+        "Rejected",
+        "Date the customer answered"
+      ]
+    },
+    {
+      "id": "evidence-and-comment",
+      "title": "Tick evidence and add a comment",
+      "summary": "Under Evidence the customer gave, tick at least one of Signed quotation, Purchase order, or Contract (required for Accepted, optional for Rejected). Add a Comment (required for Rejected, optional for Accepted; up to 2,000 characters).",
+      "uiTargets": ["Signed quotation", "Purchase order", "Contract", "Comment"]
+    },
+    {
+      "id": "submit-outcome",
+      "title": "Click Record outcome and close the dialog",
+      "summary": "Click Record outcome and wait through Recording the outcome. When the dialog reads Recorded as accepted/rejected. Close this to see the new status., click Done. The page refreshes with the new status.",
+      "uiTargets": ["Record outcome", "Done"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Accepted: Sent → Accepted and opportunity → Won for this version. Rejected: Sent → Rejected by customer; opportunity unchanged.",
+    "toastCopy": "Recorded as accepted/rejected.",
+    "redirectPath": "/quotations/{id}",
+    "downstreamEffects": [
+      "The After acceptance panel appears with evidence and sales-order status.",
+      "Status history records Accepted by the customer or Rejected by the customer.",
+      "A credit hold may block sales-order confirmation when the customer is over their limit.",
+      "Rejected versions can be revised into a new version."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Accepted missing or blocked?",
+      "answer": "Acceptance is blocked while the opportunity is On Hold or Lost, already won with another quotation, or has not reached Quotation Sent or Negotiation. The info alert explains the exact reason, for example This quotation cannot be recorded as accepted while its opportunity is On Hold. Resume the opportunity first."
+    },
+    {
+      "question": "Why does Accept need evidence while Reject needs a comment?",
+      "answer": "Accepting requires at least one evidence checkbox under Evidence the customer gave. Rejecting requires a Comment and moves no opportunity. The date cannot be in the future."
+    },
+    {
+      "question": "Why does the page show Reload this quotation?",
+      "answer": "Someone changed the quotation after you opened it. Reload and review the latest version before recording the outcome. An idempotency conflict keeps the same key and retries safely."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/confirm-evidence-for-a-portal-accepted-quotation",
+      "title": "How to confirm the evidence of a portal-accepted quotation",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Confirm the evidence a customer claimed in the Customer Portal."
+    },
+    {
+      "slug": "workspace/crm/quotations/revise-a-quotation",
+      "title": "How to revise a quotation into a new version",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Start a new version after a customer rejection."
+    },
+    {
+      "slug": "workspace/crm/quotations/send-a-quotation-to-the-customer",
+      "title": "How to send a quotation to the customer",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send the quotation through the portal link before recording its outcome."
+    },
+    {
+      "slug": "portal/customer/quotes-and-approvals",
+      "title": "Reviewing and approving quotes (Customer Portal)",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "See the customer's side of accepting or rejecting a quote."
+    }
+  ]
+}

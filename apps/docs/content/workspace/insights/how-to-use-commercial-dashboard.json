@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/insights/how-to-use-commercial-dashboard",
+    "title": "How to use the Commercial dashboard",
+    "shortTitle": "Commercial dashboard",
+    "description": "Filter open pipeline and quotations on one page, switch between stage and owner or status and value groupings, and keep filters in the URL.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "insights",
+    "roles": ["management", "finance", "accountant", "sales", "marketing", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/reports/commercial",
+    "sidebarPath": "Insights → Reports",
+    "permissions": ["reports.commercial.read"],
+    "prerequisites": [
+      "You hold reports.commercial.read; Management, Finance and Accountant see all records, while Sales and Marketing see only their own scope."
+    ],
+    "keywords": [
+      "commercial dashboard",
+      "pipeline",
+      "quotations",
+      "by stage",
+      "by owner",
+      "by status",
+      "by value",
+      "filters"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 12,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "set-filters",
+      "title": "Set the filters at the top",
+      "summary": "Open Insights → Reports → Commercial dashboard (/reports/commercial). Filters apply instantly with no Apply button: From and To (each constrains the other), Owner (All owners), Source (All sources or a lead source) and Currency (All currencies or an enabled currency).",
+      "uiTargets": ["From", "To", "Owner", "Source", "Currency"]
+    },
+    {
+      "id": "read-pipeline",
+      "title": "Read the Pipeline section",
+      "summary": "In Pipeline switch grouping with By stage or By owner (the current view is marked as current). The section shows open opportunities only, grouped by the chosen field, with a chart and a table of Deals and Value. Unowned deals appear as No owner.",
+      "uiTargets": ["Pipeline", "By stage", "By owner", "Deals", "Value"],
+      "callout": {
+        "tone": "info",
+        "title": "Open opportunities only",
+        "body": "Pipeline excludes Won and Lost opportunities and filters on expected close month. Source applies here."
+      }
+    },
+    {
+      "id": "read-quotations",
+      "title": "Read the Quotations section",
+      "summary": "In Quotations switch between By status (counts by current-version status from Draft through Superseded) and By value (totals per currency). The source filter does not apply to quotations.",
+      "uiTargets": ["Quotations", "By status", "By value"],
+      "callout": {
+        "tone": "info",
+        "title": "Counts add across currencies, values never do",
+        "body": "By status counts can be added across currencies; By value totals are shown per currency."
+      }
+    },
+    {
+      "id": "share-or-navigate-filters",
+      "title": "Keep or change filters through the URL",
+      "summary": "Filters persist in the URL (from, to, owner, source, currency, pipelineBy and quotationsBy). Use browser back and forward or edit the address; invalid query values are dropped.",
+      "uiTargets": ["from", "to", "owner", "source", "currency", "pipelineBy", "quotationsBy"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only — filter state is stored in the URL",
+    "downstreamEffects": [
+      "Pipeline and Quotations reload scoped to your read access: all records for Management, Finance and Accountant; own records for Sales and Marketing.",
+      "Reloading or sharing the URL keeps the same filters and groupings."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say I do not have access to the commercial dashboard?",
+      "answer": "The dashboard needs reports.commercial.read. Ask an administrator if you need access; roles without it see an info alert instead of the page."
+    },
+    {
+      "question": "Why does a section say it could not be loaded?",
+      "answer": "One section can fail while the other loads. The alert reads Pipeline could not be loaded or Quotations could not be loaded with the API message; adjust filters or reload the page."
+    },
+    {
+      "question": "Why is the Owner picker missing or a section empty?",
+      "answer": "The Owner picker is hidden when no owners are found for your scope. An empty section shows Nothing to show for these filters — widen the date range or clear Owner, Source or Currency."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/insights/how-to-run-a-report",
+      "title": "How to browse and run a report",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/insights/how-to-view-lost-deals",
+      "title": "How to view the Lost deals report",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/insights/reports",
+      "title": "Reports & insights",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

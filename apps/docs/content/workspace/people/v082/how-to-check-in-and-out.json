@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-check-in-and-out",
+    "title": "How to check in and check out on the web",
+    "shortTitle": "Check in and out",
+    "description": "Agree to the check-in consent text, capture your location and selfie when required, and record a check-in or check-out in Kathmandu time.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["all-staff", "hr", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/attendance/check-in",
+    "sidebarPath": "Work → Attendance → Check in",
+    "permissions": ["attendance.checkin"],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with attendance.checkin.",
+      "HR has created your employee record and added the check-in consent text in Settings → People → Attendance.",
+      "Your browser allows location and camera access when the company collects them."
+    ],
+    "keywords": [
+      "check in",
+      "check out",
+      "selfie",
+      "location",
+      "consent",
+      "work mode",
+      "remote",
+      "field",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-check-in",
+      "title": "Open Check in from Attendance",
+      "summary": "Go to Work → Attendance, then click Check in (or Check out when you are already checked in) in the page header. You can also open /attendance/check-in directly.",
+      "uiTargets": ["Work → Attendance", "Check in", "Check out"]
+    },
+    {
+      "id": "accept-consent",
+      "title": "Read and accept the consent text",
+      "summary": "The first time, the Check in screen shows the company consent text with its version. Click I agree. You can withdraw consent later with Withdraw consent, which asks you to confirm.",
+      "uiTargets": ["I agree", "Withdraw consent"],
+      "callout": {
+        "tone": "info",
+        "title": "Consent is versioned",
+        "body": "If HR changes the consent text, the saved agreement no longer applies and you must read and agree again before checking in."
+      }
+    },
+    {
+      "id": "capture-location-photo",
+      "title": "Allow location and take a selfie when asked",
+      "summary": "The screen shows your current status in Kathmandu time. If the policy collects location, allow the browser prompt; if location is required and denied, the button stays disabled with a reason. If photos are collected, take a selfie with the camera before continuing.",
+      "uiTargets": ["Selfie", "Location captured", "Location denied"],
+      "callout": {
+        "tone": "warning",
+        "title": "Blocked button reasons",
+        "body": "The button explains why it is disabled: Take a photo first, Finding your location, or Location is required to check in."
+      }
+    },
+    {
+      "id": "choose-work-mode",
+      "title": "Choose work mode and add an optional note",
+      "summary": "Pick Office, Remote, or Field, and add a short note if useful (up to 500 characters). Click Check in or Check out.",
+      "uiTargets": ["Work mode", "Note", "Check in", "Check out"]
+    },
+    {
+      "id": "confirm-saved",
+      "title": "Confirm the recorded time",
+      "summary": "A status line shows Checked in at HH:mm or Checked out at HH:mm in Kathmandu time. If the photo upload fails, the check-in is kept and you can click Send photo again.",
+      "uiTargets": ["Send photo again"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Not checked in → Checked in, or Checked in → Checked out",
+    "toastCopy": "Status line: Checked in at HH:mm. / Checked out at HH:mm.",
+    "redirectPath": "/attendance/check-in",
+    "downstreamEffects": [
+      "The Attendance Today panel and header button switch between Check in and Check out.",
+      "The day's punch appears on your month grid and day detail; device punches, location, photo, and note are listed there.",
+      "Your day is recalculated into the attendance register for HR and your manager.",
+      "If the photo or location was not recorded, a correction request can fix the day later."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the screen say Web check-in is not set up?",
+      "answer": "The company consent text has not been added yet. Ask HR to add it in Settings → People → Attendance before checking in on the web."
+    },
+    {
+      "question": "Why is there no employee record message?",
+      "answer": "Web check-in needs your employee record in this company. Ask HR to create or link your employee record, then reload the page."
+    },
+    {
+      "question": "Why does Check in say Not recorded. Try again, or request a correction?",
+      "answer": "The server could not be reached or answered with a temporary error. Click Check in again; the same idempotency key is reused so a retry cannot create a duplicate. If the day is still missing, request a correction."
+    },
+    {
+      "question": "What happens when location is denied but required?",
+      "answer": "The button stays disabled with Location is required to check in. Allow location for the site in your browser settings, reload, and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/attendance-overview",
+      "title": "Attendance",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-request-an-attendance-correction",
+      "title": "How to request an attendance correction",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-an-attendance-day",
+      "title": "How to open an attendance day and read its punches",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

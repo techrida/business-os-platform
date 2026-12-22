@@ -1,0 +1,138 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/cost-rates-overview",
+    "title": "Cost rates",
+    "shortTitle": "Cost rates",
+    "description": "Set the working day length and manage each person's effective-dated cost and billable rates with add, end and history tracking.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management", "finance", "hr", "pmo"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/cost-rates",
+    "sidebarPath": "Settings → Finance → Cost rates",
+    "permissions": ["cost_rate.read", "cost_rate.write"],
+    "prerequisites": [],
+    "keywords": [
+      "cost rates",
+      "billable rates",
+      "workday hours",
+      "effective date",
+      "rate card",
+      "end rate",
+      "time entries",
+      "live grant"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Cost rates (/settings/cost-rates)",
+    "who": "Staff whose live grants include cost rate read or cost rate write permission; editing needs the live cost rate write grant.",
+    "connectsTo": "Time entries, project budgets, billing rates, profitability reporting and each person's profile."
+  },
+  "stateFlow": [
+    {
+      "label": "No access",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Shows \"You do not have access to cost rates.\""
+    },
+    {
+      "label": "Current rate",
+      "tone": "success",
+      "branch": "main",
+      "note": "Open row marked with a Current badge and Effective from date."
+    },
+    {
+      "label": "Earlier rate closed",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Effective to set to the day before a newer rate starts."
+    },
+    {
+      "label": "Rate ended",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Closed with a reason; history stays."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can set workday hours and manage rates when granted the live grants."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reviews and sets rates with cost rate write."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains cost and billable rates with cost rate write."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads rates with cost rate read."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads rates for project budgeting with cost rate read."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Live grants only",
+      "body": "The section opens with a live cost rate read or cost rate write grant. Editing needs the live cost rate write grant; without access the page says \"You do not have access to cost rates.\""
+    },
+    {
+      "title": "Working day",
+      "body": "The Working day card controls \"The length of a full working day for time entries. 8.00 h by default.\" Enter Workday hours (hint: a half day is {half} h) and click Save workday."
+    },
+    {
+      "title": "Effective-dated rates",
+      "body": "The Rate card says \"Rates apply from their effective date.\" Adding a rate ends the person's open earlier row the day before the new rate starts."
+    },
+    {
+      "title": "Add and End rate flows",
+      "body": "Pick a person, then Add rate opens Add rate for {person.name} with Effective from, Currency, optional Note and submit Add rate. A row action End rate opens End this rate? with a Reason field and confirm End rate."
+    },
+    {
+      "title": "Empty and prompt states",
+      "body": "Before a person is selected the Rate card prompts \"Choose a person to view their rates.\" A person with no rate history shows \"No rates yet\"."
+    }
+  ],
+  "bodyMarkdown": "## Rate card columns\n\nFor the selected person the table lists Effective from, Effective to, Currency, a Current badge on the open row and an Action for ending it. Effective dating keeps old rates for past time entries while new rates apply from their start date. Changes are recorded in the audit trail.",
+  "related": [
+    {
+      "slug": "workspace/settings/finance/how-to-set-working-hours-and-cost-rates",
+      "title": "How to set working hours and a person's cost or billable rates",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Set workday hours, add an effective-dated rate and end a rate."
+    },
+    {
+      "slug": "workspace/settings/finance/company-accounts-overview",
+      "title": "Bank and expense accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage payment bank accounts and bill expense accounts."
+    }
+  ]
+}

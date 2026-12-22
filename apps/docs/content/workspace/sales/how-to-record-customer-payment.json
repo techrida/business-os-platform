@@ -1,0 +1,127 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-record-customer-payment",
+    "title": "How to record a customer payment with proof",
+    "shortTitle": "Record a customer payment",
+    "description": "Record money received from a customer with optional TDS, a payment method and proof files, then confirm it in the review dialog for Finance to verify.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/payments/new",
+    "sidebarPath": "Finance → Payments → Customer receipts",
+    "permissions": ["payment.record"],
+    "prerequisites": [
+      "The customer exists and you can choose it (or you are starting from an invoice, which fills the customer).",
+      "A proof file is ready: a PDF or a picture such as a bank slip or receipt, up to 10 files.",
+      "You hold payment.record (Accountant or Finance; Founder all)."
+    ],
+    "keywords": [
+      "record payment",
+      "receipt",
+      "proof",
+      "bank slip",
+      "TDS",
+      "withholding code",
+      "payment method",
+      "review dialog"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 41,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-record-payment",
+      "title": "Open Record payment",
+      "summary": "From Finance → Payments → Customer receipts select ＋ Record payment, or open an issued invoice with an open balance and select Record payment to prefill the form. On the invoice path the customer is read-only and currency and open amount are prefilled with the open amount of {invoice} hint.",
+      "uiTargets": ["Finance → Payments → Customer receipts", "＋ Record payment", "Record payment"]
+    },
+    {
+      "id": "enter-payment-details",
+      "title": "Enter customer, currency, amount, method and date",
+      "summary": "Choose the Customer (search by name, number or PAN), Currency (switched-off currencies are still allowed and marked), Amount received (above zero, up to 2 decimals), Payment method (Bank transfer, QR payment, Wire transfer, Cheque or Cash), and Received on (today or earlier in Kathmandu time). Optionally add a Bank reference up to 100 characters.",
+      "uiTargets": [
+        "Customer",
+        "Currency",
+        "Amount received",
+        "Payment method",
+        "Received on",
+        "Bank reference"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Duplicate bank reference warns, not blocks",
+        "body": "If the bank reference matches existing payments, the form lists the matches and asks you to tick This is a different payment. Record it anyway before saving."
+      }
+    },
+    {
+      "id": "enter-tds",
+      "title": "Optionally enter TDS withheld",
+      "summary": "Open The customer withheld tax at source (TDS) if the customer deducted tax. Enter Tax withheld and Withholding code (required when tax is above zero, typed exactly as on the tax certificate). The amount that settles the invoice is cash received plus TDS withheld.",
+      "uiTargets": ["The customer withheld tax at source (TDS)", "Tax withheld", "Withholding code"]
+    },
+    {
+      "id": "add-proof-files",
+      "title": "Add proof files",
+      "summary": "In Proof of payment choose the customer first, then use Add proof files to upload a PDF or picture (PNG, JPEG or WebP), up to 10 non-empty files within the size limit. Uploaded files appear under Uploaded proof with a remove X; you can remove a file before saving.",
+      "uiTargets": ["Proof of payment", "Add proof files", "Uploaded proof"]
+    },
+    {
+      "id": "review-and-confirm",
+      "title": "Click Record payment and confirm in the review dialog",
+      "summary": "Select Record payment in the header. The Check the payment before you record it dialog shows Received from, Amount, Amount in words, Currency, Received on, Bank reference (or None given) and any TDS. Check them, then click Confirm (or Back to edit).",
+      "uiTargets": ["Record payment", "Check the payment before you record it", "Confirm", "Back"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None → Awaiting verification",
+    "redirectPath": "/payments/[id]",
+    "downstreamEffects": [
+      "The new payment opens at /payments/[id] titled Payment awaiting verification with the amount and customer and its proof files.",
+      "It waits for a different Finance user to verify it; the recorder can never verify their own payment.",
+      "Once verified it gets an RCPT number, a receipt PDF and becomes available to allocate."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Record payment refused with field messages?",
+      "answer": "The form validates customer, currency, amount (above zero, up to 2 decimals), payment method, a Received on date in the past or today, bank reference length up to 100, TDS amount and withholding code, and at least one proof file. Fix the highlighted fields and confirm again."
+    },
+    {
+      "question": "Why was my proof file refused?",
+      "answer": "Proof must be a PDF or picture (PNG, JPEG or WebP), non-empty, have a usable name and fit within the upload size limit, with at most 10 files. Infected files are refused by the security scan."
+    },
+    {
+      "question": "Why does the review dialog mention an existing bank reference?",
+      "answer": "A payment with this bank reference is already recorded. Check the listed matches; if this really is a different payment, tick This is a different payment. Record it anyway and confirm again."
+    },
+    {
+      "question": "Why is a withholding code refused?",
+      "answer": "When tax is withheld the withholding code is required and must match a configured code exactly as written on the tax certificate. An unknown code is refused on the Withholding code field."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-verify-or-reject-payment",
+      "title": "How to verify or reject a submitted payment",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/how-to-allocate-payment",
+      "title": "How to allocate a verified payment across invoices",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/payments",
+      "title": "Customer payments (receipts)",
+      "type": "overview",
+      "estimatedMinutes": 6
+    }
+  ]
+}

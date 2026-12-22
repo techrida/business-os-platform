@@ -1,0 +1,78 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/how-to-export-the-chart-of-accounts",
+    "title": "How to export the chart of accounts",
+    "shortTitle": "Export chart CSV",
+    "description": "Download the current chart of accounts as chart-of-accounts.csv with account codes, types, parent codes, status, example flags and NPR balances.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 1,
+    "appRoute": "/accounting/accounts",
+    "sidebarPath": "Finance → Ledger → Chart of accounts",
+    "permissions": ["gl.account.read"],
+    "prerequisites": ["Your account holds the live chart of accounts read grant."],
+    "keywords": [
+      "export chart",
+      "CSV",
+      "chart of accounts",
+      "download",
+      "account list",
+      "NPR balance"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 16,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-chart-of-accounts",
+      "title": "Open Chart of accounts",
+      "summary": "Go to Finance → Ledger → Chart of accounts. Export CSV appears in the page header for users with the chart read grant.",
+      "uiTargets": ["Finance → Ledger → Chart of accounts"]
+    },
+    {
+      "id": "export-chart-csv",
+      "title": "Click Export CSV",
+      "summary": "Select Export CSV. Business OS downloads chart-of-accounts.csv with Code, Name, Type, Parent code, Postable, Control, Currency, Status, Example and Balance (NPR) columns.",
+      "uiTargets": ["Export CSV"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No records changed; a CSV (Comma-Separated Values) file downloads",
+    "redirectPath": "/accounting/accounts",
+    "downstreamEffects": [
+      "A file named chart-of-accounts.csv downloads with the current account tree and balances in NPR.",
+      "A caller without the live chart read grant gets a JSON error message instead of a file."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Export CSV return an error instead of downloading?",
+      "answer": "Export requires the live chart read grant. Without it the route returns a 403 JSON message."
+    },
+    {
+      "question": "Why are balances always in NPR?",
+      "answer": "The export always includes the Balance (NPR) column so the file stays consistent across accounts held in different currencies."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Learn how the account tree, roles, links and approvals work."
+    },
+    {
+      "slug": "workspace/finance/how-to-add-an-account-to-the-chart-of-accounts",
+      "title": "How to add an account to the chart of accounts",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a new ledger account."
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/accept-handover",
+    "title": "How do I accept a handover and create the draft project?",
+    "shortTitle": "Accept a handover",
+    "description": "As the proposed Project Manager, review a submitted handover and accept it to create a linked draft delivery project.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 2,
+    "appRoute": "/handovers/[id]",
+    "sidebarPath": "Projects → Handovers → Handover",
+    "permissions": ["project.handover.decide"],
+    "prerequisites": [
+      "The handover is in Submitted status.",
+      "You hold handover decide access and you are the handover's proposed Project Manager."
+    ],
+    "keywords": [
+      "accept handover",
+      "draft project",
+      "proposed project manager",
+      "handover accepted",
+      "delivery project"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 130,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-handover",
+      "title": "Review the submitted handover",
+      "summary": "Open Projects → Handovers and click the submitted handover. Check all eight checklist answers, preview supporting documents with View, confirm the proposed PM and read any escalation banner.",
+      "uiTargets": [
+        "Handovers",
+        "Supporting documents",
+        "View",
+        "Return Handover",
+        "Accept Handover"
+      ]
+    },
+    {
+      "id": "click-accept",
+      "title": "Click Accept Handover",
+      "summary": "Accept Handover appears only on submitted handovers for the proposed Project Manager holding decide access.",
+      "uiTargets": ["Accept Handover"]
+    },
+    {
+      "id": "confirm-accept",
+      "title": "Confirm in the Accept handover dialog",
+      "summary": "The dialog explains \"Accept the checklist and create a draft delivery project.\" Click Accept handover to confirm or Cancel to return.",
+      "uiTargets": ["Accept handover", "Cancel"],
+      "callout": {
+        "tone": "success",
+        "title": "Draft project created",
+        "body": "Accepting creates a draft project with origin handover and links it to this handover. A success banner offers View draft project."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Submitted → Accepted",
+    "toastCopy": "Handover accepted",
+    "downstreamEffects": [
+      "A draft project with origin handover is created and linked to the handover.",
+      "The success banner shows \"The delivery project has been created.\" with a View draft project link.",
+      "The handover queue offers a Project action linking to the new project."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are Accept Handover and Return Handover missing?",
+      "answer": "You must be the handover's proposed Project Manager and hold handover decide access. PMO or Operations Head holders cannot decide someone else's handover unless they are reassigned as proposed PM."
+    },
+    {
+      "question": "Why is there an error inside the Accept handover dialog?",
+      "answer": "The API rejected the accept action. The error appears inside the dialog; reload to check the handover status and try again."
+    },
+    {
+      "question": "How do I change the proposed PM before accepting?",
+      "answer": "Someone with project.reassign_pm access can use Reassign PM on the submitted handover. After that the new proposed PM can accept or return it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/sales-handovers",
+      "title": "Sales-to-Delivery Handovers",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/return-handover",
+      "title": "How do I return a handover to Sales for revision?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/reassign-proposed-pm",
+      "title": "How do I reassign the proposed Project Manager on a handover?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

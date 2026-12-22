@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-open-customer-statement",
+    "title": "How to open a customer's statement of open items",
+    "shortTitle": "Open a customer statement",
+    "description": "Open a customer statement from the aging report to see open items, overdue counts, longest overdue and unallocated customer advances.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "management", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/receivables/customers/[id]",
+    "sidebarPath": "Sales → Receivables → Aging",
+    "permissions": ["ar.read"],
+    "prerequisites": [
+      "The customer has open items or an unallocated advance.",
+      "You hold ar.read (Accountant, Finance, Management; Founder all)."
+    ],
+    "keywords": [
+      "customer statement",
+      "open items",
+      "advances",
+      "overdue",
+      "statement of account",
+      "receivables"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 52,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-from-aging",
+      "title": "Open the customer from the aging report",
+      "summary": "On /receivables/aging click the customer name in the table to open /receivables/customers/[id]. The breadcrumb reads Receivables → customer name. There is no Statements tab yet; the statement is always reached from a customer row.",
+      "uiTargets": ["Receivables aging", "Customer"]
+    },
+    {
+      "id": "read-statement-cards",
+      "title": "Read the stat cards",
+      "summary": "The header shows the customer legal name and description Customer statement of open invoices and available advances. The stat cards are Open items, Overdue items and Longest overdue (None or a number of days).",
+      "uiTargets": ["Open items", "Overdue items", "Longest overdue"]
+    },
+    {
+      "id": "review-open-items-and-advance",
+      "title": "Review Open items and Customer advance",
+      "summary": "Open items lists each invoice with its status badge, due date (+ n days overdue or No due date), Invoice total and Open amount; click an invoice number to open it. Customer advance shows unallocated money per currency or This customer has no advance.",
+      "uiTargets": [
+        "Open items",
+        "Status",
+        "Due date",
+        "Invoice total",
+        "Open amount",
+        "Customer advance"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Quick links to payments",
+        "body": "If you hold payment.read, View payments opens the receipts list; with payment.record, Record payment starts a new payment prefilled for this customer."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only — no balances change",
+    "downstreamEffects": [
+      "You can open any listed invoice, jump to the customer's receipts or start a prefilled payment.",
+      "The statement shows only open items and unallocated advances; settled items are not listed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say Customer details unavailable or Customer not found?",
+      "answer": "Customer details unavailable means the customer record could not be read but the open items still loaded. Customer not found means the ID does not exist or is outside your access; an invalid ID shows That is not a customer — open a customer from the aging report."
+    },
+    {
+      "question": "Why does Customer advance say it could not be loaded?",
+      "answer": "The advance lookup failed. Reload the page to try again; the statement's open items may still be readable."
+    },
+    {
+      "question": "Why does the statement say nothing is open?",
+      "answer": "Nothing is open for this customer — no invoice has an open amount and there is no advance. An invoice appears once issued and not yet fully paid or credited."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-read-aging",
+      "title": "How to read the receivables aging report",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-record-customer-payment",
+      "title": "How to record a customer payment with proof",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/sales/receivables-aging",
+      "title": "Receivables aging & customer statement",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

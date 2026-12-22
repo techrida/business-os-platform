@@ -1,0 +1,197 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/payment-requests/overview",
+    "title": "Payment Requests & Vendor Payouts",
+    "shortTitle": "Payment requests",
+    "description": "Create and approve instructions to pay approved vendor bills, record payouts after bank payment and confirm them with maker-checker.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 5,
+    "appRoute": "/payables/payment-requests",
+    "sidebarPath": "Finance → Payments → Payment requests",
+    "permissions": [
+      "payables.payment.request",
+      "payables.payout.record",
+      "payables.payout.confirm"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "payment request",
+      "payout",
+      "vendor payment",
+      "settlement",
+      "maker-checker",
+      "bank reference",
+      "proof",
+      "close short",
+      "reverse"
+    ],
+    "order": 80
+  },
+  "atAGlance": {
+    "where": "Finance → Payments → Payment requests and Finance → Payments → Vendor payments (Payments made).",
+    "who": "Finance with payables.payment.request creates and submits payment requests. Accountant or Finance with payables.payout.record records payouts and withdraws their own records. Finance with payables.payout.confirm confirms, rejects, reverses and closes short.",
+    "connectsTo": "Approved Vendor Bills, Vendor bank accounts, company bank accounts, Inbox approvals and the payout Bills paid panel."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Payment request editable and cancellable before submission."
+    },
+    {
+      "label": "Awaiting approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Approvers decide in Inbox; approval does not send money."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Ready for Record payment once the bank transfer is made."
+    },
+    {
+      "label": "Partly paid",
+      "tone": "info",
+      "branch": "main",
+      "note": "A confirmed payout settles part; can be closed short."
+    },
+    {
+      "label": "Paid",
+      "tone": "success",
+      "branch": "main",
+      "note": "Request fully settled."
+    },
+    {
+      "label": "Recorded payout",
+      "tone": "info",
+      "branch": "exception",
+      "note": "Payout waits for a second person to confirm, reject or the recorder to withdraw."
+    },
+    {
+      "label": "Confirmed payout",
+      "tone": "success",
+      "branch": "exception",
+      "note": "Numbered and settles bills; can be reversed with a reason."
+    },
+    {
+      "label": "Cancelled / Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Cancelled draft or rejected request; nothing is paid."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Payment request creator and default payout recorder and confirmer, subject to maker-checker."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Default payables.payout.record: records payouts and withdraws own records."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds all three grants by default."
+    }
+  ],
+  "makerCheckerNote": "Maker-checker covers the whole chain. The requester, bill enterers and bill approvers cannot approve a payment request. The person who records a payout cannot confirm it unless they hold payables.payout.confirm and no one else is eligible, in which case a written reason is required. Only the recorder may withdraw a recorded payout; reversal needs payables.payout.confirm and a reason.",
+  "keyRules": [
+    {
+      "title": "Settlement of approved bills only",
+      "body": "The UI hardcodes paymentType settlement; there is no advance payment request form. The API error ADVANCE_NOT_SUPPORTED says \"Only settlements of approved bills are available.\" Each request pays one vendor in one currency from one active company bank account."
+    },
+    {
+      "title": "Eligible bills and verified vendor accounts",
+      "body": "Only approved bills with a positive available amount after pending or approved requests can be added. The vendor must have an active, verified bank account (no_verified_bank_account). Up to 200 payable items per request, each once, in the same currency, never above the open balance (OVER_ALLOCATION)."
+    },
+    {
+      "title": "Approval does not send money",
+      "body": "Approving a payment request records the instruction to pay. After the bank transfer is actually made, a user with payables.payout.record clicks Record payment and adds the bank proof."
+    },
+    {
+      "title": "Payouts need proof and stay within remaining amounts",
+      "body": "Amounts per line are capped by left = line amount minus recorded and confirmed payouts (PAYOUT_EXCEEDS_REQUEST, PAYOUT_EXCEEDS_OPEN_ITEM). The paying account must be active in the request currency and a duplicate bank reference on the same account is refused (DUPLICATE_BANK_REFERENCE). Up to 5 proof files are allowed; at least one proof that passed the virus scan is required before confirming."
+    },
+    {
+      "title": "Payment methods and dates",
+      "body": "Paid on defaults to today in Kathmandu (+05:45). Methods are Bank transfer (default), QR payment, Wire transfer, Cheque and Cash. Reference is optional up to 80 characters. Closed accounting periods and stale exchange rates are refused (PERIOD_CLOSED, fx_rate_stale)."
+    },
+    {
+      "title": "Close short handles the remainder",
+      "body": "Close short appears only on a Partly paid request with payables.payout.confirm and can.closeShort. It needs a reason, closes the unpaid remainder and leaves the bill's open amount available for a new request."
+    },
+    {
+      "title": "Reversal restores bill balances when claimable",
+      "body": "Reversing a confirmed payout marks it Reversed and makes the bills unpaid again. If another request has claimed the freed amount, PAYOUT_REVERSAL_OVERCLAIMS names the blocking requests."
+    }
+  ],
+  "bodyMarkdown": "## What this area covers\n\nA **payment request** is an instruction to pay one vendor's approved bills in one currency from a company bank account; approval does not send money. After Finance pays the bank, a payout is recorded with proof and a different person confirms it, which numbers the payment and settles the bills. Reversal and short-close handle mistakes and partial payments.\n\n## Screen map\n\n- `/payables/payment-requests` — hub with New payment request, stat cards All requests, Drafts, Awaiting approval, Approved and Rejected, status filter and totals row. Vendors show their bank account as \"Ending {last4}\".\n- `/payables/payment-requests/new` — New payment request with Request details (Vendor, Pay from bank account, optional Purchase order, Currency), Payable items and the Review request dialog.\n- `/payables/payment-requests/[id]` — detail with Payable items, Request facts, Payments (Paid X of Y, Closed short reason, payouts table), Approval history, and actions Submit for approval, Cancel draft, Record payment and Close short.\n- `/payables/payouts` — Payments made list with Number, Vendor, Paid on, Reference, Amount and Status.\n- `/payables/payouts/[id]` — Payment detail with Payment facts, Bills paid, Proof and Confirm, Reject, Withdraw or Reverse actions.\n\n## Proof limit\n\nThe record-payment dialog allows up to 5 proof files (PDF, PNG, JPEG or WebP up to 25 MB each). Error wording says \"You can add up to 5 files.\"",
+  "related": [
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/create-payment-request",
+      "title": "How do I create a payment request for approved bills?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build a draft payment request for one vendor and currency from approved bills with a verified bank account, then review it."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/submit-or-cancel-payment-request",
+      "title": "How do I submit or cancel a draft payment request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Submit a draft payment request to its approvers or cancel it with a reason kept in the audit trail."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/record-vendor-payout",
+      "title": "How do I record a vendor payment (payout) after paying the bank?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a payout on an approved payment request after paying the bank, with amounts per bill and clean proof files."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/confirm-reject-withdraw-payout",
+      "title": "How do I confirm, reject or withdraw a recorded payment?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Confirm a recorded payout as a second person, reject it with a reason or withdraw it as the recorder."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/reverse-payout",
+      "title": "How do I reverse a confirmed payment?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Reverse a confirmed payout with a required reason so its bills become unpaid again and balances restore."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/close-short-payment-request",
+      "title": "How do I close short a partly paid payment request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Close the unpaid remainder of a partly paid payment request with a reason so no more will be paid on it."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

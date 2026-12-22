@@ -1,0 +1,125 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/request-a-bank-account-change",
+    "title": "How do I ask the company to pay a different bank account?",
+    "shortTitle": "Request a bank change",
+    "description": "Use Account -> Bank account to send a new bank account request with bank name, account holder, account number entered twice, and optional SWIFT code.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 3,
+    "appRoute": "/vendor/bank-account",
+    "sidebarPath": "Account -> Bank account",
+    "permissions": [],
+    "prerequisites": [
+      "Your vendor account is fully approved.",
+      "You can confirm the new bank account with the company when they contact you."
+    ],
+    "keywords": ["bank account change", "bank details", "SWIFT", "account number", "vendor portal"],
+    "lastVerified": "2026-12-21",
+    "order": 270,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-bank-tab",
+      "title": "Open Account and the Bank account tab",
+      "summary": "Select Account in the top bar, then choose the Bank account tab.",
+      "uiTargets": ["Account", "Bank account"]
+    },
+    {
+      "id": "enter-bank",
+      "title": "Enter Bank name and optional Branch",
+      "summary": "Enter the bank name (required, up to 120 characters) and a branch if you have one.",
+      "uiTargets": ["Bank name", "Branch"]
+    },
+    {
+      "id": "enter-holder",
+      "title": "Fill Account name",
+      "summary": "Enter the name the account is held in, up to 160 characters.",
+      "uiTargets": ["Account name"]
+    },
+    {
+      "id": "enter-account-number",
+      "title": "Enter the account number twice",
+      "summary": "Enter Account number and retype it in Account number again. The two numbers must match and contain 6 to 34 letters, digits, or hyphens, without spaces.",
+      "uiTargets": ["Account number", "Account number again"]
+    },
+    {
+      "id": "enter-swift",
+      "title": "Optionally add a SWIFT code",
+      "summary": "For an account outside Nepal, add the 8 or 11 character SWIFT code.",
+      "uiTargets": ["SWIFT code"]
+    },
+    {
+      "id": "submit-request",
+      "title": "Select Request change",
+      "summary": "Select Request change. The button shows Sending... while the request is sent.",
+      "uiTargets": ["Request change"]
+    },
+    {
+      "id": "check-confirmation",
+      "title": "Check the confirmation alert",
+      "summary": "The page shows We received your request for the {bank name} account ending {last four digits}. Our team will check it with you before we pay into it. The form clears.",
+      "uiTargets": ["We received your request"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Bank account request submitted for company verification",
+    "toastCopy": "We received your request for the {bank name} account ending {last four digits}. Our team will check it with you before we pay into it.",
+    "redirectPath": "/vendor/bank-account",
+    "downstreamEffects": [
+      "The company team sees the proposed account and contacts you to verify it before using it.",
+      "Saved bank details are not shown in the portal; only the bank name and last four digits appear in the confirmation.",
+      "The form clears all typed values, including the account number."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Bank account tab missing?",
+      "answer": "The Bank account tab is available only to fully approved vendor accounts. Use Company papers for onboarding documents."
+    },
+    {
+      "question": "Why do the account numbers not match?",
+      "answer": "Enter the same account number in Account number and Account number again. The numbers must match exactly."
+    },
+    {
+      "question": "Why does my SWIFT code fail?",
+      "answer": "A SWIFT code has 8 or 11 letters and digits. Leave it empty if the account is in Nepal or you do not have one."
+    },
+    {
+      "question": "Can I check the status of my request in the portal?",
+      "answer": "The Vendor Portal does not show a request history or status screen. The company contacts you to verify the account before any payment uses it."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Send a request for the company to pay a different bank account.",
+      "Enter bank name, optional branch, account holder name, account number twice, and optional SWIFT code.",
+      "See a confirmation alert with the bank name and last four digits after sending."
+    ],
+    "staysInternal": [
+      "How the company stores and verifies bank account details.",
+      "Internal checks and call-back steps before a new account is used for payment."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/account",
+      "title": "Vendor Account, Company Papers and Bank Account",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Overview of Account tabs and rules."
+    },
+    {
+      "slug": "portal/vendor/vendor-bank-change-verification",
+      "title": "From bank change request to verification",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "See how the company verifies the new account."
+    }
+  ]
+}

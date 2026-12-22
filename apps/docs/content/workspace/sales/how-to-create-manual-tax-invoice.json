@@ -1,0 +1,144 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-create-manual-tax-invoice",
+    "title": "How to create a manual tax invoice without a sales order",
+    "shortTitle": "Create a manual invoice",
+    "description": "Draft a customer tax invoice directly when there is no sales order, with a mandatory reason, optional discount and itemised tax lines.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 5,
+    "appRoute": "/invoices/new",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["invoice.draft"],
+    "prerequisites": [
+      "The customer exists and is not merged, and you can read customers.",
+      "At least one tax code is configured, and the currencies you need are switched on."
+    ],
+    "keywords": [
+      "manual invoice",
+      "tax invoice",
+      "no sales order",
+      "line items",
+      "discount",
+      "tax code",
+      "13% VAT",
+      "draft invoice"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 21,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-create-invoice",
+      "title": "Open Sales → Invoices and click + Create Invoice",
+      "summary": "From the Invoices list select + Create Invoice in the page header, or go straight to /invoices/new. The page Create Invoice is for work billed directly to a customer.",
+      "uiTargets": ["Sales → Invoices", "+ Create Invoice"]
+    },
+    {
+      "id": "choose-supply-type",
+      "title": "Choose the supply type",
+      "summary": "Pick Goods, Services or Goods and services in the supply type selector. Skipping it gives Choose a supply type.",
+      "uiTargets": ["Goods", "Services", "Goods and services"]
+    },
+    {
+      "id": "pick-customer-and-reason",
+      "title": "Pick the customer and explain why there is no sales order",
+      "summary": "In Customer and source, choose Organization legal name (search by name, number or PAN; merged customers are not listed) and fill Why is there no sales order? (required; it is shown to approvers and stays on the invoice).",
+      "uiTargets": ["Organization legal name", "Why is there no sales order?"],
+      "callout": {
+        "tone": "info",
+        "title": "The reason is part of the invoice record",
+        "body": "The answer to Why is there no sales order? stays on the invoice and is visible to approvers and in the invoice details."
+      }
+    },
+    {
+      "id": "set-invoice-details",
+      "title": "Set currency, optional due date and discount",
+      "summary": "In Invoice details choose Currency (only switched-on currencies), optionally pick a Due date (today or later; blank uses the customer's payment terms), and optionally enter a document discount in Discount % or Discount amount. The two discount fields stay in step and cannot exceed the subtotal.",
+      "uiTargets": ["Currency", "Due date", "Discount %", "Discount amount"]
+    },
+    {
+      "id": "fill-line-items",
+      "title": "Fill the line items",
+      "summary": "In Line Items enter each line's Title, Unit, Quantity, Unit price and Tax code, plus classification and HS code for mixed supply when HS mode is on. Use + Add items for more lines (up to 200) and the remove X to drop a line when more than one exists.",
+      "uiTargets": [
+        "Line Items",
+        "Title",
+        "Unit",
+        "Quantity",
+        "Unit price",
+        "Tax code",
+        "+ Add items"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Tax codes must load before you can pick one",
+        "body": "If tax codes fail to load, a warning says a tax code cannot be chosen for a line and that what you typed is kept until you leave. If none are set up yet, ask an administrator to add them and reload."
+      }
+    },
+    {
+      "id": "preview-draft",
+      "title": "Optionally preview the draft",
+      "summary": "Select Preview to open Draft invoice preview and check the lines and summary before saving. Close returns to the form. Final tax and totals are calculated when the draft is saved.",
+      "uiTargets": ["Preview", "Draft invoice preview", "Close"]
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save draft invoice",
+      "summary": "Select Save draft invoice in the header; the button shows Saving while pending. Cancel returns to /invoices without saving.",
+      "uiTargets": ["Save draft invoice", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None → Draft (Tax invoice)",
+    "redirectPath": "/invoices/[id]",
+    "downstreamEffects": [
+      "A new Draft tax invoice opens with server totals, tax summary and line breakdown; it has no number or issue date yet.",
+      "The invoice can now be edited, submitted for approval or discarded.",
+      "On validation failure fields are highlighted and the toast reads Check the highlighted fields or Invoice draft was not saved."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say my roles do not include drafting invoices?",
+      "answer": "Drafting needs invoice.draft, held by Accountant and Finance (and the Founder). Ask an administrator if you need access."
+    },
+    {
+      "question": "Why can't I select a customer?",
+      "answer": "There must be at least one non-merged customer and you need customer read access. Add the customer first if none exist; you cannot raise an invoice without reading customers."
+    },
+    {
+      "question": "Why is a line or discount refused?",
+      "answer": "Each line needs a description, unit, quantity above zero (up to 4 decimals), unit price of zero or more (up to 2 decimals) and a tax code. A 100% discount leaves nothing to invoice, and a discount amount cannot exceed the subtotal."
+    },
+    {
+      "question": "Why is the due date refused?",
+      "answer": "Enter a real date, or leave it blank to use the customer's payment terms. Any date you enter must be today or later if you want to issue the invoice later without editing it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-submit-invoice",
+      "title": "How to submit an invoice for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-edit-due-date",
+      "title": "How to edit an invoice's due date",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/invoices",
+      "title": "Invoices, credit notes & debit notes",
+      "type": "overview",
+      "estimatedMinutes": 6
+    }
+  ]
+}

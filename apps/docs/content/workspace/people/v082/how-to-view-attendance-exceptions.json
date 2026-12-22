@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-view-attendance-exceptions",
+    "title": "How to review attendance exceptions",
+    "shortTitle": "Attendance exceptions",
+    "description": "Filter the month's attendance exceptions by kind, read each detail, and open the linked day, correction, device, or import record.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["hr", "founder", "management"],
+    "estimatedMinutes": 2,
+    "appRoute": "/attendance/exceptions",
+    "sidebarPath": "Work → Attendance → All → Exceptions",
+    "permissions": ["attendance.raw.read"],
+    "prerequisites": [
+      "You hold attendance.raw.read at any scope, or the page returns not found.",
+      "Attendance days or device punches exist for the chosen month."
+    ],
+    "keywords": [
+      "attendance exceptions",
+      "missing check-out",
+      "late beyond grace",
+      "absent without leave",
+      "unmapped punches",
+      "punch after lock",
+      "photo missing"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 90,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-exceptions",
+      "title": "Open Exceptions from the admin tabs",
+      "summary": "Under Attendance → All → Exceptions, open /attendance/exceptions. The admin sub-tabs show Register, Exceptions, Imports, and Periods when you hold the matching grants.",
+      "uiTargets": ["Work → Attendance", "All", "Exceptions"]
+    },
+    {
+      "id": "filter-month-kind",
+      "title": "Choose the month and kind",
+      "summary": "Pick a Month (the last 12 Bikram Sambat months) and a Kind, then click Show. Kind choices are All kinds, Missing check-out, Late beyond grace, Absent without leave, Unmapped punches, Punches after lock, and Photo missing.",
+      "uiTargets": ["Month", "Kind", "Show"]
+    },
+    {
+      "id": "read-open-exceptions",
+      "title": "Read each exception and open its record",
+      "summary": "The Exceptions panel counts the rows and lists Kind, Employee (or Not mapped), Day, Detail, and an Open link. Click Open to jump to the linked day, correction, device user, or import record.",
+      "uiTargets": ["Exceptions", "Employee", "Day", "Detail", "Open"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only filtered exception list",
+    "toastCopy": "",
+    "redirectPath": "/attendance/exceptions?period=YYYY-MM&kind=...",
+    "downstreamEffects": [
+      "Unmapped punches lead to device user mapping so future imports resolve to employees.",
+      "Punches after lock and missing check-out lead to the affected day or correction.",
+      "Clearing an exception's cause reduces the exception count on the next load."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /attendance/exceptions return not found?",
+      "answer": "The page requires attendance.raw.read at any scope. Ask an administrator to grant it in Settings → Access."
+    },
+    {
+      "question": "Why does the list say No exceptions this month?",
+      "answer": "No exception of the chosen kind was found for that month. Choose All kinds or another month to widen the check."
+    },
+    {
+      "question": "Why does an unmapped punch show Not mapped?",
+      "answer": "The device user id is not linked to an employee yet. Open Device users in Settings → People → Attendance and map the device user for the required dates."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/attendance-overview",
+      "title": "Attendance",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/attendance-imports-overview",
+      "title": "Attendance imports",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-an-attendance-day",
+      "title": "How to open an attendance day and read its punches",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

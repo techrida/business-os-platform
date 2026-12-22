@@ -1,0 +1,113 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-review-and-commit-a-csv-import",
+    "title": "How do I review an import preview and commit the valid rows?",
+    "shortTitle": "Review and commit import",
+    "description": "Check preview counts and row problems, download the error report if needed, then import valid customer or vendor rows in one transaction.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "procurement", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/imports/result/[id]",
+    "sidebarPath": "CRM → Customers → Import from CSV",
+    "permissions": ["customer.write", "vendor.write"],
+    "prerequisites": [
+      "You have customer edit access for a customer import, or vendor write access for a vendor import.",
+      "You uploaded a CSV (Comma-Separated Values) file and opened its preview, or you opened a Recent imports link."
+    ],
+    "keywords": [
+      "import preview",
+      "commit import",
+      "error report",
+      "valid rows",
+      "imported",
+      "expired"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 23,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "review-stat-cards",
+      "title": "Review the four preview stat cards",
+      "summary": "On the page titled **Check `<fileName>`**, read **Rows in the file**, **Ready to import**, **Already exist (skipped)**, and **Need fixing (skipped)**. The description reminds you that nothing has been created yet.",
+      "uiTargets": [
+        "Check <fileName>",
+        "Rows in the file",
+        "Ready to import",
+        "Already exist (skipped)",
+        "Need fixing (skipped)"
+      ]
+    },
+    {
+      "id": "read-rows-table",
+      "title": "Inspect the Rows table",
+      "summary": "Scroll to **Rows** and check each line's **Name / PAN**, **Result** badge (Ready to import, Already exists, or Needs fixing), and **Problems** column. Fix invalid rows in your original file and upload it again if needed.",
+      "uiTargets": ["Rows", "Line", "Name / PAN", "Result", "Problems"]
+    },
+    {
+      "id": "download-error-report-optional",
+      "title": "Optionally download the error report",
+      "summary": "Click **Download the error report** to get a CSV of every row that is not valid, then correct those rows before importing.",
+      "uiTargets": ["Download the error report"]
+    },
+    {
+      "id": "commit-valid-rows",
+      "title": "Click Import to create the valid rows",
+      "summary": "Click **Import {validCount} customer(s)** or **Import N vendors**. Valid rows are created in one transaction, duplicates are rechecked at commit time, and the page reloads as **Imported `<fileName>`**.",
+      "uiTargets": ["Import <N> customers", "Import <N> vendors", "Imported <fileName>"],
+      "callout": {
+        "tone": "success",
+        "title": "Safe to retry",
+        "body": "Committing the same preview twice returns the same result and creates nothing new. After import, the page keeps a permanent record of what was created."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Valid rows created; batch moves from Previewed to Imported",
+    "toastCopy": "Imported",
+    "redirectPath": "/imports/result/[id]",
+    "downstreamEffects": [
+      "Each valid customer row becomes a prospect customer owned by you with its first contact.",
+      "Each valid vendor row becomes an unverified vendor that still needs KYB (Know Your Business) verification.",
+      "The primary Import button disappears and the page shows Customers created or Vendors created with a Back to customers or Back to vendors button."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is there no Import button?",
+      "answer": "No row is valid, or the preview expired. With no valid rows Business OS says 'No row is ready to import. Fix the rows listed below in your file and upload it again.' With an expired preview, upload the file again to check it within the 7-day window."
+    },
+    {
+      "question": "What does 'This preview expired.' mean?",
+      "answer": "The preview was not imported within 7 days, so its rows were deleted and nothing was created. Upload the file again to create a fresh preview."
+    },
+    {
+      "question": "Why did 'The import was not completed' appear?",
+      "answer": "The database transaction failed, so no rows were created. The alert shows the reason; fix it and try again, or upload a corrected file."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-import-customers-from-csv",
+      "title": "How do I bulk import customers from a CSV file?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-import-vendors-from-csv",
+      "title": "How do I bulk import vendors from a CSV file?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/imports-overview",
+      "title": "Bulk CSV imports overview",
+      "type": "overview",
+      "estimatedMinutes": 3
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-view-my-documents",
+    "title": "How to view and download your shared documents",
+    "shortTitle": "View my documents",
+    "description": "Open My record → Documents to see active employee documents HR shared with you, check issued and expiry dates, and download files once their scan is clean.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 1,
+    "appRoute": "/me/documents",
+    "sidebarPath": "Work → My record → Documents",
+    "permissions": ["employee.document.read", "employee.read"],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with a staff account holding employee.document.read at own scope (default for every staff role).",
+      "HR has added an active employee document with visibility shared_with_employee to your employee record."
+    ],
+    "keywords": [
+      "my documents",
+      "employee documents",
+      "shared with employee",
+      "contract",
+      "appointment letter",
+      "download",
+      "scan",
+      "My record"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 191,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-my-documents",
+      "title": "Click My record in the sidebar, then the Documents tab",
+      "summary": "Under Work → My record open the Documents tab, or go to /me/documents. The page title is My record. If nothing has been shared with you, it shows No documents shared with you. If the read fails, an error says Could not load your documents. Reload the page.",
+      "uiTargets": ["Work → My record", "Documents", "No documents shared with you"]
+    },
+    {
+      "id": "read-the-documents-table",
+      "title": "Read each document's type, issued date, and expiry date",
+      "summary": "The My documents table lists Document (the file name), Type (for example Contract or Appointment letter), Issued, Expires, and Action. Only active documents with visibility shared_with_employee are listed; HR-only, removed, superseded, and purged files never appear.",
+      "uiTargets": ["Document", "Type", "Issued", "Expires", "Action"]
+    },
+    {
+      "id": "download-a-clean-file",
+      "title": "Click Download once the file shows Download",
+      "summary": "When the file's latest version is clean and its bytes are still stored, the Action column shows a Download link with an accessible name Download {fileName} that opens the document version download route. If the file is still being scanned the column says Scanning; otherwise it says Blocked.",
+      "uiTargets": ["Download", "Scanning", "Blocked"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (read-only document list and download).",
+    "toastCopy": "",
+    "redirectPath": "/me/documents",
+    "downstreamEffects": [
+      "Downloads are served only for a clean document version whose bytes have not been purged.",
+      "HR changes to visibility or document status are reflected the next time the page loads."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"No documents shared with you\"?",
+      "answer": "Either HR has not added documents to your employee record, the documents are marked HR-only, or you have no linked employee record. Ask HR to share the document with you."
+    },
+    {
+      "question": "Why does a document show Scanning instead of Download?",
+      "answer": "Virus scanning finishes asynchronously. The file becomes downloadable once its newest version is clean; reload the page later."
+    },
+    {
+      "question": "Why does a document show Blocked?",
+      "answer": "The newest file version is not clean, was quarantined, or its bytes were purged after retention. HR would need to upload a fresh copy if it should be available."
+    },
+    {
+      "question": "Why does the page say \"Could not load your documents. Reload the page.\"?",
+      "answer": "The document list request failed or you lack employee.document.read. Reload once; if it persists ask an administrator to check your role grant."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-view-my-payslips",
+      "title": "How to view and open your payslips",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open published payslips from My record."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-view-my-reviews",
+      "title": "How to view your released performance reviews",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open released reviews from My record."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read about the My record hub."
+    }
+  ]
+}

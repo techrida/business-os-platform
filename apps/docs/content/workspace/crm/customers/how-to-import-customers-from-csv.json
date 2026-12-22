@@ -1,0 +1,94 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-import-customers-from-csv",
+    "title": "How do I bulk import customers from a CSV file?",
+    "shortTitle": "Import customers from CSV",
+    "description": "Upload a UTF-8 CSV (Comma-Separated Values) file of customers, check it row by row, and prepare a preview to import.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/imports/customers",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.write"],
+    "prerequisites": [
+      "You are signed in with customer edit access.",
+      "You prepared a UTF-8 CSV file with the exact customers header row, up to 2 MB and 2,000 rows."
+    ],
+    "keywords": ["import customers", "CSV", "bulk import", "template", "preview"],
+    "lastVerified": "2026-12-21",
+    "order": 21,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-customer-import",
+      "title": "Open Import customers from CSV",
+      "summary": "Go to CRM → Customers and click **Import from CSV** in the header to open /imports/customers. The page has **Upload a file** and **Recent imports** panels.",
+      "uiTargets": ["CRM → Customers", "Import from CSV", "Upload a file", "Recent imports"]
+    },
+    {
+      "id": "download-template-and-fill",
+      "title": "Download the template and fill one row per customer",
+      "summary": "Under **Upload a file**, click **Download the template** to get customers-import-template.csv. Fill one row per customer with exact columns; required columns are `legal_name, address_line, address_city, address_country, contact_email, contact_country`. Use two-letter country codes such as NP and phones like +977 9812345678.",
+      "uiTargets": ["Download the template", "CSV file"]
+    },
+    {
+      "id": "choose-file-and-check",
+      "title": "Choose the CSV file and click Check the file",
+      "summary": "Select your file in the **CSV file** input (hint: Up to 2 MB and 2,000 rows per file, UTF-8 CSV) and click **Check the file**. Click **Cancel** to return to Customers without uploading.",
+      "uiTargets": ["CSV file", "Check the file", "Cancel"],
+      "callout": {
+        "tone": "info",
+        "title": "Preview only",
+        "body": "Uploading validates the file and creates a preview. No customer records are created until you review the preview and click Import."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "New import batch created as Previewed (nothing imported yet)",
+    "toastCopy": "Check <fileName>",
+    "redirectPath": "/imports/result/[id]",
+    "downstreamEffects": [
+      "The batch appears under Recent imports as Not imported yet.",
+      "Each valid row will create one prospect customer owned by you, with its first contact.",
+      "Row problems and duplicates are listed on the result page for review."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see 'Your roles do not include importing customers'?",
+      "answer": "Customer bulk import needs customer edit access. Ask an administrator to grant it in Settings → Access."
+    },
+    {
+      "question": "Why was my file rejected under 'The file was not accepted'?",
+      "answer": "Choose a CSV file, send it as a file upload, and keep it within 2 MB and 2,000 rows. Larger files are refused with 'The file is larger than 2 MB. Split it and upload the parts one by one.'"
+    },
+    {
+      "question": "What if some rows are wrong?",
+      "answer": "Malformed rows do not block the upload; they are listed row by row on the result page as Needs fixing. Fix them in your file and upload the corrected file again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-review-and-commit-a-csv-import",
+      "title": "How do I review an import preview and commit the valid rows?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/imports-overview",
+      "title": "Bulk CSV imports overview",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-create-a-customer-organization",
+      "title": "How do I create a customer organization?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

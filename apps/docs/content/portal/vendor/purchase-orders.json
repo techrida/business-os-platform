@@ -1,0 +1,146 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/purchase-orders",
+    "title": "Purchase Orders and Acknowledgement",
+    "shortTitle": "Purchase orders",
+    "description": "Review purchase orders and their PDF, check ordered and received quantities, and acknowledge or decline an order version in the Vendor Portal.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": ["vendor_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/purchase-orders",
+    "sidebarPath": "Purchase orders",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Vendor Portal with an account that can view purchase orders."
+    ],
+    "keywords": [
+      "purchase order",
+      "acknowledge",
+      "cannot fulfil",
+      "promised delivery",
+      "vendor portal",
+      "PDF"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Purchase order list\n\nThe page title is **Your purchase orders**. The table shows **Purchase order** (number and version), **Status**, **Issued**, and **Total**. Use **Search purchase orders** and the **Status** filter to find an order. If none exist yet, the page says **No purchase orders yet**.\n\n### Purchase order detail\n\nThe detail page shows the order number and version, status badge, **Issued**, **Payment terms**, and **Total**. When a PDF is available, use **View PDF** or **Download**; if not ready yet, the page says **The PDF is not ready yet. Please check back in a few minutes.**\n\nThe **Items** table shows **No.**, **Description**, **Unit**, **Ordered**, **Received**, and **Unit price**. When your account is fully approved and the order is Issued, Partly received, or Fully received, a **Submit a bill** button opens the bill form with the order preselected.\n\n### Your answer\n\nThe **Your answer** section shows whether you acknowledged the latest version, gave a promised delivery date, or answered that you cannot fulfil it. When an answer is needed, fully approved accounts see **Promised delivery date**, **Note**, and the buttons **Acknowledge** and **Cannot fulfil**. After answering, the page shows **Thank you. Your answer was sent.**",
+  "atAGlance": {
+    "where": "Vendor Portal -> Purchase orders",
+    "who": "Read-only and fully approved vendor accounts can view orders. Only fully approved accounts can answer an order version.",
+    "connectsTo": "RFQs, Deliveries, Bills, and the company team managing your orders."
+  },
+  "stateFlow": [
+    {
+      "label": "Issued",
+      "tone": "info",
+      "branch": "main",
+      "note": "Waiting for your acknowledgement."
+    },
+    {
+      "label": "Partly received",
+      "tone": "info",
+      "branch": "main"
+    },
+    {
+      "label": "Fully received",
+      "tone": "success",
+      "branch": "main"
+    },
+    {
+      "label": "Closed",
+      "tone": "neutral",
+      "branch": "main"
+    },
+    {
+      "label": "Closed short",
+      "tone": "neutral",
+      "branch": "exception"
+    },
+    {
+      "label": "Cancelled",
+      "tone": "error",
+      "branch": "exception"
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Answer the latest version",
+      "body": "If the company amends an order, the newest version needs a fresh answer. The page says This order changed. Please answer again."
+    },
+    {
+      "title": "Declining needs a note",
+      "body": "To decline, enter a reason in Note and select Cannot fulfil. Acknowledging does not require a note."
+    },
+    {
+      "title": "Promised delivery is optional",
+      "body": "You can add a promised delivery date when acknowledging."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why do I see no answer form on a purchase order?",
+      "answer": "The order version may already be answered, the order may be closed, cancelled, or fully received, or your account may be read-only rather than fully approved."
+    },
+    {
+      "question": "Why does it say This order changed. Please answer again?",
+      "answer": "The company issued a newer version of the order. Review the new version and submit a fresh answer."
+    },
+    {
+      "question": "What should I do if I cannot fulfil the order?",
+      "answer": "Enter the reason in Note and select Cannot fulfil. The reason is required for a decline."
+    },
+    {
+      "question": "Why is Submit a bill not shown?",
+      "answer": "It appears only for fully approved accounts on Issued, Partly received, or Fully received orders."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See purchase orders issued to your company, with status and total.",
+      "Open an order to view its latest version, payment terms, items, ordered and received quantities, and PDF.",
+      "Acknowledge an order version with an optional promised delivery date, or decline it with a reason.",
+      "Start a bill from an order when your account is fully approved and the order is billable."
+    ],
+    "staysInternal": [
+      "How the company prepares, approves, and amends purchase orders.",
+      "Internal order notes and receiving plans."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/acknowledge-or-decline-a-purchase-order",
+      "title": "Acknowledge or decline a purchase order",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Step-by-step answer process."
+    },
+    {
+      "slug": "portal/vendor/deliveries",
+      "title": "Delivery Notices",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Tell the company about dispatched goods."
+    },
+    {
+      "slug": "portal/vendor/bills",
+      "title": "Vendor Bills and Payment Tracking",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Submit bills and check payment status."
+    },
+    {
+      "slug": "portal/vendor/purchase-order-to-delivery-and-receipt",
+      "title": "From purchase order to delivery and receipt",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See the full order-to-receipt journey."
+    }
+  ]
+}

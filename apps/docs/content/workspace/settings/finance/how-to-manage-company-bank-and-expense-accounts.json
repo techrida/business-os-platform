@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-manage-company-bank-and-expense-accounts",
+    "title": "How to manage company bank and expense accounts",
+    "shortTitle": "Manage company accounts",
+    "description": "Add company bank accounts using only the last four digits, add expense accounts with a fixed code, then rename, retire or reactivate them.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/company-accounts",
+    "sidebarPath": "Settings → Finance → Bank and expense accounts",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [
+      "Your roles include finance settings write or the Founder settings write permission.",
+      "You know each bank account's name, bank, last four characters and enabled currency, and each expense account's code and name."
+    ],
+    "keywords": [
+      "add bank account",
+      "add expense account",
+      "last four digits",
+      "retire account",
+      "reactivate account",
+      "Save name",
+      "duplicate code"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 51,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-company-accounts",
+      "title": "Open Settings → Finance → Bank and expense accounts",
+      "summary": "In the Finance settings group choose Bank and expense accounts. The page shows the Company bank accounts panel above the Expense accounts panel.",
+      "uiTargets": [
+        "Settings → Finance → Bank and expense accounts",
+        "Company bank accounts",
+        "Expense accounts"
+      ]
+    },
+    {
+      "id": "add-bank-account",
+      "title": "Add a company bank account",
+      "summary": "Under Company bank accounts fill Name (placeholder Operating account), Bank name, Last four characters of the account number (four letters or digits, for example 4821) and choose Currency from the enabled currencies. Click Add bank account.",
+      "uiTargets": [
+        "Name",
+        "Bank name",
+        "Last four characters of the account number",
+        "Currency",
+        "Add bank account"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Only the last four characters are stored",
+        "body": "Business OS keeps only the last four characters of each account number and shows it as ····1234. Enter only those four characters, never the full number."
+      }
+    },
+    {
+      "id": "add-expense-account",
+      "title": "Add an expense account",
+      "summary": "Under Expense accounts enter Code (placeholder 5100; fixed once added) and Name (placeholder Office supplies) and click Add expense account. A code already in use returns \"That code is already used\".",
+      "uiTargets": ["Code", "Name", "Add expense account"]
+    },
+    {
+      "id": "rename-retire-reactivate",
+      "title": "Rename, Retire or Reactivate accounts",
+      "summary": "Use the inline rename control (New name for {label}) and click Save name. Click Retire, read the confirmation Retire {label}? and confirm with Retire bank account or Retire expense account. Find retired rows in the Retired table and click Reactivate to offer them again.",
+      "uiTargets": [
+        "New name for {label}",
+        "Save name",
+        "Retire",
+        "Retire bank account",
+        "Retire expense account",
+        "Reactivate",
+        "Active",
+        "Retired"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Active account added, renamed, retired or reactivated",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/company-accounts",
+    "downstreamEffects": [
+      "Active bank accounts are offered on new payment requests; active expense accounts are offered on new bill lines.",
+      "Retired accounts stay visible on documents that already name them, while a draft payment request using a retired bank account must be recreated from an active account before submission.",
+      "A retired account can be reactivated later from the Retired table."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does adding an expense account say \"That code is already used\"?",
+      "answer": "Expense account codes must be unique. Choose another code; the code is fixed once added, so existing accounts cannot be renumbered."
+    },
+    {
+      "question": "Why can't I change an expense account's code?",
+      "answer": "The panel explains \"The code is fixed once added; the name can change.\" Rename the account instead if only its label needs updating."
+    },
+    {
+      "question": "Why can't a draft payment request be submitted after its bank account was retired?",
+      "answer": "A draft payment request using a retired account must be created again from an active account before it can be submitted. The retire confirmation explains this."
+    },
+    {
+      "question": "Where did my retired account go?",
+      "answer": "It moves to the Retired table with a Retired status badge. Documents already using it keep showing its name, and you can click Reactivate to offer it again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/company-accounts-overview",
+      "title": "Bank and expense accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand bank and expense account fields, statuses and guards."
+    },
+    {
+      "slug": "workspace/settings/finance/numbering-overview",
+      "title": "Document numbering",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Understand document counters and the memo prefix."
+    }
+  ]
+}

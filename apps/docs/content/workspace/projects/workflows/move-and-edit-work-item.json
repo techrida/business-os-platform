@@ -1,0 +1,148 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/move-and-edit-work-item",
+    "title": "How do I move or update a work item on the board?",
+    "shortTitle": "Move and edit work items",
+    "description": "Drag cards between board columns, update state and fields in any layout or the drawer, and recover cleanly from edit conflicts.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "marketing",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer",
+      "hr"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/board",
+    "sidebarPath": "Projects → Project → Board",
+    "permissions": ["pm.work_item.write", "pm.work_item.progress"],
+    "prerequisites": [
+      "The work item exists and the project is not Completed or Cancelled.",
+      "You hold progress access for items assigned to you, or write access for broader edits."
+    ],
+    "keywords": [
+      "move work item",
+      "kanban drag",
+      "board layout",
+      "calendar",
+      "gantt",
+      "spreadsheet",
+      "work item state",
+      "conflict",
+      "discard edits"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 230,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "drag-kanban-card",
+      "title": "Drag a card to another column",
+      "summary": "On the Kanban layout drag a card between state columns, or use its move-column control. The move saves optimistically and shows the toast \"Work item moved.\"",
+      "uiTargets": ["Kanban", "Move column for {name}", "Work item moved."]
+    },
+    {
+      "id": "use-other-layouts",
+      "title": "Switch layout to update fields in place",
+      "summary": "Use the View dropdown to open List, Calendar, Gantt or Spreadsheet. List and Spreadsheet edit fields in place, Calendar reschedules from start or target date, and Gantt adjusts start and target dates. Successful changes show \"Work item updated.\"",
+      "uiTargets": ["View", "List", "Calendar", "Gantt", "Spreadsheet"]
+    },
+    {
+      "id": "open-work-item-drawer",
+      "title": "Click a card to open the work item drawer",
+      "summary": "The drawer header shows the work item key \"{PROJECT_CODE}-{sequenceId}\" and a Close work item button.",
+      "uiTargets": ["Work item key", "Close work item"]
+    },
+    {
+      "id": "edit-metadata",
+      "title": "Change metadata and save",
+      "summary": "Update Title, State, Priority, Start date, Target date, Estimate hours, Milestone, Cycle or Labels and submit the change. Each save shows \"Work item updated.\" Metadata editing needs work item write access.",
+      "uiTargets": [
+        "Work item title",
+        "State",
+        "Priority",
+        "Start date",
+        "Target date",
+        "Estimate hours",
+        "Milestone",
+        "Cycle",
+        "Labels"
+      ]
+    },
+    {
+      "id": "resolve-conflict",
+      "title": "Handle an edit conflict",
+      "summary": "If another user saved first, an alert says \"This work item was updated elsewhere. Review the latest values, or discard your unsaved edits.\" Choose Discard unsaved edits or Keep edits against latest version.",
+      "uiTargets": ["Discard unsaved edits", "Keep edits against latest version"],
+      "callout": {
+        "tone": "info",
+        "title": "States are configurable",
+        "body": "Board columns come from the project's configured states, grouped into backlog, unstarted, started, completed and cancelled."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Work item state or fields updated",
+    "toastCopy": "Work item moved. / Work item updated.",
+    "downstreamEffects": [
+      "The board refreshes and keeps your current filters and layout in the URL.",
+      "A moved state updates cycle and milestone counts where the item is included."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the board say \"This project is completed. Work items are read-only.\"?",
+      "answer": "Completed and Cancelled projects lock all work item changes. Only viewing remains available."
+    },
+    {
+      "question": "Why does a card say \"This work item is read-only.\"?",
+      "answer": "Progressing needs progress access and being an assignee, the Project Manager, or holding write access. Non-assignee non-writers see the read-only message."
+    },
+    {
+      "question": "Why did my date change fail?",
+      "answer": "Target date must be on or after Start date. Fix the dates and save again."
+    },
+    {
+      "question": "What does \"A change to this work item is being saved.\" mean?",
+      "answer": "A previous mutation is still in flight. Wait for it to finish before sending another change."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-board",
+      "title": "Project Board & Work Items",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-work-item",
+      "title": "How do I create a work item on the project board?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/manage-work-item-details",
+      "title": "How do I manage sub-items, relations, attachments and comments on a work item?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/project-cycles",
+      "title": "Project Cycles (Sprints)",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

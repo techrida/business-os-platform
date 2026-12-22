@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/apply-a-quotation-discount",
+    "title": "How to apply a discount to a quotation",
+    "shortTitle": "Apply a discount",
+    "description": "Enter a whole-quotation discount as a percentage or amount and see when the extra above-12% approval step applies.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]/edit",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.draft"],
+    "prerequisites": [
+      "You can edit the quotation (quotation.draft or canEdit).",
+      "At least one valid line exists so the subtotal base is known."
+    ],
+    "keywords": ["quotation", "discount", "12%", "approval", "subtotal", "margin"],
+    "lastVerified": "2026-12-21",
+    "order": 33,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-discount-panel",
+      "title": "Open the Discount panel",
+      "summary": "In the quotation editor at /quotations/{id}/edit, go to the Discount panel. Enter either Discount % (PercentInput) or Discount amount in the quotation currency (MoneyInput); the other field is calculated from the subtotal.",
+      "uiTargets": ["Discount", "Discount %", "Discount amount"]
+    },
+    {
+      "id": "enter-discount",
+      "title": "Enter the discount percentage or amount",
+      "summary": "Type a percentage from 0 to 100 (up to 4 decimals) or an amount no larger than the subtotal (sum of quantity × rate, rounded to 2 decimals). The hint under the percentage field says A discount above 12% of the subtotal needs extra approval.",
+      "uiTargets": ["Discount %", "Discount amount"],
+      "callout": {
+        "tone": "info",
+        "title": "Extra approval above 12%",
+        "body": "A discount strictly above 12% adds an approval step chosen by the server; exactly 12% does not. Approval thresholds route above NPR 1,00,000 to Management and above NPR 10,00,000 to Founder."
+      }
+    },
+    {
+      "id": "save-and-check-route",
+      "title": "Save the draft and check the approval route",
+      "summary": "Click Save draft, then open Approval requirements. If the effective discount exceeds 12%, the panel shows This discount needs approval with The discount is X%, above the 12% threshold and the extra approver step.",
+      "uiTargets": ["Save draft", "Approval requirements", "This discount needs approval"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Discount stored as pct or amount on the version; grand total and approval route recalculated",
+    "toastCopy": "Draft saved.",
+    "redirectPath": "/quotations/{id}/edit",
+    "downstreamEffects": [
+      "The Totals panel shows a Discount (N%) line and the updated grand total.",
+      "Approval requirements may gain extra steps decided by the server.",
+      "The discount is included in the customer PDF once the quotation is approved."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the amount field refuse my discount?",
+      "answer": "The discount cannot exceed the subtotal. The message reads: The discount cannot be more than the subtotal of …. Clear the field or enter a smaller amount."
+    },
+    {
+      "question": "Why did the server reject my discount value?",
+      "answer": "A discount must be a percentage from 0 to 100 or an amount of zero or more. The server message is: Enter a valid discount: a percentage up to 100, or an amount of zero or more."
+    },
+    {
+      "question": "How do I remove a discount?",
+      "answer": "Clear both the Discount % and Discount amount fields and save the draft. Clearing both fields sends no discount."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/add-quotation-line-items",
+      "title": "How to add or edit line items on a quotation",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build the subtotal base with lines, quantities, and rates."
+    },
+    {
+      "slug": "workspace/crm/quotations/submit-a-quotation-for-approval",
+      "title": "How to submit a quotation for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send the quotation to the route that includes any extra discount approval."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See the discount rule and approval bands."
+    }
+  ]
+}

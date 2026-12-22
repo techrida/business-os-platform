@@ -1,0 +1,149 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-log-time",
+    "title": "How to log time as a draft",
+    "description": "Record hours or half and full days against a project and work item, leave it as a draft, and review it in My entries.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff"],
+    "lastVerified": "2026-12-21",
+    "order": 160,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Log time",
+    "estimatedMinutes": 3,
+    "appRoute": "/timesheets",
+    "sidebarPath": "Work → Timesheets",
+    "permissions": ["timesheet.read", "timesheet.write"],
+    "prerequisites": [
+      "Your role grants timesheet.write and timesheet.read.",
+      "You are Project Manager or a team member on a project with status active, on_hold, awaiting_customer, or uat."
+    ],
+    "keywords": [
+      "timesheet",
+      "log time",
+      "hours",
+      "half day",
+      "full day",
+      "billable",
+      "draft",
+      "work item",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-timesheets",
+      "title": "Open Work → Timesheets",
+      "summary": "Open /timesheets. The page defaults to the My time tab and reads \"Record time spent on projects and track its approval.\"",
+      "uiTargets": ["Work → Timesheets", "Timesheets", "My time"]
+    },
+    {
+      "id": "choose-project",
+      "title": "Choose the Project",
+      "summary": "In the Log time panel, open Project and type to search (placeholder \"Search projects\"). The list includes only open projects where you are Project Manager or a team member.",
+      "uiTargets": ["Log time", "Project"]
+    },
+    {
+      "id": "choose-work-item",
+      "title": "Optionally pick a Work item",
+      "summary": "Pick a Work item (placeholder \"None\"). The list stays disabled until you choose a project and shows \"No work items on this project\" when the project has none.",
+      "uiTargets": ["Work item"]
+    },
+    {
+      "id": "set-date",
+      "title": "Keep or change the Date",
+      "summary": "Date defaults to today in Kathmandu time (UTC+05:45). Keep it or pick the day you worked, using Bikram Sambat (BS: Nepali calendar) where your workspace shows BS dates.",
+      "uiTargets": ["Date"]
+    },
+    {
+      "id": "choose-unit-quantity",
+      "title": "Choose Unit and enter Quantity",
+      "summary": "Pick Unit: Hours, Half day, or Full day. For Hours, enter Quantity (for example 2.5, up to 24). Check the live hint \"= 2.50 h (a full day is 8.00 h)\", which uses your workday hours setting.",
+      "uiTargets": ["Unit", "Hours", "Half day", "Full day", "Quantity"],
+      "callout": {
+        "tone": "info",
+        "title": "Half and full days convert for you",
+        "body": "Half day and Full day use the workday hours setting (default 8.00 h) to compute the stored hours. Only Hours asks for a Quantity."
+      }
+    },
+    {
+      "id": "mark-billable",
+      "title": "Confirm Billable",
+      "summary": "Leave Billable ticked if the work is billable; untick it for internal or non-billable work.",
+      "uiTargets": ["Billable"]
+    },
+    {
+      "id": "write-description",
+      "title": "Describe the work completed",
+      "summary": "Enter Description (required, up to 2,000 characters, placeholder \"Describe the work completed\").",
+      "uiTargets": ["Description"]
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save draft",
+      "summary": "Click Save draft. The new entry appears in My entries with status Draft and the form resets.",
+      "uiTargets": ["Save draft"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft",
+    "toastCopy": "Draft saved",
+    "redirectPath": "/timesheets",
+    "downstreamEffects": [
+      "The audit event timesheets.entry.created is recorded.",
+      "Your timesheet tile on the Overview and My work updates with the not-submitted count.",
+      "The entry can be edited, deleted, or submitted until it is submitted."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Log time panel missing?",
+      "answer": "Your role lacks timesheet.write or workday settings could not be loaded. If settings fail you see \"You do not have access to workday settings.\" or a load error instead of the form."
+    },
+    {
+      "question": "Why can't I find my project in the search?",
+      "answer": "Only projects in active, on_hold, awaiting_customer, or uat where you are Project Manager or a team member are listed. Closed projects refuse time with \"Time cannot be logged on a {status} project\"."
+    },
+    {
+      "question": "Why does saving say \"Choose a project.\" or \"Enter a description.\"?",
+      "answer": "Both fields are required, and Date and Quantity must be valid. Correct the highlighted field and click Save draft again."
+    },
+    {
+      "question": "Why does editing an entry ask me to reload the page?",
+      "answer": "The entry changed since you opened it (409). Reload the page and try again to see the latest version before saving."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-edit-delete-entry",
+      "title": "How to edit or delete a timesheet entry",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Change or remove a draft entry."
+    },
+    {
+      "slug": "workspace/work/how-to-submit-timesheets",
+      "title": "How to submit timesheets for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send draft entries for line manager and Project Manager approval."
+    },
+    {
+      "slug": "workspace/work/how-to-approve-request",
+      "title": "How to approve a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "See the shared approval screen."
+    },
+    {
+      "slug": "workspace/work/timesheets",
+      "title": "Timesheets overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the approval stages and cost freeze rules."
+    }
+  ]
+}

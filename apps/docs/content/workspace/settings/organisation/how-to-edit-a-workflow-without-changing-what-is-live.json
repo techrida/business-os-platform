@@ -1,0 +1,113 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-edit-a-workflow-without-changing-what-is-live",
+    "title": "How to edit a workflow without changing what is live",
+    "shortTitle": "Edit workflow draft",
+    "description": "Use Edit as a new draft to save version N+1 without affecting current approvals, compare with Try it, publish later or restore a retired version.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/workflows",
+    "sidebarPath": "Settings → Organisation → Approval workflows",
+    "permissions": [
+      "approvals.definitions.write",
+      "approvals.definitions.read",
+      "approvals.requests.read",
+      "approvals.requests.act"
+    ],
+    "prerequisites": [
+      "You hold the approval definition write permission to save a new draft version.",
+      "For Try it you also need approval request read and act permissions."
+    ],
+    "keywords": [
+      "edit workflow",
+      "new draft version",
+      "try it",
+      "restore version",
+      "in use version",
+      "approval route"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 42,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-workflow",
+      "title": "Open the workflow disclosure",
+      "summary": "On Settings → Organisation → Approval workflows find the workflow in the Workflows section and expand it. The summary shows its type and whether it is In use: version N or Not in use yet.",
+      "uiTargets": ["Workflows", "In use: version N"]
+    },
+    {
+      "id": "edit-as-new-draft",
+      "title": "Expand Edit as a new draft",
+      "summary": "Open Edit as a new draft. The editor note explains: \"Starts from version N. Saving adds version N+1 as a draft; it changes nothing until you publish it.\"",
+      "uiTargets": ["Edit as a new draft"]
+    },
+    {
+      "id": "save-draft-version",
+      "title": "Make your changes and click Save as draft version N+1",
+      "summary": "Edit steps, rules or timing, then click Save as draft version N+1. The confirmation reads \"Saved as draft version N+1. It is not in use until you publish it.\" The new version appears in Version history as a draft.",
+      "uiTargets": ["Save as draft version N+1"]
+    },
+    {
+      "id": "try-it-and-publish",
+      "title": "Optionally compare routes with Try it, then have a second person publish",
+      "summary": "Expand Try it, fill the made-up facts from the document type's fact list and click Try it. The panel compares the saved draft route with the in-use version's route and saves nothing. When ready, another Management member clicks Publish and confirms.",
+      "uiTargets": ["Try it", "Publish"],
+      "callout": {
+        "tone": "warning",
+        "title": "Restoring a retired version",
+        "body": "On a retired version click Restore. The confirm explains \"A copy of version N becomes a new draft. Nothing changes until someone other than you publishes it.\" The result is \"Restored version N as draft version M. It is not in use until someone other than you publishes it.\""
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "New draft version N+1 saved (live version unchanged) → Published when a second person approves",
+    "toastCopy": "Saved as draft version N+1. It is not in use until you publish it.",
+    "redirectPath": "/settings/workflows",
+    "downstreamEffects": [
+      "Current requests continue on the in-use version until the draft is published.",
+      "Try it compares draft versus in-use routing without saving anything and warns \"This route is blocked.\" when a route fails.",
+      "Publishing requests sees \"New requests will use this version, and the version in use will be retired.\""
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Does saving a draft change approvals that are running now?",
+      "answer": "No. Saving adds version N+1 as a draft and changes nothing until it is published. Submitted requests keep the workflow version they started with."
+    },
+    {
+      "question": "Why can't I publish my own draft?",
+      "answer": "The two-person rule applies: \"You saved this draft, so another Management member publishes it.\" Ask another Management member with the publish permission."
+    },
+    {
+      "question": "What does Try it show if my draft is blocked?",
+      "answer": "The panel shows the route for the saved version beside the in-use version and displays \"This route is blocked.\" or \"Check before publishing:\" with the issue. It never saves a request."
+    },
+    {
+      "question": "What does Restore do to a retired version?",
+      "answer": "Restore copies that version into a new draft. Nothing changes until someone other than you publishes the copy, and you see a confirmation before it is created."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/approval-workflows-overview",
+      "title": "Approval workflows",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Understand workflows, versions, groups, delegations and Try it."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-create-and-publish-an-approval-workflow",
+      "title": "How to create and publish an approval workflow",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Build steps, rules and timing, save a draft and have a second person publish."
+    }
+  ]
+}

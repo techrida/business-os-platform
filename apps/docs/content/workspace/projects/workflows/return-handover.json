@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/return-handover",
+    "title": "How do I return a handover to Sales for revision?",
+    "shortTitle": "Return a handover",
+    "description": "Send a submitted handover back to Sales with a required reason, increment its return count and trigger escalation after two returns.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": ["founder", "pmo", "operations_head"],
+    "estimatedMinutes": 2,
+    "appRoute": "/handovers/[id]",
+    "sidebarPath": "Projects → Handovers → Handover",
+    "permissions": ["project.handover.decide"],
+    "prerequisites": [
+      "The handover is in Submitted status.",
+      "You hold handover decide access and you are the proposed Project Manager."
+    ],
+    "keywords": [
+      "return handover",
+      "return reason",
+      "escalated handover",
+      "return count",
+      "sales revision",
+      "handover review"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 140,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-return",
+      "title": "Click Return Handover",
+      "summary": "Open the submitted handover from Projects → Handovers and click Return Handover in the header actions.",
+      "uiTargets": ["Return Handover"]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter the reason Sales must revise",
+      "summary": "In the Return handover dialog, type what needs to change before resubmission. The Reason is required and accepts up to 2,000 characters.",
+      "uiTargets": ["Reason"]
+    },
+    {
+      "id": "confirm-return",
+      "title": "Click Return handover",
+      "summary": "Click Return handover to confirm or Cancel to keep it submitted. The toast says \"Handover returned\".",
+      "uiTargets": ["Return handover", "Cancel"],
+      "callout": {
+        "tone": "warning",
+        "title": "Two returns escalate",
+        "body": "Each return increases the return count. On the second return, PMO and the Operations Head are alerted and the queue shows a warning badge \"N × Escalated\"."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Submitted → Returned (return count increases by 1)",
+    "toastCopy": "Handover returned",
+    "downstreamEffects": [
+      "The detail page shows a warning banner \"Return reason\" with your text; Sales can edit and resubmit.",
+      "At 2 returns an escalation alert appears and the queue shows \"N × Escalated\"."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say \"Enter a reason.\"?",
+      "answer": "The Reason field is required. Explain the specific revision Sales needs before resubmitting."
+    },
+    {
+      "question": "Why do I not see Return Handover?",
+      "answer": "The action requires a submitted handover, decide access and being the proposed Project Manager. Returned and draft handovers cannot be returned again."
+    },
+    {
+      "question": "What does the escalation banner mean?",
+      "answer": "The handover has been returned at least twice. PMO and the Operations Head are alerted and the queue marks it as escalated; Sales can still revise and resubmit."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/sales-handovers",
+      "title": "Sales-to-Delivery Handovers",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/prepare-handover-checklist",
+      "title": "How do I complete and submit a handover for PM review?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/accept-handover",
+      "title": "How do I accept a handover and create the draft project?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/reassign-proposed-pm",
+      "title": "How do I reassign the proposed Project Manager on a handover?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

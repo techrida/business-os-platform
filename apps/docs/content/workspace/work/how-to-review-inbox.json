@@ -1,0 +1,127 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-review-inbox",
+    "title": "How to review and filter your Inbox",
+    "description": "Open your approval queue, filter by request type, search by title, number, or reason, and open the request you need to decide.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff", "management", "finance", "founder"],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Review the Inbox",
+    "estimatedMinutes": 2,
+    "appRoute": "/inbox",
+    "sidebarPath": "Work → Inbox",
+    "permissions": ["approvals.requests.read", "approvals.requests.act"],
+    "prerequisites": ["You have at least one approval assignment, or a generic approver grant."],
+    "keywords": [
+      "inbox",
+      "approvals",
+      "filter",
+      "search",
+      "request types",
+      "document type",
+      "pagination"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-inbox",
+      "title": "Open Work → Inbox",
+      "summary": "Read the page header \"Inbox\" and description \"Review requests assigned to you for approval.\" The list returns only pending requests whose active step you may decide.",
+      "uiTargets": ["Work → Inbox", "Inbox", "Review requests assigned to you for approval."]
+    },
+    {
+      "id": "use-type-chips",
+      "title": "Read summary cards and click a type chip",
+      "summary": "Summary cards show Waiting for you and up to three top document types. Click a type chip such as Memos 2 or Timesheets 3 to filter, or click All N to clear the type filter.",
+      "uiTargets": ["Waiting for you", "Request types", "All", "Memos", "Timesheets"]
+    },
+    {
+      "id": "search-approvals",
+      "title": "Search the queue",
+      "summary": "Type in Search approvals (placeholder \"Search title, number or reason\") to narrow the list instantly.",
+      "uiTargets": ["Search approvals"]
+    },
+    {
+      "id": "filter-document-type",
+      "title": "Pick exact document types",
+      "summary": "Open the Document type multi-select and tick the exact types you want. When none are chosen it reads \"All document types\".",
+      "uiTargets": ["Document type", "All document types"]
+    },
+    {
+      "id": "open-request",
+      "title": "Open the request from the table",
+      "summary": "Review the columns Document, Approval reason, Amount (NPR or \"No amount\"), and Submitted. Click the document title or the eye action labelled \"Review request\" to open /inbox/[id].",
+      "uiTargets": ["Document", "Approval reason", "Amount", "Submitted", "Review request"]
+    },
+    {
+      "id": "change-page-size",
+      "title": "Page through results",
+      "summary": "Use the footer pager labelled \"Inbox pages\" and choose 10, 25, 50, or 100 rows. The default is 25.",
+      "uiTargets": ["Inbox pages"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (filters update URL params q, documentType, rows, and page).",
+    "toastCopy": "Your approval was recorded. / The request was returned to the person who prepared it. / The request was rejected. (shown after a decision redirect)",
+    "redirectPath": "/inbox",
+    "downstreamEffects": [
+      "Clicking a document or the eye action opens /inbox/[id].",
+      "The result count updates as \"{shown} of {total} request(s)\".",
+      "Returning after a decision shows the matching toast through ?decided=approve|return|reject."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"You can't open the inbox\"?",
+      "answer": "Your account has no approval assignment or generic approver grant, so the inbox API returned 403. If you expect documents to approve, ask an administrator to check your account."
+    },
+    {
+      "question": "Why does \"The inbox did not load\" appear?",
+      "answer": "The list request failed. Click Reload the inbox. If it keeps failing, check your connection and try again later."
+    },
+    {
+      "question": "Why do I see \"No matching requests\"?",
+      "answer": "Your search or filters exclude every waiting request. Click Clear filters to return to the full queue."
+    },
+    {
+      "question": "Why does it say \"Nothing is waiting for you.\"?",
+      "answer": "No pending request is assigned to you right now. New approvals appear here and the bell above tells you when one arrives."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-approve-request",
+      "title": "How to approve a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Record an approval from the request screen."
+    },
+    {
+      "slug": "workspace/work/how-to-return-request",
+      "title": "How to return a request for changes",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a request back with a required reason."
+    },
+    {
+      "slug": "workspace/work/how-to-reject-request",
+      "title": "How to reject a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "End an approval with a recorded reason."
+    },
+    {
+      "slug": "workspace/work/inbox",
+      "title": "Inbox & Approvals overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read how the approval queue and routes work."
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/how-to-create-edit-and-submit-a-posting-rule-set",
+    "title": "How to create, edit and submit a posting rule set",
+    "shortTitle": "Submit posting rules",
+    "description": "Create a draft posting rule set from the defaults or active rules, edit account rules for each document kind, save them, and submit the set for approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/posting-rules",
+    "sidebarPath": "Settings → Finance → Posting rules",
+    "permissions": ["gl.rules.write", "gl.account.read"],
+    "prerequisites": [
+      "You are signed in with permission to manage posting rules.",
+      "The chart of accounts has the postable accounts your rules will point to."
+    ],
+    "keywords": [
+      "create posting rules",
+      "edit draft",
+      "save rules",
+      "submit for approval",
+      "starts on",
+      "journal preview",
+      "rule set"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 473,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-posting-rules",
+      "title": "Open Settings → Finance → Posting rules",
+      "summary": "In the sidebar go to Settings → Finance → Posting rules. The Rule sets panel lists existing sets; if none exist the page says No posting rules yet and offers Create from default rules.",
+      "uiTargets": ["Settings → Finance → Posting rules", "Rule sets", "Create from default rules"]
+    },
+    {
+      "id": "start-a-draft",
+      "title": "Create or open a draft",
+      "summary": "If there are no sets, click Create from default rules. If an active set exists and no draft is open, click Edit draft to copy it. If a draft is already open, it appears directly or through Edit draft in the header.",
+      "uiTargets": ["Create from default rules", "Edit draft"],
+      "callout": {
+        "tone": "info",
+        "title": "One draft at a time",
+        "body": "If a draft already exists, the page refuses a second one and points you to the existing draft in the Rule sets table."
+      }
+    },
+    {
+      "id": "choose-document-kind",
+      "title": "Choose the kind of document",
+      "summary": "In the Rules panel select a kind of document in the Kind of document selector. The editor shows the rule lines for that document kind.",
+      "uiTargets": ["Rules", "Kind of document"]
+    },
+    {
+      "id": "edit-rule-lines",
+      "title": "Edit the rule lines and click Save rules",
+      "summary": "For each line set Part, Line, Side (Debit or Credit), Account from (Role, Link or Account), and the matching Account. Use Add line to add a line or Remove to delete one, then click Save rules and wait for Rules saved.",
+      "uiTargets": [
+        "Part",
+        "Line",
+        "Side",
+        "Account from",
+        "Account",
+        "Add line",
+        "Remove",
+        "Save rules",
+        "Rules saved"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Rules must balance",
+        "body": "If the rules do not balance for a document kind, the save is refused and the message names the kinds that fail. Fix the lines and save again."
+      }
+    },
+    {
+      "id": "submit-for-approval",
+      "title": "Click Submit for approval and choose Starts on",
+      "summary": "Click Submit for approval on the draft. In Submit set {version}, pick Starts on (defaults to today) and click Submit. The page reports Rules submitted.",
+      "uiTargets": ["Submit for approval", "Submit set", "Starts on", "Submit", "Rules submitted"]
+    },
+    {
+      "id": "check-the-result",
+      "title": "Check the set status",
+      "summary": "While the books are in setup the set takes effect at once. Otherwise its badge shows Waiting for approval and another Finance person approves it in the Inbox; once approved it becomes Active from its Starts on date.",
+      "uiTargets": ["Waiting for approval", "Active", "Approval"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No rules → Draft → Waiting for approval → Active",
+    "toastCopy": "Rules saved; Rules submitted",
+    "redirectPath": "/settings/posting-rules?set=[id]",
+    "downstreamEffects": [
+      "The rule set appears in the Rule sets table with its status and Starts on date.",
+      "If approval is needed, an approval request appears in Work → Inbox for another Finance person.",
+      "Once active, documents of the chosen kinds post to the accounts in the set from Starts on.",
+      "Readers with chart-of-accounts access can preview a stored document against the set."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say a draft already exists?",
+      "answer": "Only one open set is allowed. Open the existing draft from the Rule sets table, save and submit it before starting another."
+    },
+    {
+      "question": "Why was my save refused with rules do not balance?",
+      "answer": "For each document kind the debit and credit lines must balance. The message lists the document kinds that fail; fix those lines and click Save rules again."
+    },
+    {
+      "question": "Why can nobody approve this set?",
+      "answer": "Approval needs a second Finance person with the approval role. Ask an administrator to set up an eligible approver, then submit again."
+    },
+    {
+      "question": "Why can't I change posting rules?",
+      "answer": "Your roles do not include changing posting rules. You may still be able to read the sets and use the Preview panel if you have chart-of-accounts access."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/v082/posting-rules-overview",
+      "title": "Posting rules",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand rule set statuses, approval and preview."
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Check the accounts and roles available to rules."
+    }
+  ]
+}

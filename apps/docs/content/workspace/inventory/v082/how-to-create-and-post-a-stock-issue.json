@@ -1,0 +1,136 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-create-and-post-a-stock-issue",
+    "title": "How do I create and post a stock issue?",
+    "shortTitle": "Create and post issue",
+    "description": "Record stock taken off the shelf for a project, internal use or a fixed asset and post it, or save it as a draft for later.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse"],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/issues/new",
+    "sidebarPath": "Inventory → Stock tasks → Issues",
+    "permissions": ["inventory.stock.move"],
+    "prerequisites": [
+      "You hold inventory.stock.move (Warehouse or Founder by default).",
+      "An active warehouse with stock in storage locations exists.",
+      "A department exists, and an open project exists for a Project issue."
+    ],
+    "keywords": [
+      "new issue",
+      "post issue",
+      "issue stock",
+      "project issue",
+      "internal use",
+      "fixed asset",
+      "serial numbers",
+      "batch"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 340,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Save draft or post now\n\nBoth buttons sit at the bottom of the form. **Save draft** creates an unnumbered Draft issue that changes no stock; you can post or discard it from its detail page. **Post issue** saves the issue and posts it in one step, issuing the ISS number and removing the stock at cost. If the post fails after saving, the issue stays saved as a draft and the error explains what to fix.",
+  "steps": [
+    {
+      "id": "open-new-issue",
+      "title": "Open Stock tasks → Issues and click New issue",
+      "summary": "From the left sidebar choose Inventory → Stock tasks → Issues, then New issue. Without inventory.stock.move the page shows \"Issuing stock is for the warehouse. Ask an administrator if you need it.\"",
+      "uiTargets": ["Inventory → Stock tasks → Issues", "New issue"]
+    },
+    {
+      "id": "fill-issue-details",
+      "title": "Choose the purpose, project, department, cost centre and warehouse",
+      "summary": "Pick Purpose (Project, Internal use or Fixed asset). For Project choose the Project from open projects. Choose the required Department, an optional Cost centre (None or an active centre), the Warehouse, the Date (today by default) and an optional Reason up to 500 characters.",
+      "uiTargets": [
+        "Purpose",
+        "Project",
+        "Department",
+        "Cost centre",
+        "Warehouse",
+        "Date",
+        "Reason"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Project purpose is strict",
+        "body": "Project issues require an open project; Internal use and Fixed asset issues cannot carry a project."
+      }
+    },
+    {
+      "id": "add-issue-lines",
+      "title": "Add item, location, quantity and tracking details per line",
+      "summary": "On each line pick a stock Item, a storage Location in the chosen warehouse and a Quantity above zero with up to four decimals. Enter a Batch number for batch-tracked items or pick Serial numbers (one per unit) for serial-tracked items. Use Add line for up to 50 lines and Remove to drop extra ones.",
+      "uiTargets": [
+        "Item",
+        "Location",
+        "Batch number",
+        "Quantity",
+        "Serial numbers",
+        "Add line",
+        "Remove"
+      ]
+    },
+    {
+      "id": "post-or-save",
+      "title": "Click Post issue, or Save draft to keep it unposted",
+      "summary": "Select Post issue to remove the stock and post the cost now, or Save draft to keep it unnumbered for later. Posting shows Posting… and redirects to the issue detail. If posting fails, the issue is saved as a draft and the error appears with that note.",
+      "uiTargets": ["Post issue", "Save draft"],
+      "callout": {
+        "tone": "warning",
+        "title": "Available stock and open period",
+        "body": "Posting refuses when stock is insufficient, a serial is not in stock at the location, a batch is missing, or the accounting period is closed."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Posted (Post issue) or — → Draft (Save draft)",
+    "toastCopy": "Issue detail opens; posted issues show the ISS number and status Posted.",
+    "redirectPath": "/inventory/issues/[id]",
+    "downstreamEffects": [
+      "Posting issues the ISS number, takes the quantity out of the chosen storage locations at cost and records the cost against the project, internal use or fixed asset lines.",
+      "Stock on Hand and Stock Movements update immediately; serial statuses change to Issued and batch quantities drop.",
+      "A saved draft stays editable from the form workflow and can be posted or discarded from its detail page."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does posting say stock is insufficient or a serial is not available?",
+      "answer": "The chosen location does not hold enough available quantity, or a serial is not in stock at that location. The form also warns \"Serial SN-… is not in stock at this location.\" Check Stock on Hand and pick the right location or serials."
+    },
+    {
+      "question": "Why does posting say the accounting period is closed?",
+      "answer": "The accounting period for the issue date is closed. The message reads \"The accounting period for this date is closed. Choose a date in an open period.\" Change the Date to an open period and post again."
+    },
+    {
+      "question": "Why does the form say \"No open project.\" under Purpose Project?",
+      "answer": "There is no project in Planned, Active, On hold, Awaiting customer or UAT status that you can issue to. Open an eligible project, or choose Internal use or Fixed asset."
+    },
+    {
+      "question": "Why did my post fail but the issue still exists?",
+      "answer": "The issue is saved first and then posted. If posting fails, Business OS keeps it as a draft and appends \"The issue was saved as a draft.\" Fix the error, open the draft and use Post issue on its detail page."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-issues",
+      "title": "Stock Issues",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-undo-a-stock-issue",
+      "title": "How do I undo a posted stock issue?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-discard-a-draft-stock-issue",
+      "title": "How do I discard a draft stock issue?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    }
+  ]
+}

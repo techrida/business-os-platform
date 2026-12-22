@@ -13,6 +13,7 @@ const DIGESTS = {
   api: `sha256:${hex('a')}`,
   workspace: `sha256:${hex('b')}`,
   portal: `sha256:${hex('c')}`,
+  docs: `sha256:${hex('2')}`,
   postgres: `sha256:${hex('d')}`,
   'zitadel-login': `sha256:${hex('e')}`,
   'seed-zitadel': `sha256:${hex('f')}`,
@@ -47,6 +48,7 @@ services:
         required: false
   workspace: { image: 'bos/workspace:\${BOS_IMAGE_TAG:-dev}' }
   portal: { image: 'bos/portal:\${BOS_IMAGE_TAG:-dev}' }
+  docs: { image: 'bos/docs:\${BOS_IMAGE_TAG:-dev}' }
   zitadel-login:
     image: bos/zitadel-login:\${BOS_IMAGE_TAG:-dev}
     build: { context: ../.., dockerfile: infra/login/Dockerfile }
@@ -63,6 +65,7 @@ const COMPOSE_PROD = `services:
   api: { pull_policy: never }
   workspace: { pull_policy: never }
   portal: { pull_policy: never }
+  docs: { pull_policy: never }
   zitadel-login: { pull_policy: never }
 `;
 const COMPOSE_EDGE = `services:
@@ -224,7 +227,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     assert.ok(!files.includes(f), `bundle lacks ${f}`);
 
   const images = fs.readFileSync(path.join(out, 'images.txt'), 'utf8').trim().split('\n');
-  assert.equal(images.length, 7);
+  assert.equal(images.length, 8);
   assert.deepEqual(images, [...images].sort());
   assert.ok(images.includes(`ghcr.io/techrida/bos-api@${DIGESTS.api}`));
 
@@ -240,6 +243,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     'api',
     'workspace',
     'portal',
+    'docs',
     'zitadel-login',
     'bootstrap',
   ])

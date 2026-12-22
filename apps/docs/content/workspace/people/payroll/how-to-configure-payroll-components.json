@@ -1,0 +1,184 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-configure-payroll-components",
+    "title": "How to configure payroll components and test a calculation",
+    "shortTitle": "Configure components",
+    "description": "Create earnings, deductions, employer contributions, and recoveries with effective-dated formulas, add new versions, and dry-run a test calculation in Salary setup.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 4,
+    "appRoute": "/payroll/components",
+    "sidebarPath": "People → Payroll → Salary setup → Components",
+    "permissions": ["payroll.config.write", "payroll.run.read"],
+    "prerequisites": [
+      "Your account holds payroll.config.write to add or change components; payroll.run.read can view them.",
+      "Any band table a table or band() formula reads (for example income_tax) already exists."
+    ],
+    "keywords": [
+      "payroll component",
+      "earning",
+      "deduction",
+      "employer contribution",
+      "recovery",
+      "formula",
+      "band table",
+      "test calculation",
+      "SSF",
+      "TDS",
+      "Nepal",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 150,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-payroll-setup",
+      "title": "Open Salary setup → Components",
+      "summary": "Go to People → Payroll → Salary setup (/payroll/components). Tabs are shown by permission: Components and Tables need payroll.config.write or payroll.run.read; Structures and Employees need payroll.salary.read. A salary-only holder is sent to /payroll/structures; with neither grant the page shows Your roles do not include payroll setup.",
+      "uiTargets": [
+        "People → Payroll → Salary setup",
+        "Components",
+        "Tables",
+        "Structures",
+        "Employees",
+        "New component",
+        "Test calculation"
+      ]
+    },
+    {
+      "id": "create-a-component",
+      "title": "Click New component and fill the component fields",
+      "summary": "Click New component. Enter Code (capital letters, digits, and underscore, for example BASIC or SSF_EE; the code is what formulas use and cannot change later), Name, Kind, Worked out by, Tags, Order, and Starts on. For a fixed amount or monthly input, leave Formula and Parameters empty.",
+      "uiTargets": [
+        "New component",
+        "Code",
+        "Name",
+        "Kind",
+        "Worked out by",
+        "Tags",
+        "Order",
+        "Starts on",
+        "Formula",
+        "Parameters",
+        "Add component"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Kinds and calculation types",
+        "body": "Kind is Earning, Deduction, Employer contribution, or Recovery. Worked out by is Fixed amount (a salary figure), Formula (calculated from other components, parameters, inputs, and band tables), Monthly input (a figure from the payroll register), or Band table (uses band() over a dated table). Gross pay sums earnings; deductions sum deductions and recoveries; net pay is gross minus deductions; employer contributions are tracked separately."
+      }
+    },
+    {
+      "id": "write-formulas-and-parameters",
+      "title": "Write formula parameters and formulas (for formula components)",
+      "summary": "Enter Parameters one per line as name = value, for example pct = 40, and write the Formula using uppercase component codes, lowercase parameter or input names, and functions min, max, round, if, prorate, and band. Examples: round(BASIC * pct / 100, 2); prorate(3000, present_days, period_days); BASIC * 11 / 100 (SSF employee deduction); BASIC * 20 / 100 (SSF employer contribution); round(band(income_tax, (BASIC + HRA) * 12) / 12, 2) for annual-slab income tax divided across twelve months.",
+      "uiTargets": ["Formula", "Parameters", "Add component"],
+      "callout": {
+        "tone": "info",
+        "title": "Monthly input names",
+        "body": "Formulas may read period_days, working_days, present_days, paid_leave_days, unpaid_leave_days, absent_days, late_minutes, overtime_minutes, worked_non_working_days, advance_recovery, manual_deduction, manual_addition, and prior_period_adjustment. fixed and input components cannot have a formula or parameters; a table component must call band(). Formulas cannot use a component itself, an unknown component, an unknown name, or a missing table key, and cycles are refused."
+      }
+    },
+    {
+      "id": "add-a-new-version",
+      "title": "Click New version to change a formula or amount from a later date",
+      "summary": "On the component row click New version, choose a Starts on date later than the current version's start, and edit Formula or Parameters. Saving ends the current version on the new start date and adds the new version; earlier versions stay under Earlier versions with From, To, Formula, Parameters, and an Example or Signed off badge. A version cannot take effect on or before a date covered by a locked payroll run, and a retired component gets no new version.",
+      "uiTargets": [
+        "New version",
+        "Starts on",
+        "Formula",
+        "Parameters",
+        "Save version",
+        "Earlier versions"
+      ]
+    },
+    {
+      "id": "edit-or-retire-a-component",
+      "title": "Use Edit to rename, retag, reorder, or retire a component",
+      "summary": "Click Edit to change Name, Tags, Order, or Status (Active or Retired). The code, kind, and calculation type stay fixed. A component cannot be retired while another active component's formula uses it; the error names that component. Retired components drop out of every new calculation.",
+      "uiTargets": ["Edit", "Name", "Tags", "Order", "Status", "Active", "Retired", "Save"]
+    },
+    {
+      "id": "run-a-test-calculation",
+      "title": "Click Test calculation and enter sample figures",
+      "summary": "Click Test calculation. Choose a Date (default today in Kathmandu), enter sample amounts for active Fixed amount and Monthly input components, and optionally open Monthly inputs to fill any input names. Click Calculate. The result table shows each component's amount and Values used, plus Gross pay, Deductions, and Net pay; if any component version or table is an example it says Uses example settings that the accountant has not signed off yet. Nothing is saved.",
+      "uiTargets": [
+        "Test calculation",
+        "Date",
+        "Monthly inputs",
+        "Calculate",
+        "Component",
+        "Kind",
+        "Amount",
+        "Values used",
+        "Gross pay",
+        "Deductions",
+        "Net pay"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Component created as Active version 1, or a new effective-dated version added; test calculation changes nothing.",
+    "toastCopy": "{CODE} added. / New version saved. / Saved.",
+    "redirectPath": "/payroll/components",
+    "downstreamEffects": [
+      "Active component versions in force on a payroll run's period end date are calculated for every employee with a salary.",
+      "Statutory reports read tags such as tds, ssf, pf, cit, and taxable; formulas read component codes, parameters, monthly inputs, and band tables.",
+      "Ledger links show Linked when the accounts needed by the component kind are linked in Chart of accounts; otherwise Not linked."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Code say \"Another component already uses this code.\"?",
+      "answer": "Codes are unique ignoring case across the company. Pick a different uppercase code; codes cannot be renamed later, so add a new component if the old one must stay in history."
+    },
+    {
+      "question": "Why does Formula show \"At character N: Unknown name pct. Add it as a parameter or use a payroll input (HRA)\"?",
+      "answer": "Every lowercase word in a formula must be a parameter in Parameters or one of the 13 monthly input names. Add pct = 40 on its own line, or fix the spelling, then save again."
+    },
+    {
+      "question": "Why does Starts on say \"A locked payroll run already covers 2026-12-17 or a later day\"?",
+      "answer": "Payroll settings are frozen from the first date covered by a locked run. Choose a start date after the last locked run's period end."
+    },
+    {
+      "question": "Why can't I retire a component, or why does a table formula complain about a missing table?",
+      "answer": "Retiring is refused while another active component's formula uses the code, for example HRA uses this component in its formula. A formula that calls band(income_tax, ...) needs a band table with that key saved first on the Tables tab."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-manage-payroll-band-tables",
+      "title": "How to manage payroll band tables (income tax slabs)",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create and version the band tables that band() formulas read."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-manage-salary-structures-and-employee-salaries",
+      "title": "How to manage salary structures and change an employee salary",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Group components into structures and set employee salaries."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-run-and-export-statutory-reports",
+      "title": "How to run and export statutory payroll reports",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "See how tags flow into TDS, SSF, PF, and CIT reports."
+    },
+    {
+      "slug": "workspace/people/payroll/overview",
+      "title": "Payroll Overview",
+      "type": "overview",
+      "estimatedMinutes": 6,
+      "description": "Read the full payroll lifecycle."
+    }
+  ]
+}

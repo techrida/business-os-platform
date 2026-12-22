@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/activities/how-to-schedule-a-follow-up",
+    "title": "How do I schedule a follow-up on a lead or opportunity?",
+    "shortTitle": "Schedule a follow-up",
+    "description": "Plan a call, meeting, or email follow-up on a lead or opportunity with a due time in Kathmandu time and an assignee.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/leads/[id]",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write", "crm.opportunity.write"],
+    "prerequisites": [
+      "You can edit the lead or opportunity (or create leads for the new-lead panel).",
+      "You know when the follow-up is due in Kathmandu time and who will do it."
+    ],
+    "keywords": [
+      "follow-up",
+      "schedule follow-up",
+      "call",
+      "meeting",
+      "email",
+      "Kathmandu time",
+      "assignee"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 62,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-schedule-follow-up-dialog",
+      "title": "Click Schedule follow-up on the record",
+      "summary": "On a lead, open the **Follow-ups** card and click **Schedule follow-up**. On an opportunity, open the **Activities** panel and click **Schedule follow-up**. On the new-lead form, use the **Schedule a follow-up** panel.",
+      "uiTargets": ["Follow-ups", "Schedule follow-up", "Activities"]
+    },
+    {
+      "id": "choose-follow-up-type",
+      "title": "Choose Call, Meeting, or Email",
+      "summary": "Pick **Type** as **Call**, **Meeting**, or **Email**. Notes cannot be scheduled; notes are only for things that already happened.",
+      "uiTargets": ["Type", "Call", "Meeting", "Email"]
+    },
+    {
+      "id": "set-subject-and-due-time",
+      "title": "Add a subject and pick the due time",
+      "summary": "Optionally fill **Subject** (leave it empty to use the type as the subject). Fill **Due** (required); the picker uses Kathmandu time (UTC+05:45).",
+      "uiTargets": ["Subject", "Due", "Kathmandu time"]
+    },
+    {
+      "id": "choose-assignee-and-note",
+      "title": "Check Assigned to and add an optional note",
+      "summary": "Check **Assigned to**; it starts as the record's owner or the signed-in user when the record has no owner. Optionally add **Note** (up to 10,000 characters) and click **Schedule**.",
+      "uiTargets": ["Assigned to", "Note", "Schedule"],
+      "callout": {
+        "tone": "info",
+        "title": "On a new lead",
+        "body": "In the Schedule a follow-up panel of the new-lead form, leave When empty to skip planning. The follow-up is created with the lead when you click Create lead."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Planned follow-up created",
+    "toastCopy": "Follow-up scheduled.",
+    "redirectPath": "/leads/[id]",
+    "downstreamEffects": [
+      "The follow-up appears in the record's Follow-ups card or Planned list, earliest due first, with due time, assignee, and an Overdue badge when past due.",
+      "It shows on /activities under Planned until completed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog refuse to schedule?",
+      "answer": "Due is required and the type must be Call, Meeting, or Email. Errors show inline such as 'Choose when the follow-up is due.', 'Choose call, meeting or email.', and 'Choose who does it.'"
+    },
+    {
+      "question": "Why can't I schedule a note?",
+      "answer": "A note records something that happened. Choose call, meeting, or email to plan a follow-up; the dialog refuses a note with a due time."
+    },
+    {
+      "question": "Why is the default assignee not the record owner?",
+      "answer": "If the owner is not assignable by you, or the record has no owner, the dialog explains who is offered or why. The record owner is kept when you do not change the assignee and the API allows it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/activities/how-to-complete-reschedule-or-cancel-a-follow-up",
+      "title": "How do I complete, reschedule, or cancel a planned follow-up?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/activities/how-to-log-an-activity-on-a-lead-or-opportunity",
+      "title": "How do I log a call, meeting, email, or note on a lead or opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/leads/create-a-lead",
+      "title": "How to create a new lead",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

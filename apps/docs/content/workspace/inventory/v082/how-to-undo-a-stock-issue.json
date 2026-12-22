@@ -1,0 +1,113 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-undo-a-stock-issue",
+    "title": "How do I undo a posted stock issue?",
+    "shortTitle": "Undo a stock issue",
+    "description": "Reverse a whole posted stock issue at its original cost with a required reason and date, creating a separate posted Undo issue.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse"],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/issues/[id]",
+    "sidebarPath": "Inventory → Stock tasks → Issues",
+    "permissions": ["inventory.stock.move"],
+    "prerequisites": [
+      "You hold inventory.stock.move.",
+      "The issue is Posted, is not itself an undo, and has not already been undone.",
+      "The accounting period for the undo date is open."
+    ],
+    "keywords": [
+      "undo issue",
+      "reverse issue",
+      "stock issue reversal",
+      "put stock back",
+      "issued in error"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 360,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What the undo creates\n\nAn undo never edits the original issue. It creates a new posted issue with an Undo badge and its own ISS number. Every line returns to the shelf at the cost it left with, and that cost is taken off the project, internal use or fixed asset purpose. The original shows the banner \"This issue was undone. The reversal is recorded as a separate issue.\" You are redirected to the new undo issue, which links back to the original.",
+  "steps": [
+    {
+      "id": "open-posted-issue",
+      "title": "Open the Posted issue",
+      "summary": "In Inventory → Stock tasks → Issues open the posted issue. The Undo issue button appears when the issue is posted, is not a reversal and has not been undone, and you hold inventory.stock.move.",
+      "uiTargets": ["Inventory → Stock tasks → Issues", "Posted", "Undo issue"]
+    },
+    {
+      "id": "open-undo-dialog",
+      "title": "Click Undo issue and read the warning",
+      "summary": "The dialog asks \"Undo this issue?\" and explains \"Every line goes back to the shelf at the cost it left with, and the cost is taken off the project, internal use or fixed assets.\" All lines of the issue are reversed; there is no partial undo in this screen.",
+      "uiTargets": ["Undo issue", "Undo this issue?"]
+    },
+    {
+      "id": "fill-reason-and-date",
+      "title": "Enter the reason and undo date",
+      "summary": "Type a required Reason (up to 500 characters) explaining why the issue is undone, and choose the Date. The date defaults to today and cannot be before the original issue date. Select Undo issue to confirm or Keep it to close the dialog.",
+      "uiTargets": ["Reason", "Date"],
+      "callout": {
+        "tone": "warning",
+        "title": "Cannot undo again",
+        "body": "An issue can be undone only once, and an undo issue cannot itself be undone."
+      }
+    },
+    {
+      "id": "confirm-undo",
+      "title": "Click Undo issue and follow the redirect",
+      "summary": "Wait through Undoing…. On success the toast reads \"Undone. Issue {number} put the stock back.\" and the page opens the new reversal issue, which carries the Undo badge and a banner linking back to the original.",
+      "uiTargets": ["Undoing…", "Undo"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Posted → Undone (a new posted reversal issue is created)",
+    "toastCopy": "Undone. Issue {number} put the stock back.",
+    "redirectPath": "/inventory/issues/[reversal-id]",
+    "downstreamEffects": [
+      "Stock quantities and serials return to the original storage locations at the original issue cost.",
+      "The ledger posting is reversed against the original project, internal use or fixed asset lines.",
+      "The original issue shows \"This issue was undone.\" and hides Undo issue; the reversal issue links to the original."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Undo issue ask for a reason?",
+      "answer": "The undo dialog requires a Reason up to 500 characters. Submitting without one shows \"Say why the issue is undone.\""
+    },
+    {
+      "question": "Why does the undo refuse the date?",
+      "answer": "The undo date cannot be before the original issue date (\"The undo date cannot be before the issue date.\"). Choose a date on or after the issue date, and inside an open accounting period."
+    },
+    {
+      "question": "Why is Undo issue missing or refused?",
+      "answer": "Only a posted issue that is not itself a reversal and has not already been undone can be undone. The API answers \"An undo cannot be undone.\" or \"This issue has already been undone.\""
+    },
+    {
+      "question": "Why did the undo list as a separate issue?",
+      "answer": "Undo is always recorded as its own posted issue marked Undo. Open it from the redirect or the Issues list; the Undo badge separates it from normal issues."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-issues",
+      "title": "Stock Issues",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-create-and-post-a-stock-issue",
+      "title": "How do I create and post a stock issue?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/stock-movements",
+      "title": "Stock Movements",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See the issue and its reversal entries."
+    }
+  ]
+}

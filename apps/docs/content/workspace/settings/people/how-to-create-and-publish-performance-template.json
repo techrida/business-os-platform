@@ -1,0 +1,114 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/how-to-create-and-publish-performance-template",
+    "title": "How to create and publish a performance review template",
+    "shortTitle": "Create review template",
+    "description": "Create a performance review template with rating scale, sections, and questions, save the draft, and publish its first version for review cycles.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/people/performance-templates",
+    "sidebarPath": "Settings → People → Performance templates",
+    "permissions": ["performance.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage performance settings.",
+      "You have decided the rating scale, sections, and questions for the review."
+    ],
+    "keywords": [
+      "performance template",
+      "review questions",
+      "rating scale",
+      "publish version",
+      "new version",
+      "manager evaluation"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 430,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-performance-templates",
+      "title": "Open Performance templates",
+      "summary": "In the sidebar, go to Settings → People → Performance templates. The page shows a New template panel and a Templates table.",
+      "uiTargets": ["Settings → People → Performance templates"]
+    },
+    {
+      "id": "build-template",
+      "title": "Enter the name, scale, goals, sections, and questions",
+      "summary": "In the New template panel, enter Name. In the template editor set the rating scale lowest and highest labels and goals. Add a section title, then add questions with Question, Answered by (Self-review, Manager evaluation, or Project manager feedback), Type (Rating or Text), and optional Weight. Use the add and remove controls and Add section as needed.",
+      "uiTargets": [
+        "New template",
+        "Name",
+        "Rating scale",
+        "Goals",
+        "Section title",
+        "Question",
+        "Answered by",
+        "Type",
+        "Weight",
+        "Add section"
+      ]
+    },
+    {
+      "id": "save-template",
+      "title": "Save the template",
+      "summary": "Click Save in the New template panel. The template appears in the Templates table with its latest version and status, ready to open.",
+      "uiTargets": ["Save", "Templates", "Latest version"]
+    },
+    {
+      "id": "publish-version",
+      "title": "Open the template and publish its version",
+      "summary": "Open the template by name. In the Version 1 panel review or adjust the editor; click Save to update the draft if it is still a draft. When ready, click Publish and confirm Publish in the Publish version confirmation.",
+      "uiTargets": ["Version 1", "Save", "Publish", "Publish version {n}?"],
+      "callout": {
+        "tone": "info",
+        "title": "Published versions are read-only",
+        "body": "After publishing, the editor becomes read-only and the main button becomes New version, which creates the next draft without changing the published one."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft version → Published version",
+    "redirectPath": "/settings/people/performance-templates/[id]",
+    "downstreamEffects": [
+      "The published version can be used by performance review cycles.",
+      "The version becomes read-only in the template editor.",
+      "Earlier versions remain listed with their status and published date."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I edit a published template?",
+      "answer": "Published versions cannot be changed because reviews rely on their exact wording. Click New version to create the next editable draft, then publish it when ready."
+    },
+    {
+      "question": "What does New version do?",
+      "answer": "It starts a new draft copied from the current published version. The published version stays live until the new draft is published."
+    },
+    {
+      "question": "Why is the Published badge not showing after I saved?",
+      "answer": "Saving stores a draft. The version becomes Published only after you click Publish and confirm the Publish version prompt."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/performance-templates-overview",
+      "title": "Performance templates overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand template versions and editor fields."
+    },
+    {
+      "slug": "workspace/settings/people/how-to-set-retention-period",
+      "title": "How to set a retention period for private data",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Decide how long performance reviews are kept."
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/workflows/check-stock-on-hand",
+    "title": "How do I check stock on hand by warehouse or location?",
+    "shortTitle": "Check stock on hand",
+    "description": "Filter the stock register by search, warehouse, location or category to confirm on-hand, reserved and available quantities.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/stock",
+    "sidebarPath": "Inventory → Stock → On hand",
+    "permissions": ["inventory.stock.read", "catalogue.read", "inventory.cost.read"],
+    "prerequisites": [
+      "Warehouses exist and stock has been received or posted.",
+      "You hold stock read access; category filtering also needs catalogue read access."
+    ],
+    "keywords": [
+      "stock on hand",
+      "check stock",
+      "available",
+      "reserved",
+      "warehouse filter",
+      "location filter",
+      "inventory"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 110,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-on-hand",
+      "title": "Open Inventory → Stock → On hand",
+      "summary": "In the left sidebar, open the Inventory group, choose Stock, and stay on the On hand tab.",
+      "uiTargets": ["Inventory → Stock", "On hand"]
+    },
+    {
+      "id": "search-stock",
+      "title": "Search by item code, name or batch",
+      "summary": "Type in Search stock (placeholder \"Item code, name or batch\"). Results narrow immediately and the search value is written to the URL.",
+      "uiTargets": ["Search stock"]
+    },
+    {
+      "id": "pick-warehouses",
+      "title": "Pick one or more warehouses",
+      "summary": "Use the Warehouse multi-select. Options show \"{code} {name}\" and the all-option is All warehouses. Location choices narrow to the selected warehouses.",
+      "uiTargets": ["Warehouse", "All warehouses"]
+    },
+    {
+      "id": "narrow-location-category",
+      "title": "Narrow by location or category",
+      "summary": "Optionally pick Location (label \"{warehouse code} {location code}\", all option All locations) and Category (all option All categories, shown only with catalogue read access).",
+      "uiTargets": ["Location", "All locations", "Category", "All categories"]
+    },
+    {
+      "id": "toggle-zero-stock",
+      "title": "Keep Only items with stock checked, or uncheck it",
+      "summary": "The checkbox is on by default and hides zero-quantity lines. Uncheck it to include zero rows; the URL adds onlyAvailable=false.",
+      "uiTargets": ["Only items with stock"],
+      "callout": {
+        "tone": "info",
+        "title": "Filters save in the URL",
+        "body": "There is no Apply button. Every filter change updates the query string, so you can bookmark or share the filtered view."
+      }
+    },
+    {
+      "id": "read-quantities",
+      "title": "Read On hand, Reserved and Available",
+      "summary": "Available equals on hand minus reserved, counted in storage locations only. Cost readers also see the Value column.",
+      "uiTargets": ["On hand", "Reserved", "Available", "Value"],
+      "callout": {
+        "tone": "warning",
+        "title": "Non-storage locations",
+        "body": "Quarantine and in-transit rows hold stock but do not count toward Available. Their Location column shows a kind badge."
+      }
+    },
+    {
+      "id": "drill-into-movements",
+      "title": "Click an item code to open its ledger",
+      "summary": "The item code links to /inventory/movements with that item selected. Use Clear filters in the empty state or the pager to reset or move pages.",
+      "uiTargets": ["Item code link", "Clear filters", "Stock pages"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only view; no stock quantities change.",
+    "downstreamEffects": [
+      "The filtered view stays in the URL and survives a refresh.",
+      "Clicking an item code opens Stock Movements filtered to that item."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Category filter missing?",
+      "answer": "The Category multi-select loads only when you also have catalogue read access. Ask an administrator if you need it."
+    },
+    {
+      "question": "Why does the page say \"Your roles do not include stock.\"?",
+      "answer": "Your roles lack stock read access. Ask an administrator for the grant, or use Back to the start page to return."
+    },
+    {
+      "question": "Why is an item I expect missing from the table?",
+      "answer": "Only items with stock is checked by default, which hides zero-quantity lines. Uncheck it, or clear active search, warehouse, location or category filters."
+    },
+    {
+      "question": "Why is the Value column not shown?",
+      "answer": "The Value column requires cost read access in addition to stock read access. Without it you still see On hand, Reserved and Available."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/stock-on-hand",
+      "title": "Stock on Hand",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand the stock register and its columns."
+    },
+    {
+      "slug": "workspace/inventory/workflows/trace-item-movements",
+      "title": "How do I trace an item's movements and running balance?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/warehouses",
+      "title": "Warehouses & Locations",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

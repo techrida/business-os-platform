@@ -1,0 +1,154 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-read-dashboard",
+    "title": "How to read your Overview dashboard",
+    "description": "Walk through the landing page: greeting, inbox nudge, Quick actions, My day, stat cards, pending decisions, and recent activity.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff"],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Read the dashboard",
+    "estimatedMinutes": 2,
+    "appRoute": "/",
+    "sidebarPath": "Overview → Overview",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace.",
+      "Your role grants determine which cards and tiles appear."
+    ],
+    "keywords": [
+      "dashboard",
+      "overview",
+      "greeting",
+      "inbox",
+      "quick actions",
+      "My day",
+      "stat cards",
+      "Kathmandu"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "check-greeting",
+      "title": "Confirm the greeting and subtitle",
+      "summary": "At the top-left, read the time-of-day greeting in Kathmandu time (UTC+05:45), such as Good morning, Aashish, followed by the line \"Here's what needs your attention today.\"",
+      "uiTargets": ["Overview", "Here's what needs your attention today."]
+    },
+    {
+      "id": "check-inbox-card",
+      "title": "Check the Your inbox card",
+      "summary": "The card says \"You're caught up\" when nothing waits, or \"{N} approvals to review\". Click Open inbox or Review all to jump to /inbox.",
+      "uiTargets": ["Your inbox", "Open inbox", "Review all"]
+    },
+    {
+      "id": "use-quick-actions",
+      "title": "Pick a Quick actions tile",
+      "summary": "Click any tile in Quick actions, such as Memos or New expense, to jump straight to that task. Only permitted tiles appear, up to six.",
+      "uiTargets": ["Quick actions", "Memos", "New expense"]
+    },
+    {
+      "id": "read-my-day",
+      "title": "Read the My day panel",
+      "summary": "When your account has an employee record, My day shows Leave, Timesheets, and Expenses summaries. Click any tile link to open the matching page.",
+      "uiTargets": ["My day", "Leave", "Timesheets", "Expenses"],
+      "callout": {
+        "tone": "info",
+        "title": "Attendance needs a provider",
+        "body": "If an attendance tile is absent, that is expected in this build. When present, a null headline shows \"Not checked in\"."
+      }
+    },
+    {
+      "id": "scan-stat-cards",
+      "title": "Scan the stat cards row",
+      "summary": "Read Customers, Open leads, Open opportunities, Pending quotations, Pending approvals, and Unread notifications. A warning-toned Pending approvals card means decisions wait for someone.",
+      "uiTargets": [
+        "Customers",
+        "Open leads",
+        "Open opportunities",
+        "Pending quotations",
+        "Pending approvals",
+        "Unread notifications"
+      ]
+    },
+    {
+      "id": "review-recent-panels",
+      "title": "Open pending decisions or catch up on recent items",
+      "summary": "Under Waiting for your decision, click a document link to open its approval request at /inbox/[requestId]. Use Recent quotations (Explore all goes to /quotations), Recent activities, and Recent notifications to catch up.",
+      "uiTargets": [
+        "Waiting for your decision",
+        "Recent quotations",
+        "Explore all",
+        "Recent activities",
+        "Recent notifications"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (read-only).",
+    "downstreamEffects": [
+      "Clicking Open inbox or Review all navigates to /inbox.",
+      "Quotation links open /quotations/[id]; pending decision links open /inbox/[requestId].",
+      "Card data refreshes on each visit from your live grants."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is a card or table missing from my Overview?",
+      "answer": "Each card is permission- and scope-filtered. If the API refuses or fails that read, the page omits the card instead of showing zero. Ask an administrator if you expect access."
+    },
+    {
+      "question": "Why does Recent quotations show \"No quotations yet\"?",
+      "answer": "That is an empty state, not an error. No quotation your grants can reach exists yet. The same applies to \"No activity yet\" and \"No notifications yet\"."
+    },
+    {
+      "question": "Why is there no My day panel?",
+      "answer": "My day appears only when your account is linked to an employee record. Ask HR to create your employee record if you should see leave, timesheet, and expense tiles."
+    },
+    {
+      "question": "Where is the Finish setting up checklist?",
+      "answer": "This build has no Finish setting up card on the Overview. The page shows only the inbox card, Quick actions, My day, stat cards, and recent panels."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-use-quick-actions",
+      "title": "How to use Quick actions on the Overview",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Jump to common tasks from the landing page."
+    },
+    {
+      "slug": "workspace/work/how-to-review-inbox",
+      "title": "How to review and filter your Inbox",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open requests waiting for your decision."
+    },
+    {
+      "slug": "workspace/work/how-to-create-memo",
+      "title": "How to create and submit a memo",
+      "type": "how-to",
+      "estimatedMinutes": 5,
+      "description": "Prepare a memo on company letterhead."
+    },
+    {
+      "slug": "workspace/people/how-to-open-my-record",
+      "title": "How to open My record and review your work",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open your work tiles and employee record."
+    },
+    {
+      "slug": "workspace/work/overview",
+      "title": "Overview Dashboard overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Read what every card on the page means."
+    }
+  ]
+}

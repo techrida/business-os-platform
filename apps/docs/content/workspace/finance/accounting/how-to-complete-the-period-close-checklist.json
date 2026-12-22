@@ -1,0 +1,123 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-complete-the-period-close-checklist",
+    "title": "How to complete the period close checklist",
+    "shortTitle": "Complete the close checklist",
+    "description": "Soft close a month, review each close check, sign or waive checklist items, hard close the month and close the fiscal year when month 12 is done.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/periods/[id]/close",
+    "sidebarPath": "Finance → Period close → Checklist",
+    "permissions": ["gl.period.close", "gl.report.read"],
+    "prerequisites": [
+      "The month is soft closed on Finance → Period close → Periods.",
+      "The books are Live and any blockers such as unposted documents or open exceptions are resolved.",
+      "Your roles include period close permission to sign, waive or hard close."
+    ],
+    "keywords": [
+      "close checklist",
+      "soft close",
+      "hard close",
+      "sign",
+      "waive",
+      "year end",
+      "retained earnings",
+      "closing journal",
+      "BS 2083/84",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 152,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-checklist",
+      "title": "Open the month's Close checklist",
+      "summary": "Go to Finance → Period close → Checklist (/accounting/close) or click Close checklist on a non-open month in Periods. The panel shows the month name, its AD dates and status badge. If the month is still Open, the page tells you to soft close it on the Periods page first.",
+      "uiTargets": ["Finance → Period close → Checklist", "Close checklist", "Periods"]
+    },
+    {
+      "id": "review-items",
+      "title": "Review each check and open any blocker links",
+      "summary": "The checklist covers items such as unposted events, posting exceptions, pending manual journals, bank reconciliations, receivables and payables tie-outs, VAT return prepared, payroll run locked, depreciation posted, revaluation posted and inventory. Each row shows its check result, blocker count, detail and a link where you can fix it.",
+      "uiTargets": ["Checklist", "blockers", "detail"]
+    },
+    {
+      "id": "sign-or-waive",
+      "title": "Sign passing items or waive a failing waivable item with a reason",
+      "summary": "Click Sign on a passing item, optionally add a Note up to 500 characters and click Sign. If an item fails its check and is waivable, click Waive, enter a required Reason up to 500 characters and click Waive. Unposted events and posting exceptions cannot be waived.",
+      "uiTargets": ["Sign", "Note", "Waive", "Reason"]
+    },
+    {
+      "id": "hard-close",
+      "title": "Click Hard close when every item is done or waived",
+      "summary": "Hard close appears in the header for a soft-closed month when every check is installed, every item is done or waived and every non-waived item passes. If it is blocked, the button explains why under \"Cannot hard close yet\". Confirm Hard close; the toast says \"Month hard closed\".",
+      "uiTargets": ["Hard close", "Cannot hard close yet", "Reason you are closing it alone"],
+      "callout": {
+        "tone": "warning",
+        "title": "Second person",
+        "body": "The person who soft closed the month cannot hard close it. If nobody else may close periods, give the reason in \"Reason you are closing it alone\"."
+      }
+    },
+    {
+      "id": "close-year",
+      "title": "On month 12, close the fiscal year",
+      "summary": "The Year end panel appears when period number is 12. Once all twelve months are hard closed, click Close the year and confirm. A closing journal moves every income and expense balance of the year to retained earnings. An approved reopen of a month in that year reverses it.",
+      "uiTargets": ["Year end", "Close the year", "View the closing journal"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Soft closed → Hard closed; Fiscal year open → closed with closing journal",
+    "toastCopy": "Item signed / Item waived / Month hard closed / Year closed",
+    "redirectPath": "/accounting/periods/[id]/close",
+    "downstreamEffects": [
+      "A hard-closed month refuses all new documents until a Founder-approved reopen.",
+      "The Periods page shows the Hard closed badge and, for a closed year, the closing journal link.",
+      "Each signed or waived item keeps the person's name, note or reason for audit."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does signing say \"This item still has blockers. Fix them, or waive it with a reason.\"?",
+      "answer": "The check still fails. Open the item's detail link to clear blockers, or waive it with a reason if it is waivable."
+    },
+    {
+      "question": "Why does waiving say \"This item cannot be waived.\"?",
+      "answer": "Unposted events and posting exceptions can never be waived: a document missing from the books cannot be signed away. Fix the posting or exception first."
+    },
+    {
+      "question": "Why is Hard close disabled or failing with \"Sign every checklist item first.\"?",
+      "answer": "Every checklist item must be done or waived, and signed items must still pass their checks. Sign the remaining items or fix newly failing ones, then try again."
+    },
+    {
+      "question": "Why does Close the year say \"Hard close every month of the year first.\"?",
+      "answer": "All twelve months must be hard closed, and a retained earnings account must be chosen in the chart of accounts, before the closing journal can run."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/accounting-periods-overview",
+      "title": "Periods and period close",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-manage-fiscal-years-and-periods",
+      "title": "How to manage fiscal years and periods",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-resolve-posting-exceptions",
+      "title": "How to resolve posting exceptions",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

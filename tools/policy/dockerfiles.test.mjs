@@ -12,6 +12,7 @@ const APP_DOCKERFILES = [
   'apps/api/Dockerfile',
   'apps/workspace/Dockerfile',
   'apps/portal/Dockerfile',
+  'apps/docs/Dockerfile',
 ];
 
 test('the app images define no health check of their own', () => {
@@ -19,7 +20,7 @@ test('the app images define no health check of their own', () => {
     assert.doesNotMatch(read(file), /^HEALTHCHECK\b/m, `${file} has a HEALTHCHECK`);
   }
   const compose = read('infra/compose/compose.yaml');
-  for (const service of ['api', 'worker', 'workspace', 'portal']) {
+  for (const service of ['api', 'worker', 'workspace', 'portal', 'docs']) {
     const start = compose.search(new RegExp(`^  ${service}:$`, 'm'));
     assert.ok(start >= 0, `compose.yaml has no service ${service}`);
     const rest = compose.slice(start + 1);

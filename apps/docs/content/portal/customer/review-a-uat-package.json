@@ -1,0 +1,153 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/review-a-uat-package",
+    "title": "How do I review a UAT package and record my decision?",
+    "shortTitle": "Review a UAT package",
+    "description": "Read a UAT package, add observations when needed, and record Accept, Accept with Observations, or Reject in the Customer Portal.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects -> UAT",
+    "permissions": [],
+    "prerequisites": [
+      "Your account is enabled to sign off UAT decisions.",
+      "The project is not completed and the UAT package has been sent to you."
+    ],
+    "keywords": [
+      "UAT",
+      "user acceptance testing",
+      "accept",
+      "reject",
+      "observation",
+      "sign-off document"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 250,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-uat-tab",
+      "title": "Open the UAT tab",
+      "summary": "Select Review on the Home to-do item for a UAT package ready for sign-off, or open Projects, choose the project, and select the UAT tab.",
+      "uiTargets": ["Review", "UAT"]
+    },
+    {
+      "id": "read-package",
+      "title": "Read the package card",
+      "summary": "Review Test cases (with Steps and Expected result), existing Observations, and Package files. Use Preview to view a package file.",
+      "uiTargets": ["Test cases", "Observations", "Package files", "Preview"]
+    },
+    {
+      "id": "open-decision-dialog",
+      "title": "Select Record UAT decision",
+      "summary": "Select Record UAT decision on the sent package.",
+      "uiTargets": ["Record UAT decision"]
+    },
+    {
+      "id": "choose-decision",
+      "title": "Choose your Decision",
+      "summary": "In the Record UAT decision dialog, choose Accept, Accept with Observations, or Reject.",
+      "uiTargets": ["Decision", "Accept", "Accept with Observations", "Reject"]
+    },
+    {
+      "id": "add-observations",
+      "title": "Add observation rows if needed",
+      "summary": "If you chose Accept with Observations or Reject, select Add observation row and fill Severity (Critical, Major, or Minor), an optional Test case, and Description. Use Remove to delete an extra row.",
+      "uiTargets": [
+        "Add observation row",
+        "Observation 1",
+        "Severity",
+        "Test case",
+        "Description",
+        "Remove"
+      ]
+    },
+    {
+      "id": "add-comment-and-file",
+      "title": "Add a comment and sign-off document",
+      "summary": "Fill Comment (required for Reject unless you added an observation). Optionally attach the UAT sign-off document; it is required when the hint says this sign-off triggers billing.",
+      "uiTargets": ["Comment", "UAT sign-off document"]
+    },
+    {
+      "id": "save-decision",
+      "title": "Select Save decision",
+      "summary": "Select Save decision. The button shows Saving... while the decision is recorded.",
+      "uiTargets": ["Save decision"]
+    },
+    {
+      "id": "check-result",
+      "title": "Check the updated package badge",
+      "summary": "A toast says UAT decision recorded. The package badge becomes Accepted, With notes, or Rejected.",
+      "uiTargets": ["UAT decision recorded.", "Accepted", "With notes", "Rejected"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Sent -> Accepted / With notes / Rejected",
+    "toastCopy": "UAT decision recorded.",
+    "redirectPath": "/projects/[id]",
+    "downstreamEffects": [
+      "Your decision and observations are recorded for the company team.",
+      "The package badge updates to Accepted, With notes, or Rejected.",
+      "If this sign-off triggers billing, the signed UAT document is required before saving."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it ask me to add an observation before rejecting?",
+      "answer": "A rejection or Accept with Observations decision needs at least one observation row. Select Add observation row, fill in the severity and description, and try again."
+    },
+    {
+      "question": "Why does it say the UAT package changed while I was reviewing it?",
+      "answer": "The package was updated in another tab or by the company. Close the dialog and review the latest version before recording your decision."
+    },
+    {
+      "question": "Why must I explain my rejection or add an observation?",
+      "answer": "Reject requires a comment unless you have already added an observation. Write the reason in Comment or add an observation row."
+    },
+    {
+      "question": "Why was the UAT sign-off document rejected?",
+      "answer": "The file failed the check. Remove it and upload a clean copy before saving."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Read test cases, observations, and package files in a UAT package.",
+      "Record Accept, Accept with Observations, or Reject with a comment.",
+      "Add observation rows with severity, optional test case, and description.",
+      "Attach the signed UAT document when required."
+    ],
+    "staysInternal": [
+      "How the company prepares UAT packages and fixes or waives observations.",
+      "Internal review notes."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/add-a-uat-observation",
+      "title": "Add a UAT observation",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Record a single observation on a UAT package."
+    },
+    {
+      "slug": "portal/customer/sign-off-a-project-milestone",
+      "title": "Sign off a project milestone",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Accept a milestone with sign-off evidence."
+    },
+    {
+      "slug": "portal/customer/projects-detail",
+      "title": "Project Detail and Tabs",
+      "type": "portal",
+      "estimatedMinutes": 5,
+      "description": "Understand the project tabs."
+    }
+  ]
+}

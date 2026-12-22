@@ -1,0 +1,133 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/quotes-and-approvals",
+    "title": "Review and approve quotations",
+    "shortTitle": "Quotes & approvals",
+    "description": "View your itemized quote, verify 13% VAT totals and BS validity dates, download a PDF copy, or approve online in the Customer Portal.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotes",
+    "sidebarPath": "Quotes",
+    "permissions": [],
+    "prerequisites": ["You have received an invitation or email link to the Customer Portal."],
+    "keywords": ["customer portal", "quote", "approve quotation", "request changes", "PDF", "VAT"],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "full-media"
+  },
+  "portalScope": {
+    "canDo": [
+      "View itemized products, quantities, unit prices, and 13% VAT totals.",
+      "Download a clean PDF copy for your internal procurement sign-off.",
+      "Click Approve Quotation to confirm the order, or Request Changes with a note."
+    ],
+    "staysInternal": [
+      "Supplier pricing, internal cost breakdowns, and margin notes.",
+      "Staff-only approval discussions and drafts before a quote is formally sent."
+    ]
+  },
+  "steps": [
+    {
+      "id": "open-quote",
+      "title": "Check the line items, PAN, and 13% VAT total",
+      "summary": "Open your quote from the Quotes tab. Confirm the quantities, delivery terms, BS valid-until date (for example, 2083-09-20), and your organization's 9-digit PAN.",
+      "uiTargets": ["Quotes", "Download PDF"],
+      "shot": {
+        "id": "open-quote",
+        "src": "/api/docs-media/portal/customer/quotes-and-approvals/open-quote.webp",
+        "alt": "Customer Portal quotations list with status badges and a quotation link",
+        "caption": "Customer Portal — quotations sent for your review.",
+        "width": 1220,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "portal-nav-quotations",
+            "stepNumber": 1,
+            "label": "Quotations in the portal sidebar",
+            "xPct": 27.49,
+            "yPct": 4.67,
+            "wPct": 7.8,
+            "hPct": 12,
+            "arrow": "right",
+            "spotlight": false
+          },
+          {
+            "id": "portal-quotations-heading",
+            "stepNumber": 2,
+            "label": "Your quotations heading",
+            "xPct": 3.93,
+            "yPct": 33.67,
+            "wPct": 92.13,
+            "hPct": 10.67,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "approve-or-request",
+      "title": "Download PDF, Request Changes, or Approve Quotation",
+      "summary": "Use Download PDF if your office needs a printed copy, Request Changes to ask for adjusted quantities or pricing, or click Approve Quotation to confirm the order.",
+      "uiTargets": ["Download PDF", "Request Changes", "Approve Quotation"],
+      "shot": {
+        "id": "approve-or-request",
+        "src": "/api/docs-media/portal/customer/quotes-and-approvals/approve-or-request.webp",
+        "alt": "Customer Portal quotation detail with Download PDF, Request Changes, and Accept quotation actions",
+        "caption": "External Customer Portal view — no internal Workspace chrome.",
+        "width": 1280,
+        "height": 800,
+        "spotlightScrim": false,
+        "annotations": []
+      }
+    }
+  ],
+  "blockedIssues": [
+    {
+      "question": "Why is the Approve Quotation button missing on my quote?",
+      "answer": "Your user account may be set as a viewer rather than an approver. Ask your organization's Customer Admin to confirm your approval access, or use Request Changes to leave a note."
+    },
+    {
+      "question": "Can I approve a quote after the valid-until BS date?",
+      "answer": "No. Expired quotes require a refreshed version from your account representative to confirm current stock and pricing."
+    }
+  ],
+  "related": [
+    {
+      "slug": "portal/vendor/rfq-and-bids",
+      "title": "Submitting RFQ quotes (Vendor Portal)",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Guide for suppliers responding to Requests for Quotation."
+    }
+  ],
+  "demo": {
+    "webmSrc": "/api/docs-media/portal/customer/quotes-and-approvals/quotes-and-approvals-48deb62b.webm",
+    "mp4Src": "/api/docs-media/portal/customer/quotes-and-approvals/quotes-and-approvals-48deb62b.mp4",
+    "posterSrc": "/api/docs-media/portal/customer/quotes-and-approvals/quotes-and-approvals-48deb62b-poster.webp",
+    "durationSec": 2.2,
+    "caption": "Customer Portal quotation review — Himalayan Traders Pvt. Ltd. demo tenant.",
+    "chapters": [
+      {
+        "step": 1,
+        "label": "Open Quotations",
+        "startSec": 0
+      },
+      {
+        "step": 2,
+        "label": "Review & respond",
+        "startSec": 0.41
+      },
+      {
+        "step": 3,
+        "label": "Approve or request changes",
+        "startSec": 0.97
+      }
+    ]
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-edit-or-discard-a-draft-stock-adjustment",
+    "title": "How do I edit or discard a draft stock adjustment?",
+    "shortTitle": "Edit or discard draft",
+    "description": "Change lines, header details or evidence on a draft stock adjustment, or discard it so it can never be submitted.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/adjustments/[id]",
+    "sidebarPath": "Inventory → Stock tasks → Adjustments",
+    "permissions": ["inventory.adjustment.request"],
+    "prerequisites": [
+      "You hold inventory.adjustment.request.",
+      "The adjustment is still a Draft; submitted or decided adjustments cannot be changed."
+    ],
+    "keywords": [
+      "edit adjustment",
+      "discard adjustment",
+      "draft",
+      "change lines",
+      "remove file",
+      "withdraw"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 240,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Who can change what\n\nOnly the Draft state is editable. The Edit button opens `/inventory/adjustments/new?edit=<id>` with the draft loaded; opening that URL for a non-draft shows \"Only a draft adjustment can be changed.\" While the draft is editable the Evidence panel also lets you remove attached files with each row's **Remove** button.",
+  "steps": [
+    {
+      "id": "open-draft",
+      "title": "Open the draft adjustment",
+      "summary": "From Inventory → Stock tasks → Adjustments open the Draft row. Drafts show the Draft badge and the Edit, Submit for approval and Discard actions.",
+      "uiTargets": ["Inventory → Stock tasks → Adjustments", "Draft", "Edit"]
+    },
+    {
+      "id": "edit-draft",
+      "title": "Click Edit and change the details or lines",
+      "summary": "Select Edit to reopen the form in Edit adjustment mode. Change Reason, Warehouse, Date or Note, edit or remove lines, or select Add line for more. Save draft to apply the changes and return to the detail page.",
+      "uiTargets": ["Edit", "Edit adjustment", "Save draft"]
+    },
+    {
+      "id": "manage-evidence",
+      "title": "Add or remove evidence files",
+      "summary": "During Draft you can upload files in the Evidence panel and remove an attached file with its Remove button. Once submitted, the Evidence panel becomes read-only.",
+      "uiTargets": ["Evidence", "Remove"]
+    },
+    {
+      "id": "discard-draft",
+      "title": "Click Discard and confirm",
+      "summary": "Select Discard. The confirmation dialog asks \"Discard this adjustment?\" with the warning \"It cannot be submitted after this.\" Choose Discard to confirm or close the dialog to keep working.",
+      "uiTargets": ["Discard", "Discard this adjustment?"],
+      "callout": {
+        "tone": "warning",
+        "title": "Discard is final",
+        "body": "A discarded adjustment moves to the Discarded status, stays in the list as history, and cannot be edited or submitted again."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Draft (edited) or Draft → Discarded",
+    "redirectPath": "/inventory/adjustments/[id]",
+    "downstreamEffects": [
+      "Saved edits update the draft values; no stock moves while the adjustment stays in Draft.",
+      "A discarded adjustment shows the Discarded status badge and is removed from editing controls.",
+      "Notifying approvers is never triggered by edits or discard because only submitted adjustments create approval requests."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Edit button missing?",
+      "answer": "The adjustment is no longer a draft (it is Waiting for approval, Approved, Rejected or Discarded), or you lack inventory.adjustment.request. Only drafts can be edited."
+    },
+    {
+      "question": "Why does the edit URL say \"Only a draft adjustment can be changed.\"?",
+      "answer": "The adjustment changed status after the page loaded, usually because someone submitted it. Return to the adjustment list and reload."
+    },
+    {
+      "question": "Why did saving fail with a reload or version message?",
+      "answer": "Edits send the draft version you were viewing. If someone else changed the adjustment in the meantime, reload the page and make your edits again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-adjustments",
+      "title": "Stock Adjustments",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-create-a-stock-adjustment",
+      "title": "How do I create a stock adjustment?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-submit-a-stock-adjustment-for-approval",
+      "title": "How do I submit a stock adjustment for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

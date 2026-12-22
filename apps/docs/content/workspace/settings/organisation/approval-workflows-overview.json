@@ -1,0 +1,155 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/approval-workflows-overview",
+    "title": "Approval workflows",
+    "shortTitle": "Approval workflows",
+    "description": "Manage approval routes, approval groups and delegations, with draft versions published by a second Management member before use.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "management", "finance"],
+    "estimatedMinutes": 5,
+    "appRoute": "/settings/workflows",
+    "sidebarPath": "Settings → Organisation → Approval workflows",
+    "permissions": [
+      "approvals.definitions.read",
+      "approvals.definitions.write",
+      "approvals.definitions.publish",
+      "approvals.groups.write",
+      "approvals.delegations.write"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "approval workflows",
+      "workflow version",
+      "two-person publish",
+      "approval groups",
+      "delegations",
+      "reminders",
+      "escalation",
+      "try it"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Organisation → Approval workflows (/settings/workflows)",
+    "who": "Section access needs any approval permission. Editing definitions, publishing, groups, delegations and policy each need their own grants; Try it needs definition read plus request read and act.",
+    "connectsTo": "Inbox approval requests, document types such as invoices, quotations and purchase requests, roles, departments and delegations."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Saved by an editor as a new version; not in use yet."
+    },
+    {
+      "label": "Draft waiting",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Summary badge when a draft waits for a second Management member to publish."
+    },
+    {
+      "label": "Published (in use)",
+      "tone": "success",
+      "branch": "main",
+      "note": "New requests use this version; the previous version is retired."
+    },
+    {
+      "label": "Retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Read-only; Restore copies it into a new draft."
+    },
+    {
+      "label": "Published with reason",
+      "tone": "info",
+      "branch": "exception",
+      "note": "Sole-eligible publisher must give a Reason for publishing."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full policy, editing, publishing, group and delegation control when granted."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Second Management member publishes drafts saved by another editor."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views the routes that decide money approvals; can try them when granted."
+    }
+  ],
+  "makerCheckerNote": "A workflow decides who approves money, so it takes two people: one saves a draft, and a Management member other than that person publishes it. Submitting requests keep the workflow version they started with. If you are the only eligible publisher, you must give a Reason for publishing (up to 500 characters).",
+  "keyRules": [
+    {
+      "title": "Page sections",
+      "body": "Jump navigation lists Approval policy, Reminder times, Workflows, Approval groups and Delegations. The page description reads \"Manage approval routes, groups and delegations. Submitted requests keep the workflow version they started with.\""
+    },
+    {
+      "title": "Two-person publish",
+      "body": "The editor clicking Publish on their own draft sees \"You saved this draft, so another Management member publishes it.\" Publishing a new version asks for confirmation: \"New requests will use this version, and the version in use will be retired.\""
+    },
+    {
+      "title": "Steps and conditions",
+      "body": "A step can be approved by A role, A group, One person, Department head or A person named on the request, with fallback roles and a Reason shown to the approver. Rules decide when a step is added; an empty rules list means every request follows the steps above."
+    },
+    {
+      "title": "Reminders and escalation",
+      "body": "Each definition sets Remind after (hours), Escalate after (hours) and Escalate to. Default times live in the Approval policy card alongside Block same-person approvals."
+    },
+    {
+      "title": "Groups and delegations",
+      "body": "An approval group is a named set of people; any member can act on a step that names the group, within optional Member from and Member until dates in Nepal time. A delegation lets one person act for another for a period, and revoking keeps the record in the audit trail."
+    },
+    {
+      "title": "Try it without saving",
+      "body": "The Try it panel uses made-up facts for the document type and compares the saved version's route with the in-use version's route. It saves nothing and warns \"This route is blocked.\" or \"Check before publishing:\" when needed."
+    }
+  ],
+  "bodyMarkdown": "## Editing a definition\n\n**Edit as a new draft** starts from the in-use version and saves version N+1 as a draft; nothing changes until someone publishes it. Fields cover Workflow name, a fixed Key (pattern like `invoice-approval`), Document type, ordered steps, rules, timing and escalation. Changing the document type when rules exist asks \"Change the document type?\" before removing rules. Validation failures show \"Fix these before saving:\".\n\n## Version history\n\nEach workflow disclosure shows the name, type, \"In use: version N\" or \"Not in use yet\", and a Draft waiting badge. The Version history table lists each version, who saved it, an expandable View spec, its status and published time, with actions for Publish or Restore.",
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/how-to-create-and-publish-an-approval-workflow",
+      "title": "How to create and publish an approval workflow",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Build steps, rules and timing, save a draft and have a second person publish."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-edit-a-workflow-without-changing-what-is-live",
+      "title": "How to edit a workflow without changing what is live",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Save a new draft version, compare with Try it and restore retired versions."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-manage-approval-groups",
+      "title": "How to manage approval groups",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create groups, add members with optional windows and remove members or groups."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-delegate-approvals-during-leave",
+      "title": "How to delegate approvals during leave",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Let one person act for another for a set period and revoke early."
+    }
+  ]
+}

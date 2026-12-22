@@ -1,0 +1,116 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-add-change-or-retire-a-vat-code",
+    "title": "How to add, change or retire a VAT code",
+    "shortTitle": "Manage VAT codes",
+    "description": "Add a VAT code, schedule a new rate from a future date without changing issued documents, cancel a scheduled change or retire a code from a chosen day.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/tax",
+    "sidebarPath": "Settings → Finance → Tax",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [
+      "Your roles include finance settings write or the Founder settings write permission.",
+      "You opened Settings → Finance → Tax and found the VAT codes panel."
+    ],
+    "keywords": [
+      "VAT code",
+      "add tax code",
+      "VAT 13%",
+      "rate change",
+      "retire VAT code",
+      "exempt",
+      "zero-rated",
+      "effective date"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 31,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-vat-codes",
+      "title": "Open Settings → Finance → Tax",
+      "summary": "In the Finance settings group choose Tax. The VAT codes panel lists existing codes with their rate and status. If none exist it reads \"No VAT codes yet — Add the first one.\"",
+      "uiTargets": ["Settings → Finance → Tax", "VAT codes"]
+    },
+    {
+      "id": "add-vat-code",
+      "title": "Click Add tax code and fill the dialog",
+      "summary": "Click Add tax code. In the Add tax code dialog enter Name (placeholder VAT 13%), Code (placeholder VAT-13), choose Kind, enter Rate and choose In use from, then click Add tax code. Exempt and zero-rated codes are always 0%.",
+      "uiTargets": ["Add tax code", "Name", "Code", "Kind", "Rate", "In use from"],
+      "callout": {
+        "tone": "info",
+        "title": "Exempt or zero-rated",
+        "body": "For an exempt or zero-rated Kind the rate is fixed at 0%, as the Rate hint explains."
+      }
+    },
+    {
+      "id": "change-vat-rate",
+      "title": "Change a rate with Save change or cancel a scheduled change",
+      "summary": "Use a code's change action to open the change dialog. Update Name, Rate and New rate applies from, then click Save change. The dialog explains the current rate applies up to the day before and issued documents keep their priced rate. If you scheduled a future rate and changed your mind, use Cancel change and confirm.",
+      "uiTargets": ["Rate", "New rate applies from", "Save change", "Cancel change"],
+      "callout": {
+        "tone": "warning",
+        "title": "Past dates are not allowed",
+        "body": "A new rate applies from a date no earlier than today; issued documents keep the rate they were priced with."
+      }
+    },
+    {
+      "id": "retire-vat-code",
+      "title": "Retire a code from a chosen day",
+      "summary": "Click Retire {code} on the row. In Retire {code}? set Not offered from and confirm Retire tax code. The description reminds you that from that day it is no longer offered on new documents while documents that already use it keep it.",
+      "uiTargets": ["Retire {code}", "Not offered from", "Retire tax code"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "VAT code added, rate changed from a date, or Active → Retired",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/tax",
+    "downstreamEffects": [
+      "Documents already issued keep the rate they were priced with.",
+      "New documents use the current rate, or the new rate from its effective date.",
+      "A retired code is not offered from its Not offered from date.",
+      "Every change is recorded in the audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Rate fixed at 0%?",
+      "answer": "Exempt and zero-rated codes are always 0%, as the hint beside the Rate field states."
+    },
+    {
+      "question": "Why can't I backdate a rate change?",
+      "answer": "A new rate applies from a date no earlier than today so documents already issued keep the rate they were priced with."
+    },
+    {
+      "question": "What happens to documents that already use a retired code?",
+      "answer": "They keep it. Retiring only stops offering the code on new documents from the Not offered from day."
+    },
+    {
+      "question": "How do I undo a future rate I scheduled by mistake?",
+      "answer": "Use Cancel change on that code and confirm; the scheduled future change is cancelled and the current rate stays in force."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/tax-settings-overview",
+      "title": "Tax settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand VAT and withholding code rules and statuses."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-add-edit-or-retire-a-withholding-code",
+      "title": "How to add, edit or retire a withholding code",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create TDS codes, edit them and retire old periods."
+    }
+  ]
+}

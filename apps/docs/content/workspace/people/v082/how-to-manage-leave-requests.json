@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-manage-leave-requests",
+    "title": "How to review leave requests and handle cancellations",
+    "shortTitle": "Manage leave requests",
+    "description": "Filter all leave requests by status, open a request, decide approval steps, cancel early leave, request cancellation after leave starts, and mark paper seen.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["management", "hr", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/leave/requests",
+    "permissions": ["leave.read", "leave.request", "leave.balance.adjust", "leave.sensitive.read"],
+    "prerequisites": [
+      "You hold leave.read for the request; viewing everyone's list at /leave/requests needs leave.read at scope all.",
+      "Deciding cancellation needs leave.balance.adjust; marking paper seen needs leave.sensitive.read at scope all.",
+      "Your approval step is active for the request."
+    ],
+    "keywords": [
+      "leave requests",
+      "approve leave",
+      "return leave",
+      "reject leave",
+      "cancel leave",
+      "cancellation asked",
+      "paper seen",
+      "status filter"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 150,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Requests list\n\n**/leave/requests** is available with leave.read at scope all. The Status filter offers All plus each status: Draft, Waiting for manager, Waiting for HR, Approved, Returned, Rejected, Cancelled, and Cancellation asked. The table lists Number, Employee, Type, From, To, Days, and Status; click a number to open the request detail at /leave/[id].\n\n## Request detail\n\nThe detail shows Employee, Type, From and To with BS month names and half-day parts, Days, Reason, Paper (Paper seen, linked files, or Not yet), and any Cancellation reason. The Approval panel shows the route and your decision buttons when it is your turn. The same page renders the request form while the request is Draft or Returned and you hold leave.request.",
+  "steps": [
+    {
+      "id": "filter-status",
+      "title": "Filter requests by status",
+      "summary": "Open /leave/requests. Choose a Status from the list (or leave All) and click Show. The status stays in the URL as ?status=.",
+      "uiTargets": ["Work → Leave (direct URL /leave/requests)", "Status", "Show"]
+    },
+    {
+      "id": "open-request",
+      "title": "Open the request and check the facts",
+      "summary": "Click the request number in the table. Read the employee, type, dates with half-day parts, days counted, reason, paper state, and any cancellation reason.",
+      "uiTargets": ["Number", "Employee", "From", "To", "Days", "Paper"]
+    },
+    {
+      "id": "decide-approval",
+      "title": "Approve, return, or reject when it is your turn",
+      "summary": "In the Approval panel, click Approve to pass the request to the next step or make it Approved on the final step. Use Return for changes with a required reason so the requester can edit and resubmit, or Reject with a required reason to end it.",
+      "uiTargets": ["Approval", "Approve", "Return for changes", "Reject"],
+      "callout": {
+        "tone": "warning",
+        "title": "Paper checks",
+        "body": "When long or special leave requires paper and no file was uploaded, confirm the paper in person before approving. HR with leave.sensitive.read all marks it with Paper seen."
+      }
+    },
+    {
+      "id": "handle-cancellation",
+      "title": "Cancel early leave or decide a cancellation request",
+      "summary": "A requester can cancel a draft, returned, waiting request, or Approved leave that has not started. For Approved leave whose start date is today or earlier, the requester clicks Ask to cancel and gives a reason; the status becomes Cancellation asked. With leave.balance.adjust, click Approve cancellation to cancel it and put the days back in the balance, or Refuse cancellation.",
+      "uiTargets": ["Cancel", "Ask to cancel", "Approve cancellation", "Refuse cancellation"]
+    },
+    {
+      "id": "mark-paper-seen",
+      "title": "Mark paper as seen when HR has checked it",
+      "summary": "With leave.sensitive.read at scope all, a request that needs evidence and is not yet marked shows Paper seen. Click it, confirm the dialog Only after you have seen the paper itself, and click Mark as seen.",
+      "uiTargets": ["Paper seen", "Mark as seen"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Waiting for manager → Waiting for HR → Approved, or → Returned / Rejected; Approved → Cancellation asked → Cancelled",
+    "toastCopy": "Your approval was recorded. / Leave request cancelled. / Cancellation asked. HR will decide.",
+    "redirectPath": "/leave/[id]",
+    "downstreamEffects": [
+      "An approved request adds Leave taken entries to the append-only balance ledger and updates balance cards.",
+      "Accepted cancellation returns the days to the balance; refused cancellation leaves the leave approved.",
+      "Returned requests become editable again for the requester.",
+      "The team leave calendar reflects approvals and cancellations on the next load."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /leave/requests return not found?",
+      "answer": "The Requests tab needs leave.read at scope all. Ask an administrator to raise the scope in Settings → Access."
+    },
+    {
+      "question": "Why does Ask to cancel say This leave has started. Ask HR to cancel it?",
+      "answer": "Leave starting today or earlier cannot be cancelled directly by the requester. They send Ask to cancel with a reason; a holder of leave.balance.adjust accepts or refuses it."
+    },
+    {
+      "question": "Why is Paper seen missing on a request that needs evidence?",
+      "answer": "Marking paper seen needs leave.sensitive.read at scope all, the request must require evidence, not yet be seen, and be Waiting for manager, Waiting for HR, Returned, or Approved."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/leave-overview",
+      "title": "Leave",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/people/v082/how-to-request-leave",
+      "title": "How to request leave",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-leave-balances-and-accruals",
+      "title": "How to manage leave balances and run accrual",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-submit-invoice",
+    "title": "How to submit an invoice for approval",
+    "shortTitle": "Submit an invoice",
+    "description": "Send a Draft or Returned invoice to the approval workflow so approvers can review it in their Inbox.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["invoice.submit"],
+    "prerequisites": [
+      "The invoice is a tax invoice, credit note or debit note in Draft or Returned status.",
+      "You hold invoice.submit (Accountant or Finance; Founder all)."
+    ],
+    "keywords": [
+      "submit invoice",
+      "approval",
+      "Inbox",
+      "awaiting approval",
+      "resubmit",
+      "returned invoice"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 22,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-invoice",
+      "title": "Open the invoice and check details and totals",
+      "summary": "From Sales → Invoices open the invoice. Review its details, totals, line breakdown and, for a returned invoice, the banner explaining why the approvers returned it.",
+      "uiTargets": ["Sales → Invoices", "Submit for approval"]
+    },
+    {
+      "id": "click-submit",
+      "title": "Click Submit for approval",
+      "summary": "Select Submit for approval in the header. The Submit {name} dialog explains that the invoice goes to the approvers and its line items will be locked during review.",
+      "uiTargets": ["Submit for approval", "Submit {name}"]
+    },
+    {
+      "id": "confirm-submit",
+      "title": "Confirm in the dialog",
+      "summary": "Click Submit for approval in the dialog footer; the pending label reads Submitting. Cancel closes the dialog without sending the invoice.",
+      "uiTargets": ["Submit for approval", "Submitting", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft or Returned → Awaiting approval",
+    "toastCopy": "Submitted for approval.",
+    "downstreamEffects": [
+      "Line items are locked while approvers review the invoice.",
+      "An approval request appears in approvers' Inbox under the invoice document types tax_invoice, credit_note or debit_note.",
+      "Approvers can approve, return for changes or reject; approved invoices become ready to issue for Finance."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't the invoice be submitted because of approvers?",
+      "answer": "When no eligible approver exists for the invoice value or workflow, the submit is refused with the no-approver message. Ask an administrator to check the approval workflow and approver grants."
+    },
+    {
+      "question": "Why does submission mention the invoice is out of date?",
+      "answer": "Someone changed the invoice since you loaded it. Reload this invoice using the link in the error, review it again, then submit."
+    },
+    {
+      "question": "Why is a line error shown as Line n?",
+      "answer": "Line classification or tax validation errors are prefixed with the line number. Fix the flagged line, then submit again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-approve-or-return-invoice",
+      "title": "How to approve or return an invoice in the Inbox",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-move-back-to-draft",
+      "title": "How to move an approved invoice back to draft",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

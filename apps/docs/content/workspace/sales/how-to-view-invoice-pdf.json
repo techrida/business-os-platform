@@ -1,0 +1,101 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-view-invoice-pdf",
+    "title": "How to view or download an issued invoice PDF",
+    "shortTitle": "View invoice PDF",
+    "description": "Open the issued snapshot PDF for a tax invoice, credit note or debit note, download it in-app, or retry a failed render with issue access.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "management", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["invoice.read"],
+    "prerequisites": [
+      "The document is an issued tax invoice, credit note or debit note with a number.",
+      "You can read the invoice (invoice.read). Retrying a failed render also needs invoice.issue."
+    ],
+    "keywords": [
+      "invoice PDF",
+      "view PDF",
+      "download",
+      "issued invoice",
+      "credit note PDF",
+      "debit note PDF",
+      "retry"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-view-pdf",
+      "title": "Click View PDF",
+      "summary": "On the issued invoice at /invoices/[id], select View PDF in the header. The file preview dialog opens the PDF named {number with / replaced by -}.pdf.",
+      "uiTargets": ["View PDF"]
+    },
+    {
+      "id": "wait-or-retry",
+      "title": "Wait for Preparing PDF or click Retry",
+      "summary": "While the first render runs the viewer says Preparing PDF and polls until the file exists. If rendering was given up and you have issue access, click Retry to render it again.",
+      "uiTargets": ["Preparing PDF", "Retry"],
+      "callout": {
+        "tone": "info",
+        "title": "Proformas and discarded invoices have no PDF here",
+        "body": "A proforma has no PDF here and a discarded invoice has no PDF. The details panel notes that the PDF is made when the invoice is issued."
+      }
+    },
+    {
+      "id": "download-pdf",
+      "title": "Download the file",
+      "summary": "Select Download to save the PDF in-app; the toast reads Download started. Close the viewer when done.",
+      "uiTargets": ["Download", "Close"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only — no invoice data changes",
+    "toastCopy": "Download started",
+    "downstreamEffects": [
+      "Each open issues a fresh 60-second single-use signed link to the document.",
+      "The file matches the issued snapshot, so numbers and dates appear as first printed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is there no View PDF button?",
+      "answer": "The PDF exists only for an issued tax invoice, debit note or credit note with a number. Draft, proforma and discarded documents show a note in the details panel instead."
+    },
+    {
+      "question": "Why did the PDF fail to render and how do I retry?",
+      "answer": "Rendering can be given up on the server. If you hold invoice.issue, click Retry in the viewer to re-render; other readers should ask Finance to retry it."
+    },
+    {
+      "question": "Why does the viewer show an access or expired-link message?",
+      "answer": "Either you cannot read this invoice, or the 60-second single-use signed link expired. Close the viewer and click View PDF again for a fresh link."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-sales-vat-register-export",
+      "title": "How to view the Sales VAT register and export CSV",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/invoices",
+      "title": "Invoices, credit notes & debit notes",
+      "type": "overview",
+      "estimatedMinutes": 6
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/contracts/terminate-a-contract",
+    "title": "How to terminate an active contract",
+    "shortTitle": "Terminate a contract",
+    "description": "End an active contract immediately with a recorded reason; a terminated contract cannot be revised afterwards.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["management", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/contracts/[id]",
+    "sidebarPath": "CRM → Contracts",
+    "permissions": ["contract.terminate"],
+    "prerequisites": [
+      "You have contract.terminate and the API capability contract.can.terminate (Management and Founder by default).",
+      "The contract status is Active and all clause edits are saved."
+    ],
+    "keywords": ["contract", "terminate", "active contract", "end contract", "reason"],
+    "lastVerified": "2026-12-21",
+    "order": 58,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-terminate",
+      "title": "Click Terminate on the active contract",
+      "summary": "Open the active contract under CRM → Contracts and click Terminate. The dialog Terminate `<number>`? warns The contract ends now and cannot be revised afterwards.",
+      "uiTargets": ["CRM → Contracts", "Terminate", "Terminate `<number>`?"]
+    },
+    {
+      "id": "enter-reason-confirm",
+      "title": "Enter the reason and confirm",
+      "summary": "Fill Reason (required, up to 1,000 characters), click Terminate, and wait through Ending the contract.",
+      "uiTargets": ["Reason", "Terminate"]
+    },
+    {
+      "id": "done",
+      "title": "Close the done state",
+      "summary": "The dialog reads Terminated. Close this to see the new status. Click Done. The status badge becomes Terminated and the header adds Terminated date and Reason facts.",
+      "uiTargets": ["Done", "Terminated"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Active → Terminated",
+    "toastCopy": "Terminated.",
+    "redirectPath": "/contracts/{id}",
+    "downstreamEffects": [
+      "The header facts show the Terminated date and Reason.",
+      "The status badge reads Terminated.",
+      "No further revision is possible; the list and page refresh."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Terminate disabled?",
+      "answer": "The clause editor has unsaved changes. Save clauses first; the disabled reason reads Save the clauses before changing the contract."
+    },
+    {
+      "question": "Why does it say This contract is not active?",
+      "answer": "Only an Active contract can be terminated. Draft, returned, rejected, cancelled, expired, or already terminated contracts cannot be terminated."
+    },
+    {
+      "question": "Why is termination refused for my role?",
+      "answer": "contract.terminate is held by Management and Founder by default. Other roles see Your roles do not include this action on contracts. or a separation-of-duties message. A stale contract asks you to Reload this contract."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/contracts/view-or-download-a-contract-pdf",
+      "title": "How to view or download a contract PDF",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Keep a copy of the rendered contract PDF."
+    },
+    {
+      "slug": "workspace/crm/contracts/revise-a-contract",
+      "title": "How to revise a contract into a new version",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Revise before termination if changes are still possible."
+    },
+    {
+      "slug": "workspace/crm/contracts/overview",
+      "title": "Contracts overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See termination permissions and lifecycle rules."
+    }
+  ]
+}

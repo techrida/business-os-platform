@@ -1,0 +1,165 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/accept-a-quotation",
+    "title": "How do I accept a quotation in the Customer Portal?",
+    "shortTitle": "Accept a quotation",
+    "description": "Review a quotation, sign your acceptance with your full name, tick the confirmation box, optionally attach requested documents, and submit.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 3,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "Quotations",
+    "permissions": [],
+    "prerequisites": [
+      "Your account is enabled to accept or reject quotations.",
+      "The quotation shows Awaiting your response and its valid-until date has not passed."
+    ],
+    "keywords": [
+      "accept quotation",
+      "sign acceptance",
+      "customer portal",
+      "documents needed",
+      "purchase order"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 200,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-quotations",
+      "title": "Open Quotations in the top bar",
+      "summary": "Sign in to the Customer Portal and select Quotations in the top bar.",
+      "uiTargets": ["Quotations"]
+    },
+    {
+      "id": "choose-quotation",
+      "title": "Open the quotation awaiting your response",
+      "summary": "Find the quotation marked Awaiting your response and select its number, for example QT-2083-0042 Rev 1.",
+      "uiTargets": ["Awaiting your response", "QT-... Rev 1"]
+    },
+    {
+      "id": "review-document",
+      "title": "Review the quotation document",
+      "summary": "Check Parties, Items, Terms, and Payment schedule. Select View PDF if you want to preview the frozen copy before responding.",
+      "uiTargets": ["Parties", "Items", "Terms", "Payment schedule", "View PDF"]
+    },
+    {
+      "id": "enter-name",
+      "title": "Type your full name in Your full name",
+      "summary": "In the Your response panel, enter your full name in Your full name. Typing your name signs this acceptance.",
+      "uiTargets": ["Your response", "Your full name"],
+      "callout": {
+        "tone": "info",
+        "title": "Your name is your signature",
+        "body": "Type the name of the person accepting the quotation. The field accepts up to 200 characters."
+      }
+    },
+    {
+      "id": "tick-confirmation",
+      "title": "Tick the acceptance checkbox",
+      "summary": "Tick the box that reads I accept {number} Rev {revision} for {amount} on the terms shown on this page.",
+      "uiTargets": ["I accept ... on the terms shown on this page"]
+    },
+    {
+      "id": "add-documents",
+      "title": "Add requested documents if shown",
+      "summary": "If Documents we need appears, upload each requested kind: Purchase order, Signed contract, or Signed quotation. Files can be PDF, PNG, or JPEG, up to five per kind, and you can add an optional number and date. Wait for the Ready status before continuing.",
+      "uiTargets": [
+        "Documents we need",
+        "Purchase order",
+        "Signed contract",
+        "Signed quotation",
+        "Number",
+        "Date",
+        "Ready"
+      ]
+    },
+    {
+      "id": "submit-acceptance",
+      "title": "Select Accept quotation",
+      "summary": "Select Accept quotation, or Accept and send when documents are attached. The button shows Accepting... while the page sends your acceptance.",
+      "uiTargets": ["Accept quotation", "Accept and send"]
+    },
+    {
+      "id": "check-confirmation",
+      "title": "Check the confirmation alert",
+      "summary": "The page reloads with the status badge Accepted and the alert Thank you. Your acceptance is recorded. A What happens next or Acceptance confirmed banner explains the next step.",
+      "uiTargets": ["Accepted", "Thank you. Your acceptance is recorded.", "What happens next"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Awaiting your response -> Accepted",
+    "toastCopy": "Thank you. Your acceptance is recorded.",
+    "redirectPath": "/quotations/[id]?responded=accepted",
+    "downstreamEffects": [
+      "The quotation leaves your Home to-do list and shows the Accepted badge.",
+      "The company team is notified and checks your acceptance, plus any documents you sent.",
+      "If documents are still needed, the Send the documents we need panel appears on the quotation.",
+      "Once the company confirms the order, its payment schedule milestones appear under Projects -> Milestones."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Accept quotation button disabled or missing?",
+      "answer": "The quotation may be expired, already accepted or rejected, replaced by a newer revision, or withdrawn. The alert above the button explains which one applies. Your account may also be view-only for responses."
+    },
+    {
+      "question": "Why does the page say the quotation has changed since I opened it?",
+      "answer": "It was updated or answered in another tab. Select Reload this quotation to see the current state before trying again."
+    },
+    {
+      "question": "What does Tick the box to confirm that you accept mean?",
+      "answer": "Both your full name and the checkbox are required. Enter your name and tick the box, then select Accept quotation again."
+    },
+    {
+      "question": "What happens if I accept but still need to send documents?",
+      "answer": "You can upload them during acceptance or later from the Send the documents we need panel on the accepted quotation."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review the quotation terms, items, payment schedule, and PDF before responding.",
+      "Record your acceptance by typing your full name and ticking the confirmation box.",
+      "Attach documents the company needs, such as a purchase order, signed contract, or signed quotation."
+    ],
+    "staysInternal": [
+      "How the company checks and confirms your acceptance and documents.",
+      "Internal notes and draft revisions not included in the sent quotation."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/send-quotation-documents-after-acceptance",
+      "title": "Send documents after acceptance",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Upload documents the company still needs."
+    },
+    {
+      "slug": "portal/customer/reject-a-quotation",
+      "title": "Reject a quotation",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Decline a quotation with a reason instead."
+    },
+    {
+      "slug": "portal/customer/quotation-to-sales-order-handoff",
+      "title": "From quotation to confirmed order",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See what happens after you accept."
+    },
+    {
+      "slug": "portal/customer/quotes-and-approvals",
+      "title": "Review and approve quotations",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Overview of reviewing a quotation."
+    }
+  ]
+}

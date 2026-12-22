@@ -7,10 +7,10 @@ export default function CustomersLoading() {
   return (
     <>
       <p className="sr-only" role="status">
-        Loading organizations
+        Loading customers
       </p>
       <Page aria-busy="true">
-        <PageHeader title="Organizations" />
+        <PageHeader title="Customers" />
         <Card aria-hidden="true">
           <Skeleton height={20} width="40%" />
           <div style={{ display: 'grid', gap: 20, marginTop: 24 }}>

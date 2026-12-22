@@ -1,0 +1,113 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-fix-people-gaps",
+    "title": "How to fix people gaps",
+    "shortTitle": "Fix people gaps",
+    "description": "Review missing managers, missing positions, incomplete records, department mismatches, and login mismatches, then follow each link to fix it.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["hr", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/people/gaps",
+    "sidebarPath": "People → Employees → Gaps",
+    "permissions": ["people.structure.manage"],
+    "prerequisites": [
+      "You hold people.structure.manage; otherwise /people/gaps returns not found.",
+      "Employees, departments, users, and workflows exist for the checks to compare."
+    ],
+    "keywords": [
+      "people gaps",
+      "no manager",
+      "no position",
+      "incomplete record",
+      "department mismatch",
+      "login active",
+      "timesheet route"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 250,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-gaps",
+      "title": "Open Gaps",
+      "summary": "From People → Employees select Gaps at /people/gaps. The tab appears only with people.structure.manage.",
+      "uiTargets": ["People → Employees", "Gaps"]
+    },
+    {
+      "id": "read-gaps",
+      "title": "Read each gap and its detail",
+      "summary": "The Gaps panel lists each issue with a bold title and a detail line: No manager, No position, Incomplete record, Department differs from the HR record, Login still active, Login deactivated: has this person left?, and Timesheet route was edited: switch it to the reporting line by hand.",
+      "uiTargets": [
+        "Gaps",
+        "No manager",
+        "No position",
+        "Incomplete record",
+        "Department differs from the HR record",
+        "Login still active",
+        "Login deactivated: has this person left?",
+        "Timesheet route was edited: switch it to the reporting line by hand"
+      ]
+    },
+    {
+      "id": "follow-link",
+      "title": "Follow the link to fix the record or setting",
+      "summary": "Click the employee name or the gap title. Employee gaps open /people/[id] to assign a manager or position or complete the record; department mismatches open /settings/departments; login gaps open /settings/users; edited timesheet routes open /settings/workflows.",
+      "uiTargets": ["Employee link", "Open"]
+    },
+    {
+      "id": "recheck",
+      "title": "Reload Gaps to confirm the fix",
+      "summary": "Return to /people/gaps after saving the change. Fixed gaps disappear; when none remain the panel says Nothing to fix.",
+      "uiTargets": ["Nothing to fix"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Gap list shrinks as records, departments, logins, and workflow routes are corrected",
+    "toastCopy": "",
+    "redirectPath": "/people/gaps",
+    "downstreamEffects": [
+      "Assigning managers and positions changes the reporting structure tree and team visibility.",
+      "Fixing logins removes active-login warnings on exited employees and personalizes user access.",
+      "Aligning departments keeps approvals and reporting consistent with the HR record."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /people/gaps return not found?",
+      "answer": "The Gaps page requires people.structure.manage. Ask an administrator to grant it in Settings → Access."
+    },
+    {
+      "question": "Why does the page say The gaps did not load?",
+      "answer": "The gap check failed to load. Try again later or reload the page."
+    },
+    {
+      "question": "Why is Nothing to fix shown even though a record looks incomplete?",
+      "answer": "The gap check only reports the checks the API returns (missing manager, position, incomplete record, department, login, and edited timesheet route). A field not covered by those checks is not listed."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/people-directory-overview",
+      "title": "Employees",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-an-employee-record",
+      "title": "How to manage an employee record",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-use-the-employee-structure",
+      "title": "How to read the employee reporting structure",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

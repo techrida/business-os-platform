@@ -1,0 +1,233 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/project-board",
+    "title": "Project Board & Work Items",
+    "shortTitle": "Project board",
+    "description": "Plan and track delivery work on a project board with five layouts, a work item drawer, sub-items, relations, attachments and internal comments.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "marketing",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer",
+      "hr"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/projects/[id]/board",
+    "sidebarPath": "Projects → Project → Board",
+    "permissions": [
+      "project.read",
+      "pm.work_item.read",
+      "pm.work_item.write",
+      "pm.work_item.progress",
+      "pm.work_item.assign",
+      "documents.upload",
+      "pm.view.write"
+    ],
+    "prerequisites": [
+      "You can reach the project.",
+      "The project is not Completed or Cancelled to create or change work items."
+    ],
+    "keywords": [
+      "project board",
+      "work item",
+      "kanban",
+      "list view",
+      "calendar",
+      "gantt",
+      "spreadsheet",
+      "sub-items",
+      "relations",
+      "assignees",
+      "labels",
+      "cycle",
+      "milestone"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Creating a work item\n\nNew work item opens a large dialog with Title, State, Priority (Urgent, High, Medium, Low, No priority), optional Description, Start date, Target date (must be on or after start), Estimate hours, Milestone, Cycle, Labels and optional Assignees (up to 20, needs assign access). Creating shows \"Work item created.\" Kanban column quick-add and List or Spreadsheet inline add use the same creation flow.\n\n## The work item drawer\n\nClicking a card opens a drawer headed by the work item key \"{PROJECT_CODE}-{sequenceId}\". It holds the editable title, metadata fields, Assignees chips, rich-text Description with Save description, Sub-items, Relations, Attachments and internal comments. Archive sits in the drawer header with a destructive confirmation and removes the item from the board.\n\n## Layout behaviour\n\nKanban drag-and-drop moves cards between state columns. List and Spreadsheet edit fields in place, Calendar reschedules from start or target date, and Gantt adjusts start and target dates. Successful moves and updates show \"Work item moved.\" or \"Work item updated.\"",
+  "atAGlance": {
+    "where": "Projects → Projects → project → Board tab (/projects/[id]/board).",
+    "who": "Anyone on the project can view and progress items assigned to them. Founder, PMO and Operations Head hold full work item write and assign grants by default; the Project Manager assigns items.",
+    "connectsTo": "Projects Overview, Cycles, Milestones, Documents and staff directory."
+  },
+  "stateFlow": [
+    {
+      "label": "Backlog",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "States grouped as backlog in the board."
+    },
+    {
+      "label": "Unstarted",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Ready to pick up."
+    },
+    {
+      "label": "Started",
+      "tone": "info",
+      "branch": "main",
+      "note": "Work in progress; the Kanban card moves between state columns."
+    },
+    {
+      "label": "Completed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Finished state."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Closed without delivery."
+    },
+    {
+      "label": "Archived",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Leaves the board after confirmation; history is kept."
+    },
+    {
+      "label": "Read-only",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Completed or Cancelled projects lock work item changes."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full write, progress, assign and archive access."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full write, progress and assign access across projects."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full write, progress and assign access across projects."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all project boards and progresses items assigned to them."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all project boards and progresses assigned items."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all project boards and progresses assigned items."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Works on boards of projects it is on the team of; progresses own assigned items."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Works on boards of projects it is on the team of; progresses own assigned items."
+    }
+  ],
+  "makerCheckerNote": "Structure and assignment are separated from progress: writing work items and assigning them is limited to the Project Manager role with the matching grant, while team members can progress only work items assigned to them unless they are the Project Manager.",
+  "keyRules": [
+    {
+      "title": "Five layouts, one URL state",
+      "body": "Kanban is the default; List, Calendar, Gantt and Spreadsheet share the same work items. Filters, search, layout, order, grouping, showSubItems and display properties sync to the URL, as do cycle and milestone shortcut filters."
+    },
+    {
+      "title": "Write, progress and assign",
+      "body": "Creating or editing metadata and structure needs work item write access; moving between states needs progress or write; assigning needs the Project Manager AND assign access. Team members progress their own assigned items only."
+    },
+    {
+      "title": "Read-only projects",
+      "body": "When a project is Completed or Cancelled the board shows \"This project is completed. Work items are read-only.\" and disables creation, moves and edits. Item drawers show a read-only message for users who cannot progress them."
+    },
+    {
+      "title": "Conflict and double-save guards",
+      "body": "Updates carry expectedVersion. A 409 conflict refreshes the item and offers Discard unsaved edits or Keep edits against latest version. A second change while saving shows \"A change to this work item is being saved.\""
+    },
+    {
+      "title": "Sub-items and relations",
+      "body": "Sub-items and relations are managed in the work item drawer and create immediately. Relations show the note \"Relations you add are saved straight away and shown for this session.\" and use relation types such as blocked by, relates to, duplicate, start before and finish before."
+    },
+    {
+      "title": "Uploads and comments",
+      "body": "Work item attachments need document upload access plus progress scope for the item. Internal comments are labelled \"Internal staff comments (not visible to customer).\" and only project staff with reach can see them."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/project-cycles",
+      "title": "Project Cycles (Sprints)",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/project-milestones",
+      "title": "Milestones, Portal Sharing & Comments",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/create-work-item",
+      "title": "How do I create a work item on the project board?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/move-and-edit-work-item",
+      "title": "How do I move or update a work item on the board?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/manage-work-item-details",
+      "title": "How do I manage sub-items, relations, attachments and comments on a work item?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

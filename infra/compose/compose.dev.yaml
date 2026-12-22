@@ -5,7 +5,7 @@
 #   - Caddy published on 127.0.0.1:80 and :443 only (Windows reaches it through WSL localhost forwarding)
 #   - Postgres and Valkey published on 127.0.0.1 only, for apps and tests that run on the host
 #   - Caddy upstreams for app.localhost, api.localhost and portal.localhost point at dev servers on the host
-#     (workspace :3000, api :3001, portal :3002)
+#     (workspace :3000, api :3001, portal :3002); /docs on the entry host points at the docs dev server (:3005)
 #   - Mailpit (fake SMTP server with a web UI) behind https://mail.localhost; its SMTP port on 127.0.0.1:1025
 #   - BOS_DEV_LOGIN_RATE_LIMIT=200 on the workspace service (the `app` profile), so e2e runs do not trip the login limit
 #   - ClamAV (profile `files`) published on 127.0.0.1:3310
@@ -24,6 +24,8 @@ services:
       API_UPSTREAM: ${API_UPSTREAM:-host.docker.internal:3001}
       # The portal's `next dev` runs on 3002 (apps/portal/package.json).
       PORTAL_UPSTREAM: ${PORTAL_UPSTREAM:-host.docker.internal:3002}
+      # The docs `next dev` runs on 3005 (apps/docs/package.json), behind /docs on the entry host.
+      DOCS_UPSTREAM: ${DOCS_UPSTREAM:-host.docker.internal:3005}
       # Local runs and e2e sign in many times from one address: limits far above what a person can send.
       CADDY_LOGIN_RATE_EVENTS: ${CADDY_LOGIN_RATE_EVENTS:-100000}
       CADDY_HOOKS_RATE_EVENTS: ${CADDY_HOOKS_RATE_EVENTS:-100000}

@@ -1,0 +1,115 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/how-to-review-and-export-a-tds-register",
+    "title": "How to review and export a TDS register",
+    "shortTitle": "Review and export TDS",
+    "description": "Pick the vendor or customer TDS register, choose a Gregorian date range, review totals and download the matching CSV file.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/tax/tds",
+    "sidebarPath": "Finance → Tax → TDS",
+    "permissions": ["tax.register.read"],
+    "prerequisites": [
+      "Your account holds the live TDS (Tax Deducted at Source) register read grant.",
+      "Approved vendor bills or verified customer receipts exist for the period you want to review."
+    ],
+    "keywords": [
+      "TDS",
+      "TDS register",
+      "export CSV",
+      "withholding",
+      "vendor bills",
+      "customer receipts",
+      "date range",
+      "PAN"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 21,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-tds-registers",
+      "title": "Open TDS registers",
+      "summary": "Go to Finance → Tax → TDS. The page explains that it shows tax deducted from vendors on approved bills and withheld by customers on verified receipts, by document date, with amounts in NPR.",
+      "uiTargets": ["Finance → Tax → TDS"]
+    },
+    {
+      "id": "pick-register-tab",
+      "title": "Pick Deducted from vendors or Withheld by customers",
+      "summary": "Choose the tab for the register you need. Switching tabs keeps any dates you have already typed.",
+      "uiTargets": ["Deducted from vendors", "Withheld by customers"]
+    },
+    {
+      "id": "choose-period",
+      "title": "Choose From (AD) and To (AD), then click Show register",
+      "summary": "Enter both Gregorian dates and click Show register. A missing date shows a field error, and an end date before the start shows a warning instead of a table.",
+      "uiTargets": ["From (AD)", "To (AD)", "Show register"],
+      "callout": {
+        "tone": "warning",
+        "title": "Unreviewed data",
+        "body": "If the underlying data has not been reviewed, a banner appears above the register before you rely on the totals."
+      }
+    },
+    {
+      "id": "export-register-csv",
+      "title": "Review the table and click Export CSV",
+      "summary": "Check the rows and total row, then click Export CSV in the panel header. The file uses the same server totals and downloads as tds-{register}-{from}-{to}.csv.",
+      "uiTargets": ["Export CSV"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No source records changed; a CSV file downloads for the selected period",
+    "redirectPath": "/tax/tds",
+    "downstreamEffects": [
+      "The CSV filename identifies the register and both dates.",
+      "The register stays loaded for the same period until you change dates or switch tabs."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"Your roles do not include the TDS registers.\"?",
+      "answer": "Your account lacks the live TDS register read grant. Ask a Founder to grant it."
+    },
+    {
+      "question": "Why do I see \"Choose valid start and end dates, with the end on or after the start.\"?",
+      "answer": "The To (AD) date is before the From (AD) date. Set the end date on or after the start date and click Show register again."
+    },
+    {
+      "question": "Why is the table empty?",
+      "answer": "No TDS rows fall in the chosen period, so the page shows \"No TDS in this period.\" Widen the date range or switch registers."
+    },
+    {
+      "question": "Why did the CSV export fail?",
+      "answer": "Export uses the same permission and validation as the page. A 403 means the read grant is missing; a 400 means the period is incomplete or invalid."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/tds-registers-overview",
+      "title": "TDS registers",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Learn what the two registers show and how access works."
+    },
+    {
+      "slug": "workspace/settings/finance/tax-settings-overview",
+      "title": "Tax settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage the VAT and withholding codes documents can use."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-add-edit-or-retire-a-withholding-code",
+      "title": "How to add, edit or retire a withholding code",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Set up the TDS codes that appear on this register."
+    }
+  ]
+}

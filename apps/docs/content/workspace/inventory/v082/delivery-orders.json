@@ -1,0 +1,323 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/delivery-orders",
+    "title": "Delivery Orders",
+    "shortTitle": "Delivery orders",
+    "description": "Plan, reserve, dispatch and record delivery of goods for confirmed sales orders, with delivery holds, delivery notes and signed proof of receipt.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "warehouse",
+      "pmo",
+      "operations_officer",
+      "sales",
+      "operations_head"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/inventory/deliveries",
+    "sidebarPath": "Inventory → Delivery orders",
+    "permissions": [
+      "inventory.stock.read",
+      "inventory.delivery.prepare",
+      "inventory.delivery.dispatch",
+      "inventory.delivery.acknowledge",
+      "inventory.cost.read"
+    ],
+    "prerequisites": [
+      "A confirmed sales order exists with goods lines still to be delivered.",
+      "At least one active warehouse holds the stock to reserve.",
+      "Stock items in the order have a catalogue item link."
+    ],
+    "keywords": [
+      "delivery order",
+      "delivery note",
+      "dispatch",
+      "reserve stock",
+      "record delivery",
+      "signed delivery note",
+      "delivery hold",
+      "sales order delivery"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 80,
+    "status": "published",
+    "mediaStatus": "screenshots"
+  },
+  "bodyMarkdown": "## Screens and routes\n\n- **`/inventory/deliveries`** — the Delivery orders hub. Filters cover status, warehouse and a search across number, sales order or customer. The **New delivery order** button appears with `inventory.delivery.prepare`.\n- **`/inventory/deliveries/new`** — start from a confirmed sales order. Without a sales order selected the page asks for a sales order number; with `?salesOrderId=` or `?salesOrderNumber=` it loads the delivery plan.\n- **`/inventory/deliveries/{id}`** — the delivery order detail with Details, Delivery hold, Delivery note (once prepared), Lines, Reserve stock (for drafts) and History. Actions sit in the header: Return, Dispatch, Record delivery, Release and Cancel, each shown only when the API allows it.\n\n## Lifecycle and numbering\n\nA new delivery order starts as a **Draft** with no number. Reserving stock issues the DO number and moves it to **Reserved**. Dispatching posts the stock out at cost and moves it to **Dispatched**, and recording the signed note finishes at **Delivered**. Drafts and reserved orders can be cancelled with a reason; a reserved order can also be released back to Draft and keeps its number. Service lines are not delivered.\n\n## Delivery holds\n\nWhile a delivery order is Draft or Reserved the page checks the sales order's live delivery hold. If the advance invoice is not fully paid the Delivery hold panel shows \"This order is on hold\" and dispatch is blocked with \"Dispatch is blocked: the order is on hold\". Finance can release a hold up to the configured limit and Management above it; a released order shows \"Released by {name}\". Once dispatched or delivered the hold state stored at dispatch shows as Advance paid, Credit terms, No advance needed or Released.\n\n## Delivery note and proof of delivery\n\nDispatch starts preparing the delivery note PDF. When ready, the Delivery note panel shows **Download delivery note**; while pending or failed it shows \"The delivery note is being prepared.\" with a **Try again** button. Recording delivery requires the name of the person who received the goods and a clean signed delivery note (PDF, JPEG or PNG). Recording delivery marks the matching sales order schedule line billable so Finance can invoice.",
+  "atAGlance": {
+    "where": "Inventory → Delivery orders (/inventory/deliveries)",
+    "who": "Warehouse, PMO and Operations Officer prepare delivery orders; Warehouse dispatches and records delivery by default. Any stock reader can view, and cost readers see line costs.",
+    "connectsTo": "Confirmed Sales Orders, Stock on Hand, Stock Movements, Returns, and Sales Order billing."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Planned from a confirmed sales order with quantities per line; no number yet and no stock reserved."
+    },
+    {
+      "label": "Reserved",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Stock and serials set aside from storage locations; DO number issued; cancelling or releasing puts stock back."
+    },
+    {
+      "label": "Dispatched",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Stock leaves at cost, delivery note prepares, and the customer warranty start date is fixed."
+    },
+    {
+      "label": "Delivered",
+      "tone": "success",
+      "branch": "main",
+      "note": "Signed delivery note clean and received-by recorded; sales order schedule line marked billable."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Cancelled from Draft or Reserved with a reason; reserved stock is released."
+    },
+    {
+      "label": "Hold block",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Dispatch is refused while the sales order advance is unpaid and not released."
+    },
+    {
+      "label": "Released",
+      "tone": "info",
+      "branch": "exception",
+      "note": "A reserved order released back to Draft; stock and serials return to the shelf and the number stays."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "All delivery permissions, including prepare, dispatch, acknowledge, release and cancel."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads delivery orders with costs; can release a delivery hold above the Finance limit on the sales order."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads delivery orders with costs; can release a delivery hold up to the configured limit."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads delivery orders with costs."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares, reserves, releases, cancels, dispatches and records delivery. No cost column by default."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares delivery orders and records delivery; does not dispatch by default."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares delivery orders; no dispatch, acknowledge or cost column by default."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads deliveries and can open a return on dispatched or delivered orders."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads delivery orders with costs."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads delivery orders; no cost column."
+    },
+    {
+      "role": "marketing",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock read access by default."
+    },
+    {
+      "role": "hr",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock read access by default."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Confirmed sales orders only",
+      "body": "A delivery order can be planned only from a confirmed sales order, and only for goods lines with quantity still to deliver. Service lines are excluded. An unconfirmed order shows \"Only a confirmed sales order can be delivered.\""
+    },
+    {
+      "title": "Reservation issues the DO number",
+      "body": "A new delivery order is an unnumbered Draft. Stock must be reserved from storage locations of the chosen warehouse, with a batch for batch-tracked items and serial numbers for serial-tracked items. Reserving issues the DO number and moves the order to Reserved."
+    },
+    {
+      "title": "Dispatch is hold-gated",
+      "body": "Dispatch posts the reserved stock out at cost and prepares the delivery note. It is refused while the sales order is on hold for an unpaid advance invoice (\"Dispatch is blocked: the order is on hold\") or the accounting period is closed for the dispatch date."
+    },
+    {
+      "title": "Release and cancel restore stock",
+      "body": "Releasing a Reserved order returns stock and serials to the shelf and moves the order back to Draft while keeping its number. Cancelling a Draft or Reserved order needs a reason and releases any reservation; it is final."
+    },
+    {
+      "title": "Signed note completes delivery",
+      "body": "Recording delivery requires a received-by name and a clean signed delivery note (PDF, JPEG or PNG). The note must pass its scan before the delivery is recorded. Delivery marks the linked sales order schedule line billable."
+    },
+    {
+      "title": "Delivery note download",
+      "body": "The Delivery note panel appears once a note is queued. When ready, Download delivery note opens a single-use signed link to the PDF. While pending or failed, Try again requests another render."
+    },
+    {
+      "title": "Cost visibility",
+      "body": "Line costs appear only for roles with inventory.cost.read. Without stock read access the page shows \"Your roles do not include stock.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/how-to-create-a-delivery-order",
+      "title": "How do I create a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Plan a delivery from a confirmed sales order."
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-reserve-stock-for-a-delivery-order",
+      "title": "How do I reserve stock for a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-dispatch-a-delivery-order",
+      "title": "How do I dispatch a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-record-delivery-and-signed-note",
+      "title": "How do I record a delivery and its signed note?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-release-or-cancel-a-delivery-order",
+      "title": "How do I release or cancel a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/stock-on-hand",
+      "title": "Stock on Hand",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See how reserved quantity reduces available stock."
+    }
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/inventory/v082/delivery-orders/overview.webp",
+    "alt": "Business OS Delivery orders overview showing status and warehouse filters, list or empty state, and New delivery order action",
+    "caption": "Delivery orders reserve, dispatch and record goods handed over against confirmed sales orders.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 12.13,
+        "wPct": 12.4,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 64.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 19.69,
+        "yPct": 44.63,
+        "wPct": 77.81,
+        "hPct": 2.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 85.12,
+        "yPct": 11.63,
+        "wPct": 12.06,
+        "hPct": 5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
+}

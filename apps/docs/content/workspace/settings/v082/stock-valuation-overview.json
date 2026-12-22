@@ -1,0 +1,130 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/stock-valuation-overview",
+    "title": "Stock valuation",
+    "shortTitle": "Stock valuation",
+    "description": "Set the one-time date from which stock movements post to the accounting books, after linking every item category to an inventory account.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/stock-valuation",
+    "sidebarPath": "Settings → Finance → Stock valuation",
+    "permissions": ["gl.books.manage"],
+    "prerequisites": ["You are signed in with permission to manage the accounting books."],
+    "keywords": [
+      "stock valuation",
+      "start date",
+      "inventory account",
+      "stock ledger",
+      "posting stock",
+      "gl.books.manage",
+      "receiving and billing"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 476,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Stock valuation (/settings/stock-valuation)",
+    "who": "Founder or Finance staff who can manage the accounting books.",
+    "connectsTo": "Receiving, billing, the stock ledger, item categories, and the chart of accounts."
+  },
+  "stateFlow": [
+    {
+      "label": "Not available yet",
+      "tone": "info",
+      "branch": "exception",
+      "note": "Stock valuation can start once receiving and billing are both in place."
+    },
+    {
+      "label": "Categories need links",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "One or more item categories have no inventory account in the chart of accounts."
+    },
+    {
+      "label": "Ready to start",
+      "tone": "info",
+      "branch": "main",
+      "note": "Before the start date, stock movements stay in the stock ledger only."
+    },
+    {
+      "label": "Started",
+      "tone": "success",
+      "branch": "main",
+      "note": "Receipts, sales and adjustments post to the books; the date is fixed."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can set the start date with books-manage permission."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Usually sets the stock valuation start date."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Can view status; setting the date needs books-manage permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "The date is set once",
+      "body": "After the start date is saved, the page says Stock movements reach the books from {date}. This date is fixed. There is no way to change it later."
+    },
+    {
+      "title": "Before and after the start date",
+      "body": "Before the start date, stock movements stay in the stock ledger only. From the start date, receipts, sales and adjustments post to the books, and stock on hand is brought in once."
+    },
+    {
+      "title": "Availability",
+      "body": "If it is too early, the page shows \"Stock valuation can start once receiving and billing are both in place.\" and hides the Set start date button."
+    },
+    {
+      "title": "Inventory account links",
+      "body": "If categories are missing links, the page lists Item categories without an inventory account and asks you to link an inventory account to each of them in the chart of accounts, then come back."
+    },
+    {
+      "title": "Who can set the date",
+      "body": "Only people with permission to manage the accounting books see the Set start date button. Other viewers can read the status."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe page title is **Stock valuation** with the description \"The date from which stock movements reach the books.\" A single **Start date** panel shows one of four states: the fixed start date, a notice that valuation is not available yet, a warning listing categories without an inventory account, or the explanation and **Set start date** button.",
+  "related": [
+    {
+      "slug": "workspace/settings/v082/how-to-set-the-stock-valuation-start-date",
+      "title": "How to set the stock valuation start date",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Confirm prerequisites and lock the start date."
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Link item categories to inventory accounts."
+    },
+    {
+      "slug": "workspace/inventory/stock-movements",
+      "title": "Stock movements",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Review stock ledger movements that feed valuation."
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/how-to-put-a-lead-on-hold-and-resume",
+    "title": "How do I put a lead on hold and resume it?",
+    "shortTitle": "Hold and resume a lead",
+    "description": "Pause an open lead with a reason and note, then resume it to the stage it was held at.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/leads/[id]",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write"],
+    "prerequisites": ["You can edit the lead and it is at New, Contacted, or Qualified."],
+    "keywords": ["lead", "on hold", "pause", "resume", "reason", "stage"],
+    "lastVerified": "2026-12-21",
+    "order": 38,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-put-on-hold",
+      "title": "Click Put on hold on the lead",
+      "summary": "Go to CRM → Leads, open the lead, and click **Put on hold** in the header. The dialog **Put this lead on hold?** explains that the lead will move to On Hold.",
+      "uiTargets": ["CRM → Leads", "Put on hold", "Put this lead on hold?"]
+    },
+    {
+      "id": "enter-hold-reason-and-note",
+      "title": "Enter a reason and note",
+      "summary": "Fill **Reason** (required, up to 200 characters) and **Note** (required, up to 2,000 characters) for example waiting for the customer's budget approval in the next fiscal year.",
+      "uiTargets": ["Reason", "Note"]
+    },
+    {
+      "id": "confirm-hold",
+      "title": "Click Put on hold",
+      "summary": "Click **Put on hold** in the dialog. The lead moves to On Hold and remembers the stage it was held at.",
+      "uiTargets": ["Put on hold"]
+    },
+    {
+      "id": "resume-lead",
+      "title": "Click Resume when work restarts",
+      "summary": "Click **Resume** in the header. If no completed call, email, or meeting is logged, the **Mark contacted** dialog opens titled **Resume this lead?** so you log contact and confirm **Resume lead**. Otherwise confirm **Resume lead** in the simple dialog.",
+      "uiTargets": ["Resume", "Resume this lead?", "Resume lead"],
+      "callout": {
+        "tone": "info",
+        "title": "Returns to the held stage",
+        "body": "Resume returns the lead to the stage it was held at. Very old holds without a recorded stage resume to Contacted."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Open stage → On Hold → original stage (or Contacted for legacy holds)",
+    "toastCopy": "Moved to On Hold. / Moved to `<label>`.",
+    "redirectPath": "/leads/[id]",
+    "downstreamEffects": [
+      "The stage panel tells you the lead is on hold and how to resume it.",
+      "Resuming with a logged contact records that activity in History."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Put on hold refuse to submit?",
+      "answer": "Both fields are required. An empty reason shows 'Give a reason, up to 200 characters.'; an empty note shows 'Add a note for the record, up to 2,000 characters.'"
+    },
+    {
+      "question": "Why does Resume ask me to log contact?",
+      "answer": "A lead can only be active at Contacted with a logged call, email, or meeting. The dialog collects one when none exists before moving the lead back."
+    },
+    {
+      "question": "Why did resuming fail?",
+      "answer": "The lead may have changed on the server (stale version), or your access changed. A stale 409 shows a Reload action; otherwise Business OS shows 'The lead could not be resumed.'"
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/leads/how-to-mark-a-lead-lost-and-reopen",
+      "title": "How do I mark a lead lost and reopen it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-mark-a-lead-contacted",
+      "title": "How do I mark a lead as contacted?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

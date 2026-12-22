@@ -17,6 +17,7 @@ const DIGESTS = {
   api: `sha256:${hex('a')}`,
   workspace: `sha256:${hex('b')}`,
   portal: `sha256:${hex('c')}`,
+  docs: `sha256:${hex('2')}`,
   postgres: `sha256:${hex('d')}`,
   'zitadel-login': `sha256:${hex('e')}`,
   'seed-zitadel': `sha256:${hex('f')}`,
@@ -30,6 +31,7 @@ const model = () => ({
     worker: { image: 'bos/api:${BOS_IMAGE_TAG:-dev}', pull_policy: 'never' },
     workspace: { image: 'bos/workspace:${BOS_IMAGE_TAG:-dev}', pull_policy: 'never' },
     portal: { image: 'bos/portal:${BOS_IMAGE_TAG:-dev}', pull_policy: 'never' },
+    docs: { image: 'bos/docs:${BOS_IMAGE_TAG:-dev}', pull_policy: 'never' },
     postgres: { image: 'bos/postgres:16', build: { context: '../postgres' } },
     'restore-drill': { image: 'bos/postgres:16' },
     'zitadel-login': {
@@ -64,6 +66,7 @@ test('every mapped prod-set service is pinned by digest, build reset, pull_polic
   const svcs = parseOverlay(text);
   assert.deepEqual(Object.keys(svcs).sort(), [
     'api',
+    'docs',
     'portal',
     'postgres',
     'restore-drill',
@@ -149,6 +152,7 @@ test('staged pin check: every prod-set image pinned by digest, no build, every b
       api: { image: ref('api') },
       workspace: { image: ref('workspace') },
       portal: { image: ref('portal') },
+      docs: { image: ref('docs') },
       postgres: { image: ref('postgres') },
       'zitadel-login': { image: ref('zitadel-login') },
       'bootstrap-prod': { image: ref('seed-zitadel') },
@@ -208,6 +212,7 @@ test('images list is sorted, one release ref per mapped image', () => {
   assert.deepEqual(imagesList('ghcr.io/techrida', DIGESTS), [
     `ghcr.io/techrida/bos-api@${DIGESTS.api}`,
     `ghcr.io/techrida/bos-caddy@${DIGESTS.caddy}`,
+    `ghcr.io/techrida/bos-docs@${DIGESTS.docs}`,
     `ghcr.io/techrida/bos-portal@${DIGESTS.portal}`,
     `ghcr.io/techrida/bos-postgres@${DIGESTS.postgres}`,
     `ghcr.io/techrida/bos-seed-zitadel@${DIGESTS['seed-zitadel']}`,

@@ -1,0 +1,139 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-set-up-opening-balances",
+    "title": "How to set up opening balances",
+    "shortTitle": "Set up opening balances",
+    "description": "Enter and submit the opening journal for the day before the books start, then check and commit the CSV of open receivables and payables.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/opening",
+    "sidebarPath": "Finance → Ledger → Books → Opening balances",
+    "permissions": ["gl.journal.prepare"],
+    "prerequisites": [
+      "The books start date is set under Finance → Ledger → Books → Settings.",
+      "Your roles include journal prepare permission.",
+      "Customer and vendor records exist for every party in the opening items CSV."
+    ],
+    "keywords": [
+      "opening balances",
+      "opening journal",
+      "opening trial balance",
+      "CSV",
+      "receivables",
+      "payables",
+      "advances",
+      "commit import",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 141,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-opening-balances",
+      "title": "Open Finance → Ledger → Books → Opening balances",
+      "summary": "Go to /accounting/opening. If the books start date is missing, a warning says \"Set the books start date on the Books page first.\" with a Books link. Otherwise the Start panel shows the Books start date, the Opening date (the day before) and the control totals.",
+      "uiTargets": [
+        "Finance → Ledger → Books → Opening balances",
+        "Books start date",
+        "Opening date"
+      ]
+    },
+    {
+      "id": "enter-opening-journal",
+      "title": "Fill in the Opening trial balance journal",
+      "summary": "Keep or edit the Memo (default \"Opening balances\"). For each line pick an Account (active postable accounts excluding control accounts), Debit or credit, and Amount (NPR), such as 1000000.00. Use Add line for more rows and Remove line N if you need fewer than shown.",
+      "uiTargets": [
+        "Memo",
+        "Account",
+        "Debit or credit",
+        "Amount (NPR)",
+        "Add line",
+        "Remove line"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Leave receivables and payables out",
+        "body": "Do not enter stock, receivables or payables here. Receivables and payables come from the Open receivables and payables import below."
+      }
+    },
+    {
+      "id": "save-opening-journal",
+      "title": "Balance the journal and click Save the opening journal",
+      "summary": "Check Debit, Credit and Difference and keep them equal. Click Save the opening journal; the toast says \"Opening journal saved\" and the panel now shows the journal status, total NPR and an Open the journal link.",
+      "uiTargets": ["Debit", "Credit", "Difference", "Save the opening journal"]
+    },
+    {
+      "id": "submit-opening-journal",
+      "title": "Click Submit the opening journal",
+      "summary": "While the opening journal is Draft, click Submit the opening journal, confirm Submit, and it moves to Waiting for approval. Finance approves it like any manual journal. Submission needs the books in trial; opening balances cannot change once the books are live.",
+      "uiTargets": ["Submit the opening journal", "Submit"]
+    },
+    {
+      "id": "upload-open-items",
+      "title": "Upload the open receivables and payables CSV",
+      "summary": "In Open receivables and payables, make a CSV with the first row side,party_code,document_number,document_date,due_date,currency,amount,fx_rate. Add one row per invoice (side receivable) or bill (side payable) that was never entered in Business OS. Choose the CSV file and click Check the file.",
+      "uiTargets": ["CSV file", "Check the file"]
+    },
+    {
+      "id": "review-and-commit",
+      "title": "Fix any problems, then click Commit the import",
+      "summary": "Review the preview table (Line, Side, Code, Document, Date, Due, Currency, Amount, NPR, Status, Problems). Ready rows can commit, Duplicate rows are skipped, and Problem rows must be fixed and uploaded again. When Rows, Ready and With problems show no errors, click Commit the import and confirm Commit the import.",
+      "uiTargets": ["Import preview", "Ready", "Duplicate", "Problem", "Commit the import"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Opening journal Draft → Waiting for approval → Posted; Open items previewed → Committed",
+    "toastCopy": "Opening journal saved / Sent for approval / Import committed",
+    "redirectPath": "/accounting/opening",
+    "downstreamEffects": [
+      "The opening journal posts on the opening date once approved and the books are in trial.",
+      "Committing the import opens the valid receivables and payables and carries in documents already in Business OS dated before the start.",
+      "The Start panel control totals update; when receivables and payables not yet in the books reach 0.00 the warning clears."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does saving say \"The opening balances were already entered.\"?",
+      "answer": "An opening journal already exists for this company. Reload the page and open the existing journal from Opening trial balance; edit or submit that one instead."
+    },
+    {
+      "question": "Why does the page say \"The books are open, so opening balances cannot change.\"?",
+      "answer": "Opening balances are fixed once the books are Live. Post corrections as manual journal reversals instead."
+    },
+    {
+      "question": "Why does submitting say \"Start the books in trial before you submit the opening journal.\"?",
+      "answer": "Click Start trial on Finance → Ledger → Books after setting the start date and account roles, then submit the opening journal."
+    },
+    {
+      "question": "Why does the CSV fail with \"This preview has expired. Upload the file again.\"?",
+      "answer": "Open items previews last 7 days. Upload the CSV again with Check the file, review the fresh preview and commit it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/opening-balances-overview",
+      "title": "Opening balances",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-start-rebuild-and-open-the-books",
+      "title": "How to start, rebuild and open the books",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-manage-fiscal-years-and-periods",
+      "title": "How to manage fiscal years and periods",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

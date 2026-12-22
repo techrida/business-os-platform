@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/shell-auth/how-to-change-profile-picture-or-name",
+    "title": "How to change your profile picture or name",
+    "shortTitle": "Change picture or name",
+    "description": "Open Your profile from the sidebar account card, update your profile picture when policy allows, and edit your first and last name.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 1,
+    "appRoute": "/",
+    "sidebarPath": "Sidebar account card → Your profile",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Workspace.",
+      "Your administrator allows self-service name or picture changes if you need them."
+    ],
+    "keywords": [
+      "profile picture",
+      "edit name",
+      "first name",
+      "last name",
+      "your profile",
+      "sidebar account card"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 464,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-profile",
+      "title": "Click your account card in the sidebar",
+      "summary": "At the bottom of the sidebar, click your account card to open the Your profile dialog. Wait for Loading your profile to finish.",
+      "uiTargets": ["Your profile", "Loading your profile"]
+    },
+    {
+      "id": "change-picture",
+      "title": "Change your profile picture",
+      "summary": "Use the picture upload control labeled Your profile picture to choose a new image, if your company policy allows it. If you can only add a picture once, the dialog notes that after that only an admin can change it.",
+      "uiTargets": ["Your profile picture"],
+      "callout": {
+        "tone": "info",
+        "title": "Picture policy",
+        "body": "When the company fixes profile pictures, editing is hidden. When it allows one addition, you can upload once and an administrator changes it later."
+      }
+    },
+    {
+      "id": "edit-name",
+      "title": "Edit and save your name",
+      "summary": "Click Edit name, change First name and Last name, and click Save. Use Cancel to close the name editor without saving. The toast Name saved confirms the update.",
+      "uiTargets": ["Edit name", "First name", "Last name", "Save", "Cancel"],
+      "callout": {
+        "tone": "warning",
+        "title": "Name limits",
+        "body": "Both first and last name are required. Each accepts at most 200 characters, and together they may be at most 199 characters."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Profile unchanged → Picture or name saved",
+    "toastCopy": "Name saved",
+    "redirectPath": "/",
+    "downstreamEffects": [
+      "Your name updates on the sidebar account card after the server refreshes.",
+      "A new profile picture replaces the old one after the server refreshes.",
+      "Your role label updates from your current role assignment."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Edit name not shown?",
+      "answer": "Your administrator turned off self-service name editing for the company. Ask an administrator to change your name."
+    },
+    {
+      "question": "Why can't I upload a profile picture?",
+      "answer": "Company picture policy is either fixed or allows adding a picture only once and you already added one. In either case an administrator must change it."
+    },
+    {
+      "question": "Why does Save reject my name?",
+      "answer": "First name and last name are both required. Each may be at most 200 characters, and the two together may be at most 199 characters."
+    },
+    {
+      "question": "The dialog says my profile could not be loaded. What now?",
+      "answer": "Click Try again in the error alert. If it keeps failing, close the dialog and reopen it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/shell-auth/profile-security-overview",
+      "title": "Your profile and sign-in security overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See picture and name policies plus sign-in methods."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/how-to-manage-password-authenticator-passkeys-keys",
+      "title": "How to manage your password, authenticator app, passkeys, and security keys",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Manage the ways you sign in."
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/approve-return-or-reject-a-quotation-in-inbox",
+    "title": "How to approve, return, or reject a quotation approval request",
+    "shortTitle": "Decide a quotation request",
+    "description": "Decide a quotation approval request from Work → Inbox: approve it, return it for changes, or reject it internally.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["management", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/inbox/[id]",
+    "sidebarPath": "Work → Inbox",
+    "permissions": ["approvals.requests.act"],
+    "prerequisites": [
+      "You have approvals.requests.act and are an eligible approver for the current step.",
+      "You are not the person who prepared the quotation (separation of duties (SoD: one person prepares, another approves))."
+    ],
+    "keywords": [
+      "quotation",
+      "approval",
+      "Inbox",
+      "approve",
+      "return",
+      "reject",
+      "separation of duties",
+      "maker-checker"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 37,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What each decision does\n\n- **Approve** records your step; when every step is approved, the version becomes **Approved** and PDF rendering starts.\n- **Return for changes** sets the version to **Returned** so the preparer can edit and resubmit.\n- **Reject** ends this approval and sets the version to **Rejected** (internal). To continue afterwards, the preparer must revise the quotation into a new version.",
+  "steps": [
+    {
+      "id": "open-request",
+      "title": "Open the quotation request in Work → Inbox",
+      "summary": "Go to Work → Inbox, open the request with the Quotations chip (documentType quotation_version), and read the summary, amounts, and approval route. You can also decide it from the quotation detail approval box.",
+      "uiTargets": ["Work → Inbox", "Quotations", "Approve", "Return for changes", "Reject"]
+    },
+    {
+      "id": "approve",
+      "title": "Approve the request",
+      "summary": "Click Approve, read the Approve request dialog (Your approval is recorded. If another step is required, the request goes to the next approver.), add an optional Comment for the requester, and click Approve.",
+      "uiTargets": ["Approve", "Approve request", "Comment"]
+    },
+    {
+      "id": "return",
+      "title": "Return the request for changes",
+      "summary": "To send it back for edits, click Return for changes, read Return request for changes (The requester can update and resubmit this request. Tell them what needs to change.), enter a required Reason for return, and click Return for changes. The version becomes Returned.",
+      "uiTargets": ["Return for changes", "Reason for return"]
+    },
+    {
+      "id": "reject",
+      "title": "Reject the request internally",
+      "summary": "To end the approval, click Reject, read Reject request (Rejection ends this approval. The reason is recorded in the audit trail.), enter a required Reason for rejection, and click Reject. The version becomes Rejected (internal) and can be revised to continue.",
+      "uiTargets": ["Reject", "Reject request", "Reason for rejection"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Approval step recorded; final approval → Approved; Return → Returned; Reject → Rejected",
+    "toastCopy": "Decision recorded",
+    "downstreamEffects": [
+      "Approved versions begin customer PDF rendering and can be sent once the scan is clean.",
+      "Returned versions unlock editing for the preparer, who can save and resubmit.",
+      "Rejected versions are terminal for that version; revising creates a new draft version.",
+      "The decision is recorded in status history with your name and comments."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why am I blocked with You prepared this quotation, so you cannot approve it?",
+      "answer": "Separation of duties blocks the preparer from approving their own quotation (403 reason separation_of_duties). Another eligible approver must decide the step."
+    },
+    {
+      "question": "Why is Return or Reject refused?",
+      "answer": "Both actions require a reason. The dialog shows a field error and a toast until you enter Reason for return or Reason for rejection."
+    },
+    {
+      "question": "Why does the request show Reload this request?",
+      "answer": "The request changed after you opened it (stale version), or someone already decided it. Reload the request to see the latest state before deciding."
+    },
+    {
+      "question": "What if an approver has no email address?",
+      "answer": "They still receive the Inbox item and bell notice; only the email alert is skipped. You can still choose them when they are eligible."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/edit-a-returned-quotation-and-resubmit",
+      "title": "How to edit a returned quotation and resubmit it",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Fix the returned quotation and resubmit it."
+    },
+    {
+      "slug": "workspace/crm/quotations/send-a-quotation-to-the-customer",
+      "title": "How to send a quotation to the customer",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send the approved quotation through its portal link."
+    },
+    {
+      "slug": "workspace/crm/quotations/revise-a-quotation",
+      "title": "How to revise a quotation into a new version",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Start a new version after an internal rejection."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See approval states and separation of duties."
+    }
+  ]
+}

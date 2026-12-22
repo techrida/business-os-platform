@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-reject-request",
+    "title": "How to reject a request",
+    "description": "End an approval with a required reason that is recorded in the audit trail and sent to the person who prepared the request.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": ["all-staff", "management", "finance", "founder"],
+    "lastVerified": "2026-12-21",
+    "order": 80,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Reject a request",
+    "estimatedMinutes": 2,
+    "appRoute": "/inbox/[id]",
+    "sidebarPath": "Work → Inbox",
+    "permissions": ["approvals.requests.act"],
+    "prerequisites": [
+      "You are the active-step approver, or you hold approvals.requests.act.",
+      "You are sure the request should end rather than go back for changes."
+    ],
+    "keywords": ["reject", "inbox", "approval", "reason", "audit trail", "Nepal"]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-decision",
+      "title": "Open the request and review details",
+      "summary": "Read the Submitted details snapshot and the Approval route so you are sure which document and step you are deciding.",
+      "uiTargets": ["Submitted details", "Your decision"]
+    },
+    {
+      "id": "click-reject",
+      "title": "Click Reject",
+      "summary": "In the Your decision panel, click Reject.",
+      "uiTargets": ["Your decision", "Reject"]
+    },
+    {
+      "id": "write-rejection-reason",
+      "title": "Write the reason for rejection",
+      "summary": "In the Reject request dialog, read the alert \"Rejection ends this approval. The reason is recorded in the audit trail.\" and fill Reason for rejection (required, placeholder \"Explain why you are rejecting the request\").",
+      "uiTargets": ["Reject request", "Reason for rejection"]
+    },
+    {
+      "id": "confirm-reject",
+      "title": "Confirm Reject",
+      "summary": "Click Reject in the dialog footer. The decision is final for this approval request.",
+      "uiTargets": ["Reject"],
+      "callout": {
+        "tone": "warning",
+        "title": "Rejection is final",
+        "body": "If the preparer can fix the document, use Return for changes instead. A rejection ends the approval request."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Pending → Rejected; waiting steps become Skipped.",
+    "toastCopy": "The request was rejected.",
+    "redirectPath": "/inbox?decided=reject",
+    "downstreamEffects": [
+      "The requester is notified \"{documentNumber} was rejected\" with your reason.",
+      "A memo becomes Rejected and is no longer editable; a timesheet entry becomes Rejected with the reason shown under its badge.",
+      "The audit event approvals.reject is recorded."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"Say why you are rejecting it…\" and not accept my rejection?",
+      "answer": "A reason is mandatory. An empty Reason for rejection focuses the box and warns that the reason is kept in the audit trail."
+    },
+    {
+      "question": "Why did the API return \"a comment is required to return or reject\"?",
+      "answer": "The server requires a non-empty comment up to 2,000 characters for both return and reject. Fill the reason and submit again."
+    },
+    {
+      "question": "Why do I see a reload prompt after confirming?",
+      "answer": "Someone else decided the step or the request moved on while you had it open (409). Click Reload this request to see the current state."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-return-request",
+      "title": "How to return a request for changes",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Ask for corrections instead of ending approval."
+    },
+    {
+      "slug": "workspace/work/how-to-approve-request",
+      "title": "How to approve a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Approve the step as-is."
+    },
+    {
+      "slug": "workspace/work/how-to-review-inbox",
+      "title": "How to review and filter your Inbox",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Return to your queue."
+    },
+    {
+      "slug": "workspace/work/inbox",
+      "title": "Inbox & Approvals overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read the lifecycle and notification details."
+    }
+  ]
+}

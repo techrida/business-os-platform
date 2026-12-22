@@ -1,0 +1,130 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/track-delivery-milestones-and-upload-evidence",
+    "title": "How do I track delivery milestones and share delivery evidence?",
+    "shortTitle": "Track delivery & evidence",
+    "description": "Use the Milestones tab to review project delivery progress, sign off a milestone, share delivery evidence, and open an order payment schedule.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 3,
+    "appRoute": "/milestones",
+    "sidebarPath": "Projects -> Milestones",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "At least one project is shared with your company."
+    ],
+    "keywords": [
+      "delivery milestones",
+      "delivery evidence",
+      "shared files",
+      "payment schedule",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 290,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-milestones",
+      "title": "Open the Milestones tab",
+      "summary": "Select Projects in the top bar and choose the Milestones tab.",
+      "uiTargets": ["Projects", "Milestones"]
+    },
+    {
+      "id": "review-project-cards",
+      "title": "Review the project delivery milestones",
+      "summary": "Under Project delivery milestones, review each project card with its status badge, completion percentage, milestones, deliverables, and due dates.",
+      "uiTargets": ["Project delivery milestones", "Sign off"]
+    },
+    {
+      "id": "sign-off-milestone",
+      "title": "Sign off a milestone if ready",
+      "summary": "Select Sign off on a milestone that needs your acceptance and complete the Sign off milestone dialog with sign-off evidence.",
+      "uiTargets": ["Sign off milestone"]
+    },
+    {
+      "id": "upload-evidence",
+      "title": "Select Upload evidence under Shared files",
+      "summary": "On the project card, select Upload evidence to open the Upload evidence dialog for that project.",
+      "uiTargets": ["Shared files", "Upload evidence"]
+    },
+    {
+      "id": "share-evidence",
+      "title": "Upload the delivery evidence and share it",
+      "summary": "Under Delivery evidence, upload the file and wait for the check to pass, then select Share evidence. The button shows Sharing... and a toast says Delivery evidence shared.",
+      "uiTargets": ["Delivery evidence", "Share evidence", "Delivery evidence shared."]
+    },
+    {
+      "id": "open-payment-schedule",
+      "title": "Open an order payment schedule",
+      "summary": "Scroll to Payment schedule milestones, find the order row with columns Order, Confirmed, Total, and Milestones, and select the order number to see its billing schedule.",
+      "uiTargets": ["Payment schedule milestones", "Order", "Milestones"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Delivery evidence added; milestone Accepted when signed off",
+    "toastCopy": "Delivery evidence shared.",
+    "redirectPath": "/milestones",
+    "downstreamEffects": [
+      "The evidence appears under Shared files on the project card.",
+      "The company team can see the shared evidence on the project.",
+      "Signed-off milestones count towards the project completion percentage.",
+      "The order payment schedule shows each billing milestone and any linked invoice."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Upload evidence missing on a project card?",
+      "answer": "Upload evidence appears only on active projects when your account is enabled to upload project files. Completed projects are read-only."
+    },
+    {
+      "question": "Why do my shared files fail to load?",
+      "answer": "The page shows a notice that shared files could not be loaded. Refresh the page to try again."
+    },
+    {
+      "question": "Why was sharing evidence not confirmed?",
+      "answer": "If the connection dropped while sending, try again. If the file was rejected by the check, upload a clean copy."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review project delivery milestones, status badges, completion percentages, and deliverables.",
+      "Sign off a milestone that needs your acceptance when your account allows it.",
+      "Share delivery evidence files under Shared files when your account allows uploads.",
+      "Open an order under Payment schedule milestones to see its billing schedule."
+    ],
+    "staysInternal": [
+      "Internal delivery planning and preparation behind each milestone.",
+      "How the company links accepted work to billing."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/read-order-payment-schedule",
+      "title": "Read an order payment schedule",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Understand the billing milestones on an order."
+    },
+    {
+      "slug": "portal/customer/sign-off-a-project-milestone",
+      "title": "Sign off a project milestone",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Confirm acceptance with evidence."
+    },
+    {
+      "slug": "portal/customer/milestones",
+      "title": "Delivery Milestones and Payment Schedule",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Overview of both milestone sections."
+    }
+  ]
+}

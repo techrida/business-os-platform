@@ -1,0 +1,96 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-reverse-payment",
+    "title": "How to reverse a verified payment",
+    "shortTitle": "Reverse a payment",
+    "description": "Permanently reverse a verified customer receipt, undoing its allocations and reopening the affected invoices, with a recorded reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/payments/[id]",
+    "sidebarPath": "Finance → Payments → Customer receipts",
+    "permissions": ["payment.verify"],
+    "prerequisites": [
+      "The payment is in Verified status, for example after a bounced cheque or an erroneous receipt.",
+      "You hold payment.verify (Finance; Founder all)."
+    ],
+    "keywords": [
+      "reverse payment",
+      "bounced cheque",
+      "erroneous receipt",
+      "reopen invoices",
+      "RCPT",
+      "reversal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 43,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-reverse-dialog",
+      "title": "Click Reverse payment",
+      "summary": "On the verified payment at /payments/[id], select Reverse payment (destructive). The dialog is titled Reverse receipt {number} or Reverse this payment and explains that reversing undoes its allocations and reopens the affected invoices, and that this is permanent.",
+      "uiTargets": ["Reverse payment", "Reverse receipt {number}"]
+    },
+    {
+      "id": "enter-reverse-reason",
+      "title": "Type the reason for reversing",
+      "summary": "Enter Reason for reversing (required, up to 1000 characters). The reason is kept with the payment.",
+      "uiTargets": ["Reason for reversing"]
+    },
+    {
+      "id": "confirm-reverse",
+      "title": "Click Reverse payment in the footer",
+      "summary": "Select Reverse payment in the dialog footer to complete the reversal.",
+      "uiTargets": ["Reverse payment"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Verified → Reversed (terminal)",
+    "toastCopy": "Payment reversed",
+    "downstreamEffects": [
+      "Every allocation on the payment is undone and the affected invoices reopen with their previous open amounts.",
+      "The reason is kept on the payment, and the payment is no longer allocatable.",
+      "The receipt job can attach reversal documents to the numbered payment."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the reason refused?",
+      "answer": "A reason is required and must be under 1000 characters. Empty gives Say why. The reason is kept with the payment."
+    },
+    {
+      "question": "Why does reversing fail with a stale message?",
+      "answer": "The payment changed after you opened it. Reload the page to see its current status; only a Verified payment can be reversed."
+    },
+    {
+      "question": "Can a reversed payment be undone?",
+      "answer": "No. Reversing is permanent and the status becomes Reversed. Record a new payment if the money was received correctly after a mistaken reversal."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-record-customer-payment",
+      "title": "How to record a customer payment with proof",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/sales/how-to-allocate-payment",
+      "title": "How to allocate a verified payment across invoices",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/payments",
+      "title": "Customer payments (receipts)",
+      "type": "overview",
+      "estimatedMinutes": 6
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-manage-fiscal-years-and-periods",
+    "title": "How to manage fiscal years and periods",
+    "shortTitle": "Manage fiscal years",
+    "description": "Create the next Nepali fiscal year, soft close and hard close months with separation of duties, reopen soft-closed months and request Founder approval to reopen hard-closed months.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/periods",
+    "sidebarPath": "Finance → Period close → Periods",
+    "permissions": ["gl.period.close"],
+    "prerequisites": [
+      "Your roles include period close permission.",
+      "The books are Live before any month can be closed.",
+      "Another Finance person is available to hard close a month you soft closed."
+    ],
+    "keywords": [
+      "fiscal year",
+      "periods",
+      "BS",
+      "soft close",
+      "hard close",
+      "reopen",
+      "Founder approval",
+      "separation of duties",
+      "2083/84"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 151,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-periods",
+      "title": "Open Finance → Period close → Periods",
+      "summary": "Go to /accounting/periods. With no years yet, the page says \"No fiscal year yet. Create the first one to date documents into periods.\" Each fiscal year panel lists its months with Dates (AD), Status and Not posted.",
+      "uiTargets": ["Finance → Period close → Periods", "Fiscal year"]
+    },
+    {
+      "id": "create-fiscal-year",
+      "title": "Click Create next fiscal year and confirm",
+      "summary": "Click Create next fiscal year. The dialog title shows the next label, for example \"Create fiscal year 2083/84\", and explains it adds the 12 months with their AD dates. Click Create; the toast says \"Fiscal year created\".",
+      "uiTargets": ["Create next fiscal year", "Create"],
+      "callout": {
+        "tone": "info",
+        "title": "Adjacent years only",
+        "body": "The first year is the current BS year. Later years must follow the newest one; otherwise the page says \"Create the year right after the newest one.\""
+      }
+    },
+    {
+      "id": "soft-close-month",
+      "title": "Soft close an open month",
+      "summary": "On an Open month click Soft close. The dialog warns that new documents dated in the month are refused or moved unless the person may post into a soft-closed month. Click Soft close; the toast says \"Month soft closed\" and the status badge changes to Soft closed.",
+      "uiTargets": ["Soft close", "Month soft closed"]
+    },
+    {
+      "id": "reopen-soft-closed",
+      "title": "Reopen a soft-closed month if needed",
+      "summary": "On a Soft closed month click Reopen, enter a required Reason up to 500 characters and click Reopen. The toast says \"Month reopened\" and the month opens again for documents.",
+      "uiTargets": ["Reopen", "Reason"]
+    },
+    {
+      "id": "hard-close-month",
+      "title": "Hard close from a second person after the checklist",
+      "summary": "A different person with period close permission clicks Hard close on the Soft closed month, optionally gives the Reason you are closing it alone only when nobody else may close periods, and confirms Hard close. Hard-closed months take no documents at all.",
+      "uiTargets": ["Hard close", "Reason you are closing it alone", "Hard close"]
+    },
+    {
+      "id": "request-reopen-hard-closed",
+      "title": "Request reopening a hard-closed month",
+      "summary": "On a Hard closed month click Request reopen, enter a required Reason and click Send request. The toast says \"Reopen requested\". The month stays hard closed until the Founder approves the Reopen request panel shown when you open the period link.",
+      "uiTargets": ["Request reopen", "Reason", "Send request", "Reopen request"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Open → Soft closed → Hard closed; Hard closed → Reopen request (pending Founder approval)",
+    "toastCopy": "Fiscal year created / Month soft closed / Month reopened / Month hard closed / Reopen requested",
+    "redirectPath": "/accounting/periods",
+    "downstreamEffects": [
+      "Documents dated in an Open month post normally; soft-closed months refuse or move new documents, and hard-closed months refuse them.",
+      "The close checklist link appears on every non-open month and the Not posted column shows documents still outside the books.",
+      "An approved reopen of a hard-closed month returns it to Open so corrections can be posted."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does soft or hard close say \"Periods can be closed once the books are live.\"?",
+      "answer": "The books are still in Setup or Trial. Open the books under Finance → Ledger → Books first, then close periods."
+    },
+    {
+      "question": "Why does hard close say \"Another person must hard close a month you soft closed.\"?",
+      "answer": "Separation of duties requires a different Finance person to hard close the month. Ask another person with period close permission, or supply the reason in the sole-eligible field only when nobody else may close periods."
+    },
+    {
+      "question": "Why does hard close say \"Hard close the earlier months first.\"?",
+      "answer": "Months must be hard closed in order. Close every earlier month of the fiscal year before the later one."
+    },
+    {
+      "question": "Why does Request reopen fail with \"A reopen of this month is already waiting for approval.\"?",
+      "answer": "A reopen request is already pending for this month. Open the Reopen request link on the period to see its approval status."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/accounting-periods-overview",
+      "title": "Periods and period close",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-complete-the-period-close-checklist",
+      "title": "How to complete the period close checklist",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-run-and-post-an-fx-revaluation",
+      "title": "How to run and post an FX revaluation",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

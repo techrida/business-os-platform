@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/receiving/how-to/record-service-receipt",
+    "title": "How do I record and confirm a service receipt?",
+    "shortTitle": "Record a service receipt",
+    "description": "Record performed service lines against a purchase order and confirm them as the requester or Warehouse.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": ["operations_officer", "warehouse", "procurement", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/procurement/receipts/new?po=",
+    "sidebarPath": "Inventory → Receiving → Your purchase orders",
+    "permissions": ["procurement.pr.create", "procurement.receipt.confirm"],
+    "prerequisites": [
+      "You raised the purchase request or hold Warehouse access; the API decides.",
+      "The PO is Issued or Partly received with service lines that still have room."
+    ],
+    "keywords": [
+      "service receipt",
+      "service confirmation",
+      "Your purchase orders",
+      "Receive service",
+      "requester",
+      "warehouse"
+    ],
+    "order": 63
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-service-receipt",
+      "title": "Open New receipt for the service order",
+      "summary": "Go to Inventory → Receiving → Your purchase orders (or the PR page Purchase orders → Receive service), open the order and click New receipt. If both kinds are offered choose A service (work done or a visit made).",
+      "uiTargets": [
+        "Your purchase orders",
+        "Receive service",
+        "New receipt",
+        "A service (work done or a visit made)"
+      ]
+    },
+    {
+      "id": "enter-service-lines",
+      "title": "Fill Received on, Location and quantities",
+      "summary": "Set Received on (today or earlier), optional Location and Quantity received for each service line performed. Add Inspection or Discrepancy note if useful.",
+      "uiTargets": [
+        "Received on",
+        "Location",
+        "Quantity received",
+        "Inspection",
+        "Discrepancy note"
+      ]
+    },
+    {
+      "id": "save-and-confirm",
+      "title": "Save the draft and confirm it",
+      "summary": "Click Save draft receipt, then on the receipt page click Confirm receipt and confirm as in the goods receipt flow.",
+      "uiTargets": ["Save draft receipt", "Confirm receipt"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft → Confirmed",
+    "toastCopy": "The draft receipt was saved. / The receipt was confirmed. The purchase order now counts what arrived, and the quantities are final.",
+    "redirectPath": "/procurement/receipts/{id}",
+    "downstreamEffects": [
+      "Service lines count as received and the PO can progress to Fully received.",
+      "Accountant can match a vendor bill against the confirmed service receipt."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"A service can be confirmed by the person who raised the purchase request, or by the warehouse…\"?",
+      "answer": "Service confirmation is limited to the requisitioner or Warehouse, and the API enforces it. Ask the requester or Warehouse to confirm, or ask an administrator for procurement.receipt.confirm."
+    },
+    {
+      "question": "Why is the service option not offered?",
+      "answer": "If only goods lines still have room, the receipt is goods-only and Warehouse access is required (\"Your roles do not include receiving goods\"). A receipt takes one kind: goods lines only or service lines only (receipt_kind_mismatch)."
+    },
+    {
+      "question": "Why is there nothing to receive?",
+      "answer": "All service lines are already fully received (\"Nothing is left to receive.\"). Check the PO line progress; if extra work is needed, amend the PO first."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/receiving/how-to/record-goods-receipt",
+      "title": "How do I record a goods receipt (full or partial)?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Save a draft goods receipt for a purchase order with quantities, inspection notes and serial numbers where required."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/confirm-receipt",
+      "title": "How do I confirm a draft receipt?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Confirm a draft receipt so its quantities count as received on the purchase order and become final."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/enter-vendor-bill",
+      "title": "How do I enter a vendor bill for a PO or without an order?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Key in a vendor bill for a purchase order or with no order, upload the invoice file, and set VAT, TDS and expense accounts."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/overview",
+      "title": "Receiving (Goods & Service Receipts)",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Record goods and service receipts against issued purchase orders, confirm them to count and reverse mistakes instead of editing."
+    }
+  ]
+}

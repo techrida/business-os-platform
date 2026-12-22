@@ -1,0 +1,135 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-manage-a-travel-advance",
+    "title": "How to manage a travel advance",
+    "shortTitle": "Manage an advance",
+    "description": "Edit or submit a draft advance, settle it with a claim, request a refund, cancel it or recover an overdue balance.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["all-staff", "finance", "accountant", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/expenses/advances/[id]",
+    "sidebarPath": "Work → Expenses → Advances → Travel advance",
+    "permissions": ["expense.read", "expense.claim", "expense.advance.recover"],
+    "prerequisites": [
+      "You can open the advance from Work → Expenses → Advances.",
+      "Editing and submitting need the expense claim grant and the advance must be yours.",
+      "Settle with a claim needs the employee and the expense claim grant; recovery and write-off need the advance recover grant."
+    ],
+    "keywords": [
+      "travel advance",
+      "settle",
+      "claim",
+      "refund",
+      "cancel",
+      "recovery",
+      "write off",
+      "ledger",
+      "overdue"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 622,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Read-only facts and ledger\n\nWhen the advance is not editable, the page shows its status badge and warning badges, then facts for Employee, Purpose, Destination, Trip, Amount (with NPR equivalent for foreign currency), Outstanding in NPR and Settle by. The Movements table lists each paid out, claim applied, refund received, payroll recovered or written off entry with the outstanding total at the bottom. A Claims table links every claim that settles the advance.\n\n## Claim settlement link\n\nIf a draft or returned claim needs to point at an advance, open the claim and use its Travel advance panel to choose the advance and click Save.",
+  "steps": [
+    {
+      "id": "open-the-advance",
+      "title": "Open the travel advance from the Advances tab",
+      "summary": "Click the advance number in Work → Expenses → Advances. The page title is Travel advance followed by its number and any status, overdue or handoff badges appear under the header.",
+      "uiTargets": ["Work → Expenses → Advances", "Travel advance"]
+    },
+    {
+      "id": "edit-and-submit-draft-or-returned",
+      "title": "Edit a Draft or Returned advance and save or submit",
+      "summary": "When you are the employee, hold expense claim and the status is Draft or Returned, the page shows the AdvanceForm. Change the trip, amount, cost centre or project, then click Save draft or Submit. An Approval panel appears when an approval request exists.",
+      "uiTargets": [
+        "Purpose",
+        "Destination",
+        "Trip starts",
+        "Trip ends",
+        "Currency",
+        "Amount",
+        "Cost centre",
+        "Project",
+        "Save draft",
+        "Submit",
+        "Approval"
+      ]
+    },
+    {
+      "id": "settle-with-a-claim",
+      "title": "Click Settle with a claim once the advance is Paid out",
+      "summary": "When the advance is Paid out and you hold expense claim, click Settle with a claim. Business OS creates a new draft claim named \"Settlement of {number}: {purpose}\", links it to the advance and opens the claim page.",
+      "uiTargets": ["Settle with a claim"]
+    },
+    {
+      "id": "request-refund-or-cancel",
+      "title": "Request a refund or cancel the advance",
+      "summary": "For a Paid out advance with an outstanding balance and no open collect handoff, Request refund asks Finance to collect the amount from you; confirm and the toast reads \"Refund requested.\" For Draft, Returned or Submitted advances, Cancel advance confirms and cancels it with the toast \"Advance cancelled.\"",
+      "uiTargets": ["Request refund", "Request a refund?", "Cancel advance", "Cancel this advance?"]
+    },
+    {
+      "id": "recover-or-write-off-overdue",
+      "title": "Send to recovery or write off an overdue balance",
+      "summary": "With the advance recover grant, Send to recovery appears on an overdue advance with no open collect handoff; enter a Reason and confirm (toast \"Sent to payroll recovery.\"). Write off appears on a disbursed advance with an outstanding balance when write-off is enabled; enter the Amount (NPR) up to the outstanding and a Reason (toast \"Written off.\").",
+      "uiTargets": ["Send to recovery", "Reason", "Write off", "Amount (NPR)", "Write off"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft/Returned → Waiting for approval; Paid out → Settled, Refund requested, Sent to payroll recovery or Written off; Draft/Returned/Submitted → Cancelled",
+    "toastCopy": "Refund requested. / Sent to payroll recovery. / Written off. / Advance cancelled.",
+    "redirectPath": "/expenses/advances/[id]",
+    "downstreamEffects": [
+      "The movement ledger gains the corresponding entry and the outstanding balance changes.",
+      "Settle with a claim opens the new draft expense claim at /expenses/claims/{id} so lines and receipts can be added before submitting.",
+      "Recovery, refund and write-off create the finance follow-up recorded on the Finance side."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the edit form replaced by a read-only page?",
+      "answer": "Editing shows only when the advance is yours, you hold the expense claim grant and the status is Draft or Returned. Once submitted or paid out the page is read-only."
+    },
+    {
+      "question": "Why does Send to recovery or Write off say \"Enter a reason.\"?",
+      "answer": "The dialog requires a reason before it can be sent. Type a reason and submit again."
+    },
+    {
+      "question": "Why are Send to recovery, Request refund or Write off missing?",
+      "answer": "Send to recovery needs the advance recover grant, an Overdue advance and no open refund or payroll-recovery handoff. Request refund needs Paid out status, an outstanding balance and no open collect handoff. Write off needs recovery access, disbursed status, an outstanding balance and write-off enabled for the entity."
+    },
+    {
+      "question": "Why does the Movements table say \"Nothing has been paid out yet.\"?",
+      "answer": "No disbursement or settlement movement has been recorded yet. Entries appear after Finance pays out the advance and as claims, refunds or recoveries are applied."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/expense-advances-overview",
+      "title": "Travel advances",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-request-a-travel-advance",
+      "title": "How to request a travel advance",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/work/how-to-create-expense-claim",
+      "title": "How to create and submit an expense claim with receipts",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/all-expenses-overview",
+      "title": "All expenses",
+      "type": "overview",
+      "estimatedMinutes": 3
+    }
+  ]
+}
