@@ -124,13 +124,15 @@ export function orgGroupKey(row: PartyImportRow): string {
 export interface NearMatchGroupInfo {
   primaryLine: number;
   lines: number[];
+  matches: NonNullable<PartyImportRow['nearMatches']>;
   tier: number;
 }
 
 /**
  * Maps every valid row belonging to an organization group that has at least one near-match warning
- * to the group's first line (using server-computed `groupLine` when present). Only that first line
- * shows the choice control; siblings show "Same organization as line X".
+ * to the group's primary line (the first member that carries near matches, using server-computed
+ * `groupLine` when present). The primary line shows the union of the group's candidates (deduped
+ * by `partyId`) and the single choice control; siblings show "Same organization as line X".
  */
 export function buildNearMatchGroups(
   rows: readonly PartyImportRow[],
@@ -150,10 +152,25 @@ export function buildNearMatchGroups(
     const members = membersByKey.get(key);
     if (members === undefined || members.length === 0) continue;
     members.sort((a, b) => a.line - b.line);
-    const primaryLine = members[0]!.line;
+    const primaryMember = members.find((member) => (member.nearMatches?.length ?? 0) > 0)!;
+    const primaryLine = primaryMember.line;
     const lines = members.map((member) => member.line);
+    const seenPartyIds = new Set<string>();
+    const matches: NonNullable<PartyImportRow['nearMatches']> = [];
+    for (const member of members) {
+      for (const match of member.nearMatches ?? []) {
+        if (seenPartyIds.has(match.partyId)) continue;
+        seenPartyIds.add(match.partyId);
+        matches.push(match);
+      }
+    }
     const hasUnresolved = members.some((member) => member.resolution === undefined);
-    const info: NearMatchGroupInfo = { primaryLine, lines, tier: hasUnresolved ? 0 : 1 };
+    const info: NearMatchGroupInfo = {
+      primaryLine,
+      lines,
+      matches,
+      tier: hasUnresolved ? 0 : 1,
+    };
     for (const line of lines) byLine.set(line, info);
   }
   return byLine;
@@ -317,7 +334,13 @@ export function ImportRowsTable({
       <div className={styles.sortBar} aria-live="polite">
         <span className={styles.quiet}>
           Sorted by: <strong>{COLUMN_LABELS[sort.key]}</strong>
-          {sort.key === 'action' ? ' (near matches, problems, duplicates)' : ` (${sort.direction})`}
+          {sort.key === 'action'
+            ? ' (near matches, problems, duplicates)'
+            : sort.key === 'near_matches' || sort.key === 'problems'
+              ? sort.direction === 'asc'
+                ? ' (actionable first)'
+                : ' (actionable last)'
+              : ` (${sort.direction})`}
         </span>
         {sort.key !== 'action' ? (
           <button
@@ -388,8 +411,8 @@ export function ImportRowsTable({
         </thead>
         <tbody>
           {sortedRows.map((row) => {
-            const matches = row.nearMatches ?? [];
             const groupInfo = nearMatchGroups.get(row.line);
+            const matches = groupInfo !== undefined ? groupInfo.matches : (row.nearMatches ?? []);
             const isGroupSibling = groupInfo !== undefined && groupInfo.primaryLine !== row.line;
             const savedTarget =
               row.resolution === 'attach' && row.targetPartyId !== undefined

@@ -73,9 +73,19 @@ const rows: PartyImportRow[] = [
 describe('buildNearMatchGroups', () => {
   it('groups duplicate near-match rows for the same org and picks the first line as primary', () => {
     const groups = buildNearMatchGroups(rows);
-    expect(groups.get(10)).toEqual({ primaryLine: 10, lines: [10, 20], tier: 0 });
-    expect(groups.get(20)).toEqual({ primaryLine: 10, lines: [10, 20], tier: 0 });
-    expect(groups.get(15)).toEqual({ primaryLine: 15, lines: [15], tier: 1 });
+    expect(groups.get(10)).toEqual({
+      primaryLine: 10,
+      lines: [10, 20],
+      matches: [match],
+      tier: 0,
+    });
+    expect(groups.get(20)).toEqual({
+      primaryLine: 10,
+      lines: [10, 20],
+      matches: [match],
+      tier: 0,
+    });
+    expect(groups.get(15)).toEqual({ primaryLine: 15, lines: [15], matches: [match], tier: 1 });
     expect(groups.has(2)).toBe(false);
   });
 
@@ -100,8 +110,58 @@ describe('buildNearMatchGroups', () => {
       },
     ];
     const groups = buildNearMatchGroups(grouped);
-    expect(groups.get(129)).toEqual({ primaryLine: 129, lines: [129, 130], tier: 0 });
-    expect(groups.get(130)).toEqual({ primaryLine: 129, lines: [129, 130], tier: 0 });
+    expect(groups.get(129)).toEqual({
+      primaryLine: 129,
+      lines: [129, 130],
+      matches: [match],
+      tier: 0,
+    });
+    expect(groups.get(130)).toEqual({
+      primaryLine: 129,
+      lines: [129, 130],
+      matches: [match],
+      tier: 0,
+    });
+  });
+
+  it('picks the first sibling with near matches as primary and unions distinct candidates across the group', () => {
+    const secondMatch = {
+      ...match,
+      partyId: '55555555-5555-4555-8555-555555555555',
+      code: 'PTY-LEGACY-000009',
+      legalName: 'Other Candidate Co',
+      reason: 'same_email_domain' as const,
+    };
+    const grouped: PartyImportRow[] = [
+      { line: 10, name: 'Acme Pvt. Ltd.', pan: null, groupLine: 10, status: 'valid', issues: [] },
+      {
+        line: 11,
+        name: 'Acme Limited',
+        pan: null,
+        groupLine: 10,
+        status: 'valid',
+        issues: [],
+        nearMatches: [match],
+      },
+      {
+        line: 12,
+        name: 'Acme Ltd',
+        pan: null,
+        groupLine: 10,
+        status: 'valid',
+        issues: [],
+        nearMatches: [match, secondMatch],
+      },
+    ];
+    const groups = buildNearMatchGroups(grouped);
+    expect(groups.get(10)).toEqual({
+      primaryLine: 11,
+      lines: [10, 11, 12],
+      matches: [match, secondMatch],
+      tier: 0,
+    });
+    expect(groups.get(11)).toEqual(groups.get(10));
+    expect(groups.get(12)).toEqual(groups.get(10));
   });
 });
 
